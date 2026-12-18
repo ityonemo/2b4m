@@ -1797,6 +1797,63 @@ fn setupClosure(self: *Prove, kb: kernel.BlockId, loc: u32, g: TermId, a: std.me
     return .none;
 }
 
+/// Under a GUARDED model, a transferred `apply_at` at a mapped constant or operation owes the
+/// target sort's guard of it, which only a nomination in the model block can supply
+/// (`src.C: TGT(fact)`, `src.op: f -| fact`). When `guard` is such a guard and the block
+/// nominates nothing for its symbol, report that at the block's mapping line, in the file that
+/// declares the model, and fail the step. Otherwise return, leaving the step to the kernel.
+fn unmetModelGuard(self: *Prove, guard: TermId) Error!void {
+    if (self.model == InternPool.Index.none or self.model == .universe) return;
+    const interner = self.ctx.interner;
+    const gnode = self.pool.get(guard);
+    if (gnode != .pred) return;
+    const gargs = self.pool.args(gnode.pred);
+    if (gargs.len != 1) return;
+    const tnode = self.pool.get(gargs[0]);
+    if (tnode != .app) return;
+    const head: InternPool.Index = @enumFromInt(@intFromEnum(tnode.app.sym));
+    var nominated: std.ArrayList(InternPool.Index) = .empty;
+    try interner.modelDischargers(self.model, head, &nominated, self.ta());
+    if (nominated.items.len > 0) return;
+    // the source spelling the block maps onto `head`
+    const source_name: StrId = find: {
+        var cur = self.model;
+        while (true) {
+            const m = interner.keyOf(cur).model;
+            for (m.lexical) |e| if (e.tgt == head) break :find e.name;
+            if (cur == m.parent) return;
+            cur = m.parent;
+        }
+    };
+    // the block's own mapping line, when the model has a name in its home file
+    const home = interner.keyOf(self.model).model.home;
+    if (home == InternPool.Index.none) return;
+    const home_ns = interner.namespace(.universe, home) catch return error.OutOfMemory;
+    const model_name = self.ctx.idents.nameOf(self.ctx.io, home_ns, self.model) orelse return;
+    const fid = self.ctx.fileOf(home) orelse return;
+    const decl = self.ctx.declOf(fid, model_name) orelse return;
+    if (decl.* != .model) return;
+    const written: lexer.Token = for (decl.model.identifiers) |im| {
+        const mp = switch (im) {
+            .basic => |b| b,
+            else => continue,
+        };
+        if (mp.source.name == source_name) break mp.source;
+    } else return;
+    const qual = if (written.qualifier == InternPool.Index.none) "" else interner.stringBytes(written.qualifier);
+    const dot = if (qual.len == 0) "" else ".";
+    const src_text = interner.stringBytes(source_name);
+    const tgt_text = interner.stringBytes(interner.nameOf(head));
+    const rendered = try self.renderTerm(guard);
+    const args = .{ interner.stringBytes(model_name), qual, dot, src_text, tgt_text, rendered, self.transferLabel(), qual, dot, src_text, tgt_text };
+    if (tnode.app.args.len == 0) {
+        self.ctx.sink.add(self.ctx.diagFile(home), written.start, "model '{s}' maps `{s}{s}{s}` onto '{s}', a value of a refined sort, but nominates no fact proving its guard '{s}', which the transfer {s} needs. Name the fact on the mapping: `{s}{s}{s}: {s}(<fact>)`", args) catch return error.OutOfMemory;
+    } else {
+        self.ctx.sink.add(self.ctx.diagFile(home), written.start, "model '{s}' maps `{s}{s}{s}` onto '{s}', into a refined sort, but nominates no closure fact proving its guard '{s}', which the transfer {s} needs. Name the fact on the mapping: `{s}{s}{s}: {s} -| <fact>`", args) catch return error.OutOfMemory;
+    }
+    return error.Recover;
+}
+
 fn lowAncestorOrSelf(blocks: []const kernel.Block, a: kernel.BlockId, b: kernel.BlockId) bool {
     var cur: ?kernel.BlockId = b;
     while (cur) |c| {
@@ -3803,7 +3860,10 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
                         const n = s.pool.get(cf.*);
                         if (s.pool.alphaEq(cf.*, g)) return;
                         if (n != .bin or n.bin.op != .implies) return;
-                        const gstep = (try s.emitDischargeStep(b, loc, n.bin.lhs)) orelse return;
+                        const gstep = (try s.emitDischargeStep(b, loc, n.bin.lhs)) orelse {
+                            try s.unmetModelGuard(n.bin.lhs);
+                            return;
+                        };
                         try list.append(s.ctx.arena, .{ .discharge = .{ .guard = gstep, .result = n.bin.rhs, .loc = loc } });
                         cf.* = n.bin.rhs;
                     }

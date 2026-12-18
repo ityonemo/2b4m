@@ -198,40 +198,6 @@ The fix is additive: accept `theory(I)` as a prefix on `specialize`'s head, reso
 `I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing about the
 specialization changes; only which trust record it carries.
 
-## 17c. A missing guard discharge reports as a generic CLAIM MISMATCH
-
-Guarded models work (parens for a const, `-|` for a func; `std/real/units.b4m` is the
-production example). What is poor is the error when a discharge is ABSENT:
-
-```
-model_guarded_source.b4m:26:4: error: ThingModel@opUnitAtUnit: step claims
-  'combine(ZED, ZED) = ZED' but apply_at derives 'good(ZED) -> combine(ZED, ZED) = ZED'
-```
-
-Accurate, and almost unactionable. Three things are wrong with it as a diagnostic:
-
-- **It does not say `good` is a REFINEMENT GUARD** of the model's target sort. It reads as an
-  ordinary claim mismatch — a broken proof — rather than an incomplete model block.
-- **It does not name the fix.** The two forms are `source.UNIT: ZED(goodZed)` for a const and
-  `source.op: combine -| goodCombine` for a func, and which one applies is known at the
-  failure site: the undischarged antecedent's argument is the mapped entity.
-- **It is reported in the SOURCE theory's file** (`model_guarded_source.b4m:26`), which the
-  author may not have written, with the model name only as a bare prefix. The edit belongs in
-  the model block in the author's own file.
-
-Compare the two messages that are already good — the unmapped symbol
-(`src/Engine/ProveTask/Elab.zig`, "is not mapped by the model") and the undischarged axiom
-(`src/Engine/ProveTask/Prove.zig`, "the model does not discharge") both name the entity, both
-sorts, and the exact syntax to add. This case should match them.
-
-Fixture: `tests/cases/model/guarded/model_guarded_noclose.b4m` (its header comment quotes a
-"cannot prove 'good(WOT)'" message; the one emitted is the claim mismatch above).
-
-**Not a soundness issue, and the laziness is by design** (user, 2026-11-26): obligations are
-checked per TRANSFER, not per declaration, because the real obligation set is only knowable at
-elaboration. A model is a claim you draw on, not a contract you pre-pay. The ask is purely a
-better message.
-
 ## 17d. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
 
 `check --axioms <file> <theorem>` is the right tool for "is this proof generic?" — what a proof
@@ -755,6 +721,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **A missing guard nomination read as a claim mismatch in the source file** [17c] — FIXED: the rejection lands on the model block's mapping line and names the form to add, `src.C: TGT(<fact>)` or `src.op: f -| <fact>`.
 - **A model missing a `<-` printed two identical formulas** [44] — FIXED: a claim-vs-derivation rejection whose two sides would print alike qualifies each sort and symbol they disagree on with the import that declares it (`cseries.Series` against `series.Series`).
 - **An axiom wrote a guarded `sub` unguarded, and its consumers could not discharge it** [36] — RESOLVED by carrying the bound, not by `monus`: cauchy-product's recurrences state their row bound (`lessOrEqualNat(m, n) ->`) and use the guarded `sub`, as nested-sum's inductions already did. `monus` stays only where a SEQUENCE must be total in its index (Mertens' weights), and `subAgreesWithMonus` joins the two under the bound.
 - **Which model transfers exist depended on demand order** [53] — FIXED: the cause was not model composition (`ByName.image` never falls through) but certificates sorting summands by INTERNED index, so a step cited different laws per run and each law under a transfer is its own transfer. `term.Pool.termOrder` now orders by name and source offset; the canary (`addLeftSwap`'s transfer namespaces) is constant across sweeps.

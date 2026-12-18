@@ -420,12 +420,11 @@ pub fn addTests(
     // theorem's proof, so one transfer's use does not cover the other's unused entry
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_shared_bad.b4m" }, "substitute_unused_shared_bad.b4m:30:39: error: no `assoc_commut` step of this transfer is about the sort of 'integer'");
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_shared_bad.b4m" }, "substitute_unused_shared_bad.b4m:39:7: error: no `arithmetic` step of this transfer is about the sort of 'integer'");
-    // clean-error boundary: a guarded transfer whose proof instantiates at a term
-    // with no closure fact in scope fails with an actionable message (the graceful
-    // fallback point for future author-supplied obligations).
-    // (demand path: no discharger nominated for good(ZED), so the transferred proof's
-    // apply_at(ZED) leaks the guard and the step fails to match its claim — a sound rejection.)
-    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_noclose.b4m" }, "tests/cases/model/guarded/model_guarded_source.b4m:26:4: error: ThingModel@opUnitAtUnit: step claims 'combine(ZED, ZED) = ZED' but apply_at derives 'good(ZED) -> combine(ZED, ZED) = ZED'\n");
+    // A guarded transfer that applies an axiom at a mapped constant or operation owes the target
+    // sort's guard of it, and only a nomination on the mapping can supply it. With none, the
+    // rejection lands on the mapping in the model's own file and names the form to add.
+    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_noclose.b4m" }, "tests/cases/model/guarded/model_guarded_noclose.b4m:20:3: error: model 'ThingModel' maps `source.UNIT` onto 'ZED', a value of a refined sort, but nominates no fact proving its guard 'good(ZED)', which the transfer ThingModel@opUnitAtUnit needs. Name the fact on the mapping: `source.UNIT: ZED(<fact>)`\n");
+    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_noclose_operation.b4m" }, "tests/cases/model/guarded/model_guarded_noclose_operation.b4m:20:3: error: model 'ThingModel' maps `source.op` onto 'combine', into a refined sort, but nominates no closure fact proving its guard 'good(combine(ZED, a))', which the transfer ThingModel@opUnitLeftTwice needs. Name the fact on the mapping: `source.op: combine -| <fact>`\n");
     // BOUNDARY fixtures (all now handled): a guarded transfer of a proof that
     // unpacks an existential witness surfaces `guard(w)` from the relativized
     // `∃x; guard(x) and P(x)` conjunct (and re-guards a matching `witness`);
