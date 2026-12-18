@@ -912,6 +912,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **Aliasing ℤ's `nonneg` made `arithmetic` assume every integer nonneg** [64] — FIXED: the assumption needs the declaring theory's `nonnegAll: forall x; nonneg(x)`, checked term for term (`tests/cases/accel/nonneg_without_licence.b4m`).
 - **`--fast` never proved a same-file lemma reached only through an accelerant** [20] — FIXED: an accelerant's same-file fact inputs, and with no theory selector the laws `arithmetic`/`polynomial` cite by well-known name, have their proofs demanded under `--fast` (`tests/cases/accel/fast_demands/`).
 - **Two printers of 2b4m source can disagree** [58] — moved to `QUEUE.md` as the next ordered item.
 - **An uncited model is never resolved** [57] — `check --library` now FAILS on a model nothing in the library cites, naming its site; each std model is cited, at least by an `exercise` in its `examples.b4m`.
@@ -1067,13 +1068,3 @@ fixture AND a negative control, in `tests/cases/sorts/`.
   were already in std and asserted absent without grepping.
 - **A FIXED-CONSTANT development is reachable only through a model nobody wrote** [ch6] — the
   model got written; see entry 26.
-
-## 64. Aliasing ℤ's `nonneg` makes `--fast` accept false claims about ℤ
-
-`arithmetic` takes a `nonneg` predicate in the proving file as a request to assume every variable of
-the sort nonnegative. ℕ means that; ℤ's `nonneg` is an ordinary predicate that negative integers fail.
-A file with `pred nonneg = integer.nonneg` therefore has
-`forall a: Int; nonneg(a) or lessThan(prev(ZERO), a)` accepted under `--fast`, though it is false at
-`a = -5`. Strict mode rejects it for want of a certificate. The assumption needs a sounder trigger
-than the name, such as a theory that proves `forall n; nonneg(n)`.
-

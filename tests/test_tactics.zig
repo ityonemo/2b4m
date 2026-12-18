@@ -220,6 +220,11 @@ pub fn addTests(
     ctx.okContains(&.{ "check", "--fast", "tests/cases/accel/fast_demands/cross-file/citer.b4m" }, "fast-checked");
     ctx.failContains(&.{ "check", "--fast", "tests/cases/accel/fast_demands/cross-file" }, "cross-file/library.b4m:9:4: error: step claims");
 
+    // `arithmetic` assumes every variable nonneg only where the predicate's own theory proves
+    // `forall x; nonneg(x)` as `nonnegAll`; ℤ's sign test under the well-known name licenses
+    // nothing (`tactics/arithmetic/arithmetic.b4m` is the licensed control).
+    inline for (.{ &.{ "check", "--fast", "tests/cases/accel/nonneg_without_licence.b4m" }, &.{ "check", "tests/cases/accel/nonneg_without_licence.b4m" } }) |args| ctx.failContains(args, "nonneg_without_licence.b4m:16:12: error: arithmetic: false at nonneg(a) := false");
+
     // an implicit block's existence obligation already rules out disagreeing arms
     ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");
 
@@ -1140,7 +1145,7 @@ pub fn addTests(
 
     // Milestone C: arithmetic accelerated tactic — Presburger quantifier elimination
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic.b4m" },
-        \\OK: 14 declarations, 4 facts proved
+        \\OK: 15 declarations, 4 facts proved
         \\  — fast-checked
         \\
     );

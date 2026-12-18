@@ -204,8 +204,8 @@ falls, and two failures live beyond it:
    verdict; strict demands the proof. Sometimes that is a benign certification gap (the goal
    IS true, no certifier covers its shape — `arithmetic` says "valid but no certifier could
    prove it here"). Sometimes the decision was reasoning over a vocabulary that does not mean
-   what it assumes: a decision binds `add`, `mul`, `ZERO`, `succ`, `lessThan`, `nonneg` by
-   well-known NAME and never checks the bound symbol obeys the laws it needs, so over a theory
+   what it assumes: a decision binds `add`, `mul`, `ZERO`, `succ`, `lessThan` by well-known
+   NAME and never checks the bound symbol obeys the laws it needs, so over a theory
    whose `add` is not associative, Presburger can return valid. **Strict still rejects that** —
    its certificate must discharge against the theory's DECLARED AXIOMS, and a misbound operator
    has no axiom to license the rewrite — but from inside `--fast` the two cases are

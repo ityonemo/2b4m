@@ -96,7 +96,7 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 
 | word | KEPT under `--fast` | DROPPED |
 |---|---|---|
-| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment); the Presburger/mixed **decision** — admits on `.valid`, or on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above); fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the certifier chain and its kernel certificate; `fallback(thm)` is never consulted |
+| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment only when its theory's `nonnegAll` licenses it); the Presburger/mixed **decision** — admits on `.valid`, or on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above); fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the certifier chain and its kernel certificate; `fallback(thm)` is never consulted |
 | `simplify` (+`_q`) | cited rule STATEMENTS (via `elaborateFactStatement`, no ProveTask); rule orientation; **both sides normalized to a shared normal form** | the `EqCert` join certificate |
 | `polynomial` (+`_q`) | goal has add/mul structure; ring vocabulary completion (`completePolyOps`, demanded in the read pass); **both sides canonicalized to one form** | `finishReorder`'s certificate |
 | `assoc` (+`_q`) | the lemma ARGUMENT's statement and its `f(f(a,b),c) = f(a,f(b,c))` shape; **both sides right-nested to one normal form** | `finishReorder`'s certificate |
@@ -303,10 +303,14 @@ wholly arithmetic — becomes an **opaque propositional atom** in an SMT combina
 over the mixed skeleton, with Presburger as the theory solver). Opaque atoms are never
 instantiated: a goal needing one's internals reports a countermodel naming it.
 
-**`nonneg` is opt-in.** Declaring a well-known `nonneg(x)` predicate is a theory's request
-to constrain its variables: the decision then reads `nonneg(x)` hypotheses as `x >= 0`, and
-injects one per variable of the theory's ℕ sort. **Absent, the fragment is pure ℤ** — no
-nonnegativity is assumed anywhere. This is what picks the ℕ-vs-ℤ reading of one goal.
+**`nonneg` is opt-in, and licensed.** Declaring a well-known `nonneg(x)` predicate is a
+theory's request to constrain its variables: the decision then reads `nonneg(x)` hypotheses as
+`x >= 0`, and injects one per variable of the theory's ℕ sort. The name only says where to
+look. The injection happens only when the theory that DECLARES the resolved symbol proves
+`nonnegAll: forall x: <carrier>; nonneg(x)`, compared term for term (`read` demands it), so
+ℤ's `nonneg`, a sign test, aliased under the well-known name licenses nothing.
+**Unlicensed or absent, the fragment is pure ℤ**: no nonnegativity is assumed anywhere. This is
+what picks the ℕ-vs-ℤ reading of one goal.
 
 **Decision**: Cooper's quantifier elimination, complete for Presburger arithmetic.
 Divisibility atoms carry the periodicity, i128 arithmetic is overflow-checked, and

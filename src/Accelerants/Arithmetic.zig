@@ -72,6 +72,18 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     if (site.ctx.declOf(site.ctx.fileOf(site.file).?, nonneg_id)) |decl| if (decl.* != .macro) {
         const ref: RefScan.Ref = .{ .ns = null, .name = nonneg_id, .domain = .ident, .loc = loc };
         if (try Demand.resolveRefs(site.ctx, site.h, site.file, site.ns, site.model, site.self_key, &.{ref})) |blocked| return blocked;
+        // and the fact that licenses reading it as "every variable is nonneg", in the theory
+        // that DECLARES the symbol (`nonnegHoldsEverywhere`), when that theory states one
+        if (site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = nonneg_id })) |st| if (st == .done) {
+            if (site.ctx.idents.homeOf(site.ctx.io, st.done.index)) |home| {
+                const home_file = site.ctx.interner.keyOf(home.namespace).namespace.file;
+                const licence_id = site.ctx.interner.internString(nonneg_licence) catch return error.OutOfMemory;
+                if (site.ctx.fileOf(home_file)) |hf| if (site.ctx.declOf(hf, licence_id) != null) {
+                    const licence: RefScan.Ref = .{ .ns = null, .name = licence_id, .domain = .fact, .loc = loc, .loc_file = site.file };
+                    if (try Demand.resolveRefs(site.ctx, site.h, home_file, home.namespace, .universe, site.self_key, &.{licence})) |blocked| return blocked;
+                };
+            }
+        };
     };
     // the Cooper induction path instantiates the `induction` schema — demand its `.schema`
     // locator so the producer's schema lookup finds it `done`. Only when the laws' file declares
@@ -157,12 +169,39 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId, c: ast.
         const anchor = s.succ orelse s.add orelse s.zero orelse s.one orelse s.mul orelse s.sub orelse s.neg;
         if (anchor) |sym| s.nat = carrier.ofSymbol(site.ctx.interner, sym, .oper);
     }
-    // A well-known `nonneg` predicate: its PRESENCE in scope is the theory's request to
-    // constrain its variables nonneg (ℕ binds it; ℤ/ℚ don't). Read as x ≥ 0 by the engine +
-    // injected per free var below. Resolved by IDENT lookup (best-effort, no fetch/suspend) —
-    // it's a top-level alias, resolved in the read pass; absent → pure ℤ.
+    // A well-known `nonneg` predicate: the theory's request to constrain its variables nonneg,
+    // read as x ≥ 0 by the engine and injected per free var below. Resolved by IDENT lookup
+    // (best-effort, no fetch/suspend) — it's a top-level alias, resolved in the read pass.
     if (resolveArithSym(site, &s, site.ns, "nonneg", .pred)) |nn| s.nonneg = nn;
+    // The NAME only says where to look. The assumption holds only where the symbol's own
+    // theory proves it of everything — ℕ's `nonnegAll` — and ℤ's `nonneg`, a real sign test,
+    // has no such fact. Unlicensed → pure ℤ.
+    if (s.nonneg) |nn| if (!(try nonnegHoldsEverywhere(site, nn, s.nat))) {
+        s.nonneg = null;
+    };
     return s;
+}
+
+/// The fact that licenses reading `nonneg` as "every variable of the carrier is nonneg".
+const nonneg_licence = "nonnegAll";
+
+/// Does the theory that DECLARES `nn` prove `forall x: <carrier>; nn(x)`, under the name
+/// `nonneg_licence`? The statement is compared term for term, same symbol and same sort, so a
+/// fact of that name saying anything else licenses nothing. `read` demands the fact.
+fn nonnegHoldsEverywhere(site: *Site, nn: term.SymId, nat: ?SortId) Error!bool {
+    const sort = nat orelse return false;
+    const home = site.ctx.idents.homeOf(site.ctx.io, @enumFromInt(@intFromEnum(nn))) orelse return false;
+    const name = try site.ctx.interner.internString(nonneg_licence);
+    const state = site.ctx.facts.lookup(site.ctx.io, .{ .namespace = home.namespace, .name = name }) orelse return false;
+    const fact = switch (state) {
+        .proven => |x| x,
+        .in_flight, .pending => return false,
+    };
+    if (site.ctx.interner.keyOf(fact) != .fact) return false;
+    const stated = try site.pool.copyIn(site.ctx.interner, site.ctx.interner.keyOf(fact).fact.formula);
+    const x = try site.pool.add(.{ .fvar = .{ .name = name, .sort = sort } });
+    const expected = try closeForallVar(site, try site.pool.addApp(.pred, nn, &.{x}), name, sort);
+    return site.pool.alphaEq(stated, expected);
 }
 
 fn sortText(site: *const Site, sort: SortId) []const u8 {

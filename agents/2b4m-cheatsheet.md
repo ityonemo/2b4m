@@ -43,7 +43,7 @@ falls, and two failures live beyond it — the second is the one that surprises 
    verdict; strict demands the proof. Sometimes benign (the goal IS true, no certifier
    covers its shape — `arithmetic` says "valid but no certifier could prove it here").
    Sometimes the decision was reasoning over a vocabulary that does not mean what it
-   assumes: `add`, `mul`, `ZERO`, `succ`, `lessThan`, `nonneg` are bound by well-known
+   assumes: `add`, `mul`, `ZERO`, `succ`, `lessThan` are bound by well-known
    NAME, with no check the symbol obeys the laws the decision needs. Strict still rejects
    that — its certificate must discharge against DECLARED AXIOMS — but from inside `--fast`
    the two look identical, since both are a true verdict with no certificate. **The decision
