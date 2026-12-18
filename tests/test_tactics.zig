@@ -202,6 +202,24 @@ pub fn addTests(
     // a `discharge` restates its block's concluding step, so a guard that step met is met again
     ctx.okSilent(&.{ "check", "tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m" });
 
+    // A same-file theorem an accelerant takes as an input has its proof demanded under `--fast`
+    // too, so a broken lemma reached only through the accelerant fails both modes, at the lemma.
+    // `polynomial` reaches its lemma by well-known name, with no theory selector.
+    inline for (.{
+        .{ "specialize", "12" },       .{ "tautology", "13" }, .{ "quantifier_negation", "13" },
+        .{ "chain", "13" },            .{ "simplify", "13" },  .{ "assoc", "13" },
+        .{ "extensionality", "14" },   .{ "arithmetic", "15" }, .{ "polynomial", "18" },
+    }) |case| {
+        const path = "tests/cases/accel/fast_demands/" ++ case[0] ++ ".b4m";
+        const at = path ++ ":" ++ case[1] ++ ":4: error: step claims";
+        ctx.failContains(&.{ "check", "--fast", path }, at);
+        ctx.failContains(&.{ "check", path }, at);
+    }
+    // The boundary: another file's theorem is not demanded by a `--fast` check of the citer alone;
+    // a sweep of both files proves it as a root of its own.
+    ctx.okContains(&.{ "check", "--fast", "tests/cases/accel/fast_demands/cross-file/citer.b4m" }, "fast-checked");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/accel/fast_demands/cross-file" }, "cross-file/library.b4m:9:4: error: step claims");
+
     // an implicit block's existence obligation already rules out disagreeing arms
     ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");
 

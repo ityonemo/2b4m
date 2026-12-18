@@ -43,6 +43,17 @@ pub const premise_shape: Accelerants.PremiseShape = .local_refs_kept;
 pub const lemma_args = false;
 /// the word a model citation's `word(A <- B)` substitution names this tactic by
 pub const substitute_name = "arithmetic";
+/// the laws its certificates cite by name from the proving file (`Tactic.wellKnownFacts`)
+pub const well_known_facts = [_][]const u8{
+    "addCancelLeft",        "addIsAssociative",            "addIsCommutative",     "additionPreservesOrder",
+    "addLeftSwap",          "addNegLeft",                  "addNegRight",          "addPrevLeft",
+    "addPrevRight",         "addSuccLeft",                 "addSuccRight",         "addZeroLeft",
+    "addZeroRight",         "aGapShowsLessThan",           "lessThanHasAGap",      "lessThanIrreflexive",
+    "lessThanTransitive",   "mulSuccLeft",                 "mulSuccRight",         "multiplicationPreservesOrder",
+    "mulZeroLeft",          "mulZeroRight",                "negAdd",               "negNeg",
+    "negPrev",              "negSucc",                     "negZero",              "oneIsSuccZero",
+    "prevOfSuccIsIdentity", "succOfPrevIsIdentity",
+};
 
 /// Phase 1: the decision binds its well-known operator symbols by name — `add` for the
 /// mul/order certs, `nonneg` to pick the ℕ-vs-ℤ fragment — even when the goal itself does not

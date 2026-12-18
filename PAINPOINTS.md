@@ -352,20 +352,6 @@ Two more citation shapes, a cycle each:
 - **A schema citing a schema instantiates the inner one AT ITS OWN PARAMETER:**
   `[using instantiation innerSchema((fun g: Fn => inQ(g))) refs]`.
 
-## 20. An admitted `specialize` SHRINKS the proof `--fast` examines
-
-`--fast` passed a lemma that strict rejected with `simplify: normal forms differ` — even
-though `simplify` KEEPS its decision under `--fast`. It didn't fail because `--fast` never
-REACHED it: the enclosing `specialize` is admitted on "a head is present", so the steps
-underneath were never demanded.
-
-**The general rule, which I got wrong twice in one turn:** it is NOT that `specialize` is
-uniquely able to admit what strict refutes — per `design/acceleration.md`'s table every word
-can, and the shared mechanism is WHAT A NAME DENOTES. What is special is narrower:
-`specialize` is the one word whose admit drops the claim-vs-instance match, and therefore the
-one whose admit reduces the amount of proof under examination. **A `--fast` green over a proof
-containing a `specialize` says strictly less than a `--fast` green elsewhere.**
-
 ## 22. `polynomial` is a SCALAR-layer tactic
 
 It binds `add`/`mul`/`ZERO`/`succ` by WELL-KNOWN NAME, so over a polynomial carrier whose
@@ -926,6 +912,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **`--fast` never proved a same-file lemma reached only through an accelerant** [20] — FIXED: an accelerant's same-file fact inputs, and with no theory selector the laws `arithmetic`/`polynomial` cite by well-known name, have their proofs demanded under `--fast` (`tests/cases/accel/fast_demands/`).
 - **Two printers of 2b4m source can disagree** [58] — moved to `QUEUE.md` as the next ordered item.
 - **An uncited model is never resolved** [57] — `check --library` now FAILS on a model nothing in the library cites, naming its site; each std model is cited, at least by an `exercise` in its `examples.b4m`.
 - **No sort of groups** [1] — SETTLED as not needed. A group can be a VALUE: an `Element`

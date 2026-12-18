@@ -61,6 +61,12 @@ theory's — and `--fast` cannot notice, because noticing is the certificate's j
 proof, so a broken imported proof passes `--fast`; and `model` keeps the statement α-match but drops the
 per-axiom obligation-coverage check, so a partial model passes `--fast` and fails strict.
 
+A theorem or lemma of the PROVING FILE that an accelerant takes as an input is not trusted: its
+proof is demanded as for a kernel `by cite`, so a broken lemma fails both modes. With no
+theory selector, `arithmetic` and `polynomial` also demand every law of the file they cite by
+well-known name. That makes the one sanctioned asymmetry: `--fast` may fail where a strict check
+of ONE named theorem, which never reaches the broken law, passes. File and `--library` checks agree.
+
 Measured instances of (2), both from lifting proofs across several `std` theories:
 
 - `std/group/correspondence.b4m:63` `axiom hHasIdentity: inHsub(E_G)` versus

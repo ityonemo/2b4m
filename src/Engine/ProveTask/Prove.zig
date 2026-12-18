@@ -658,15 +658,45 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     scanner.file = self.file;
     scanner.loc_file = self.step_file;
     const refs = try scanner.scanStep(step);
-    const idents = try self.ta().alloc(RefScan.Ref, refs.len);
+    const tactic_here = self.tacticOf(c);
+    const well_known: []const []const u8 = if (tactic_here) |t|
+        (if (c.schema == null and c.substitutions.len == 0) t.wellKnownFacts() else &.{})
+    else
+        &.{};
+    const idents = try self.ta().alloc(RefScan.Ref, refs.len + well_known.len);
     var n: usize = 0;
     for (refs) |r| switch (r.domain) {
         .ident, .model => { // an import NAME scans as `.ident` (resolved via IdentKV)
             idents[n] = r;
             n += 1;
         },
-        .fact, .schema => {}, // a PROOF demand — skipped under trust
+        // A PROOF demand, skipped under trust — except a THEOREM OF THIS FILE that an
+        // accelerant takes as an input. A lemma is proved only when something demands it, so
+        // a lemma reached only through an admitted accelerant would never be proved at all,
+        // and `--fast` would pass a broken one that strict rejects. Demand it as a kernel
+        // `by cite` does. Another file's fact stays out: a directory sweep proves it as a root
+        // of its own file, and skipping that cascade is what `--fast` is for.
+        .fact => if (tactic_here != null and r.ns == null and self.declaresProvedFact(r.name)) {
+            idents[n] = r;
+            n += 1;
+        },
+        .schema => {},
     };
+    // The same for the laws a tactic's certificate cites BY NAME from this file when no
+    // theory selector sends it elsewhere (`arithmetic`, `polynomial`). This can fail `--fast`
+    // where a strict check of one theorem that never reaches the broken law passes; a file or
+    // `--library` check proves every theorem, so they agree there. A law whose proof is
+    // already IN FLIGHT is skipped: a file proving its own laws with these tactics would
+    // otherwise make each law's proof wait on the others (strict's certificate cites only the
+    // laws it uses, so it has no such cycle). Skipping costs nothing — the law is being proved
+    // by whoever started it.
+    for (well_known) |name| {
+        const id = try self.ctx.interner.internString(name);
+        if (!self.declaresProvedFact(id)) continue;
+        if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = self.ns, .name = id })) |st| if (st == .in_flight) continue;
+        idents[n] = .{ .ns = null, .name = id, .domain = .fact, .loc = c.rule.start, .loc_file = self.step_file };
+        n += 1;
+    }
     if (try Demand.resolveRefs(self.ctx, self.h, self.file, self.ns, self.model, self.self_key, idents[0..n])) |blocker| return blocker;
 
     // a transfer`s `arithmetic(A <- B)` is checked whether or not the transfer is admitted
@@ -827,6 +857,16 @@ fn qualifiedFactStatus(self: *Prove, ns: InternPool.Index, name: StrId) Qualifie
 /// not-loaded file cannot arise (it is this file).
 fn namesAFact(self: *Prove, name: StrId) bool {
     return self.qualifiedFactStatus(self.ns, name) == .names_a_fact;
+}
+
+/// Does THIS file declare `name` as a theorem or lemma with a proof of its own? Not an alias
+/// (its proof is another file's), not a schema (checked at its instances), and not an axiom
+/// or hole (nothing to prove).
+fn declaresProvedFact(self: *Prove, name: StrId) bool {
+    const fid = self.ctx.fileOf(self.file) orelse return false;
+    const decl = self.ctx.declOf(fid, name) orelse return false;
+    if (decl.* != .theorem or decl.theorem != .local) return false;
+    return decl.theorem.local.fact.params == null;
 }
 
 /// The NAME of the fact a trusted engine-word citation reads, paired with `trustSourceFile`'s

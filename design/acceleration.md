@@ -55,8 +55,25 @@ pins it to a vetted theory.
 
 - **No certifier covers the goal.** The decision procedure determines the goal is true but
   no certifier can build a proof of it. (Resolved by naming a manual `fallback(thm)`.)
-- **A trusted fact is incorrect.** A cited, well-known, or `fallback` fact is trusted on its
-  STATEMENT but not checked; strict demands the proof behind it and may find it does not hold.
+- **A trusted fact of ANOTHER file is incorrect.** A cited, well-known, or `fallback` fact
+  from another file is trusted on its STATEMENT but not checked; strict demands the proof
+  behind it and may find it does not hold. A directory sweep proves that fact as a root of its
+  own file, so this gap closes there.
+
+**A fact of the proving file is not trusted.** A theorem or lemma this file declares, taken
+by an accelerant as an input (a `specialize` head, `tautology`/`chain`/`simplify`/
+`quantifier_negation` refs, `assoc(lemma)`, `extensionality`'s lemmas, `arithmetic`'s refs and
+`fallback`), has its proof demanded in the read pass, exactly as a kernel `by cite` does
+(`Prove.trustedReadPass`). A lemma is proved only when something demands it, so trusting one
+would leave a broken lemma reached only through an accelerant unproved in `--fast` alone.
+
+The same holds for the laws `arithmetic` and `polynomial` cite by WELL-KNOWN NAME
+(`Tactic.wellKnownFacts`) when no theory selector sends them elsewhere: every one this file
+declares is demanded, except one already being proved, which is skipped so that a file proving
+its own laws with these tactics does not make them wait on each other. **This is the one place
+`--fast` may fail where strict passes:** a strict check of ONE named theorem does not reach a
+broken law its certificate never cites, while `--fast` demands every law. A file or `--library`
+check proves every theorem, so the two modes agree there.
 
 A decision's "no" must be read for WHAT IT ESTABLISHED. A genuine countermodel adjudicated
 the statement and found it false — both modes reject. A refutation resting on an **abstracted

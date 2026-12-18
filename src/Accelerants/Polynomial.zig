@@ -33,6 +33,15 @@ pub const premise_shape: Accelerants.PremiseShape = .local_refs_kept;
 pub const lemma_args = false;
 /// the word a model citation's `word(A <- B)` substitution names this tactic by
 pub const substitute_name = "polynomial";
+/// the ring laws its canonicalization cites by name from the proving file (`Tactic.wellKnownFacts`)
+pub const well_known_facts = [_][]const u8{
+    "addIsAssociative",          "addIsCommutative",           "addLeftSwap",      "addNegLeft",
+    "addNegRight",               "addZeroLeft",                "addZeroRight",     "mulDistributesOverAddLeft",
+    "mulDistributesOverAddRight", "mulIsAssociative",          "mulIsCommutative", "mulLeftSwap",
+    "mulNegLeft",                "mulNegRight",                "mulOneLeft",       "mulOneRight",
+    "mulSuccLeft",               "mulSuccRight",               "mulZeroLeft",      "mulZeroRight",
+    "negNeg",                    "negSucc",                    "negZero",
+};
 
 /// Phase 1: the vocabulary completion (`completePolyOps`) racks ident FetchTasks for operators
 /// the goal implies the theory has — `ZERO` for a `neg`, `add` for a `mul`+`succ`. Those must be
