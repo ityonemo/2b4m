@@ -1393,6 +1393,13 @@ pub fn addTests(
     // any equation goal with a cited equation. See design/acceleration.md.
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_false_fast.b4m" }, "tests/cases/tactics/polynomial/polynomial_false_fast.b4m:13:12: error: polynomial: sides expand differently: 'add(mul(a, a), add(mul(a, b), add(mul(a, b), mul(b, b))))' vs 'add(mul(a, a), mul(b, b))'\n");
     ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_false_fast.b4m" }, "tests/cases/tactics/polynomial/polynomial_false_fast.b4m:13:12: error: polynomial: sides expand differently: 'add(mul(a, a), add(mul(a, b), add(mul(a, b), mul(b, b))))' vs 'add(mul(a, a), mul(b, b))'\n");
+    // `power` at a numeral exponent unfolds by `powerZero`/`powerSucc` into a product, at ℝ, ℕ
+    // and ℂ; a successor over a symbolic exponent unfolds once. A symbolic exponent alone stays
+    // an opaque factor, refused identically in both modes.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/power_at_a_numeral.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/polynomial/power_at_a_numeral.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m" }, "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m:14:12: error: polynomial: sides expand differently: 'powerAtNatural(x, k)' vs 'mul(x, x)'\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m" }, "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m:14:12: error: polynomial: sides expand differently: 'powerAtNatural(x, k)' vs 'mul(x, x)'\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/tautology/tautology_false_fast.b4m" }, "tests/cases/tactics/tautology/tautology_false_fast.b4m:17:12: error: tautology: not a propositional consequence; countermodel: p(ZERO) := true\n");
     ctx.fail(&.{ "check", "tests/cases/tactics/tautology/tautology_false_fast.b4m" }, "tests/cases/tactics/tautology/tautology_false_fast.b4m:17:12: error: tautology: not a propositional consequence; countermodel: p(ZERO) := true\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/chain/chain_false_fast.b4m" }, "tests/cases/tactics/chain/chain_false_fast.b4m:27:12: error: chain: cannot connect 'succ(ZERO)' to 'add(succ(ZERO), succ(ZERO))' from the cited equations\n");

@@ -131,7 +131,7 @@ fn buildPolynomial(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, eq_
     // COMPLETE the vocabulary from the theory (a demand may be outstanding → null, blocked).
     // In ADMIT mode a null is a PARK the dispatch has no channel for, so the read pass must
     // have demanded these already; reaching here parked means it did not.
-    const ops = (try completePolyOps(site, c.schema, goal_ops)) orelse return null;
+    const ops = (try completePolyOps(site, c.schema, goal_ops, c.rule.start)) orelse return null;
     const qualifier: StrId = if (c.schema) |s| s.name else .none;
     const pr = try polycanon.polyRules(site, ops, qualifier, c.rule.start);
 
@@ -174,12 +174,12 @@ fn buildPolynomial(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, eq_
 /// (the selector's import, else this proof's); an unfetched symbol racks its FetchTask and
 /// returns null with `producer_blocker` set (the step suspends; the producer re-runs). A
 /// missing symbol surfaces as that FetchTask's "reference not found" at the step.
-fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops) Error!?polycanon.Ops {
+fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops, loc: u32) Error!?polycanon.Ops {
     var ops = goal;
     const need_zero = ops.zero == null and (ops.neg != null or ops.sub != null);
     const need_neg = ops.neg == null and ops.sub != null;
     const need_add = ops.add == null and (ops.sub != null or (ops.mul != null and (ops.succ != null or ops.prev != null)));
-    if (!need_zero and !need_neg and !need_add) return ops;
+    if (!need_zero and !need_neg and !need_add and ops.power == null) return ops;
     // the theory namespace + file: the selector's import (demanded if unfetched), else ours.
     var ns = site.laws.ns;
     var file = site.laws.file;
@@ -202,11 +202,36 @@ fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops) Err
             },
         }
     }
+    // A POWER UNFOLDS ONLY BY LAWS THE THEORY STATES: `powerZero`/`powerSucc`, or the
+    // `powerAtNatural…` pair a theory that spells the operation so names them. A theory stating
+    // neither leaves every power an opaque factor. Read off the theory file's declarations, so
+    // both modes decide alike.
+    if (ops.power != null) {
+        const pairs = [_][2][]const u8{ .{ "powerZero", "powerSucc" }, .{ "powerAtNaturalZero", "powerAtNaturalSucc" } };
+        const fid = site.ctx.fileOf(file);
+        ops.power_laws = for (pairs) |pair| {
+            const f = fid orelse break null;
+            const zero_law = try common.internStrRt(site, pair[0]);
+            const succ_law = try common.internStrRt(site, pair[1]);
+            if (site.ctx.declOf(f, zero_law) != null and site.ctx.declOf(f, succ_law) != null)
+                break .{ .zero = zero_law, .succ = succ_law };
+        } else null;
+        if (ops.power_laws == null) {
+            ops.power = null;
+            if (ops.add == null and ops.mul == null and ops.sub == null) return site.fail(loc, "polynomial: the goal has no add/mul structure", .{});
+        }
+    }
+    // a power at a numeral exponent unwinds to `ONE` times its base repeated
+    const need_one = ops.one == null and ops.power != null and ops.exponent_zero != null;
+    const need_mul = ops.mul == null and ops.power != null and ops.exponent_succ != null;
     if (need_zero) ops.zero = (try demandWellKnown(site, ns, file, "ZERO", .constant, selector)) orelse return null;
     if (need_neg) ops.neg = (try demandWellKnown(site, ns, file, "neg", .oper, selector)) orelse return null;
     if (need_add) ops.add = (try demandWellKnown(site, ns, file, "add", .oper, selector)) orelse return null;
+    if (need_one) ops.one = (try demandWellKnown(site, ns, file, "ONE", .constant, selector)) orelse return null;
+    if (need_mul) ops.mul = (try demandWellKnown(site, ns, file, "mul", .oper, selector)) orelse return null;
     return ops;
 }
+
 
 /// A well-known symbol by NAME in the theory namespace `ns` (file `file`): its SymId when
 /// fetched (kind-checked; the ambient model applied), else null with `producer_blocker` set
@@ -245,12 +270,12 @@ test "completePolyOps: a goal with neg but no ZERO demands ZERO from the theory 
     var ops = (try polycanon.readPolyOps(rig.site, goal)).?;
     try testing.expect(ops.zero == null);
     // ZERO is already fetched in the rig's namespace → completes immediately, no blocker.
-    const done = (try completePolyOps(rig.site, null, ops)).?;
+    const done = (try completePolyOps(rig.site, null, ops, 0)).?;
     try testing.expectEqual(rig.zero, done.zero.?);
     try testing.expect(rig.site.producer_blocker == null);
     // a goal with NO neg never asks for ZERO (the vocabulary the goal implies is all we demand).
     const plain = try rig.eq(try rig.a2(rig.add, e, e), try rig.a2(rig.add, e, e));
     ops = (try polycanon.readPolyOps(rig.site, plain)).?;
-    const done2 = (try completePolyOps(rig.site, null, ops)).?;
+    const done2 = (try completePolyOps(rig.site, null, ops, 0)).?;
     try testing.expect(done2.zero == null);
 }

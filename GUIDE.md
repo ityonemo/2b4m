@@ -2468,6 +2468,16 @@ In a **ring theory** (`neg`/`sub` and their lemmas in scope, e.g. `integer`),
   directly. (In a pure-ℕ theory like `peano`, `neg`/`sub` are absent and those
   folds are simply skipped — `polynomial(peano)` is unchanged.)
 
+**A power at a natural exponent unfolds by its laws.** Where the theory states
+`powerZero`/`powerSucc` (or, spelling the operation `powerAtNatural`, the
+`powerAtNaturalZero`/`powerAtNaturalSucc` pair), `power(t, n)` unfolds by
+`power(a, ZERO) = ONE` and `power(a, succ(n)) = mul(power(a, n), a)`. A numeral
+exponent therefore expands into repeated multiplication, so `power(x, 2) = x·x` and
+`(x+1)² = x² + 2x + 1` certify. A successor over a symbolic exponent unfolds once,
+`power(x, succ(k)) = x·power(x, k)`, and the symbolic power below it stays a factor.
+A theory stating neither pair leaves every power an opaque factor.
+
+
 Scope: identities only (`=`); cancellation (`x·a = x·b ⊢ a = b`) is not an
 identity — that stays with `mulCancel`/`arithmetic`. `neg(x)` on a bare variable
 stays an opaque atom (the coefficient model is unsigned), so `x + neg(x)` cancels

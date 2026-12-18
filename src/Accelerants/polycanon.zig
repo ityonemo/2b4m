@@ -51,6 +51,16 @@ pub const Ops = struct {
     succ: ?term.SymId,
     prev: ?term.SymId,
     sort: term.SortId, // operand sort for freshly-built pattern fvars
+    /// `power(base, exponent)` at a natural exponent: unfolded by its `powerZero`/`powerSucc`
+    /// laws, so a numeral exponent expands to repeated multiplication and a symbolic one stays
+    /// an opaque factor. The exponent's own `succ`/`ZERO` are recorded apart from the ring's,
+    /// since the exponent is a natural whatever the base's sort.
+    power: ?term.SymId = null,
+    exponent_succ: ?term.SymId = null,
+    exponent_zero: ?term.SymId = null,
+    exponent_sort: ?term.SortId = null,
+    /// the names the theory states `power`'s two laws under; null leaves `power` opaque
+    power_laws: ?struct { zero: StrId, succ: StrId } = null,
 };
 
 /// A hardcoded ring rewrite rule set + how the emitted cert cites each rule (the well-known
@@ -163,6 +173,39 @@ pub fn polyRules(self: *Site, ops: Ops, qualifier: StrId, loc: u32) Error!PolyRu
     try pushIdentityFold(self, &acc, ops, qualifier, .mul_zero_right);
     try pushIdentityFold(self, &acc, ops, qualifier, .add_zero_left);
     try pushIdentityFold(self, &acc, ops, qualifier, .add_zero_right);
+
+    // power at a natural exponent: `powerZero` and `powerSucc`, each built only when the goal's
+    // exponents spell its constructor. Run to fixpoint with the folds above, a numeral exponent
+    // unwinds into a product (`power(x, 2)` → `mul(mul(ONE, x), x)` → `mul(x, x)`); a symbolic
+    // exponent matches neither and the power stays a factor.
+    if (ops.power != null and ops.power_laws != null) {
+        const power = ops.power.?;
+        const laws = ops.power_laws.?;
+        const exponent_sort = ops.exponent_sort orelse ops.sort;
+        const exponent_binder = struct {
+            fn b(name: StrId, sort: term.SortId) rewrite.Binder {
+                return .{ .fvar = name, .sort = sort };
+            }
+        }.b;
+        // powerZero: power(a, ZERO) = ONE
+        if (ops.exponent_zero != null and ops.one != null) {
+            const a = try freshFvar(self, ops);
+            const binders = try self.ctx.arena.dupe(rewrite.Binder, &.{binder(a.name, ops)});
+            const lhs = try app(self, power, &.{ a.term, try app(self, ops.exponent_zero.?, &.{}) });
+            const rhs = try app(self, ops.one.?, &.{});
+            try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, laws.zero, qualifier);
+        }
+        // powerSucc: power(a, succ(n)) = mul(power(a, n), a)
+        if (ops.exponent_succ != null and ops.mul != null) {
+            const a = try freshFvar(self, ops);
+            const n_name = try narrow(self.freshNamed("p#"));
+            const n = try self.pool.add(.{ .fvar = .{ .name = n_name, .sort = exponent_sort } });
+            const binders = try self.ctx.arena.dupe(rewrite.Binder, &.{ binder(a.name, ops), exponent_binder(n_name, exponent_sort) });
+            const lhs = try app(self, power, &.{ a.term, try app(self, ops.exponent_succ.?, &.{n}) });
+            const rhs = try app(self, ops.mul.?, &.{ try app(self, power, &.{ a.term, n }), a.term });
+            try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, laws.succ, qualifier);
+        }
+    }
 
     // -- OPTIONAL ring folds (gated on goal-present operators) -----------------------
     if (ops.sub != null and ops.neg != null and ops.add != null) {
@@ -786,6 +829,26 @@ pub fn collectPolyOps(site: *Site, id: TermId, ops: *Ops, have_add: *bool, have_
                 ops.succ = a.sym;
             } else if (std.mem.eql(u8, name, "prev")) {
                 ops.prev = a.sym;
+            } else if ((std.mem.eql(u8, name, "power") or std.mem.eql(u8, name, "powerAtNatural")) and a.args.len == 2) {
+                // a power multiplies, so it is multiplicative structure; its exponent's own
+                // `succ`/`ZERO` (a natural's, whatever the base's sort) are what its laws unfold.
+                ops.power = a.sym;
+                have_mul.* = true;
+                const exponent = site.pool.args(a)[1];
+                ops.exponent_sort = @enumFromInt(@intFromEnum(site.termSort(exponent)));
+                var cur_exp = exponent;
+                while (true) {
+                    const en = site.pool.get(cur_exp);
+                    if (en != .app) break;
+                    const ename = vocabName(site, @enumFromInt(@intFromEnum(en.app.sym)));
+                    if (std.mem.eql(u8, ename, "ZERO") and en.app.args.len == 0) {
+                        ops.exponent_zero = en.app.sym;
+                        break;
+                    }
+                    if (!std.mem.eql(u8, ename, "succ") or en.app.args.len != 1) break;
+                    ops.exponent_succ = en.app.sym;
+                    cur_exp = site.pool.args(en.app)[0];
+                }
             }
         }
         // `.pred` is NOT descended (the original had no `.pred` arm — only app/eq/bin/not/quant).

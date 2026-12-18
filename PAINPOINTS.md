@@ -40,36 +40,6 @@ reach, and §9.2's headline result is exactly that.
 Not defects — real boundaries that cost a round each until known. Some are also documented
 elsewhere; they stay here because the COST is the point.
 
-## 22. `polynomial` is a SCALAR-layer tactic
-
-It binds `add`/`mul`/`ZERO`/`succ` by WELL-KNOWN NAME, so over a polynomial carrier whose
-operations are `addP`/`mulP` it reports `the goal has no add/mul structure`. Confirmed across
-the corpus: every `using polynomial(...)` sits over the COEFFICIENT ring.
-
-Easy to misread as "broken here", because the goal plainly IS a ring identity. **Corollary
-worth planning around:** a new polynomial layer must state its own
-distributivity/identity/negation lemmas, since no tactic will supply them.
-
-**`power` IS AN OPAQUE ATOM TO IT, even at a literal exponent (user, 2026-12-04).** The tactic
-canonicalizes to sorted sums of sorted monomials over `add`/`mul` (plus `sub`/`neg` in a ring),
-and `power` is simply not in that vocabulary — so `power(x, 2) = mul(x, x)` does not certify:
-
-    polynomial: sides expand differently: 'power(x, succ(succ(ZERO)))' vs 'mul(x, x)'
-
-This is worth fixing rather than working around, because `power` IS in the base vocabulary of
-the files that want the tactic — ℕ, ℤ, ℚ, ℝ, ℂ and the field/polynomial layers all declare or
-alias it (see the exponent convention in `.claude/rules/std-guide.md`), so a goal mixing
-`power` with `mul` is ordinary, not exotic. The shape of the fix is small: at a NUMERAL
-exponent, expand `power(t, n)` into `n` copies of `t` in the monomial before sorting — the same
-move the tactic already makes for numeral COEFFICIENTS, where a `succ`-tower expands into
-repeated addition. A symbolic exponent stays opaque, as it must.
-
-**WANTED (user, 2026-12-04): `polynomial` should DETECT `power(...)` and do the right thing.**
-Deferred rather than declined — not built when found, but it is a gap in the tactic, not a
-rule about how to write proofs. Until it lands, read the diagnostic correctly: the goal is a
-ring identity, the tactic is right to decline, and what is missing is the tactic's vocabulary
-rather than anything in the proof.
-
 ## 23. Smaller language facts, each of which cost a round
 
 - **A step cannot carry its own `proof … qed`.** An inner universal needing its own induction
