@@ -154,27 +154,6 @@ polynomial's coefficients", and the probe answered `add(r, s)`.
 **Generalizes:** any std predicate with a conjunct nothing has consumed carries this risk.
 Worth a sweep.
 
-## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
-
-`[using theory(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
-**trust seam** and the ONE way to cite an imported fact; a qualified `[by cite lib.thm]` is an
-error.
-
-But `specialize` takes no `theory(...)` form, and its HEAD may still be qualified.
-`[using specialize theory(src) unitLeft(UNIT)]` is a parse error (`expected ']', got '('`),
-while `[using specialize src.unitLeft(UNIT)]` checks — so an imported `forall` theorem needed at
-concrete arguments is cited off the seam, through the one qualified form the import rule did
-not close.
-
-**Measured:** ~2000 `using specialize` steps in `std`/`aata` name a QUALIFIED (cross-file)
-head, against ~3600 uses of `using theory(`. So over a third of cross-file citation bypasses the
-seam, for the one reason the seam most wants to cover — the step is mechanical, so `--fast`
-could trust it as a unit but instead re-checks each one.
-
-The fix is additive: accept `theory(I)` as a prefix on `specialize`'s head, resolving through
-`I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing about the
-specialization changes; only which trust record it carries.
-
 ## 17d. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
 
 `check --axioms <file> <theorem>` is the right tool for "is this proof generic?" — what a proof
@@ -217,43 +196,6 @@ was never re-exported into `ring/polynomial.b4m`; `leading.b4m` aliased `degreeA
 
 Not defects — real boundaries that cost a round each until known. Several are now
 documented; they stay here because the COST is the point.
-
-## 18. `simplify` proves IDENTITIES, not CONSEQUENCES
-
-Re-probed: a rearrangement like `0 = X + r·t ⟹ X = r·(−t)` is not a `simplify` goal at all,
-however simple it looks. Easily the chapter's most frequent single friction, hit at a
-dozen-plus sites.
-
-`simplify` DOES chain substitutions (`A = B`, `B = C` ⊢ `f(A) = f(C)`). The boundary is
-consequence-vs-identity, plus the rewrite limit on long chains. **When it fails, write the
-explicit `rewrite` chain** — each is bidirectional and does one substitution, and since the
-one-ref form landed a congruence needs no reflexive scaffold.
-
-## 19. `specialize` cannot discharge a LATER antecedent while leaving an earlier one open
-
-The hypotheses handed to `specialize` are matched by content, so their order does not matter
-(`law: forall x; p(x) -> q(x) -> r(x)` specialized with `q`-step then `p`-step gives `r(C)`).
-What it cannot do is SKIP one: handing over only the `q` step and claiming `p(C) -> r(C)` fails
-with "the claim does not match the instance's conclusion … instance: p(C) -> q(C) -> r(C)" —
-nothing was discharged. `gaussLemmaAtDOne` has seven antecedents with the scaling equation
-SIXTH, which is exactly this shape.
-
-**What works: claim the instance VERBATIM — every antecedent included — then discharge the one
-you have with `tautology`**, which consumes an implication by CONTENT rather than position.
-
-**And it needs term args for binders that FOLLOW a premise.** `conjugationIsMultiplicative`
-is `forall sigma; invertible(sigma) -> forall f, g; …`, and specializing at `sigma` alone
-leaves `f`/`g` unbound — the diagnostic shows the remainder as `forall b1: Fn; forall b2: Fn`,
-accurate but easy to misread as a shape mismatch. **Put EVERY term in the parens regardless of
-where its binder sits.**
-
-Two more citation shapes, a cycle each:
-
-- **Inside a `case` arm, the arm label names a SUBPROOF.** `[using tautology <arm-label>]`
-  errors ("names a subproof; a step reference is required") — restate the assumption first
-  with `[by hypothesis <arm-label>]`.
-- **A schema citing a schema instantiates the inner one AT ITS OWN PARAMETER:**
-  `[using instantiation innerSchema((fun g: Fn => inQ(g))) refs]`.
 
 ## 22. `polynomial` is a SCALAR-layer tactic
 
@@ -629,6 +571,9 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
 - **A schema nothing instantiated was never checked, yet the run was green** [12] — FIXED: `check --library` fails on a root-file theorem-schema no proof instantiates, directly or through a model, and names each one; std's were given exercises.
+- **`specialize` could not take a `theory(I)` head** [17b] — not a defect: a qualified `I.thm` in an accelerant's head or ref slot IS the cross-file citation, and `[using theory(I) thm]` cites a fact whole. GUIDE and the cheatsheet state the one rule.
+- **`simplify` proves identities, not consequences** [18] — a boundary, documented on the cheatsheet's `simplify` line: write the `rewrite` chain.
+- **`specialize` could not skip an antecedent** [19] — FIXED: the claim may keep antecedents no hyp discharges, in the instance's order. The entry's citation tips (a case-arm label, a schema citing a schema, every term in the parens) are on the cheatsheet.
 - **`arithmetic` called `n <= add(n, g)` over ℕ false** [41, narrowed] — FIXED: `nonneg` is read from the theory the step takes its laws from and from its `(theory)` selector, so a variable addend stays ℕ, and `n < add(n, succ(g))` certifies. The `<=` certificate remains, as entry 41.
 - **A `<-` theory missing a law the certificate cites failed as a scope error in the source file** [14] — FIXED: the rejection names the theory the step took its laws from as the one lacking the law. The `word(A <- B)` substitution itself is in GUIDE `### TACTIC: model`.
 - **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.

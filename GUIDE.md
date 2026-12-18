@@ -1191,8 +1191,10 @@ other paths resolve relative to the importing file.
 theory peano <<< "std/peano.b4m"
 ```
 
-A cross-file citation is a `theory` `using` step. By default it is fully
-verified; under `--fast` (or `--fast-only theory`) it is *admitted* — accepted
+A fact from another file is cited whole with a `theory` `using` step, or by a qualified
+`I.thm` in an accelerant's head or ref slot (`[using specialize I.thm(args) …]`); a kernel
+`[by cite …]` names a same-file fact only. A `theory` step is fully
+verified by default; under `--fast` (or `--fast-only theory`) it is *admitted* — accepted
 by matching the cited statement — and disclosed in the summary. Admitting the
 word trusts the citation SHAPE, not the imported proof: a demanded imported
 theorem is still re-checked in its own file, so a broken import is caught
@@ -2190,10 +2192,11 @@ theory lib <<< "std/lib.b4m"
   [using theory(lib) congThm]
 ```
 
-This is the explicit cross-file-citation **accelerant** — the file-boundary trust
-seam, mirroring `model`, and the ONE way to cite an imported fact: a cross-file
-citation is an accelerated step `--fast` can trust as a unit. A qualified
-`[by cite lib.thm]` is an error; `by cite` names a SAME-file fact.
+This cites an imported fact WHOLE — the goal is its statement — as an accelerated step
+`--fast` can trust as a unit, mirroring `model`. An accelerant reaches an imported fact
+the same way through a qualified name in its head or ref slot (`[using specialize
+lib.thm(args) h]`, `[using tautology lib.thm h]`). A qualified `[by cite lib.thm]` is an
+error; the kernel `by cite` names a SAME-file fact.
 
 ## The kernel
 

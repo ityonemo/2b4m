@@ -463,11 +463,11 @@ qed
 All of these take the `using` keyword: `[using simplify …]`, `[using specialize HEAD(args) …]`,
 `[using instantiation NAME(args) refs…]` (monomorphize a schema; refs discharge its leading
 antecedents), `[using model(M) src.thm]` (transfer a source theorem through model M),
-`[using theory(I) thm]` (cite a fact — axiom or theorem — from import I's file — the ONLY cross-file
-citation; a qualified `[by cite I.thm]` is an error. Use
-`theory(I)` across a file boundary, `by cite` for a same-file fact).
+`[using theory(I) thm]` (cite a fact — axiom or theorem — from import I's file, cited whole; a qualified `[by cite I.thm]` is an error, since the kernel
+`by cite` names a same-file fact. Inside an accelerant, a qualified `I.thm` in the head or a ref
+slot is the cross-file citation: `[using specialize I.thm(args) h]`).
 
-- `simplify` — equational rewriting to a shared normal form (always emits kernel steps).
+- `simplify` — equational rewriting to a shared normal form (always emits kernel steps). It proves IDENTITIES, not consequences: `0 = X + r·t ⟹ X = r·(−t)` is no `simplify` goal. When it fails, write the `rewrite` chain (each one substitution, bidirectional).
 - `assoc_commut` / `assoc_commut_quantified` — reorder an A/C sum by the laws named after its operator, `<op>IsAssociative`/`<op>IsCommutative`/`<op>LeftSwap`, in the file the step spells it in or down that spelling's alias chain; it takes no arguments, so a custom operator states its laws under those names; `_quantified` peels a `forall` prefix.
 - `assoc(assocLemma)` — associativity-ONLY equality (required lemma arg; no commutativity).
 - `polynomial(theory)` — nonlinear `add`/`mul` identity by canonical expansion. In a **ring theory** (`neg`/`sub` in scope) it also expands `sub`/`neg`, cancels inverses (`t+neg(t)→0`), and folds numeral coefficients by expansion (`2q+2q=4q`, `(2q+1)²=4q²+4q+1`); pure-ℕ (`peano`) unaffected.
@@ -609,6 +609,9 @@ A recurring wrong assumption, imported from Python, is that `theory` dumps names
   the contradiction, `discharge`), then let `tautology` close it. If the countermodel
   names atoms you believe are linked, that link is the step you still owe.
 - `common_conclusion` is BINARY. 3-way → `case`.
+- **A `case` arm's label names a SUBPROOF**, so `[using tautology <arm-label>]` fails ("names a subproof; a step reference is required"): restate the assumption with `[by hypothesis <arm-label>]` and cite that step.
+- **A schema citing a schema instantiates the inner one AT ITS OWN PARAMETER**: `[using instantiation innerSchema((fun g: Fn => inQ(g))) refs]`.
+- **`specialize` takes EVERY term in its parens, wherever the binder sits**: for `forall sigma; invertible(sigma) -> forall f, g; …` write `law(sigma, f, g)`. With `sigma` alone the remainder prints as `forall b1: Fn; forall b2: Fn`, which reads like a shape mismatch.
 - Cite a theorem/axiom as a `[by cite X]` STEP before a later `apply_at` refs that step.
 - No `<->`; use `iff`. No `<->`-style iff intro/elim beyond `make_equivalence`/`equiv_forward`/`equiv_converse`.
 - An `oper` cannot take a `-> Prop` parameter; predicates are opaque (no body). (`Prop` is not a nameable sort, so `=> Prop` fails as `reference not found: 'Prop'` — there is no term-sort-vs-Prop rule to remember.)
