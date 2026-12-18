@@ -596,6 +596,23 @@ pub fn addTests(
         \\      pImpliesQ  (tests/cases/cli/axioms_report.b4m:16)
         \\
     );
+    // A MODEL TRANSFER rests on the target's axioms just as a local proof does, so the two
+    // lists read alike; the report names the transfer, and only the transfer.
+    ctx.ok(&.{ "check", "tests/cases/cli/axioms_report_transfer.b4m", "markedHasAWitness", "--axioms" },
+        \\OK: 15 declarations, 1 facts proved
+        \\  — fully verified
+        \\  — rests on 1 axiom(s):
+        \\      redIsWarm  (tests/cases/cli/axioms_report_transfer.b4m:26)
+        \\  — by transfer through ColorMarks (tests/cases/cli/axioms_report_transfer.b4m) from tests/cases/cli/axioms_report_transfer.b4m
+        \\
+    );
+    ctx.ok(&.{ "check", "tests/cases/cli/axioms_report_transfer.b4m", "localWitness", "--axioms" },
+        \\OK: 15 declarations, 1 facts proved
+        \\  — fully verified
+        \\  — rests on 1 axiom(s):
+        \\      redIsWarm  (tests/cases/cli/axioms_report_transfer.b4m:26)
+        \\
+    );
     ctx.fail(&.{ "check", "tests/cases/namespaces/hole.b4m", "restsOnHole", "--axioms" },
         \\error: 1 uncited hole(s) remain (default mode rejects them; use --draft while filling them, or `cites "<source>"` if an external source vouches for one):
         \\  - zeroIsEven  (tests/cases/namespaces/hole.b4m:10)  — rested on by: restsOnHole

@@ -161,6 +161,9 @@ holes_used: std.ArrayList(InternPool.StrId) = .empty,
 /// itself rests on axioms (inherited in `resolveFactRef` from `ctx.axiom_taint`). Deduped.
 /// Recorded against the published fact for the `--axioms` report ONLY. [[axiom-tracking-plan]]
 axioms_used: std.ArrayList(InternPool.Index) = .empty,
+/// MODEL TRANSFERS this proof's OWN steps cite, one per (model, source file) — direct, never
+/// inherited. Recorded against the published fact for the `--axioms` report ONLY.
+transfers_used: std.ArrayList(Context.Transfer) = .empty,
 /// KNOWN PROPOSITIONS (see Elab.Known): what binders, hypotheses and proved steps have TAUGHT,
 /// looked up by identity at every guarded application. `blocks` points at `low_blocks`.
 known: Elab.Known = undefined,
@@ -2496,6 +2499,15 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     };
     const tns = self.ctx.interner.namespace(cited_model, src_file) catch return error.OutOfMemory;
     try self.citeUnderSubstitution(.{ .namespace = tns, .name = base });
+    // the `--axioms` report's transfer line: the model as WRITTEN at the cite, for a proof in
+    // the universe (a proof already under a model is itself a transfer, never a reported root).
+    // Both passes reach here, so dedupe.
+    if (self.model == .universe or self.model == InternPool.Index.none) {
+        const t: Context.Transfer = .{ .model = model_ix, .source_file = src_file };
+        for (self.transfers_used.items) |u| {
+            if (u.model == t.model and u.source_file == t.source_file) break;
+        } else try self.transfers_used.append(self.ctx.arena, t);
+    }
     if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = tns, .name = base })) |st| switch (st) {
         .proven => |ix| {
             // a SCHEMA source has no transferred proof of its own: it is the model's obligation

@@ -246,6 +246,19 @@ pub const ProjectResult = struct {
     /// `is_hole` set: it is an axiom to the kernel, and the report says so explicitly.
     axioms: []const Axiom,
 
+    /// the model transfers the checked theorem(s)' OWN proofs cite, `[using model(M) src.thm]`
+    /// — only computed with `axioms`. The axiom list of a transfer reads like a local proof's
+    /// (both rest on the target's axioms), so this says which it is.
+    transfers: []const Transfer = &.{},
+
+    pub const Transfer = struct {
+        model: []const u8,
+        /// the file the model is declared in
+        model_path: []const u8,
+        /// the file the transferred theorem comes from
+        source_path: []const u8,
+    };
+
     pub const Axiom = struct {
         name: []const u8,
         path: []const u8,
@@ -311,7 +324,50 @@ fn collectAxioms(arena: std.mem.Allocator, ctx: *Context, only: ?[]const u8) ![]
     return out.items;
 }
 
-/// The loaded project state after a demand run: for tools that must READ the result
+/// The model transfers the root theorem(s)' own proofs cite (the `--axioms` report's transfer
+/// lines), deduped across roots, sorted by model then source.
+fn collectTransfers(arena: std.mem.Allocator, ctx: *Context, only: ?[]const u8) ![]const ProjectResult.Transfer {
+    const want: ?InternPool.StrId = if (only) |t| try ctx.interner.internString(t) else null;
+    var seen: std.AutoHashMapUnmanaged(Context.Transfer, void) = .empty;
+    var out: std.ArrayList(ProjectResult.Transfer) = .empty;
+    for (ctx.root_files.items) |rf| {
+        const root_idx = @intFromEnum(rf);
+        const rsrc = ctx.files.get(root_idx).source;
+        const root_pf = try ctx.fileIndex(ctx.files.get(root_idx).path);
+        const rns = try ctx.interner.namespace(.universe, root_pf);
+        for (ctx.parsed.get(root_idx).decls) |decl| {
+            if (decl != .theorem) continue;
+            const nt = ast.theoremName(decl.theorem);
+            const name = try ctx.interner.internString(rsrc[nt.start..nt.end]);
+            if (want) |w| if (name != w) continue;
+            const state = ctx.facts.lookup(ctx.io, .{ .namespace = rns, .name = name }) orelse continue;
+            if (state != .proven) continue;
+            const ts = ctx.transfers.get(state.proven) orelse continue;
+            for (ts) |t| {
+                if ((try seen.getOrPut(arena, t)).found_existing) continue;
+                const home = ctx.interner.keyOf(t.model).model.home;
+                const home_ns = try ctx.interner.namespace(.universe, home);
+                const model_name = ctx.idents.nameOf(ctx.io, home_ns, t.model) orelse continue;
+                const model_fid = ctx.fileOf(home) orelse continue;
+                const source_fid = ctx.fileOf(t.source_file) orelse continue;
+                try out.append(arena, .{
+                    .model = ctx.interner.stringBytes(model_name),
+                    .model_path = ctx.files.get(@intFromEnum(model_fid)).path,
+                    .source_path = ctx.files.get(@intFromEnum(source_fid)).path,
+                });
+            }
+        }
+    }
+    std.mem.sort(ProjectResult.Transfer, out.items, {}, transferLessThan);
+    return out.items;
+}
+
+fn transferLessThan(_: void, x: ProjectResult.Transfer, y: ProjectResult.Transfer) bool {
+    const order = std.mem.order(u8, x.model, y.model);
+    if (order != .eq) return order == .lt;
+    return std.mem.lessThan(u8, x.source_path, y.source_path);
+}
+
 /// The loaded project state after a demand run: for tools that must READ the result
 /// rather than just count it.
 pub const LoadedProject = struct {
@@ -576,6 +632,7 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .facts_proved = counts.proven,
         .holes = holes.items,
         .axioms = if (want_axioms) try collectAxioms(arena, ctx, theorem) else &.{},
+        .transfers = if (want_axioms) try collectTransfers(arena, ctx, theorem) else &.{},
         .files_checked = roots.len,
         .fact_trace = ctx.fact_trace.items,
         .decoded_instances = ctx.decoded_instances.items,

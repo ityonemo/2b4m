@@ -1117,6 +1117,11 @@ pub fn main(init: std.process.Init) !u8 {
                 if (a.is_definition) try out.writeAll("  — DEFINITION");
             }
         }
+        // A TRANSFER's list reads like a local proof's (both rest on the target's axioms,
+        // the transfer through its model's discharges), so name each model the proof cites.
+        for (result.transfers) |t| {
+            try out.print("\n  — by transfer through {s} ({s}) from {s}", .{ t.model, t.model_path, t.source_path });
+        }
     }
     // --draft with holes: loud disclosure that the result rests on aspirational
     // placeholders, listing them. Exit stays 0.

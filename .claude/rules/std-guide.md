@@ -314,3 +314,23 @@ nothing because the existing one is named differently.
 
 **Search by the distinctive TERM, not a guessed name** (`exists v: Seq; … at(v, i) = power(…)`),
 and use the `2b4m-query` tooling rather than grep for anything shape-related.
+
+## Before porting a proof down a layer: survey it
+
+**Ask `check --axioms <file> <theorem>` whether the proof is generic.** What a proof cites settles
+it; the statement's vocabulary does not. A statement over `coeffRatPoly` and `rational.mul` looks
+ℚ-specific and may rest on nothing but ring axioms. A proof that is already a transfer says so
+with a `— by transfer through M` line, since its axiom list reads like a local proof's.
+
+**Survey the dependency chain, not only the axiom list.** A proof can rest on generic axioms and
+still sit on helpers that were never ported: `negationPreservesTheDegree` read as generic, and
+porting it meant first porting a 75-line helper the axiom list never mentions.
+
+**Grep the whole layer below, not the file you expect.** Generic lemmas already lived in
+`std/ring/polynomial/leading.b4m` when a survey covered only `polynomial.b4m` and
+`monomial.b4m`. Re-check immediately before acting, because your own work in the meantime can
+change the count.
+
+**When adding a directional lemma, add both directions.** A layer built to satisfy one consumer
+gets that consumer's handedness, and the other forms stay unwritten until something blocks:
+`std/ring.b4m` once had no `neg(ZERO) = ZERO`, so it had no nonzero-negation fact either.

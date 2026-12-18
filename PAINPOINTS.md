@@ -40,49 +40,7 @@ reach, and §9.2's headline result is exactly that.
 
 ---
 
-# PART 2 — ENGINE DEFECTS AND MISSING CHECKS
-
-Things the engine could reasonably do and does not.
-
-## 17d. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
-
-`check --axioms <file> <theorem>` is the right tool for "is this proof generic?" — what a proof
-CITES settles it, where the statement's vocabulary does not. A statement over `coeffRatPoly` and
-`rational.mul` looks ℚ-specific and may rest on nothing but ring axioms. That much works.
-
-**But it cannot tell a MODEL TRANSFER from a local proof.** A transfer still rests on the
-target's axioms, so an already-transferred theorem reports the target's own CONSTRUCTION
-axioms. `theIntegerProductsLeadingCoefficient` listed ℤ's `addSuccLeft`, `addPrevLeft`,
-`intCases`, `nonnegInduction` — which reads exactly like an induction over ℤ's constructors and
-is in fact the transferred proof's transitive closure. Three of four "duplications" surveyed
-this way were already one-line transfers. **The direct check is `grep "using model"` inside the
-proof body**, and it takes one command.
-
-**And it cannot see UNPORTED SCAFFOLDING beneath a proof.** `negationPreservesTheDegree` read as
-generic and was — but porting it meant first porting a 75-line helper the axiom list never
-mentioned. Survey the dependency chain, not just the axiom list.
-
-**Two further survey hazards, both measured:**
-
-- **A survey goes stale from your OWN work.** An agent surveying six dependencies ported one
-  mid-run, then reported its original count and wrongly concluded a three-deep chain blocked it,
-  when five of six were by then in place. Re-check immediately before acting.
-- **And from an unchecked candidate file.** Another missed that two generic lemmas already lived
-  in `std/ring/polynomial/leading.b4m`, because its grep covered `polynomial.b4m` and
-  `monomial.b4m` only. Grep the whole layer, not the file you expect.
-
-**The process rule this all serves:** before inducting over a polynomial recursion, check
-whether the fact belongs one layer down — one `--axioms` call plus a grep of the layer below.
-And **when adding a directional lemma, add both directions**: a layer gets built to satisfy one
-consumer, that consumer's proofs happen to be left-handed, and the right forms are never
-written, invisible until something blocks. Five such gaps surfaced in one refactor
-(`std/ring.b4m` had no `neg(ZERO) = ZERO`, hence no nonzero-negation fact; `negationOfZeroIsZero`
-was never re-exported into `ring/polynomial.b4m`; `leading.b4m` aliased `degreeAtMost` but not
-`definitionOfHasDegreeAtMost`).
-
----
-
-# PART 3 — TACTIC AND LANGUAGE BOUNDARIES
+# PART 2 — TACTIC AND LANGUAGE BOUNDARIES
 
 Not defects — real boundaries that cost a round each until known. Some are also documented
 elsewhere; they stay here because the COST is the point.

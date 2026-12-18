@@ -132,6 +132,14 @@ OK: 286 declarations, 1 facts proved
 `addSuccLeft`, `mulSuccLeft` — arrive only inside the certificates its
 `arithmetic` steps generate, which is exactly the gap a syntactic scan leaves.)
 
+A model transfer rests on the TARGET's axioms, the ones its model's discharges are proved
+from, so its list reads like a local proof's. The report adds a line for each
+`[using model(M) src.thm]` step the checked proof itself takes:
+
+```
+  — by transfer through IntPolyIsARingPoly (std/integer/polynomial.b4m) from std/ring/polynomial/leading.b4m
+```
+
 A `hole` is an axiom as far as the kernel is concerned, so it is listed too and
 marked `— HOLE`. Default mode rejects a hole-bearing run before the report, so a
 marked hole appears only under `--draft`.

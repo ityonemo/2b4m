@@ -508,6 +508,9 @@ fn proveSteps(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *State, k
             // record the AXIOMS this proof transitively rests on (the `--axioms` report only).
             if (st.prove.axioms_used.items.len > 0)
                 try self.recordAxiomTaint(fact, st.prove.axioms_used.items);
+            // and the model transfers its own steps cite (the same report)
+            if (st.prove.transfers_used.items.len > 0)
+                try self.recordTransfers(fact, st.prove.transfers_used.items);
             try self.facts.commit(self.io, key, fact);
         },
     }

@@ -254,6 +254,11 @@ schemas_instantiated: std.AutoHashMapUnmanaged(SchemaAt, void) = .empty,
 /// that list (via `resolveFactRef`, accumulated in `Prove.axioms_used`) — the same side-channel
 /// shape as `hole_taint`, and likewise never consulted for a proof verdict.
 axiom_taint: std.AutoHashMapUnmanaged(InternPool.Index, []const InternPool.Index) = .empty,
+/// MODEL TRANSFERS (the `--axioms` report): a published fact Index -> the model transfers its
+/// OWN proof cites, `[using model(M) src.thm]`, one per (model, source file). Direct steps
+/// only, not inherited: it answers "is this proof a transfer?", which the axiom list cannot,
+/// since a transfer rests on the target's axioms the way a local proof does. Under `side_lock`.
+transfers: std.AutoHashMapUnmanaged(InternPool.Index, []const Transfer) = .empty,
 /// THE PROOF TREE: a published fact Index -> the `(namespace, name)` of the proof that
 /// DEMANDED it, or null for a root (a theorem the run was asked to check).
 ///
@@ -776,7 +781,6 @@ pub fn recordHoleReached(self: *Context, decl: HoleDecl) std.mem.Allocator.Error
     try self.holes_reached.append(self.arena, decl);
 }
 
-/// Record that a `model` names `fact` as a discharger — `--library` counts that as USE.
 pub const SchemaAt = struct { file: InternPool.Index, name: InternPool.StrId };
 
 /// Note that a proof demanded an instance of the schema `name` declared in `file`.
@@ -786,6 +790,17 @@ pub fn recordSchemaInstantiated(self: *Context, at: SchemaAt) std.mem.Allocator.
     try self.schemas_instantiated.put(self.arena, at, {});
 }
 
+/// A `[using model(M) src.thm]` step: the model it names and the file `src.thm` comes from.
+pub const Transfer = struct { model: InternPool.Index, source_file: InternPool.Index };
+
+/// Record the model transfers `fact`'s own proof cites (the `--axioms` report). Publish-time.
+pub fn recordTransfers(self: *Context, fact: InternPool.Index, transfers: []const Transfer) std.mem.Allocator.Error!void {
+    self.side_lock.lock();
+    defer self.side_lock.unlock();
+    try self.transfers.put(self.arena, fact, transfers);
+}
+
+/// Record that a `model` names `fact` as a discharger — `--library` counts that as USE.
 pub fn recordModelDischarged(self: *Context, fact: InternPool.Index) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();

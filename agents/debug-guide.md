@@ -95,6 +95,11 @@ cannot. A `hole` is an axiom to the kernel, so it is listed and marked, and ther
 appears under `--draft`. Useful beyond auditing: if a proof rests on something surprising,
 the surprise is usually the bug.
 
+A model transfer's list is the target's axioms, which reads like a local proof's, so each
+`[using model(M) src.thm]` step of the checked proof adds a `— by transfer through M (file)
+from src-file` line. Only the proof's own steps count: a transfer reached through a cited
+theorem is not listed.
+
 ## `2b4m debug accelerant` — what proof did this tactic generate?
 
 ```
