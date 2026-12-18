@@ -516,7 +516,7 @@ fn arithCountermodelFail(
     prems: []const ArithPremise,
 ) Error!?Accelerants.Synthetic {
     for (cm.values) |a| if (a.term) |offending| if (!pinnedByClause(site, prems, offending))
-        return site.fail(loc, "arithmetic: '{s}' is outside linear arithmetic", .{try site.renderTerm(offending)});
+        return site.fail(loc, "arithmetic: '{s}' is outside linear arithmetic, so the decision cannot settle this step and no certificate proves it; cite the facts that fix its value, or name a proven theorem with `fallback(thm)`", .{try site.renderTerm(offending)});
     // a defined constant pinned by its clause is not a variable of the countermodel
     var free_values: std.ArrayList(@TypeOf(cm.values[0])) = .empty;
     for (cm.values) |a| if (a.term == null) try free_values.append(site.ctx.arena, a);
@@ -633,21 +633,13 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
                 for (cm.values) |a| if (a.term) |t| if (!pinnedByClause(site, prems, t)) {
                     abstained = true;
                 };
-                // THE INVARIANT IS ONE-DIRECTIONAL.
-                //   - `--fast` must NEVER reject what strict can certify: a certificate is
-                //     kernel-checked proof the statement is true, so rejecting it is simply
-                //     wrong. `--fast` is the WEAKER check; on an abstention it accepts.
-                //   - `--fast` MAY accept what strict rejects — strict rejects for want of a
-                //     CERTIFICATE, which is a fact about the certifier's reach, not about the
-                //     statement.
-                //   - Neither mode may accept something FALSE: a genuine countermodel (nothing
-                //     opaque in it) is a real refutation and rejects in both.
+                // AN ABSTENTION IS NOT A VERDICT, so neither mode may admit on it. Both fall
+                // through to the certifier: `--fast` must never reject what strict certifies, and
+                // must never accept a goal nothing adjudicated, which may be false. A certificate
+                // or a matching `fallback(thm)` carries the step; otherwise it fails in both modes,
+                // naming the unknown term. A genuine countermodel (nothing opaque in it) is a real
+                // refutation and rejects at once.
                 if (!abstained) return arithCountermodelFail(site, c.rule.start, cm, abs, prems);
-                if (site.admit_mode) {
-                    site.admit_ok = true;
-                    return null;
-                }
-                // strict: fall through to the certifier, which may prove what we could not decide.
             },
             .too_many_atoms => |n| return site.fail(c.rule.start, "arithmetic: {d} distinct atoms exceeds the limit of {d}", .{ n, smt.atom_limit }),
             .too_large => return site.fail(c.rule.start, "arithmetic: decision exceeded the work limit", .{}),
@@ -677,7 +669,15 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
     }
 
     if (!certified) {
-        if (c.fallback) |fb| return buildArithFallback(site, w, e, &b, fb, goal_p, prems, abs, c);
+        if (c.fallback) |fb| {
+            // `--fast` reaches here only from an abstention: a matching fallback carries it
+            const synthetic = try buildArithFallback(site, w, e, &b, fb, goal_p, prems, abs, c);
+            if (site.admit_mode and synthetic != null) {
+                site.admit_ok = true;
+                return null;
+            }
+            return synthetic;
+        }
         // DECIDE to produce a good error: a genuine non-consequence names the countermodel; a
         // valid-but-uncertifiable goal reports the fragment gap. Strip the ∀-Nat prefix +
         // inject the theory's per-variable `nonneg` guard (when it binds one) so a ℕ order
@@ -707,6 +707,12 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
     // certified on our own: a `fallback(thm)` is redundant (strict; --draft suppresses).
     if (c.fallback) |fb| {
         if (!site.ctx.verify.draft) return site.fail(fb.start, "'arithmetic' certifies this goal on its own — the fallback '{s}' is unnecessary; drop `fallback({s})`", .{ site.text(fb), site.text(fb) });
+    }
+
+    // `--fast` reaches here only from an abstention the certifier has now settled
+    if (site.admit_mode) {
+        site.admit_ok = true;
+        return null;
     }
 
     // package with the cert's ACTUAL conclusion (`proved_prop`), not the raw `goal_p`: the

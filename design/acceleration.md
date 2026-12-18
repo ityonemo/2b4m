@@ -79,12 +79,15 @@ A decision's "no" must be read for WHAT IT ESTABLISHED. A genuine countermodel a
 the statement and found it false — both modes reject. A refutation resting on an **abstracted
 opaque subterm** (`sumTo(succ(k))`, `mul(a, b)`) adjudicated *nothing*: the decision replaced
 the subterm with a fresh variable free to range, so the "countermodel" is an artifact of that
-abstraction, and a cited premise may well pin the subterm's value. That is an **abstention** —
-`--fast` accepts it and strict proceeds to the certifier.
+abstraction, and a cited premise may well pin the subterm's value. That is an **abstention**,
+and it is neither a rejection nor an admission. Both modes proceed to the certifier: a
+certificate, or a matching `fallback(thm)`, carries the step, and `--fast` then admits it
+without emitting the proof; otherwise the step fails in both modes, naming the unknown term.
 
-**So the decision gate runs in BOTH modes, but an abstention must not be treated as a
-rejection** — doing so lowers strict to the decision's reach and fails goals that are true
-and certifiable. `examples/gauss.b4m` is the gate for exactly that.
+Rejecting an abstention outright would lower strict to the decision's reach and fail goals that
+are true and certifiable; `examples/gauss.b4m` is the gate for that. Admitting one would let
+`--fast` accept a false goal, `lessThan(mul(a, b), ZERO)` for instance. A defined constant read
+through its clause is not an unknown: a countermodel assigning it is a real refutation.
 
 ## Where the boundary falls, per word
 
@@ -96,7 +99,7 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 
 | word | KEPT under `--fast` | DROPPED |
 |---|---|---|
-| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment only when its theory's `nonnegAll` licenses it); the Presburger/mixed **decision** — admits on `.valid`, or on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above); fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the certifier chain and its kernel certificate; `fallback(thm)` is never consulted |
+| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment only when its theory's `nonnegAll` licenses it); the Presburger/mixed **decision** — admits on `.valid`; on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above) runs the certifier chain or `fallback(thm)` and admits only what they carry; fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the kernel certificate; `fallback(thm)` is consulted only after an abstention |
 | `simplify` (+`_q`) | cited rule STATEMENTS (via `elaborateFactStatement`, no ProveTask); rule orientation; **both sides normalized to a shared normal form** | the `EqCert` join certificate |
 | `polynomial` (+`_q`) | goal has add/mul structure; ring vocabulary completion (`completePolyOps`, demanded in the read pass); **both sides canonicalized to one form** | `finishReorder`'s certificate |
 | `assoc` (+`_q`) | the lemma ARGUMENT's statement and its `f(f(a,b),c) = f(a,f(b,c))` shape; **both sides right-nested to one normal form** | `finishReorder`'s certificate |

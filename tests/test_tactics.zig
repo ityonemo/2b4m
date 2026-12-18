@@ -1250,6 +1250,11 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m" }, "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m:18:12: error: arithmetic: the statement is false\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m" }, "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m:18:12: error: arithmetic: the statement is false\n");
 
+    // A goal resting on an unknown term is not settled by the decision, so --fast does not admit
+    // it: with no certificate and no fallback it fails in both modes.
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m" }, "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m:22:12: error: arithmetic: 'mul(a, b)' is outside linear arithmetic, so the decision cannot settle this step and no certificate proves it; cite the facts that fix its value, or name a proven theorem with `fallback(thm)`\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m" }, "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m:22:12: error: arithmetic: 'mul(a, b)' is outside linear arithmetic, so the decision cannot settle this step and no certificate proves it; cite the facts that fix its value, or name a proven theorem with `fallback(thm)`\n");
+
     // Milestone C2a: ground goals replay as kernel-checked simplify certificates
     // over the well-known peano axioms — the default check accepts them
     ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_cert.b4m" });

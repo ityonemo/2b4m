@@ -2655,7 +2655,9 @@ chains, and mixed skeletons; goals whose replay would itself require
 induction fall back to the accelerated path. False statements report concrete
 values: `arithmetic: false at a := 0, b := 0`; a relation that is only
 undecidable because it hides a nonlinear term (e.g. `mul(a, b) = mul(b, a)`)
-reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel.
+reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel. Such a step
+needs a certificate (the facts that fix the term's value, cited) or a `fallback(thm)`, in both
+modes: `--fast` does not accept a goal its decision could not settle.
 
 ```2b4m
 @conc-in |
