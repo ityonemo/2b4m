@@ -585,7 +585,7 @@ fn sortTraceTower(
     if (leaves.len > 1) {
         for (0..leaves.len - 1) |pass| {
             for (0..leaves.len - 1 - pass) |i| {
-                if (self.pool.termOrder(leaves[i], leaves[i + 1]) != .gt) continue;
+                if (self.pool.termOrder(self.ctx.interner, leaves[i], leaves[i + 1]) != .gt) continue;
                 const tail_pair = i + 2 == leaves.len;
                 const rule_idx = (if (tail_pair) comm_idx else swap_idx) orelse return null;
                 const sub_before = (try ac.buildComb(self, symbols, leaves[i..])) orelse return null;

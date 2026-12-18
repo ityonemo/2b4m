@@ -171,10 +171,10 @@ A citation says where such steps take their laws instead:
 `[using model(M) src.thm arithmetic(integer <- rational) polynomial(integer <- rational)]` (GUIDE,
 `TACTIC: model`). `std/rational/` writes it on each transfer through `IntRatsAreInt` that has such steps.
 
-**The theory on the right of `<-` must state every rule the tactic can cite, not the ones one run
-cites.** A certificate sorts summands by interned symbol index, which follows the schedule, so the
-same step may cite `addNegLeft` in one run and `addNegRight` in the next. A theory missing one of
-them passes most `check`s and fails the rest. The rule names are the string literals in
+**The theory on the right of `<-` must state every rule the tactic can cite.** Which rules a step
+cites depends on how its summands sort, and a theory missing one fails every step that sorts
+that way. Summands sort by name and source offset (`term.Pool.termOrder`), so the same step
+cites the same rules in every run. The rule names are the string literals in
 `Arithmetic.zig`'s `pushAdditiveElim` and in `polycanon.zig`.
 
 ## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
@@ -711,46 +711,6 @@ dropped entirely. That trades an exact rational for one integer comparison (`64 
 **Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
 gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
 
-## 53. WHICH MODEL TRANSFERS EXIST IS DEMAND-ORDER DEPENDENT (narrowed, not fixed)
-
-**Live.** A fact's set of model-transfer namespaces varies between runs of the same corpus, even
-single-threaded. `check std --library --list-proved` is the handle: its universe facts are
-byte-identical across runs (6 runs, one hash, 4797 lines), which is why the flag excludes
-transfers — including them made the output move on its own.
-
-**What was fixed, and what was not.** Entry's predecessor cause — `demandTransfer` falling back
-to the transfer-namespace copy of a schema when the universe copy was absent, so `modelImage`
-walked a key with no entry — is FIXED (`7a73e693`, rack-or-block). That removed the variance in
-`addLeftSwap`'s *count* going 59/97/105/59/59 across sweeps. What remains is that a composed
-model's identity is content-addressed over its `lexical` and `dischargers` lists
-(`InternPool.keyEql`/`modelEql` compare pairwise by position), and `Context.ByName.image` can
-still produce different content for the same `(outer, inner)` pair depending on whether a
-target was `.proven` at that moment — the `.in_flight`/`.pending` arm falls through to
-`applyModel`, which is a DIFFERENT reading than `facts.modelImage`.
-
-**Why it was not fixed here.** Two attempts made it worse, both measured:
-
-- suspending the composing task on ITSELF (`.blocked = self.h.self_index`) — 5 distinct outputs
-  in 6 runs. A self-block is a re-run request, not a wait, so the retry can observe the same
-  state and compose provisionally again.
-- suspending on the unresolved target's owner — 6 distinct outputs in 6 runs.
-
-Neither converged, and the library stayed green throughout, so nothing unsound — but moving the
-variance around without a model of why is how a working engine gets broken. **Before attempting
-again: understand why waiting there does not converge.** The suspicion is that the composition
-happens at a point where the demand that would resolve the target has not been racked yet, so
-blocking on anything is blocking on work nobody has asked for.
-
-**The canary, cheap to re-run:** five `check std --library -j1 --trace-facts` sweeps; count
-`addLeftSwap`'s distinct `ns#` values. It should be constant. Before the fix it was
-59/97/105/59/59; after, still varying between 59 and 67 — smaller, not gone.
-
-**A related symptom, now unreproduced** (ledger: the intermittent `'dist' is a macro` in a
-full sweep): also model-target resolution reaching a not-yet-ready entry. If it recurs, check
-whether this is it.
-
-Not re-probed 2026-12-15: the canary needs repeated library sweeps.
-
 ## 54. The uncited-lemma excusal may need DUMMY SCHEMATIC EXECUTIONS, not just a source closure
 
 `reportUncitedLemmas` subtracts what a LAZY construct would have demanded — a theorem-SCHEMA is
@@ -872,6 +832,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **Which model transfers exist depended on demand order** [53] — FIXED: the cause was not model composition (`ByName.image` never falls through) but certificates sorting summands by INTERNED index, so a step cited different laws per run and each law under a transfer is its own transfer. `term.Pool.termOrder` now orders by name and source offset; the canary (`addLeftSwap`'s transfer namespaces) is constant across sweeps.
 - **Nothing flags a lawless `oper`, `pred` or `macro`** [3] — QUEUED in `QUEUE.md`; the per-carrier `convolution` and `Seq` restatements are forced by the no-parameterized-sorts ruling. Entry 3 keeps the one remaining item.
 - **A size does not travel along an isomorphism; Lagrange is stated over listings** [6] — QUEUED in `QUEUE.md`: both bridges.
 - **The index-arithmetic lemmas lived in `std/permutation/count.b4m`** [16b] — MOVED to `std/peano/ordering.b4m`, re-exported from the peano root.

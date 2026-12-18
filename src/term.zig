@@ -439,7 +439,12 @@ pub const Pool = struct {
     /// same way iff the multisets match. Only totality and consistency
     /// matter for soundness — the certificate is kernel-checked, so a
     /// mis-order can only fail to join, never prove a falsehood.
-    pub fn termOrder(self: *const Pool, a: TermId, b: TermId) std.math.Order {
+    /// `ip` supplies the NAMES the order compares: a symbol or sort by `(name bytes, source
+    /// offset)`, an fvar by its name bytes. Interned indices follow the demand schedule, so an
+    /// order over them makes two runs sort one sum differently and cite different laws
+    /// (`addNegLeft` in one, `addNegRight` in the next). Pass null only for a pool whose ids
+    /// were never interned (unit tests): it orders by raw index.
+    pub fn termOrder(self: *const Pool, ip: ?*const InternPool, a: TermId, b: TermId) std.math.Order {
         // iterative lexicographic compare (was native recursion). The result is the FIRST non-`.eq`
         // comparison in a fixed order (a scalar-then-children-left-to-right walk), so ORDER MATTERS:
         // sub-comparisons are pushed onto a LIFO stack in REVERSE so they pop in the intended order.
@@ -464,10 +469,10 @@ pub const Pool = struct {
             if (tx != ty) return std.math.order(tx, ty);
             const leaf: ?std.math.Order = switch (nx) {
                 .bvar => |i| nonEq(std.math.order(i, ny.bvar)),
-                .fvar => |v| nonEq(std.math.order(@intFromEnum(v.name), @intFromEnum(ny.fvar.name))) orelse
-                    nonEq(std.math.order(@intFromEnum(v.sort), @intFromEnum(ny.fvar.sort))),
-                .app => |p| nonEq(self.pushOrderApp(&stack, al, p, ny.app) catch return .eq),
-                .pred => |p| nonEq(self.pushOrderApp(&stack, al, p, ny.pred) catch return .eq),
+                .fvar => |v| nonEq(orderString(ip, v.name, ny.fvar.name)) orelse
+                    nonEq(orderItem(ip, @intFromEnum(v.sort), @intFromEnum(ny.fvar.sort))),
+                .app => |p| nonEq(self.pushOrderApp(ip, &stack, al, p, ny.app) catch return .eq),
+                .pred => |p| nonEq(self.pushOrderApp(ip, &stack, al, p, ny.pred) catch return .eq),
                 .not => |t| blk: {
                     stack.append(al, .{ t, ny.not }) catch return .eq;
                     break :blk null;
@@ -486,7 +491,7 @@ pub const Pool = struct {
                 },
                 .quant => |q| blk: {
                     if (nonEq(std.math.order(@intFromEnum(q.q), @intFromEnum(ny.quant.q)))) |o| break :blk o;
-                    if (nonEq(std.math.order(@intFromEnum(q.sort), @intFromEnum(ny.quant.sort)))) |o| break :blk o;
+                    if (nonEq(orderItem(ip, @intFromEnum(q.sort), @intFromEnum(ny.quant.sort)))) |o| break :blk o;
                     stack.append(al, .{ q.body, ny.quant.body }) catch return .eq; // hint ignored
                     break :blk null;
                 },
@@ -496,6 +501,31 @@ pub const Pool = struct {
         return .eq;
     }
 
+    /// termOrder on two interned Items (a symbol or a sort): by name bytes, then source offset, so
+    /// the result does not depend on the order they were interned in. The index breaks a tie only
+    /// between two same-named Items at one offset of different files, or for unnamed slots.
+    fn orderItem(ip: ?*const InternPool, a: u32, b: u32) std.math.Order {
+        if (a == b) return .eq;
+        if (ip) |pool| {
+            const x: InternPool.Index = @enumFromInt(a);
+            const y: InternPool.Index = @enumFromInt(b);
+            if (pool.isNamedItem(x) and pool.isNamedItem(y)) {
+                const by_name = std.mem.order(u8, pool.stringBytes(pool.nameOf(x)), pool.stringBytes(pool.nameOf(y)));
+                if (by_name != .eq) return by_name;
+                const by_loc = std.math.order(pool.locOf(x), pool.locOf(y));
+                if (by_loc != .eq) return by_loc;
+            }
+        }
+        return std.math.order(a, b);
+    }
+
+    /// termOrder on two interned strings: by their bytes (an equal-bytes pair is one StrId).
+    fn orderString(ip: ?*const InternPool, a: StrId, b: StrId) std.math.Order {
+        if (a == b) return .eq;
+        if (ip) |pool| return std.mem.order(u8, pool.stringBytes(a), pool.stringBytes(b));
+        return std.math.order(@intFromEnum(a), @intFromEnum(b));
+    }
+
     /// `null` iff the order is `.eq`; used to "keep looking" on a tie.
     fn nonEq(o: std.math.Order) ?std.math.Order {
         return if (o == .eq) null else o;
@@ -503,8 +533,8 @@ pub const Pool = struct {
 
     /// termOrder helper: compare two apps' sym then arity; on a tie push their arg pairs (reversed,
     /// so arg 0 compares first) and return `.eq` (keep looking). Returns the sym/arity difference else.
-    fn pushOrderApp(self: *const Pool, stack: *std.ArrayList([2]TermId), al: std.mem.Allocator, x: Node.App, y: Node.App) Allocator.Error!std.math.Order {
-        const sym = std.math.order(@intFromEnum(x.sym), @intFromEnum(y.sym));
+    fn pushOrderApp(self: *const Pool, ip: ?*const InternPool, stack: *std.ArrayList([2]TermId), al: std.mem.Allocator, x: Node.App, y: Node.App) Allocator.Error!std.math.Order {
+        const sym = orderItem(ip, @intFromEnum(x.sym), @intFromEnum(y.sym));
         if (sym != .eq) return sym;
         const len = std.math.order(x.args.len, y.args.len);
         if (len != .eq) return len;
@@ -1228,21 +1258,21 @@ test "termOrder: total, consistent with alphaEq, transitive" {
     // a second x built independently must compare .eq (consistency w/ alphaEq)
     const x2 = try p.add(.{ .fvar = .{ .name = sid(1), .sort = nat } });
 
-    try testing.expectEqual(std.math.Order.eq, p.termOrder(x, x2));
+    try testing.expectEqual(std.math.Order.eq, p.termOrder(null, x, x2));
     try testing.expect(p.alphaEq(x, x2));
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(x, y));
-    try testing.expectEqual(std.math.Order.gt, p.termOrder(y, x));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, x, y));
+    try testing.expectEqual(std.math.Order.gt, p.termOrder(null, y, x));
     // transitivity: x < y < z
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(y, z));
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(x, z));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, y, z));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, x, z));
 
     // compound atoms order structurally and stay total
     const fx = try p.addApp(.app, tsym(7), &.{x});
     const fy = try p.addApp(.app, tsym(7), &.{y});
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(fx, fy));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, fx, fy));
     // different tags: fvar (leaf) vs app compare by tag, consistently
-    try testing.expect(p.termOrder(x, fx) != .eq);
-    try testing.expectEqual(p.termOrder(x, fx), invert(p.termOrder(fx, x)));
+    try testing.expect(p.termOrder(null, x, fx) != .eq);
+    try testing.expectEqual(p.termOrder(null, x, fx), invert(p.termOrder(null, fx, x)));
 }
 
 fn invert(o: std.math.Order) std.math.Order {
@@ -1277,14 +1307,14 @@ test "occursFree: deep term does not overflow the C stack (iterative work-stack)
     i = 0;
     while (i < 200_000) : (i += 1) cur2 = try p.add(.{ .not = cur2 });
     try testing.expect(p.alphaEq(cur, cur2));
-    try testing.expectEqual(std.math.Order.eq, p.termOrder(cur, cur2));
+    try testing.expectEqual(std.math.Order.eq, p.termOrder(null, cur, cur2));
     const y = try p.add(.{ .fvar = .{ .name = sid(2), .sort = nat } }); // x < y by name
     var deepy = y;
     i = 0;
     while (i < 200_000) : (i += 1) deepy = try p.add(.{ .not = deepy });
     try testing.expect(!p.alphaEq(cur, deepy));
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(cur, deepy)); // difference at the leaf
-    try testing.expectEqual(std.math.Order.gt, p.termOrder(deepy, cur));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, cur, deepy)); // difference at the leaf
+    try testing.expectEqual(std.math.Order.gt, p.termOrder(null, deepy, cur));
 }
 
 test "walk (substFvar): deep term rebuilds without overflow (iterative rebuildWalk)" {
@@ -1322,11 +1352,11 @@ test "termOrder: first-difference-wins across args (reverse-push order)" {
     // f(x, y) vs f(y, x): they differ at arg 0 (x<y) — arg 0 must decide, not arg 1.
     const fxy = try p.addApp(.app, tsym(7), &.{ x, y });
     const fyx = try p.addApp(.app, tsym(7), &.{ y, x });
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(fxy, fyx));
-    try testing.expectEqual(std.math.Order.gt, p.termOrder(fyx, fxy));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, fxy, fyx));
+    try testing.expectEqual(std.math.Order.gt, p.termOrder(null, fyx, fxy));
     // f(x, x) vs f(x, y): agree at arg 0, differ at arg 1 (x<y).
     const fxx = try p.addApp(.app, tsym(7), &.{ x, x });
-    try testing.expectEqual(std.math.Order.lt, p.termOrder(fxx, fxy));
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(null, fxx, fxy));
 }
 
 fn ssort(n: u32) SortId {
@@ -1569,4 +1599,30 @@ test "reify/copyIn: deep term round-trips without overflow (iterative reify+copy
     var i: usize = 0;
     while (i < 200_000) : (i += 1) cur = try p.add(.{ .not = cur });
     try expectReifyRoundTrip(&ip, p, cur);
+}
+
+test "termOrder: with an interner, the order follows names, not the order they were interned in" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const _a = arena_state.allocator();
+    var ip: InternPool = try .init(_a);
+    var pool: Pool = .init(_a, _a);
+    const p = &pool;
+
+    // `beta` is interned FIRST, so its index is the smaller; by name it sorts after `alpha`.
+    const sort = try ip.mintSort(.{ .name = try ip.internString("Thing"), .loc = 1 });
+    const beta = try ip.mintConstant(.{ .sort = sort, .name = try ip.internString("beta"), .loc = 10 });
+    const alpha = try ip.mintConstant(.{ .sort = sort, .name = try ip.internString("alpha"), .loc = 20 });
+    try testing.expect(@intFromEnum(beta) < @intFromEnum(alpha));
+    const b = try p.addApp(.app, @enumFromInt(@intFromEnum(beta)), &.{});
+    const a = try p.addApp(.app, @enumFromInt(@intFromEnum(alpha)), &.{});
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(&ip, a, b));
+    try testing.expectEqual(std.math.Order.gt, p.termOrder(&ip, b, a));
+    try testing.expectEqual(std.math.Order.gt, p.termOrder(null, a, b)); // raw index order
+
+    // the same for fvars: `zed` is interned before `abe`
+    const sort_id: SortId = @enumFromInt(@intFromEnum(sort));
+    const zed = try p.add(.{ .fvar = .{ .name = try ip.internString("zed"), .sort = sort_id } });
+    const abe = try p.add(.{ .fvar = .{ .name = try ip.internString("abe"), .sort = sort_id } });
+    try testing.expectEqual(std.math.Order.lt, p.termOrder(&ip, abe, zed));
 }

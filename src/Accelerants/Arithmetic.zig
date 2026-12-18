@@ -941,7 +941,7 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
 /// Intern a term as an abstract Farkas node identity (by structural order).
 fn farkasNodeId(site: *Site, list: *std.ArrayList(TermId), t: TermId) Error!usize {
     for (list.items, 0..) |x, i| {
-        if (site.pool.termOrder(x, t) == .eq) return i;
+        if (site.pool.alphaEq(x, t)) return i;
     }
     try list.append(site.ctx.arena, t);
     return list.items.len - 1;
@@ -1107,8 +1107,8 @@ fn emitFarkasSumEdge(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.St
     var ha: ?OrderHyp = null;
     var hb: ?OrderHyp = null;
     for (hyps.items[0..base_count]) |h| {
-        if (site.pool.termOrder(h.lo, a) == .eq and site.pool.termOrder(h.hi, cc) == .eq) ha = h;
-        if (site.pool.termOrder(h.lo, bb) == .eq and site.pool.termOrder(h.hi, dd) == .eq) hb = h;
+        if (site.pool.alphaEq(h.lo, a) and site.pool.alphaEq(h.hi, cc)) ha = h;
+        if (site.pool.alphaEq(h.lo, bb) and site.pool.alphaEq(h.hi, dd)) hb = h;
     }
     const first = ha orelse return false;
     const second = hb orelse return false;
@@ -2467,7 +2467,7 @@ fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols) Error!?Te
     try remaining.appendSlice(site.ctx.arena, tower_t.leaves);
     for (tower_s.leaves) |sl| {
         const found = for (remaining.items, 0..) |rl, i| {
-            if (site.pool.termOrder(rl, sl) == .eq) break i;
+            if (site.pool.alphaEq(rl, sl)) break i;
         } else return null;
         _ = remaining.swapRemove(found);
     }
