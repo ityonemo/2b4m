@@ -24,26 +24,10 @@ not be re-probed says so.
 The expensive ones. Each is a thing the library cannot express, not a thing somebody
 forgot to write.
 
-## 3. The convolution layer is restated once per carrier
+## 3. `disequalityIsSymmetric` has no general home
 
-ℝ[x], ℂ[x], F[x], ℤ_n[x], ℤ[x], ℚ[x] each declare their own `convolution` definition block —
-six now (`std/{real,complex,field,integer,rational}/polynomial.b4m`,
-`std/integer/polynomial/mod-n.b4m`), each with its own `convolutionZero`/`convolutionSucc`.
-Character-for-character identical but for the coefficient sort's name.
-
-The duplication is in the INSTANTIATION MECHANISM, not the abstraction:
-`std/ring/polynomial.b4m` is genuinely generic (`sort R` abstract, all 19 theorems over an
-arbitrary commutative ring). What is missing is any way to say "`ring_poly` at coefficient
-sort `Q`" and have the sort and its axioms come into being.
-
-Same shape, same cause: **`Seq` is re-postulated per carrier** — 15 `std` files declare a
-primitive Seq-like sort or an `at` of their own. And **`disequalityIsSymmetric` has no general
-home**: it is proved once, over `Element`, in `std/permutation/alternating.b4m`, and
-`std/set/finite.b4m` documents that it cannot reach it.
-
-**What would have saved the time on the ℚ[x] instance:** a `--library` check that a declared
-`oper` with no axiom mentioning it is flagged. `mulRatPoly` was mapped but LAWLESS, and nothing
-said so — the probe was `fieldpoly.convolution` rejecting a `QPoly`.
+It is proved once, over `Element`, in `std/permutation/alternating.b4m`, and `std/set/finite.b4m`
+documents that it cannot reach it.
 
 ## 4. A theorem-SCHEMA across a model: two traps that read as an impossibility
 
@@ -76,19 +60,6 @@ with ℤ_mn for VARYING m and n — three members of a family indexed by the mod
 This is deliberate: memory `zn-via-models-spike` settled that indexed sorts are NOT the
 answer. The cost is that a theorem whose content is a relationship BETWEEN moduli is out of
 reach, and §9.2's headline result is exactly that.
-
-## 6. A size does not travel along an isomorphism, and Lagrange is stated over LISTINGS
-
-`size`/`hasSize` exist for sets (`std/set/finite.b4m`) and serve group and subgroup orders
-through a group on `element.Element` (`std/group/size.b4m`, `std/group/sized-group.b4m`). What
-is not built on top of them:
-
-- **|G| = |H| across an isomorphism.** Nothing transports a size along φ, though φ being
-  injective and surjective makes it reachable. Theorem 9.6 (4) and (5) are the same shape: the
-  machinery exists over ONE group and does not travel along φ.
-- **Lagrange in terms of `size`.** `std/group/lagrange.b4m` states |G| = [G:H]·|H| over
-  listings (`lagrangesTheorem` quantifies over `reps`/`h_listing` sequences and their lengths),
-  per the §6.2 convention; no bridge restates it over `size`.
 
 ## 7. No STRUCTURAL query, so a differently-shaped twin is invisible
 
@@ -901,6 +872,8 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **Nothing flags a lawless `oper`, `pred` or `macro`** [3] — QUEUED in `QUEUE.md`; the per-carrier `convolution` and `Seq` restatements are forced by the no-parameterized-sorts ruling. Entry 3 keeps the one remaining item.
+- **A size does not travel along an isomorphism; Lagrange is stated over listings** [6] — QUEUED in `QUEUE.md`: both bridges.
 - **The index-arithmetic lemmas lived in `std/permutation/count.b4m`** [16b] — MOVED to `std/peano/ordering.b4m`, re-exported from the peano root.
 - **Aliasing ℤ's `nonneg` made `arithmetic` assume every integer nonneg** [64] — FIXED: the assumption needs the declaring theory's `nonnegAll: forall x; nonneg(x)`, checked term for term (`tests/cases/accel/nonneg_without_licence.b4m`).
 - **`--fast` never proved a same-file lemma reached only through an accelerant** [20] — FIXED: an accelerant's same-file fact inputs, and with no theory selector the laws `arithmetic`/`polynomial` cite by well-known name, have their proofs demanded under `--fast` (`tests/cases/accel/fast_demands/`).

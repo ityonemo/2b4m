@@ -27,6 +27,19 @@ the parentheses a generated tree needs, would let the certificate printer go.
 
 ### Other, unordered
 
+- **A `--library` check for lawless vocabulary.** Fail on a library-declared `oper` or `pred`
+  that no axiom or definition constrains, and on a `macro` nothing in the library uses. A
+  lawless operation is mapped by a model and transfers nothing, and nothing says so: ℚ[x]'s
+  `mulRatPoly` was mapped but lawless, found only when `fieldpoly.convolution` rejected a
+  `QPoly`. Build it like the unused-model check (`collectUnusedModels` in `src/root.zig`, its
+  error block in `src/main.zig`). The six restated `convolution` blocks and the per-carrier
+  `Seq` sorts stay: the no-parameterized-sorts ruling forces them.
+
+- **Two size bridges in std/group.** An isomorphism preserves `size`, |G| = |H|: reuse
+  `std/set/self-map.b4m`'s "a bijection carries a size" along φ (Theorem 9.6 (4) and (5) have
+  the same shape). And a `size` form of Lagrange, |G| = [G:H]·|H|, derived from
+  `lagrangesTheorem`'s listing form in `std/group/lagrange.b4m`.
+
 - **A short form of `definition`, beside the long form.** The long form restates the symbol
   twice, in the head and again on the clause's left (`definition double(n): double(n) = add(n, n)`).
   Consider a short form that writes the head once, `definition double(n) = add(n, n)`,
