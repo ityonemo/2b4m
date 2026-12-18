@@ -3770,6 +3770,17 @@ pub const Parser = struct {
                     }
                     definition_arm = arm;
                 }
+                // `[using model(M) instantiation src.sch(args)]`: the model- or import-cited
+                // schema takes its arguments right after its name, so `instantiation` is not
+                // written. Read as the cited name it would turn the real name into a
+                // substitution entry and cascade, so it is named here, skipped, and the rest
+                // parses as intended. A SINK NOTE, for the same reason as below.
+                if (isTheoryRule(self.text(rule)) and self.tok.tag == .identifier and
+                    std.mem.eql(u8, self.text(self.tok), "instantiation"))
+                {
+                    const word = self.advance();
+                    self.sink.add(self.file, word.start, "drop `instantiation`: a `{s}(…)` citation takes a schema's arguments right after its name, `[using {s}(…) src.sch(args)]`", .{ self.text(rule), self.text(rule) }) catch return error.OutOfMemory;
+                }
                 // refs cite proof labels, which may be kebab-case
                 var refs: std.ArrayList(Token) = .empty;
                 var substitutions: []const ast.Step.Claim.Substitution = &.{};

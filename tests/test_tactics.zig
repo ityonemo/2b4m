@@ -520,6 +520,15 @@ pub fn addTests(
     // statement instantiated — the claim is matched against the instance, so a weaker discharge
     // yields only the weaker fact, and --axioms names the discharge, never the source schema.
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_at_a_chosen_predicate.b4m" });
+    // `instantiation` written inside a model citation: ONE error, at the word, saying to drop it
+    // (exact stderr, so a cascade into the substitutions list fails the gate). Both modes.
+    inline for (.{ &[_][]const u8{ "check", "tests/cases/model/schema/model_schema_with_instantiation_bad.b4m" }, &[_][]const u8{ "check", "--fast", "tests/cases/model/schema/model_schema_with_instantiation_bad.b4m" } }) |args| {
+        ctx.fail(args, "tests/cases/model/schema/model_schema_with_instantiation_bad.b4m:64:31: error: drop `instantiation`: a `model(…)` citation takes a schema's arguments right after its name, `[using model(…) src.sch(args)]`\n");
+    }
+    // A schema instantiated at another sort without its model: the mismatch names the model in
+    // the file that maps the parameter's sort onto the argument's. Both modes.
+    ctx.failContains(&.{ "check", "tests/cases/model/schema/schema_at_another_sort_without_model_bad.b4m" }, "cite it through the model that maps one onto the other, `[using model(WidgetThing) src.sch(args)]`");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/model/schema/schema_at_another_sort_without_model_bad.b4m" }, "cite it through the model that maps one onto the other, `[using model(WidgetThing) src.sch(args)]`");
     // A MODEL CITED FROM ANOTHER FILE. A qualified model name (`I.M`) resolves the qualifier to
     // an import and looks M up in THAT file's namespace. The owner file deliberately proves
     // NOTHING off its model, so the user's theorem exists only because the model itself crossed

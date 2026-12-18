@@ -29,29 +29,6 @@ forgot to write.
 It is proved once, over `Element`, in `std/permutation/alternating.b4m`, and `std/set/finite.b4m`
 documents that it cannot reach it.
 
-## 4. A theorem-SCHEMA across a model: two traps that read as an impossibility
-
-A schema DOES cross a model. The citation supplies its arguments right after the cited name,
-the slot `instantiation NAME(args)` uses:
-
-    [using model(M) src.schema((fun i: Index => <rhs>))]
-
-and inside a schema body the arg-free form works, the citing schema's own parameters standing
-in. Outside one, the arg-free form is rejected with a message naming both fixes
-(`tests/cases/model/schema/model_schema_bare_cite_rejected.b4m`). What remains are two traps:
-
-- **`instantiation` and `model(M)` cannot both appear.** `[using model(M) instantiation
-  src.sch((fun …))]` fails with "`[by model(M) …]` cites exactly one transferred theorem" —
-  note the message even spells the wrong keyword — because the single schema slot already holds
-  the model name, so `instantiation` lands in the REF slot. The working form omits the keyword.
-  The error reads like a refusal of the combination and is really a surface conflict.
-- **A schema's abstract sorts do not unify with concrete ones.** Instantiating without a model
-  gives `expected sort 'Index', got 'Nat'`. The model is what remaps them, so the two features
-  are not alternatives — the model is REQUIRED for a cross-sort use.
-
-`std/rational/natural-wellordering.b4m` is the corpus example: ℤ's `nonnegWellOrdering` on ℚ's
-cut, its own schema parameter passed along as `(fun z: Rat => prop(z))`.
-
 ## 5. ℤ_n's modulus is a single `const N`, so there is no FAMILY of cyclic groups
 
 Re-probed: `std/integer/mod-n.b4m:52` still `const N: Int`. Theorem 9.21 compares ℤ_m × ℤ_n

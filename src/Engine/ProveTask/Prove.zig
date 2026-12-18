@@ -481,6 +481,44 @@ fn sortName(self: *const Prove, sort: SortId) []const u8 {
     return self.ctx.interner.sortName(@enumFromInt(@intFromEnum(sort)));
 }
 
+/// A SCHEMA ARGUMENT AT THE WRONG SORT, outside a transfer: fail with the mismatch plus how to
+/// cite the schema at the argument's sort, which is through a model mapping the parameter's
+/// sort onto it. A model declared in the citing file that does so is named. Inside a transfer
+/// the caller's own diagnostics apply instead.
+fn failSchemaArgSort(self: *Prove, loc: u32, want: SortId, got: SortId) Error {
+    const want_name = self.sortName(want);
+    const got_name = self.sortName(got);
+    if ((self.model != InternPool.Index.none and self.model != .universe) or
+        want == Elab.prop_sort or got == Elab.prop_sort)
+    {
+        return self.fail(loc, "expected sort '{s}', got '{s}'", .{ want_name, got_name });
+    }
+    // Read off each model block's own `Source: Target` lines rather than its resolved
+    // overlay: a model nothing cites is never resolved, and the hint is wanted exactly when
+    // the citation does not go through it yet.
+    const interner = self.ctx.interner;
+    const model_name: ?[]const u8 = find: {
+        const fid = self.ctx.fileOf(self.file) orelse break :find null;
+        for (self.ctx.parsed.get(@intFromEnum(fid)).decls) |d| {
+            if (d != .model) continue;
+            for (d.model.identifiers) |im| {
+                const m = switch (im) {
+                    .basic => |b| b,
+                    inline else => |x| x.mapping,
+                };
+                if (std.mem.eql(u8, interner.stringBytes(tokName(m.source)), want_name) and
+                    std.mem.eql(u8, interner.stringBytes(tokName(m.target)), got_name))
+                    break :find self.text(d.model.name);
+            }
+        }
+        break :find null;
+    };
+    if (model_name) |m| {
+        return self.fail(loc, "expected sort '{s}', got '{s}': the schema is stated over '{s}'; to use it at '{s}', cite it through the model that maps one onto the other, `[using model({s}) src.sch(args)]`", .{ want_name, got_name, want_name, got_name, m });
+    }
+    return self.fail(loc, "expected sort '{s}', got '{s}': the schema is stated over '{s}'; to use it at '{s}', cite it through a model that maps '{s}' onto '{s}'", .{ want_name, got_name, want_name, got_name, want_name, got_name });
+}
+
 // -- global demand resolution (shared with ProveTask's formula pass) -------------------
 
 // -- the Walk driver seam --------------------------------------------------------------
@@ -2005,9 +2043,7 @@ fn bindSchemaArgsUnder(self: *Prove, e: *Elab, rs: ResolvedSchema, c: ast.Step.C
                         });
                     }
                 }
-                return self.fail(Elab.exprLoc(arg_expr), "expected sort '{s}', got '{s}'", .{
-                    self.ctx.interner.sortName(@enumFromInt(@intFromEnum(want))), self.sortName(typed.sort),
-                });
+                return self.failSchemaArgSort(Elab.exprLoc(arg_expr), want, typed.sort);
             }
             // store the CARRIER: terms are carrier-level (fvars mint at carriers; sigs check
             // carriers), so a refined `want` (a param sort remapped to `H` under a model) must
@@ -2048,7 +2084,7 @@ fn bindLambdaArg(self: *Prove, e: *Elab, arg_expr: *const ast.Expr, arg_sorts: [
             for (l.binders, arg_sorts, fresh) |b, asort, *fr| {
                 const bsort = try e.resolveSortTok(b.sort);
                 if (@intFromEnum(self.ctx.interner.carrierOf(@enumFromInt(@intFromEnum(bsort)))) != @intFromEnum(self.ctx.interner.carrierOf(@enumFromInt(@intFromEnum(asort))))) {
-                    return self.fail(b.sort.start, "expected sort '{s}', got '{s}'", .{ self.sortName(asort), self.sortName(bsort) });
+                    return self.failSchemaArgSort(b.sort.start, asort, bsort);
                 }
                 fr.* = try self.freshNamed(self.ctx.interner.stringBytes(tokName(b.name)));
                 try e.pushBinder(tokName(b.name), asort, fr.*);
@@ -2360,11 +2396,11 @@ fn lowerInstantiate(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId, 
 /// Index, or a blocker to suspend on. Called from the READ PASS (and re-checked in process).
 fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Error!InstanceOutcome {
     if (c.schema == null) {
-        self.ctx.sink.add(self.diagFile(), c.rule.start, "model citation requires a model name: `[by model(M) src.thm]`", .{}) catch return error.OutOfMemory;
+        self.ctx.sink.add(self.diagFile(), c.rule.start, "model citation requires a model name: `[using model(M) src.thm]`", .{}) catch return error.OutOfMemory;
         return .failed;
     }
     if (c.refs.len != 1) {
-        self.ctx.sink.add(self.diagFile(), c.rule.start, "`[by model(M) …]` cites exactly one transferred theorem", .{}) catch return error.OutOfMemory;
+        self.ctx.sink.add(self.diagFile(), c.rule.start, "`[using model(M) …]` cites exactly one transferred theorem", .{}) catch return error.OutOfMemory;
         return .failed;
     }
     // resolve M (a `.model` Index). A BARE name resolves in the citing file's namespace; a

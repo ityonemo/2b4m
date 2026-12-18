@@ -138,7 +138,8 @@ Three claims in this area that were wrong and are now measured:
   The narrow genuine failure is one SORT-INCOMPATIBLE chain, such as ℕ → ℤ's cut → ℚ's cut
   (`expected sort 'Int', got 'Rat'`). It is not a general ban on composition, and the middle
   theorem can be named in the outer model's block at an ALIAS (`IntRatsAreInt` does).
-- **A theorem-schema DOES cross a model with explicit args** — see PAINPOINTS entry 4.
+- **A theorem-schema DOES cross a model with explicit args**, `[using model(M) src.sch(args)]`
+  (`tests/cases/model/schema/model_schema_at_a_chosen_predicate.b4m`).
   `std/rational/natural-wellordering.b4m` is built that way.
 
 ## 8. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
