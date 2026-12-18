@@ -206,17 +206,6 @@ same step may cite `addNegLeft` in one run and `addNegRight` in the next. A theo
 them passes most `check`s and fails the rest. The rule names are the string literals in
 `Arithmetic.zig`'s `pushAdditiveElim` and in `polycanon.zig`.
 
-## 16b. The index-arithmetic lemmas live in the wrong file
-
-`indexSplits`, `belowTheBaseIsBelowTheSum` (theorems) and `indexPastTheBase` (a lemma) are pure
-Peano-order facts — "an index below base+m is either below base or is base+j for some j<m" —
-with NO permutation content, but they are declared in `std/permutation/count.b4m`. They belong
-in `std/peano/ordering.b4m` (or a `std/peano/block-index.b4m`). Mechanical move.
-
-They are proved once and imported, so the cost is the misleading dependency: five `std` files
-import `permutation/count.b4m`, and a block decomposition over any carrier imports the
-permutation counting theory for these Peano facts.
-
 ## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
 
 `[using theory(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
@@ -912,6 +901,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **The index-arithmetic lemmas lived in `std/permutation/count.b4m`** [16b] — MOVED to `std/peano/ordering.b4m`, re-exported from the peano root.
 - **Aliasing ℤ's `nonneg` made `arithmetic` assume every integer nonneg** [64] — FIXED: the assumption needs the declaring theory's `nonnegAll: forall x; nonneg(x)`, checked term for term (`tests/cases/accel/nonneg_without_licence.b4m`).
 - **`--fast` never proved a same-file lemma reached only through an accelerant** [20] — FIXED: an accelerant's same-file fact inputs, and with no theory selector the laws `arithmetic`/`polynomial` cite by well-known name, have their proofs demanded under `--fast` (`tests/cases/accel/fast_demands/`).
 - **Two printers of 2b4m source can disagree** [58] — moved to `QUEUE.md` as the next ordered item.
