@@ -105,7 +105,8 @@ axiom declared there that no theorem there rests on — which is why `std/` carr
 than leaving a caller to be the first to exercise one. If you add an axiom to
 `std/`, add the example that uses it. It fails likewise on a `model` nothing there
 cites, which was never even built: give a new model an `exercise` in `examples.b4m` that
-transfers through it.
+transfers through it. And it fails on a theorem-schema nothing instantiates, whose body is checked only at an
+instance: give it an `exercise` that instantiates it.
 
 ## `2b4m edit` — USE THIS INSTEAD OF A PYTHON SPLICE
 

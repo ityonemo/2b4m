@@ -154,12 +154,6 @@ polynomial's coefficients", and the probe answered `add(r, s)`.
 **Generalizes:** any std predicate with a conjunct nothing has consumed carries this risk.
 Worth a sweep.
 
-## 12. An UNINSTANTIATED SCHEMA reports "0 theorems proven" and exits 0
-
-A schema's body is checked at its instantiations, so a schema no instance exercises is as
-unverified as a hole while looking green. `std/permutation/listing.b4m` therefore ends with a
-concrete instance to drive the chain. Not a bug by the current design — worth a diagnostic.
-
 ## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
 
 `[using theory(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
@@ -634,6 +628,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **A schema nothing instantiated was never checked, yet the run was green** [12] — FIXED: `check --library` fails on a root-file theorem-schema no proof instantiates, directly or through a model, and names each one; std's were given exercises.
 - **`arithmetic` called `n <= add(n, g)` over ℕ false** [41, narrowed] — FIXED: `nonneg` is read from the theory the step takes its laws from and from its `(theory)` selector, so a variable addend stays ℕ, and `n < add(n, succ(g))` certifies. The `<=` certificate remains, as entry 41.
 - **A `<-` theory missing a law the certificate cites failed as a scope error in the source file** [14] — FIXED: the rejection names the theory the step took its laws from as the one lacking the law. The `word(A <- B)` substitution itself is in GUIDE `### TACTIC: model`.
 - **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.

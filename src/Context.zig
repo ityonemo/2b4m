@@ -245,6 +245,10 @@ decoded_instances: std.ArrayList([]const u8) = .empty,
 /// it never enters `axiom_taint` — and `--library` must not call it unused. Recorded by
 /// ModelTask as each mapping resolves.
 model_discharged: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty,
+/// INSTANTIATED SCHEMAS: each `(file, name)` of a schema some proof demanded an instance of.
+/// A theorem-schema's body is checked only at an instance, so `--library` fails on a root-file
+/// one that is absent here: it was never checked at all. Under `side_lock`.
+schemas_instantiated: std.AutoHashMapUnmanaged(SchemaAt, void) = .empty,
 /// AXIOM TAINT (the `--axioms` report): a published fact Index -> the AXIOM fact Indexes its
 /// proof transitively rests on. An axiom maps to `&.{itself}`; a theorem citing it INHERITS
 /// that list (via `resolveFactRef`, accumulated in `Prove.axioms_used`) — the same side-channel
@@ -773,6 +777,15 @@ pub fn recordHoleReached(self: *Context, decl: HoleDecl) std.mem.Allocator.Error
 }
 
 /// Record that a `model` names `fact` as a discharger — `--library` counts that as USE.
+pub const SchemaAt = struct { file: InternPool.Index, name: InternPool.StrId };
+
+/// Note that a proof demanded an instance of the schema `name` declared in `file`.
+pub fn recordSchemaInstantiated(self: *Context, at: SchemaAt) std.mem.Allocator.Error!void {
+    self.side_lock.lock();
+    defer self.side_lock.unlock();
+    try self.schemas_instantiated.put(self.arena, at, {});
+}
+
 pub fn recordModelDischarged(self: *Context, fact: InternPool.Index) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();

@@ -238,6 +238,9 @@ pub const ProjectResult = struct {
     /// an uncited one was never checked at all — its mapping could name an import the file
     /// does not declare and still pass. Empty unless asked.
     unused_models: []const Axiom,
+    /// `--library`: root-file theorem-schemas no proof instantiated, so their bodies were never
+    /// checked.
+    uninstantiated_schemas: []const Axiom,
     /// the axioms the checked theorem(s) transitively rest on — only computed when the caller
     /// asked (`--axioms`); empty otherwise. A HOLE reached by the proof appears here with
     /// `is_hole` set: it is an axiom to the kernel, and the report says so explicitly.
@@ -578,6 +581,7 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .decoded_instances = ctx.decoded_instances.items,
         .unused_axioms = if (library) try collectUnusedAxioms(arena, ctx) else &.{},
         .unused_models = if (library) try collectUnusedModels(arena, ctx) else &.{},
+        .uninstantiated_schemas = if (library) try collectUninstantiatedSchemas(arena, ctx) else &.{},
     };
 }
 
@@ -744,6 +748,33 @@ fn collectUnusedModels(arena: std.mem.Allocator, ctx: *Context) ![]const Project
             if (decl.* != .model) continue;
             const name_tok = ast.declName(decl);
             if (ctx.idents.lookup(ctx.io, .{ .namespace = rns, .name = name_tok.name }) != null) continue;
+            try out.append(arena, .{
+                .name = ctx.interner.stringBytes(name_tok.name),
+                .path = f.path,
+                .line = std.zig.findLineColumn(f.source, name_tok.start).line + 1,
+                .is_hole = false,
+                .is_definition = false,
+            });
+        }
+    }
+    std.mem.sort(ProjectResult.Axiom, out.items, {}, axiomLessThan);
+    return out.items;
+}
+
+/// The root files' theorem-schemas (a `theorem` or `lemma` with parameters) that no proof
+/// instantiated: a schema's body is proved only at an instance, so these were never checked.
+fn collectUninstantiatedSchemas(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.Axiom {
+    var out: std.ArrayList(ProjectResult.Axiom) = .empty;
+    for (ctx.root_files.items) |rf| {
+        const root_idx = @intFromEnum(rf);
+        const f = ctx.files.get(root_idx);
+        const file = try ctx.fileIndex(f.path);
+        for (ctx.parsed.get(root_idx).decls) |*decl| {
+            if (decl.* != .theorem) continue;
+            const fact = ast.factOf(decl) orelse continue;
+            if (fact.params == null) continue;
+            const name_tok = ast.declName(decl);
+            if (ctx.schemas_instantiated.contains(.{ .file = file, .name = name_tok.name })) continue;
             try out.append(arena, .{
                 .name = ctx.interner.stringBytes(name_tok.name),
                 .path = f.path,
@@ -1018,6 +1049,69 @@ test "library: a model nothing cites is UNUSED, since it was never built" {
     try std.testing.expectEqual(@as(usize, 1), r.unused_models.len);
     try std.testing.expectEqualStrings("OneModel", r.unused_models[0].name);
     try std.testing.expectEqual(@as(usize, 9), r.unused_models[0].line);
+}
+
+test "library: a schema nothing instantiates is UNINSTANTIATED, since its body was never checked" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const files = [_]MemFile{
+        .{ .path = "/lib/theory.b4m", .source =
+        \\sort Elem
+        \\const UNIT: Elem
+        \\intheory selfImplies
+        \\theorem selfImplies(prop(Elem)): prop(UNIT) -> prop(UNIT)
+        \\proof
+        \\  @given-prop |
+        \\    assume prop(UNIT) {
+        \\      @conclusion-prop |
+        \\        prop(UNIT)
+        \\        [by hypothesis given-prop]
+        \\    }
+        \\  @conclusion |
+        \\    prop(UNIT) -> prop(UNIT)
+        \\    [by discharge given-prop]
+        \\qed
+        \\
+        },
+        .{ .path = "/lib/concrete.b4m", .source =
+        \\theory abstract <<< "theory.b4m"
+        \\sort Thing
+        \\const ZED: Thing
+        \\pred isZed(x: Thing)
+        \\model ZedModel {
+        \\  abstract.Elem: Thing
+        \\  abstract.UNIT: ZED
+        \\}
+        \\intheory zedImpliesZed
+        \\theorem zedImpliesZed: isZed(ZED) -> isZed(ZED)
+        \\proof
+        \\  @conclusion |
+        \\    isZed(ZED) -> isZed(ZED)
+        \\    [using model(ZedModel) abstract.selfImplies((fun x: Thing => isZed(x)))]
+        \\qed
+        \\intheory localImplies
+        \\theorem localImplies(prop(Thing)): prop(ZED) -> prop(ZED)
+        \\proof
+        \\  @given-prop |
+        \\    assume prop(ZED) {
+        \\      @conclusion-prop |
+        \\        prop(ZED)
+        \\        [by hypothesis given-prop]
+        \\    }
+        \\  @conclusion |
+        \\    prop(ZED) -> prop(ZED)
+        \\    [by discharge given-prop]
+        \\qed
+        \\
+        },
+    };
+    const r = try checkSources(arena, &files, true);
+    try std.testing.expect(r.ok());
+    // `selfImplies` is instantiated through the model; `localImplies` by nothing.
+    try std.testing.expectEqual(@as(usize, 1), r.uninstantiated_schemas.len);
+    try std.testing.expectEqualStrings("localImplies", r.uninstantiated_schemas[0].name);
+    try std.testing.expectEqual(@as(usize, 17), r.uninstantiated_schemas[0].line);
 }
 
 test {

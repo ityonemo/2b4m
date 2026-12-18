@@ -1037,6 +1037,17 @@ pub fn main(init: std.process.Init) !u8 {
         try err.flush();
         return 1;
     }
+    // `--library`: a theorem-schema is checked only at an instance, so one nothing instantiates
+    // was never checked.
+    if (result.uninstantiated_schemas.len > 0) {
+        var ebuf: [4096]u8 = undefined;
+        var efw: Io.File.Writer = .initStreaming(.stderr(), io, &ebuf);
+        const err = &efw.interface;
+        try err.print("error: {d} uninstantiated schema(s) — a schema's body is checked only at an instance, and nothing in the library instantiates these; instantiate each from an example:\n", .{result.uninstantiated_schemas.len});
+        for (result.uninstantiated_schemas) |m| try err.print("  - {s}  ({s}:{d})\n", .{ m.name, m.path, m.line });
+        try err.flush();
+        return 1;
+    }
     // `--library`: a library must not ship assumptions nothing rests on. Every root-file
     // axiom no root theorem's proof reaches is an error (each named at its declaration).
     if (result.unused_axioms.len > 0) {

@@ -2201,6 +2201,7 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
     const inst_ns = self.ctx.interner.namespace(inst_model, rs.file) catch return error.OutOfMemory;
     const key = FactKV.Key{ .namespace = inst_ns, .name = inst_name };
     try self.citeUnderSubstitution(key);
+    try self.ctx.recordSchemaInstantiated(.{ .file = rs.file, .name = rs.name });
 
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
@@ -2903,6 +2904,7 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
     // another makes the fact unfindable and re-racks it forever.
     const inst_ns = self.ctx.interner.namespace(cite_model orelse self.model, sk.file) catch return error.OutOfMemory;
     const key = FactKV.Key{ .namespace = inst_ns, .name = inst_name };
+    try self.ctx.recordSchemaInstantiated(.{ .file = sk.file, .name = sk.name });
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
         .in_flight => |owner| {
