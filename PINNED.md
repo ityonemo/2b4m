@@ -10,35 +10,6 @@ premise.
 what blocks what — see `QUEUE.md`. An item can appear in both: QUEUE fixes *when*, and the
 PINNED item remains the source of truth for *how*.
 
-## 1. The convergence ALGEBRA on ℂ (and shared?)
-
-**Status: NOT STARTED.** The question "can we model the algebra as a ring?" is OPEN and the
-answer is *not quite* — measured below.
-
-ℝ's `aPointwiseSumConvergesToTheSum` is ~274 lines, and needs exactly TWO value-side facts:
-
-1. `sub(add(x, y), add(c, d)) = add(sub(x, c), sub(y, d))` — via `polynomial_quantified(real)`
-2. `abs(add(x, y)) <= add(abs(x), abs(y))` — the plain triangle inequality
-
-Everything else in it is ε-side (ε/2, `max` to fuse thresholds, transitivity). So the algebra
-layer needs a RING **plus a norm** — `std/ring.b4m` has no `abs`, and cannot: `abs` needs an
-order or a modulus. A ring alone is not enough.
-
-Not yet tested: whether an abstract "normed ring" (ring + `abs: Ring -> Real` + triangle
-inequality) lets `polynomial_quantified` canonicalize over the abstract sort. That is the one
-unknown gating a shared algebra layer. If it fails, the six algebraic theorems stay local to ℝ
-and ℂ (~400 lines duplicated, which is the status quo).
-
-`std/complex/sequence.b4m`'s derived builders (pointwise sum/product/negation, constant) are
-already in place waiting for this.
-
-**The duplication it predicted has now HAPPENED, which raises the value of answering the
-question rather than settling it.** ℂ's `aPointwiseSumOfSummableSeriesSumsToTheSum`
-(`std/complex/sequence/series.b4m`) is a LOCAL proof with an ℝ twin — Euler's formula needed it
-at ℂ, because the series it recombines are complex. So the ~400 lines are no longer a
-hypothetical cost. The open question is unchanged: whether `polynomial_quantified` can
-canonicalize over an abstract normed-ring sort.
-
 ## 2. Earlier parked item: the sort-shape discipline investigation
 
 `SORT-MODEL-SUBSORT-DISCIPLINE.md`, parked by the user 2026-11-30. Unchanged.
