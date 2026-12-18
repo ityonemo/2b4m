@@ -482,6 +482,8 @@ slot is the cross-file citation: `[using specialize I.thm(args) h]`).
   `not`). Blind to the body, so a bounded quantifier works — this is how every "not a peak" /
   "not bounded" / "not continuous" hypothesis unfolds. `tautology` cannot do it: a quantifier
   is one opaque atom to it.
+- `disequality_symmetry premise` — flip `x != y` to `y != x`, at any sort, from a local step or
+  a global fact. (The kernel's `symmetry` takes an equation only.)
 - `arithmetic refs…` — linear arithmetic over Nat (Presburger). `arithmetic(module)` / `fallback(thm)` variants. `fallback(thm)` cites a proven theorem for a decide-but-can't-certify goal; the goal may be `thm` VERBATIM or a SPECIALIZED INSTANCE (the matcher infers the ∀-witnesses and discharges `thm`'s `->` antecedents from the step's refs, emitting a kernel-checked apply_at+mp chain).
 - **Inputs are NAMED; guard obligations are FOUND.** The list after a tactic is exactly
   what the inference consumes — `[using <tactic> <args>(…) input1 input2 …]`: the hyps
@@ -607,7 +609,8 @@ A recurring wrong assumption, imported from Python, is that `theory` dumps names
   countermodel setting all three independently). A `forall` is one atom, so it yields no
   instance. Fix: do the non-propositional step yourself (assume the negation, `chain` to
   the contradiction, `discharge`), then let `tautology` close it. If the countermodel
-  names atoms you believe are linked, that link is the step you still owe.
+  names atoms you believe are linked, that link is the step you still owe. The commonest such
+  link, `x != y` against `y != x`, is one step: `[using disequality_symmetry ref]`.
 - `common_conclusion` is BINARY. 3-way → `case`.
 - **A `case` arm's label names a SUBPROOF**, so `[using tautology <arm-label>]` fails ("names a subproof; a step reference is required"): restate the assumption with `[by hypothesis <arm-label>]` and cite that step.
 - **A schema citing a schema instantiates the inner one AT ITS OWN PARAMETER**: `[using instantiation innerSchema((fun g: Fn => inQ(g))) refs]`.

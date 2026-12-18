@@ -212,6 +212,7 @@ pub fn addTests(
         .{ "specialize", "12" },       .{ "tautology", "13" }, .{ "quantifier_negation", "13" },
         .{ "chain", "13" },            .{ "simplify", "13" },  .{ "assoc", "13" },
         .{ "extensionality", "14" },   .{ "arithmetic", "15" }, .{ "polynomial", "18" },
+        .{ "disequality_symmetry", "12" },
     }) |case| {
         const path = "tests/cases/accel/fast_demands/" ++ case[0] ++ ".b4m";
         const at = path ++ ":" ++ case[1] ++ ":4: error: step claims";
@@ -1079,6 +1080,18 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/tactics/quantifier-negation/wrong_goal_bad.b4m" }, "tests/cases/tactics/quantifier-negation/wrong_goal_bad.b4m:20:16: error: quantifier_negation: the premise 'not (forall x: Thing; isTagged(x))' gives 'exists x: Thing; not isTagged(x)', but the step claims 'exists x: Thing; not other(x)'\n");
     // exactly one premise: zero leaves nothing to read, two is ambiguous about which decides
     ctx.fail(&.{ "check", "tests/cases/tactics/quantifier-negation/arity_bad.b4m" }, "tests/cases/tactics/quantifier-negation/arity_bad.b4m:15:16: error: quantifier_negation takes exactly one cited premise — the negated-or-plain quantifier whose shape picks the direction; got 0\n");
+
+    // `disequality_symmetry`: flips `x != y` to `y != x`, from a local step or a global fact, at
+    // any sort. Symmetry of equality is the kernel's; this derived form is a word, and its
+    // certificate is the hand proof (assume `y = x`, `symmetry`, `contradiction`).
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/disequality-symmetry/flips.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/disequality-symmetry/flips.b4m" });
+    // THE DECISION IS THE WHOLE CHECK, so each refusal is identical in both modes.
+    inline for (.{ &[_][]const u8{"check"}, &[_][]const u8{ "check", "--fast" } }) |mode| {
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/not_a_disequation_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/not_a_disequation_bad.b4m:14:12: error: disequality_symmetry: the cited premise 'FIRST = SECOND' is not a disequation `x != y`\n");
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/wrong_goal_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/wrong_goal_bad.b4m:14:12: error: disequality_symmetry: the premise 'FIRST != SECOND' gives 'SECOND != FIRST', but the step claims 'FIRST != SECOND'\n");
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/arity_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/arity_bad.b4m:13:12: error: disequality_symmetry takes exactly one cited premise, the disequation to flip; got 0\n");
+    }
 
     // `iff` surface sugar: `P iff Q` desugars to `(P -> Q) and (Q -> P)` (never
     // reaches the kernel). make_equivalence/equiv_forward/equiv_converse are thin

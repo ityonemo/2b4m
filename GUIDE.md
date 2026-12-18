@@ -76,6 +76,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `TACTIC: extensionality` | extensionality-reduction (sets/functions) |
 | `TACTIC: tautology` | propositional consequence |
 | `TACTIC: quantifier_negation` | move a negation across a quantifier (De Morgan), the premise picking the direction |
+| `TACTIC: disequality_symmetry` | from `x != y`, conclude `y != x` |
 | `TACTIC: arithmetic` | linear arithmetic over Nat |
 
 (The `_quantified` variant of a tactic — `simplify_quantified`, `assoc_commut_quantified`,
@@ -1751,7 +1752,7 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
   `assoc_commut_quantified`, `assoc`, `assoc_quantified`, `polynomial`,
   `polynomial_quantified`, `tautology`, `arithmetic`, `arithmetic_quantified`,
   `specialize`, `chain`, `extensionality`, `extensionality_quantified`,
-  `quantifier_negation`, `definition_consistency`.
+  `quantifier_negation`, `disequality_symmetry`, `definition_consistency`.
 
 | Rule | Meaning |
 |---|---|
@@ -1998,7 +1999,8 @@ of a term with itself).
 
 ### RULE: symmetry
 
-`[by symmetry STEP]` — one ref proving `x = y`; concludes `y = x`.
+`[by symmetry STEP]` — one ref proving `x = y`; concludes `y = x`. It takes an equation; a
+disequation flips with `[using disequality_symmetry STEP]` (`### TACTIC: disequality_symmetry`).
 
 ### RULE: rewrite
 
@@ -2600,6 +2602,31 @@ produce.
 one opaque atom to it, so a negated quantifier and its dual are two unrelated atoms (see
 `### TACTIC: tautology`). Hand-rolling one move costs about fifty lines.
 
+### TACTIC: disequality_symmetry
+
+Flip a disequation: from `x != y`, conclude `y != x`.
+
+`[using disequality_symmetry premise]` takes exactly ONE cited premise, a local step or a
+global fact, and the goal must be that premise flipped. It works at any sort, since it reads
+only the two sides.
+
+```2b4m
+@zero-is-no-successor |
+  ZERO != succ(n)
+  [using disequality_symmetry successor-is-not-zero]
+```
+
+**What it checks, and when.** The decision is structural and total: the premise must be a
+disequation (`the cited premise '…' is not a disequation`), and the goal exactly its flip
+(`the premise '…' gives '…', but the step claims '…'`). Both modes refuse identically. The
+certificate is the hand proof: assume `y = x`, derive `x = y` by `symmetry`, and
+`contradiction` against the premise.
+
+**Why it is a word and not a case of `symmetry`.** The kernel's rules track the axioms, and
+symmetry of equality is one. Symmetry of disequality is derived from it, so it is an
+accelerant whose certificate the kernel checks. `tautology` cannot do the flip either: it reads
+`x = y` and `y = x` as unrelated atoms.
+
 ### TACTIC: arithmetic
 
 Linear arithmetic over Nat.
@@ -2895,7 +2922,7 @@ Lean/Isabelle/Rocq export would consume.
 every step whose rule is a decision tactic (`arithmetic`, `tautology`,
 `polynomial`, `assoc_commut`, `assoc`, `extensionality`, and the `_quantified` forms of the
 last three), at its `file:line:col`. It does not flag `specialize`, `chain`, `simplify`,
-`quantifier_negation`, `model` or `theory`, which `--fast` also trusts, so a clean report is
+`quantifier_negation`, `disequality_symmetry`, `model` or `theory`, which `--fast` also trusts, so a clean report is
 not a guarantee; plain `check` is. Pure over the AST (no elaboration), like the `query` commands.
 
 `2b4m debug model <file> [Name]` prints a model's **mapping surface** grouped by

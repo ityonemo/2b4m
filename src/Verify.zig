@@ -46,6 +46,10 @@ pub const Word = enum {
     /// which of the four moves; the decision checks the goal IS that move's dual, so a
     /// refused goal is refused identically in both modes
     quantifier_negation,
+    /// flips a disequation, `x != y` to `y != x`: symmetry of equality is a kernel rule, and
+    /// this is derived from it, so it is a word rather than a kernel case. The goal must be
+    /// the cited premise flipped, refused identically in both modes
+    disequality_symmetry,
     /// discharges a definition block's clause-pair consistency obligation by instantiating
     /// the sort's shared vacuity schema; the certificate is a kernel `instantiation` step and
     /// is always producible, so trusting this word buys nothing
