@@ -479,38 +479,6 @@ order lemmas across the analytic layer would each collapse to one step.
 
 # PART 5 — LATER ENTRIES (not yet filed under a part above)
 
-## 36. An AXIOM may write a guarded term unguarded; a PROOF instantiating it may not
-
-`std/peano/nested-sum.b4m` states its own recurrence with an unguarded guarded operation:
-
-```2b4m
-oper sub(a: Nat, b: Nat) => Nat requires ordering.lessOrEqual(b, a)   // std/peano/subtraction.b4m
-axiom shortenedRowsSucc: forall m, n: Nat;
-  shortenedRows(succ(m), n) = combine(shortenedRows(m, n), rowUpTo(m, sub(n, m)))
-```
-
-`sub(n, m)` owes `m <= n`, which is false for `m > n`. The axiom declares fine — nothing
-discharges a guard inside an axiom's STATEMENT — and the file's own proofs are fine, because
-each one has the bound in hand from the rearrangement's `m <= succ(n)` guard.
-
-**What bites is a CONSUMER whose induction instantiates the recurrence at a free row count.**
-Carrying the same shape into `std/real/sequence/series/cauchy-product.b4m` produced
-`unproved obligation: 'lessThan(k, n) or k = n'` at the instantiation site — twice, in two
-different lemmas, because the guard is owed per use and the induction has no such bound.
-
-**THE FIX IS `monus`, AND IT IS THE CORRECT OPERATOR, not a workaround.** Past the diagonal a
-row genuinely contributes nothing, which is exactly what the flooring `monus(n, m) = ZERO` for
-`m > n` expresses; and `monus` agrees with `sub` on `m <= n`, where the rearrangement lives. The
-counterparts needed are already proved and guard-free on the term: `monusRisesWithItsMinuend`
-replaces `succOfSubLeft` (and takes ONE hypothesis rather than two), `monusSelfVanishes`
-replaces `subSelf`.
-
-**The general lesson:** a guarded operation inside an axiom is a debt deferred to every
-instantiation, not a discharged one. When writing a recurrence over an index that may run past
-its bound, reach for the TOTAL operation at declaration time — the guard buys nothing there and
-costs every consumer. Same judgement as `binomialSum`'s truncated exponent in
-`std/ring/binomial.b4m`.
-
 ## 37. `polynomial(<theory>)` DESCENDS INTO AN OPAQUE OPERAND'S FOREIGN-SORT ARGUMENT — decides, then fails to certify
 
 **Live.** Fixture: `tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m`.
@@ -832,6 +800,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **An axiom wrote a guarded `sub` unguarded, and its consumers could not discharge it** [36] — RESOLVED by carrying the bound, not by `monus`: cauchy-product's recurrences state their row bound (`lessOrEqualNat(m, n) ->`) and use the guarded `sub`, as nested-sum's inductions already did. `monus` stays only where a SEQUENCE must be total in its index (Mertens' weights), and `subAgreesWithMonus` joins the two under the bound.
 - **Which model transfers exist depended on demand order** [53] — FIXED: the cause was not model composition (`ByName.image` never falls through) but certificates sorting summands by INTERNED index, so a step cited different laws per run and each law under a transfer is its own transfer. `term.Pool.termOrder` now orders by name and source offset; the canary (`addLeftSwap`'s transfer namespaces) is constant across sweeps.
 - **Nothing flags a lawless `oper`, `pred` or `macro`** [3] — QUEUED in `QUEUE.md`; the per-carrier `convolution` and `Seq` restatements are forced by the no-parameterized-sorts ruling. Entry 3 keeps the one remaining item.
 - **A size does not travel along an isomorphism; Lagrange is stated over listings** [6] — QUEUED in `QUEUE.md`: both bridges.
