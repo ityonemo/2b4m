@@ -396,8 +396,8 @@ pub fn elaborateExpr(self: *Elab, root: *const ast.Expr) Error!Typed {
             const lhs_carrier = self.interner.carrierOf(@enumFromInt(@intFromEnum(lhs.sort)));
             const rhs_carrier = self.interner.carrierOf(@enumFromInt(@intFromEnum(rhs.sort)));
             if (lhs_carrier != rhs_carrier) {
-                return self.fail(exprLoc(b.rhs), "expected sort '{s}', got '{s}'", .{
-                    self.sortName(lhs.sort), self.sortName(rhs.sort),
+                return self.fail(exprLoc(b.rhs), "expected sort {s}, got {s}", .{
+                    try self.sortLabel(lhs.sort, rhs.sort), try self.sortLabel(rhs.sort, lhs.sort),
                 });
             }
             const eq = try self.scratch.add(.{ .eq = .{ .lhs = lhs.id, .rhs = rhs.id } });
@@ -609,8 +609,8 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
                     });
                 }
             }
-            return self.fail(exprLoc(arg), "expected sort '{s}', got '{s}'", .{
-                self.sortName(expected), self.sortName(typed.sort),
+            return self.fail(exprLoc(arg), "expected sort {s}, got {s}", .{
+                try self.sortLabel(expected, typed.sort), try self.sortLabel(typed.sort, expected),
             });
         }
         // a REFINED param sort demands `inH(arg)` — a proof obligation (Step 3c).
@@ -857,8 +857,8 @@ fn applyGeneratorParam(self: *Elab, c: ast.Expr.Call, lam: @FieldType(Schema.Sch
         else
             @enumFromInt(@intFromEnum(self.interner.carrierOf(@enumFromInt(@intFromEnum(typed.sort)))));
         if (actual != expected) {
-            return self.fail(exprLoc(arg), "expected sort '{s}', got '{s}'", .{
-                self.sortName(expected_sort), self.sortName(typed.sort),
+            return self.fail(exprLoc(arg), "expected sort {s}, got {s}", .{
+                try self.sortLabel(expected_sort, typed.sort), try self.sortLabel(typed.sort, expected_sort),
             });
         }
         reduced = try self.scratch.substFvar(reduced, param_fvar, typed.id);
@@ -1176,6 +1176,12 @@ pub fn freshName(self: *Elab) Error!StrId {
 fn sortName(self: *const Elab, sort: SortId) []const u8 {
     if (sort == prop_sort) return "Prop";
     return self.interner.sortName(@enumFromInt(@intFromEnum(sort)));
+}
+
+/// `sort`, quoted, for a mismatch against `other`; see `Context.sortLabel`.
+fn sortLabel(self: *Elab, sort: SortId, other: SortId) Error![]const u8 {
+    if (sort == prop_sort or other == prop_sort) return std.fmt.allocPrint(self.arena, "'{s}'", .{self.sortName(sort)});
+    return self.ctx.sortLabel(self.arena, @enumFromInt(@intFromEnum(sort)), @enumFromInt(@intFromEnum(other)));
 }
 
 /// A stamped token's interned name — the parser stamped every engine-parsed token, so past

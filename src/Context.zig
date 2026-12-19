@@ -837,6 +837,19 @@ pub fn noteDecodedInstance(self: *Context, text: []const u8) void {
     self.decoded_instances.append(self.arena, text) catch {};
 }
 
+/// A sort, quoted, for a mismatch diagnostic against `other`: `'Fn'`. Two sorts from different
+/// files may share a name, and "expected sort 'Fn', got 'Fn'" then says nothing, so when the
+/// names agree each is followed by the file that declared it: `'Fn' (from std/function.b4m)`.
+pub fn sortLabel(self: *Context, arena: std.mem.Allocator, sort: InternPool.Index, other: InternPool.Index) std.mem.Allocator.Error![]const u8 {
+    const name = self.interner.sortName(sort);
+    const plain = try std.fmt.allocPrint(arena, "'{s}'", .{name});
+    if (sort == other or !std.mem.eql(u8, name, self.interner.sortName(other))) return plain;
+    const home = self.idents.homeOf(self.io, sort) orelse return plain;
+    const fid = self.fileOf(self.interner.keyOf(home.namespace).namespace.file) orelse return plain;
+    // the display path, spelled as the file was reached, as every diagnostic prints it
+    return std.fmt.allocPrint(arena, "'{s}' (from {s})", .{ name, self.files.get(@intFromEnum(fid)).path });
+}
+
 /// The file table as a flat slice, for the diagnostic renderer (which indexes it by the
 /// `file` each diagnostic carries). Built on `arena` AFTER the run, when the table has
 /// stopped growing — the segmented store exists precisely so the live table need not be

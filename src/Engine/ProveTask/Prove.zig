@@ -484,6 +484,12 @@ fn sortName(self: *const Prove, sort: SortId) []const u8 {
     return self.ctx.interner.sortName(@enumFromInt(@intFromEnum(sort)));
 }
 
+/// `sort`, quoted, for a mismatch against `other`; see `Context.sortLabel`.
+fn sortLabel(self: *Prove, sort: SortId, other: SortId) Error![]const u8 {
+    if (sort == Elab.prop_sort or other == Elab.prop_sort) return std.fmt.allocPrint(self.taskArena(), "'{s}'", .{self.sortName(sort)});
+    return self.ctx.sortLabel(self.taskArena(), @enumFromInt(@intFromEnum(sort)), @enumFromInt(@intFromEnum(other)));
+}
+
 /// A SCHEMA ARGUMENT AT THE WRONG SORT, outside a transfer: fail with the mismatch plus how to
 /// cite the schema at the argument's sort, which is through a model mapping the parameter's
 /// sort onto it. A model declared in the citing file that does so is named. Inside a transfer
@@ -494,7 +500,7 @@ fn failSchemaArgSort(self: *Prove, loc: u32, want: SortId, got: SortId) Error {
     if ((self.model != InternPool.Index.none and self.model != .universe) or
         want == Elab.prop_sort or got == Elab.prop_sort)
     {
-        return self.fail(loc, "expected sort '{s}', got '{s}'", .{ want_name, got_name });
+        return self.fail(loc, "expected sort {s}, got {s}", .{ try self.sortLabel(want, got), try self.sortLabel(got, want) });
     }
     // Read off each model block's own `Source: Target` lines rather than its resolved
     // overlay: a model nothing cites is never resolved, and the hint is wanted exactly when
@@ -2095,7 +2101,7 @@ fn bindLambdaArg(self: *Prove, e: *Elab, arg_expr: *const ast.Expr, arg_sorts: [
             const body = try e.elaborateExpr(l.body);
             e.scopeTruncate(scope_mark);
             if (@intFromEnum(body.sort) != @intFromEnum(result_sort)) {
-                return self.fail(Elab.exprLoc(l.body), "expected sort '{s}', got '{s}'", .{ self.sortName(result_sort), self.sortName(body.sort) });
+                return self.fail(Elab.exprLoc(l.body), "expected sort {s}, got {s}", .{ try self.sortLabel(result_sort, body.sort), try self.sortLabel(body.sort, result_sort) });
             }
             return .{ .lambda = .{ .body = body.id, .params = fresh, .arg_sorts = arg_sorts, .result_sort = result_sort } };
         },

@@ -87,6 +87,8 @@ pub fn addTests(
         \\tests/cases/sorts/sort_mismatch.b4m:12:35: error: expected sort 'Nat', got 'Prop'
         \\
     );
+    // two sorts with one name, from different files: each is named with its file
+    ctx.fail(&.{ "check", "tests/cases/sorts/same_named_sort/user_bad.b4m" }, "tests/cases/sorts/same_named_sort/user_bad.b4m:9:38: error: expected sort 'Fn' (from tests/cases/sorts/same_named_sort/source.b4m), got 'Fn' (from tests/cases/sorts/same_named_sort/user_bad.b4m)\n");
 
     // M3: proofs that must check
     ctx.okSilent(&.{ "check", "tests/cases/kernel/modus_ponens.b4m" });

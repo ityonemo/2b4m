@@ -206,6 +206,17 @@ pub const Kernel = struct {
         return self.interner.sortName(@enumFromInt(@intFromEnum(sort)));
     }
 
+    /// `sort`, quoted, for a mismatch against `other`. Two sorts from different files may
+    /// share a name, so when the names agree each says where it was declared.
+    fn sortLabel(self: *const Kernel, sort: SortId, other: SortId) Fail![]const u8 {
+        const name = self.sortName(sort);
+        const plain = try std.fmt.allocPrint(self.arena, "'{s}'", .{name});
+        if (sort == other or !std.mem.eql(u8, name, self.sortName(other))) return plain;
+        const namer = self.namer orelse return plain;
+        const prefix = namer.prefixOf(namer.ctx, @enumFromInt(@intFromEnum(sort))) orelse return plain;
+        return std.fmt.allocPrint(self.arena, "'{s}' (from {s})", .{ name, prefix });
+    }
+
     fn block(proof: Proof, id: BlockId) *const Block {
         return &proof.blocks[@intFromEnum(id)];
     }
@@ -495,8 +506,8 @@ pub const Kernel = struct {
                 }
                 const with_sort = try self.sortOfTerm(r.with, r.with_loc);
                 if (with_sort != node.quant.sort) {
-                    return self.fail(r.with_loc, "expected sort '{s}', got '{s}'", .{
-                        self.sortName(node.quant.sort), self.sortName(with_sort),
+                    return self.fail(r.with_loc, "expected sort {s}, got {s}", .{
+                        try self.sortLabel(node.quant.sort, with_sort), try self.sortLabel(with_sort, node.quant.sort),
                     });
                 }
                 const derived = try self.pool.open(node.quant.body, r.with);
@@ -512,8 +523,8 @@ pub const Kernel = struct {
                 }
                 const wit_sort = try self.sortOfTerm(r.witness, r.witness_loc);
                 if (wit_sort != node.quant.sort) {
-                    return self.fail(r.witness_loc, "expected sort '{s}', got '{s}'", .{
-                        self.sortName(node.quant.sort), self.sortName(wit_sort),
+                    return self.fail(r.witness_loc, "expected sort {s}, got {s}", .{
+                        try self.sortLabel(node.quant.sort, wit_sort), try self.sortLabel(wit_sort, node.quant.sort),
                     });
                 }
                 const expected = try self.pool.open(node.quant.body, r.witness);

@@ -39,8 +39,6 @@ elsewhere; they stay here because the COST is the point.
   the mirror and need `symmetry`. Cheap individually, frequent in aggregate.
 - **A model-transferred theorem keeps the SOURCE's binder order.** Read the source statement;
   do not guess. (The diagnostic is good, once read as "your ref landed in the wrong slot".)
-- **Two same-named sorts from different origins print identically** (`expected sort 'Fn', got
-  'Fn'`) — path canonicalization decides identity, so import everything the same way.
 - **`--axioms` lists an axiom per ORIGIN**, which reads like a bug and is not.
 - **`at` has the same spelling for Seq and Points**, and it bit three times.
 - **`Element` is an UNCONSTRAINED sort**, so "there are at least five points" has no
