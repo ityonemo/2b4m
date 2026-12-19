@@ -26,10 +26,6 @@ elsewhere; they stay here because the COST is the point.
 
 ## 23. Smaller language facts, each of which cost a round
 
-- **A step cannot carry its own `proof … qed`.** An inner universal needing its own induction
-  must be its own TOP-LEVEL theorem. The error points at the step, so it reads as a syntax
-  slip rather than "this wants to be a lemma". (Hit twice in one session; and the parser's
-  recovery then swallows the NEXT declaration, so the cascade is confusing.)
 - **`or` is LEFT-associative** — trichotomy is `(k<0 or k=0) or 0<k`, and a `case` split must
   nest accordingly. Cost two rounds in two files.
 - **`case` is a step's JUSTIFICATION, not a step of its own.**

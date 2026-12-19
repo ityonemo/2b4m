@@ -175,6 +175,8 @@ pub fn addTests(
     // "unknown reference".
     ctx.fail(&.{ "check", "tests/cases/syntax/axiom_as_step_bad.b4m" }, "tests/cases/syntax/axiom_as_step_bad.b4m:21:21: error: 'pall' is a fact, not a proof step; introduce it as a step first with `[by cite pall]`, then reference that step\n");
 
+    // one error at the step; the abandoned theorem's `intheory` promise does not cascade
+    ctx.fail(&.{ "check", "tests/cases/syntax/step_with_its_own_proof_bad.b4m" }, "tests/cases/syntax/step_with_its_own_proof_bad.b4m:18:5: error: a step cannot carry its own proof; state it as a top-level `lemma` and cite it\n");
     ctx.fail(&.{ "check", "tests/cases/syntax/fix_shadow_bad.b4m" }, "tests/cases/syntax/fix_shadow_bad.b4m:14:13: error: 'a' shadows an enclosing variable; choose a fresh name\n");
 
     // M6: --help

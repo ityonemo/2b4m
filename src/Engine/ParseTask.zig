@@ -199,6 +199,10 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
     for (self.parsed.get(idx).decls) |decl| {
         if (decl != .forward) continue;
         const promised = decl.forward.name;
+        const abandoned = for (self.parsed.get(idx).abandoned) |name| {
+            if (name.name == promised.name) break true;
+        } else false;
+        if (abandoned) continue; // its parse error is already reported
         const target = self.declOf(task.file_id, promised.name) orelse {
             try self.sink.add(idx, promised.start, "forwarded theorem '{s}' is never defined", .{self.interner.stringBytes(promised.name)});
             continue;

@@ -1276,6 +1276,10 @@ pub const File = struct {
     /// What the source holds BESIDES code, in source order. Empty unless the parser was asked
     /// to keep it (`Parser.Settings.trivia`).
     trivia: []const Trivia = &.{},
+    /// The name tokens of `theorem`/`lemma`/`exercise` declarations a parse error abandoned.
+    /// The error is already reported where it happened, so a later check that misses the
+    /// declaration (an `intheory` promise) stays quiet about it rather than cascading.
+    abandoned: []const Token = &.{},
 
     /// The whole file. Between top-level items:
     ///   - a blank line on each side of a comment block, except that one directly above a fact

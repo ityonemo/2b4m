@@ -474,6 +474,10 @@ pub const Parser = struct {
     /// normally, plus one `axiom` per clause staged here. Nothing downstream learns that
     /// definitions exist: they are axioms by the time anyone looks.
     pending: std.ArrayList(ast.Decl) = .empty,
+    /// The name of the proof-carrying declaration being parsed, once read; recorded in
+    /// `abandoned` if a parse error abandons it.
+    parsing_name: ?Token = null,
+    abandoned: std.ArrayList(Token) = .empty,
     /// Namespaces declared by `import` that no qualifier has mentioned yet, each with the
     /// offset of its declaration. An import is USED iff some token in the file carries its
     /// name as a `ns.` qualifier — a purely SYNTACTIC fact, which is why this lives in the
@@ -2450,9 +2454,11 @@ pub const Parser = struct {
         var decls: std.ArrayList(ast.Decl) = .empty;
         while (self.tok.tag != .eof) {
             const decl_loc = self.tok.start;
+            self.parsing_name = null;
             const decl = self.parseDecl() catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Recover => {
+                    if (self.parsing_name) |name| try self.abandoned.append(self.arena, name);
                     // a definition block that failed midway staged some of its clauses; they
                     // belong to no declaration now
                     self.pending.clearRetainingCapacity();
@@ -2488,7 +2494,7 @@ pub const Parser = struct {
             if (self.fact_namespaces.contains(pending.from)) continue;
             self.sink.add(self.file, pending.at, "{s} alias '{s}' is never used — remove it, or import the theory that owns it where you need it", .{ pending.kind, ip.stringBytes(nm) }) catch return error.OutOfMemory;
         }
-        return .{ .decls = try decls.toOwnedSlice(self.arena), .trivia = self.trivia.items };
+        return .{ .decls = try decls.toOwnedSlice(self.arena), .trivia = self.trivia.items, .abandoned = self.abandoned.items };
     }
 
     fn parseDecl(self: *Parser) ParseError!ast.Decl {
@@ -2665,6 +2671,7 @@ pub const Parser = struct {
                 const kw: []const u8 = @tagName(visibility);
                 _ = self.advance();
                 const name = try self.expect(.identifier);
+                self.parsing_name = name;
                 // likewise `theorem X = ns.y` → `fact X = ns.y`.
                 if (self.tok.tag == .equal) {
                     return self.fail("a re-export is spelled `fact`, not `{s}`: write `fact <name> = <namespace>.<name>`. The alias cannot know its target's kind, so restating it was redundant and went stale", .{kw});
@@ -3666,6 +3673,11 @@ pub const Parser = struct {
                 // the justification is a bracketed unit on its own line:
                 //   label| formula
                 //     [by rule refs...]
+                // A step has no `proof … qed` of its own, and never will: a claim needing one
+                // is a top-level lemma.
+                if (self.tok.tag == .keyword_proof) {
+                    return self.fail("a step cannot carry its own proof; state it as a top-level `lemma` and cite it", .{});
+                }
                 _ = try self.expect(.l_bracket);
                 // the justification keyword: `by` = kernel primitives (pure inference),
                 // `using` = accelerants + `instantiation`/`model` (engine proof-generation).
