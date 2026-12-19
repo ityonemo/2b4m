@@ -83,3 +83,16 @@ the parentheses a generated tree needs, would let the certificate printer go.
       target?
     - how does it sit with the `--fast` boundary, where `model` already drops the per-axiom
       coverage check?
+
+## Last: GRH
+
+**Blocked by:** clearing out `PAINPOINTS.md`, this file and part of `PINNED.md` first.
+
+The target is the five statements of `examples/grh-lean/grh/src/Statements.lean`. Steps 1-4 of
+`examples/grh-lean/2b4m/README.md` are built: series and convergence, functions between two
+sorts, Dirichlet characters, and the L-series converging for Re(s) > 1
+(`std/theories/dirichlet/lseries.b4m`). Step 5, the analytic continuation that Mathlib's
+`LFunction` is, is not. `examples/grh-lean/2b4m/GAPS.md` lists the open design questions, and
+`ABSTRACT-INTEGRAL-PLAN.md` is scheduled within this work.
+
+The user has a specific strategy for this; it is to be written here when the work starts.
