@@ -557,8 +557,11 @@ termination check.
   first-match-wins, and axioms have no precedence.
 - **Cite with `by definition`** — `[by definition isZero]` for a pred, `[by definition(0) add]`
   for a function clause (ZERO-indexed).
-- **One-clause `pred`**: `pred isZero(n: Nat) iff n = ZERO` (no colon, no repeated head). Several
-  arms or recursion take a block, every arm `p(…) iff …`; anything else is a `definition`.
+- **One clause, on the declaration**: `pred isZero(n: Nat) iff n = ZERO`,
+  `oper double(n: Nat) => Nat = add(n, n)`, `const TWO: Real = add(ONE, ONE)` (no colon, no
+  repeated head). It owes nothing and cannot recurse. An oper with `requires` takes a block: the
+  `=` would be read as part of the guard. Several arms or recursion take a block, every pred arm
+  `p(…) iff …`; anything else is a `definition`.
 - A `const` takes a block too: `const TWO: Real:` then `TWO = add(ONE, ONE).`. It cannot recurse.
 - **The long form** `definition isZero(m): isZero(m) iff m = ZERO` is a FALLBACK for when the
   block form was tried and does not fit; a `//` comment above it says why. Same fact, same citation

@@ -418,7 +418,9 @@ spelling alone. One model may map names from several theories; each is named at 
   **Phase comments** inside proofs mark structure (`// base case:`,
   `// inductive step:`). Comments say *why*; steps say *what* — don't paraphrase
   a step in its comment.
-- **Defining a symbol**: write `pred p(x: T) iff …` for a one-clause predicate, else a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
+- **Defining a symbol**: write one explicit clause on the declaration — `pred p(x: T) iff …`,
+  `oper f(a: T) => U = …`, `const C: T = …` — and anything else (several arms, recursion, an
+  implicit clause, a `requires` guard) as a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
   T) => U:` / `const C: T:` followed by its clauses and sections), never an `axiom`. The long form
   `definition p(x): clause` is a fallback for when the block form was tried and does
   not fit, and every long form carries a `//` comment directly above it saying why

@@ -2551,6 +2551,11 @@ pub const Parser = struct {
                 const sort = try self.expect(.identifier);
                 // `const C: S:` opens a DEFINITION BLOCK, as a pred or oper does. Its own name is
                 // declared before its clauses are read, so none of them takes it for a variable.
+                // `const C: S = body` is the one-clause definition, its head not repeated.
+                if (self.tok.tag == .equal) {
+                    try self.declared_names.put(self.arena, name.name, {});
+                    return .{ .constant = .{ .local = .{ .name = name, .sort = sort, .definition = try self.parseShortDefinition(name, &.{}, .name) } } };
+                }
                 if (self.tok.tag != .colon) return .{ .constant = .{ .local = .{ .name = name, .sort = sort } } };
                 try self.declared_names.put(self.arena, name.name, {});
                 const cwf = try self.parseDefinitionClauses(name, &.{}, null, sort, false);
@@ -2583,6 +2588,10 @@ pub const Parser = struct {
                     _ = self.advance();
                     requires = try self.parseExpr();
                 }
+                // `oper f(a: T) => U = body` is the one-clause definition, its head not
+                // repeated. After a `requires` the `=` would already belong to the guard, so a
+                // guarded oper is defined by a block.
+                if (self.tok.tag == .equal) return .{ .oper = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .definition = try self.parseShortDefinition(name, params, .call) } } };
                 // `oper f(a: T) => U:` opens a DEFINITION BLOCK (see parseDefinitionClauses).
                 const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, requires, null, false) else .{};
                 return .{ .oper = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality, .definition = fwf.definition } } };
@@ -2597,7 +2606,7 @@ pub const Parser = struct {
                 // `pred p(x: T):` opens a DEFINITION BLOCK — the declaration carries the
                 // clauses that characterize it. Bare `pred p(x: T)` stays opaque.
                 // `pred p(x: T) iff body` is the one-clause definition, its head not repeated.
-                if (self.tok.tag == .keyword_iff) return .{ .pred = .{ .local = .{ .name = name, .params = params, .definition = try self.parseShortDefinition(name, params) } } };
+                if (self.tok.tag == .keyword_iff) return .{ .pred = .{ .local = .{ .name = name, .params = params, .definition = try self.parseShortDefinition(name, params, .call) } } };
                 // a `pred` carries no `requires`: it is total.
                 const pwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, null, null, true) else .{};
                 // A `pred` cannot be implicitly defined — it is total (so existence is free)
@@ -2808,20 +2817,28 @@ pub const Parser = struct {
     }
 
     /// `( ident: sort, ... )` — absent or `()` means ZERO-ary.
-    /// `iff body` after a pred's parameters: the clause `p(params) iff body`. It declares no
-    /// sections, so it cannot recurse, and its body binds nothing the parameters do not.
-    fn parseShortDefinition(self: *Parser, name: Token, params: []const ast.Binder) ParseError!ast.Definition {
-        const iff_tok = self.advance();
+    /// The SHORT FORM of a one-clause definition, written on the declaration: `iff body` after
+    /// a pred's parameters (`p(params) iff body`), `= body` after an oper's result sort
+    /// (`f(params) = body`) or a const's sort (`C = body`). It declares no sections, so it
+    /// cannot recurse, and its body binds nothing the parameters do not.
+    fn parseShortDefinition(self: *Parser, name: Token, params: []const ast.Binder, head_shape: enum { call, name }) ParseError!ast.Definition {
+        const op_tok = self.advance();
+        const op: ast.Expr.BinOp = if (op_tok.tag == .keyword_iff) .iff else .equal;
         const body = try self.parseExpr();
-        const args = try self.arena.alloc(*const ast.Expr, params.len);
-        for (params, args) |p, *arg| {
-            const node = try ast.createExpr(self.arena, .parser);
-            node.* = .{ .name = p.name };
-            arg.* = node;
-        }
         const head = try ast.createExpr(self.arena, .parser);
-        head.* = .{ .call = .{ .callee = name, .args = args } };
-        const clause = try self.binary(.iff, iff_tok, head, body);
+        switch (head_shape) {
+            .name => head.* = .{ .name = name },
+            .call => {
+                const args = try self.arena.alloc(*const ast.Expr, params.len);
+                for (params, args) |p, *arg| {
+                    const node = try ast.createExpr(self.arena, .parser);
+                    node.* = .{ .name = p.name };
+                    arg.* = node;
+                }
+                head.* = .{ .call = .{ .callee = name, .args = args } };
+            },
+        }
+        const clause = try self.binary(op, op_tok, head, body);
         // without an interner every name compares equal, and `check` always interns
         if (self.interner != null and !self.settings.surface_only) {
             if (mentionsName(body, name.name)) {

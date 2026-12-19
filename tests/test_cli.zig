@@ -165,6 +165,11 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/definition/short/bad-one-arm-block.b4m" }, "tests/cases/definition/short/bad-one-arm-block.b4m:7:6: error: a one-arm predicate is written `pred isBase(…) iff …`; a block is for several arms or a recursive one (--draft relaxes this)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/definition/short/bad-one-arm-block.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/short/multi-arm.b4m" });
+    // the same short form on an `oper` (`= body` after the result sort) and a `const`
+    ctx.okSilent(&.{ "check", "tests/cases/definition/short/oper-const-ok.b4m" });
+    ctx.okSilent(&.{ "fmt", "--check", "tests/cases/definition/short/oper-const-ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-recursive-oper.b4m" }, "tests/cases/definition/short/bad-recursive-oper.b4m:5:6: error: \x27again\x27 appears in its own definition; a recursive definition needs a block with `termination:`\n");
+    ctx.okSilent(&.{ "check", "tests/cases/definition/short/model-carrier.b4m" });
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-recursive.b4m" }, "tests/cases/definition/long-form/bad-recursive.b4m:7:12: error: \x27grow\x27 appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`\n");
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/kernel/forall_swap.b4m" });

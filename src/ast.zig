@@ -760,7 +760,9 @@ pub const Pred = union(enum) {
 pub const Definition = struct {
     clauses: []const Clause,
     sections: []const Section,
-    /// written `pred p(x: T) iff body`; its one clause is `p(x) iff body`, built by the parser
+    /// written on the declaration: `pred p(x: T) iff body`, `oper f(x: T) => U = body` or
+    /// `const C: T = body`; its one clause (`p(x) iff body`, `f(x) = body`, `C = body`) is built
+    /// by the parser
     short: bool = false,
 
     /// `body` or `body when guard`
@@ -785,9 +787,10 @@ pub const Definition = struct {
     /// `:` after the declaration's header, its clauses, then its sections in canonical order.
     fn render(self: Definition, out: *Canvas) Error!void {
         if (self.short) {
-            const body = self.clauses[0].body.binary.rhs;
+            const clause = self.clauses[0].body.binary;
+            const body = clause.rhs;
             out.space();
-            try out.text("iff");
+            try out.text(if (clause.op == .iff) "iff" else "=");
             if (out.fits(body.flatWidth())) out.space() else out.line(2);
             try out.reach(body.start());
             return body.render(out, .{ .indent = 2 });

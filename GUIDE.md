@@ -327,6 +327,13 @@ const TWO: Nat:
   TWO = succ(succ(ZERO)).
 ```
 
+One clause can go on the declaration itself, with `=` after the sort; it is the same definition,
+cited the same way:
+
+```2b4m
+const TWO: Nat = succ(succ(ZERO))
+```
+
 A const cannot recurse: it has no argument to descend on.
 
 ### KEYWORD: macro
@@ -385,6 +392,12 @@ The result sort follows `=>`, not `:` — the same arrow a lambda uses
 (`fun k: Nat => body`), reading the same way: takes these, gives that. The colon
 is reserved for a DEFINITION block, where a declaration carries its defining
 clauses (`oper sub(a: Int, b: Int) => Int:` followed by `sub(a, b) = …`).
+
+One explicit clause can go on the declaration itself, with `=` after the result sort:
+`oper double(n: Nat) => Nat = add(n, n)` is the clause `double(n) = add(n, n)`, cited
+`[by definition double]`. It owes nothing, and it cannot recurse: a body that mentions the
+operation is rejected, and a recursive definition takes a block with `termination:`. A guarded
+operation takes a block, because an `=` after `requires …` is read as part of the guard.
 
 #### Who owes a `requires` guard
 

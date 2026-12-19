@@ -14,16 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: a short form of `definition`, beside the long form
-
-The long form restates the symbol twice, in the head and again on the clause's left
-(`definition double(n): double(n) = add(n, n)`). Consider a short form that writes the head
-once, `definition double(n) = add(n, n)`, `definition TWO = add(ONE, ONE)`: explicit and
-non-recursive by construction, so it needs none of the long form's shape checks. A one-clause
-`pred` already has this shape (`pred isZero(n: Nat) iff n = ZERO`); the question is `oper` and
-`const`. Decide whether the long form then stays for anything the short form cannot say.
-
-## Then: a certificate for `<=` goals over ℕ with a variable addend
+## Next: a certificate for `<=` goals over ℕ with a variable addend
 
 **Live.** `[using arithmetic(peano)]` on `peano.lessOrEqual(n, peano.add(n, g))`, with `g` a
 variable, is decided VALID, so `--fast` accepts it, and strict fails with
