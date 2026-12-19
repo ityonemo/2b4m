@@ -144,6 +144,29 @@ fn antecedentOf(e: *const ast.Expr) ?*const ast.Expr {
 ///
 /// Called on the clause BODY, after any `when` guard has been split off, so a guarded clause
 /// is classified by its equation rather than its condition.
+/// Is `clause` exactly `name(params) = body` (or `name = body` for a const), its head the
+/// declared parameters in order? Only such a clause can be written as the short form, which
+/// builds that head itself.
+fn headIsTheParameters(clause: *const ast.Expr, name: lexer.Token, params: []const ast.Binder) bool {
+    const eq = switch (clause.*) {
+        .binary => |b| if (b.op == .equal) b else return false,
+        else => return false,
+    };
+    return switch (eq.lhs.*) {
+        .name => |n| params.len == 0 and n.name == name.name,
+        .call => |c| blk: {
+            if (c.callee.name != name.name or c.callee.qualifier != InternPool.StrId.none) break :blk false;
+            if (c.args.len != params.len) break :blk false;
+            for (c.args, params) |arg, p| switch (arg.*) {
+                .name => |n| if (n.name != p.name.name or n.qualifier != InternPool.StrId.none) break :blk false,
+                else => break :blk false,
+            };
+            break :blk true;
+        },
+        else => false,
+    };
+}
+
 fn clauseIsExplicit(e: *const ast.Expr, name: lexer.Token) bool {
     // implication guards (`(not (i = k)) -> coeff(...) = ZERO`) classify by the final CONSEQUENT
     const body = stripGuards(e);
@@ -2937,6 +2960,16 @@ pub const Parser = struct {
         // short form cannot say, is a `definition`.
         if (is_pred and written.len == 1 and sections.items.len == 0 and self.interner != null and self.settings.strict_forms) {
             self.sink.add(self.file, name.start, "a one-arm predicate is written `pred {s}(…) iff …`; a block is for several arms or a recursive one (--draft relaxes this)", .{self.text(name)}) catch return error.OutOfMemory;
+        }
+        // The same for an oper or a const: one unguarded arm `f(params) = body` (`C = body`),
+        // with no sections and no `requires`, is the short form's job.
+        if (!is_pred and written.len == 1 and written[0].guard == null and sections.items.len == 0 and requires == null and
+            self.interner != null and self.settings.strict_forms and headIsTheParameters(written[0].body, name, params))
+        {
+            if (constant_sort != null)
+                self.sink.add(self.file, name.start, "a one-arm const is written `const {s}: … = …`; a block is for an implicit clause (--draft relaxes this)", .{self.text(name)}) catch return error.OutOfMemory
+            else
+                self.sink.add(self.file, name.start, "a one-arm operation is written `oper {s}(…) => … = …`; a block is for several arms, a recursive one, an implicit clause or a `requires` guard (--draft relaxes this)", .{self.text(name)}) catch return error.OutOfMemory;
         }
         return wf;
     }

@@ -560,9 +560,11 @@ termination check.
 - **One clause, on the declaration**: `pred isZero(n: Nat) iff n = ZERO`,
   `oper double(n: Nat) => Nat = add(n, n)`, `const TWO: Real = add(ONE, ONE)` (no colon, no
   repeated head). It owes nothing and cannot recurse. An oper with `requires` takes a block: the
-  `=` would be read as part of the guard. Several arms or recursion take a block, every pred arm
-  `p(…) iff …`; anything else is a `definition`.
-- A `const` takes a block too: `const TWO: Real:` then `TWO = add(ONE, ONE).`. It cannot recurse.
+  `=` would be read as part of the guard. A block holding only such a clause is an error
+  (`--draft` relaxes it). Several arms or recursion take a block, every pred arm `p(…) iff …`;
+  anything else is a `definition`.
+- A `const` block is for an IMPLICIT clause (it owes `existence:` and `uniqueness:`). A const
+  cannot recurse.
 - **The long form** `definition isZero(m): isZero(m) iff m = ZERO` is a FALLBACK for when the
   block form was tried and does not fit; a `//` comment above it says why. Same fact, same citation
   (`by definition isZero`, never `by cite`); in a fact slot it is `definition(isZero)`, as in

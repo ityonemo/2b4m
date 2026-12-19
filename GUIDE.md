@@ -319,20 +319,16 @@ Declares an uninterpreted constant of a sort.
 const ZERO: Nat
 ```
 
-A `const` this file defines carries a definition block, as a `pred` or `oper` does, and is cited
-`[by definition NAME]`:
-
-```2b4m
-const TWO: Nat:
-  TWO = succ(succ(ZERO)).
-```
-
-One clause can go on the declaration itself, with `=` after the sort; it is the same definition,
-cited the same way:
+A `const` this file defines writes its one explicit clause on the declaration, with `=` after the
+sort, and is cited `[by definition NAME]`:
 
 ```2b4m
 const TWO: Nat = succ(succ(ZERO))
 ```
+
+A definition block (`const C: S:` then its clause) is for an IMPLICIT clause, one that characterizes
+the constant without equating it to anything, and owes `existence:` and `uniqueness:`. A one-arm
+explicit block is an error (`--draft` relaxes it).
 
 A const cannot recurse: it has no argument to descend on.
 
@@ -391,12 +387,13 @@ oper div(a: Nat, b: Nat) => Nat requires b != ZERO
 The result sort follows `=>`, not `:` — the same arrow a lambda uses
 (`fun k: Nat => body`), reading the same way: takes these, gives that. The colon
 is reserved for a DEFINITION block, where a declaration carries its defining
-clauses (`oper sub(a: Int, b: Int) => Int:` followed by `sub(a, b) = …`).
+clauses (`oper add(a: Nat, b: Nat) => Nat:` followed by its arms).
 
 One explicit clause can go on the declaration itself, with `=` after the result sort:
 `oper double(n: Nat) => Nat = add(n, n)` is the clause `double(n) = add(n, n)`, cited
 `[by definition double]`. It owes nothing, and it cannot recurse: a body that mentions the
-operation is rejected, and a recursive definition takes a block with `termination:`. A guarded
+operation is rejected, and a recursive definition takes a block with `termination:`. A block with
+one unguarded arm of that shape is an error (`--draft` relaxes it): the short form says it. A guarded
 operation takes a block, because an `=` after `requires …` is read as part of the guard.
 
 #### Who owes a `requires` guard
@@ -497,11 +494,10 @@ oper add(a: Nat, b: Nat) => Nat:
   add(a, b) = succ(add(prev(a), b)) when a != ZERO.
   termination(peano): _, {addIsGrounded, addGrounded}
 
-oper double(n: Nat) => Nat:
-  double(n) = add(n, n).
+oper double(n: Nat) => Nat = add(n, n)
 ```
 
-(`add` recurses, so it declares `termination:` — see THE FOUR WELL-FORMEDNESS OBLIGATIONS
+(`double` has one explicit clause, so it is written on the declaration. `add` recurses, so it declares `termination:` — see THE FOUR WELL-FORMEDNESS OBLIGATIONS
 below.)
 
 **The clause list ends with `.`** — it separates the clauses from the block's
@@ -2710,7 +2706,7 @@ outside the fragment over ℝ, and a goal of another shape (a `sub` translation,
 decided but not certified.
 
 **A defined constant is read through its clause.** A `const` with a definition block
-(`const TWO: Real: TWO = add(ONE, ONE).`) is otherwise an opaque symbol; `arithmetic` adds its
+(`const TWO: Real = add(ONE, ONE)`) is otherwise an opaque symbol; `arithmetic` adds its
 clause as a premise and cites it, so `lessThan(ZERO, TWO)` decides and certifies. The constant must
 be declared in the proving file or in the theory the step selects.
 
