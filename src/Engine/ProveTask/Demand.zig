@@ -312,7 +312,7 @@ pub fn elaborateFactStatement(
         return .failed;
     };
     const fact = ast.factOf(decl) orelse {
-        self.sink.add(diag_file, ast.declName(decl).start, "'{s}' has no stated formula (an alias or a non-fact)", .{self.interner.stringBytes(name)}) catch return error.OutOfMemory;
+        self.sink.add(diag_file, ast.declName(decl).start, "'{s}' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses after the cited name, as in `specialize law({s})`", .{ self.interner.stringBytes(name), self.interner.stringBytes(name) }) catch return error.OutOfMemory;
         return .failed;
     };
     if (fact.params != null) {

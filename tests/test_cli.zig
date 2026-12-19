@@ -405,6 +405,12 @@ pub fn addTests(
     // …but a local head whose formula is NOT universally quantified is rejected
     // with the same "not universally quantified" diagnostic (now via a step head).
     ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_local_bad.b4m" }, "tests/cases/tactics/specialize/specialize_local_bad.b4m:26:16: error: specialize: head is not universally quantified enough for 1 argument(s)\n");
+    // a step among the TERM arguments, and a term among the REFERENCES: each error names the
+    // slip, in both modes
+    ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m" }, "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m:20:32: error: 'p-at-zero' is a step label, not a term; cite a step in the reference list, after the parenthesized terms\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m" }, "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m:20:32: error: 'p-at-zero' is a step label, not a term; cite a step in the reference list, after the parenthesized terms\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_term_in_refs_bad.b4m" }, "tests/cases/tactics/specialize/specialize_term_in_refs_bad.b4m:20:26: error: 'ZERO' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses after the cited name, as in `specialize law(ZERO)`\n");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/tactics/specialize/specialize_term_in_refs_bad.b4m" }, "'ZERO' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses");
 
     // `chain`: prove A = Z from cited equations used in any direction +
     // congruence (union-find + BFS, emits a rewrite/symmetry certificate).

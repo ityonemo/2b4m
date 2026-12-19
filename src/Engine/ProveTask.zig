@@ -840,7 +840,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
             },
         },
         else => {
-            try demandDiag(self, task, "'{s}' names an identifier, not an axiom/theorem", .{self.interner.stringBytes(task.name)});
+            try demandDiag(self, task, "'{s}' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses after the cited name, as in `specialize law({s})`", .{ self.interner.stringBytes(task.name), self.interner.stringBytes(task.name) });
             return null;
         },
     };

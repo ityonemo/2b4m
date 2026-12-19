@@ -37,7 +37,6 @@ elsewhere; they stay here because the COST is the point.
   `specialize` on top. Easy to forget because the citation reads like the instance.
 - **Associativity orientation:** `mulIsAssociative` gives `(ab)c = a(bc)`; half of uses want
   the mirror and need `symmetry`. Cheap individually, frequent in aggregate.
-- **A theorem's TERM arguments and HYPOTHESES are separate lists**, and the error is oblique.
 - **A model-transferred theorem keeps the SOURCE's binder order.** Read the source statement;
   do not guess. (The diagnostic is good, once read as "your ref landed in the wrong slot".)
 - **Two same-named sorts from different origins print identically** (`expected sort 'Fn', got

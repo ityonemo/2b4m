@@ -4046,6 +4046,9 @@ pub const Parser = struct {
                     level = .expr;
                     continue :descend; // the group
                 },
+                // a kebab name is a step label: the usual slip is a step written among a rule's
+                // TERM arguments, `specialize law(step)` for `specialize law(…) step`
+                .kebab_identifier => return self.fail("'{s}' is a step label, not a term; cite a step in the reference list, after the parenthesized terms", .{self.describe()}),
                 else => return self.fail("expected an expression, got '{s}'", .{self.describe()}),
             }
 
