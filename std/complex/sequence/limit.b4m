@@ -5,8 +5,11 @@
 // below transfers it. Limit uniqueness, `lim` naming the value converged to, the ε–N condition
 // at `lim(s)`, and constant sequences all arrive that way.
 //
-// THE SUM AND MULTIPLE RULES arrive the same way from `std/real/metric/arithmetic.b4m`, which asks
-// for two facts about ℂ: a shift keeps the distance, and a factor scales it by the modulus.
+// THE SUM, MULTIPLE AND PRODUCT RULES arrive the same way from `std/real/metric/arithmetic.b4m`,
+// which asks for four facts about ℂ: a shift keeps the distance, a factor scales it by the modulus,
+// the product commutes, and a modulus is at most a distance plus another modulus. The NEGATION rule
+// is the multiple rule at `neg(ONE)`. Each rule also comes in a builder form, which constructs the
+// pointwise sequence from `std/complex/sequence.b4m` and shows it converges.
 //
 // WHAT IS ABSENT, deliberately: everything reading an ORDER on the values. Monotone convergence,
 // the squeeze theorem and boundedness are ℝ facts and stay in `std/real/sequence/limit.b4m`; ℂ
@@ -56,6 +59,7 @@ pred lessOrEqualReal = real.lessOrEqual
 sort Complex = complex.Complex
 
 const ZERO = complex.ZERO
+const ONE = complex.ONE
 
 oper add = complex.add
 oper mul = complex.mul
@@ -99,6 +103,12 @@ intheory aCauchySequenceConverges
 intheory theDistanceToAShiftedPointIsTheShiftsMagnitude
 intheory aPointwiseSumConvergesToTheSum
 intheory aPointwiseMultipleConvergesToTheMultiple
+intheory aModulusIsAtMostTheDistancePlusTheOther
+intheory aPointwiseProductConvergesToTheProduct
+intheory twoConvergentSequencesHaveAConvergentSum
+intheory twoConvergentSequencesHaveAConvergentProduct
+intheory aPointwiseNegationConvergesToTheNegation
+intheory aConvergentSequenceHasAConvergentNegation
 
 // THE DISTANCE on ℂ. A `macro`, so it unfolds on contact and the metric layer's `dist` maps
 // straight onto it.
@@ -337,6 +347,36 @@ proof
     [by generalize generalize-z]
 qed
 
+// A MODULUS IS AT MOST A DISTANCE PLUS ANOTHER MODULUS: `x` is the difference plus `y`.
+theorem aModulusIsAtMostTheDistancePlusTheOther:
+  forall x, y: Complex; lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+proof
+  @the-triangle-inequality |
+    forall x, y: Complex; lessOrEqualReal(abs(add(x, y)), addReal(abs(x), abs(y)))
+    [using theory(complex) triangleInequality]
+  @generalize-x |
+    fix x: Complex {
+      @generalize-y |
+        fix y: Complex {
+          @the-sum-of-sizes-bounds |
+            lessOrEqualReal(abs(add(sub(x, y), y)), addReal(abs(sub(x, y)), abs(y)))
+            [using specialize the-triangle-inequality(sub(x, y), y)]
+          @the-difference-plus-y |
+            add(sub(x, y), y) = x
+            [using polynomial(complex)]
+          @conclusion-bounded |
+            lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+            [by rewrite the-difference-plus-y the-sum-of-sizes-bounds]
+        }
+      @discharge-y |
+        forall y: Complex; lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Complex; lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+    [by generalize generalize-x]
+qed
+
 // SHIFTING BOTH POINTS KEEPS THE DISTANCE: the shift cancels in the difference.
 lemma aShiftKeepsTheDistance: forall x, y, z: Complex; dist(add(x, z), add(y, z)) = dist(x, y)
 proof
@@ -470,6 +510,8 @@ model ComplexIsAMetricSpace {
   metric.aShiftKeepsTheDistance <- aShiftKeepsTheDistance
   metric.theSizeIsNonnegative <- complex.absNonneg
   metric.aFactorStretchesTheDistanceByItsSize <- theDistanceBetweenMultiplesScalesByTheModulus
+  metric.mulIsCommutative <- complex.mulIsCommutative
+  metric.theSizeIsAtMostTheDistancePlusTheOthers <- aModulusIsAtMostTheDistancePlusTheOther
 }
 
 // -- what the model buys ------------------------------------------------------------------------
@@ -2148,4 +2190,405 @@ proof
       convergesTo(s, limit_value) ->
       convergesTo(multiple, mul(constant, limit_value))
     [using model(ComplexIsAMetricSpace) metric_arithmetic.aPointwiseMultipleConvergesToTheMultiple]
+qed
+
+// THE PRODUCT RULE, over a pointwise witness: a sequence whose entries are the products converges
+// to the product of the limits.
+theorem aPointwiseProductConvergesToTheProduct:
+  forall s, t, product_sequence: Seq; forall limit1, limit2: Complex;
+    (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) ->
+    convergesTo(s, limit1) ->
+    convergesTo(t, limit2) ->
+    convergesTo(product_sequence, mul(limit1, limit2))
+proof
+  @conclusion |
+    forall s, t, product_sequence: Seq; forall limit1, limit2: Complex;
+      (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) ->
+      convergesTo(s, limit1) ->
+      convergesTo(t, limit2) ->
+      convergesTo(product_sequence, mul(limit1, limit2))
+    [using model(ComplexIsAMetricSpace) metric_arithmetic.aPointwiseProductConvergesToTheProduct]
+qed
+
+// TWO CONVERGENT SEQUENCES HAVE A CONVERGENT SUM: build the pointwise sum, then apply the sum rule.
+theorem twoConvergentSequencesHaveAConvergentSum:
+  forall s, t: Seq; forall s_limit, t_limit: Complex;
+    convergesTo(s, s_limit) ->
+    convergesTo(t, t_limit) ->
+    (exists sum_sequence: Seq;
+       (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+       convergesTo(sum_sequence, add(s_limit, t_limit)))
+proof
+  @the-sum-sequence-exists-always |
+    forall s, t: Seq; exists result: Seq; forall i: Nat; at(result, i) = add(at(s, i), at(t, i))
+    [using theory(sequence) pointwiseSumExists]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-s-limit |
+            fix s_limit: Complex {
+              @generalize-t-limit |
+                fix t_limit: Complex {
+                  @given-s-converges |
+                    assume convergesTo(s, s_limit) {
+                      @given-t-converges |
+                        assume convergesTo(t, t_limit) {
+                          @s-converges |
+                            convergesTo(s, s_limit)
+                            [by hypothesis given-s-converges]
+                          @t-converges |
+                            convergesTo(t, t_limit)
+                            [by hypothesis given-t-converges]
+                          @the-sum-sequence-exists |
+                            exists result: Seq; forall i: Nat;
+                              at(result, i) = add(at(s, i), at(t, i))
+                            [using specialize the-sum-sequence-exists-always(s, t)]
+                          @with-sum-sequence |
+                            unpack pointwise_sum: Seq from the-sum-sequence-exists {
+                              @entries-are-sums |
+                                forall i: Nat; at(pointwise_sum, i) = add(at(s, i), at(t, i))
+                                [by hypothesis with-sum-sequence]
+                              @the-sum-sequence-converges |
+                                convergesTo(pointwise_sum, add(s_limit, t_limit))
+                                [using specialize aPointwiseSumConvergesToTheSum(s, t, pointwise_sum,
+                                  s_limit, t_limit) entries-are-sums s-converges t-converges]
+                              @the-sum-sequence-serves |
+                                (forall i: Nat; at(pointwise_sum, i) = add(at(s, i), at(t, i))) and
+                                convergesTo(pointwise_sum, add(s_limit, t_limit))
+                                [by both entries-are-sums the-sum-sequence-converges]
+                              @conclusion-the-sum-sequence-witnesses |
+                                exists sum_sequence: Seq;
+                                  (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+                                  convergesTo(sum_sequence, add(s_limit, t_limit))
+                                [by witness(pointwise_sum) the-sum-sequence-serves]
+                            }
+                          @conclusion-a-sum-sequence-exists |
+                            exists sum_sequence: Seq;
+                              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+                              convergesTo(sum_sequence, add(s_limit, t_limit))
+                            [by unpacked with-sum-sequence]
+                        }
+                      @t-converging-implies-a-sum |
+                        convergesTo(t, t_limit) ->
+                        (exists sum_sequence: Seq;
+                           (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+                           convergesTo(sum_sequence, add(s_limit, t_limit)))
+                        [by discharge given-t-converges]
+                    }
+                  @s-converging-implies-a-sum |
+                    convergesTo(s, s_limit) ->
+                    convergesTo(t, t_limit) ->
+                    (exists sum_sequence: Seq;
+                       (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+                       convergesTo(sum_sequence, add(s_limit, t_limit)))
+                    [by discharge given-s-converges]
+                }
+              @discharge-t-limit |
+                forall t_limit: Complex;
+                  convergesTo(s, s_limit) ->
+                  convergesTo(t, t_limit) ->
+                  (exists sum_sequence: Seq;
+                     (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+                     convergesTo(sum_sequence, add(s_limit, t_limit)))
+                [by generalize generalize-t-limit]
+            }
+          @discharge-s-limit |
+            forall s_limit, t_limit: Complex;
+              convergesTo(s, s_limit) ->
+              convergesTo(t, t_limit) ->
+              (exists sum_sequence: Seq;
+                 (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+                 convergesTo(sum_sequence, add(s_limit, t_limit)))
+            [by generalize generalize-s-limit]
+        }
+      @discharge-t |
+        forall t: Seq; forall s_limit, t_limit: Complex;
+          convergesTo(s, s_limit) ->
+          convergesTo(t, t_limit) ->
+          (exists sum_sequence: Seq;
+             (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+             convergesTo(sum_sequence, add(s_limit, t_limit)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; forall s_limit, t_limit: Complex;
+      convergesTo(s, s_limit) ->
+      convergesTo(t, t_limit) ->
+      (exists sum_sequence: Seq;
+         (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) and
+         convergesTo(sum_sequence, add(s_limit, t_limit)))
+    [by generalize generalize-s]
+qed
+
+// TWO CONVERGENT SEQUENCES HAVE A CONVERGENT PRODUCT: build the pointwise product, then apply the product rule.
+theorem twoConvergentSequencesHaveAConvergentProduct:
+  forall s, t: Seq; forall s_limit, t_limit: Complex;
+    convergesTo(s, s_limit) ->
+    convergesTo(t, t_limit) ->
+    (exists product_sequence: Seq;
+       (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+       convergesTo(product_sequence, mul(s_limit, t_limit)))
+proof
+  @the-product-sequence-exists-always |
+    forall s, t: Seq; exists result: Seq; forall i: Nat; at(result, i) = mul(at(s, i), at(t, i))
+    [using theory(sequence) pointwiseProductExists]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-s-limit |
+            fix s_limit: Complex {
+              @generalize-t-limit |
+                fix t_limit: Complex {
+                  @given-s-converges |
+                    assume convergesTo(s, s_limit) {
+                      @given-t-converges |
+                        assume convergesTo(t, t_limit) {
+                          @s-converges |
+                            convergesTo(s, s_limit)
+                            [by hypothesis given-s-converges]
+                          @t-converges |
+                            convergesTo(t, t_limit)
+                            [by hypothesis given-t-converges]
+                          @the-product-sequence-exists |
+                            exists result: Seq; forall i: Nat;
+                              at(result, i) = mul(at(s, i), at(t, i))
+                            [using specialize the-product-sequence-exists-always(s, t)]
+                          @with-product-sequence |
+                            unpack pointwise_product: Seq from the-product-sequence-exists {
+                              @entries-are-products |
+                                forall i: Nat; at(pointwise_product, i) = mul(at(s, i), at(t, i))
+                                [by hypothesis with-product-sequence]
+                              @the-product-sequence-converges |
+                                convergesTo(pointwise_product, mul(s_limit, t_limit))
+                                [using specialize aPointwiseProductConvergesToTheProduct(s, t,
+                                  pointwise_product, s_limit, t_limit) entries-are-products
+                                  s-converges t-converges]
+                              @the-product-sequence-serves |
+                                (forall i: Nat;
+                                   at(pointwise_product, i) = mul(at(s, i), at(t, i))) and
+                                convergesTo(pointwise_product, mul(s_limit, t_limit))
+                                [by both entries-are-products the-product-sequence-converges]
+                              @conclusion-the-product-sequence-witnesses |
+                                exists product_sequence: Seq;
+                                  (forall i: Nat;
+                                     at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+                                  convergesTo(product_sequence, mul(s_limit, t_limit))
+                                [by witness(pointwise_product) the-product-sequence-serves]
+                            }
+                          @conclusion-a-product-sequence-exists |
+                            exists product_sequence: Seq;
+                              (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+                              convergesTo(product_sequence, mul(s_limit, t_limit))
+                            [by unpacked with-product-sequence]
+                        }
+                      @t-converging-implies-a-product |
+                        convergesTo(t, t_limit) ->
+                        (exists product_sequence: Seq;
+                           (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+                           convergesTo(product_sequence, mul(s_limit, t_limit)))
+                        [by discharge given-t-converges]
+                    }
+                  @s-converging-implies-a-product |
+                    convergesTo(s, s_limit) ->
+                    convergesTo(t, t_limit) ->
+                    (exists product_sequence: Seq;
+                       (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+                       convergesTo(product_sequence, mul(s_limit, t_limit)))
+                    [by discharge given-s-converges]
+                }
+              @discharge-t-limit |
+                forall t_limit: Complex;
+                  convergesTo(s, s_limit) ->
+                  convergesTo(t, t_limit) ->
+                  (exists product_sequence: Seq;
+                     (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+                     convergesTo(product_sequence, mul(s_limit, t_limit)))
+                [by generalize generalize-t-limit]
+            }
+          @discharge-s-limit |
+            forall s_limit, t_limit: Complex;
+              convergesTo(s, s_limit) ->
+              convergesTo(t, t_limit) ->
+              (exists product_sequence: Seq;
+                 (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+                 convergesTo(product_sequence, mul(s_limit, t_limit)))
+            [by generalize generalize-s-limit]
+        }
+      @discharge-t |
+        forall t: Seq; forall s_limit, t_limit: Complex;
+          convergesTo(s, s_limit) ->
+          convergesTo(t, t_limit) ->
+          (exists product_sequence: Seq;
+             (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+             convergesTo(product_sequence, mul(s_limit, t_limit)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; forall s_limit, t_limit: Complex;
+      convergesTo(s, s_limit) ->
+      convergesTo(t, t_limit) ->
+      (exists product_sequence: Seq;
+         (forall i: Nat; at(product_sequence, i) = mul(at(s, i), at(t, i))) and
+         convergesTo(product_sequence, mul(s_limit, t_limit)))
+    [by generalize generalize-s]
+qed
+
+// THE NEGATION RULE, over a pointwise witness: a sequence whose entries are the negations converges
+// to the negation of the limit. A negation is the multiple by `neg(ONE)`, so the multiple rule
+// carries it.
+theorem aPointwiseNegationConvergesToTheNegation:
+  forall s, negation: Seq; forall limit_value: Complex;
+    (forall i: Nat; at(negation, i) = neg(at(s, i))) ->
+    convergesTo(s, limit_value) ->
+    convergesTo(negation, neg(limit_value))
+proof
+  @a-negation-is-the-multiple-by-minus-one |
+    forall z: Complex; neg(z) = mul(neg(ONE), z)
+    [using polynomial_quantified(complex)]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-negation |
+        fix negation: Seq {
+          @generalize-limit-value |
+            fix limit_value: Complex {
+              @given-pointwise |
+                assume forall i: Nat; at(negation, i) = neg(at(s, i)) {
+                  @given-s-converges |
+                    assume convergesTo(s, limit_value) {
+                      @entries-are-negations |
+                        forall i: Nat; at(negation, i) = neg(at(s, i))
+                        [by hypothesis given-pointwise]
+                      @s-converges |
+                        convergesTo(s, limit_value)
+                        [by hypothesis given-s-converges]
+                      @generalize-i |
+                        fix i: Nat {
+                          @negation-at-i |
+                            at(negation, i) = neg(at(s, i))
+                            [using specialize entries-are-negations(i)]
+                          @the-entry-negated-is-its-multiple |
+                            neg(at(s, i)) = mul(neg(ONE), at(s, i))
+                            [using specialize a-negation-is-the-multiple-by-minus-one(at(s, i))]
+                          @conclusion-the-entry-is-a-multiple |
+                            at(negation, i) = mul(neg(ONE), at(s, i))
+                            [using chain negation-at-i the-entry-negated-is-its-multiple]
+                        }
+                      @entries-are-multiples |
+                        forall i: Nat; at(negation, i) = mul(neg(ONE), at(s, i))
+                        [by generalize generalize-i]
+                      @the-multiple-converges |
+                        convergesTo(negation, mul(neg(ONE), limit_value))
+                        [using specialize aPointwiseMultipleConvergesToTheMultiple(s, negation,
+                          neg(ONE), limit_value) entries-are-multiples s-converges]
+                      @the-limit-negated-is-its-multiple |
+                        neg(limit_value) = mul(neg(ONE), limit_value)
+                        [using specialize a-negation-is-the-multiple-by-minus-one(limit_value)]
+                      @conclusion-the-negation-converges |
+                        convergesTo(negation, neg(limit_value))
+                        [by rewrite the-limit-negated-is-its-multiple the-multiple-converges]
+                    }
+                  @s-converging-implies-the-negation-converges |
+                    convergesTo(s, limit_value) -> convergesTo(negation, neg(limit_value))
+                    [by discharge given-s-converges]
+                }
+              @pointwise-negation-implies-convergence |
+                (forall i: Nat; at(negation, i) = neg(at(s, i))) ->
+                convergesTo(s, limit_value) ->
+                convergesTo(negation, neg(limit_value))
+                [by discharge given-pointwise]
+            }
+          @discharge-limit-value |
+            forall limit_value: Complex;
+              (forall i: Nat; at(negation, i) = neg(at(s, i))) ->
+              convergesTo(s, limit_value) ->
+              convergesTo(negation, neg(limit_value))
+            [by generalize generalize-limit-value]
+        }
+      @discharge-negation |
+        forall negation: Seq; forall limit_value: Complex;
+          (forall i: Nat; at(negation, i) = neg(at(s, i))) ->
+          convergesTo(s, limit_value) ->
+          convergesTo(negation, neg(limit_value))
+        [by generalize generalize-negation]
+    }
+  @conclusion |
+    forall s, negation: Seq; forall limit_value: Complex;
+      (forall i: Nat; at(negation, i) = neg(at(s, i))) ->
+      convergesTo(s, limit_value) ->
+      convergesTo(negation, neg(limit_value))
+    [by generalize generalize-s]
+qed
+
+// A CONVERGENT SEQUENCE HAS A CONVERGENT NEGATION: build the pointwise negation, then apply the
+// negation rule.
+theorem aConvergentSequenceHasAConvergentNegation:
+  forall s: Seq; forall limit_value: Complex;
+    convergesTo(s, limit_value) ->
+    (exists negation: Seq;
+       (forall i: Nat; at(negation, i) = neg(at(s, i))) and convergesTo(negation, neg(limit_value)))
+proof
+  @the-negation-exists-always |
+    forall s: Seq; exists result: Seq; forall i: Nat; at(result, i) = neg(at(s, i))
+    [using theory(sequence) pointwiseNegationExists]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-limit-value |
+        fix limit_value: Complex {
+          @given-s-converges |
+            assume convergesTo(s, limit_value) {
+              @s-converges |
+                convergesTo(s, limit_value)
+                [by hypothesis given-s-converges]
+              @the-negation-exists |
+                exists result: Seq; forall i: Nat; at(result, i) = neg(at(s, i))
+                [using specialize the-negation-exists-always(s)]
+              @with-negation |
+                unpack pointwise_negation: Seq from the-negation-exists {
+                  @entries-are-negations |
+                    forall i: Nat; at(pointwise_negation, i) = neg(at(s, i))
+                    [by hypothesis with-negation]
+                  @the-negation-converges |
+                    convergesTo(pointwise_negation, neg(limit_value))
+                    [using specialize aPointwiseNegationConvergesToTheNegation(s, pointwise_negation,
+                      limit_value) entries-are-negations s-converges]
+                  @the-negation-serves |
+                    (forall i: Nat; at(pointwise_negation, i) = neg(at(s, i))) and
+                    convergesTo(pointwise_negation, neg(limit_value))
+                    [by both entries-are-negations the-negation-converges]
+                  @conclusion-the-negation-witnesses |
+                    exists negation: Seq;
+                      (forall i: Nat; at(negation, i) = neg(at(s, i))) and
+                      convergesTo(negation, neg(limit_value))
+                    [by witness(pointwise_negation) the-negation-serves]
+                }
+              @conclusion-a-negation-exists |
+                exists negation: Seq;
+                  (forall i: Nat; at(negation, i) = neg(at(s, i))) and
+                  convergesTo(negation, neg(limit_value))
+                [by unpacked with-negation]
+            }
+          @s-converging-implies-a-negation |
+            convergesTo(s, limit_value) ->
+            (exists negation: Seq;
+               (forall i: Nat; at(negation, i) = neg(at(s, i))) and
+               convergesTo(negation, neg(limit_value)))
+            [by discharge given-s-converges]
+        }
+      @discharge-limit-value |
+        forall limit_value: Complex;
+          convergesTo(s, limit_value) ->
+          (exists negation: Seq;
+             (forall i: Nat; at(negation, i) = neg(at(s, i))) and
+             convergesTo(negation, neg(limit_value)))
+        [by generalize generalize-limit-value]
+    }
+  @conclusion |
+    forall s: Seq; forall limit_value: Complex;
+      convergesTo(s, limit_value) ->
+      (exists negation: Seq;
+         (forall i: Nat; at(negation, i) = neg(at(s, i))) and
+         convergesTo(negation, neg(limit_value)))
+    [by generalize generalize-s]
 qed

@@ -129,6 +129,16 @@ pub const Kernel = struct {
     /// target terms, the cited fact still in source terms. Without it the rejection reads as
     /// an ordinary mismatch in the SOURCE file, with no hint a transfer is involved.
     context: []const u8 = "",
+    /// Names the namespace an entity was declared in, for a rejection whose two formulas would
+    /// otherwise print byte-identically: the same name for two different sorts or symbols (a
+    /// model that leaves a namespace unmapped). Null prints names bare. Diagnostic only; the
+    /// caller supplies it because the kernel knows nothing of namespaces.
+    namer: ?Namer = null,
+
+    pub const Namer = struct {
+        ctx: *anyopaque,
+        prefixOf: *const fn (ctx: *anyopaque, entity: InternPool.Index) ?[]const u8,
+    };
 
     const Fail = error{ Invalid, OutOfMemory };
 
@@ -194,6 +204,17 @@ pub const Kernel = struct {
 
     fn sortName(self: *const Kernel, sort: SortId) []const u8 {
         return self.interner.sortName(@enumFromInt(@intFromEnum(sort)));
+    }
+
+    /// `sort`, quoted, for a mismatch against `other`. Two sorts from different files may
+    /// share a name, so when the names agree each says where it was declared.
+    fn sortLabel(self: *const Kernel, sort: SortId, other: SortId) Fail![]const u8 {
+        const name = self.sortName(sort);
+        const plain = try std.fmt.allocPrint(self.arena, "'{s}'", .{name});
+        if (sort == other or !std.mem.eql(u8, name, self.sortName(other))) return plain;
+        const namer = self.namer orelse return plain;
+        const prefix = namer.prefixOf(namer.ctx, @enumFromInt(@intFromEnum(sort))) orelse return plain;
+        return std.fmt.allocPrint(self.arena, "'{s}' (from {s})", .{ name, prefix });
     }
 
     fn block(proof: Proof, id: BlockId) *const Block {
@@ -367,10 +388,33 @@ pub const Kernel = struct {
     }
 
     fn claimMismatch(self: *Kernel, step: *const Step, comptime rule: []const u8, derived: TermId) Fail {
-        return self.fail(step.loc, "step claims '{s}' but " ++ rule ++ " derives '{s}'", .{
-            self.render(step.formula) catch return error.OutOfMemory,
-            self.render(derived) catch return error.OutOfMemory,
-        });
+        var claimed = self.render(step.formula) catch return error.OutOfMemory;
+        var got = self.render(derived) catch return error.OutOfMemory;
+        if (std.mem.eql(u8, claimed, got)) if (self.namer) |namer| {
+            // The two sides differ only in WHICH entity a shared name means. Qualify every
+            // entity one side names and the other does not, so the reader sees the difference.
+            var marked = self.entitiesOnOneSide(step.formula, derived) catch return error.OutOfMemory;
+            if (marked.count() > 0) {
+                const q: print.Qualify = .{ .marked = &marked, .ctx = namer.ctx, .prefixOf = namer.prefixOf };
+                claimed = print.renderQualified(self.arena, self.pool, self.interner, step.formula, q) catch return error.OutOfMemory;
+                got = print.renderQualified(self.arena, self.pool, self.interner, derived, q) catch return error.OutOfMemory;
+            }
+        };
+        return self.fail(step.loc, "step claims '{s}' but " ++ rule ++ " derives '{s}'", .{ claimed, got });
+    }
+
+    /// The sorts and symbols exactly one of `a` and `b` names.
+    fn entitiesOnOneSide(self: *Kernel, a: TermId, b: TermId) Allocator.Error!std.AutoHashMapUnmanaged(InternPool.Index, void) {
+        var in_a: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        var in_b: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        try print.entitiesOf(self.arena, self.pool, a, &in_a);
+        try print.entitiesOf(self.arena, self.pool, b, &in_b);
+        var out: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        var it_a = in_a.keyIterator();
+        while (it_a.next()) |k| if (!in_b.contains(k.*)) try out.put(self.arena, k.*, {});
+        var it_b = in_b.keyIterator();
+        while (it_b.next()) |k| if (!in_a.contains(k.*)) try out.put(self.arena, k.*, {});
+        return out;
     }
 
     fn requireClaim(self: *Kernel, step: *const Step, comptime rule: []const u8, derived: TermId) Fail!void {
@@ -462,8 +506,8 @@ pub const Kernel = struct {
                 }
                 const with_sort = try self.sortOfTerm(r.with, r.with_loc);
                 if (with_sort != node.quant.sort) {
-                    return self.fail(r.with_loc, "expected sort '{s}', got '{s}'", .{
-                        self.sortName(node.quant.sort), self.sortName(with_sort),
+                    return self.fail(r.with_loc, "expected sort {s}, got {s}", .{
+                        try self.sortLabel(node.quant.sort, with_sort), try self.sortLabel(with_sort, node.quant.sort),
                     });
                 }
                 const derived = try self.pool.open(node.quant.body, r.with);
@@ -479,8 +523,8 @@ pub const Kernel = struct {
                 }
                 const wit_sort = try self.sortOfTerm(r.witness, r.witness_loc);
                 if (wit_sort != node.quant.sort) {
-                    return self.fail(r.witness_loc, "expected sort '{s}', got '{s}'", .{
-                        self.sortName(node.quant.sort), self.sortName(wit_sort),
+                    return self.fail(r.witness_loc, "expected sort {s}, got {s}", .{
+                        try self.sortLabel(node.quant.sort, wit_sort), try self.sortLabel(wit_sort, node.quant.sort),
                     });
                 }
                 const expected = try self.pool.open(node.quant.body, r.witness);

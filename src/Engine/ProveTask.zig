@@ -88,6 +88,12 @@ parent: ?FactKV.Key = null,
 /// args (durable TermOffs — copied into the task's own scratchpad on the first run). When
 /// set, `run` builds State from it directly, bypassing the name-scan `locate`.
 instance: ?Instance = null,
+/// THE INSTANCE CHAIN: the schema-instance proofs above this one, innermost first, each naming its
+/// task and schema. Set only on an instance task, by the proof that instantiated it. A schema's
+/// proof is the same at every instance, so an instance already in progress up the chain is a
+/// cycle, and a schema repeated along it is a regress that never ends; both are refused at the
+/// instantiation (`Prove.checkChain`). Null for a root, or a proof no instance demanded.
+chain: ?*const ChainLink = null,
 /// resumable production state; created on the first owning entry.
 st: ?*State = null,
 /// Proof expansions in progress across a suspension (`Expand.Resumable`): [0] the proof as
@@ -98,6 +104,14 @@ parked_prove: ?*Prove = null,
 /// Is this task checking an accelerant's generated proof (an instance of a synthetic schema)?
 /// Decided on the first entry and cached; `--perf` counts the task's work as synthetic.
 synthetic: ?bool = null,
+
+/// One schema-instance proof in a chain: its task, its schema, and the instance above it.
+pub const ChainLink = struct {
+    task: Engine.TaskIndex,
+    schema_file: InternPool.Index,
+    schema_name: StrId,
+    up: ?*const ChainLink,
+};
 
 /// A schema-instance production request. `args` are DURABLE (reify'd by the citer into
 /// `extra`) so they survive the payload and cross into the instance's own scratchpad.
@@ -508,6 +522,9 @@ fn proveSteps(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *State, k
             // record the AXIOMS this proof transitively rests on (the `--axioms` report only).
             if (st.prove.axioms_used.items.len > 0)
                 try self.recordAxiomTaint(fact, st.prove.axioms_used.items);
+            // and the model transfers its own steps cite (the same report)
+            if (st.prove.transfers_used.items.len > 0)
+                try self.recordTransfers(fact, st.prove.transfers_used.items);
             try self.facts.commit(self.io, key, fact);
         },
     }
@@ -765,6 +782,13 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
         // well-known lemma by name and the citing file has no such name in scope.
         const loc_file = task.loc_file orelse task.file;
         if (self.fileOf(loc_file)) |lfid| if (self.syntheticAtAnySpace(lfid, task.loc)) {
+            if (task.file != loc_file) {
+                // the step took its laws from ANOTHER theory (a `(theory)` selector, or a
+                // citation's `word(A <- B)` substitution): that theory is what lacks the law
+                const laws = self.files.get(@intFromEnum(fid)).path;
+                try demandDiag(self, task, "the generated proof of this step cites '{s}', but '{s}', the theory this step takes its laws from, does not state it; that theory must state every law the tactic cites (`fact {s} = <module>.{s}`)", .{ name, laws, name, name });
+                return null;
+            }
             try demandDiag(self, task, "the generated proof of this step cites '{s}', which is not in scope here; alias it from the theory that states it (`fact {s} = <module>.{s}`)", .{ name, name, name });
             return null;
         };
@@ -830,7 +854,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
             },
         },
         else => {
-            try demandDiag(self, task, "'{s}' names an identifier, not an axiom/theorem", .{self.interner.stringBytes(task.name)});
+            try demandDiag(self, task, "'{s}' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses after the cited name, as in `specialize law({s})`", .{ self.interner.stringBytes(task.name), self.interner.stringBytes(task.name) });
             return null;
         },
     };
@@ -969,6 +993,8 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     prove.model = task.model;
     // PROOF TREE: everything this proof demands records THIS fact as its parent.
     prove.self_key = .{ .namespace = ns, .name = task.name };
+    prove.chain = task.chain;
+    prove.own_schema = .{ .file = task.file, .name = inst.schema_name };
     prove.source_ast = if (inst_source_proof) |src| try Expand.pairSource(ta, .{ .formula = schema_formula, .steps = schema_steps.? }, src) else null;
 
     // rebuild the live SchemaArgs by copying each durable arg into the task's scratchpad.

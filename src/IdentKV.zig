@@ -103,6 +103,27 @@ pub fn nameOf(self: *IdentKV, io: std.Io, namespace: InternPool.Index, index: In
     return null;
 }
 
+/// The local name `namespace` imports `file` under (`theory series <<< "…"` gives `series`), or
+/// null when it does not import it. A scan; DIAGNOSTIC-only, like `nameOf`.
+pub fn importNameFor(self: *IdentKV, io: std.Io, namespace: InternPool.Index, file: InternPool.Index) ?InternPool.StrId {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    var it = self.map.iterator();
+    while (it.next()) |entry| {
+        if (entry.key_ptr.namespace != namespace) continue;
+        const index = switch (entry.value_ptr.*) {
+            .done => |d| d.index,
+            .in_flight => continue,
+        };
+        if (!self.pool.isNamedItem(index)) continue;
+        switch (self.pool.keyOf(index)) {
+            .import => |m| if (self.pool.keyOf(m.namespace).namespace.file == file) return entry.key_ptr.name,
+            else => {},
+        }
+    }
+    return null;
+}
+
 /// The FetchTask ENTRY PROTOCOL, atomic under the EXCLUSIVE lock (the claim in the absent
 /// case must share the critical section with the lookup, or two fetchers both see "absent"
 /// and both claim). `self_task` is the calling fetch-task's own `TaskIndex`.

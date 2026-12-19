@@ -46,6 +46,10 @@ pub const Word = enum {
     /// which of the four moves; the decision checks the goal IS that move's dual, so a
     /// refused goal is refused identically in both modes
     quantifier_negation,
+    /// flips a disequation, `x != y` to `y != x`: symmetry of equality is a kernel rule, and
+    /// this is derived from it, so it is a word rather than a kernel case. The goal must be
+    /// the cited premise flipped, refused identically in both modes
+    disequality_symmetry,
     /// discharges a definition block's clause-pair consistency obligation by instantiating
     /// the sort's shared vacuity schema; the certificate is a kernel `instantiation` step and
     /// is always producible, so trusting this word buys nothing
@@ -195,6 +199,14 @@ audit_task_arenas: bool = false,
 /// `-j1` counted 3. That was found and fixed, and std/aata are byte-identical from `-j1`
 /// to `-j16`; output is a function of (tree, roots), never of scheduling.)
 workers: ?usize = null,
+/// `--schema-repeats=N`: how many times one schema may appear in a single chain of instances (an
+/// instance whose proof instantiates another, and so on) before the check fails. A schema's proof
+/// is the same at every instance, so a chain that repeats a schema never finishes: every proof
+/// that can check has each schema once per chain, and the limit only decides how soon a chain
+/// that cannot finish is given up. It never changes which proofs pass. The default stops a runaway
+/// chain in well under a second; a chain whose argument grows at each level costs more per level as it
+/// goes, so a much higher limit runs out of memory before it is reached.
+schema_repeats: u32 = 1_000,
 /// `--sync-io`: read every source file INLINE on the prover worker that demanded it — the
 /// pre-loader code path — instead of handing the read to the I/O pool (`Engine/Loader.zig`).
 /// Reads are asynchronous BY DEFAULT; this is the explicit opt-out and the bisection

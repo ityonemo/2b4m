@@ -227,6 +227,15 @@ const Expander = struct {
     }
 
     fn resolveMacro(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
+        const resolved = try self.resolveMacroUnrecorded(env, tok);
+        switch (resolved) {
+            .macro => |m| try self.ctx.recordMacroExpanded(.{ .file = m.site.file, .name = m.site.name }),
+            else => {},
+        }
+        return resolved;
+    }
+
+    fn resolveMacroUnrecorded(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
         const direct = try self.resolveDeclMacro(env, tok);
         if (direct != .other) return direct;
         // model-mapped: only for names the MODEL applies to (a parent-space body is exact), and
@@ -669,6 +678,22 @@ const Expander = struct {
             .pending => return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } })),
             .macro => |d| {
                 const def = d.decl.macro;
+                if (def.params.len == 0 and args.len != 0 and def.value.* == .name) {
+                    // A parameterless macro whose body names another symbol is an ALIAS written
+                    // without its parameters; say how to write one rather than count arguments.
+                    const target = def.value.name;
+                    const spelled = if (target.qualifier == Index.none)
+                        self.text(target.name)
+                    else
+                        try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ self.text(target.qualifier), self.text(target.name) });
+                    var params: std.ArrayList(u8) = .empty;
+                    for (0..args.len) |i| {
+                        if (i != 0) try params.appendSlice(self.arena, ", ");
+                        if (args.len == 1) try params.append(self.arena, 'x') else try params.print(self.arena, "x{d}", .{i + 1});
+                    }
+                    try self.fail(env.loc orelse tok.start, "'{s}' takes no parameters, so it cannot be applied; a macro alias names its parameters: `macro {s}({s}) = {s}({s})`", .{ self.text(tok.name), self.text(tok.name), params.items, spelled, params.items });
+                    return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } }));
+                }
                 if (def.params.len != args.len) {
                     try self.fail(env.loc orelse tok.start, "'{s}' expects {d} argument(s), got {d}", .{ self.text(tok.name), def.params.len, args.len });
                     return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } }));

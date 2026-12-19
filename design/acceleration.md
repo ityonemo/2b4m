@@ -11,8 +11,9 @@ about the trust boundary.
 
 The trust is disclosed, never silent:
 
-- the summary's second line is the run's verdict, `— fully verified` for a strict run and
-  `— fast-checked` for any run that trusts a word, whether or not a step used it:
+- the summary's second line is the run's verdict, `— fully verified` for a strict run (`— fully verified with
+  citations` when it rests on a cited `hole`) and `— fast-checked` for any run that trusts a
+  word, whether or not a step used it:
 
       OK: 9 declarations, 5 facts proved
         — fast-checked
@@ -54,19 +55,39 @@ pins it to a vetted theory.
 
 - **No certifier covers the goal.** The decision procedure determines the goal is true but
   no certifier can build a proof of it. (Resolved by naming a manual `fallback(thm)`.)
-- **A trusted fact is incorrect.** A cited, well-known, or `fallback` fact is trusted on its
-  STATEMENT but not checked; strict demands the proof behind it and may find it does not hold.
+- **A trusted fact of ANOTHER file is incorrect.** A cited, well-known, or `fallback` fact
+  from another file is trusted on its STATEMENT but not checked; strict demands the proof
+  behind it and may find it does not hold. A directory sweep proves that fact as a root of its
+  own file, so this gap closes there.
+
+**A fact of the proving file is not trusted.** A theorem or lemma this file declares, taken
+by an accelerant as an input (a `specialize` head, `tautology`/`chain`/`simplify`/
+`quantifier_negation`/`disequality_symmetry` refs, `assoc(lemma)`, `extensionality`'s lemmas, `arithmetic`'s refs and
+`fallback`), has its proof demanded in the read pass, exactly as a kernel `by cite` does
+(`Prove.trustedReadPass`). A lemma is proved only when something demands it, so trusting one
+would leave a broken lemma reached only through an accelerant unproved in `--fast` alone.
+
+The same holds for the laws `arithmetic` and `polynomial` cite by WELL-KNOWN NAME
+(`Tactic.wellKnownFacts`) when no theory selector sends them elsewhere: every one this file
+declares is demanded, except one already being proved, which is skipped so that a file proving
+its own laws with these tactics does not make them wait on each other. **This is the one place
+`--fast` may fail where strict passes:** a strict check of ONE named theorem does not reach a
+broken law its certificate never cites, while `--fast` demands every law. A file or `--library`
+check proves every theorem, so the two modes agree there.
 
 A decision's "no" must be read for WHAT IT ESTABLISHED. A genuine countermodel adjudicated
 the statement and found it false — both modes reject. A refutation resting on an **abstracted
 opaque subterm** (`sumTo(succ(k))`, `mul(a, b)`) adjudicated *nothing*: the decision replaced
 the subterm with a fresh variable free to range, so the "countermodel" is an artifact of that
-abstraction, and a cited premise may well pin the subterm's value. That is an **abstention** —
-`--fast` accepts it and strict proceeds to the certifier.
+abstraction, and a cited premise may well pin the subterm's value. That is an **abstention**,
+and it is neither a rejection nor an admission. Both modes proceed to the certifier: a
+certificate, or a matching `fallback(thm)`, carries the step, and `--fast` then admits it
+without emitting the proof; otherwise the step fails in both modes, naming the unknown term.
 
-**So the decision gate runs in BOTH modes, but an abstention must not be treated as a
-rejection** — doing so lowers strict to the decision's reach and fails goals that are true
-and certifiable. `examples/gauss.b4m` is the gate for exactly that.
+Rejecting an abstention outright would lower strict to the decision's reach and fail goals that
+are true and certifiable; `examples/gauss.b4m` is the gate for that. Admitting one would let
+`--fast` accept a false goal, `lessThan(mul(a, b), ZERO)` for instance. A defined constant read
+through its clause is not an unknown: a countermodel assigning it is a real refutation.
 
 ## Where the boundary falls, per word
 
@@ -78,13 +99,14 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 
 | word | KEPT under `--fast` | DROPPED |
 |---|---|---|
-| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment); the Presburger/mixed **decision** — admits on `.valid`, or on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above); fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the certifier chain and its kernel certificate; `fallback(thm)` is never consulted |
+| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment only when its theory's `nonnegAll` licenses it); the Presburger/mixed **decision** — admits on `.valid`; on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above) runs the certifier chain or `fallback(thm)` and admits only what they carry; fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the kernel certificate; `fallback(thm)` is consulted only after an abstention |
 | `simplify` (+`_q`) | cited rule STATEMENTS (via `elaborateFactStatement`, no ProveTask); rule orientation; **both sides normalized to a shared normal form** | the `EqCert` join certificate |
 | `polynomial` (+`_q`) | goal has add/mul structure; ring vocabulary completion (`completePolyOps`, demanded in the read pass); **both sides canonicalized to one form** | `finishReorder`'s certificate |
 | `assoc` (+`_q`) | the lemma ARGUMENT's statement and its `f(f(a,b),c) = f(a,f(b,c))` shape; **both sides right-nested to one normal form** | `finishReorder`'s certificate |
 | `assoc_commut` (+`_q`) | no arguments; where its laws are; cited rule statements; distribution pre-pass; **both sides sorted to the same summand multiset** | `finishReorder`'s certificate |
 | `tautology` | premise step resolution; **`smt.tautology` — the goal is a propositional consequence** | the `TautAst` certificate |
 | `quantifier_negation` | premise step resolution; **the whole check — the premise is one of the four De Morgan shapes AND the goal is the dual that shape licenses** (a term-id comparison, so alpha) | emitting the move's skeleton. The decision is TOTAL, so nothing a strict run would reject is admitted here: both modes refuse with the same diagnostic |
+| `disequality_symmetry` | premise step resolution; **the whole check: the premise is a disequation AND the goal is its flip** (a term-id comparison) | emitting the three-step certificate. The decision is TOTAL: both modes refuse with the same diagnostic |
 | `chain` | goal is an equation; ≥1 cited equation; each equation's statement and eq-shape; **the BFS connects the goal's two sides** | the path's rewrite-step certificate |
 | `extensionality` (+`_q`) | the ext lemma and every unfold lemma resolve; **`emitExtSetResidue`'s `smt.tautology` closes the pointwise obligation** — reached by running the emitter and discarding its steps, since the decision lives inside it | packaging the emitted steps as the synthetic schema |
 | `model` | the model name resolves and is a model; exactly one cited fact; **the transferred statement α-matches the claim** | re-proving the source theorem under the mapping, and with it the per-axiom OBLIGATION COVERAGE check (below) |
@@ -272,6 +294,7 @@ only strict notices.
 | `simplify` | `Accelerants/Simplify.zig` | normalize both sides by the cited rules to a shared form, emit the `EqCert` join | the cited rules hold — statements are read, proofs are not |
 | `chain` | `Accelerants/Chain.zig` | BFS a rewrite path between the goal's two sides, emit it | as `simplify` |
 | `quantifier_negation` | `Accelerants/QuantifierNegation.zig` | one of four skeletons, picked by the premise's shape: three constructive (`witness`/`apply_at` into a `contradiction`), and the classical `not (forall …)` via a double-negation detour | nothing beyond the emission. The premise-and-goal match IS the check, so the word buys `--fast` only the skeleton it skips |
+| `disequality_symmetry` | `Accelerants/DisequalitySymmetry.zig` | assume the flipped equation, `symmetry` back, `contradiction` against the premise | nothing beyond the emission: the premise-and-goal match IS the check |
 | `specialize` | `Accelerants/Specialize.zig` | instantiate the head at the args, emit `cite_ref → apply_at → modus_ponens` | the head's statement (the claim is still α-matched) |
 | `definition_consistency` | `Accelerants/DefinitionConsistency.zig` | instantiate the sort's shared vacuity schema at the clause pair — a kernel `instantiation` step | nothing: the certificate is always producible |
 | `model` / `theory` | engine words, not term builders | re-prove the source under the mapping / cite the imported fact | the α-match only |
@@ -285,10 +308,16 @@ wholly arithmetic — becomes an **opaque propositional atom** in an SMT combina
 over the mixed skeleton, with Presburger as the theory solver). Opaque atoms are never
 instantiated: a goal needing one's internals reports a countermodel naming it.
 
-**`nonneg` is opt-in.** Declaring a well-known `nonneg(x)` predicate is a theory's request
-to constrain its variables: the decision then reads `nonneg(x)` hypotheses as `x >= 0`, and
-injects one per variable of the theory's ℕ sort. **Absent, the fragment is pure ℤ** — no
-nonnegativity is assumed anywhere. This is what picks the ℕ-vs-ℤ reading of one goal.
+**`nonneg` is opt-in, and licensed.** Declaring a well-known `nonneg(x)` predicate is a
+theory's request to constrain its variables: the decision then reads `nonneg(x)` hypotheses as
+`x >= 0`, and injects one per variable of the theory's ℕ sort. It is looked up in the proving
+file, then the theory the step takes its laws from, then the `(theory)` selector's, so
+`arithmetic(peano)` reads ℕ as ℕ in a file that aliases nothing of peano's. The name only says
+where to look. The injection happens only when the theory that DECLARES the resolved symbol proves
+`nonnegAll: forall x: <carrier>; nonneg(x)`, compared term for term (`read` demands it), so
+ℤ's `nonneg`, a sign test, aliased under the well-known name licenses nothing.
+**Unlicensed or absent, the fragment is pure ℤ**: no nonnegativity is assumed anywhere. This is
+what picks the ℕ-vs-ℤ reading of one goal.
 
 **Decision**: Cooper's quantifier elimination, complete for Presburger arithmetic.
 Divisibility atoms carry the periodicity, i128 arithmetic is overflow-checked, and
@@ -333,8 +362,18 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   scope.
 - **Farkas** — combines SEVERAL hypotheses, which the single-atom order cert cannot: an
   infeasible cycle `x < … < x` (folded with `lessThanTransitive`), order composition,
-  coefficient scaling (`mul`-by-literal bounds via `multiplicationPreservesOrder`), and sums
-  of distinct-variable bounds (via `additionPreservesOrder` plus transitivity).
+  coefficient scaling (`mul`-by-literal bounds via `multiplicationPreservesOrder`), sums of
+  bounds (via `additionPreservesOrder` plus transitivity; one bound may serve both summands),
+  and translation by a common addend (`additionPreservesOrder`, commuted for a right addend,
+  after composing a chain). A cited local `lessThan` premise is a hypothesis like an
+  antecedent. Every step holds in any ordered field, so it certifies over ℝ as over ℕ and ℤ,
+  given the laws under those names in the selected theory.
+- **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
+  exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
+  and transitivity, then `s` added to both sides and the equation certifier closing the sum. A
+  dense order has no successor gap, so the discrete route does not apply.
+- **Defined constants** — every certifier reads a `const` with a definition block through its
+  clause, added as a cited premise; a countermodel assigning such a constant is a real one.
 - **Cooper-replay** — the quantifier-alternation tail. A `forall x…; exists y; body` goal
   replays its Cooper elimination as kernel steps: for a period-1 trace, a boundary witness
   under `either_lhs`/`either_rhs`; for a period-D trace (the parity

@@ -76,6 +76,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `TACTIC: extensionality` | extensionality-reduction (sets/functions) |
 | `TACTIC: tautology` | propositional consequence |
 | `TACTIC: quantifier_negation` | move a negation across a quantifier (De Morgan), the premise picking the direction |
+| `TACTIC: disequality_symmetry` | from `x != y`, conclude `y != x` |
 | `TACTIC: arithmetic` | linear arithmetic over Nat |
 
 (The `_quantified` variant of a tactic — `simplify_quantified`, `assoc_commut_quantified`,
@@ -132,6 +133,14 @@ OK: 286 declarations, 1 facts proved
 `addSuccLeft`, `mulSuccLeft` — arrive only inside the certificates its
 `arithmetic` steps generate, which is exactly the gap a syntactic scan leaves.)
 
+A model transfer rests on the TARGET's axioms, the ones its model's discharges are proved
+from, so its list reads like a local proof's. The report adds a line for each
+`[using model(M) src.thm]` step the checked proof itself takes:
+
+```
+  — by transfer through IntPolyIsARingPoly (std/integer/polynomial.b4m) from std/ring/polynomial/leading.b4m
+```
+
 A `hole` is an axiom as far as the kernel is concerned, so it is listed too and
 marked `— HOLE`. Default mode rejects a hole-bearing run before the report, so a
 marked hole appears only under `--draft`.
@@ -143,7 +152,16 @@ have never been checked, so `std/` carries a `<namespace>/examples.b4m` per
 theory demonstrating exactly those axioms nothing else exercises. A fact a
 `model` names as a discharger (`src <- local`, a guard witness) counts as
 used — that is consumption by the model machinery rather
-than by a citation.
+than by a citation. It also FAILS on a `model` nothing in the
+directory cites: a model is built only when cited, so an uncited one has never been
+checked at all, and a stale name in its mapping would pass.
+
+It FAILS, too, on VOCABULARY nothing uses: an `oper` or `pred` declared in the directory that
+no fact there mentions (no axiom, hole, definition clause, theorem, lemma or exercise states
+anything with it), and a `macro` nothing expands. A symbol with no fact behind it is a name with
+no mathematics, and a model mapping it transfers nothing. One a theorem mentions but no law
+constrains is a parameter, so it passes: what the theorem says holds for every reading of it.
+A model that maps a symbol onto a macro uses the macro.
 
 **A proof must use every fact it introduces.** `check` rejects a step whose formula no
 later step and not the conclusion ever reaches — `unused fact: step 'x' is never used`.
@@ -202,8 +220,8 @@ falls, and two failures live beyond it:
    verdict; strict demands the proof. Sometimes that is a benign certification gap (the goal
    IS true, no certifier covers its shape — `arithmetic` says "valid but no certifier could
    prove it here"). Sometimes the decision was reasoning over a vocabulary that does not mean
-   what it assumes: a decision binds `add`, `mul`, `ZERO`, `succ`, `lessThan`, `nonneg` by
-   well-known NAME and never checks the bound symbol obeys the laws it needs, so over a theory
+   what it assumes: a decision binds `add`, `mul`, `ZERO`, `succ`, `lessThan` by well-known
+   NAME and never checks the bound symbol obeys the laws it needs, so over a theory
    whose `add` is not associative, Presburger can return valid. **Strict still rejects that** —
    its certificate must discharge against the theory's DECLARED AXIOMS, and a misbound operator
    has no axiom to license the rewrite — but from inside `--fast` the two cases are
@@ -401,10 +419,13 @@ after accelerant lowering (`Prove.settleMisses`). Two consequences worth holding
 - **Exact match, not entailment.** `z != a` in scope does NOT discharge `nonzero(sub(z,a))`
   even though `nonzero` is definitional (`nonzero(a) iff not (a = ZERO)`). Derive the guard
   in its own step, in the literal form the obligation names.
-- **`discharge` elaborates its conclusion in the block's PARENT.** A guard derived *inside*
-  the block being discharged is out of scope by then; one derived in the parent is visible.
-  When a `discharge` reports a guard you demonstrably proved, this is why — move the
-  derivation up one level.
+- **A `discharge` or `generalize` restates a CHECKED conclusion.** It meets every guard its
+  block's concluding step met where that step stood, under the block's hypothesis or at its
+  arbitrary binder, so a guard derived inside the block is not derived again outside it. A
+  guard the concluding step never owed is still the parent's to meet.
+- **A contradictory block meets every guard.** Where a proposition and its negation are both
+  known, `ex_falso` would prove anything, so no guard is owed there: a vacuous case concludes
+  a term without first stating its guard.
 
 **The practical consequence for `div`-shaped work**: prefer transforming a guarded formula
 WHOLE over rebuilding it element-by-element. A function-level equation (`functionExtensionality`
@@ -511,8 +532,12 @@ catches that unless the block declares the `consistency:` obligation below.
 **Proving the clauses agree** is what a clause-pair CONSISTENCY obligation states:
 where two clauses' conditions both hold, their right-hand sides are equal.
 
-A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`
-(the section is optional — a block without it is accepted with its overlaps unchecked):
+A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`. It
+is OWED when some two arms' conditions may hold at once — a truth table over their atoms, as
+for `totality:`, with `x != t` read as the negation of `x = t`. Arms that exclude each other
+propositionally (`n = ZERO` / `n != ZERO`) owe nothing, and declaring it there is allowed. An
+IMPLICIT block takes no `consistency:`: its `existence:` obligation already asks for one value
+satisfying every arm at once.
 
 ```2b4m
 oper swap(x: Element, u: Element, v: Element) => Element:
@@ -525,9 +550,24 @@ oper swap(x: Element, u: Element, v: Element) => Element:
 One entry per unordered clause PAIR, in canonical order — `(0,1)`, `(0,2)`, … `(1,2)`,
 … A NAME points that pair at a theorem you wrote; `_` discharges it with the tactic.
 Every position is written out even when automatic, so a reader sees how many pairs
-exist and a miscount is an error rather than a silent default. Two `_` entries in one list
-currently share a certificate and the second fails (PAINPOINTS 60). A single-clause block
+exist and a miscount is an error rather than a silent default. A single-clause block
 has no pairs and declares nothing.
+
+The synthesized pair statement binds the declaration's parameters first, in order, then the
+arms' pattern variables. A parameter either arm pattern-matches is bound as its positional
+slot (`arg2`), and the other arm's bare parameter there is renamed to the same slot, so both
+conditions speak of one value. The declaration's `requires` guard is the first condition:
+
+```2b4m
+// power(a, ZERO_INT) = ONE  beside  power(a, n) = … when lessThanInt(ZERO_INT, n)
+forall a: Real; forall arg2: Int;
+  ((nonzero(a) or nonneg(arg2)) and arg2 = ZERO_INT and lessThanInt(ZERO_INT, arg2)) ->
+    ONE = mul(power(a, integer.prev(arg2)), a)
+```
+
+`_` closes a pair whose conditions are a constructor split or contain a condition and its
+negation. Any other overlap, such as `n = ZERO` beside `lessThan(ZERO, n)`, needs a named
+theorem (`std/real/power.b4m` has three).
 
 **Name the sort's theory when a `_` entry needs its vacuity schema**, written
 `consistency(<theory>):`:
@@ -731,8 +771,8 @@ On its own, an `oper` or `const` block that satisfies all four cannot be unsound
 an EQUATION, with no propositional structure to negate. A `pred` block is different —
 `pred q(n): q(n) iff (not q(n)).` is recursive, so it owes `termination:`, whose generated
 predicate is unprovable; but discharged by an assumed fact (a cited `hole`), it proves
-`q(c) and not q(c)`, and `--axioms` lists only the definition (PAINPOINTS 16g). That is NEGATIVE
-SELF-REFERENCE, orthogonal to all four obligations.
+`q(c) and not q(c)`. That is NEGATIVE SELF-REFERENCE, orthogonal to all four obligations, and
+no check looks for it: `--axioms` lists the definition, and rejecting it is the reader's part.
 
 And a bare `oper` plus a separately-named axiom owes NOTHING — you are asserting on your own
 authority, which is the `axiom`-vs-`hole` discipline rather than a well-formedness question.
@@ -1097,6 +1137,17 @@ care about assistant speed is a design smell, so any such cache would have to
 earn its keep without expanding what must be trusted. For now, caching stays
 in the language, as named theorems.)
 
+**A schema cannot instantiate itself.** Its proof is the same at every instance, so a proof that
+instantiates its own schema, directly or through another, always reaches a further instance and
+never ends. Two checks stop it at the instantiation that would continue it. An instance already
+in progress further up the chain is reported as `cyclic schema instantiation of 'ping'`. A schema
+that would appear more than `--schema-repeats` times in one chain (default 1000) is reported
+with that limit. The second catches a schema that instantiates itself at a growing argument,
+where every instance is new. Every proof that can check uses each schema once per chain, so the
+limit never changes which proofs pass, only how soon a runaway one stops. Recursion over a
+schema's argument comes from an induction principle the proof cites, not from the schema
+citing itself.
+
 ### KEYWORD: intheory
 
 Forward-declares a theorem: `intheory <name>` promises that `<name>` will be
@@ -1167,8 +1218,10 @@ other paths resolve relative to the importing file.
 theory peano <<< "std/peano.b4m"
 ```
 
-A cross-file citation is a `theory` `using` step. By default it is fully
-verified; under `--fast` (or `--fast-only theory`) it is *admitted* — accepted
+A fact from another file is cited whole with a `theory` `using` step, or by a qualified
+`I.thm` in an accelerant's head or ref slot (`[using specialize I.thm(args) …]`); a kernel
+`[by cite …]` names a same-file fact only. A `theory` step is fully
+verified by default; under `--fast` (or `--fast-only theory`) it is *admitted* — accepted
 by matching the cited statement — and disclosed in the summary. Admitting the
 word trusts the citation SHAPE, not the imported proof: a demanded imported
 theorem is still re-checked in its own file, so a broken import is caught
@@ -1244,6 +1297,17 @@ That narrowness is a feature: a source file can use ONE entity in TWO ROLES unde
 spellings (`real.Real` as the values a series takes and as the magnitudes bounding it),
 and a model moves one role by naming only its spelling. Facts obey the same rule: a
 `<-` keyed at a fact alias discharges citations of THAT name, not of the origin axiom.
+
+**A `:` target is a SYMBOL or a `macro`**, never an expression written in the block. To map
+`ring_poly.ONEP` onto `monomial(oneF, ZERO)`, name the expression first (`macro monomialOne =
+monomial(oneF, ZERO)`, or an `oper` with a defining clause) and map onto the name. An applied term
+in that position parses as the guarded-const form, so the error speaks of a guard witness.
+
+**A `<-` target must STATE what the source states once mapped**, up to renaming bound variables;
+an equivalent statement is not enough, and nothing compares them at the block. The first transfer
+that cites the discharge fails instead (`step claims … but instantiate derives …`). Read the
+target's statement, not its name: `absIsNonnegative` sounds like `0 <= |a|` and is not.
+`2b4m debug model` lists the block's pairs.
 
 **Aliases are the two-role interface, and three forms of them discharge.** A `fact` alias of
 an ℝ THEOREM (`fact theTriangleInequality = real_abs.triangleInequality`) is discharged by a
@@ -1706,7 +1770,7 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
   `assoc_commut_quantified`, `assoc`, `assoc_quantified`, `polynomial`,
   `polynomial_quantified`, `tautology`, `arithmetic`, `arithmetic_quantified`,
   `specialize`, `chain`, `extensionality`, `extensionality_quantified`,
-  `quantifier_negation`, `definition_consistency`.
+  `quantifier_negation`, `disequality_symmetry`, `definition_consistency`.
 
 | Rule | Meaning |
 |---|---|
@@ -1953,7 +2017,8 @@ of a term with itself).
 
 ### RULE: symmetry
 
-`[by symmetry STEP]` — one ref proving `x = y`; concludes `y = x`.
+`[by symmetry STEP]` — one ref proving `x = y`; concludes `y = x`. It takes an equation; a
+disequation flips with `[using disequality_symmetry STEP]` (`### TACTIC: disequality_symmetry`).
 
 ### RULE: rewrite
 
@@ -2035,10 +2100,19 @@ throwaway `-rule`/`-at-args` labels.
   [using specialize divisionAlgorithmExists(a, d) d-is-positive]
 ```
 
-Multi-arg peels several binders; multiple hyps discharge several antecedents in
-order. With NO hyps it is a bare specialization (just the ∀-elim chain). For a
+Multi-arg peels several binders; multiple hyps discharge several antecedents, each matched
+by content. With NO hyps it is a bare specialization (just the ∀-elim chain). For a
 parameterized SCHEMA (a `prop`-parameter), use `instantiation` instead — `specialize`
 is for ordinary quantified theorems.
+
+**The claim may KEEP antecedents.** Given `law: forall x; p(x) -> q(x) -> r(x)` and only a
+`q(C)` step, `[using specialize law(C) q-step]` proves `p(C) -> r(C)`: the antecedents the
+claim states stay, in the instance's order, and the rest are discharged by the hyps (or, for a
+refined binder's guard, from the context). A kept antecedent must be one of the instance's,
+in that order.
+
+**`HEAD` and the hyps may be QUALIFIED** (`lib.thm`): a fact from another file is cited
+through the accelerant's slot, as with every accelerated word.
 
 ### TACTIC: chain
 
@@ -2146,10 +2220,11 @@ theory lib <<< "std/lib.b4m"
   [using theory(lib) congThm]
 ```
 
-This is the explicit cross-file-citation **accelerant** — the file-boundary trust
-seam, mirroring `model`, and the ONE way to cite an imported fact: a cross-file
-citation is an accelerated step `--fast` can trust as a unit. A qualified
-`[by cite lib.thm]` is an error; `by cite` names a SAME-file fact.
+This cites an imported fact WHOLE — the goal is its statement — as an accelerated step
+`--fast` can trust as a unit, mirroring `model`. An accelerant reaches an imported fact
+the same way through a qualified name in its head or ref slot (`[using specialize
+lib.thm(args) h]`, `[using tautology lib.thm h]`). A qualified `[by cite lib.thm]` is an
+error; the kernel `by cite` names a SAME-file fact.
 
 ## The kernel
 
@@ -2365,6 +2440,10 @@ on ambient scope or well-known names). Bare `[using assoc]` is a located error;
 sides that differ by more than associativity report `assoc: sides differ by more
 than associativity`. **Under a `forall` prefix**, use `assoc_quantified`.
 
+It regroups and never inserts or cancels a pair. Sides that agree only once a pair such as
+`op(h, inverse(h))` is added or removed are not equal by associativity, so write the
+cancellation out: flatten, regroup, cancel the pair, absorb the identity.
+
 **The `--fast` accelerated path**: under `--fast`, `assoc` skips *emitting* the rewrite
 certificate — it structurally right-nests both sides and compares, presuming the
 operator is associative without kernel-checking the rearrangement. By default it certifies (the rewrite chain is checked).
@@ -2410,6 +2489,16 @@ In a **ring theory** (`neg`/`sub` and their lemmas in scope, e.g. `integer`),
   sum), so `2q + 2q = 4q`, `(2q)² = 4q²`, and `(2q+1)² = 4q² + 4q + 1` certify
   directly. (In a pure-ℕ theory like `peano`, `neg`/`sub` are absent and those
   folds are simply skipped — `polynomial(peano)` is unchanged.)
+
+**A power at a natural exponent unfolds by its laws.** Where the theory states
+`powerZero`/`powerSucc` (or, spelling the operation `powerAtNatural`, the
+`powerAtNaturalZero`/`powerAtNaturalSucc` pair), `power(t, n)` unfolds by
+`power(a, ZERO) = ONE` and `power(a, succ(n)) = mul(power(a, n), a)`. A numeral
+exponent therefore expands into repeated multiplication, so `power(x, 2) = x·x` and
+`(x+1)² = x² + 2x + 1` certify. A successor over a symbolic exponent unfolds once,
+`power(x, succ(k)) = x·power(x, k)`, and the symbolic power below it stays a factor.
+A theory stating neither pair leaves every power an opaque factor.
+
 
 Scope: identities only (`=`); cancellation (`x·a = x·b ⊢ a = b`) is not an
 identity — that stays with `mulCancel`/`arithmetic`. `neg(x)` on a bare variable
@@ -2545,6 +2634,31 @@ produce.
 one opaque atom to it, so a negated quantifier and its dual are two unrelated atoms (see
 `### TACTIC: tautology`). Hand-rolling one move costs about fifty lines.
 
+### TACTIC: disequality_symmetry
+
+Flip a disequation: from `x != y`, conclude `y != x`.
+
+`[using disequality_symmetry premise]` takes exactly ONE cited premise, a local step or a
+global fact, and the goal must be that premise flipped. It works at any sort, since it reads
+only the two sides.
+
+```2b4m
+@zero-is-no-successor |
+  ZERO != succ(n)
+  [using disequality_symmetry successor-is-not-zero]
+```
+
+**What it checks, and when.** The decision is structural and total: the premise must be a
+disequation (`the cited premise '…' is not a disequation`), and the goal exactly its flip
+(`the premise '…' gives '…', but the step claims '…'`). Both modes refuse identically. The
+certificate is the hand proof: assume `y = x`, derive `x = y` by `symmetry`, and
+`contradiction` against the premise.
+
+**Why it is a word and not a case of `symmetry`.** The kernel's rules track the axioms, and
+symmetry of equality is one. Symmetry of disequality is derived from it, so it is an
+accelerant whose certificate the kernel checks. `tautology` cannot do the flip either: it reads
+`x = y` and `y = x` as unrelated atoms.
+
 ### TACTIC: arithmetic
 
 Linear arithmetic over Nat.
@@ -2563,13 +2677,29 @@ chains, and mixed skeletons; goals whose replay would itself require
 induction fall back to the accelerated path. False statements report concrete
 values: `arithmetic: false at a := 0, b := 0`; a relation that is only
 undecidable because it hides a nonlinear term (e.g. `mul(a, b) = mul(b, a)`)
-reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel.
+reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel. Such a step
+needs a certificate (the facts that fix the term's value, cited) or a `fallback(thm)`, in both
+modes: `--fast` does not accept a goal its decision could not settle.
 
 ```2b4m
 @conc-in |
   lessThan(a, succ(b))
   [using arithmetic have]
 ```
+
+**Over an ordered field** such as ℝ, the order certifier combines strict hypotheses (the goal's
+antecedents and cited local premises) by transitivity, sums of bounds, and translation by a
+common addend. Every such step holds in any ordered field, so `[using arithmetic(real) h]`
+proves `add(a, c) < add(b, c)` from `h: a < b`, given `lessThanTransitive`,
+`additionPreservesOrder` and `addIsCommutative` in the selected theory. A ground order between
+numerals (`lessThan(ONE, TWO)`) is built from `zeroLessThanOne` with `addZeroRight`. A `div` stays
+outside the fragment over ℝ, and a goal of another shape (a `sub` translation, a scaled bound) is
+decided but not certified.
+
+**A defined constant is read through its clause.** A `const` with a definition block
+(`const TWO: Real: TWO = add(ONE, ONE).`) is otherwise an opaque symbol; `arithmetic` adds its
+clause as a premise and cites it, so `lessThan(ZERO, TWO)` decides and certifies. The constant must
+be declared in the proving file or in the theory the step selects.
 
 > [!WARNING]
 > This may be expanded in the future to support signed integers (exact, as
@@ -2840,7 +2970,7 @@ Lean/Isabelle/Rocq export would consume.
 every step whose rule is a decision tactic (`arithmetic`, `tautology`,
 `polynomial`, `assoc_commut`, `assoc`, `extensionality`, and the `_quantified` forms of the
 last three), at its `file:line:col`. It does not flag `specialize`, `chain`, `simplify`,
-`quantifier_negation`, `model` or `theory`, which `--fast` also trusts, so a clean report is
+`quantifier_negation`, `disequality_symmetry`, `model` or `theory`, which `--fast` also trusts, so a clean report is
 not a guarantee; plain `check` is. Pure over the AST (no elaboration), like the `query` commands.
 
 `2b4m debug model <file> [Name]` prints a model's **mapping surface** grouped by

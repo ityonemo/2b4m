@@ -42,9 +42,9 @@ binds to the target's existing `Index` rather than minting anything (see
 
 The consequence that bites: **a declaration is never demanded — only a proof demands
 anything.** So an alias whose target does not exist is never looked up, as long as no proof
-above it cites the alias. That is the uncited-alias hole
-(`../PAINPOINTS.md`, entry 16c): a syntactic check can tell you a name was MENTIONED, but
-only resolution can tell you it RESOLVES.
+above it cites the alias. That is the uncited-alias hole, kept by design ("Pitfalls" below):
+a syntactic check can tell you a name was MENTIONED, but only resolution can tell you it
+RESOLVES.
 
 Two narrower cases are closed by syntactic checks in the parser, which is why they behave
 differently from the general one:
@@ -76,12 +76,23 @@ proof cites it. A re-export its own file never cites passes there; a directory s
 it as soon as another file in the directory cites it. One that nothing cites is never
 reported, by any mode.
 
+**A dangling alias passes `check`, by design.** No declaration is demanded, so a `theory` import
+of a missing file, or an alias to a name its file lacks, is noticed only when a proof reaches it.
+Parsing every imported file at its `theory` line would catch it, at the cost of making each of
+std's imports a traversal root, which is the laziness `using theory(I) thm` exists to keep. An aggregator
+file keeps declarations it never uses itself because its neighbours' re-exports are phrased in
+them, so "unused in its own file" does not mean dead, and an accelerant resolves lemmas by bare
+name at proof time, which no parse can predict. If this is revisited, `--library` is the place:
+every file is a root there already.
+
 ## `--library` — the whole-corpus complement
 
 `--library` over a directory additionally FAILS on any axiom declared in the directory that
 no theorem in it rests on: **a library ships no unused assumptions.** A directory check
 already demands every file's theorems, so it reaches whatever any of them cites; `--library`
-adds the converse question — what was declared and never reached — for axioms.
+adds the converse question — what was declared and never reached — for axioms, and for
+models: a model is built only when a citation reaches it, so one nothing cites is reported
+from its ident never having been published.
 
 It rides on per-theorem axiom taint (the facts a proof rests on). Note what that does NOT
 cover: sorts, consts, opers and preds are used by appearing in STATEMENTS AND TERMS rather

@@ -19,15 +19,61 @@ pub fn render(
     interner: *const InternPool,
     id: TermId,
 ) Allocator.Error![]const u8 {
+    return renderQualified(arena, pool, interner, id, null);
+}
+
+/// A diagnostic's way to tell apart two entities that share a NAME: every sort or symbol in
+/// `marked` prints as `<prefix>.<name>`, the prefix given by `prefixOf`. Used when two formulas
+/// would otherwise print byte-identically while differing in which `Series` they mean.
+pub const Qualify = struct {
+    marked: *const std.AutoHashMapUnmanaged(InternPool.Index, void),
+    ctx: *anyopaque,
+    prefixOf: *const fn (ctx: *anyopaque, entity: InternPool.Index) ?[]const u8,
+
+    fn prefix(self: Qualify, entity: InternPool.Index) ?[]const u8 {
+        if (!self.marked.contains(entity)) return null;
+        return self.prefixOf(self.ctx, entity);
+    }
+};
+
+/// `render`, with the entities `qualify` marks printed under their prefix.
+pub fn renderQualified(
+    arena: Allocator,
+    pool: *const term.Pool,
+    interner: *const InternPool,
+    id: TermId,
+    qualify: ?Qualify,
+) Allocator.Error![]const u8 {
     var out: std.Io.Writer.Allocating = .init(arena);
     var p: Printer = .{
         .arena = arena,
         .pool = pool,
         .interner = interner,
+        .qualify = qualify,
     };
     try p.collectFvars(id);
     p.print(&out.writer, id, 0) catch return error.OutOfMemory;
     return out.toOwnedSlice();
+}
+
+/// Add every entity `id` prints by name — each symbol and each binder sort — to `into`.
+pub fn entitiesOf(
+    arena: Allocator,
+    pool: *const term.Pool,
+    id: TermId,
+    into: *std.AutoHashMapUnmanaged(InternPool.Index, void),
+) Allocator.Error!void {
+    var stack: std.ArrayList(TermId) = .empty;
+    try stack.append(arena, id);
+    while (stack.pop()) |cur| {
+        const node = pool.get(cur);
+        switch (node) {
+            .app, .pred => |ap| try into.put(arena, @enumFromInt(@intFromEnum(ap.sym)), {}),
+            .quant => |q| try into.put(arena, @enumFromInt(@intFromEnum(q.sort)), {}),
+            else => {},
+        }
+        try pool.pushChildren(&stack, arena, node);
+    }
 }
 
 // precedence levels: implies=1 (right-assoc) < or=2 < and=3 < cmp=4 < not=5
@@ -39,6 +85,8 @@ const Printer = struct {
     fvar_names: std.StringHashMapUnmanaged(void) = .empty,
     /// enclosing binder names, innermost last
     bound: std.ArrayList([]const u8) = .empty,
+    /// entities to print under a prefix (see `Qualify`); null prints every name bare
+    qualify: ?Qualify = null,
 
     /// Display name of an fvar: the prover disambiguates same-named
     /// eigenvariables of disjoint sibling `fix` blocks by appending `#<n>` to
@@ -48,6 +96,12 @@ const Printer = struct {
     fn displayName(self: *const Printer, name: InternPool.StrId) []const u8 {
         const s = self.interner.stringBytes(name);
         return if (std.mem.indexOfScalar(u8, s, '#')) |i| s[0..i] else s;
+    }
+
+    /// `<prefix>.` before an entity `qualify` marks; nothing otherwise.
+    fn writePrefix(self: *const Printer, w: *std.Io.Writer, entity: InternPool.Index) std.Io.Writer.Error!void {
+        const q = self.qualify orelse return;
+        if (q.prefix(entity)) |p| try w.print("{s}.", .{p});
     }
 
     fn symName(self: *const Printer, sym: term.SymId) []const u8 {
@@ -113,6 +167,7 @@ const Printer = struct {
             .bvar => |i| try w.writeAll(self.bound.items[self.bound.items.len - 1 - i]),
             .fvar => |v| try w.writeAll(self.displayName(v.name)),
             .app, .pred => |ap| {
+                try self.writePrefix(w, @enumFromInt(@intFromEnum(ap.sym)));
                 try w.writeAll(self.symName(ap.sym));
                 // A nullary PREDICATE prints `base()`: a predicate always writes its parens, so
                 // a diagnostic must show the spelling the author has to type. A nullary APP is a
@@ -174,11 +229,9 @@ const Printer = struct {
                 while (self.taken(name)) : (n += 1) {
                     name = try std.fmt.allocPrint(self.arena, "{s}_{d}", .{ hint, n });
                 }
-                try w.print("{s} {s}: {s}; ", .{
-                    if (q.q == .forall) "forall" else "exists",
-                    name,
-                    self.interner.sortName(@enumFromInt(@intFromEnum(q.sort))),
-                });
+                try w.print("{s} {s}: ", .{ if (q.q == .forall) "forall" else "exists", name });
+                try self.writePrefix(w, @enumFromInt(@intFromEnum(q.sort)));
+                try w.print("{s}; ", .{self.interner.sortName(@enumFromInt(@intFromEnum(q.sort)))});
                 try self.bound.append(self.arena, name); // in scope for the body
                 if (need_parens) try stack.append(a, .{ .lit = ")" });
                 try stack.append(a, .pop_bound); // after the body prints

@@ -161,6 +161,9 @@ holes_used: std.ArrayList(InternPool.StrId) = .empty,
 /// itself rests on axioms (inherited in `resolveFactRef` from `ctx.axiom_taint`). Deduped.
 /// Recorded against the published fact for the `--axioms` report ONLY. [[axiom-tracking-plan]]
 axioms_used: std.ArrayList(InternPool.Index) = .empty,
+/// MODEL TRANSFERS this proof's OWN steps cite, one per (model, source file) — direct, never
+/// inherited. Recorded against the published fact for the `--axioms` report ONLY.
+transfers_used: std.ArrayList(Context.Transfer) = .empty,
 /// KNOWN PROPOSITIONS (see Elab.Known): what binders, hypotheses and proved steps have TAUGHT,
 /// looked up by identity at every guarded application. `blocks` points at `low_blocks`.
 known: Elab.Known = undefined,
@@ -187,6 +190,10 @@ painted_production: bool = false,
 /// Null only for a context with no owning fact (the statement-elaboration helper). See
 /// `Context.proof_parent`.
 self_key: ?FactKV.Key = null,
+/// When this proof is a SCHEMA INSTANCE: the instances above it (`ProveTask.chain`) and its own
+/// schema. An instance it demands extends the chain with this one (`checkChain`).
+chain: ?*const ProveTask.ChainLink = null,
+own_schema: ?struct { file: InternPool.Index, name: StrId } = null,
 /// VALUE-PARAM GUARD WRAPPERS around a model-transferred schema instance's proof (injected by
 /// the instance ProveTask): the outermost `guard_wrappers` block levels are `assume good(p)`
 /// blocks whose export claims (`good(p) -> …`) are TARGET-space steps with no source-space
@@ -481,6 +488,50 @@ fn sortName(self: *const Prove, sort: SortId) []const u8 {
     return self.ctx.interner.sortName(@enumFromInt(@intFromEnum(sort)));
 }
 
+/// `sort`, quoted, for a mismatch against `other`; see `Context.sortLabel`.
+fn sortLabel(self: *Prove, sort: SortId, other: SortId) Error![]const u8 {
+    if (sort == Elab.prop_sort or other == Elab.prop_sort) return std.fmt.allocPrint(self.taskArena(), "'{s}'", .{self.sortName(sort)});
+    return self.ctx.sortLabel(self.taskArena(), @enumFromInt(@intFromEnum(sort)), @enumFromInt(@intFromEnum(other)));
+}
+
+/// A SCHEMA ARGUMENT AT THE WRONG SORT, outside a transfer: fail with the mismatch plus how to
+/// cite the schema at the argument's sort, which is through a model mapping the parameter's
+/// sort onto it. A model declared in the citing file that does so is named. Inside a transfer
+/// the caller's own diagnostics apply instead.
+fn failSchemaArgSort(self: *Prove, loc: u32, want: SortId, got: SortId) Error {
+    const want_name = self.sortName(want);
+    const got_name = self.sortName(got);
+    if ((self.model != InternPool.Index.none and self.model != .universe) or
+        want == Elab.prop_sort or got == Elab.prop_sort)
+    {
+        return self.fail(loc, "expected sort {s}, got {s}", .{ try self.sortLabel(want, got), try self.sortLabel(got, want) });
+    }
+    // Read off each model block's own `Source: Target` lines rather than its resolved
+    // overlay: a model nothing cites is never resolved, and the hint is wanted exactly when
+    // the citation does not go through it yet.
+    const interner = self.ctx.interner;
+    const model_name: ?[]const u8 = find: {
+        const fid = self.ctx.fileOf(self.file) orelse break :find null;
+        for (self.ctx.parsed.get(@intFromEnum(fid)).decls) |d| {
+            if (d != .model) continue;
+            for (d.model.identifiers) |im| {
+                const m = switch (im) {
+                    .basic => |b| b,
+                    inline else => |x| x.mapping,
+                };
+                if (std.mem.eql(u8, interner.stringBytes(tokName(m.source)), want_name) and
+                    std.mem.eql(u8, interner.stringBytes(tokName(m.target)), got_name))
+                    break :find self.text(d.model.name);
+            }
+        }
+        break :find null;
+    };
+    if (model_name) |m| {
+        return self.fail(loc, "expected sort '{s}', got '{s}': the schema is stated over '{s}'; to use it at '{s}', cite it through the model that maps one onto the other, `[using model({s}) src.sch(args)]`", .{ want_name, got_name, want_name, got_name, m });
+    }
+    return self.fail(loc, "expected sort '{s}', got '{s}': the schema is stated over '{s}'; to use it at '{s}', cite it through a model that maps '{s}' onto '{s}'", .{ want_name, got_name, want_name, got_name, want_name, got_name });
+}
+
 // -- global demand resolution (shared with ProveTask's formula pass) -------------------
 
 // -- the Walk driver seam --------------------------------------------------------------
@@ -658,15 +709,45 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     scanner.file = self.file;
     scanner.loc_file = self.step_file;
     const refs = try scanner.scanStep(step);
-    const idents = try self.ta().alloc(RefScan.Ref, refs.len);
+    const tactic_here = self.tacticOf(c);
+    const well_known: []const []const u8 = if (tactic_here) |t|
+        (if (c.schema == null and c.substitutions.len == 0) t.wellKnownFacts() else &.{})
+    else
+        &.{};
+    const idents = try self.ta().alloc(RefScan.Ref, refs.len + well_known.len);
     var n: usize = 0;
     for (refs) |r| switch (r.domain) {
         .ident, .model => { // an import NAME scans as `.ident` (resolved via IdentKV)
             idents[n] = r;
             n += 1;
         },
-        .fact, .schema => {}, // a PROOF demand — skipped under trust
+        // A PROOF demand, skipped under trust — except a THEOREM OF THIS FILE that an
+        // accelerant takes as an input. A lemma is proved only when something demands it, so
+        // a lemma reached only through an admitted accelerant would never be proved at all,
+        // and `--fast` would pass a broken one that strict rejects. Demand it as a kernel
+        // `by cite` does. Another file's fact stays out: a directory sweep proves it as a root
+        // of its own file, and skipping that cascade is what `--fast` is for.
+        .fact => if (tactic_here != null and r.ns == null and self.declaresProvedFact(r.name)) {
+            idents[n] = r;
+            n += 1;
+        },
+        .schema => {},
     };
+    // The same for the laws a tactic's certificate cites BY NAME from this file when no
+    // theory selector sends it elsewhere (`arithmetic`, `polynomial`). This can fail `--fast`
+    // where a strict check of one theorem that never reaches the broken law passes; a file or
+    // `--library` check proves every theorem, so they agree there. A law whose proof is
+    // already IN FLIGHT is skipped: a file proving its own laws with these tactics would
+    // otherwise make each law's proof wait on the others (strict's certificate cites only the
+    // laws it uses, so it has no such cycle). Skipping costs nothing — the law is being proved
+    // by whoever started it.
+    for (well_known) |name| {
+        const id = try self.ctx.interner.internString(name);
+        if (!self.declaresProvedFact(id)) continue;
+        if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = self.ns, .name = id })) |st| if (st == .in_flight) continue;
+        idents[n] = .{ .ns = null, .name = id, .domain = .fact, .loc = c.rule.start, .loc_file = self.step_file };
+        n += 1;
+    }
     if (try Demand.resolveRefs(self.ctx, self.h, self.file, self.ns, self.model, self.self_key, idents[0..n])) |blocker| return blocker;
 
     // a transfer`s `arithmetic(A <- B)` is checked whether or not the transfer is admitted
@@ -829,6 +910,16 @@ fn namesAFact(self: *Prove, name: StrId) bool {
     return self.qualifiedFactStatus(self.ns, name) == .names_a_fact;
 }
 
+/// Does THIS file declare `name` as a theorem or lemma with a proof of its own? Not an alias
+/// (its proof is another file's), not a schema (checked at its instances), and not an axiom
+/// or hole (nothing to prove).
+fn declaresProvedFact(self: *Prove, name: StrId) bool {
+    const fid = self.ctx.fileOf(self.file) orelse return false;
+    const decl = self.ctx.declOf(fid, name) orelse return false;
+    if (decl.* != .theorem or decl.theorem != .local) return false;
+    return decl.theorem.local.fact.params == null;
+}
+
 /// The NAME of the fact a trusted engine-word citation reads, paired with `trustSourceFile`'s
 /// file. `model` cites `src.thm` in `refs[0]`; `theory` cites `thm` there too (the theory name
 /// itself is in `schema`). Null for an accelerant, which admits from the local goal.
@@ -907,6 +998,15 @@ fn processInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
     switch (step.body) {
         .claim => |c| {
             var e = self.elab(w);
+            // a `discharge`/`generalize` restates its block's conclusion, whose guards were
+            // met where it stood (`Known.closing`)
+            self.known.met.clearRetainingCapacity();
+            self.known.closing = null;
+            defer self.known.closing = null;
+            if (c.kind == .by and c.refs.len == 1) if (InternPool.RuleStr.of(c.rule.name)) |rule| switch (rule) {
+                .discharge, .generalize => self.known.closing = self.known.block_last.get((try self.resolveBlockRef(w, c.refs[0])).id),
+                else => {},
+            };
             const f = try e.requireProp(try e.elaborateExpr(c.formula), c.formula);
             const just = try self.lowerJustification(w, &e, kb, f.id, c);
             try self.settleMisses(&e, kb);
@@ -926,7 +1026,10 @@ fn processInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
             }, f_source);
             // a PROVED step TEACHES its formula (and every conjunct of it) to the rest of its
             // block (appended first, so a step never discharges its own obligation).
-            try self.teachAll(&e, f.id, kb, @intCast(self.low_steps.items.len - 1));
+            const index: u32 = @intCast(self.low_steps.items.len - 1);
+            try self.teachAll(&e, f.id, kb, index);
+            try self.known.block_last.put(self.ta(), kb, index);
+            if (self.known.met.items.len > 0) try self.known.step_met.put(self.ta(), index, try self.ta().dupe(TermId, self.known.met.items));
         },
         .assume => |blk| {
             var e = self.elab(w);
@@ -1026,8 +1129,9 @@ fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
         // This is a pure RE-CHECK against the same visibility rule `requireKnown` uses
         // (`Known.lookup`'s ancestor-or-self test), so it discharges nothing that was not
         // already proved and visible — it just stops asking before the answer exists.
-        if (self.known.lookup(m.prop, kb)) |t| {
+        if (self.known.guardLookup(m.prop, kb)) |t| {
             if (t.step) |st| self.known.reachable.append(self.ta(), st) catch return error.OutOfMemory;
+            try self.known.met.append(self.ta(), m.prop);
             continue;
         }
         if (self.model != InternPool.Index.none and self.model != .universe) {
@@ -1049,7 +1153,14 @@ fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
 fn teachAll(self: *Prove, e: *Elab, prop: TermId, block: kernel.BlockId, step: ?u32) Error!void {
     var members: std.ArrayList(TermId) = .empty;
     try e.conjuncts(prop, &members);
-    for (members.items) |m| try self.known.teach(self.ta(), m, block, step);
+    for (members.items) |m| {
+        try self.known.teach(self.ta(), m, block, step);
+        // a fact whose negation (or whose positive form) is already known makes the block
+        // contradictory: `Known.contradictory`
+        const node = self.pool.get(m);
+        const partner = if (node == .not) node.not else try self.pool.add(.{ .not = m });
+        if (self.known.lookup(partner, block) != null) try self.known.contradictory.put(self.ta(), block, {});
+    }
 }
 
 /// The kernel block most recently created by `newBlock` (the block a fix/assume/unpack opened).
@@ -1737,6 +1848,63 @@ fn setupClosure(self: *Prove, kb: kernel.BlockId, loc: u32, g: TermId, a: std.me
     return .none;
 }
 
+/// Under a GUARDED model, a transferred `apply_at` at a mapped constant or operation owes the
+/// target sort's guard of it, which only a nomination in the model block can supply
+/// (`src.C: TGT(fact)`, `src.op: f -| fact`). When `guard` is such a guard and the block
+/// nominates nothing for its symbol, report that at the block's mapping line, in the file that
+/// declares the model, and fail the step. Otherwise return, leaving the step to the kernel.
+fn unmetModelGuard(self: *Prove, guard: TermId) Error!void {
+    if (self.model == InternPool.Index.none or self.model == .universe) return;
+    const interner = self.ctx.interner;
+    const gnode = self.pool.get(guard);
+    if (gnode != .pred) return;
+    const gargs = self.pool.args(gnode.pred);
+    if (gargs.len != 1) return;
+    const tnode = self.pool.get(gargs[0]);
+    if (tnode != .app) return;
+    const head: InternPool.Index = @enumFromInt(@intFromEnum(tnode.app.sym));
+    var nominated: std.ArrayList(InternPool.Index) = .empty;
+    try interner.modelDischargers(self.model, head, &nominated, self.ta());
+    if (nominated.items.len > 0) return;
+    // the source spelling the block maps onto `head`
+    const source_name: StrId = find: {
+        var cur = self.model;
+        while (true) {
+            const m = interner.keyOf(cur).model;
+            for (m.lexical) |e| if (e.tgt == head) break :find e.name;
+            if (cur == m.parent) return;
+            cur = m.parent;
+        }
+    };
+    // the block's own mapping line, when the model has a name in its home file
+    const home = interner.keyOf(self.model).model.home;
+    if (home == InternPool.Index.none) return;
+    const home_ns = interner.namespace(.universe, home) catch return error.OutOfMemory;
+    const model_name = self.ctx.idents.nameOf(self.ctx.io, home_ns, self.model) orelse return;
+    const fid = self.ctx.fileOf(home) orelse return;
+    const decl = self.ctx.declOf(fid, model_name) orelse return;
+    if (decl.* != .model) return;
+    const written: lexer.Token = for (decl.model.identifiers) |im| {
+        const mp = switch (im) {
+            .basic => |b| b,
+            else => continue,
+        };
+        if (mp.source.name == source_name) break mp.source;
+    } else return;
+    const qual = if (written.qualifier == InternPool.Index.none) "" else interner.stringBytes(written.qualifier);
+    const dot = if (qual.len == 0) "" else ".";
+    const src_text = interner.stringBytes(source_name);
+    const tgt_text = interner.stringBytes(interner.nameOf(head));
+    const rendered = try self.renderTerm(guard);
+    const args = .{ interner.stringBytes(model_name), qual, dot, src_text, tgt_text, rendered, self.transferLabel(), qual, dot, src_text, tgt_text };
+    if (tnode.app.args.len == 0) {
+        self.ctx.sink.add(self.ctx.diagFile(home), written.start, "model '{s}' maps `{s}{s}{s}` onto '{s}', a value of a refined sort, but nominates no fact proving its guard '{s}', which the transfer {s} needs. Name the fact on the mapping: `{s}{s}{s}: {s}(<fact>)`", args) catch return error.OutOfMemory;
+    } else {
+        self.ctx.sink.add(self.ctx.diagFile(home), written.start, "model '{s}' maps `{s}{s}{s}` onto '{s}', into a refined sort, but nominates no closure fact proving its guard '{s}', which the transfer {s} needs. Name the fact on the mapping: `{s}{s}{s}: {s} -| <fact>`", args) catch return error.OutOfMemory;
+    }
+    return error.Recover;
+}
+
 fn lowAncestorOrSelf(blocks: []const kernel.Block, a: kernel.BlockId, b: kernel.BlockId) bool {
     var cur: ?kernel.BlockId = b;
     while (cur) |c| {
@@ -1888,9 +2056,7 @@ fn bindSchemaArgsUnder(self: *Prove, e: *Elab, rs: ResolvedSchema, c: ast.Step.C
                         });
                     }
                 }
-                return self.fail(Elab.exprLoc(arg_expr), "expected sort '{s}', got '{s}'", .{
-                    self.ctx.interner.sortName(@enumFromInt(@intFromEnum(want))), self.sortName(typed.sort),
-                });
+                return self.failSchemaArgSort(Elab.exprLoc(arg_expr), want, typed.sort);
             }
             // store the CARRIER: terms are carrier-level (fvars mint at carriers; sigs check
             // carriers), so a refined `want` (a param sort remapped to `H` under a model) must
@@ -1931,7 +2097,7 @@ fn bindLambdaArg(self: *Prove, e: *Elab, arg_expr: *const ast.Expr, arg_sorts: [
             for (l.binders, arg_sorts, fresh) |b, asort, *fr| {
                 const bsort = try e.resolveSortTok(b.sort);
                 if (@intFromEnum(self.ctx.interner.carrierOf(@enumFromInt(@intFromEnum(bsort)))) != @intFromEnum(self.ctx.interner.carrierOf(@enumFromInt(@intFromEnum(asort))))) {
-                    return self.fail(b.sort.start, "expected sort '{s}', got '{s}'", .{ self.sortName(asort), self.sortName(bsort) });
+                    return self.failSchemaArgSort(b.sort.start, asort, bsort);
                 }
                 fr.* = try self.freshNamed(self.ctx.interner.stringBytes(tokName(b.name)));
                 try e.pushBinder(tokName(b.name), asort, fr.*);
@@ -1939,7 +2105,7 @@ fn bindLambdaArg(self: *Prove, e: *Elab, arg_expr: *const ast.Expr, arg_sorts: [
             const body = try e.elaborateExpr(l.body);
             e.scopeTruncate(scope_mark);
             if (@intFromEnum(body.sort) != @intFromEnum(result_sort)) {
-                return self.fail(Elab.exprLoc(l.body), "expected sort '{s}', got '{s}'", .{ self.sortName(result_sort), self.sortName(body.sort) });
+                return self.fail(Elab.exprLoc(l.body), "expected sort {s}, got {s}", .{ try self.sortLabel(result_sort, body.sort), try self.sortLabel(body.sort, result_sort) });
             }
             return .{ .lambda = .{ .body = body.id, .params = fresh, .arg_sorts = arg_sorts, .result_sort = result_sort } };
         },
@@ -2084,12 +2250,13 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
     const inst_ns = self.ctx.interner.namespace(inst_model, rs.file) catch return error.OutOfMemory;
     const key = FactKV.Key{ .namespace = inst_ns, .name = inst_name };
     try self.citeUnderSubstitution(key);
+    try self.ctx.recordSchemaInstantiated(.{ .file = rs.file, .name = rs.name });
 
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
         .in_flight => |owner| {
-            if (owner == self.h.self_index) {
-                // demanding the very instance THIS task is proving — a self-cycle.
+            if (self.ownsUpChain(owner)) {
+                // demanding an instance THIS task, or an instance above it, is proving — a cycle.
                 self.ctx.sink.add(self.diagFile(), c.schema.?.start, "cyclic schema instantiation of '{s}'", .{self.text(c.schema.?)}) catch return error.OutOfMemory;
                 return .failed;
             }
@@ -2101,6 +2268,10 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
         .pending => {},
     };
     // ABSENT: reify the args (and their source twins) durably + rack the instance ProveTask.
+    const chain = switch (try self.childChain(rs.file, rs.name, c.schema.?.start)) {
+        .chain => |l| l,
+        .repeated => return .failed,
+    };
     const durable = try self.reifyArgs(pnames, args);
     const durable_source = if (args_source == args) durable else try self.reifyArgs(pnames, args_source);
     const blocker = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{
@@ -2112,8 +2283,39 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
         .model = inst_model, // monomorphize the schema body UNDER the transfer's model (none for a discharged schema)
         .parent = self.self_key, // proof tree: this instance exists because THIS proof cited it
         .instance = .{ .schema_name = rs.name, .params = pnames, .args = durable, .args_source = durable_source },
+        .chain = chain,
     }));
     return .{ .blocked = blocker };
+}
+
+/// Is task `owner` this proof, or a schema instance above it in the chain? An instance in progress
+/// there is a CYCLE: it is waiting, directly or through the chain, on this proof.
+fn ownsUpChain(self: *const Prove, owner: Engine.TaskIndex) bool {
+    if (owner == self.h.self_index) return true;
+    var link = self.chain;
+    while (link) |l| : (link = l.up) if (l.task == owner) return true;
+    return false;
+}
+
+/// The chain an instance of schema `(file, name)` demanded by this proof starts with: this proof's
+/// link over its own chain when it is itself an instance, else empty. `.repeated` when the schema
+/// would then appear more than `Verify.schema_repeats` times, diagnosed at `loc`: a schema's proof
+/// is the same at every instance, so a chain that repeats one never ends.
+fn childChain(self: *Prove, file: InternPool.Index, name: StrId, loc: u32) Allocator.Error!union(enum) { chain: ?*const ProveTask.ChainLink, repeated } {
+    const own = self.own_schema orelse return .{ .chain = null };
+    const link = try self.ctx.arena.create(ProveTask.ChainLink);
+    link.* = .{ .task = self.h.self_index, .schema_file = own.file, .schema_name = own.name, .up = self.chain };
+    var count: u32 = 1; // the instance being demanded
+    var walk: ?*const ProveTask.ChainLink = link;
+    while (walk) |l| : (walk = l.up) {
+        if (l.schema_file == file and l.schema_name == name) count += 1;
+    }
+    const limit = self.ctx.verify.schema_repeats;
+    if (count > limit) {
+        self.ctx.sink.add(self.diagFile(), loc, "schema '{s}' would appear {d} times in one chain of instances, past the limit of {d} (`--schema-repeats`); a schema's proof is the same at every instance, so a schema that instantiates itself never finishes", .{ self.ctx.interner.stringBytes(name), count, limit }) catch return error.OutOfMemory;
+        return .repeated;
+    }
+    return .{ .chain = link };
 }
 
 /// Demand (fetch) every sort token of `rs`'s parameter list in the schema's own namespace —
@@ -2242,11 +2444,11 @@ fn lowerInstantiate(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId, 
 /// Index, or a blocker to suspend on. Called from the READ PASS (and re-checked in process).
 fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Error!InstanceOutcome {
     if (c.schema == null) {
-        self.ctx.sink.add(self.diagFile(), c.rule.start, "model citation requires a model name: `[by model(M) src.thm]`", .{}) catch return error.OutOfMemory;
+        self.ctx.sink.add(self.diagFile(), c.rule.start, "model citation requires a model name: `[using model(M) src.thm]`", .{}) catch return error.OutOfMemory;
         return .failed;
     }
     if (c.refs.len != 1) {
-        self.ctx.sink.add(self.diagFile(), c.rule.start, "`[by model(M) …]` cites exactly one transferred theorem", .{}) catch return error.OutOfMemory;
+        self.ctx.sink.add(self.diagFile(), c.rule.start, "`[using model(M) …]` cites exactly one transferred theorem", .{}) catch return error.OutOfMemory;
         return .failed;
     }
     // resolve M (a `.model` Index). A BARE name resolves in the citing file's namespace; a
@@ -2342,6 +2544,15 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     };
     const tns = self.ctx.interner.namespace(cited_model, src_file) catch return error.OutOfMemory;
     try self.citeUnderSubstitution(.{ .namespace = tns, .name = base });
+    // the `--axioms` report's transfer line: the model as WRITTEN at the cite, for a proof in
+    // the universe (a proof already under a model is itself a transfer, never a reported root).
+    // Both passes reach here, so dedupe.
+    if (self.model == .universe or self.model == InternPool.Index.none) {
+        const t: Context.Transfer = .{ .model = model_ix, .source_file = src_file };
+        for (self.transfers_used.items) |u| {
+            if (u.model == t.model and u.source_file == t.source_file) break;
+        } else try self.transfers_used.append(self.ctx.arena, t);
+    }
     if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = tns, .name = base })) |st| switch (st) {
         .proven => |ix| {
             // a SCHEMA source has no transferred proof of its own: it is the model's obligation
@@ -2786,10 +2997,11 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
     // another makes the fact unfindable and re-racks it forever.
     const inst_ns = self.ctx.interner.namespace(cite_model orelse self.model, sk.file) catch return error.OutOfMemory;
     const key = FactKV.Key{ .namespace = inst_ns, .name = inst_name };
+    try self.ctx.recordSchemaInstantiated(.{ .file = sk.file, .name = sk.name });
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
         .in_flight => |owner| {
-            if (owner == self.h.self_index) {
+            if (self.ownsUpChain(owner)) {
                 self.ctx.sink.add(self.diagFile(), rtok.start, "cyclic schema instantiation of '{s}'", .{self.ctx.interner.stringBytes(sk.name)}) catch return error.OutOfMemory;
                 return .failed;
             }
@@ -2799,6 +3011,10 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         // target, or an alias origin, so this is unreachable in practice —
         // treated as not-yet-available rather than asserted away.
         .pending => {},
+    };
+    const chain = switch (try self.childChain(sk.file, sk.name, rtok.start)) {
+        .chain => |l| l,
+        .repeated => return .failed,
     };
     const durable = try self.reifyArgs(pnames, args);
     const durable_source = if (args_source == args) durable else try self.reifyArgs(pnames, args_source);
@@ -2812,6 +3028,7 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         .model = cite_model orelse self.model,
         .parent = self.self_key, // proof tree: a transferred schema's instance
         .instance = .{ .schema_name = sk.name, .params = pnames, .args = durable, .args_source = durable_source },
+        .chain = chain,
     }));
     return .{ .blocked = blocker };
 }
@@ -3743,7 +3960,10 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
                         const n = s.pool.get(cf.*);
                         if (s.pool.alphaEq(cf.*, g)) return;
                         if (n != .bin or n.bin.op != .implies) return;
-                        const gstep = (try s.emitDischargeStep(b, loc, n.bin.lhs)) orelse return;
+                        const gstep = (try s.emitDischargeStep(b, loc, n.bin.lhs)) orelse {
+                            try s.unmetModelGuard(n.bin.lhs);
+                            return;
+                        };
                         try list.append(s.ctx.arena, .{ .discharge = .{ .guard = gstep, .result = n.bin.rhs, .loc = loc } });
                         cf.* = n.bin.rhs;
                     }
@@ -3947,6 +4167,23 @@ fn transferLabel(self: *Prove) []const u8 {
     return thm;
 }
 
+/// The prefix a diagnostic writes before `entity` to say where it was declared: the name the
+/// model's home file imports that file under, else the name this proof's file does, else the
+/// file's path. Null for an entity no namespace declared.
+fn entityPrefix(ctx: *anyopaque, entity: InternPool.Index) ?[]const u8 {
+    const self: *Prove = @ptrCast(@alignCast(ctx));
+    const interner = self.ctx.interner;
+    const home = self.ctx.idents.homeOf(self.ctx.io, entity) orelse return null;
+    const file = interner.keyOf(home.namespace).namespace.file;
+    const model_home: InternPool.Index = if (self.model == .universe) InternPool.Index.none else interner.keyOf(self.model).model.home;
+    for ([_]InternPool.Index{ model_home, self.step_file }) |importer| {
+        if (importer == InternPool.Index.none or importer == file) continue;
+        const ns = interner.namespace(.universe, importer) catch continue;
+        if (self.ctx.idents.importNameFor(self.ctx.io, ns, file)) |n| return interner.stringBytes(n);
+    }
+    return interner.stringBytes(interner.keyOf(file).file.path);
+}
+
 /// Walk done: seal the root, kernel-check the whole lowering against `goal`, then the
 /// use-all-facts pass (unless --draft). True iff the theorem is established.
 pub fn finish(self: *Prove, goal: TermId, goal_loc: u32) Allocator.Error!bool {
@@ -3966,6 +4203,7 @@ pub fn finish(self: *Prove, goal: TermId, goal_loc: u32) Allocator.Error!bool {
         // `Model@theorem` so that is visible — without it the reader sees two formulas in
         // different vocabularies, in a file they did not write, with nothing naming the model.
         .context = self.transferLabel(),
+        .namer = .{ .ctx = self, .prefixOf = entityPrefix },
     };
     const proven = try k.check(.{ .steps = self.low_steps.items, .blocks = self.low_blocks.items }, goal, goal_loc);
     if (!proven) return false;

@@ -59,6 +59,7 @@ const ZERO_NAT = peano.ZERO
 
 oper succ = peano.succ
 oper monus = peano_monus.monus
+oper subNat = peano.sub
 
 // ℝ is the MAGNITUDE role: bounds, ε's, and the magnitude partial sums. FIXED — a model of this
 // theory maps `Real`, never this.
@@ -136,8 +137,9 @@ axiom theEmptyDiagonalIsZero:
 
 axiom aDiagonalAppendsTheNextEntry:
   forall s, t: Series; forall i, count: Nat;
+    lessOrEqualNat(count, i) ->
     diagonalUpTo(s, t, i, succ(count)) =
-      add(diagonalUpTo(s, t, i, count), crossTerm(s, t, count, monus(i, count)))
+      add(diagonalUpTo(s, t, i, count), crossTerm(s, t, count, subNat(i, count)))
 
 // `triangleUpTo(s, t, n)` = the first `n` anti-diagonals: every pair `(j, k)` with `j + k < n`.
 
@@ -160,7 +162,9 @@ axiom aRowAppendsTheNextEntry:
   forall s, t: Series; forall j, n: Nat;
     rowUpTo(s, t, j, succ(n)) = add(rowUpTo(s, t, j, n), crossTerm(s, t, j, n))
 
-// `shortenedRowsUpTo(s, t, m, n)` = the first `m` rows, each truncated at `n - j`.
+// `shortenedRowsUpTo(s, t, m, n)` = the first `m` rows, row `j` truncated at `sub(n, j)`. Like
+// the diagonal and weighted folds, it grows only while the row index is at most `n`, where
+// `sub(n, j)` is writable; nothing reads a row past the bound.
 
 oper shortenedRowsUpTo(s: Series, t: Series, m: Nat, n: Nat) => Real
 
@@ -169,8 +173,9 @@ axiom theEmptyRowCollectionIsZero:
 
 axiom aRowCollectionAppendsTheNextRow:
   forall s, t: Series; forall m, n: Nat;
+    lessOrEqualNat(m, n) ->
     shortenedRowsUpTo(s, t, succ(m), n) =
-      add(shortenedRowsUpTo(s, t, m, n), rowUpTo(s, t, m, monus(n, m)))
+      add(shortenedRowsUpTo(s, t, m, n), rowUpTo(s, t, m, subNat(n, m)))
 
 // `weightedPartialSums(s, t, m, n)` = Σ_{j<m} s_j · B_{n-j}: the rows, each already recognized
 // as a factor times a partial sum of `t`. This is the form Mertens' estimate reads — the
@@ -183,8 +188,9 @@ axiom theEmptyWeightedCollectionIsZero:
 
 axiom aWeightedCollectionAppendsTheNextRow:
   forall s, t: Series; forall m, n: Nat;
+    lessOrEqualNat(m, n) ->
     weightedPartialSums(s, t, succ(m), n) =
-      add(weightedPartialSums(s, t, m, n), mul(term(s, m), sumUpTo(t, monus(n, m))))
+      add(weightedPartialSums(s, t, m, n), mul(term(s, m), sumUpTo(t, subNat(n, m))))
 
 // `boundedWeightSum(s, weights, m)` = Σ_{j<m} s_j · weights_j, a fold over a WEIGHT SEQUENCE rather than a
 // derived index. Both halves of Mertens' estimate are instances: the weights are the shifted
@@ -276,8 +282,8 @@ qed
 // each row's RANGE, and shrinking the inner one does not decompose the collection.
 //
 // THE GUARD `m <= n + 1` TRAVELS INSIDE the induction property, because the successor case
-// needs it at `k` to raise that row's bound: `sub` truncates, so a row's bound only rises with
-// the collection's bound while the row index stays inside it.
+// needs it at `k`: the recurrences hold only within the bound, and a row's bound rises with the
+// collection's only while the row index stays inside it.
 lemma raisingTheBoundAddsTheDiagonal:
   forall s, t: Series; forall n: Nat; forall m: Nat;
     lessOrEqualNat(m, succ(n)) ->
@@ -345,52 +351,59 @@ proof
                           @the-raised-side-peels |
                             shortenedRowsUpTo(s, t, succ(k), succ(n)) =
                               add(shortenedRowsUpTo(s, t, k, succ(n)),
-                                rowUpTo(s, t, k, monus(succ(n), k)))
-                            [using specialize aRowCollectionAppendsTheNextRow(s, t, k, succ(n))]
+                                rowUpTo(s, t, k, subNat(succ(n), k)))
+                            [using specialize aRowCollectionAppendsTheNextRow(s, t, k, succ(n))
+                              the-count-fits-the-successor]
                           @the-base-side-peels |
                             shortenedRowsUpTo(s, t, succ(k), n) =
-                              add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, monus(n, k)))
-                            [using specialize aRowCollectionAppendsTheNextRow(s, t, k, n)]
+                              add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, subNat(n, k)))
+                            [using specialize aRowCollectionAppendsTheNextRow(s, t, k, n)
+                              the-count-fits-the-bound]
                           @the-diagonal-peels |
                             diagonalUpTo(s, t, n, succ(k)) =
-                              add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, monus(n, k)))
-                            [using specialize aDiagonalAppendsTheNextEntry(s, t, n, k)]
+                              add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, subNat(n, k)))
+                            [using specialize aDiagonalAppendsTheNextEntry(s, t, n, k)
+                              the-count-fits-the-bound]
                           // the raised row's bound is one higher, since k <= n
                           @the-raised-bound |
-                            monus(succ(n), k) = succ(monus(n, k))
-                            [using specialize peano_monus.monusRisesWithItsMinuend(k, n)
+                            subNat(succ(n), k) = succ(subNat(n, k))
+                            [using specialize peano.succOfSubLeft(k, n) the-count-fits-the-successor
                               the-count-fits-the-bound]
                           @the-raised-row-peels |
-                            rowUpTo(s, t, k, succ(monus(n, k))) =
-                              add(rowUpTo(s, t, k, monus(n, k)), crossTerm(s, t, k, monus(n, k)))
-                            [using specialize aRowAppendsTheNextEntry(s, t, k, monus(n, k))]
+                            rowUpTo(s, t, k, succ(subNat(n, k))) =
+                              add(rowUpTo(s, t, k, subNat(n, k)), crossTerm(s, t, k, subNat(n, k)))
+                            [using specialize aRowAppendsTheNextEntry(s, t, k, subNat(n, k))]
                           @the-raised-row-gains-its-last-entry |
-                            rowUpTo(s, t, k, monus(succ(n), k)) =
-                              add(rowUpTo(s, t, k, monus(n, k)), crossTerm(s, t, k, monus(n, k)))
+                            rowUpTo(s, t, k, subNat(succ(n), k)) =
+                              add(rowUpTo(s, t, k, subNat(n, k)), crossTerm(s, t, k, subNat(n, k)))
                             [by rewrite the-raised-bound the-raised-row-peels]
                           // substitute the hypothesis and both peels into each side
                           @the-raised-side-expanded |
                             shortenedRowsUpTo(s, t, succ(k), succ(n)) =
                               add(add(shortenedRowsUpTo(s, t, k, n), diagonalUpTo(s, t, n, k)),
-                                add(rowUpTo(s, t, k, monus(n, k)), crossTerm(s, t, k, monus(n, k))))
+                                add(rowUpTo(s, t, k, subNat(n, k)),
+                                  crossTerm(s, t, k, subNat(n, k))))
                             [using simplify the-raised-side-peels the-hypothesis-applies
                               the-raised-row-gains-its-last-entry]
                           @the-target-side-expanded |
                             add(shortenedRowsUpTo(s, t, succ(k), n),
                               diagonalUpTo(s, t, n, succ(k))) =
-                              add(add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, monus(n, k))),
-                                add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, monus(n, k))))
+                              add(
+                                add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, subNat(n, k))),
+                                add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, subNat(n, k))))
                             [using simplify the-base-side-peels the-diagonal-peels]
                           // the two expansions hold the SAME four summands, reassociated
                           @the-two-expansions-agree |
                             add(add(shortenedRowsUpTo(s, t, k, n), diagonalUpTo(s, t, n, k)),
-                              add(rowUpTo(s, t, k, monus(n, k)), crossTerm(s, t, k, monus(n, k)))) =
-                              add(add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, monus(n, k))),
-                                add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, monus(n, k))))
+                              add(rowUpTo(s, t, k, subNat(n, k)),
+                                crossTerm(s, t, k, subNat(n, k)))) =
+                              add(
+                                add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, subNat(n, k))),
+                                add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, subNat(n, k))))
                             [using polynomial(absolute)]
                           @the-target-side-flipped |
-                            add(add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, monus(n, k))),
-                              add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, monus(n, k)))) =
+                            add(add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, subNat(n, k))),
+                              add(diagonalUpTo(s, t, n, k), crossTerm(s, t, k, subNat(n, k)))) =
                               add(shortenedRowsUpTo(s, t, succ(k), n),
                                 diagonalUpTo(s, t, n, succ(k)))
                             [by symmetry the-target-side-expanded]
@@ -507,13 +520,17 @@ proof
                     [using specialize the-increment(s, t, k, succ(k)) the-raised-count-fits-itself]
                   // the row collection at bound k is the triangle at k: the (k+1)-st row is
                   // empty there, since k - k = 0.
+                  @the-count-fits-itself |
+                    lessOrEqualNat(k, k)
+                    [using specialize ordering.lessOrEqualRefl(k)]
                   @the-last-row-is-empty |
-                    monus(k, k) = ZERO_NAT
-                    [using specialize peano_monus.monusSelfVanishes(k)]
+                    subNat(k, k) = ZERO_NAT
+                    [using specialize peano.subSelf(k)]
                   @the-extra-row-peels |
                     shortenedRowsUpTo(s, t, succ(k), k) =
-                      add(shortenedRowsUpTo(s, t, k, k), rowUpTo(s, t, k, monus(k, k)))
-                    [using specialize aRowCollectionAppendsTheNextRow(s, t, k, k)]
+                      add(shortenedRowsUpTo(s, t, k, k), rowUpTo(s, t, k, subNat(k, k)))
+                    [using specialize aRowCollectionAppendsTheNextRow(s, t, k, k)
+                      the-count-fits-itself]
                   @the-empty-row-is-zero |
                     rowUpTo(s, t, k, ZERO_NAT) = ZERO
                     [using specialize theEmptyRowIsZero(s, t, k)]
@@ -676,22 +693,12 @@ qed
 // once each row is recognized, so a single induction on the row count relates them.
 lemma theShortenedRowsAreTheWeightedPartialSums:
   forall s, t: Series; forall n, m: Nat;
-    shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
+    lessOrEqualNat(m, n) -> shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
 proof
   @a-row-is-a-weighted-partial-sum |
     forall s2, t2: Series; forall j, n2: Nat;
       rowUpTo(s2, t2, j, n2) = mul(term(s2, j), sumUpTo(t2, n2))
     [by cite aRowIsItsFactorTimesAPartialSum]
-  @the-rows-step |
-    forall s2, t2: Series; forall m2, n2: Nat;
-      shortenedRowsUpTo(s2, t2, succ(m2), n2) =
-        add(shortenedRowsUpTo(s2, t2, m2, n2), rowUpTo(s2, t2, m2, monus(n2, m2)))
-    [by cite aRowCollectionAppendsTheNextRow]
-  @the-weighted-rows-step |
-    forall s2, t2: Series; forall m2, n2: Nat;
-      weightedPartialSums(s2, t2, succ(m2), n2) =
-        add(weightedPartialSums(s2, t2, m2, n2), mul(term(s2, m2), sumUpTo(t2, monus(n2, m2))))
-    [by cite aWeightedCollectionAppendsTheNextRow]
   @generalize-s |
     fix s: Series {
       @generalize-t |
@@ -704,72 +711,117 @@ proof
               @the-weighted-rows-are-empty |
                 weightedPartialSums(s, t, ZERO_NAT, n) = ZERO
                 [using specialize theEmptyWeightedCollectionIsZero(s, t, n)]
-              @base-case |
+              @the-empty-collections-agree |
                 shortenedRowsUpTo(s, t, ZERO_NAT, n) = weightedPartialSums(s, t, ZERO_NAT, n)
                 [using simplify the-rows-are-empty the-weighted-rows-are-empty]
+              @base-case |
+                lessOrEqualNat(ZERO_NAT, n) ->
+                shortenedRowsUpTo(s, t, ZERO_NAT, n) = weightedPartialSums(s, t, ZERO_NAT, n)
+                [using tautology the-empty-collections-agree]
               @induction-step |
                 fix k: Nat {
                   @given-inductive-hypothesis |
-                    assume shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n) {
+                    assume lessOrEqualNat(k, n) ->
+                      shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n) {
                       @inductive-hypothesis |
+                        lessOrEqualNat(k, n) ->
                         shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n)
                         [by hypothesis given-inductive-hypothesis]
-                      @the-rows-grow |
-                        shortenedRowsUpTo(s, t, succ(k), n) =
-                          add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, monus(n, k)))
-                        [using specialize the-rows-step(s, t, k, n)]
-                      @the-new-row-is-recognized |
-                        rowUpTo(s, t, k, monus(n, k)) = mul(term(s, k), sumUpTo(t, monus(n, k)))
-                        [using specialize a-row-is-a-weighted-partial-sum(s, t, k, monus(n, k))]
-                      @the-rows-grow-recognized |
-                        shortenedRowsUpTo(s, t, succ(k), n) =
-                          add(weightedPartialSums(s, t, k, n),
-                            mul(term(s, k), sumUpTo(t, monus(n, k))))
-                        [using simplify the-rows-grow inductive-hypothesis
-                          the-new-row-is-recognized]
-                      @the-weighted-rows-grow |
-                        weightedPartialSums(s, t, succ(k), n) =
-                          add(weightedPartialSums(s, t, k, n),
-                            mul(term(s, k), sumUpTo(t, monus(n, k))))
-                        [using specialize the-weighted-rows-step(s, t, k, n)]
-                      @the-weighted-rows-grow-flipped |
-                        add(weightedPartialSums(s, t, k, n),
-                          mul(term(s, k), sumUpTo(t, monus(n, k)))) =
-                          weightedPartialSums(s, t, succ(k), n)
-                        [by symmetry the-weighted-rows-grow]
-                      @conclusion-at-the-raised-count |
+                      @given-the-raised-row-count-fits |
+                        assume lessOrEqualNat(succ(k), n) {
+                          @the-raised-row-count-fits |
+                            lessOrEqualNat(succ(k), n)
+                            [by hypothesis given-the-raised-row-count-fits]
+                          // k <= n, which both the hypothesis and the recurrences need
+                          @the-raised-count-is-below-the-successor |
+                            peano.lessThan(succ(k), succ(n))
+                            [using specialize ordering.lessOrEqualToLessThanSucc(succ(k), n)
+                              the-raised-row-count-fits]
+                          @the-count-is-below-the-bound |
+                            peano.lessThan(k, n)
+                            [using specialize ordering.succReflectsOrder(k, n)
+                              the-raised-count-is-below-the-successor]
+                          @the-count-fits-the-bound |
+                            lessOrEqualNat(k, n)
+                            [using specialize ordering.lessThanToLessOrEqual(k, n)
+                              the-count-is-below-the-bound]
+                          @the-hypothesis-applies |
+                            shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n)
+                            [using tautology inductive-hypothesis the-count-fits-the-bound]
+                          @the-rows-grow |
+                            shortenedRowsUpTo(s, t, succ(k), n) =
+                              add(shortenedRowsUpTo(s, t, k, n), rowUpTo(s, t, k, subNat(n, k)))
+                            [using specialize aRowCollectionAppendsTheNextRow(s, t, k, n)
+                              the-count-fits-the-bound]
+                          @the-new-row-is-recognized |
+                            rowUpTo(s, t, k, subNat(n, k)) =
+                              mul(term(s, k), sumUpTo(t, subNat(n, k)))
+                            [by apply_at(s, t, k, subNat(n, k)) a-row-is-a-weighted-partial-sum]
+                          @the-rows-grow-recognized |
+                            shortenedRowsUpTo(s, t, succ(k), n) =
+                              add(weightedPartialSums(s, t, k, n),
+                                mul(term(s, k), sumUpTo(t, subNat(n, k))))
+                            [using simplify the-rows-grow the-hypothesis-applies
+                              the-new-row-is-recognized]
+                          @the-weighted-rows-grow |
+                            weightedPartialSums(s, t, succ(k), n) =
+                              add(weightedPartialSums(s, t, k, n),
+                                mul(term(s, k), sumUpTo(t, subNat(n, k))))
+                            [using specialize aWeightedCollectionAppendsTheNextRow(s, t, k, n)
+                              the-count-fits-the-bound]
+                          @the-weighted-rows-grow-flipped |
+                            add(weightedPartialSums(s, t, k, n),
+                              mul(term(s, k), sumUpTo(t, subNat(n, k)))) =
+                              weightedPartialSums(s, t, succ(k), n)
+                            [by symmetry the-weighted-rows-grow]
+                          @conclusion-at-the-raised-count |
+                            shortenedRowsUpTo(s, t, succ(k), n) =
+                              weightedPartialSums(s, t, succ(k), n)
+                            [using chain the-rows-grow-recognized the-weighted-rows-grow-flipped]
+                        }
+                      @the-fit-implies-agreement |
+                        lessOrEqualNat(succ(k), n) ->
                         shortenedRowsUpTo(s, t, succ(k), n) = weightedPartialSums(s, t, succ(k), n)
-                        [using chain the-rows-grow-recognized the-weighted-rows-grow-flipped]
+                        [by discharge given-the-raised-row-count-fits]
                     }
                   @induction-step-at-k |
-                    (shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n)) ->
-                    (shortenedRowsUpTo(s, t, succ(k), n) = weightedPartialSums(s, t, succ(k), n))
+                    (lessOrEqualNat(k, n) ->
+                     shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n)) ->
+                    (lessOrEqualNat(succ(k), n) ->
+                     shortenedRowsUpTo(s, t, succ(k), n) = weightedPartialSums(s, t, succ(k), n))
                     [by discharge given-inductive-hypothesis]
                 }
               @induction-step-for-all-k |
                 forall k: Nat;
-                  (shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n)) ->
-                  (shortenedRowsUpTo(s, t, succ(k), n) = weightedPartialSums(s, t, succ(k), n))
+                  (lessOrEqualNat(k, n) ->
+                   shortenedRowsUpTo(s, t, k, n) = weightedPartialSums(s, t, k, n)) ->
+                  (lessOrEqualNat(succ(k), n) ->
+                   shortenedRowsUpTo(s, t, succ(k), n) = weightedPartialSums(s, t, succ(k), n))
                 [by generalize induction-step]
               @discharge-m |
-                forall m: Nat; shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
+                forall m: Nat;
+                  lessOrEqualNat(m, n) ->
+                  shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
                 [using instantiation peano.induction(
-                  (fun m: Nat => shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)))
-                  base-case induction-step-for-all-k]
+                  (fun m: Nat =>
+                     lessOrEqualNat(m, n) ->
+                     shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n))) base-case
+                  induction-step-for-all-k]
             }
           @discharge-n |
             forall n: Nat; forall m: Nat;
+              lessOrEqualNat(m, n) ->
               shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
             [by generalize generalize-n]
         }
       @discharge-t |
         forall t: Series; forall n: Nat; forall m: Nat;
-          shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
+          lessOrEqualNat(m, n) -> shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
         [by generalize generalize-t]
     }
   @conclusion |
     forall s, t: Series; forall n, m: Nat;
-      shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
+      lessOrEqualNat(m, n) -> shortenedRowsUpTo(s, t, m, n) = weightedPartialSums(s, t, m, n)
     [by generalize generalize-s]
 qed
 
@@ -788,6 +840,7 @@ proof
     [by cite theTriangleIsTheShortenedRows]
   @the-rows-are-the-weighted-sums |
     forall s2, t2: Series; forall n2, m2: Nat;
+      lessOrEqualNat(m2, n2) ->
       shortenedRowsUpTo(s2, t2, m2, n2) = weightedPartialSums(s2, t2, m2, n2)
     [by cite theShortenedRowsAreTheWeightedPartialSums]
   @generalize-s |
@@ -799,9 +852,13 @@ proof
               @the-triangle-at-n |
                 triangleUpTo(s, t, n) = shortenedRowsUpTo(s, t, n, n)
                 [using specialize the-triangle-is-the-rows(s, t, n)]
+              @the-row-count-fits-itself |
+                lessOrEqualNat(n, n)
+                [using specialize ordering.lessOrEqualRefl(n)]
               @the-rows-at-n |
                 shortenedRowsUpTo(s, t, n, n) = weightedPartialSums(s, t, n, n)
-                [using specialize the-rows-are-the-weighted-sums(s, t, n, n)]
+                [using specialize the-rows-are-the-weighted-sums(s, t, n, n)
+                  the-row-count-fits-itself]
               @conclusion-at-n |
                 triangleUpTo(s, t, n) = weightedPartialSums(s, t, n, n)
                 [using chain the-triangle-at-n the-rows-at-n]
@@ -2814,7 +2871,8 @@ qed
 // MERTENS' WEIGHTS ARE THE SHIFTED TAILS `β_{n−j} = B_{n−j} − B`, one sequence per `n`. They
 // exist because any term in `j` prescribes a sequence.
 //
-// THE INDEX IS `monus(n, j)`, total rather than guarded — past `j = n` it floors at zero, where
+// THE INDEX IS `monus(n, j)`, total rather than guarded, because a sequence has an entry at every
+// `j` — the one place this file needs `monus`. Past `j = n` it floors at zero, where
 // the weight is `B_0 − B = −B`. Those entries are never read: the fold only reaches `j < n`.
 lemma theShiftedTailSequenceExists:
   forall t: Series; forall total: Real; forall n: Nat; exists weights: Seq; forall j: Nat;
@@ -2856,18 +2914,22 @@ qed
 // the left side is `C_n` and the right is `γ_n + B·A_n`, so `γ_n → 0` is exactly what makes
 // `C_n → A·B`.
 //
-// Induction on `m`; the step is one distributivity, `s_j·B_{n−j} = s_j·(B_{n−j} − B) + B·s_j`.
+// Induction on `m`, carrying `m <= n`; the step is one distributivity,
+// `s_j·B_{n−j} = s_j·(B_{n−j} − B) + B·s_j`. Within the bound the rows' `sub(n, j)` is the weights'
+// `monus(n, j)` (`subAgreesWithMonus`).
 lemma theWeightedPartialSumsSplitOffTheTotal:
   forall s, t: Series; forall weights: Seq; forall total: Real; forall n: Nat;
     (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
     (forall m: Nat;
+       lessOrEqualNat(m, n) ->
        weightedPartialSums(s, t, m, n) =
          add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
 proof
   @the-weighted-rows-step |
     forall s2, t2: Series; forall m2, n2: Nat;
+      lessOrEqualNat(m2, n2) ->
       weightedPartialSums(s2, t2, succ(m2), n2) =
-        add(weightedPartialSums(s2, t2, m2, n2), mul(term(s2, m2), sumUpTo(t2, monus(n2, m2))))
+        add(weightedPartialSums(s2, t2, m2, n2), mul(term(s2, m2), sumUpTo(t2, subNat(n2, m2))))
     [by cite aWeightedCollectionAppendsTheNextRow]
   @the-weight-sum-steps |
     forall s2: Series; forall weights2: Seq; forall m2: Nat;
@@ -2968,126 +3030,181 @@ proof
                               add(boundedWeightSum(s, weights, ZERO_NAT),
                                 mul(total, sumUpTo(s, ZERO_NAT)))
                             [by symmetry the-empty-right-side]
-                          @base-case |
+                          @the-empty-folds-agree |
                             weightedPartialSums(s, t, ZERO_NAT, n) =
                               add(boundedWeightSum(s, weights, ZERO_NAT),
                                 mul(total, sumUpTo(s, ZERO_NAT)))
                             [using chain the-rows-at-zero the-empty-right-side-flipped]
-                          // inductive step
+                          @base-case |
+                            lessOrEqualNat(ZERO_NAT, n) ->
+                            weightedPartialSums(s, t, ZERO_NAT, n) =
+                              add(boundedWeightSum(s, weights, ZERO_NAT),
+                                mul(total, sumUpTo(s, ZERO_NAT)))
+                            [using tautology the-empty-folds-agree]
+                          // inductive step, while the row count stays within n
                           @induction-step |
                             fix k: Nat {
                               @given-inductive-hypothesis |
-                                assume weightedPartialSums(s, t, k, n) =
+                                assume lessOrEqualNat(k, n) ->
+                                  weightedPartialSums(s, t, k, n) =
                                     add(boundedWeightSum(s, weights, k),
                                       mul(total, sumUpTo(s, k))) {
                                   @inductive-hypothesis |
+                                    lessOrEqualNat(k, n) ->
                                     weightedPartialSums(s, t, k, n) =
                                       add(boundedWeightSum(s, weights, k),
                                         mul(total, sumUpTo(s, k)))
                                     [by hypothesis given-inductive-hypothesis]
-                                  // the left side gains s_k · B_{n-k}
-                                  @the-rows-grow |
+                                  @given-the-raised-row-count-fits |
+                                    assume lessOrEqualNat(succ(k), n) {
+                                      @the-raised-row-count-fits |
+                                        lessOrEqualNat(succ(k), n)
+                                        [by hypothesis given-the-raised-row-count-fits]
+                                      @the-raised-count-is-below-the-successor |
+                                        peano.lessThan(succ(k), succ(n))
+                                        [using specialize ordering.lessOrEqualToLessThanSucc(
+                                          succ(k), n) the-raised-row-count-fits]
+                                      @the-count-is-below-the-bound |
+                                        peano.lessThan(k, n)
+                                        [using specialize ordering.succReflectsOrder(k, n)
+                                          the-raised-count-is-below-the-successor]
+                                      @the-count-fits-the-bound |
+                                        lessOrEqualNat(k, n)
+                                        [using specialize ordering.lessThanToLessOrEqual(k, n)
+                                          the-count-is-below-the-bound]
+                                      @the-hypothesis-applies |
+                                        weightedPartialSums(s, t, k, n) =
+                                          add(boundedWeightSum(s, weights, k),
+                                            mul(total, sumUpTo(s, k)))
+                                        [using tautology inductive-hypothesis
+                                          the-count-fits-the-bound]
+                                      // the left side gains s_k · B_{n-k}, at the index the weights are written with
+                                      @the-rows-grow-by-the-difference |
+                                        weightedPartialSums(s, t, succ(k), n) =
+                                          add(weightedPartialSums(s, t, k, n),
+                                            mul(term(s, k), sumUpTo(t, subNat(n, k))))
+                                        [using specialize the-weighted-rows-step(s, t, k, n)
+                                          the-count-fits-the-bound]
+                                      @the-difference-is-the-weight-index |
+                                        subNat(n, k) = monus(n, k)
+                                        [using specialize peano.subAgreesWithMonus(n, k)
+                                          the-count-fits-the-bound]
+                                      @the-rows-grow |
+                                        weightedPartialSums(s, t, succ(k), n) =
+                                          add(weightedPartialSums(s, t, k, n),
+                                            mul(term(s, k), sumUpTo(t, monus(n, k))))
+                                        [by rewrite the-difference-is-the-weight-index
+                                          the-rows-grow-by-the-difference]
+                                      // that term splits into the weight term plus tot·s_k
+                                      @the-new-term-splits |
+                                        mul(term(s, k), sumUpTo(t, monus(n, k))) =
+                                          add(mul(term(s, k), sub(sumUpTo(t, monus(n, k)), total)),
+                                            mul(total, term(s, k)))
+                                        [using specialize a-term-splits-off-the-total(term(s, k),
+                                          sumUpTo(t, monus(n, k)), total)]
+                                      @the-new-weight |
+                                        at(weights, k) = sub(sumUpTo(t, monus(n, k)), total)
+                                        [using specialize the-weights-are-the-shifted-tails(k)]
+                                      @the-new-term-in-weight-terms |
+                                        mul(term(s, k), sumUpTo(t, monus(n, k))) =
+                                          add(mul(term(s, k), at(weights, k)), mul(total, term(s, k)))
+                                        [by rewrite the-new-weight the-new-term-splits]
+                                      // assemble the left side
+                                      @the-rows-grow-under-the-hypothesis |
+                                        weightedPartialSums(s, t, succ(k), n) =
+                                          add(
+                                            add(boundedWeightSum(s, weights, k),
+                                              mul(total, sumUpTo(s, k))),
+                                            add(mul(term(s, k), at(weights, k)),
+                                              mul(total, term(s, k))))
+                                        [using simplify the-rows-grow the-hypothesis-applies
+                                          the-new-term-in-weight-terms]
+                                      // and the right side, grown
+                                      @the-weight-sum-grows |
+                                        boundedWeightSum(s, weights, succ(k)) =
+                                          add(boundedWeightSum(s, weights, k),
+                                            mul(term(s, k), at(weights, k)))
+                                        [using specialize the-weight-sum-steps(s, weights, k)]
+                                      @the-s-sum-grows |
+                                        sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+                                        [using specialize the-partial-sum-steps(s, k)]
+                                      @the-total-times-the-grown-sum |
+                                        mul(total, add(sumUpTo(s, k), term(s, k))) =
+                                          add(mul(total, sumUpTo(s, k)), mul(total, term(s, k)))
+                                        [using specialize the-total-distributes-over-the-growing-sum(
+                                          total, sumUpTo(s, k), term(s, k))]
+                                      @the-grown-right-side |
+                                        add(boundedWeightSum(s, weights, succ(k)),
+                                          mul(total, sumUpTo(s, succ(k)))) =
+                                          add(
+                                            add(boundedWeightSum(s, weights, k),
+                                              mul(term(s, k), at(weights, k))),
+                                            add(mul(total, sumUpTo(s, k)), mul(total, term(s, k))))
+                                        [using simplify the-weight-sum-grows the-s-sum-grows
+                                          the-total-times-the-grown-sum]
+                                      // the two expansions hold the same four summands
+                                      @the-two-expansions-agree |
+                                        add(
+                                          add(boundedWeightSum(s, weights, k),
+                                            mul(total, sumUpTo(s, k))),
+                                          add(mul(term(s, k), at(weights, k)),
+                                            mul(total, term(s, k)))) =
+                                          add(
+                                            add(boundedWeightSum(s, weights, k),
+                                              mul(term(s, k), at(weights, k))),
+                                            add(mul(total, sumUpTo(s, k)), mul(total, term(s, k))))
+                                        [using assoc_commut]
+                                      @the-grown-right-side-flipped |
+                                        add(
+                                          add(boundedWeightSum(s, weights, k),
+                                            mul(term(s, k), at(weights, k))),
+                                          add(mul(total, sumUpTo(s, k)), mul(total, term(s, k)))) =
+                                          add(boundedWeightSum(s, weights, succ(k)),
+                                            mul(total, sumUpTo(s, succ(k))))
+                                        [by symmetry the-grown-right-side]
+                                      @conclusion-at-the-raised-bound |
+                                        weightedPartialSums(s, t, succ(k), n) =
+                                          add(boundedWeightSum(s, weights, succ(k)),
+                                            mul(total, sumUpTo(s, succ(k))))
+                                        [using chain the-rows-grow-under-the-hypothesis
+                                          the-two-expansions-agree the-grown-right-side-flipped]
+                                    }
+                                  @the-fit-implies-the-split |
+                                    lessOrEqualNat(succ(k), n) ->
                                     weightedPartialSums(s, t, succ(k), n) =
-                                      add(weightedPartialSums(s, t, k, n),
-                                        mul(term(s, k), sumUpTo(t, monus(n, k))))
-                                    [using specialize the-weighted-rows-step(s, t, k, n)]
-                                  // that term splits into the weight term plus tot·s_k
-                                  @the-new-term-splits |
-                                    mul(term(s, k), sumUpTo(t, monus(n, k))) =
-                                      add(mul(term(s, k), sub(sumUpTo(t, monus(n, k)), total)),
-                                        mul(total, term(s, k)))
-                                    [using specialize a-term-splits-off-the-total(term(s, k),
-                                      sumUpTo(t, monus(n, k)), total)]
-                                  @the-new-weight |
-                                    at(weights, k) = sub(sumUpTo(t, monus(n, k)), total)
-                                    [using specialize the-weights-are-the-shifted-tails(k)]
-                                  @the-new-term-in-weight-terms |
-                                    mul(term(s, k), sumUpTo(t, monus(n, k))) =
-                                      add(mul(term(s, k), at(weights, k)), mul(total, term(s, k)))
-                                    [by rewrite the-new-weight the-new-term-splits]
-                                  // assemble the left side
-                                  @the-rows-grow-under-the-hypothesis |
-                                    weightedPartialSums(s, t, succ(k), n) =
-                                      add(
-                                        add(boundedWeightSum(s, weights, k),
-                                          mul(total, sumUpTo(s, k))),
-                                        add(mul(term(s, k), at(weights, k)),
-                                          mul(total, term(s, k))))
-                                    [using simplify the-rows-grow inductive-hypothesis
-                                      the-new-term-in-weight-terms]
-                                  // and the right side, grown
-                                  @the-weight-sum-grows |
-                                    boundedWeightSum(s, weights, succ(k)) =
-                                      add(boundedWeightSum(s, weights, k),
-                                        mul(term(s, k), at(weights, k)))
-                                    [using specialize the-weight-sum-steps(s, weights, k)]
-                                  @the-s-sum-grows |
-                                    sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
-                                    [using specialize the-partial-sum-steps(s, k)]
-                                  @the-total-times-the-grown-sum |
-                                    mul(total, add(sumUpTo(s, k), term(s, k))) =
-                                      add(mul(total, sumUpTo(s, k)), mul(total, term(s, k)))
-                                    [using specialize the-total-distributes-over-the-growing-sum(
-                                      total, sumUpTo(s, k), term(s, k))]
-                                  @the-grown-right-side |
-                                    add(boundedWeightSum(s, weights, succ(k)),
-                                      mul(total, sumUpTo(s, succ(k)))) =
-                                      add(
-                                        add(boundedWeightSum(s, weights, k),
-                                          mul(term(s, k), at(weights, k))),
-                                        add(mul(total, sumUpTo(s, k)), mul(total, term(s, k))))
-                                    [using simplify the-weight-sum-grows the-s-sum-grows
-                                      the-total-times-the-grown-sum]
-                                  // the two expansions hold the same four summands
-                                  @the-two-expansions-agree |
-                                    add(
-                                      add(boundedWeightSum(s, weights, k),
-                                        mul(total, sumUpTo(s, k))),
-                                      add(mul(term(s, k), at(weights, k)),
-                                        mul(total, term(s, k)))) =
-                                      add(
-                                        add(boundedWeightSum(s, weights, k),
-                                          mul(term(s, k), at(weights, k))),
-                                        add(mul(total, sumUpTo(s, k)), mul(total, term(s, k))))
-                                    [using assoc_commut]
-                                  @the-grown-right-side-flipped |
-                                    add(
-                                      add(boundedWeightSum(s, weights, k),
-                                        mul(term(s, k), at(weights, k))),
-                                      add(mul(total, sumUpTo(s, k)), mul(total, term(s, k)))) =
                                       add(boundedWeightSum(s, weights, succ(k)),
                                         mul(total, sumUpTo(s, succ(k))))
-                                    [by symmetry the-grown-right-side]
-                                  @conclusion-at-the-raised-bound |
-                                    weightedPartialSums(s, t, succ(k), n) =
-                                      add(boundedWeightSum(s, weights, succ(k)),
-                                        mul(total, sumUpTo(s, succ(k))))
-                                    [using chain the-rows-grow-under-the-hypothesis
-                                      the-two-expansions-agree the-grown-right-side-flipped]
+                                    [by discharge given-the-raised-row-count-fits]
                                 }
                               @induction-step-at-k |
-                                (weightedPartialSums(s, t, k, n) =
+                                (lessOrEqualNat(k, n) ->
+                                 weightedPartialSums(s, t, k, n) =
                                    add(boundedWeightSum(s, weights, k),
                                      mul(total, sumUpTo(s, k)))) ->
-                                (weightedPartialSums(s, t, succ(k), n) =
+                                (lessOrEqualNat(succ(k), n) ->
+                                 weightedPartialSums(s, t, succ(k), n) =
                                    add(boundedWeightSum(s, weights, succ(k)),
                                      mul(total, sumUpTo(s, succ(k)))))
                                 [by discharge given-inductive-hypothesis]
                             }
                           @induction-step-for-all-k |
                             forall k: Nat;
-                              (weightedPartialSums(s, t, k, n) =
+                              (lessOrEqualNat(k, n) ->
+                               weightedPartialSums(s, t, k, n) =
                                  add(boundedWeightSum(s, weights, k), mul(total, sumUpTo(s, k)))) ->
-                              (weightedPartialSums(s, t, succ(k), n) =
+                              (lessOrEqualNat(succ(k), n) ->
+                               weightedPartialSums(s, t, succ(k), n) =
                                  add(boundedWeightSum(s, weights, succ(k)),
                                    mul(total, sumUpTo(s, succ(k)))))
                             [by generalize induction-step]
                           @conclusion-for-all-m |
                             forall m: Nat;
+                              lessOrEqualNat(m, n) ->
                               weightedPartialSums(s, t, m, n) =
                                 add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m)))
                             [using instantiation peano.induction(
                               (fun m: Nat =>
+                                 lessOrEqualNat(m, n) ->
                                  weightedPartialSums(s, t, m, n) =
                                    add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m)))))
                               base-case induction-step-for-all-k]
@@ -3095,6 +3212,7 @@ proof
                       @conclusion-at-n |
                         (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
                         (forall m: Nat;
+                           lessOrEqualNat(m, n) ->
                            weightedPartialSums(s, t, m, n) =
                              add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
                         [by discharge given-the-weights-are-the-shifted-tails]
@@ -3103,6 +3221,7 @@ proof
                     forall n: Nat;
                       (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
                       (forall m: Nat;
+                         lessOrEqualNat(m, n) ->
                          weightedPartialSums(s, t, m, n) =
                            add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
                     [by generalize generalize-n]
@@ -3111,6 +3230,7 @@ proof
                 forall total: Real; forall n: Nat;
                   (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
                   (forall m: Nat;
+                     lessOrEqualNat(m, n) ->
                      weightedPartialSums(s, t, m, n) =
                        add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
                 [by generalize generalize-total]
@@ -3119,6 +3239,7 @@ proof
             forall weights: Seq; forall total: Real; forall n: Nat;
               (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
               (forall m: Nat;
+                 lessOrEqualNat(m, n) ->
                  weightedPartialSums(s, t, m, n) =
                    add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
             [by generalize generalize-weights]
@@ -3127,6 +3248,7 @@ proof
         forall t: Series; forall weights: Seq; forall total: Real; forall n: Nat;
           (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
           (forall m: Nat;
+             lessOrEqualNat(m, n) ->
              weightedPartialSums(s, t, m, n) =
                add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
         [by generalize generalize-t]
@@ -3135,6 +3257,7 @@ proof
     forall s, t: Series; forall weights: Seq; forall total: Real; forall n: Nat;
       (forall j: Nat; at(weights, j) = sub(sumUpTo(t, monus(n, j)), total)) ->
       (forall m: Nat;
+         lessOrEqualNat(m, n) ->
          weightedPartialSums(s, t, m, n) =
            add(boundedWeightSum(s, weights, m), mul(total, sumUpTo(s, m))))
     [by generalize generalize-s]
@@ -4884,6 +5007,7 @@ proof
     forall s2, t2: Series; forall weights2: Seq; forall total2: Real; forall n2: Nat;
       (forall j: Nat; at(weights2, j) = sub(sumUpTo(t2, monus(n2, j)), total2)) ->
       (forall m: Nat;
+         lessOrEqualNat(m, n2) ->
          weightedPartialSums(s2, t2, m, n2) =
            add(boundedWeightSum(s2, weights2, m), mul(total2, sumUpTo(s2, m))))
     [by cite theWeightedPartialSumsSplitOffTheTotal]
@@ -4908,14 +5032,18 @@ proof
                             [using specialize the-triangle-is-the-weighted-sums(s, t, n)]
                           @the-splits-at-every-bound |
                             forall m: Nat;
+                              lessOrEqualNat(m, n) ->
                               weightedPartialSums(s, t, m, n) =
                                 add(boundedWeightSum(s, weights, m), mul(t_total, sumUpTo(s, m)))
                             [using specialize the-weighted-sums-split(s, t, weights, t_total, n)
                               the-weights]
+                          @the-bound-fits-itself |
+                            lessOrEqualNat(n, n)
+                            [using specialize ordering.lessOrEqualRefl(n)]
                           @the-split-at-n |
                             weightedPartialSums(s, t, n, n) =
                               add(boundedWeightSum(s, weights, n), mul(t_total, sumUpTo(s, n)))
-                            [using specialize the-splits-at-every-bound(n)]
+                            [using specialize the-splits-at-every-bound(n) the-bound-fits-itself]
                           @conclusion-the-decomposition |
                             triangleUpTo(s, t, n) =
                               add(boundedWeightSum(s, weights, n), mul(t_total, sumUpTo(s, n)))

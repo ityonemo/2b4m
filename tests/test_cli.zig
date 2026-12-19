@@ -17,7 +17,7 @@ pub fn addTests(
     const no_args = b.addRunArtifact(exe);
     no_args.has_side_effects = true;
     no_args.expectStdErrEqual(
-        "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n" ++
+        "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--schema-repeats=<n>] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n" ++
             "       2b4m fmt [--check] <file.b4m|.md>\n" ++
             "       2b4m index <file.b4m>\n" ++
             "       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n" ++
@@ -87,6 +87,8 @@ pub fn addTests(
         \\tests/cases/sorts/sort_mismatch.b4m:12:35: error: expected sort 'Nat', got 'Prop'
         \\
     );
+    // two sorts with one name, from different files: each is named with its file
+    ctx.fail(&.{ "check", "tests/cases/sorts/same_named_sort/user_bad.b4m" }, "tests/cases/sorts/same_named_sort/user_bad.b4m:9:38: error: expected sort 'Fn' (from tests/cases/sorts/same_named_sort/source.b4m), got 'Fn' (from tests/cases/sorts/same_named_sort/user_bad.b4m)\n");
 
     // M3: proofs that must check
     ctx.okSilent(&.{ "check", "tests/cases/kernel/modus_ponens.b4m" });
@@ -175,6 +177,8 @@ pub fn addTests(
     // "unknown reference".
     ctx.fail(&.{ "check", "tests/cases/syntax/axiom_as_step_bad.b4m" }, "tests/cases/syntax/axiom_as_step_bad.b4m:21:21: error: 'pall' is a fact, not a proof step; introduce it as a step first with `[by cite pall]`, then reference that step\n");
 
+    // one error at the step; the abandoned theorem's `intheory` promise does not cascade
+    ctx.fail(&.{ "check", "tests/cases/syntax/step_with_its_own_proof_bad.b4m" }, "tests/cases/syntax/step_with_its_own_proof_bad.b4m:18:5: error: a step cannot carry its own proof; state it as a top-level `lemma` and cite it\n");
     ctx.fail(&.{ "check", "tests/cases/syntax/fix_shadow_bad.b4m" }, "tests/cases/syntax/fix_shadow_bad.b4m:14:13: error: 'a' shadows an enclosing variable; choose a fresh name\n");
 
     // M6: --help
@@ -215,6 +219,15 @@ pub fn addTests(
         \\tests/cases/schema/schema_cycle.b4m:15:26: error: cyclic schema instantiation of 'loopy'
         \\
     );
+
+    // two schemas instantiating each other: the instance in progress up the chain is a cycle,
+    // so the pair fails rather than stalling, and nothing resting on it passes
+    ctx.fail(&.{ "check", "tests/cases/schema/schema_mutual_cycle_bad.b4m" }, "tests/cases/schema/schema_mutual_cycle_bad.b4m:22:26: error: cyclic schema instantiation of 'ping'\n");
+    // a schema instantiating itself at a growing argument: cut off at the repeat limit, both
+    // at a given limit and at the default, rather than running out of memory
+    ctx.fail(&.{ "check", "--schema-repeats=50", "tests/cases/schema/schema_growing_bad.b4m" }, "tests/cases/schema/schema_growing_bad.b4m:14:26: error: schema 'grows' would appear 51 times in one chain of instances, past the limit of 50 (`--schema-repeats`); a schema's proof is the same at every instance, so a schema that instantiates itself never finishes\n");
+    ctx.fail(&.{ "check", "tests/cases/schema/schema_growing_bad.b4m" }, "tests/cases/schema/schema_growing_bad.b4m:14:26: error: schema 'grows' would appear 1001 times in one chain of instances, past the limit of 1000 (`--schema-repeats`); a schema's proof is the same at every instance, so a schema that instantiates itself never finishes\n");
+    ctx.fail(&.{ "check", "--schema-repeats=0", "tests/cases/schema/schema_growing_bad.b4m" }, "error: --schema-repeats needs at least 1 (every schema appears once in its own chain)\n");
 
     // a deep but terminating instantiation chain (10 distinct schemas) is
     // accepted — the old inst_depth cap wrongly rejected it
@@ -356,6 +369,8 @@ pub fn addTests(
     // a genuine macro and is accepted.
     ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: macro 'lt' only forwards 'ordering.lessThan' — it is an alias, not a macro; write `pred lt = ordering.lessThan` (--draft allows)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/define/define_alias_bad.b4m" });
+    // a parameterless alias of a macro that takes parameters: the error spells the alias
+    ctx.fail(&.{ "check", "tests/cases/define/macro_alias_params_bad.b4m" }, "tests/cases/define/macro_alias_params_bad.b4m:9:42: error: 'huge' takes no parameters, so it cannot be applied; a macro alias names its parameters: `macro huge(x) = source.huge(x)`\n");
     // `define` is not a keyword: the parser names `macro` instead.
     ctx.fail(&.{ "check", "tests/cases/define/define_keyword_bad.b4m" }, "tests/cases/define/define_keyword_bad.b4m:4:1: error: 'define' is not a keyword; declare a transparent abbreviation with `macro`\n");
     ctx.okSilent(&.{ "check", "tests/cases/define/define_forward_permuted_ok.b4m" });
@@ -403,6 +418,12 @@ pub fn addTests(
     // …but a local head whose formula is NOT universally quantified is rejected
     // with the same "not universally quantified" diagnostic (now via a step head).
     ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_local_bad.b4m" }, "tests/cases/tactics/specialize/specialize_local_bad.b4m:26:16: error: specialize: head is not universally quantified enough for 1 argument(s)\n");
+    // a step among the TERM arguments, and a term among the REFERENCES: each error names the
+    // slip, in both modes
+    ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m" }, "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m:20:32: error: 'p-at-zero' is a step label, not a term; cite a step in the reference list, after the parenthesized terms\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m" }, "tests/cases/tactics/specialize/specialize_step_in_terms_bad.b4m:20:32: error: 'p-at-zero' is a step label, not a term; cite a step in the reference list, after the parenthesized terms\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_term_in_refs_bad.b4m" }, "tests/cases/tactics/specialize/specialize_term_in_refs_bad.b4m:20:26: error: 'ZERO' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses after the cited name, as in `specialize law(ZERO)`\n");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/tactics/specialize/specialize_term_in_refs_bad.b4m" }, "'ZERO' names a symbol, not an axiom or theorem; a term argument goes inside the parentheses");
 
     // `chain`: prove A = Z from cited equations used in any direction +
     // congruence (union-find + BFS, emits a rewrite/symmetry certificate).
@@ -477,7 +498,7 @@ pub fn addTests(
     // `--axioms` marks it `— CITED HOLE`, so it is never mistaken for a proved step.
     ctx.ok(&.{ "check", "tests/cases/namespaces/hole_cited.b4m" },
         \\OK: 7 declarations, 1 facts proved
-        \\  — fully verified
+        \\  — fully verified with citations
         \\  — 1 CITED hole(s) — assumed on external authority, NOT verified here; check each citation:
         \\      zeroIsEven  (tests/cases/namespaces/hole_cited.b4m:17)
         \\          cites Hardy & Wright, Thm 1 (parity of zero)
@@ -576,7 +597,7 @@ pub fn addTests(
     // 127, not 128: `std/peano.b4m`'s `noNatIsZeroAndSucc` is cited only within peano.b4m
     // itself (one `specialize` call), so it moved to `lemma` and dropped its `intheory`
     // manifest line -- one fewer declaration in the forwarded count, no mathematics changed.
-    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 287 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
+    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 288 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     // `--axioms`: what a proof BOTTOMS OUT IN, per theorem — `direct` cites one axiom,
     // `viaLemma` inherits a second through the theorem it cites. A HOLE is an axiom to the
     // kernel, so it is listed and MARKED — and only reachable under --draft, since default
@@ -594,6 +615,23 @@ pub fn addTests(
         \\  — rests on 2 axiom(s):
         \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
         \\      pImpliesQ  (tests/cases/cli/axioms_report.b4m:16)
+        \\
+    );
+    // A MODEL TRANSFER rests on the target's axioms just as a local proof does, so the two
+    // lists read alike; the report names the transfer, and only the transfer.
+    ctx.ok(&.{ "check", "tests/cases/cli/axioms_report_transfer.b4m", "markedHasAWitness", "--axioms" },
+        \\OK: 15 declarations, 1 facts proved
+        \\  — fully verified
+        \\  — rests on 1 axiom(s):
+        \\      redIsWarm  (tests/cases/cli/axioms_report_transfer.b4m:26)
+        \\  — by transfer through ColorMarks (tests/cases/cli/axioms_report_transfer.b4m) from tests/cases/cli/axioms_report_transfer.b4m
+        \\
+    );
+    ctx.ok(&.{ "check", "tests/cases/cli/axioms_report_transfer.b4m", "localWitness", "--axioms" },
+        \\OK: 15 declarations, 1 facts proved
+        \\  — fully verified
+        \\  — rests on 1 axiom(s):
+        \\      redIsWarm  (tests/cases/cli/axioms_report_transfer.b4m:26)
         \\
     );
     ctx.fail(&.{ "check", "tests/cases/namespaces/hole.b4m", "restsOnHole", "--axioms" },
@@ -631,6 +669,18 @@ pub fn addTests(
         \\  - spare  (tests/cases/cli/directory-mode/unused-axiom/spare.b4m:9)
         \\
     );
+    // Vocabulary nothing uses fails `--library` too: an operation or predicate no fact mentions,
+    // and a macro nothing expands. One a theorem mentions is a parameter and passes, and so is
+    // one a law in ANOTHER file of the library constrains. Without `--library` the same
+    // directory checks clean.
+    ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/unused-vocabulary", "--library" },
+        \\error: 3 unused operation(s), predicate(s) or macro(s) — no fact in the library mentions them, so a model mapping one transfers nothing; use each in a law or a theorem, or delete it:
+        \\  - orphan  (tests/cases/cli/directory-mode/unused-vocabulary/base.b4m:9)
+        \\  - stray  (tests/cases/cli/directory-mode/unused-vocabulary/base.b4m:10)
+        \\  - spareMacro  (tests/cases/cli/directory-mode/unused-vocabulary/base.b4m:13)
+        \\
+    );
+    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/unused-vocabulary" }, "OK: 2 files, 16 declarations, 2 facts proved\n  \xe2\x80\x94 fully verified\n");
     // An import whose ONLY use is inside a `model` block counts as USED. Six corpus imports
     // are used exactly this way (4 under std/), so a regression here would break the library.
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/unused_import_model/consumer.b4m" });

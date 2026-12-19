@@ -25,6 +25,31 @@ satisfied — and `monus(ZERO, j)` for `j != ZERO` matches NEITHER, leaving unde
 flooring case that is the entire reason the symbol exists. Only a coverage check sees it;
 `std/peano/monus.b4m` states the third arm.
 
+## Consistency is DEMANDED where two arms may hold at once
+
+The parser asks, per arm pair, whether the two conditions can both be true under a truth table
+over their atoms (the same reading totality uses below). An arm's condition is its guard and its
+patterns, stated at the declaration's parameters. A block with such a pair and no
+`consistency:` is rejected at its name. A pair that excludes itself propositionally owes
+nothing, but its entry is still written, so an entry list always has one per pair.
+
+An IMPLICIT block takes no `consistency:`. Its `existence:` obligation asks for one value
+satisfying every arm at once, which arms disagreeing on an overlap cannot have.
+
+The synthesized statement for a pair binds the declaration's parameters first, in order. A
+parameter either arm pattern-matches is bound as its positional slot `argN`, and the other
+arm's bare parameter at that position is renamed to it. Without the rename a pattern arm
+(`power(a, ZERO_INT)`) and a guarded arm (`power(a, n) … when lessThanInt(ZERO_INT, n)`) give
+conditions on two unrelated variables, and the statement does not even elaborate. The
+declaration's `requires` guard is the first condition, because the arms are defined only where
+it holds and their right-hand sides owe it.
+
+`definition_consistency` (`_`) closes a constructor split and a pair whose conditions contain a
+proposition beside its negation. Its generated proof reports no guard to the caller, since the
+goal is closed: the terms the vacuous case concludes are met by the contradiction (a block
+where a proposition and its negation are both known meets every guard), and the restatements
+outward meet what the concluding step met.
+
 ## Totality is AUTODETECTED where the arms are propositionally exhaustive
 
 The obligation is demanded only when the disjunction of the arms' conditions is not a
@@ -107,10 +132,9 @@ A `pred` block admits NEGATIVE SELF-REFERENCE: `pred q(n): q(n) iff (not q(n)).`
 solution. The clause calls `q`, so the block is recursive and owes `termination:` — and the
 generated `qGrounded(n)` is characterized only by `qGrounded(n)`, so the obligation is
 unprovable and an honest author is stopped. Discharge it with an ASSUMED fact (a cited `hole`,
-an axiom) and the block proves `q(c) and not q(c)`; `--axioms` on that contradiction lists
-only the clause, not the assumption that let it through (PAINPOINTS 16g). So "definition
-blocks are well-formed" holds, and a `pred` block's soundness rests on its termination
-discharge being proved rather than assumed.
+an axiom) and the block proves `q(c) and not q(c)`. No check looks for this: `--axioms` lists
+the definition, and a definition that says its predicate is its own negation is the reader's to
+reject, as a cycle through several definitions is.
 
 The separate standing caveat: a bare `oper` plus a hand-written axiom is just an axiom, and
 nothing stops a false one. That is the `axiom`-vs-`hole` discipline, not a well-formedness gap.

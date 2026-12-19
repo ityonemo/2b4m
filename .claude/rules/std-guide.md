@@ -104,13 +104,8 @@ JUDGE it against sources rather than assuming — that judgement is what settled
 An operation total and correct on its whole domain is likewise fine and needs no test:
 `sub` on ℤ, `prev` on ℤ/ℚ/ℝ.
 
-**Two traps, both paid for:**
+**A trap, paid for:**
 
-- **A guard in a DISCHARGED CONCLUSION must come from the ANTECEDENT.** The conclusion is
-  elaborated in the PARENT block, outside the `assume` that proves the guard, so it threads
-  through every `generalize`/`discharge` restatement. Where the guard is TOTAL (a partial
-  product of permutations is a permutation), derive it instead inside every `fix` and outside
-  every `assume` — that placement serves the whole nesting with no antecedent.
 - **A GUARD IS OWED PER SPELLING, not per value.** `factorial(add(n, g))`,
   `factorial(add(n, succ(g)))` and `factorial(succ(add(n, g)))` are one index written three
   ways, and each written form owes its own discharge — the obligation is matched on the TERM,
@@ -228,7 +223,7 @@ where a bare numeral could satisfy either, which is the one place to read twice.
 pairs it writes; an alias follows the name it aliases, and nothing else moves. So a block that
 models `group` names `group.Group`, `group.op`, `group.opIsAssociative` — not `group_power.Group` or
 `subgroup.grpAssoc`, which move only that spelling and leave `group.b4m`'s own proofs, re-proved
-under the model, at `Group` (PAINPOINTS 48). Naming an alias ALONE is the two-roles trick: one
+under the model, at `Group`. Naming an alias ALONE is the two-roles trick: one
 entity under two spellings in a source file, a model moving one of them (`std/real/exp.b4m`'s
 value role versus its magnitude role). Reach for it only when that is what you mean.
 
@@ -293,7 +288,18 @@ Judson spells out.)
 **`--library` means every axiom must be exercised.** `check std --library` fails on an axiom
 declared under `std/` that no theorem there rests on, which is why 14 theories carry a
 `<namespace>/examples.b4m` whose only job is to use their own axioms. If you add an axiom,
-add the example that uses it.
+add the example that uses it. The same holds for a `model`: one nothing cites was never built, so
+`--library` fails on it; add an `exercise` to `<theory>/examples.b4m` that transfers a theorem
+through it (`[using model(file.Model) src.thm]`). Likewise a theorem-schema: its body is
+checked only at an instance, so `--library` fails on one nothing instantiates; add an `exercise`
+that instantiates it.
+
+**Some uncited theorems are load-bearing.** A per-carrier interface file (`std/complex/polynomial.b4m`,
+`std/ring/isomorphism.b4m`) restates a generic theory's laws at its carrier, and those theorems are
+the only consumers of the carrier's own axioms and definition clauses; nothing cites them, by design.
+Declare such a theorem an `exercise`, which no citation query lists. Before deleting anything a
+citation query calls unreached, run BOTH `check std --library` (an orphaned axiom or clause) and
+`zig build test` (a citer under `tests/`, outside every std-scoped query).
 
 **One hole anywhere under `std/` poisons the whole gate** — it forces the sweep into
 `--draft` and blinds it to every other file. Keep hole-bearing scaffolds outside `std/` and
@@ -308,3 +314,23 @@ nothing because the existing one is named differently.
 
 **Search by the distinctive TERM, not a guessed name** (`exists v: Seq; … at(v, i) = power(…)`),
 and use the `2b4m-query` tooling rather than grep for anything shape-related.
+
+## Before porting a proof down a layer: survey it
+
+**Ask `check --axioms <file> <theorem>` whether the proof is generic.** What a proof cites settles
+it; the statement's vocabulary does not. A statement over `coeffRatPoly` and `rational.mul` looks
+ℚ-specific and may rest on nothing but ring axioms. A proof that is already a transfer says so
+with a `— by transfer through M` line, since its axiom list reads like a local proof's.
+
+**Survey the dependency chain, not only the axiom list.** A proof can rest on generic axioms and
+still sit on helpers that were never ported: `negationPreservesTheDegree` read as generic, and
+porting it meant first porting a 75-line helper the axiom list never mentions.
+
+**Grep the whole layer below, not the file you expect.** Generic lemmas already lived in
+`std/ring/polynomial/leading.b4m` when a survey covered only `polynomial.b4m` and
+`monomial.b4m`. Re-check immediately before acting, because your own work in the meantime can
+change the count.
+
+**When adding a directional lemma, add both directions.** A layer built to satisfy one consumer
+gets that consumer's handedness, and the other forms stay unwritten until something blocks:
+`std/ring.b4m` once had no `neg(ZERO) = ZERO`, so it had no nonzero-negation fact either.

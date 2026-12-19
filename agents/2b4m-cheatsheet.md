@@ -17,7 +17,8 @@ are in `agents/style-guide.md`.
 - **Iterate** with `2b4m check --fast <file> [theorem]` — trusts accelerated verdicts, skips
   certificate generation. Naming a theorem proves only it and what it cites.
 - **Finalize** with plain `2b4m check <file>`, which is the real guarantee. Not done until it
-  reads `— fully verified`; a `--fast` run reads `— fast-checked`.
+  reads `— fully verified` (`— fully verified with citations` when it rests on a cited `hole`);
+  a `--fast` run reads `— fast-checked`.
 - `2b4m check <dir>` sweeps every `.b4m` and `.md` under it in one pass, proving a shared fact
   once. Check the file you changed; the directory sweep belongs at the commit (the pre-commit
   hook does it, filtered by path).
@@ -42,7 +43,7 @@ falls, and two failures live beyond it — the second is the one that surprises 
    verdict; strict demands the proof. Sometimes benign (the goal IS true, no certifier
    covers its shape — `arithmetic` says "valid but no certifier could prove it here").
    Sometimes the decision was reasoning over a vocabulary that does not mean what it
-   assumes: `add`, `mul`, `ZERO`, `succ`, `lessThan`, `nonneg` are bound by well-known
+   assumes: `add`, `mul`, `ZERO`, `succ`, `lessThan` are bound by well-known
    NAME, with no check the symbol obeys the laws the decision needs. Strict still rejects
    that — its certificate must discharge against DECLARED AXIOMS — but from inside `--fast`
    the two look identical, since both are a true verdict with no certificate. **The decision
@@ -59,6 +60,12 @@ theory's — and `--fast` cannot notice, because noticing is the certificate's j
 `--fast` trust boundary falls, per word" (kept vs dropped, per `using` word). Two residuals worth carrying in head: `theory` under `--fast` never demands the cited
 proof, so a broken imported proof passes `--fast`; and `model` keeps the statement α-match but drops the
 per-axiom obligation-coverage check, so a partial model passes `--fast` and fails strict.
+
+A theorem or lemma of the PROVING FILE that an accelerant takes as an input is not trusted: its
+proof is demanded as for a kernel `by cite`, so a broken lemma fails both modes. With no
+theory selector, `arithmetic` and `polynomial` also demand every law of the file they cite by
+well-known name. That makes the one sanctioned asymmetry: `--fast` may fail where a strict check
+of ONE named theorem, which never reaches the broken law, passes. File and `--library` checks agree.
 
 Measured instances of (2), both from lifting proofs across several `std` theories:
 
@@ -96,7 +103,12 @@ rejects holes first). **`--library`** (on a directory) additionally FAILS on any
 axiom declared there that no theorem there rests on — which is why `std/` carries a
 `<namespace>/examples.b4m` per theory: a library demonstrates its own axioms rather
 than leaving a caller to be the first to exercise one. If you add an axiom to
-`std/`, add the example that uses it.
+`std/`, add the example that uses it. It fails likewise on a `model` nothing there
+cites, which was never even built: give a new model an `exercise` in `examples.b4m` that
+transfers through it. And it fails on a theorem-schema nothing instantiates, whose body is checked only at an
+instance: give it an `exercise` that instantiates it. And it fails on an `oper` or `pred` no fact
+there mentions, or a `macro` nothing expands: use it in a law or a theorem, or delete it (one a
+theorem mentions is a parameter and passes).
 
 ## `2b4m edit` — USE THIS INSTEAD OF A PYTHON SPLICE
 
@@ -343,6 +355,33 @@ right about interfaces sooner; it does not shrink the mountain.
 **Practical hybrid, and what I would do again:** transcribe the source's own lemmas
 bottom-up; the moment you are inventing a signature, stop and write its consumer first.
 
+## Habits that catch real defects
+
+- **Read the source's PROOF before scoping.** "We lack the machinery" is a claim about the
+  source's argument, so read the argument, not only the statement. It is usually ordinary
+  induction over what the library already has.
+- **Probe before forming a view.** A scratch file, an `--axioms` run or a minimal fixture
+  settles in minutes what reasoning from a declaration's shape gets wrong. An uninterpreted
+  `oper` with no defining axiom, for instance, is a model PARAMETER, not a blocker.
+- **A conclusion weaker than you meant checks green.** The checker proves the stated formula;
+  it cannot tell you the formula is weaker than intended or that the name oversells it. Ask
+  what the conclusion rules out before naming it. An `unused fact` on a hypothesis, and two
+  constants in `--axioms` where one was meant, are the signals.
+- **A hypothesis nothing can discharge checks green too**, and neither `--library` nor
+  `--axioms` sees it. Before writing a theorem's consumer, answer for each hypothesis "which
+  upstream theorem produces this?" with a name. The usual shapes: a representation mismatch (an
+  `oper` on a stage index where the consumer wants a `Seq`), a strict bound that no
+  non-degenerate instance satisfies, and a property of a whole interval that does not descend to
+  its subintervals.
+- **Audit the chain, not the conjuncts.** A predicate whose conjuncts are each provable can
+  still be unreachable, because the proving theorems' hypotheses do not match the producing
+  theorems' conclusions. Match each demanded premise against what the chain supplies. When a
+  producer gives a BOUNDED fact and the consumer wants the unbounded one, the missing premise is
+  usually a degree bound already in the producer's own equation.
+- **An assumed axiom is never exercised by a proof.** Check it against the degenerate instances
+  of everything it quantifies over: the trivial transposition `(a a) = id` makes a parity
+  axiom yield `2 | 1`. `--axioms` shows what is assumed; nothing shows what is inconsistent.
+
 ## Proof skeleton
 
 ```2b4m
@@ -405,6 +444,9 @@ qed
 
 - Connectives are WORDS: `and`, `or`, `not`, `->` (right-assoc), `iff` (lowest precedence). No `<->` symbol — it's the keyword `iff`.
 - **Mixed boolean operators need explicit parens.** Same-op chains are fine (`a or b or c`, `a -> b -> c`); DIFFERENT ops must be parenthesized: `a and b or c` is a parse error → `(a and b) or c`. This includes `not` as an operand (`(not p) and q`, `a -> (not b)`) and `iff` (`(a and b) iff c`, `a -> (P iff Q)` — an iff under `->` needs parens).
+- **Same-operator `or`/`and` chains group LEFT**: `a or b or c` is `(a or b) or c`, so trichotomy is
+  `(lessThan(k, ZERO) or k = ZERO) or lessThan(ZERO, k)`. A `case` takes one arm per disjunct of the
+  whole chain; `common_conclusion` splits only the outer `or`, so its left arm is itself an `or`.
 - `=` / `!=` are term comparisons, NOT boolean ops — never need parens against a connective (`x = y and p` parses as `(x = y) and p`).
 - Quantifier binders end with `;`: `forall a, b: Nat; …`, `exists w: Nat; …`.
 - No infix minus, ever — write `sub(a, b)`. On ℕ `sub` is GUARDED
@@ -426,16 +468,16 @@ qed
 All of these take the `using` keyword: `[using simplify …]`, `[using specialize HEAD(args) …]`,
 `[using instantiation NAME(args) refs…]` (monomorphize a schema; refs discharge its leading
 antecedents), `[using model(M) src.thm]` (transfer a source theorem through model M),
-`[using theory(I) thm]` (cite a fact — axiom or theorem — from import I's file — the ONLY cross-file
-citation; a qualified `[by cite I.thm]` is an error. Use
-`theory(I)` across a file boundary, `by cite` for a same-file fact).
+`[using theory(I) thm]` (cite a fact — axiom or theorem — from import I's file, cited whole; a qualified `[by cite I.thm]` is an error, since the kernel
+`by cite` names a same-file fact. Inside an accelerant, a qualified `I.thm` in the head or a ref
+slot is the cross-file citation: `[using specialize I.thm(args) h]`).
 
-- `simplify` — equational rewriting to a shared normal form (always emits kernel steps).
+- `simplify` — equational rewriting to a shared normal form (always emits kernel steps). It proves IDENTITIES, not consequences: `0 = X + r·t ⟹ X = r·(−t)` is no `simplify` goal. When it fails, write the `rewrite` chain (each one substitution, bidirectional).
 - `assoc_commut` / `assoc_commut_quantified` — reorder an A/C sum by the laws named after its operator, `<op>IsAssociative`/`<op>IsCommutative`/`<op>LeftSwap`, in the file the step spells it in or down that spelling's alias chain; it takes no arguments, so a custom operator states its laws under those names; `_quantified` peels a `forall` prefix.
 - `assoc(assocLemma)` — associativity-ONLY equality (required lemma arg; no commutativity).
-- `polynomial(theory)` — nonlinear `add`/`mul` identity by canonical expansion. In a **ring theory** (`neg`/`sub` in scope) it also expands `sub`/`neg`, cancels inverses (`t+neg(t)→0`), and folds numeral coefficients by expansion (`2q+2q=4q`, `(2q+1)²=4q²+4q+1`); pure-ℕ (`peano`) unaffected.
-- `specialize HEAD(args) hyps…` — apply a `forall`-quantified fact in one step (∀-elim at args + modus_ponens each hyp; emits the kernel chain). `HEAD` may be a declared THEOREM/AXIOM name **or a LOCAL STEP LABEL** (a `forall`-shaped assumed/derived step) — no need to hand-roll `apply_at`+`modus_ponens` for a local universal.
-  - **EXCEPTION: a GUARDED application in the instantiated CONCLUSION.** A `specialize` instance re-elaborates with the knowledge table DETACHED, so a guard there (`pow(TWO, e)`, `recip(x)`, `sum(s)`) is owed where NOTHING has been taught and no step can discharge it. The diagnostic points at the REFERENCE and names a guard the proof visibly proves above; moving that guard never helps. Use the kernel `[by apply_at(args) <fact>]` instead — same instance, elaborated in the step context. PAINPOINTS 43 has the trace flag that shows it in one run.
+- `polynomial(theory)` — nonlinear `add`/`mul` identity by canonical expansion. In a **ring theory** (`neg`/`sub` in scope) it also expands `sub`/`neg`, cancels inverses (`t+neg(t)→0`), and folds numeral coefficients by expansion (`2q+2q=4q`, `(2q+1)²=4q²+4q+1`); pure-ℕ (`peano`) unaffected. It unfolds `power` at a natural exponent by the theory's `powerZero`/`powerSucc`, so `power(x, 2) = x·x`; a symbolic exponent stays a factor.
+- `specialize HEAD(args) hyps…` — apply a `forall`-quantified fact in one step (∀-elim at args + modus_ponens each hyp; emits the kernel chain). The claim may KEEP antecedents no hyp discharges, in the instance's order: `p(C) -> r(C)` from `forall x; p(x) -> q(x) -> r(x)` and a `q(C)` step. `HEAD` may be a declared THEOREM/AXIOM name **or a LOCAL STEP LABEL** (a `forall`-shaped assumed/derived step) — no need to hand-roll `apply_at`+`modus_ponens` for a local universal.
+  - **EXCEPTION: a GUARDED application in the instantiated CONCLUSION.** A `specialize` instance re-elaborates with the knowledge table DETACHED, so a guard there (`pow(TWO, e)`, `recip(x)`, `sum(s)`) is owed where NOTHING has been taught and no step can discharge it. The diagnostic points at the REFERENCE and names a guard the proof visibly proves above; moving that guard never helps. Use the kernel `[by apply_at(args) <fact>]` instead — same instance, elaborated in the step context. To confirm in one run, set `guard_trace = true` in `src/Engine/ProveTask/Elab.zig`: the miss reads `entries=0`, an empty knowledge table.
 - `extensionality` — extensionality reduction (sets/functions) → propositional residue.
 - `tautology refs…` — propositional consequence (decides iff goals; consumes iff/`and`/`or`/`->` hyps). Atom cap 16. **Every non-propositional subformula is an OPAQUE ATOM** — see the gotcha below.
 - `quantifier_negation premise` — move a negation across a quantifier (De Morgan). ONE cited
@@ -445,6 +487,8 @@ citation; a qualified `[by cite I.thm]` is an error. Use
   `not`). Blind to the body, so a bounded quantifier works — this is how every "not a peak" /
   "not bounded" / "not continuous" hypothesis unfolds. `tautology` cannot do it: a quantifier
   is one opaque atom to it.
+- `disequality_symmetry premise` — flip `x != y` to `y != x`, at any sort, from a local step or
+  a global fact. (The kernel's `symmetry` takes an equation only.)
 - `arithmetic refs…` — linear arithmetic over Nat (Presburger). `arithmetic(module)` / `fallback(thm)` variants. `fallback(thm)` cites a proven theorem for a decide-but-can't-certify goal; the goal may be `thm` VERBATIM or a SPECIALIZED INSTANCE (the matcher infers the ∀-witnesses and discharges `thm`'s `->` antecedents from the step's refs, emitting a kernel-checked apply_at+mp chain).
 - **Inputs are NAMED; guard obligations are FOUND.** The list after a tactic is exactly
   what the inference consumes — `[using <tactic> <args>(…) input1 input2 …]`: the hyps
@@ -478,7 +522,7 @@ oper add(a: Nat, b: Nat) => Nat:
 
 | section | owed when | asks |
 |---|---|---|
-| `consistency:` | 2+ clauses | do the arms AGREE where they overlap? |
+| `consistency(<theory>):` | 2+ explicit arms, two of whose conditions may hold at once (propositionally); never on an implicit block | do the arms AGREE where they overlap? |
 | `totality(<theory>):` | 2+ explicit arms whose conditions are not propositionally exhaustive | do the arms COVER the domain? |
 | `termination(<theory>):` | any clause recurses | does the recursion REACH A BASE? |
 | `existence:` + `uniqueness:` | the clause is IMPLICIT (left side not headed by the symbol) | does the value EXIST, uniquely? |
@@ -490,7 +534,10 @@ reorders them into the table's order.
   stating something else fails at its entry with both sides printed (`step claims <obligation>
   but the theorem derives <yours>`); read the claimed side to learn the shape.
 - `consistency:` — one entry per unordered clause PAIR, order `(0,1)`, `(0,2)`, … `(1,2)`.
-  `_` discharges with `definition_consistency`; a name points at your theorem.
+  `_` discharges with `definition_consistency`, which closes a constructor split or a
+  condition beside its negation; any other overlap (`n = ZERO` beside `lessThan(ZERO, n)`) needs
+  a named theorem. The statement binds the parameters in order, a pattern-matched one as its
+  slot `argN` in BOTH arms, and puts the `requires` guard first.
 - `termination:` — one entry per CLAUSE: `_` for a terminating arm, `{theorem, predicate}`
   for a recursive one. The predicate is GENERATED and citable with `by definition`; several
   recursive arms SHARE one predicate (a call may cross arms), so every entry names it. The
@@ -526,7 +573,8 @@ termination check.
 - The obligations see one definition at a time: a cycle through several is unchecked and can be
   inconsistent; `--axioms` discloses the definitions for the reader to judge.
 - On its own, an `oper`/`const` block meeting all four cannot be unsound. A `pred` can:
-  `pred q(n): q(n) iff (not q(n)).` proves `q(c) and not q(c)`.
+  `pred q(n): q(n) iff (not q(n)).` proves `q(c) and not q(c)`; nothing checks for it, so read
+  the definitions `--axioms` lists.
 
 ## Declaration keywords — one-liners; detail at `### KEYWORD: <name>` in GUIDE.md
 
@@ -566,8 +614,12 @@ A recurring wrong assumption, imported from Python, is that `theory` dumps names
   countermodel setting all three independently). A `forall` is one atom, so it yields no
   instance. Fix: do the non-propositional step yourself (assume the negation, `chain` to
   the contradiction, `discharge`), then let `tautology` close it. If the countermodel
-  names atoms you believe are linked, that link is the step you still owe.
+  names atoms you believe are linked, that link is the step you still owe. The commonest such
+  link, `x != y` against `y != x`, is one step: `[using disequality_symmetry ref]`.
 - `common_conclusion` is BINARY. 3-way → `case`.
+- **A `case` arm's label names a SUBPROOF**, so `[using tautology <arm-label>]` fails ("names a subproof; a step reference is required"): restate the assumption with `[by hypothesis <arm-label>]` and cite that step.
+- **A schema citing a schema instantiates the inner one AT ITS OWN PARAMETER**: `[using instantiation innerSchema((fun g: Fn => inQ(g))) refs]`.
+- **`specialize` takes EVERY term in its parens, wherever the binder sits**: for `forall sigma; invertible(sigma) -> forall f, g; …` write `law(sigma, f, g)`. With `sigma` alone the remainder prints as `forall b1: Fn; forall b2: Fn`, which reads like a shape mismatch.
 - Cite a theorem/axiom as a `[by cite X]` STEP before a later `apply_at` refs that step.
 - No `<->`; use `iff`. No `<->`-style iff intro/elim beyond `make_equivalence`/`equiv_forward`/`equiv_converse`.
 - An `oper` cannot take a `-> Prop` parameter; predicates are opaque (no body). (`Prop` is not a nameable sort, so `=> Prop` fails as `reference not found: 'Prop'` — there is no term-sort-vs-Prop rule to remember.)

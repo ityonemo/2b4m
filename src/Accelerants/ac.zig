@@ -139,7 +139,7 @@ pub fn sortTerms(site: *Site, items: []TermId) void {
     while (i < items.len) : (i += 1) {
         const v = items[i];
         var j = i;
-        while (j > 0 and site.pool.termOrder(items[j - 1], v) == .gt) : (j -= 1) {
+        while (j > 0 and site.pool.termOrder(site.ctx.interner, items[j - 1], v) == .gt) : (j -= 1) {
             items[j] = items[j - 1];
         }
         items[j] = v;
@@ -219,7 +219,7 @@ pub fn sortTrace(
     if (leaves.len > 1) {
         for (0..leaves.len - 1) |pass| {
             for (0..leaves.len - 1 - pass) |i| {
-                if (site.pool.termOrder(leaves[i], leaves[i + 1]) != .gt) continue;
+                if (site.pool.termOrder(site.ctx.interner, leaves[i], leaves[i + 1]) != .gt) continue;
                 // the FINAL adjacent pair is a bare `op(x, y)` → commutativity; an interior
                 // pair sits at the head of a longer tail `op(x, op(y, r))` → the swap lemma.
                 const tail_pair = i + 2 == leaves.len;

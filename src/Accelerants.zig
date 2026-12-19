@@ -246,6 +246,7 @@ pub const Tactic = union(enum) {
     arithmetic: @import("Accelerants/Arithmetic.zig"),
     arithmetic_quantified: @import("Accelerants/Arithmetic.zig"),
     quantifier_negation: @import("Accelerants/QuantifierNegation.zig"),
+    disequality_symmetry: @import("Accelerants/DisequalitySymmetry.zig"),
     definition_consistency: @import("Accelerants/DefinitionConsistency.zig"),
 
     /// The tactic a trustable word names, its payload constructed for that word's variant —
@@ -269,6 +270,7 @@ pub const Tactic = union(enum) {
             .arithmetic => .{ .arithmetic = .{} },
             .arithmetic_quantified => .{ .arithmetic_quantified = .{} },
             .quantifier_negation => .{ .quantifier_negation = .{} },
+            .disequality_symmetry => .{ .disequality_symmetry = .{} },
             .definition_consistency => .{ .definition_consistency = .{} },
         };
     }
@@ -287,6 +289,14 @@ pub const Tactic = union(enum) {
     pub fn schemaSlot(self: Tactic) SchemaSlot {
         return switch (self) {
             inline else => |a| @TypeOf(a).schema_slot,
+        };
+    }
+    /// The facts a tactic's certificate cites by WELL-KNOWN NAME from the proving file when no
+    /// theory selector names another (`arithmetic`, `polynomial`). Under `--fast` the read
+    /// pass demands the proof of each one the file declares, as strict's certificate would.
+    pub fn wellKnownFacts(self: Tactic) []const []const u8 {
+        return switch (self) {
+            inline else => |a| if (@hasDecl(@TypeOf(a), "well_known_facts")) &@TypeOf(a).well_known_facts else &.{},
         };
     }
     /// The word a model citation's `word(A <- B)` substitution names this tactic by; null when it names no theory.

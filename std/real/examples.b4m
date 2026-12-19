@@ -12,6 +12,14 @@
 
 theory real <<< "std/real.b4m"
 theory peano <<< "std/peano.b4m"
+theory rational <<< "std/rational.b4m"
+theory integer <<< "std/integer.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+// A model transfers a theorem named where its source theory declares it, so the sequence
+// theory the models below interpret is imported as itself rather than through `std/function.b4m`.
+
+theory function_sequence <<< "std/function/sequence.b4m"
 
 sort Real = real.Real
 
@@ -67,6 +75,7 @@ fact isIntegerAdd = real.isIntegerAdd
 fact isIntegerMul = real.isIntegerMul
 fact isIntegerNeg = real.isIntegerNeg
 fact integerInduction = real.integerInduction
+fact naturalInductionOnInteger = real.naturalInductionOnInteger
 fact isIntegerSucc = real.succOfAnIntegerIsAnInteger
 fact isIntegerPrev = real.prevOfAnIntegerIsAnInteger
 fact isNaturalZero = real.isNaturalZero
@@ -850,6 +859,44 @@ qed
 // real: nonzero differences, reciprocals, and the sign of a quotient
 // ===========================================================================
 
+// `naturalInductionOnInteger` instantiated at `isInteger(succ(x))`: the step climbs by
+// `isIntegerSucc` from the hypothesis, so the schema's body is checked at a real instance.
+exercise aNaturalIntegerHasAnIntegerSuccessor:
+  forall n: Real; isInteger(n) -> isNatural(n) -> isInteger(succ(n))
+proof
+  @zero-is-integer |
+    isInteger(ZERO)
+    [by cite isIntegerZero]
+  @base-case |
+    isInteger(succ(ZERO))
+    [using specialize isIntegerSucc(ZERO) zero-is-integer]
+  @induction-step |
+    fix k: Real {
+      @given-inductive-hypothesis |
+        assume isInteger(succ(k)) {
+          @inductive-hypothesis |
+            isInteger(succ(k))
+            [by hypothesis given-inductive-hypothesis]
+          @conclusion-successor-climbs |
+            isInteger(succ(succ(k)))
+            [using specialize isIntegerSucc(succ(k)) inductive-hypothesis]
+        }
+      @successor-is-integer-implies-next-is-integer |
+        isInteger(succ(k)) -> isInteger(succ(succ(k)))
+        [by discharge given-inductive-hypothesis]
+      @induction-step-at-k |
+        isInteger(k) -> isNatural(k) -> isInteger(succ(k)) -> isInteger(succ(succ(k)))
+        [using tautology successor-is-integer-implies-next-is-integer]
+    }
+  @induction-step-for-all-k |
+    forall k: Real; isInteger(k) -> isNatural(k) -> isInteger(succ(k)) -> isInteger(succ(succ(k)))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Real; isInteger(n) -> isNatural(n) -> isInteger(succ(n))
+    [using instantiation naturalInductionOnInteger(fun x: Real => isInteger(succ(x))) base-case
+      induction-step-for-all-k]
+qed
+
 // A nonzero difference means the values differ, and the rationals are closed under reciprocals
 // away from zero. Both are GUARD facts as much as order facts: `recip` cannot be written at
 // all without the nonzero witness, so closure and the guard arrive together.
@@ -1213,4 +1260,42 @@ proof
     forall x, y, z: Real;
       nonzero(z) -> lessThan(ZERO, z) -> lessOrEqual(x, y) -> lessOrEqual(div(x, z), div(y, z))
     [using theory(real) aQuotientIsMonotoneInItsDividend]
+qed
+
+// The ℕ corpus arrives through `NatRealsAreNat`, relativized to `isNatural`.
+exercise aNaturalRealPlusZeroIsItself: forall n: Real; real.isNatural(n) -> add(n, ZERO) = n
+proof
+  @conclusion |
+    forall n: Real; real.isNatural(n) -> add(n, ZERO) = n
+    [using model(real.NatRealsAreNat) peano.addZeroRight]
+qed
+
+// The ℚ corpus arrives through `RatRealsAreRat`, relativized to `isRational`.
+exercise aRationalRealPlusZeroIsItself: forall x: Real; real.isRational(x) -> add(x, ZERO) = x
+proof
+  @conclusion |
+    forall x: Real; real.isRational(x) -> add(x, ZERO) = x
+    [using model(real.RatRealsAreRat) rational.addZeroRight]
+qed
+
+// The ℤ corpus arrives through `IntRealsAreInt`, relativized to `isInteger`.
+exercise theSuccessorIsInjectiveOnIntegerReals:
+  forall n1: Real;
+    real.isInteger(n1) -> forall n2: Real; real.isInteger(n2) -> succ(n1) = succ(n2) -> n1 = n2
+proof
+  @conclusion |
+    forall n1: Real;
+      real.isInteger(n1) -> forall n2: Real; real.isInteger(n2) -> succ(n1) = succ(n2) -> n1 = n2
+    [using model(real.IntRealsAreInt) integer.succInjective]
+qed
+
+// The fold corpus arrives at partial sums through `ARealSumIsAFold`.
+exercise aSumOfOneTermIsZeroPlusThatTerm:
+  forall s: series.Series;
+    series.sumUpTo(s, succNat(ZERO_NAT)) = add(ZERO, series.term(s, ZERO_NAT))
+proof
+  @conclusion |
+    forall s: series.Series;
+      series.sumUpTo(s, succNat(ZERO_NAT)) = add(ZERO, series.term(s, ZERO_NAT))
+    [using model(series.ARealSumIsAFold) function_sequence.foldOneCombinesIdentity]
 qed

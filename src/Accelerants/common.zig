@@ -33,7 +33,10 @@ const testrig = @import("testrig.zig");
 /// assumed antecedent) to reach `consequent`; then discharge back out through each block.
 /// A GLOBAL head is cited (axiom/theorem); a LOCAL head is antecedent #0 (assumed, restated
 /// by hypothesis). Handles the contiguous case (no interior `->`) as the ants-empty subset.
-pub fn buildSpecializeProof(site: *Site, b: *Accelerants.Builder, head: lexer.Token, head_local: bool, head_formula: TermId, pnames: []const StrId, ants: []const TermId, consequent: TermId) Error![]const ast.Step {
+/// `ants` is in HEAD order (the local head first, then each `->` as the head states it);
+/// `order` lists their indices in the order the schema body states them, the local head still
+/// first. The proof assumes them in body order and discharges each `->` with its own.
+pub fn buildSpecializeProof(site: *Site, b: *Accelerants.Builder, head: lexer.Token, head_local: bool, head_formula: TermId, pnames: []const StrId, ants: []const TermId, order: []const usize, consequent: TermId) Error![]const ast.Step {
     // labels for each assumed antecedent's block + its hypothesis restatement.
     const ablk = try site.ctx.arena.alloc(StrId, ants.len);
     const ahyp = try site.ctx.arena.alloc(StrId, ants.len);
@@ -88,9 +91,12 @@ pub fn buildSpecializeProof(site: *Site, b: *Accelerants.Builder, head: lexer.To
     // now wrap `inner` in nested assume blocks (innermost = ants[last]) + discharge out.
     // build from the innermost outward.
     var body_steps = try inner.toOwnedSlice(site.ctx.arena);
-    var i: usize = ants.len;
-    while (i > 0) {
-        i -= 1;
+    const body_ants = try site.ctx.arena.alloc(TermId, order.len);
+    for (order, body_ants) |o, *out| out.* = ants[o];
+    var j: usize = order.len;
+    while (j > 0) {
+        j -= 1;
+        const i = order[j];
         // the block's body: restate THIS level's hypothesis (unless it's the local head's
         // ant0, already restated as `law` in the innermost steps), then the inner body.
         const needs_restate = !(head_local and i == 0);
@@ -104,9 +110,9 @@ pub fn buildSpecializeProof(site: *Site, b: *Accelerants.Builder, head: lexer.To
         var lvl: std.ArrayList(ast.Step) = .empty;
         try lvl.append(site.ctx.arena, try b.assumeTerm(ablk[i], ants[i], blk_body));
         // export this level: `ants[i] -> <what the block concluded>`.
-        const exported = try impliesFrom(b, ants[i..ants.len], consequent);
+        const exported = try impliesFrom(b, body_ants[j..], consequent);
         try lvl.append(site.ctx.arena, try b.claimStep(
-            if (i == 0) try b.intern("conclusion") else try b.intern(try std.fmt.allocPrint(site.ctx.arena, "export{d}", .{i})),
+            if (j == 0) try b.intern("conclusion") else try b.intern(try std.fmt.allocPrint(site.ctx.arena, "export{d}", .{j})),
             exported,
             .by,
             try site.internStr("discharge"),

@@ -22,6 +22,10 @@ pub fn addTests(
     // simplify always emits kernel steps (never accelerates): the default check accepts it
     ctx.okSilent(&.{ "check", "tests/cases/tactics/simplify/simplify.b4m" });
 
+    // `chad` is another name for `simplify`, in both modes
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/simplify/chad.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/simplify/chad.b4m" });
+
     // unjoinable normal forms: the diagnostic shows both, copy-pasteable
     ctx.fail(&.{ "check", "tests/cases/tactics/simplify/simplify_bad.b4m" }, "tests/cases/tactics/simplify/simplify_bad.b4m:18:16: error: simplify: normal forms differ: 'add(n, ZERO)' vs 'n'\n");
 
@@ -54,6 +58,9 @@ pub fn addTests(
     // numeral coefficients (q+q → 2·q, 2q+2q → 4q) — strict cert + --fast parity.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_other_sort_leaf.b4m" });
+    // an opaque operand with a ℕ subterm, bare or a sum, is an atom to polynomial(real), in both modes
+    ctx.okSilent(&.{ "check", "tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_inverse.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_coeff.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });
@@ -189,6 +196,52 @@ pub fn addTests(
 
     ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency" }, "tests/cases/definition/library-consistency/bad.b4m:28:16: error: reference not found: 'noSuchTheorem'\n");
 
+    // Arms whose conditions may hold at once OWE `consistency:`: undeclared, this block would
+    // prove `A = B` wherever `p` holds.
+    ctx.fail(&.{ "check", "tests/cases/definition/consistency_owed_bad.b4m" }, "tests/cases/definition/consistency_owed_bad.b4m:8:6: error: definition 'f' has arms 0 and 1 whose conditions may hold at once, so they must agree there — declare `consistency(<theory>):` with one entry per clause pair (`_` for a pair `definition_consistency` closes)\n");
+
+    // each `_` entry proves its own pair; one shared certificate failed the second
+    ctx.okSilent(&.{ "check", "tests/cases/definition/consistency_pairs_distinct.b4m" });
+
+    // a pattern arm beside a guarded one speaks of one slot, and a vacuous pair meets every guard
+    ctx.okSilent(&.{ "check", "tests/cases/definition/consistency_mixed_pair.b4m" });
+
+    // a `discharge` restates its block's concluding step, so a guard that step met is met again
+    ctx.okSilent(&.{ "check", "tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m" });
+
+    // A same-file theorem an accelerant takes as an input has its proof demanded under `--fast`
+    // too, so a broken lemma reached only through the accelerant fails both modes, at the lemma.
+    // `polynomial` reaches its lemma by well-known name, with no theory selector.
+    inline for (.{
+        .{ "specialize", "12" },       .{ "tautology", "13" }, .{ "quantifier_negation", "13" },
+        .{ "chain", "13" },            .{ "simplify", "13" },  .{ "assoc", "13" },
+        .{ "extensionality", "14" },   .{ "arithmetic", "15" }, .{ "polynomial", "18" },
+        .{ "disequality_symmetry", "12" },
+    }) |case| {
+        const path = "tests/cases/accel/fast_demands/" ++ case[0] ++ ".b4m";
+        const at = path ++ ":" ++ case[1] ++ ":4: error: step claims";
+        ctx.failContains(&.{ "check", "--fast", path }, at);
+        ctx.failContains(&.{ "check", path }, at);
+    }
+    // The boundary: another file's theorem is not demanded by a `--fast` check of the citer alone;
+    // a sweep of both files proves it as a root of its own.
+    ctx.okContains(&.{ "check", "--fast", "tests/cases/accel/fast_demands/cross-file/citer.b4m" }, "fast-checked");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/accel/fast_demands/cross-file" }, "cross-file/library.b4m:9:4: error: step claims");
+
+    // `arithmetic` assumes every variable nonneg only where the predicate's own theory proves
+    // `forall x; nonneg(x)` as `nonnegAll`; ℤ's sign test under the well-known name licenses
+    // nothing (`tactics/arithmetic/arithmetic.b4m` is the licensed control).
+    inline for (.{ &.{ "check", "--fast", "tests/cases/accel/nonneg_without_licence.b4m" }, &.{ "check", "tests/cases/accel/nonneg_without_licence.b4m" } }) |args| ctx.failContains(args, "nonneg_without_licence.b4m:16:12: error: arithmetic: false at nonneg(a) := false");
+    // `arithmetic(peano)` reads `nonneg` from the selected theory, so a variable addend stays ℕ:
+    // `n < n + succ(g)` certifies, and `n <= n + g` is valid (fast) with no certifier (strict)
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_variable_addend.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_variable_addend.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" });
+    ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" }, "arithmetic_variable_addend_or_equal.b4m:17:20: error: 'arithmetic' is valid but no certifier could prove it here");
+
+    // an implicit block's existence obligation already rules out disagreeing arms
+    ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");
+
     // -- `termination(<theory>):` on a RECURSIVE definition block ----------------------------
     //
     // What the checker GENERATES: `<f>Grounded`, a transcription of the recursive arm's call
@@ -251,18 +304,18 @@ pub fn addTests(
 
     // A HOLE named as the obligation is cited like any fact, so one stating the WRONG
     // obligation is reported with both sides, located at the `termination:` entry.
-    ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "tests/cases/definition/library-termination-hole/wrong.b4m:20:3: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall n: N; gGrounded(n)'\n");
+    ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "tests/cases/definition/library-termination-hole/wrong.b4m:21:3: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall n: N; gGrounded(n)'\n");
 
     // The named theorem must STATE the obligation. A theorem that resolves and is true but says
     // something else settles nothing — and both sides are shown, since the author never wrote
     // the obligation. The block stages a citation of the entry, so plain `check` catches it.
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:21:27: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:25:27: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
 
     // A `lemma` may be named in `termination:`/`totality:` or on the right of a model's `<-`:
     // the block stages a citation of it (the model demands it), so it is PROVED, not excused —
     // a broken proof fails where it is written.
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:27:4: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:31:4: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_ok.b4m" });
     ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/model_lemma_bad.b4m:23:4: error: step claims 'forall a: Thing; combine(ZED, a) = a' but the axiom derives 'forall a: Thing; forall b: Thing; combine(a, b) = combine(b, a)'\n");
 
@@ -365,6 +418,8 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut.b4m" });
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut_missing_bad.b4m" }, "IntRatsAreInt@assoc_commut");
+    // a substituted theory that lacks a law the step cites is named as the theory to complete
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_law_missing_bad.b4m" }, "cites 'addLeftSwap', but 'tests/cases/model/substitute/partial_laws.b4m', the theory this step takes its laws from, does not state it");
     // strict only: `--fast` admits the transfer by its statement, which is true
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_missing_bad.b4m" }, "step claims 'forall b1: Rat; forall b2: Rat; forall b3: Rat; add(add(b1, b2), b3) = add(b1, add(b2, b3))' but the theorem derives 'forall n1: Rat; isInteger(n1) ->");
     for ([_][2][]const u8{
@@ -381,12 +436,11 @@ pub fn addTests(
     // theorem's proof, so one transfer's use does not cover the other's unused entry
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_shared_bad.b4m" }, "substitute_unused_shared_bad.b4m:30:39: error: no `assoc_commut` step of this transfer is about the sort of 'integer'");
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_shared_bad.b4m" }, "substitute_unused_shared_bad.b4m:39:7: error: no `arithmetic` step of this transfer is about the sort of 'integer'");
-    // clean-error boundary: a guarded transfer whose proof instantiates at a term
-    // with no closure fact in scope fails with an actionable message (the graceful
-    // fallback point for future author-supplied obligations).
-    // (demand path: no discharger nominated for good(ZED), so the transferred proof's
-    // apply_at(ZED) leaks the guard and the step fails to match its claim — a sound rejection.)
-    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_noclose.b4m" }, "tests/cases/model/guarded/model_guarded_source.b4m:26:4: error: ThingModel@opUnitAtUnit: step claims 'combine(ZED, ZED) = ZED' but apply_at derives 'good(ZED) -> combine(ZED, ZED) = ZED'\n");
+    // A guarded transfer that applies an axiom at a mapped constant or operation owes the target
+    // sort's guard of it, and only a nomination on the mapping can supply it. With none, the
+    // rejection lands on the mapping in the model's own file and names the form to add.
+    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_noclose.b4m" }, "tests/cases/model/guarded/model_guarded_noclose.b4m:20:3: error: model 'ThingModel' maps `source.UNIT` onto 'ZED', a value of a refined sort, but nominates no fact proving its guard 'good(ZED)', which the transfer ThingModel@opUnitAtUnit needs. Name the fact on the mapping: `source.UNIT: ZED(<fact>)`\n");
+    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_noclose_operation.b4m" }, "tests/cases/model/guarded/model_guarded_noclose_operation.b4m:20:3: error: model 'ThingModel' maps `source.op` onto 'combine', into a refined sort, but nominates no closure fact proving its guard 'good(combine(ZED, a))', which the transfer ThingModel@opUnitLeftTwice needs. Name the fact on the mapping: `source.op: combine -| <fact>`\n");
     // BOUNDARY fixtures (all now handled): a guarded transfer of a proof that
     // unpacks an existential witness surfaces `guard(w)` from the relativized
     // `∃x; guard(x) and P(x)` conjunct (and re-guards a matching `witness`);
@@ -471,6 +525,15 @@ pub fn addTests(
     // statement instantiated — the claim is matched against the instance, so a weaker discharge
     // yields only the weaker fact, and --axioms names the discharge, never the source schema.
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_at_a_chosen_predicate.b4m" });
+    // `instantiation` written inside a model citation: ONE error, at the word, saying to drop it
+    // (exact stderr, so a cascade into the substitutions list fails the gate). Both modes.
+    inline for (.{ &[_][]const u8{ "check", "tests/cases/model/schema/model_schema_with_instantiation_bad.b4m" }, &[_][]const u8{ "check", "--fast", "tests/cases/model/schema/model_schema_with_instantiation_bad.b4m" } }) |args| {
+        ctx.fail(args, "tests/cases/model/schema/model_schema_with_instantiation_bad.b4m:64:31: error: drop `instantiation`: a `model(…)` citation takes a schema's arguments right after its name, `[using model(…) src.sch(args)]`\n");
+    }
+    // A schema instantiated at another sort without its model: the mismatch names the model in
+    // the file that maps the parameter's sort onto the argument's. Both modes.
+    ctx.failContains(&.{ "check", "tests/cases/model/schema/schema_at_another_sort_without_model_bad.b4m" }, "cite it through the model that maps one onto the other, `[using model(WidgetThing) src.sch(args)]`");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/model/schema/schema_at_another_sort_without_model_bad.b4m" }, "cite it through the model that maps one onto the other, `[using model(WidgetThing) src.sch(args)]`");
     // A MODEL CITED FROM ANOTHER FILE. A qualified model name (`I.M`) resolves the qualifier to
     // an import and looks M up in THAT file's namespace. The owner file deliberately proves
     // NOTHING off its model, so the user's theorem exists only because the model itself crossed
@@ -582,8 +645,14 @@ pub fn addTests(
     // re-proves the source body, so every namespace that body reaches (a tactic certificate
     // citing `real.mulZeroRight`; an `theory(series)` cite) needs its `<-`s, not only the one
     // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
-    // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
+    // rests on ℂ's axioms.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });
+    // ... and with one `series` `<-` missing, the rejection names WHICH `Series` each side
+    // means: the same name for two sorts is qualified by the import that declares it.
+    ctx.failContains(
+        &.{ "check", "tests/cases/model/alias/model_alias_two_roles_series_unmapped.b4m" },
+        "step claims 'forall s: cseries.Series; forall k: Nat; cseries.sumUpTo(s, succ(k)) = complex.add(cseries.sumUpTo(s, k), cseries.term(s, k))' but the axiom derives 'forall s: series.Series; forall k: Nat; series.sumUpTo(s, succ(k)) = real.add(series.sumUpTo(s, k), series.term(s, k))'",
+    );
 
     // ... and the two roles spelled in DIFFERENT FILES: the value role through `value`'s aliases
     // (sort, operation AND axiom), the bound role through the base's own names, one source
@@ -1016,6 +1085,18 @@ pub fn addTests(
     // exactly one premise: zero leaves nothing to read, two is ambiguous about which decides
     ctx.fail(&.{ "check", "tests/cases/tactics/quantifier-negation/arity_bad.b4m" }, "tests/cases/tactics/quantifier-negation/arity_bad.b4m:15:16: error: quantifier_negation takes exactly one cited premise — the negated-or-plain quantifier whose shape picks the direction; got 0\n");
 
+    // `disequality_symmetry`: flips `x != y` to `y != x`, from a local step or a global fact, at
+    // any sort. Symmetry of equality is the kernel's; this derived form is a word, and its
+    // certificate is the hand proof (assume `y = x`, `symmetry`, `contradiction`).
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/disequality-symmetry/flips.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/disequality-symmetry/flips.b4m" });
+    // THE DECISION IS THE WHOLE CHECK, so each refusal is identical in both modes.
+    inline for (.{ &[_][]const u8{"check"}, &[_][]const u8{ "check", "--fast" } }) |mode| {
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/not_a_disequation_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/not_a_disequation_bad.b4m:14:12: error: disequality_symmetry: the cited premise 'FIRST = SECOND' is not a disequation `x != y`\n");
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/wrong_goal_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/wrong_goal_bad.b4m:14:12: error: disequality_symmetry: the premise 'FIRST != SECOND' gives 'SECOND != FIRST', but the step claims 'FIRST != SECOND'\n");
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/arity_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/arity_bad.b4m:13:12: error: disequality_symmetry takes exactly one cited premise, the disequation to flip; got 0\n");
+    }
+
     // `iff` surface sugar: `P iff Q` desugars to `(P -> Q) and (Q -> P)` (never
     // reaches the kernel). make_equivalence/equiv_forward/equiv_converse are thin
     // renames of the `and` rules; crucially `tautology` DECIDES iff goals and
@@ -1106,7 +1187,7 @@ pub fn addTests(
 
     // Milestone C: arithmetic accelerated tactic — Presburger quantifier elimination
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic.b4m" },
-        \\OK: 14 declarations, 4 facts proved
+        \\OK: 15 declarations, 4 facts proved
         \\  — fast-checked
         \\
     );
@@ -1158,6 +1239,25 @@ pub fn addTests(
     // Farkas sum path: sum two order hypotheses over distinct
     // variables via additionPreservesOrder + commutativity + transitivity.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/farkas/farkas_sum.b4m" });
+
+    // Farkas over an ordered field (ℝ): translation by a common addend, a chain then a
+    // translation, a doubled sum, a cited local premise. A false goal refuses in both modes.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := 0, b := 1, c := 0\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := 0, b := 1, c := 0\n");
+
+    // A ground numeral order over ℝ, a defined constant read through its clause. A false one
+    // is refused in both modes, the clause pinning the constant's value.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/numeral_order_over_a_field.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/numeral_order_over_a_field.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m" }, "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m:18:12: error: arithmetic: the statement is false\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m" }, "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m:18:12: error: arithmetic: the statement is false\n");
+
+    // A goal resting on an unknown term is not settled by the decision, so --fast does not admit
+    // it: with no certificate and no fallback it fails in both modes.
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m" }, "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m:22:12: error: arithmetic: 'mul(a, b)' is outside linear arithmetic, so the decision cannot settle this step and no certificate proves it; cite the facts that fix its value, or name a proven theorem with `fallback(thm)`\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m" }, "tests/cases/tactics/arithmetic/outside_linear_arithmetic_false_bad.b4m:22:12: error: arithmetic: 'mul(a, b)' is outside linear arithmetic, so the decision cannot settle this step and no certificate proves it; cite the facts that fix its value, or name a proven theorem with `fallback(thm)`\n");
 
     // Milestone C2a: ground goals replay as kernel-checked simplify certificates
     // over the well-known peano axioms — the default check accepts them
@@ -1292,8 +1392,8 @@ pub fn addTests(
     // direction (the 2026-10-26 sweep only probed the other one). The fixture's goal is true
     // over ℕ and false over ℤ, and the certifier can prove it from ℕ lemmas while the
     // sort-agnostic decision refutes it, so it separates the two paths exactly.
-    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:29:12: error: arithmetic: the statement is false\n");
-    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:29:12: error: arithmetic: the statement is false\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:35:12: error: arithmetic: the statement is false\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:35:12: error: arithmetic: the statement is false\n");
 
     // `simplify` runs its decision under `--fast` too — the normal-form comparison — and
     // declines only to EMIT the join certificate. A FALSE equation is rejected in both modes
@@ -1316,6 +1416,13 @@ pub fn addTests(
     // any equation goal with a cited equation. See design/acceleration.md.
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_false_fast.b4m" }, "tests/cases/tactics/polynomial/polynomial_false_fast.b4m:13:12: error: polynomial: sides expand differently: 'add(mul(a, a), add(mul(a, b), add(mul(a, b), mul(b, b))))' vs 'add(mul(a, a), mul(b, b))'\n");
     ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_false_fast.b4m" }, "tests/cases/tactics/polynomial/polynomial_false_fast.b4m:13:12: error: polynomial: sides expand differently: 'add(mul(a, a), add(mul(a, b), add(mul(a, b), mul(b, b))))' vs 'add(mul(a, a), mul(b, b))'\n");
+    // `power` at a numeral exponent unfolds by `powerZero`/`powerSucc` into a product, at ℝ, ℕ
+    // and ℂ; a successor over a symbolic exponent unfolds once. A symbolic exponent alone stays
+    // an opaque factor, refused identically in both modes.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/power_at_a_numeral.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/polynomial/power_at_a_numeral.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m" }, "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m:14:12: error: polynomial: sides expand differently: 'powerAtNatural(x, k)' vs 'mul(x, x)'\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m" }, "tests/cases/tactics/polynomial/power_at_a_symbolic_exponent_bad.b4m:14:12: error: polynomial: sides expand differently: 'powerAtNatural(x, k)' vs 'mul(x, x)'\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/tautology/tautology_false_fast.b4m" }, "tests/cases/tactics/tautology/tautology_false_fast.b4m:17:12: error: tautology: not a propositional consequence; countermodel: p(ZERO) := true\n");
     ctx.fail(&.{ "check", "tests/cases/tactics/tautology/tautology_false_fast.b4m" }, "tests/cases/tactics/tautology/tautology_false_fast.b4m:17:12: error: tautology: not a propositional consequence; countermodel: p(ZERO) := true\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/chain/chain_false_fast.b4m" }, "tests/cases/tactics/chain/chain_false_fast.b4m:27:12: error: chain: cannot connect 'succ(ZERO)' to 'add(succ(ZERO), succ(ZERO))' from the cited equations\n");
@@ -1351,6 +1458,17 @@ pub fn addTests(
     const unrelated = "tests/cases/tactics/specialize/specialize_claim_unrelated_bad.b4m";
     ctx.fail(&.{ "check", unrelated }, "tests/cases/tactics/specialize/specialize_claim_unrelated_bad.b4m:25:4: error: step claims 'q(ZERO)' but instantiate derives 'p(ZERO)'\n");
     ctx.fail(&.{ "check", "--fast", unrelated }, "tests/cases/tactics/specialize/specialize_claim_unrelated_bad.b4m:27:12: error: the claim does not match the instance's conclusion:\n  claim:      q(ZERO)\n  instance:   p(ZERO)\n");
+
+    // `specialize` keeps the antecedents its premises do not name, in the instance's order;
+    // the kept ones must be the instance's own, in that order, in both modes.
+    const skips = "tests/cases/tactics/specialize/specialize_skips_an_antecedent.b4m";
+    ctx.okSilent(&.{ "check", skips });
+    ctx.okSilent(&.{ "check", "--fast", skips });
+    const skips_bad = "tests/cases/tactics/specialize/specialize_skips_an_antecedent_bad.b4m";
+    inline for (.{ &.{ "check", skips_bad }, &.{ "check", "--fast", skips_bad } }) |args| {
+        ctx.failContains(args, "specialize_skips_an_antecedent_bad.b4m:24:12: error: the claim does not match the instance's conclusion");
+        ctx.failContains(args, "specialize_skips_an_antecedent_bad.b4m:38:12: error: the claim does not match the instance's conclusion");
+    }
 
     // Two theorems `specialize` ONE shared fact by DIFFERENT access paths — one by its
     // declared name, the other via a local step that `[by cite]`s it. The synthetic

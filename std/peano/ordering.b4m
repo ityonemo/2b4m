@@ -99,7 +99,6 @@ intheory zeroBelowSucc
 intheory zeroOrPositive
 intheory zeroIsNotSucc
 intheory succIsNotSuccSucc
-intheory natDisequalityIsSymmetric
 intheory aNatIsZeroOneTwoOrMore
 intheory aNatBelowFiveIsOneOfFive
 intheory atMostThenBelowIsBelow
@@ -147,6 +146,8 @@ intheory maxIsAssociative
 intheory minIsAssociative
 intheory pastTheMaxIsPastTheLeft
 intheory pastTheMaxIsPastTheRight
+intheory indexSplits
+intheory belowTheBaseIsBelowTheSum
 
 // -- order theory ----------------------------------------------------------
 
@@ -2013,47 +2014,6 @@ proof
     [by generalize generalize-k]
 qed
 
-// Disequality is symmetric. Pure equality logic, but it needs stating per sort: `tautology`
-// sees `n != m` and `m != n` as two unrelated opaque atoms, so a proof that has one and wants
-// the other owes exactly this step. (`permutation/alternating.b4m` carries the `Element`
-// version for the same reason.)
-theorem natDisequalityIsSymmetric: forall n, m: Nat; n != m -> m != n
-proof
-  @generalize-n |
-    fix n: Nat {
-      @generalize-m |
-        fix m: Nat {
-          @given-n-not-m |
-            assume n != m {
-              @n-not-m |
-                n != m
-                [by hypothesis given-n-not-m]
-              @suppose-m-equals-n |
-                assume m = n {
-                  @m-is-n |
-                    m = n
-                    [by hypothesis suppose-m-equals-n]
-                  @n-is-m |
-                    n = m
-                    [by symmetry m-is-n]
-                }
-              @conclusion-m-not-n |
-                m != n
-                [by contradiction suppose-m-equals-n n-is-m n-not-m]
-            }
-          @conclusion-implication |
-            n != m -> m != n
-            [by discharge given-n-not-m]
-        }
-      @discharge-m |
-        forall m: Nat; n != m -> m != n
-        [by generalize generalize-m]
-    }
-  @conclusion |
-    forall n, m: Nat; n != m -> m != n
-    [by generalize generalize-n]
-qed
-
 // A NAT IS ZERO, ONE, TWO, OR AT LEAST THREE. Three nested `zeroOrSucc` splits, packaged so
 // a consumer splitting a cycle's length does not repeat them.
 //
@@ -3419,7 +3379,7 @@ proof
             [using specialize theSuccessorOfASumDiffers(m, k)]
           @conclusion-the-base-differs |
             not (m = succ(add(m, k)))
-            [using specialize natDisequalityIsSymmetric(succ(add(m, k)), m) the-successor-differs]
+            [using disequality_symmetry the-successor-differs]
         }
       @discharge-k |
         forall k: Nat; not (m = succ(add(m, k)))
@@ -3844,4 +3804,209 @@ proof
   @conclusion |
     forall n1, n2, n3: Nat; lessOrEqual(max(n1, n2), n3) -> lessOrEqual(n2, n3)
     [using model(NatIsOrdered) ordering.pastTheMaxIsPastTheRight]
+qed
+
+// An index below base + m that is not below base is base + j for some j below m: the gap
+// from base to i, cancelled against base + m on the left.
+lemma indexPastTheBase:
+  forall base: Nat; forall m: Nat; forall i: Nat;
+    lessThan(i, add(base, m)) ->
+    (lessThan(base, i) or base = i) ->
+    exists j: Nat; lessThan(j, m) and i = add(base, j)
+proof
+  @generalize-base |
+    fix base: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-i |
+            fix i: Nat {
+              @given-i-below-sum |
+                assume lessThan(i, add(base, m)) {
+                  @given-base-at-most-i |
+                    assume lessThan(base, i) or base = i {
+                      @i-below-sum |
+                        lessThan(i, add(base, m))
+                        [by hypothesis given-i-below-sum]
+                      @base-at-most-i |
+                        lessThan(base, i) or base = i
+                        [by hypothesis given-base-at-most-i]
+                      @gap-characterization |
+                        peano.lessOrEqual(base, i) iff (exists offset: Nat; add(base, offset) = i)
+                        [using specialize lessOrEqualIsGapExistential(base, i)]
+                      @gap-exists |
+                        exists offset: Nat; add(base, offset) = i
+                        [using tautology gap-characterization base-at-most-i]
+                      @with-gap-offset |
+                        unpack offset: Nat from gap-exists {
+                          @gap |
+                            add(base, offset) = i
+                            [by hypothesis with-gap-offset]
+                          @gap-form-below-sum |
+                            lessThan(add(base, offset), add(base, m))
+                            [by rewrite gap i-below-sum]
+                          @gap-below-m |
+                            lessThan(offset, m)
+                            [using specialize lessThanAddCancelLeft(base, offset, m)
+                              gap-form-below-sum]
+                          @gap-flipped |
+                            i = add(base, offset)
+                            [by symmetry gap]
+                          @gap-in-range-and-recovers-i |
+                            lessThan(offset, m) and i = add(base, offset)
+                            [by both gap-below-m gap-flipped]
+                          @conclusion-witness-offset |
+                            exists j: Nat; lessThan(j, m) and i = add(base, j)
+                            [by witness(offset) gap-in-range-and-recovers-i]
+                        }
+                      @conclusion-offset-exists |
+                        exists j: Nat; lessThan(j, m) and i = add(base, j)
+                        [by unpacked with-gap-offset]
+                    }
+                  @conclusion-given-base-at-most-i |
+                    (lessThan(base, i) or base = i) ->
+                    exists j: Nat; lessThan(j, m) and i = add(base, j)
+                    [by discharge given-base-at-most-i]
+                }
+              @conclusion-at-i |
+                lessThan(i, add(base, m)) ->
+                (lessThan(base, i) or base = i) ->
+                exists j: Nat; lessThan(j, m) and i = add(base, j)
+                [by discharge given-i-below-sum]
+            }
+          @discharge-i |
+            forall i: Nat;
+              lessThan(i, add(base, m)) ->
+              (lessThan(base, i) or base = i) ->
+              exists j: Nat; lessThan(j, m) and i = add(base, j)
+            [by generalize generalize-i]
+        }
+      @discharge-m |
+        forall m: Nat; forall i: Nat;
+          lessThan(i, add(base, m)) ->
+          (lessThan(base, i) or base = i) ->
+          exists j: Nat; lessThan(j, m) and i = add(base, j)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall base: Nat; forall m: Nat; forall i: Nat;
+      lessThan(i, add(base, m)) ->
+      (lessThan(base, i) or base = i) ->
+      exists j: Nat; lessThan(j, m) and i = add(base, j)
+    [by generalize generalize-base]
+qed
+
+// An index below base + m is either below base or base + j with j below m (trichotomy).
+theorem indexSplits:
+  forall base: Nat; forall m: Nat; forall i: Nat;
+    lessThan(i, add(base, m)) ->
+    (lessThan(i, base) or (exists j: Nat; lessThan(j, m) and i = add(base, j)))
+proof
+  @generalize-base |
+    fix base: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-i |
+            fix i: Nat {
+              @given-i-below-sum |
+                assume lessThan(i, add(base, m)) {
+                  @i-below-sum |
+                    lessThan(i, add(base, m))
+                    [by hypothesis given-i-below-sum]
+                  @past-the-base |
+                    (lessThan(base, i) or base = i) ->
+                    exists j: Nat; lessThan(j, m) and i = add(base, j)
+                    [using specialize indexPastTheBase(base, m, i) i-below-sum]
+                  @three-ways |
+                    lessThan(base, i) or base = i or lessThan(i, base)
+                    [using specialize trichotomy(base, i)]
+                  @conclusion-split |
+                    lessThan(i, base) or (exists j: Nat; lessThan(j, m) and i = add(base, j))
+                    [using tautology three-ways past-the-base]
+                }
+              @conclusion-at-i |
+                lessThan(i, add(base, m)) ->
+                (lessThan(i, base) or (exists j: Nat; lessThan(j, m) and i = add(base, j)))
+                [by discharge given-i-below-sum]
+            }
+          @discharge-i |
+            forall i: Nat;
+              lessThan(i, add(base, m)) ->
+              (lessThan(i, base) or (exists j: Nat; lessThan(j, m) and i = add(base, j)))
+            [by generalize generalize-i]
+        }
+      @discharge-m |
+        forall m: Nat; forall i: Nat;
+          lessThan(i, add(base, m)) ->
+          (lessThan(i, base) or (exists j: Nat; lessThan(j, m) and i = add(base, j)))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall base: Nat; forall m: Nat; forall i: Nat;
+      lessThan(i, add(base, m)) ->
+      (lessThan(i, base) or (exists j: Nat; lessThan(j, m) and i = add(base, j)))
+    [by generalize generalize-base]
+qed
+
+// An index below the base is below the base plus anything: extend the gap.
+theorem belowTheBaseIsBelowTheSum:
+  forall base: Nat; forall m: Nat; forall i: Nat; lessThan(i, base) -> lessThan(i, add(base, m))
+proof
+  @generalize-base |
+    fix base: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-i |
+            fix i: Nat {
+              @given-i-below-base |
+                assume lessThan(i, base) {
+                  @i-below-base |
+                    lessThan(i, base)
+                    [by hypothesis given-i-below-base]
+                  @gap-exists |
+                    exists offset: Nat; add(i, succ(offset)) = base
+                    [using specialize lessThanHasAGap(i, base) i-below-base]
+                  @with-gap-offset |
+                    unpack offset: Nat from gap-exists {
+                      @gap |
+                        add(i, succ(offset)) = base
+                        [by hypothesis with-gap-offset]
+                      @sum-reassociated |
+                        add(add(i, succ(offset)), m) = add(i, add(succ(offset), m))
+                        [using specialize addIsAssociative(i, succ(offset), m)]
+                      @succ-pulls-out |
+                        add(succ(offset), m) = succ(add(offset, m))
+                        [using specialize addSuccLeft(offset, m)]
+                      @sum-with-base |
+                        add(base, m) = add(i, add(succ(offset), m))
+                        [by rewrite gap sum-reassociated]
+                      @sum-as-a-gap |
+                        add(base, m) = add(i, succ(add(offset, m)))
+                        [by rewrite succ-pulls-out sum-with-base]
+                      @gap-form |
+                        add(i, succ(add(offset, m))) = add(base, m)
+                        [by symmetry sum-as-a-gap]
+                      @conclusion-i-below-sum |
+                        lessThan(i, add(base, m))
+                        [using specialize aGapShowsLessThan(i, add(offset, m), add(base, m))
+                          gap-form]
+                    }
+                  @conclusion-below-sum |
+                    lessThan(i, add(base, m))
+                    [by unpacked with-gap-offset]
+                }
+              @conclusion-at-i |
+                lessThan(i, base) -> lessThan(i, add(base, m))
+                [by discharge given-i-below-base]
+            }
+          @discharge-i |
+            forall i: Nat; lessThan(i, base) -> lessThan(i, add(base, m))
+            [by generalize generalize-i]
+        }
+      @discharge-m |
+        forall m: Nat; forall i: Nat; lessThan(i, base) -> lessThan(i, add(base, m))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall base: Nat; forall m: Nat; forall i: Nat; lessThan(i, base) -> lessThan(i, add(base, m))
+    [by generalize generalize-base]
 qed

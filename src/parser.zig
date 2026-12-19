@@ -255,6 +255,24 @@ fn conditionsCoverPropositionally(arena: std.mem.Allocator, conds: []const *cons
     return true;
 }
 
+/// Can two arm conditions hold AT ONCE, by propositional logic alone? The dual of
+/// `conditionsCoverPropositionally`, by the same truth table over the same opaque atoms: `n = ZERO`
+/// against `n != ZERO` are disjoint, `n = ZERO` against `exists k; n = succ(k)` are not (that
+/// disjointness is arithmetic, which is what `consistency:` is for). Conservative in the same way:
+/// past the atom cap it answers "may overlap".
+fn conditionsMayOverlap(arena: std.mem.Allocator, a: *const ast.Expr, b: *const ast.Expr) bool {
+    var atoms: std.ArrayList(*const ast.Expr) = .empty;
+    collectAtoms(arena, a, &atoms) catch return true;
+    collectAtoms(arena, b, &atoms) catch return true;
+    if (atoms.items.len > 16) return true;
+    const limit = @as(u32, 1) << @intCast(atoms.items.len);
+    var assign: u32 = 0;
+    while (assign < limit) : (assign += 1) {
+        if (evalUnder(a, atoms.items, assign) and evalUnder(b, atoms.items, assign)) return true;
+    }
+    return false;
+}
+
 /// Every maximal non-propositional subformula of `e`, deduplicated.
 ///
 /// A DISEQUATION IS THE NEGATION OF ITS EQUATION, not a separate atom — `n != ZERO` registers
@@ -456,6 +474,10 @@ pub const Parser = struct {
     /// normally, plus one `axiom` per clause staged here. Nothing downstream learns that
     /// definitions exist: they are axioms by the time anyone looks.
     pending: std.ArrayList(ast.Decl) = .empty,
+    /// The name of the proof-carrying declaration being parsed, once read; recorded in
+    /// `abandoned` if a parse error abandons it.
+    parsing_name: ?Token = null,
+    abandoned: std.ArrayList(Token) = .empty,
     /// Namespaces declared by `import` that no qualifier has mentioned yet, each with the
     /// offset of its declaration. An import is USED iff some token in the file carries its
     /// name as a `ns.` qualifier — a purely SYNTACTIC fact, which is why this lives in the
@@ -1388,13 +1410,13 @@ pub const Parser = struct {
     ///
     /// Sorts are left `inferred` exactly as `stageDefinitionAxiom` leaves a clause variable's:
     /// the parser cannot know them, and the elaborator settles them from the declarations.
-    fn synthesizeObligations(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause) ParseError![]const *const ast.Expr {
+    fn synthesizeObligations(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, requires: ?*const ast.Expr) ParseError![]const *const ast.Expr {
         var out: std.ArrayList(*const ast.Expr) = .empty;
         var i: usize = 0;
         while (i < clauses.len) : (i += 1) {
             var j: usize = i + 1;
             while (j < clauses.len) : (j += 1) {
-                try out.append(self.arena, try self.obligationFor(name, params, clauses[i], clauses[j]));
+                try out.append(self.arena, try self.obligationFor(name, params, clauses[i], clauses[j], requires));
             }
         }
         return out.items;
@@ -1402,11 +1424,35 @@ pub const Parser = struct {
 
     /// The obligation relating two clauses. Collects each side's condition, conjoins them, and
     /// implies the equation between the two right-hand sides.
-    fn obligationFor(self: *Parser, name: Token, params: []const ast.Binder, ci: Clause, cj: Clause) ParseError!*const ast.Expr {
+    fn obligationFor(self: *Parser, name: Token, params: []const ast.Binder, written_i: Clause, written_j: Clause, requires: ?*const ast.Expr) ParseError!*const ast.Expr {
         var binders: std.ArrayList(ast.Binder) = .empty;
         var conds: std.ArrayList(*const ast.Expr) = .empty;
-        try self.conditionOf(name, params, ci, &binders, &conds);
-        try self.conditionOf(name, params, cj, &binders, &conds);
+        // The parameters are bound first, in declaration order: a parameter either arm
+        // pattern-matches as its slot `argN`, any other by its own name. The arms' pattern
+        // variables follow.
+        //
+        // The declaration's `requires` guard is the first condition: the arms are defined only
+        // where it holds, and a guarded operation in a right-hand side (`recip(a)`) owes it.
+        var guard = requires;
+        for (params, 0..) |prm, pos| {
+            if (!self.patternAt(name, prm, pos, written_i) and !self.patternAt(name, prm, pos, written_j)) {
+                try addBinder(self.arena, &binders, prm);
+                continue;
+            }
+            const slot = try self.typedSlot(name, params, pos);
+            try addBinder(self.arena, &binders, slot);
+            if (guard) |g| guard = try self.renameFreeName(g, prm.name.name, slot.name);
+        }
+        if (guard) |g| try conds.append(self.arena, g);
+        // A pattern in one arm and the bare parameter in the other, at the same position: the
+        // pattern arm speaks of the slot `argN`, so the bare arm must too, in its condition and
+        // its right-hand side alike, or the obligation never ties the two.
+        const slots_i = try self.slotsAgainst(name, params, written_i, written_j);
+        const slots_j = try self.slotsAgainst(name, params, written_j, written_i);
+        const ci = try self.renameToSlots(name, params, written_i, slots_i);
+        const cj = try self.renameToSlots(name, params, written_j, slots_j);
+        try self.conditionOf(name, params, ci, slots_i, &binders, &conds);
+        try self.conditionOf(name, params, cj, slots_j, &binders, &conds);
 
         // The two arms' right-hand sides, joined — the agreed shape `(conditions) -> rhs_i = rhs_j`,
         // with `iff` between a predicate's propositions.
@@ -1454,7 +1500,8 @@ pub const Parser = struct {
     ///   - a positional pattern (`f(a, ZERO)`) -> `argN = ZERO` on a fresh positional binder
     /// A clause that writes the bare parameter in every slot and carries no guard contributes
     /// NO condition — it applies everywhere, which is exactly why overlapping it is a hazard.
-    fn conditionOf(self: *Parser, name: Token, params: []const ast.Binder, c: Clause, binders: *std.ArrayList(ast.Binder), conds: *std.ArrayList(*const ast.Expr)) ParseError!void {
+    /// `slots`: positions `renameToSlots` already renamed in `c`, which carry no pattern condition.
+    fn conditionOf(self: *Parser, name: Token, params: []const ast.Binder, c: Clause, slots: []const usize, binders: *std.ArrayList(ast.Binder), conds: *std.ArrayList(*const ast.Expr)) ParseError!void {
         // The clause's own variables come first, as stageDefinitionAxiom orders them — but a
         // DECLARED PARAM takes its declared sort, not `inferred`. The clause axiom can leave a
         // param inferred because it keeps the defining application (`at(sw(u, v), x)`), which
@@ -1472,22 +1519,62 @@ pub const Parser = struct {
             try addBinder(self.arena, binders, b);
         }
 
-        if (c.guard orelse antecedentOf(c.body)) |g| {
-            try conds.append(self.arena, g);
-            return;
-        }
+        // the `when` guard, then the arm's positional patterns: a guarded arm keeps both, or
+        // `monus(ZERO, j) = ZERO when j != ZERO` would lose its `ZERO`
+        if (c.guard orelse antecedentOf(c.body)) |g| try conds.append(self.arena, g);
         // positional patterns: find the clause's application of the DEFINED symbol and compare
         // each argument against the declared parameter at that position.
         const app = findApplication(c.body, name) orelse return;
         for (app.args, 0..) |arg, pos| {
             if (pos >= params.len) break;
             if (arg.* == .name and arg.name.name == params[pos].name.name) continue; // bare param: no condition
+            if (std.mem.indexOfScalar(usize, slots, pos) != null) continue; // renamed to its slot above
             const slot = try self.positionalBinder(name, pos);
             try addBinder(self.arena, binders, slot);
             const slot_ref = try ast.createExpr(self.arena, .parser);
             slot_ref.* = .{ .name = slot.name };
             try conds.append(self.arena, try self.binary(.equal, name, slot_ref, arg));
         }
+    }
+
+    /// Parameter `pos` as its positional slot `argN`, at the parameter's declared sort.
+    fn typedSlot(self: *Parser, name: Token, params: []const ast.Binder, pos: usize) ParseError!ast.Binder {
+        var slot = params[pos];
+        slot.name = (try self.positionalBinder(name, pos)).name;
+        return slot;
+    }
+
+    /// `c` with the parameter at each of `slots` renamed to that position's slot, everywhere.
+    fn renameToSlots(self: *Parser, name: Token, params: []const ast.Binder, written: Clause, slots: []const usize) ParseError!Clause {
+        var c = written;
+        for (slots) |pos| {
+            const slot = try self.typedSlot(name, params, pos);
+            c.body = try self.renameFreeName(c.body, params[pos].name.name, slot.name);
+            if (c.guard) |g| c.guard = try self.renameFreeName(g, params[pos].name.name, slot.name);
+        }
+        return c;
+    }
+
+    /// Whether `c` pattern-matches at parameter `pos` (writes anything but the bare parameter).
+    fn patternAt(self: *Parser, name: Token, prm: ast.Binder, pos: usize, c: Clause) bool {
+        _ = self;
+        const app = findApplication(c.body, name) orelse return false;
+        if (pos >= app.args.len) return false;
+        return !(app.args[pos].* == .name and app.args[pos].name.name == prm.name.name);
+    }
+
+    /// The positions where `c` writes the bare parameter and `other` a pattern.
+    fn slotsAgainst(self: *Parser, name: Token, params: []const ast.Binder, c: Clause, other: Clause) ParseError![]const usize {
+        const mine = findApplication(c.body, name) orelse return &.{};
+        const theirs = findApplication(other.body, name) orelse return &.{};
+        var out: std.ArrayList(usize) = .empty;
+        for (params, 0..) |prm, pos| {
+            if (pos >= mine.args.len or pos >= theirs.args.len) break;
+            const bare = mine.args[pos].* == .name and mine.args[pos].name.name == prm.name.name;
+            const matched = !(theirs.args[pos].* == .name and theirs.args[pos].name.name == prm.name.name);
+            if (bare and matched) try out.append(self.arena, pos);
+        }
+        return out.items;
     }
 
     /// One arm's condition for the COVERAGE question, stated at the DECLARATION'S PARAMETERS —
@@ -1500,9 +1587,9 @@ pub const Parser = struct {
     /// condition is written against the parameter directly: `f(a, ZERO)` gives `n = ZERO` for
     /// the declaration `f(a, n)`, not `arg2 = ZERO`.
     fn coverageConditionOf(self: *Parser, name: Token, params: []const ast.Binder, c: Clause) ParseError!?*const ast.Expr {
-        if (c.guard orelse antecedentOf(c.body)) |g| return g;
-        const app = findApplication(c.body, name) orelse return null;
-        var cond: ?*const ast.Expr = null;
+        // the `when` guard, then the arm's positional patterns: a guarded arm keeps both
+        var cond: ?*const ast.Expr = c.guard orelse antecedentOf(c.body);
+        const app = findApplication(c.body, name) orelse return cond;
         for (app.args, 0..) |arg, pos| {
             if (pos >= params.len) break;
             if (arg.* == .name and arg.name.name == params[pos].name.name) continue; // bare param narrows nothing
@@ -2367,9 +2454,11 @@ pub const Parser = struct {
         var decls: std.ArrayList(ast.Decl) = .empty;
         while (self.tok.tag != .eof) {
             const decl_loc = self.tok.start;
+            self.parsing_name = null;
             const decl = self.parseDecl() catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Recover => {
+                    if (self.parsing_name) |name| try self.abandoned.append(self.arena, name);
                     // a definition block that failed midway staged some of its clauses; they
                     // belong to no declaration now
                     self.pending.clearRetainingCapacity();
@@ -2405,7 +2494,7 @@ pub const Parser = struct {
             if (self.fact_namespaces.contains(pending.from)) continue;
             self.sink.add(self.file, pending.at, "{s} alias '{s}' is never used — remove it, or import the theory that owns it where you need it", .{ pending.kind, ip.stringBytes(nm) }) catch return error.OutOfMemory;
         }
-        return .{ .decls = try decls.toOwnedSlice(self.arena), .trivia = self.trivia.items };
+        return .{ .decls = try decls.toOwnedSlice(self.arena), .trivia = self.trivia.items, .abandoned = self.abandoned.items };
     }
 
     fn parseDecl(self: *Parser) ParseError!ast.Decl {
@@ -2582,6 +2671,7 @@ pub const Parser = struct {
                 const kw: []const u8 = @tagName(visibility);
                 _ = self.advance();
                 const name = try self.expect(.identifier);
+                self.parsing_name = name;
                 // likewise `theorem X = ns.y` → `fact X = ns.y`.
                 if (self.tok.tag == .equal) {
                     return self.fail("a re-export is spelled `fact`, not `{s}`: write `fact <name> = <namespace>.<name>`. The alias cannot know its target's kind, so restating it was redundant and went stale", .{kw});
@@ -2917,8 +3007,9 @@ pub const Parser = struct {
                     return self.fail("`consistency:` needs one entry per clause pair — {d} clause(s) make {d} pair(s), got {d}", .{ arms, want, entries.items.len });
                 }
                 if (found != null) return self.fail("a definition block declares `consistency:` at most once", .{});
+                if (!clauses[0].explicit) return self.fail("definition '{s}' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have", .{self.text(name)});
                 const list = try entries.toOwnedSlice(self.arena);
-                const obligations = try self.synthesizeObligations(name, params, clauses);
+                const obligations = try self.synthesizeObligations(name, params, clauses, requires);
                 // A `_` entry has no theorem of the author's, so STAGE one: named by the pair's
                 // mangle, stating the synthesized obligation, proved by the one tactic step. That
                 // makes the entry real — `ParseTask` racks a ProveTask for any staged theorem with
@@ -3261,6 +3352,22 @@ pub const Parser = struct {
             return self.fail("definition '{s}' does not need `totality:` — coverage is a statement about MULTIPLE explicit arms, and this block has {d} arm(s)", .{ self.text(name), arms });
         }
 
+        // THE AGREEMENT DEMAND, the dual of the coverage demand. Two explicit arms whose
+        // conditions may hold at once must agree there, or one value is two and the block proves
+        // `A = B`. A pair is excused only when its conditions are disjoint by propositional logic
+        // alone; any other pair is owed, so the block must declare `consistency:`.
+        if (arms > 1 and clauses[0].explicit and found == null) {
+            var conds = try self.arena.alloc(?*const ast.Expr, arms);
+            for (clauses, 0..) |c, k| conds[k] = try self.coverageConditionOf(name, params, c);
+            for (0..arms) |i| for (i + 1..arms) |j| {
+                const overlap = if (conds[i] == null or conds[j] == null) true else conditionsMayOverlap(self.arena, conds[i].?, conds[j].?);
+                if (overlap) {
+                    self.sink.add(self.file, name.start, "definition '{s}' has arms {d} and {d} whose conditions may hold at once, so they must agree there — declare `consistency(<theory>):` with one entry per clause pair (`_` for a pair `definition_consistency` closes)", .{ self.text(name), i, j }) catch return error.OutOfMemory;
+                    return error.Recover;
+                }
+            };
+        }
+
         const determ: ?ast.Determinacy = if (ex_tok != null and un_tok != null) blk: {
             // SYNTHESIZE what each obligation must state, then STAGE a theorem stating it and
             // proved by citing the fact the author named. That is what checks the form: a
@@ -3566,6 +3673,11 @@ pub const Parser = struct {
                 // the justification is a bracketed unit on its own line:
                 //   label| formula
                 //     [by rule refs...]
+                // A step has no `proof … qed` of its own, and never will: a claim needing one
+                // is a top-level lemma.
+                if (self.tok.tag == .keyword_proof) {
+                    return self.fail("a step cannot carry its own proof; state it as a top-level `lemma` and cite it", .{});
+                }
                 _ = try self.expect(.l_bracket);
                 // the justification keyword: `by` = kernel primitives (pure inference),
                 // `using` = accelerants + `instantiation`/`model` (engine proof-generation).
@@ -3582,11 +3694,16 @@ pub const Parser = struct {
                 // those spellings surface the actionable diagnostics below.
                 if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "import"))
                     return self.fail("'import' is not a citation rule; cite across a file with `using theory(<name>) <fact>`", .{});
-                const rule = switch (self.tok.tag) {
+                var rule = switch (self.tok.tag) {
                     .identifier, .keyword_model, .keyword_theory => self.advance(),
                     .keyword_axiom, .keyword_theorem => return self.fail("'{s}' is no longer a citation rule; cite a fact with `by cite <name>`", .{self.describe()}),
                     else => return self.fail("expected a rule name, got '{s}'", .{self.describe()}),
                 };
+                // `chad` is another name for `simplify`: the engine matches rules by interned
+                // name, so the token takes `simplify`'s.
+                if (std.mem.eql(u8, self.text(rule), "chad")) {
+                    if (self.interner) |ip| rule.name = try ip.internString("simplify");
+                }
                 try self.checkKeyword(kw, rule);
                 // `instantiation NAME(args)` cites a schema by name (always a plain
                 // identifier). `specialize HEAD(args)` cites a forall-quantified
@@ -3669,6 +3786,17 @@ pub const Parser = struct {
                         _ = try self.expect(.r_paren);
                     }
                     definition_arm = arm;
+                }
+                // `[using model(M) instantiation src.sch(args)]`: the model- or import-cited
+                // schema takes its arguments right after its name, so `instantiation` is not
+                // written. Read as the cited name it would turn the real name into a
+                // substitution entry and cascade, so it is named here, skipped, and the rest
+                // parses as intended. A SINK NOTE, for the same reason as below.
+                if (isTheoryRule(self.text(rule)) and self.tok.tag == .identifier and
+                    std.mem.eql(u8, self.text(self.tok), "instantiation"))
+                {
+                    const word = self.advance();
+                    self.sink.add(self.file, word.start, "drop `instantiation`: a `{s}(…)` citation takes a schema's arguments right after its name, `[using {s}(…) src.sch(args)]`", .{ self.text(rule), self.text(rule) }) catch return error.OutOfMemory;
                 }
                 // refs cite proof labels, which may be kebab-case
                 var refs: std.ArrayList(Token) = .empty;
@@ -3923,6 +4051,9 @@ pub const Parser = struct {
                     level = .expr;
                     continue :descend; // the group
                 },
+                // a kebab name is a step label: the usual slip is a step written among a rule's
+                // TERM arguments, `specialize law(step)` for `specialize law(…) step`
+                .kebab_identifier => return self.fail("'{s}' is a step label, not a term; cite a step in the reference list, after the parenthesized terms", .{self.describe()}),
                 else => return self.fail("expected an expression, got '{s}'", .{self.describe()}),
             }
 
@@ -4915,30 +5046,19 @@ test "a clause variable's case does not matter" {
 }
 
 test "an ARROW-guarded clause states its condition like `when` does" {
-    // The `monomial` family (5 blocks in std) writes its guard as a leading antecedent
-    // rather than with `when`. The parser desugars `when` to exactly that shape, so the two
-    // mean the same thing and the obligation must read both — otherwise those blocks could
-    // not state an obligation at all ("a definition clause must be an equation").
-    //
-    // `monomial` is also an IMPLICIT definition (its clause characterizes the polynomial by
-    // its coefficients rather than rewriting the symbol away), so the block owes
-    // `existence:`/`uniqueness:` as well. That is orthogonal to what this test checks — the
-    // arrow-guard reading of the CONSISTENCY obligation — but the block will not parse
-    // without them.
+    // A clause may write its guard as a leading antecedent rather than with `when`. The parser
+    // desugars `when` to exactly that shape, so the two mean the same thing and the obligation
+    // must read both — otherwise such a block could not state an obligation at all ("a
+    // definition clause must be an equation").
     const source =
         \\sort R
         \\sort Nat
         \\const zeroR: R
-        \\sort Poly
-        \\oper coeff(p: Poly, i: Nat) => R
-        \\axiom ex: forall a: R; forall k: Nat; exists r: Poly; coeff(r, k) = a
-        \\axiom un: forall p, q: Poly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
-        \\oper monomial(a: R, k: Nat) => Poly:
-        \\  coeff(monomial(a, k), k) = a;
-        \\  (not (i = k)) -> coeff(monomial(a, k), i) = zeroR.
+        \\const z: Nat
+        \\oper pick(a: R, k: Nat) => R:
+        \\  pick(a, z) = a;
+        \\  (not (k = z)) -> pick(a, k) = zeroR.
         \\  consistency: _
-        \\  existence: ex
-        \\  uniqueness: un
     ;
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -4953,7 +5073,7 @@ test "an ARROW-guarded clause states its condition like `when` does" {
     var cons: ?ast.Consistency = null;
     for (file.decls) |d| switch (d) {
         .oper => |fu| switch (fu) {
-            .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "monomial")) {
+            .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "pick")) {
                 cons = l.consistency;
             },
             .alias => {},
@@ -4965,13 +5085,12 @@ test "an ARROW-guarded clause states its condition like `when` does" {
 
     var e = c.obligations[0];
     while (e.* == .quant) e = e.quant.body;
-    // `not (i = k) -> a = zeroR`, and the consequent is the two arms' right-hand sides read
-    // THROUGH the arrow. Exactly ONE condition: clause 1 contributes its antecedent, while
-    // clause 0 contributes NONE — its slot-2 argument is `k`, the declared parameter itself,
-    // so that clause applies everywhere and constrains nothing. That asymmetry is the real
-    // content of this definition (one index pinned, every other index zero).
+    // `(arg2 = z and not (arg2 = z)) -> a = zeroR`: clause 0's pattern, then clause 1's
+    // antecedent read THROUGH the arrow, its `k` renamed to the slot the pattern fills; the
+    // consequent is the two right-hand sides.
     try testing.expectEqual(ast.Expr.BinOp.implies, e.binary.op);
-    try testing.expect(e.binary.lhs.* == .not);
+    try testing.expectEqual(ast.Expr.BinOp.and_op, e.binary.lhs.binary.op);
+    try testing.expect(e.binary.lhs.binary.rhs.* == .not);
     try testing.expectEqual(ast.Expr.BinOp.equal, e.binary.rhs.binary.op);
     try testing.expectEqualStrings("a", ip.stringBytes(e.binary.rhs.binary.lhs.name.name));
     try testing.expectEqualStrings("zeroR", ip.stringBytes(e.binary.rhs.binary.rhs.name.name));
