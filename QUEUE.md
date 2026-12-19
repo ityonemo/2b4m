@@ -14,7 +14,16 @@ reader actually needs.
 
 ---
 
-## Next: sweep std for predicate conjuncts nothing consumes
+## Next: a `--library` check for lawless vocabulary
+
+Fail on a library-declared `oper` or `pred` that no axiom or definition constrains, and on a
+`macro` nothing in the library uses. A lawless operation is mapped by a model and transfers nothing, and nothing says so: ℚ[x]'s
+`mulRatPoly` was mapped but lawless, found only when `fieldpoly.convolution` rejected a
+`QPoly`. Build it like the unused-model check (`collectUnusedModels` in `src/root.zig`, its
+error block in `src/main.zig`). The six restated `convolution` blocks and the per-carrier
+`Seq` sorts stay: the no-parameterized-sorts ruling forces them.
+
+## Then: sweep std for predicate conjuncts nothing consumes
 
 `isTheIntegerDecomposition`'s coprimality conjunct put both monomials at index ZERO, so the
 polynomial's only nonzero coefficient was `r + s`: the condition was about the single number
@@ -31,6 +40,22 @@ proof reads gets a consumer: a small `exercise` that derives the consequence the
 meant to carry, which fails if the encoding says something else. Open: how to find "a proof
 reads this conjunct" mechanically (the `and_lhs`/`and_rhs` and `tautology` sites after a
 `by definition` step), or whether a per-predicate read is the honest method.
+
+## Then: two size bridges in std/group
+
+An isomorphism preserves `size`, |G| = |H|: reuse
+`std/set/self-map.b4m`'s "a bijection carries a size" along φ (Theorem 9.6 (4) and (5) have
+the same shape). And a `size` form of Lagrange, |G| = [G:H]·|H|, derived from
+`lagrangesTheorem`'s listing form in `std/group/lagrange.b4m`.
+
+## Then: a short form of `definition`, beside the long form
+
+The long form restates the symbol twice, in the head and again on the clause's left
+(`definition double(n): double(n) = add(n, n)`). Consider a short form that writes the head
+once, `definition double(n) = add(n, n)`, `definition TWO = add(ONE, ONE)`: explicit and
+non-recursive by construction, so it needs none of the long form's shape checks. A one-clause
+`pred` already has this shape (`pred isZero(n: Nat) iff n = ZERO`); the question is `oper` and
+`const`. Decide whether the long form then stays for anything the short form cannot say.
 
 ## Then: a certificate for `<=` goals over ℕ with a variable addend
 
@@ -139,65 +164,6 @@ out where they are needed. The same construct can therefore come out in two layo
 
 Giving `Canvas` a way to spell a token that has no source, and the `render` methods a way to add
 the parentheses a generated tree needs, would let the certificate printer go.
-
-### Other, unordered
-
-- **A `--library` check for lawless vocabulary.** Fail on a library-declared `oper` or `pred`
-  that no axiom or definition constrains, and on a `macro` nothing in the library uses. A
-  lawless operation is mapped by a model and transfers nothing, and nothing says so: ℚ[x]'s
-  `mulRatPoly` was mapped but lawless, found only when `fieldpoly.convolution` rejected a
-  `QPoly`. Build it like the unused-model check (`collectUnusedModels` in `src/root.zig`, its
-  error block in `src/main.zig`). The six restated `convolution` blocks and the per-carrier
-  `Seq` sorts stay: the no-parameterized-sorts ruling forces them.
-
-- **Two size bridges in std/group.** An isomorphism preserves `size`, |G| = |H|: reuse
-  `std/set/self-map.b4m`'s "a bijection carries a size" along φ (Theorem 9.6 (4) and (5) have
-  the same shape). And a `size` form of Lagrange, |G| = [G:H]·|H|, derived from
-  `lagrangesTheorem`'s listing form in `std/group/lagrange.b4m`.
-
-- **A short form of `definition`, beside the long form.** The long form restates the symbol
-  twice, in the head and again on the clause's left (`definition double(n): double(n) = add(n, n)`).
-  Consider a short form that writes the head once, `definition double(n) = add(n, n)`,
-  `definition TWO = add(ONE, ONE)`: explicit and
-  non-recursive by construction, so it needs none of the long form's shape checks. Decide whether
-  A one-clause `pred` already has this shape (`pred isZero(n: Nat) iff n = ZERO`); the question
-  is `oper` and `const`. the long form then stays for anything the short form cannot say.
-
-- **Nonlinear real decision beyond `polynomial`.** `arithmetic` decides linear facts and
-  `polynomial` ring identities; nothing certifies a nonlinear INEQUALITY (an SOS /
-  Positivstellensatz certificate) or entailment from polynomial hypotheses (a Gröbner basis).
-  Decide whether either is wanted, once a concrete proof needs it.
-
-- **Judson's Chinese Remainder Theorem.**
-  - Judson proves it over the integers as simultaneous congruences in §16.5
-    (`vendor/aata/src/rings.xml`, "Chinese Remainder Theorem").
-  - aata stops at §16.4, and `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as
-    prose because CRT is unavailable.
-  - Not urgent unless the GRH work needs it. The GRH Lean reference (`examples/grh-lean`) uses
-    CRT in 17 files, mostly in the ideal/ring form (comaximal ideals, places, adeles, polynomial
-    jets).
-  - So a std version should be the ring/ideal CRT, with Judson's integer statement as its ℤ
-    instance, transcribed into `aata/16.5-…` when the chapter is reached.
-
-- **Assess `polynomial(model(M))` across the corpus.**
-  - The idea: let `polynomial` read the ring structure through a model's own `:` map, so it runs
-    over a polynomial carrier whose operations are `addP`/`mulP`. Today it binds
-    `add`/`mul`/`ZERO`/`succ` by well-known name and reports `the goal has no add/mul structure`
-    there.
-  - A misbound operator then becomes a model error, caught where models are checked, rather than
-    a tactic normalizing nonsense.
-  - Before building, measure how much it would collapse:
-    - the hand-written ring-algebra steps over polynomial carriers (each polynomial layer states
-      its own distributivity, identity and negation lemmas because no tactic supplies them);
-    - the explicit steps written where a proof moved down a layer and lost its scalar-layer
-      `polynomial` step. For example, porting `theNegationIsTheMinusOneScaling` from ℚ[x] to the
-      ring layer turned one `[using polynomial(rational)]` into `ring.mulNegLeft` plus
-      `mulOneLeftR`.
-  - Open design questions:
-    - can the canonical expansion run in the source theory and transfer, or must it run in the
-      target?
-    - how does it sit with the `--fast` boundary, where `model` already drops the per-axiom
-      coverage check?
 
 ## Then: an abstract linearity layer for continuity and differentiability
 
@@ -338,6 +304,50 @@ So two distinct needs, and the cheap one does NOT subsume the hard one:
 
 Whichever is taken up first, do it because a consumer needs it, which is the standing rule
 for std additions.
+
+## Then: the Chinese Remainder Theorem, ring/ideal form with Judson's ℤ instance
+
+- Judson proves it over the integers as simultaneous congruences in §16.5
+  (`vendor/aata/src/rings.xml`, "Chinese Remainder Theorem").
+- aata stops at §16.4, and `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as
+  prose because CRT is unavailable.
+- Scheduled before GRH, which needs it: the GRH Lean reference (`examples/grh-lean`) uses CRT
+  in 17 files, mostly in the ideal/ring form (comaximal ideals, places, adeles, polynomial
+  jets).
+- So a std version should be the ring/ideal CRT, with Judson's integer statement as its ℤ
+  instance, transcribed into `aata/16.5-…` when the chapter is reached.
+
+## Then, together: nonlinear real decision, and `polynomial(model(M))`
+
+Two questions about what `polynomial`'s neighbourhood should decide, taken up at the same time.
+
+### Nonlinear real decision beyond `polynomial`
+
+`arithmetic` decides linear facts and `polynomial` ring identities; nothing certifies a
+nonlinear INEQUALITY (an SOS / Positivstellensatz certificate) or entailment from polynomial
+hypotheses (a Gröbner basis). Decide whether either is wanted, and find the first proof on the
+way to GRH that would use it.
+
+### Assess `polynomial(model(M))` across the corpus
+
+- The idea: let `polynomial` read the ring structure through a model's own `:` map, so it runs
+  over a polynomial carrier whose operations are `addP`/`mulP`. Today it binds
+  `add`/`mul`/`ZERO`/`succ` by well-known name and reports `the goal has no add/mul structure`
+  there.
+- A misbound operator then becomes a model error, caught where models are checked, rather than
+  a tactic normalizing nonsense.
+- Before building, measure how much it would collapse:
+  - the hand-written ring-algebra steps over polynomial carriers (each polynomial layer states
+    its own distributivity, identity and negation lemmas because no tactic supplies them);
+  - the explicit steps written where a proof moved down a layer and lost its scalar-layer
+    `polynomial` step. For example, porting `theNegationIsTheMinusOneScaling` from ℚ[x] to the
+    ring layer turned one `[using polynomial(rational)]` into `ring.mulNegLeft` plus
+    `mulOneLeftR`.
+- Open design questions:
+  - can the canonical expansion run in the source theory and transfer, or must it run in the
+    target?
+  - how does it sit with the `--fast` boundary, where `model` already drops the per-axiom
+    coverage check?
 
 ## Then: GRH
 
