@@ -46,10 +46,6 @@ elsewhere; they stay here because the COST is the point.
 - **Lemma-name guessing still fails**: `lessThanSucc` (really `lessThanSelf`),
   `nothingBelowZero` (`notLessThanZero`), `succReflectsLessThan` (`succReflectsOrder`).
   Grep the statement SHAPE, never the name you'd expect.
-- **Right-hand companions go missing in pairs.** ℤ_n has `addInverseLeft` and no right form
-  (`std/integer/mod-n.b4m`; the affine proof derives it inline in three steps). It is two lines
-  from its left twin plus commutativity. When a layer is built to satisfy one consumer's
-  left-handed proofs, the right forms never get written — add both while the file is open.
 - **A schema cannot recurse on its own argument**, and the growing-term form HANGS.
 - **A test-harness failure message ECHOES the expected output.** Twice I read those lines as
   program output and hunted a nondeterminism bug that did not exist.
