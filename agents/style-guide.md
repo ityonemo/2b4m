@@ -344,6 +344,41 @@ and does not become `x1`, `x2`, `x3`, `x4`.
 - The induction variable is `k`.
 - There is no infix minus: write `sub(a, b)`.
 
+## Sorts and models
+
+**Lift with `model` aggressively.** When a theorem in one discipline is an instance of a theorem
+in another, transfer it through a model rather than proving it again. A field's laws reach ℚ and
+ℝ this way, a group's reach ℤ_n and permutations, a sequence's reach ℂ. Re-proving is the
+exception, and needs a reason a model cannot carry (a model is module-level, so it transfers only
+at fixed constants: check the consumer first).
+
+**Lift across carriers where the content is structurally the same.** A model does not care that
+the two sorts are different kinds of number. ℂ's `exp` is ℝ's, modelled directly
+(`std/complex/exp.b4m`): the series, its convergence and the Cauchy product are the same
+argument at both carriers. What can cross is EQUATIONAL: identities, algebraic laws, series
+algebra, anything that reads no order on the values. What compares values cannot cross: ℂ has
+no order, so a limit whose ε lives in the value sort, a monotonicity argument or a squeeze
+stays per carrier, or goes through an abstract layer (`std/real/metric.b4m`, `field`). Before
+modelling ℂ off an ℝ development, check that no step compares two values.
+
+**Spell each role of a sort separately in a source that may be modelled.** A model maps
+spellings, so a source that writes `Real` for both a sequence's values and its ε cannot send the
+values to ℂ and keep ε in ℝ. Write the value role through an alias (`sort Value = real.Real`)
+and map only that.
+
+**Alias what exists; never redeclare a sort another theory owns.** A second `sort Fn` beside
+`std/function.b4m`'s is a different sort that only shares the name, and gets none of that
+theory's facts. Model the existing one instead.
+
+**Refine a sort only when the definition gives a test, and callers need not mention it.**
+`sort X = Parent where p` fits when the new thing's definition decides, for each member of the
+parent, whether it qualifies: a geometric series does (its terms follow a fixed ratio), a series
+does not (every sequence is one; being a series is extra structure, `sumUpTo` and its
+convergence, not a property). Where there is no such test, declare a sort and model the
+structure onto it. Where there is one, count where `p` would reach before refining:
+every application, theorem antecedent and transferred conclusion owes it, and
+`Relation where isFunction` was statable and still reached 196 obligations across 19 files.
+
 ## Model mappings
 
 **Map a name where it is declared.** A line of a `model` names the theory that declares the sort,

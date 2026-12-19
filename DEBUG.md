@@ -58,6 +58,31 @@ Stacks need frame pointers. ReleaseFast on x86-64 Linux keeps them by default; w
 not, build with `zig build -Dframe-pointers=true`. Without them the report shows only the call
 site the Allocator interface reports, and says so.
 
+### Where memory accumulates, and what cannot be cached
+
+The run arena (`ctx.arena`) lives for the whole run and is never reset, so anything allocated
+there accumulates across every file in a directory sweep. Anything deterministic per (task,
+step) that lands on it is multiplied by the re-drive count, since a ProveTask's walk re-drives
+every step on each resume. Cache it per task, or allocate it on the task arena so it dies at
+conclusion (`Expand.Options.out_arena`).
+
+Four caches look like savings and are not available, each for a structural reason:
+
+- `expandExpr` cannot be memoized by source formula, even with file and model in the key:
+  expansion reads the Expander's live `locals`/`scope` (proof-local `fix`/`unpack` names),
+  which are not in `Env`. A repeated expansion is fixed by removing the repeated calls.
+- The synthesis cache cannot be shared across tasks: `Synthetic.seen` holds `TermId`s valid only
+  in the producing task's pool. Per-task is the widest sound scope.
+- The obligation-wrapped synthetic decl cannot be cached across tasks: `syntheticObligations`
+  reads the live walk.
+- Instance-path expansion cannot move to a task arena: its result is shared across instances
+  through `expand_cache`.
+
+A certificate's excluded-middle lemma cannot be hoisted to its root. `atom or not atom` depends
+on no branch assumption, but stating it can depend on a branch's guard: an atom `recip(z) = w`
+owes `nonzero(z)`, which an enclosing arm has assumed and the root has not, so the hoisted lemma
+fails with `unproved obligation`.
+
 ## `--audit-task-arenas` — does anything outlive its task?
 
 ```
