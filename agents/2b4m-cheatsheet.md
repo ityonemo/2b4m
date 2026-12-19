@@ -442,6 +442,9 @@ qed
 
 - Connectives are WORDS: `and`, `or`, `not`, `->` (right-assoc), `iff` (lowest precedence). No `<->` symbol — it's the keyword `iff`.
 - **Mixed boolean operators need explicit parens.** Same-op chains are fine (`a or b or c`, `a -> b -> c`); DIFFERENT ops must be parenthesized: `a and b or c` is a parse error → `(a and b) or c`. This includes `not` as an operand (`(not p) and q`, `a -> (not b)`) and `iff` (`(a and b) iff c`, `a -> (P iff Q)` — an iff under `->` needs parens).
+- **Same-operator `or`/`and` chains group LEFT**: `a or b or c` is `(a or b) or c`, so trichotomy is
+  `(lessThan(k, ZERO) or k = ZERO) or lessThan(ZERO, k)`. A `case` takes one arm per disjunct of the
+  whole chain; `common_conclusion` splits only the outer `or`, so its left arm is itself an `or`.
 - `=` / `!=` are term comparisons, NOT boolean ops — never need parens against a connective (`x = y and p` parses as `(x = y) and p`).
 - Quantifier binders end with `;`: `forall a, b: Nat; …`, `exists w: Nat; …`.
 - No infix minus, ever — write `sub(a, b)`. On ℕ `sub` is GUARDED

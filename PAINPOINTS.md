@@ -26,36 +26,7 @@ elsewhere; they stay here because the COST is the point.
 
 ## 23. Smaller language facts, each of which cost a round
 
-- **`or` is LEFT-associative** — trichotomy is `(k<0 or k=0) or 0<k`, and a `case` split must
-  nest accordingly. Cost two rounds in two files.
-- **`case` is a step's JUSTIFICATION, not a step of its own.**
-- **A definition-block clause is UNIVERSALLY QUANTIFIED.**
-- **`unpack` is `unpack v: Sort from step`**, not `unpack step as v`.
-- **A DECLARED nullary `oper` takes no parens; a nullary `pred` does**, and so does a nullary
-  `oper` DEFINED by an implicit clause.
-- **`theory(X) law` yields the whole UNIVERSAL**, so every use at concrete arguments needs a
-  `specialize` on top. Easy to forget because the citation reads like the instance.
-- **Associativity orientation:** `mulIsAssociative` gives `(ab)c = a(bc)`; half of uses want
-  the mirror and need `symmetry`. Cheap individually, frequent in aggregate.
-- **A model-transferred theorem keeps the SOURCE's binder order.** Read the source statement;
-  do not guess. (The diagnostic is good, once read as "your ref landed in the wrong slot".)
-- **`--axioms` lists an axiom per ORIGIN**, which reads like a bug and is not.
-- **`at` has the same spelling for Seq and Points**, and it bit three times.
-- **`Element` is an UNCONSTRAINED sort**, so "there are at least five points" has no
-  expression.
-- **Lemma-name guessing still fails**: `lessThanSucc` (really `lessThanSelf`),
-  `nothingBelowZero` (`notLessThanZero`), `succReflectsLessThan` (`succReflectsOrder`).
-  Grep the statement SHAPE, never the name you'd expect.
 - **A schema cannot recurse on its own argument**, and the growing-term form HANGS.
-- **A test-harness failure message ECHOES the expected output.** Twice I read those lines as
-  program output and hunted a nondeterminism bug that did not exist.
-- **`assoc` CANNOT INSERT A CANCELLING PAIR.** Both of Judson's Second-Isomorphism
-  regroupings insert `h h^-1`, so the sides are NOT equal by associativity alone — `assoc`
-  right-nests both and compares; it cannot invent the pair. Each needs the cancellation
-  written out (flatten, regroup, cancel, absorb the identity).
-- **A TRANSFERRED AXIOM MAY ARRIVE IN THE OPPOSITE ORIENTATION.** `opGAssoc` through a model
-  gave the associativity reversed from the source axiom, so regrouping needed a `symmetry`.
-  Check the orientation rather than assuming it.
 - **Normality ORIENTATION.** std states it `inN(n) -> inN(g n g^-1)`; Judson writes
   `h^-1 n h`, which is the axiom at `g = h^-1`, so reaching his form needs an
   `invInvolution` rewrite.

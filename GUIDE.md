@@ -2422,6 +2422,10 @@ on ambient scope or well-known names). Bare `[using assoc]` is a located error;
 sides that differ by more than associativity report `assoc: sides differ by more
 than associativity`. **Under a `forall` prefix**, use `assoc_quantified`.
 
+It regroups and never inserts or cancels a pair. Sides that agree only once a pair such as
+`op(h, inverse(h))` is added or removed are not equal by associativity, so write the
+cancellation out: flatten, regroup, cancel the pair, absorb the identity.
+
 **The `--fast` accelerated path**: under `--fast`, `assoc` skips *emitting* the rewrite
 certificate — it structurally right-nests both sides and compares, presuming the
 operator is associative without kernel-checking the rearrangement. By default it certifies (the rewrite chain is checked).
