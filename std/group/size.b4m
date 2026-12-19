@@ -17,10 +17,11 @@
 // An ISOMORPHISM is stated between two subgroups, as sets (`isIsomorphismOnto`): it preserves
 // the order (Theorem 9.6 (2)) and carries a subgroup of order n to one of order n (9.6 (5)).
 //
-// What is NOT here: Lagrange in size vocabulary. It needs cosets as sets — expressible
-// through set.b4m's `setFromPredicate` — and a bijection from each coset onto the subgroup;
-// std/group/lagrange.b4m proves it in listing vocabulary, and the bridge
-// `listsTheGroup(v, n) <-> hasSize(carrier, n)` would carry it across without re-proof.
+// LAGRANGE is proved here in size vocabulary, for any UNION OF COSETS of a subgroup
+// (`isAUnionOfCosets`): the whole carrier, and any larger subgroup, are the two corollaries.
+// A coset g·Subgroup is the IMAGE of the subgroup under left multiplication by g, a function
+// built from its graph; the image and bijection facts of std/set/self-map.b4m then give it the
+// subgroup's size, and std/set/finite.b4m's `aSubsetSplitsTheSize` peels it off.
 //
 // A NAMED subgroup can still be entered as a GROUP (carve `Element where inH`, guarded
 // model): std/group/size/examples.b4m shows that, and the reverse move from a predicated
@@ -39,20 +40,30 @@ sort Fn = homogeneous.Fn
 
 oper apply = homogeneous.apply
 
+fact functionFromGraph = homogeneous.functionFromGraph
+
 pred member = set.member
 
 const EMPTY_SET = set.EMPTY_SET
 
 oper complement = set.complement
+oper difference = set.difference
 
 fact complementMember = set.complementMember
 fact emptySetMember = set.emptySetMember
+fact differenceMember = set.differenceMember
+fact strongInduction = peano.strongInduction
+fact addIsCommutative = peano.addIsCommutative
 
 macro subset(a, b) = set.subset(a, b)
 
 sort Nat = peano.Nat
 
 const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper mul = peano.mul
 
 oper size = set.size
 
@@ -89,6 +100,9 @@ intheory aSubgroupOfAFiniteGroupIsFinite
 intheory aProperSubgroupOfAFiniteGroupIsSmaller
 intheory isomorphicSubgroupsHaveTheSameOrder
 intheory anIsomorphismCarriesASubgroupToOneOfTheSameOrder
+intheory theOrderOfASubgroupDividesTheSizeOfAUnionOfItsCosets
+intheory theOrderOfASubgroupDividesTheOrderOfTheGroup
+intheory theOrderOfASubgroupDividesTheOrderOfALargerOne
 
 model ElementIsAGroup {
   group.Group: Element
@@ -165,6 +179,12 @@ pred isIsomorphismOnto(f: Fn, A: Set, B: Set) iff
    set.bijectsOnto(f, A, B) and
    (forall a, b: Element;
       member(a, A) -> member(b, A) -> apply(f, op(a, b)) = op(apply(f, a), apply(f, b))))
+
+// `A` is a UNION OF LEFT COSETS of `Subgroup`: with each g it holds the whole coset g·Subgroup.
+// Closure under multiplying on the right by the subgroup says exactly that.
+
+pred isAUnionOfCosets(A: Set, Subgroup: Set) iff
+  forall a, h: Element; member(a, A) -> member(h, Subgroup) -> member(op(a, h), A)
 
 // counting meets group structure: a subgroup contains E, so it is never empty.
 theorem aSubgroupOfAFiniteGroupHasNonzeroOrder:
@@ -1703,4 +1723,1308 @@ proof
       hasSize(Subgroup, n) ->
       (exists Image: Set; isSubgroup(Image) and subset(Image, B) and hasSize(Image, n))
     [by generalize generalize-f]
+qed
+
+// Left multiplication by g is a function: its graph pairs each y with the one value g·y.
+lemma leftMultiplicationExists:
+  forall g: Element; exists f: Fn; forall y: Element; apply(f, y) = op(g, y)
+proof
+  @generalize-g |
+    fix g: Element {
+      @generalize-y |
+        fix y: Element {
+          @the-product-is-itself |
+            op(g, y) = op(g, y)
+            [by reflexivity]
+          @generalize-x2 |
+            fix x2: Element {
+              @given-x2-is-the-product |
+                assume x2 = op(g, y) {
+                  @x2-is-the-product |
+                    x2 = op(g, y)
+                    [by hypothesis given-x2-is-the-product]
+                  @conclusion-the-product-is-x2 |
+                    op(g, y) = x2
+                    [by symmetry x2-is-the-product]
+                }
+              @x2-being-the-product-implies-it-is-the-one |
+                x2 = op(g, y) -> op(g, y) = x2
+                [by discharge given-x2-is-the-product]
+            }
+          @the-product-is-the-only-value |
+            forall x2: Element; x2 = op(g, y) -> op(g, y) = x2
+            [by generalize generalize-x2]
+          @the-product-is-a-unique-value |
+            op(g, y) = op(g, y) and (forall x2: Element; x2 = op(g, y) -> op(g, y) = x2)
+            [by both the-product-is-itself the-product-is-the-only-value]
+          @conclusion-y-has-one-value |
+            exists x: Element; x = op(g, y) and (forall x2: Element; x2 = op(g, y) -> x = x2)
+            [by witness(op(g, y)) the-product-is-a-unique-value]
+        }
+      @the-graph-is-a-function |
+        forall y: Element; exists x: Element;
+          x = op(g, y) and (forall x2: Element; x2 = op(g, y) -> x = x2)
+        [by generalize generalize-y]
+      @conclusion-left-multiplication-by-g-exists |
+        exists f: Fn; forall y: Element; apply(f, y) = op(g, y)
+        [using instantiation functionFromGraph(fun y, x: Element => x = op(g, y))
+          the-graph-is-a-function]
+    }
+  @conclusion |
+    forall g: Element; exists f: Fn; forall y: Element; apply(f, y) = op(g, y)
+    [by generalize generalize-g]
+qed
+
+// A subgroup holds E, and a set of size zero is empty, so a subgroup's size is never zero.
+lemma aSubgroupHasNonzeroSize:
+  forall Subgroup: Set; forall m: Nat; isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-m |
+        fix m: Nat {
+          @given-subgroup-is-a-subgroup |
+            assume isSubgroup(Subgroup) {
+              @subgroup-is-a-subgroup |
+                isSubgroup(Subgroup)
+                [by hypothesis given-subgroup-is-a-subgroup]
+              @subgroup-unfolds |
+                isSubgroup(Subgroup) iff
+                (member(E, Subgroup) and
+                 (forall a, b: Element;
+                    member(a, Subgroup) -> member(b, Subgroup) -> member(op(a, b), Subgroup)) and
+                 (forall a: Element; member(a, Subgroup) -> member(inverse(a), Subgroup)))
+                [using specialize definition(isSubgroup)(Subgroup)]
+              @identity-in-subgroup |
+                member(E, Subgroup)
+                [using tautology subgroup-unfolds subgroup-is-a-subgroup]
+              @given-subgroup-has-size-m |
+                assume hasSize(Subgroup, m) {
+                  @subgroup-has-size-m |
+                    hasSize(Subgroup, m)
+                    [by hypothesis given-subgroup-has-size-m]
+                  @given-m-is-zero |
+                    assume m = ZERO {
+                      @m-is-zero |
+                        m = ZERO
+                        [by hypothesis given-m-is-zero]
+                      @subgroup-has-size-zero |
+                        hasSize(Subgroup, ZERO)
+                        [by rewrite m-is-zero subgroup-has-size-m]
+                      @subgroup-is-empty |
+                        Subgroup = EMPTY_SET
+                        [using specialize sizeZeroIsEmpty(Subgroup) subgroup-has-size-zero]
+                      @identity-in-the-empty-set |
+                        member(E, EMPTY_SET)
+                        [by rewrite subgroup-is-empty identity-in-subgroup]
+                      @identity-not-in-the-empty-set |
+                        not member(E, EMPTY_SET)
+                        [using specialize emptySetMember(E)]
+                    }
+                  @conclusion-m-is-nonzero |
+                    m != ZERO
+                    [by contradiction given-m-is-zero identity-in-the-empty-set
+                      identity-not-in-the-empty-set]
+                }
+              @size-implies-nonzero |
+                hasSize(Subgroup, m) -> m != ZERO
+                [by discharge given-subgroup-has-size-m]
+            }
+          @subgroup-implies-nonzero-size |
+            isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+            [by discharge given-subgroup-is-a-subgroup]
+        }
+      @discharge-m |
+        forall m: Nat; isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall m: Nat; isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+    [by generalize generalize-subgroup]
+qed
+
+// A left coset g·Subgroup has the subgroup's size: left multiplication by g cancels, so it is
+// injective and bijects the subgroup onto the coset.
+lemma aLeftCosetHasTheSizeOfTheSubgroup:
+  forall f: Fn; forall g: Element; forall Subgroup, Coset: Set; forall m: Nat;
+    (forall y: Element; apply(f, y) = op(g, y)) ->
+    self_map.isImageOf(Coset, f, Subgroup) ->
+    hasSize(Subgroup, m) ->
+    hasSize(Coset, m)
+proof
+  @left-cancellation |
+    forall a, b, c: Element; op(a, b) = op(a, c) -> b = c
+    [using model(ElementIsAGroup) group.cancelLeft]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Element {
+          @generalize-subgroup |
+            fix Subgroup: Set {
+              @generalize-coset |
+                fix Coset: Set {
+                  @generalize-m |
+                    fix m: Nat {
+                      @given-f-multiplies-by-g |
+                        assume forall y: Element; apply(f, y) = op(g, y) {
+                          @f-multiplies-by-g |
+                            forall y: Element; apply(f, y) = op(g, y)
+                            [by hypothesis given-f-multiplies-by-g]
+                          @given-coset-is-the-image |
+                            assume self_map.isImageOf(Coset, f, Subgroup) {
+                              @coset-is-the-image |
+                                self_map.isImageOf(Coset, f, Subgroup)
+                                [by hypothesis given-coset-is-the-image]
+                              @generalize-x |
+                                fix x: Element {
+                                  @generalize-x2 |
+                                    fix x2: Element {
+                                      @f-at-x |
+                                        apply(f, x) = op(g, x)
+                                        [by apply_at(x) f-multiplies-by-g]
+                                      @f-at-x2 |
+                                        apply(f, x2) = op(g, x2)
+                                        [by apply_at(x2) f-multiplies-by-g]
+                                      @given-equal-images |
+                                        assume apply(f, x) = apply(f, x2) {
+                                          @equal-images |
+                                            apply(f, x) = apply(f, x2)
+                                            [by hypothesis given-equal-images]
+                                          @products-meet-f-at-x2 |
+                                            op(g, x) = apply(f, x2)
+                                            [by rewrite f-at-x equal-images]
+                                          @equal-products |
+                                            op(g, x) = op(g, x2)
+                                            [by rewrite f-at-x2 products-meet-f-at-x2]
+                                          @conclusion-x-is-x2 |
+                                            x = x2
+                                            [using specialize left-cancellation(g, x, x2)
+                                              equal-products]
+                                        }
+                                      @equal-images-implies-equal-points |
+                                        apply(f, x) = apply(f, x2) -> x = x2
+                                        [by discharge given-equal-images]
+                                    }
+                                  @discharge-x2 |
+                                    forall x2: Element; apply(f, x) = apply(f, x2) -> x = x2
+                                    [by generalize generalize-x2]
+                                }
+                              @f-is-injective |
+                                forall x, x2: Element; apply(f, x) = apply(f, x2) -> x = x2
+                                [by generalize generalize-x]
+                              @generalize-x3 |
+                                fix x3: Element {
+                                  @generalize-x4 |
+                                    fix x4: Element {
+                                      @injective-at-x3-x4 |
+                                        apply(f, x3) = apply(f, x4) -> x3 = x4
+                                        [by apply_at(x3, x4) f-is-injective]
+                                      @conclusion-injective-on-the-subgroup-at-x3-x4 |
+                                        member(x3, Subgroup) ->
+                                        member(x4, Subgroup) ->
+                                        apply(f, x3) = apply(f, x4) ->
+                                        x3 = x4
+                                        [using tautology injective-at-x3-x4]
+                                    }
+                                  @discharge-x4 |
+                                    forall x4: Element;
+                                      member(x3, Subgroup) ->
+                                      member(x4, Subgroup) ->
+                                      apply(f, x3) = apply(f, x4) ->
+                                      x3 = x4
+                                    [by generalize generalize-x4]
+                                }
+                              @f-is-injective-on-the-subgroup |
+                                set.injectiveOn(f, Subgroup)
+                                [by generalize generalize-x3]
+                              @f-bijects-the-subgroup-onto-the-coset |
+                                set.bijectsOnto(f, Subgroup, Coset)
+                                [using specialize self_map.aMapBijectsOntoItsImage(f, Subgroup,
+                                  Coset) coset-is-the-image f-is-injective-on-the-subgroup]
+                              @conclusion-the-coset-has-the-size |
+                                hasSize(Subgroup, m) -> hasSize(Coset, m)
+                                [using specialize self_map.aBijectionCarriesTheSize(f, Subgroup,
+                                  Coset, m) f-bijects-the-subgroup-onto-the-coset]
+                            }
+                          @image-implies-the-size |
+                            self_map.isImageOf(Coset, f, Subgroup) ->
+                            hasSize(Subgroup, m) ->
+                            hasSize(Coset, m)
+                            [by discharge given-coset-is-the-image]
+                        }
+                      @multiplication-implies-the-size |
+                        (forall y: Element; apply(f, y) = op(g, y)) ->
+                        self_map.isImageOf(Coset, f, Subgroup) ->
+                        hasSize(Subgroup, m) ->
+                        hasSize(Coset, m)
+                        [by discharge given-f-multiplies-by-g]
+                    }
+                  @discharge-m |
+                    forall m: Nat;
+                      (forall y: Element; apply(f, y) = op(g, y)) ->
+                      self_map.isImageOf(Coset, f, Subgroup) ->
+                      hasSize(Subgroup, m) ->
+                      hasSize(Coset, m)
+                    [by generalize generalize-m]
+                }
+              @discharge-coset |
+                forall Coset: Set; forall m: Nat;
+                  (forall y: Element; apply(f, y) = op(g, y)) ->
+                  self_map.isImageOf(Coset, f, Subgroup) ->
+                  hasSize(Subgroup, m) ->
+                  hasSize(Coset, m)
+                [by generalize generalize-coset]
+            }
+          @discharge-subgroup |
+            forall Subgroup, Coset: Set; forall m: Nat;
+              (forall y: Element; apply(f, y) = op(g, y)) ->
+              self_map.isImageOf(Coset, f, Subgroup) ->
+              hasSize(Subgroup, m) ->
+              hasSize(Coset, m)
+            [by generalize generalize-subgroup]
+        }
+      @discharge-g |
+        forall g: Element; forall Subgroup, Coset: Set; forall m: Nat;
+          (forall y: Element; apply(f, y) = op(g, y)) ->
+          self_map.isImageOf(Coset, f, Subgroup) ->
+          hasSize(Subgroup, m) ->
+          hasSize(Coset, m)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f: Fn; forall g: Element; forall Subgroup, Coset: Set; forall m: Nat;
+      (forall y: Element; apply(f, y) = op(g, y)) ->
+      self_map.isImageOf(Coset, f, Subgroup) ->
+      hasSize(Subgroup, m) ->
+      hasSize(Coset, m)
+    [by generalize generalize-f]
+qed
+
+// The coset of a point of a union of cosets lies inside it: each g·h is in `A` by closure.
+lemma aCosetOfAPointLiesInTheUnion:
+  forall A, Subgroup, Coset: Set; forall f: Fn; forall g: Element;
+    isAUnionOfCosets(A, Subgroup) ->
+    member(g, A) ->
+    (forall y: Element; apply(f, y) = op(g, y)) ->
+    self_map.isImageOf(Coset, f, Subgroup) ->
+    subset(Coset, A)
+proof
+  @generalize-a |
+    fix A: Set {
+      @generalize-subgroup |
+        fix Subgroup: Set {
+          @generalize-coset |
+            fix Coset: Set {
+              @generalize-f |
+                fix f: Fn {
+                  @generalize-g |
+                    fix g: Element {
+                      @given-a-is-a-union-of-cosets |
+                        assume isAUnionOfCosets(A, Subgroup) {
+                          @a-is-a-union-of-cosets |
+                            isAUnionOfCosets(A, Subgroup)
+                            [by hypothesis given-a-is-a-union-of-cosets]
+                          @a-unfolds |
+                            isAUnionOfCosets(A, Subgroup) iff
+                            (forall a, h: Element;
+                               member(a, A) -> member(h, Subgroup) -> member(op(a, h), A))
+                            [using specialize definition(isAUnionOfCosets)(A, Subgroup)]
+                          @a-is-closed |
+                            forall a, h: Element;
+                              member(a, A) -> member(h, Subgroup) -> member(op(a, h), A)
+                            [using tautology a-unfolds a-is-a-union-of-cosets]
+                          @given-g-in-a |
+                            assume member(g, A) {
+                              @g-in-a |
+                                member(g, A)
+                                [by hypothesis given-g-in-a]
+                              @given-f-multiplies-by-g |
+                                assume forall y: Element; apply(f, y) = op(g, y) {
+                                  @f-multiplies-by-g |
+                                    forall y: Element; apply(f, y) = op(g, y)
+                                    [by hypothesis given-f-multiplies-by-g]
+                                  @given-coset-is-the-image |
+                                    assume self_map.isImageOf(Coset, f, Subgroup) {
+                                      @coset-is-the-image |
+                                        self_map.isImageOf(Coset, f, Subgroup)
+                                        [by hypothesis given-coset-is-the-image]
+                                      @generalize-c |
+                                        fix c: Element {
+                                          @coset-membership-at-c |
+                                            member(c, Coset) iff
+                                            (exists x: Element; member(x, Subgroup) and apply(f, x) = c)
+                                            [by apply_at(c) coset-is-the-image]
+                                          @given-c-in-coset |
+                                            assume member(c, Coset) {
+                                              @c-in-coset |
+                                                member(c, Coset)
+                                                [by hypothesis given-c-in-coset]
+                                              @c-has-a-preimage |
+                                                exists x: Element; member(x, Subgroup) and apply(f, x) = c
+                                                [using tautology coset-membership-at-c c-in-coset]
+                                              @with-preimage-x |
+                                                unpack x: Element from c-has-a-preimage {
+                                                  @preimage-facts |
+                                                    member(x, Subgroup) and apply(f, x) = c
+                                                    [by hypothesis with-preimage-x]
+                                                  @x-in-subgroup |
+                                                    member(x, Subgroup)
+                                                    [by and_lhs preimage-facts]
+                                                  @x-maps-to-c |
+                                                    apply(f, x) = c
+                                                    [by and_rhs preimage-facts]
+                                                  @f-at-x |
+                                                    apply(f, x) = op(g, x)
+                                                    [by apply_at(x) f-multiplies-by-g]
+                                                  @the-product-is-c |
+                                                    op(g, x) = c
+                                                    [by rewrite f-at-x x-maps-to-c]
+                                                  @the-product-in-a |
+                                                    member(op(g, x), A)
+                                                    [using specialize a-is-closed(g, x) g-in-a x-in-subgroup]
+                                                  @conclusion-c-in-a |
+                                                    member(c, A)
+                                                    [by rewrite the-product-is-c the-product-in-a]
+                                                }
+                                              @conclusion-c-is-in-a |
+                                                member(c, A)
+                                                [by unpacked with-preimage-x]
+                                            }
+                                          @c-in-coset-implies-c-in-a |
+                                            member(c, Coset) -> member(c, A)
+                                            [by discharge given-c-in-coset]
+                                        }
+                                      @conclusion-the-coset-lies-in-a |
+                                        subset(Coset, A)
+                                        [by generalize generalize-c]
+                                    }
+                                  @image-implies-inside |
+                                    self_map.isImageOf(Coset, f, Subgroup) -> subset(Coset, A)
+                                    [by discharge given-coset-is-the-image]
+                                }
+                              @multiplication-implies-inside |
+                                (forall y: Element; apply(f, y) = op(g, y)) ->
+                                self_map.isImageOf(Coset, f, Subgroup) ->
+                                subset(Coset, A)
+                                [by discharge given-f-multiplies-by-g]
+                            }
+                          @membership-implies-inside |
+                            member(g, A) ->
+                            (forall y: Element; apply(f, y) = op(g, y)) ->
+                            self_map.isImageOf(Coset, f, Subgroup) ->
+                            subset(Coset, A)
+                            [by discharge given-g-in-a]
+                        }
+                      @union-implies-inside |
+                        isAUnionOfCosets(A, Subgroup) ->
+                        member(g, A) ->
+                        (forall y: Element; apply(f, y) = op(g, y)) ->
+                        self_map.isImageOf(Coset, f, Subgroup) ->
+                        subset(Coset, A)
+                        [by discharge given-a-is-a-union-of-cosets]
+                    }
+                  @discharge-g |
+                    forall g: Element;
+                      isAUnionOfCosets(A, Subgroup) ->
+                      member(g, A) ->
+                      (forall y: Element; apply(f, y) = op(g, y)) ->
+                      self_map.isImageOf(Coset, f, Subgroup) ->
+                      subset(Coset, A)
+                    [by generalize generalize-g]
+                }
+              @discharge-f |
+                forall f: Fn; forall g: Element;
+                  isAUnionOfCosets(A, Subgroup) ->
+                  member(g, A) ->
+                  (forall y: Element; apply(f, y) = op(g, y)) ->
+                  self_map.isImageOf(Coset, f, Subgroup) ->
+                  subset(Coset, A)
+                [by generalize generalize-f]
+            }
+          @discharge-coset |
+            forall Coset: Set; forall f: Fn; forall g: Element;
+              isAUnionOfCosets(A, Subgroup) ->
+              member(g, A) ->
+              (forall y: Element; apply(f, y) = op(g, y)) ->
+              self_map.isImageOf(Coset, f, Subgroup) ->
+              subset(Coset, A)
+            [by generalize generalize-coset]
+        }
+      @discharge-subgroup |
+        forall Subgroup, Coset: Set; forall f: Fn; forall g: Element;
+          isAUnionOfCosets(A, Subgroup) ->
+          member(g, A) ->
+          (forall y: Element; apply(f, y) = op(g, y)) ->
+          self_map.isImageOf(Coset, f, Subgroup) ->
+          subset(Coset, A)
+        [by generalize generalize-subgroup]
+    }
+  @conclusion |
+    forall A, Subgroup, Coset: Set; forall f: Fn; forall g: Element;
+      isAUnionOfCosets(A, Subgroup) ->
+      member(g, A) ->
+      (forall y: Element; apply(f, y) = op(g, y)) ->
+      self_map.isImageOf(Coset, f, Subgroup) ->
+      subset(Coset, A)
+    [by generalize generalize-a]
+qed
+
+// Removing a coset from a union of cosets leaves a union of cosets. If a·h fell in g·Subgroup,
+// say a·h = g·x, then a = g·(x·h⁻¹) would be in it too.
+lemma removingACosetLeavesAUnionOfCosets:
+  forall A, Subgroup, Coset: Set; forall f: Fn; forall g: Element;
+    isSubgroup(Subgroup) ->
+    isAUnionOfCosets(A, Subgroup) ->
+    (forall y: Element; apply(f, y) = op(g, y)) ->
+    self_map.isImageOf(Coset, f, Subgroup) ->
+    isAUnionOfCosets(difference(A, Coset), Subgroup)
+proof
+  @solutions-are-unique |
+    forall g, a, b, h: Element; op(g, a) = b -> op(h, a) = b -> g = h
+    [using model(ElementIsAGroup) group.solutionUnique]
+  @the-identity-on-the-right |
+    forall a: Element; op(a, E) = a
+    [using model(ElementIsAGroup) group.opIdentityRight]
+  @generalize-a |
+    fix A: Set {
+      @generalize-subgroup |
+        fix Subgroup: Set {
+          @generalize-coset |
+            fix Coset: Set {
+              @generalize-f |
+                fix f: Fn {
+                  @generalize-g |
+                    fix g: Element {
+                      @given-subgroup-is-a-subgroup |
+                        assume isSubgroup(Subgroup) {
+                          @subgroup-is-a-subgroup |
+                            isSubgroup(Subgroup)
+                            [by hypothesis given-subgroup-is-a-subgroup]
+                          @subgroup-unfolds |
+                            isSubgroup(Subgroup) iff
+                            (member(E, Subgroup) and
+                             (forall a, b: Element;
+                                member(a, Subgroup) ->
+                                member(b, Subgroup) ->
+                                member(op(a, b), Subgroup)) and
+                             (forall a: Element;
+                                member(a, Subgroup) -> member(inverse(a), Subgroup)))
+                            [using specialize definition(isSubgroup)(Subgroup)]
+                          @subgroup-is-closed |
+                            forall a, b: Element;
+                              member(a, Subgroup) ->
+                              member(b, Subgroup) ->
+                              member(op(a, b), Subgroup)
+                            [using tautology subgroup-unfolds subgroup-is-a-subgroup]
+                          @subgroup-is-closed-under-inverses |
+                            forall a: Element; member(a, Subgroup) -> member(inverse(a), Subgroup)
+                            [using tautology subgroup-unfolds subgroup-is-a-subgroup]
+                          @given-a-is-a-union-of-cosets |
+                            assume isAUnionOfCosets(A, Subgroup) {
+                              @a-is-a-union-of-cosets |
+                                isAUnionOfCosets(A, Subgroup)
+                                [by hypothesis given-a-is-a-union-of-cosets]
+                              @a-unfolds |
+                                isAUnionOfCosets(A, Subgroup) iff
+                                (forall a, h: Element;
+                                   member(a, A) -> member(h, Subgroup) -> member(op(a, h), A))
+                                [using specialize definition(isAUnionOfCosets)(A, Subgroup)]
+                              @a-is-closed |
+                                forall a, h: Element;
+                                  member(a, A) -> member(h, Subgroup) -> member(op(a, h), A)
+                                [using tautology a-unfolds a-is-a-union-of-cosets]
+                              @given-f-multiplies-by-g |
+                                assume forall y: Element; apply(f, y) = op(g, y) {
+                                  @f-multiplies-by-g |
+                                    forall y: Element; apply(f, y) = op(g, y)
+                                    [by hypothesis given-f-multiplies-by-g]
+                                  @given-coset-is-the-image |
+                                    assume self_map.isImageOf(Coset, f, Subgroup) {
+                                      @coset-is-the-image |
+                                        self_map.isImageOf(Coset, f, Subgroup)
+                                        [by hypothesis given-coset-is-the-image]
+                                      @generalize-c |
+                                        fix c: Element {
+                                          @generalize-h |
+                                            fix h: Element {
+                                              @c-in-the-rest-unfolds |
+                                                member(c, difference(A, Coset)) iff
+                                                (member(c, A) and (not member(c, Coset)))
+                                                [using specialize differenceMember(A, Coset, c)]
+                                              @product-in-the-rest-unfolds |
+                                                member(op(c, h), difference(A, Coset)) iff
+                                                (member(op(c, h), A) and (not member(op(c, h), Coset)))
+                                                [using specialize differenceMember(A, Coset, op(c, h))]
+                                              @given-c-in-the-rest |
+                                                assume member(c, difference(A, Coset)) {
+                                                  @given-h-in-subgroup |
+                                                    assume member(h, Subgroup) {
+                                                      @c-in-the-rest |
+                                                        member(c, difference(A, Coset))
+                                                        [by hypothesis given-c-in-the-rest]
+                                                      @h-in-subgroup |
+                                                        member(h, Subgroup)
+                                                        [by hypothesis given-h-in-subgroup]
+                                                      @c-in-a |
+                                                        member(c, A)
+                                                        [using tautology c-in-the-rest-unfolds c-in-the-rest]
+                                                      @c-not-in-coset |
+                                                        not member(c, Coset)
+                                                        [using tautology c-in-the-rest-unfolds c-in-the-rest]
+                                                      @product-in-a |
+                                                        member(op(c, h), A)
+                                                        [using specialize a-is-closed(c, h) c-in-a h-in-subgroup]
+                                                      @coset-membership-at-the-product |
+                                                        member(op(c, h), Coset) iff
+                                                        (exists x: Element;
+                                                           member(x, Subgroup) and apply(f, x) = op(c, h))
+                                                        [by apply_at(op(c, h)) coset-is-the-image]
+                                                      @coset-membership-at-c |
+                                                        member(c, Coset) iff
+                                                        (exists x: Element; member(x, Subgroup) and apply(f, x) = c)
+                                                        [by apply_at(c) coset-is-the-image]
+                                                      @given-product-in-coset |
+                                                        assume member(op(c, h), Coset) {
+                                                          @product-in-coset |
+                                                            member(op(c, h), Coset)
+                                                            [by hypothesis given-product-in-coset]
+                                                          @product-has-a-preimage |
+                                                            exists x: Element;
+                                                              member(x, Subgroup) and apply(f, x) = op(c, h)
+                                                            [using tautology coset-membership-at-the-product
+                                                              product-in-coset]
+                                                          @with-preimage-x |
+                                                            unpack x: Element from product-has-a-preimage {
+                                                              @preimage-facts |
+                                                                member(x, Subgroup) and apply(f, x) = op(c, h)
+                                                                [by hypothesis with-preimage-x]
+                                                              @x-in-subgroup |
+                                                                member(x, Subgroup)
+                                                                [by and_lhs preimage-facts]
+                                                              @x-maps-to-the-product |
+                                                                apply(f, x) = op(c, h)
+                                                                [by and_rhs preimage-facts]
+                                                              @f-at-x |
+                                                                apply(f, x) = op(g, x)
+                                                                [by apply_at(x) f-multiplies-by-g]
+                                                              @g-x-is-the-product |
+                                                                op(g, x) = op(c, h)
+                                                                [by rewrite f-at-x x-maps-to-the-product]
+                                                              @the-product-is-g-x |
+                                                                op(c, h) = op(g, x)
+                                                                [by symmetry g-x-is-the-product]
+                                                              // the corrected multiplier x·h⁻¹ lies in the subgroup and carries g to c
+                                                              @inverse-of-h-in-subgroup |
+                                                                member(inverse(h), Subgroup)
+                                                                [using specialize subgroup-is-closed-under-inverses(h)
+                                                                  h-in-subgroup]
+                                                              @corrected-multiplier-in-subgroup |
+                                                                member(op(x, inverse(h)), Subgroup)
+                                                                [using specialize subgroup-is-closed(x, inverse(h))
+                                                                  x-in-subgroup inverse-of-h-in-subgroup]
+                                                              @outer-regroups |
+                                                                op(op(g, op(x, inverse(h))), h) =
+                                                                  op(g, op(op(x, inverse(h)), h))
+                                                                [using specialize opIsAssociative(g, op(x, inverse(h)), h)]
+                                                              @inner-regroups |
+                                                                op(op(x, inverse(h)), h) = op(x, op(inverse(h), h))
+                                                                [using specialize opIsAssociative(x, inverse(h), h)]
+                                                              @h-cancels |
+                                                                op(inverse(h), h) = E
+                                                                [using specialize opInverseLeft(h)]
+                                                              @x-times-the-identity |
+                                                                op(x, E) = x
+                                                                [by apply_at(x) the-identity-on-the-right]
+                                                              @regrouped-inner |
+                                                                op(op(g, op(x, inverse(h))), h) =
+                                                                  op(g, op(x, op(inverse(h), h)))
+                                                                [by rewrite inner-regroups outer-regroups]
+                                                              @cancelled-inner |
+                                                                op(op(g, op(x, inverse(h))), h) = op(g, op(x, E))
+                                                                [by rewrite h-cancels regrouped-inner]
+                                                              @corrected-product-times-h-is-g-x |
+                                                                op(op(g, op(x, inverse(h))), h) = op(g, x)
+                                                                [by rewrite x-times-the-identity cancelled-inner]
+                                                              @c-is-the-corrected-product |
+                                                                c = op(g, op(x, inverse(h)))
+                                                                [using specialize solutions-are-unique(c, h, op(g, x),
+                                                                  op(g, op(x, inverse(h)))) the-product-is-g-x
+                                                                  corrected-product-times-h-is-g-x]
+                                                              @f-at-the-corrected-multiplier |
+                                                                apply(f, op(x, inverse(h))) = op(g, op(x, inverse(h)))
+                                                                [by apply_at(op(x, inverse(h))) f-multiplies-by-g]
+                                                              @corrected-product-is-c |
+                                                                op(g, op(x, inverse(h))) = c
+                                                                [by symmetry c-is-the-corrected-product]
+                                                              @f-carries-the-corrected-multiplier-to-c |
+                                                                apply(f, op(x, inverse(h))) = c
+                                                                [by rewrite corrected-product-is-c
+                                                                  f-at-the-corrected-multiplier]
+                                                              @corrected-multiplier-facts |
+                                                                member(op(x, inverse(h)), Subgroup) and
+                                                                apply(f, op(x, inverse(h))) = c
+                                                                [by both corrected-multiplier-in-subgroup
+                                                                  f-carries-the-corrected-multiplier-to-c]
+                                                              @conclusion-c-has-a-preimage |
+                                                                exists x2: Element;
+                                                                  member(x2, Subgroup) and apply(f, x2) = c
+                                                                [by witness(op(x, inverse(h))) corrected-multiplier-facts]
+                                                            }
+                                                          @c-has-a-preimage |
+                                                            exists x: Element; member(x, Subgroup) and apply(f, x) = c
+                                                            [by unpacked with-preimage-x]
+                                                          @c-in-coset |
+                                                            member(c, Coset)
+                                                            [using tautology coset-membership-at-c c-has-a-preimage]
+                                                        }
+                                                      @product-not-in-coset |
+                                                        not member(op(c, h), Coset)
+                                                        [by contradiction given-product-in-coset c-in-coset
+                                                          c-not-in-coset]
+                                                      @conclusion-the-product-stays-in-the-rest |
+                                                        member(op(c, h), difference(A, Coset))
+                                                        [using tautology product-in-the-rest-unfolds product-in-a
+                                                          product-not-in-coset]
+                                                    }
+                                                  @h-in-subgroup-implies-the-product-stays |
+                                                    member(h, Subgroup) ->
+                                                    member(op(c, h), difference(A, Coset))
+                                                    [by discharge given-h-in-subgroup]
+                                                }
+                                              @c-in-the-rest-implies-the-product-stays |
+                                                member(c, difference(A, Coset)) ->
+                                                member(h, Subgroup) ->
+                                                member(op(c, h), difference(A, Coset))
+                                                [by discharge given-c-in-the-rest]
+                                            }
+                                          @discharge-h |
+                                            forall h: Element;
+                                              member(c, difference(A, Coset)) ->
+                                              member(h, Subgroup) ->
+                                              member(op(c, h), difference(A, Coset))
+                                            [by generalize generalize-h]
+                                        }
+                                      @the-rest-is-closed |
+                                        forall c, h: Element;
+                                          member(c, difference(A, Coset)) ->
+                                          member(h, Subgroup) ->
+                                          member(op(c, h), difference(A, Coset))
+                                        [by generalize generalize-c]
+                                      @the-rest-unfolds |
+                                        isAUnionOfCosets(difference(A, Coset), Subgroup) iff
+                                        (forall a, h: Element;
+                                           member(a, difference(A, Coset)) ->
+                                           member(h, Subgroup) ->
+                                           member(op(a, h), difference(A, Coset)))
+                                        [using specialize definition(isAUnionOfCosets)(
+                                          difference(A, Coset), Subgroup)]
+                                      @conclusion-the-rest-is-a-union-of-cosets |
+                                        isAUnionOfCosets(difference(A, Coset), Subgroup)
+                                        [using tautology the-rest-unfolds the-rest-is-closed]
+                                    }
+                                  @image-implies-the-rest-is-a-union |
+                                    self_map.isImageOf(Coset, f, Subgroup) ->
+                                    isAUnionOfCosets(difference(A, Coset), Subgroup)
+                                    [by discharge given-coset-is-the-image]
+                                }
+                              @multiplication-implies-the-rest-is-a-union |
+                                (forall y: Element; apply(f, y) = op(g, y)) ->
+                                self_map.isImageOf(Coset, f, Subgroup) ->
+                                isAUnionOfCosets(difference(A, Coset), Subgroup)
+                                [by discharge given-f-multiplies-by-g]
+                            }
+                          @union-implies-the-rest-is-a-union |
+                            isAUnionOfCosets(A, Subgroup) ->
+                            (forall y: Element; apply(f, y) = op(g, y)) ->
+                            self_map.isImageOf(Coset, f, Subgroup) ->
+                            isAUnionOfCosets(difference(A, Coset), Subgroup)
+                            [by discharge given-a-is-a-union-of-cosets]
+                        }
+                      @subgroup-implies-the-rest-is-a-union |
+                        isSubgroup(Subgroup) ->
+                        isAUnionOfCosets(A, Subgroup) ->
+                        (forall y: Element; apply(f, y) = op(g, y)) ->
+                        self_map.isImageOf(Coset, f, Subgroup) ->
+                        isAUnionOfCosets(difference(A, Coset), Subgroup)
+                        [by discharge given-subgroup-is-a-subgroup]
+                    }
+                  @discharge-g |
+                    forall g: Element;
+                      isSubgroup(Subgroup) ->
+                      isAUnionOfCosets(A, Subgroup) ->
+                      (forall y: Element; apply(f, y) = op(g, y)) ->
+                      self_map.isImageOf(Coset, f, Subgroup) ->
+                      isAUnionOfCosets(difference(A, Coset), Subgroup)
+                    [by generalize generalize-g]
+                }
+              @discharge-f |
+                forall f: Fn; forall g: Element;
+                  isSubgroup(Subgroup) ->
+                  isAUnionOfCosets(A, Subgroup) ->
+                  (forall y: Element; apply(f, y) = op(g, y)) ->
+                  self_map.isImageOf(Coset, f, Subgroup) ->
+                  isAUnionOfCosets(difference(A, Coset), Subgroup)
+                [by generalize generalize-f]
+            }
+          @discharge-coset |
+            forall Coset: Set; forall f: Fn; forall g: Element;
+              isSubgroup(Subgroup) ->
+              isAUnionOfCosets(A, Subgroup) ->
+              (forall y: Element; apply(f, y) = op(g, y)) ->
+              self_map.isImageOf(Coset, f, Subgroup) ->
+              isAUnionOfCosets(difference(A, Coset), Subgroup)
+            [by generalize generalize-coset]
+        }
+      @discharge-subgroup |
+        forall Subgroup, Coset: Set; forall f: Fn; forall g: Element;
+          isSubgroup(Subgroup) ->
+          isAUnionOfCosets(A, Subgroup) ->
+          (forall y: Element; apply(f, y) = op(g, y)) ->
+          self_map.isImageOf(Coset, f, Subgroup) ->
+          isAUnionOfCosets(difference(A, Coset), Subgroup)
+        [by generalize generalize-subgroup]
+    }
+  @conclusion |
+    forall A, Subgroup, Coset: Set; forall f: Fn; forall g: Element;
+      isSubgroup(Subgroup) ->
+      isAUnionOfCosets(A, Subgroup) ->
+      (forall y: Element; apply(f, y) = op(g, y)) ->
+      self_map.isImageOf(Coset, f, Subgroup) ->
+      isAUnionOfCosets(difference(A, Coset), Subgroup)
+    [by generalize generalize-a]
+qed
+
+// LAGRANGE, for any union of cosets: |Subgroup| divides |A|. Strong induction on |A|: an empty
+// `A` has size 0 = 0·m; otherwise the coset of one of its points has size m and lies in it, and
+// what is left is a smaller union of cosets, of size k·m, so |A| = (k + 1)·m.
+theorem theOrderOfASubgroupDividesTheSizeOfAUnionOfItsCosets:
+  forall Subgroup: Set; forall m: Nat;
+    isSubgroup(Subgroup) ->
+    hasSize(Subgroup, m) ->
+    forall n: Nat; forall A: Set;
+      isAUnionOfCosets(A, Subgroup) -> hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-m |
+        fix m: Nat {
+          @given-subgroup-is-a-subgroup |
+            assume isSubgroup(Subgroup) {
+              @subgroup-is-a-subgroup |
+                isSubgroup(Subgroup)
+                [by hypothesis given-subgroup-is-a-subgroup]
+              @given-subgroup-has-size-m |
+                assume hasSize(Subgroup, m) {
+                  @subgroup-has-size-m |
+                    hasSize(Subgroup, m)
+                    [by hypothesis given-subgroup-has-size-m]
+                  @m-is-nonzero |
+                    m != ZERO
+                    [using specialize aSubgroupHasNonzeroSize(Subgroup, m) subgroup-is-a-subgroup
+                      subgroup-has-size-m]
+                  @m-is-zero-or-positive |
+                    m = ZERO or lessThan(ZERO, m)
+                    [using specialize peano.zeroOrPositive(m)]
+                  @m-is-positive |
+                    lessThan(ZERO, m)
+                    [using tautology m-is-zero-or-positive m-is-nonzero]
+                  @induction-step |
+                    fix n: Nat {
+                      @given-inductive-hypothesis |
+                        assume forall n2: Nat;
+                            lessThan(n2, n) ->
+                            (forall A: Set;
+                               isAUnionOfCosets(A, Subgroup) ->
+                               hasSize(A, n2) ->
+                               exists k: Nat; n2 = mul(k, m)) {
+                          @inductive-hypothesis |
+                            forall n2: Nat;
+                              lessThan(n2, n) ->
+                              (forall A: Set;
+                                 isAUnionOfCosets(A, Subgroup) ->
+                                 hasSize(A, n2) ->
+                                 exists k: Nat; n2 = mul(k, m))
+                            [by hypothesis given-inductive-hypothesis]
+                          @generalize-a |
+                            fix A: Set {
+                              @given-a-is-a-union-of-cosets |
+                                assume isAUnionOfCosets(A, Subgroup) {
+                                  @a-is-a-union-of-cosets |
+                                    isAUnionOfCosets(A, Subgroup)
+                                    [by hypothesis given-a-is-a-union-of-cosets]
+                                  @given-a-has-size-n |
+                                    assume hasSize(A, n) {
+                                      @a-has-size-n |
+                                        hasSize(A, n)
+                                        [by hypothesis given-a-has-size-n]
+                                      @n-is-zero-or-a-successor |
+                                        n = ZERO or (exists j: Nat; n = succ(j))
+                                        [using specialize peano.zeroOrSucc(n)]
+                                      @when-zero |
+                                        assume n = ZERO {
+                                          @n-is-zero |
+                                            n = ZERO
+                                            [by hypothesis when-zero]
+                                          @zero-times-m |
+                                            mul(ZERO, m) = ZERO
+                                            [using specialize peano.mulZeroLeft(m)]
+                                          @zero-is-zero-times-m |
+                                            ZERO = mul(ZERO, m)
+                                            [by symmetry zero-times-m]
+                                          @n-is-zero-times-m |
+                                            n = mul(ZERO, m)
+                                            [by rewrite n-is-zero zero-is-zero-times-m]
+                                          @conclusion-no-cosets |
+                                            exists k: Nat; n = mul(k, m)
+                                            [by witness(ZERO) n-is-zero-times-m]
+                                        }
+                                      @when-successor |
+                                        assume exists j: Nat; n = succ(j) {
+                                          @n-is-a-successor |
+                                            exists j: Nat; n = succ(j)
+                                            [by hypothesis when-successor]
+                                          @with-predecessor-j |
+                                            unpack j: Nat from n-is-a-successor {
+                                              @n-is-succ-j |
+                                                n = succ(j)
+                                                [by hypothesis with-predecessor-j]
+                                              @a-has-size-succ-j |
+                                                hasSize(A, succ(j))
+                                                [by rewrite n-is-succ-j a-has-size-n]
+                                              @a-has-a-point |
+                                                exists point: Element; member(point, A)
+                                                [using specialize set.sizedSetHasAMember(A, j)
+                                                  a-has-size-succ-j]
+                                              @with-point-g |
+                                                unpack g: Element from a-has-a-point {
+                                                  @g-in-a |
+                                                    member(g, A)
+                                                    [by hypothesis with-point-g]
+                                                  @left-multiplication-by-g-exists |
+                                                    exists f: Fn; forall y: Element; apply(f, y) = op(g, y)
+                                                    [using specialize leftMultiplicationExists(g)]
+                                                  @with-multiplication-f |
+                                                    unpack f: Fn from left-multiplication-by-g-exists {
+                                                      @f-multiplies-by-g |
+                                                        forall y: Element; apply(f, y) = op(g, y)
+                                                        [by hypothesis with-multiplication-f]
+                                                      @the-coset-exists |
+                                                        exists Coset: Set; self_map.isImageOf(Coset, f, Subgroup)
+                                                        [using specialize self_map.theImageSetExists(f, Subgroup)]
+                                                      @with-coset |
+                                                        unpack Coset: Set from the-coset-exists {
+                                                          @coset-is-the-image |
+                                                            self_map.isImageOf(Coset, f, Subgroup)
+                                                            [by hypothesis with-coset]
+                                                          @coset-has-size-m |
+                                                            hasSize(Coset, m)
+                                                            [using specialize aLeftCosetHasTheSizeOfTheSubgroup(f, g,
+                                                              Subgroup, Coset, m) f-multiplies-by-g coset-is-the-image
+                                                              subgroup-has-size-m]
+                                                          @coset-lies-in-a |
+                                                            subset(Coset, A)
+                                                            [using specialize aCosetOfAPointLiesInTheUnion(A, Subgroup,
+                                                              Coset, f, g) a-is-a-union-of-cosets g-in-a f-multiplies-by-g
+                                                              coset-is-the-image]
+                                                          @the-rest-has-a-size |
+                                                            exists r: Nat;
+                                                              hasSize(difference(A, Coset), r) and n = add(m, r)
+                                                            [using specialize set.aSubsetSplitsTheSize(Coset, A, n, m)
+                                                              coset-lies-in-a a-has-size-n coset-has-size-m]
+                                                          @the-rest-is-a-union-of-cosets |
+                                                            isAUnionOfCosets(difference(A, Coset), Subgroup)
+                                                            [using specialize removingACosetLeavesAUnionOfCosets(A,
+                                                              Subgroup, Coset, f, g) subgroup-is-a-subgroup
+                                                              a-is-a-union-of-cosets f-multiplies-by-g coset-is-the-image]
+                                                          @with-size-of-the-rest-r |
+                                                            unpack r: Nat from the-rest-has-a-size {
+                                                              @the-rest-facts |
+                                                                hasSize(difference(A, Coset), r) and n = add(m, r)
+                                                                [by hypothesis with-size-of-the-rest-r]
+                                                              @the-rest-has-size-r |
+                                                                hasSize(difference(A, Coset), r)
+                                                                [by and_lhs the-rest-facts]
+                                                              @n-is-m-plus-r |
+                                                                n = add(m, r)
+                                                                [by and_rhs the-rest-facts]
+                                                              @r-plus-zero-is-below-r-plus-m |
+                                                                lessThan(add(r, ZERO), add(r, m))
+                                                                [using specialize peano.additionPreservesOrder(ZERO, m, r)
+                                                                  m-is-positive]
+                                                              @r-plus-zero-is-r |
+                                                                add(r, ZERO) = r
+                                                                [using specialize peano.addZeroRight(r)]
+                                                              @r-is-below-r-plus-m |
+                                                                lessThan(r, add(r, m))
+                                                                [by rewrite r-plus-zero-is-r r-plus-zero-is-below-r-plus-m]
+                                                              @r-plus-m-swaps |
+                                                                add(r, m) = add(m, r)
+                                                                [using specialize peano.addIsCommutative(r, m)]
+                                                              @r-is-below-m-plus-r |
+                                                                lessThan(r, add(m, r))
+                                                                [by rewrite r-plus-m-swaps r-is-below-r-plus-m]
+                                                              @the-rest-is-smaller |
+                                                                lessThan(r, n)
+                                                                [by rewrite n-is-m-plus-r r-is-below-m-plus-r]
+                                                              @the-rest-is-a-multiple |
+                                                                exists k: Nat; r = mul(k, m)
+                                                                [using specialize inductive-hypothesis(r,
+                                                                  difference(A, Coset)) the-rest-is-smaller
+                                                                  the-rest-is-a-union-of-cosets the-rest-has-size-r]
+                                                              @with-cofactor-k |
+                                                                unpack k: Nat from the-rest-is-a-multiple {
+                                                                  @r-is-k-times-m |
+                                                                    r = mul(k, m)
+                                                                    [by hypothesis with-cofactor-k]
+                                                                  @one-more-coset |
+                                                                    mul(succ(k), m) = add(mul(k, m), m)
+                                                                    [using specialize peano.mulSuccLeft(k, m)]
+                                                                  @n-is-succ-k-times-m |
+                                                                    n = mul(succ(k), m)
+                                                                    [using arithmetic n-is-m-plus-r r-is-k-times-m
+                                                                      one-more-coset]
+                                                                  @conclusion-n-is-a-multiple-at-k |
+                                                                    exists k2: Nat; n = mul(k2, m)
+                                                                    [by witness(succ(k)) n-is-succ-k-times-m]
+                                                                }
+                                                              @conclusion-n-is-a-multiple-at-r |
+                                                                exists k: Nat; n = mul(k, m)
+                                                                [by unpacked with-cofactor-k]
+                                                            }
+                                                          @conclusion-n-is-a-multiple-at-the-coset |
+                                                            exists k: Nat; n = mul(k, m)
+                                                            [by unpacked with-size-of-the-rest-r]
+                                                        }
+                                                      @conclusion-n-is-a-multiple-at-f |
+                                                        exists k: Nat; n = mul(k, m)
+                                                        [by unpacked with-coset]
+                                                    }
+                                                  @conclusion-n-is-a-multiple-at-g |
+                                                    exists k: Nat; n = mul(k, m)
+                                                    [by unpacked with-multiplication-f]
+                                                }
+                                              @conclusion-n-is-a-multiple-at-j |
+                                                exists k: Nat; n = mul(k, m)
+                                                [by unpacked with-point-g]
+                                            }
+                                          @conclusion-peeled-a-coset |
+                                            exists k: Nat; n = mul(k, m)
+                                            [by unpacked with-predecessor-j]
+                                        }
+                                      @conclusion-n-is-a-multiple |
+                                        exists k: Nat; n = mul(k, m)
+                                        [by common_conclusion n-is-zero-or-a-successor when-zero
+                                          when-successor]
+                                    }
+                                  @size-implies-a-multiple |
+                                    hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+                                    [by discharge given-a-has-size-n]
+                                }
+                              @union-implies-a-multiple |
+                                isAUnionOfCosets(A, Subgroup) ->
+                                hasSize(A, n) ->
+                                exists k: Nat; n = mul(k, m)
+                                [by discharge given-a-is-a-union-of-cosets]
+                            }
+                          @discharge-a |
+                            forall A: Set;
+                              isAUnionOfCosets(A, Subgroup) ->
+                              hasSize(A, n) ->
+                              exists k: Nat; n = mul(k, m)
+                            [by generalize generalize-a]
+                        }
+                      @induction-step-at-k |
+                        (forall n2: Nat;
+                           lessThan(n2, n) ->
+                           (forall A: Set;
+                              isAUnionOfCosets(A, Subgroup) ->
+                              hasSize(A, n2) ->
+                              exists k: Nat; n2 = mul(k, m))) ->
+                        (forall A: Set;
+                           isAUnionOfCosets(A, Subgroup) ->
+                           hasSize(A, n) ->
+                           exists k: Nat; n = mul(k, m))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall n: Nat;
+                      (forall n2: Nat;
+                         lessThan(n2, n) ->
+                         (forall A: Set;
+                            isAUnionOfCosets(A, Subgroup) ->
+                            hasSize(A, n2) ->
+                            exists k: Nat; n2 = mul(k, m))) ->
+                      (forall A: Set;
+                         isAUnionOfCosets(A, Subgroup) ->
+                         hasSize(A, n) ->
+                         exists k: Nat; n = mul(k, m))
+                    [by generalize induction-step]
+                  @conclusion-every-union-of-cosets |
+                    forall n: Nat; forall A: Set;
+                      isAUnionOfCosets(A, Subgroup) -> hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+                    [using instantiation strongInduction(
+                      (fun n: Nat => forall A: Set;
+                         isAUnionOfCosets(A, Subgroup) ->
+                         hasSize(A, n) ->
+                         exists k: Nat; n = mul(k, m))) induction-step-for-all-k]
+                }
+              @size-implies-every-union-divides |
+                hasSize(Subgroup, m) ->
+                forall n: Nat; forall A: Set;
+                  isAUnionOfCosets(A, Subgroup) -> hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+                [by discharge given-subgroup-has-size-m]
+            }
+          @subgroup-implies-every-union-divides |
+            isSubgroup(Subgroup) ->
+            hasSize(Subgroup, m) ->
+            forall n: Nat; forall A: Set;
+              isAUnionOfCosets(A, Subgroup) -> hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+            [by discharge given-subgroup-is-a-subgroup]
+        }
+      @discharge-m |
+        forall m: Nat;
+          isSubgroup(Subgroup) ->
+          hasSize(Subgroup, m) ->
+          forall n: Nat; forall A: Set;
+            isAUnionOfCosets(A, Subgroup) -> hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall m: Nat;
+      isSubgroup(Subgroup) ->
+      hasSize(Subgroup, m) ->
+      forall n: Nat; forall A: Set;
+        isAUnionOfCosets(A, Subgroup) -> hasSize(A, n) -> exists k: Nat; n = mul(k, m)
+    [by generalize generalize-subgroup]
+qed
+
+// Lagrange for the whole group: the carrier holds every product, so it is a union of cosets.
+theorem theOrderOfASubgroupDividesTheOrderOfTheGroup:
+  forall Subgroup: Set; forall m, n: Nat;
+    isSubgroup(Subgroup) ->
+    hasSize(Subgroup, m) ->
+    hasSize(complement(EMPTY_SET), n) ->
+    exists k: Nat; n = mul(k, m)
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-a |
+        fix a: Element {
+          @generalize-h |
+            fix h: Element {
+              @the-product-is-in-the-carrier |
+                member(op(a, h), complement(EMPTY_SET))
+                [using specialize everyElementIsInTheCarrier(op(a, h))]
+              @conclusion-the-carrier-holds-the-product |
+                member(a, complement(EMPTY_SET)) ->
+                member(h, Subgroup) ->
+                member(op(a, h), complement(EMPTY_SET))
+                [using tautology the-product-is-in-the-carrier]
+            }
+          @discharge-h |
+            forall h: Element;
+              member(a, complement(EMPTY_SET)) ->
+              member(h, Subgroup) ->
+              member(op(a, h), complement(EMPTY_SET))
+            [by generalize generalize-h]
+        }
+      @the-carrier-is-closed |
+        forall a, h: Element;
+          member(a, complement(EMPTY_SET)) ->
+          member(h, Subgroup) ->
+          member(op(a, h), complement(EMPTY_SET))
+        [by generalize generalize-a]
+      @carrier-unfolds |
+        isAUnionOfCosets(complement(EMPTY_SET), Subgroup) iff
+        (forall a, h: Element;
+           member(a, complement(EMPTY_SET)) ->
+           member(h, Subgroup) ->
+           member(op(a, h), complement(EMPTY_SET)))
+        [using specialize definition(isAUnionOfCosets)(complement(EMPTY_SET), Subgroup)]
+      @the-carrier-is-a-union-of-cosets |
+        isAUnionOfCosets(complement(EMPTY_SET), Subgroup)
+        [using tautology carrier-unfolds the-carrier-is-closed]
+      @generalize-m |
+        fix m: Nat {
+          @generalize-n |
+            fix n: Nat {
+              @conclusion-the-order-divides-at-m-n |
+                isSubgroup(Subgroup) ->
+                hasSize(Subgroup, m) ->
+                hasSize(complement(EMPTY_SET), n) ->
+                exists k: Nat; n = mul(k, m)
+                [using specialize theOrderOfASubgroupDividesTheSizeOfAUnionOfItsCosets(Subgroup, m,
+                  n, complement(EMPTY_SET)) the-carrier-is-a-union-of-cosets]
+            }
+          @discharge-n |
+            forall n: Nat;
+              isSubgroup(Subgroup) ->
+              hasSize(Subgroup, m) ->
+              hasSize(complement(EMPTY_SET), n) ->
+              exists k: Nat; n = mul(k, m)
+            [by generalize generalize-n]
+        }
+      @discharge-m |
+        forall m, n: Nat;
+          isSubgroup(Subgroup) ->
+          hasSize(Subgroup, m) ->
+          hasSize(complement(EMPTY_SET), n) ->
+          exists k: Nat; n = mul(k, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall m, n: Nat;
+      isSubgroup(Subgroup) ->
+      hasSize(Subgroup, m) ->
+      hasSize(complement(EMPTY_SET), n) ->
+      exists k: Nat; n = mul(k, m)
+    [by generalize generalize-subgroup]
+qed
+
+// Lagrange between two subgroups: a larger subgroup holds a·h for each of its points a and each
+// h of the smaller one, so it is a union of the smaller one's cosets.
+theorem theOrderOfASubgroupDividesTheOrderOfALargerOne:
+  forall Subgroup, A: Set; forall m, n: Nat;
+    isSubgroup(Subgroup) ->
+    isSubgroup(A) ->
+    subset(Subgroup, A) ->
+    hasSize(Subgroup, m) ->
+    hasSize(A, n) ->
+    exists k: Nat; n = mul(k, m)
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-a |
+        fix A: Set {
+          @generalize-m |
+            fix m: Nat {
+              @generalize-n |
+                fix n: Nat {
+                  @given-subgroup-is-a-subgroup |
+                    assume isSubgroup(Subgroup) {
+                      @subgroup-is-a-subgroup |
+                        isSubgroup(Subgroup)
+                        [by hypothesis given-subgroup-is-a-subgroup]
+                      @given-a-is-a-subgroup |
+                        assume isSubgroup(A) {
+                          @a-is-a-subgroup |
+                            isSubgroup(A)
+                            [by hypothesis given-a-is-a-subgroup]
+                          @a-unfolds |
+                            isSubgroup(A) iff
+                            (member(E, A) and
+                             (forall a, b: Element;
+                                member(a, A) -> member(b, A) -> member(op(a, b), A)) and
+                             (forall a: Element; member(a, A) -> member(inverse(a), A)))
+                            [using specialize definition(isSubgroup)(A)]
+                          @a-is-closed |
+                            forall a, b: Element;
+                              member(a, A) -> member(b, A) -> member(op(a, b), A)
+                            [using tautology a-unfolds a-is-a-subgroup]
+                          @given-subgroup-inside-a |
+                            assume subset(Subgroup, A) {
+                              @subgroup-inside-a |
+                                subset(Subgroup, A)
+                                [by hypothesis given-subgroup-inside-a]
+                              @generalize-c |
+                                fix c: Element {
+                                  @generalize-h |
+                                    fix h: Element {
+                                      @h-in-a-from-subgroup |
+                                        member(h, Subgroup) -> member(h, A)
+                                        [by apply_at(h) subgroup-inside-a]
+                                      @a-closed-at-c-h |
+                                        member(c, A) -> member(h, A) -> member(op(c, h), A)
+                                        [by apply_at(c, h) a-is-closed]
+                                      @conclusion-a-holds-the-product |
+                                        member(c, A) -> member(h, Subgroup) -> member(op(c, h), A)
+                                        [using tautology h-in-a-from-subgroup a-closed-at-c-h]
+                                    }
+                                  @discharge-h |
+                                    forall h: Element;
+                                      member(c, A) -> member(h, Subgroup) -> member(op(c, h), A)
+                                    [by generalize generalize-h]
+                                }
+                              @a-is-closed-under-the-subgroup |
+                                forall c, h: Element;
+                                  member(c, A) -> member(h, Subgroup) -> member(op(c, h), A)
+                                [by generalize generalize-c]
+                              @union-unfolds |
+                                isAUnionOfCosets(A, Subgroup) iff
+                                (forall a, h: Element;
+                                   member(a, A) -> member(h, Subgroup) -> member(op(a, h), A))
+                                [using specialize definition(isAUnionOfCosets)(A, Subgroup)]
+                              @a-is-a-union-of-cosets |
+                                isAUnionOfCosets(A, Subgroup)
+                                [using tautology union-unfolds a-is-closed-under-the-subgroup]
+                              @conclusion-the-order-divides |
+                                hasSize(Subgroup, m) ->
+                                hasSize(A, n) ->
+                                exists k: Nat; n = mul(k, m)
+                                [using specialize theOrderOfASubgroupDividesTheSizeOfAUnionOfItsCosets(
+                                  Subgroup, m, n, A) subgroup-is-a-subgroup a-is-a-union-of-cosets]
+                            }
+                          @inside-implies-the-order-divides |
+                            subset(Subgroup, A) ->
+                            hasSize(Subgroup, m) ->
+                            hasSize(A, n) ->
+                            exists k: Nat; n = mul(k, m)
+                            [by discharge given-subgroup-inside-a]
+                        }
+                      @a-subgroup-implies-the-order-divides |
+                        isSubgroup(A) ->
+                        subset(Subgroup, A) ->
+                        hasSize(Subgroup, m) ->
+                        hasSize(A, n) ->
+                        exists k: Nat; n = mul(k, m)
+                        [by discharge given-a-is-a-subgroup]
+                    }
+                  @subgroup-implies-the-order-divides |
+                    isSubgroup(Subgroup) ->
+                    isSubgroup(A) ->
+                    subset(Subgroup, A) ->
+                    hasSize(Subgroup, m) ->
+                    hasSize(A, n) ->
+                    exists k: Nat; n = mul(k, m)
+                    [by discharge given-subgroup-is-a-subgroup]
+                }
+              @discharge-n |
+                forall n: Nat;
+                  isSubgroup(Subgroup) ->
+                  isSubgroup(A) ->
+                  subset(Subgroup, A) ->
+                  hasSize(Subgroup, m) ->
+                  hasSize(A, n) ->
+                  exists k: Nat; n = mul(k, m)
+                [by generalize generalize-n]
+            }
+          @discharge-m |
+            forall m, n: Nat;
+              isSubgroup(Subgroup) ->
+              isSubgroup(A) ->
+              subset(Subgroup, A) ->
+              hasSize(Subgroup, m) ->
+              hasSize(A, n) ->
+              exists k: Nat; n = mul(k, m)
+            [by generalize generalize-m]
+        }
+      @discharge-a |
+        forall A: Set; forall m, n: Nat;
+          isSubgroup(Subgroup) ->
+          isSubgroup(A) ->
+          subset(Subgroup, A) ->
+          hasSize(Subgroup, m) ->
+          hasSize(A, n) ->
+          exists k: Nat; n = mul(k, m)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall Subgroup, A: Set; forall m, n: Nat;
+      isSubgroup(Subgroup) ->
+      isSubgroup(A) ->
+      subset(Subgroup, A) ->
+      hasSize(Subgroup, m) ->
+      hasSize(A, n) ->
+      exists k: Nat; n = mul(k, m)
+    [by generalize generalize-subgroup]
 qed
