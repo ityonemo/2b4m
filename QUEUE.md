@@ -14,25 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: sweep std for predicate conjuncts nothing consumes
-
-`isTheIntegerDecomposition`'s coprimality conjunct put both monomials at index ZERO, so the
-polynomial's only nonzero coefficient was `r + s`: the condition was about the single number
-`r+s`, not about `r` and `s` being coprime. It checked green, and would have forever, because
-nothing downstream consumed it.
-
-This is the *restated argument* failure mode: a type-correct encoding of a different claim
-than the source makes. Building the consumer is what exposes it: it forced "what ARE this
-polynomial's coefficients", and the probe answered `add(r, s)`.
-
-**The sweep:** every std predicate whose definition is a conjunction, checked conjunct by
-conjunct for a proof that USES that conjunct after unfolding the definition. A conjunct no
-proof reads gets a consumer: a small `exercise` that derives the consequence the conjunct is
-meant to carry, which fails if the encoding says something else. Open: how to find "a proof
-reads this conjunct" mechanically (the `and_lhs`/`and_rhs` and `tautology` sites after a
-`by definition` step), or whether a per-predicate read is the honest method.
-
-## Then: two size bridges in std/group
+## Next: two size bridges in std/group
 
 An isomorphism preserves `size`, |G| = |H|: reuse
 `std/set/self-map.b4m`'s "a bijection carries a size" along φ (Theorem 9.6 (4) and (5) have
