@@ -23,7 +23,3 @@ not be re-probed says so.
 
 Not defects — real boundaries that cost a round each until known. Some are also documented
 elsewhere; they stay here because the COST is the point.
-
-## 23. Smaller language facts, each of which cost a round
-
-- **A schema cannot recurse on its own argument**, and the growing-term form HANGS.

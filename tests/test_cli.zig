@@ -17,7 +17,7 @@ pub fn addTests(
     const no_args = b.addRunArtifact(exe);
     no_args.has_side_effects = true;
     no_args.expectStdErrEqual(
-        "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n" ++
+        "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--schema-repeats=<n>] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n" ++
             "       2b4m fmt [--check] <file.b4m|.md>\n" ++
             "       2b4m index <file.b4m>\n" ++
             "       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n" ++
@@ -219,6 +219,15 @@ pub fn addTests(
         \\tests/cases/schema/schema_cycle.b4m:15:26: error: cyclic schema instantiation of 'loopy'
         \\
     );
+
+    // two schemas instantiating each other: the instance in progress up the chain is a cycle,
+    // so the pair fails rather than stalling, and nothing resting on it passes
+    ctx.fail(&.{ "check", "tests/cases/schema/schema_mutual_cycle_bad.b4m" }, "tests/cases/schema/schema_mutual_cycle_bad.b4m:22:26: error: cyclic schema instantiation of 'ping'\n");
+    // a schema instantiating itself at a growing argument: cut off at the repeat limit, both
+    // at a given limit and at the default, rather than running out of memory
+    ctx.fail(&.{ "check", "--schema-repeats=50", "tests/cases/schema/schema_growing_bad.b4m" }, "tests/cases/schema/schema_growing_bad.b4m:14:26: error: schema 'grows' would appear 51 times in one chain of instances, past the limit of 50 (`--schema-repeats`); a schema's proof is the same at every instance, so a schema that instantiates itself never finishes\n");
+    ctx.fail(&.{ "check", "tests/cases/schema/schema_growing_bad.b4m" }, "tests/cases/schema/schema_growing_bad.b4m:14:26: error: schema 'grows' would appear 1001 times in one chain of instances, past the limit of 1000 (`--schema-repeats`); a schema's proof is the same at every instance, so a schema that instantiates itself never finishes\n");
+    ctx.fail(&.{ "check", "--schema-repeats=0", "tests/cases/schema/schema_growing_bad.b4m" }, "error: --schema-repeats needs at least 1 (every schema appears once in its own chain)\n");
 
     // a deep but terminating instantiation chain (10 distinct schemas) is
     // accepted — the old inst_depth cap wrongly rejected it

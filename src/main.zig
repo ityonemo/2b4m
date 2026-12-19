@@ -698,7 +698,7 @@ pub fn main(init: std.process.Init) !u8 {
         try out.writeAll(
             \\2b4m — a proof checker
             \\
-            \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--list-proved[=PATH]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
+            \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--list-proved[=PATH]] [--schema-repeats=<n>] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
             \\       2b4m fmt [--check] <file.b4m|.md>
             \\       2b4m index <file.b4m>
             \\       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…
@@ -729,6 +729,10 @@ pub fn main(init: std.process.Init) !u8 {
             \\CITATION with run-varying task indices. Synthetic accelerant
             \\instances and model transfers are excluded: their names and
             \\their very existence are demand-order dependent.
+            \\--schema-repeats=<n> (default 1000) is how many times one schema may
+            \\appear in a chain of instances before the check fails. A schema that
+            \\instantiates itself never finishes; every proof that can check uses each
+            \\schema once per chain, so the limit never changes which proofs pass.
             \\Engine-developer flags (--perf, --perf-memory, --audit-task-arenas,
             \\--chaos) are described in DEBUG.md.
             \\--axioms additionally reports what the proof BOTTOMS OUT IN: every
@@ -824,7 +828,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 2 and std.mem.eql(u8, args[1], "edit")) {
         return editCommand(arena, std_root, args[2..]);
     }
-    const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n" ++
+    const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--schema-repeats=<n>] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n" ++
         "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query fact <file.b4m> <name> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
     if (args.len < 3 or !std.mem.eql(u8, args[1], "check")) {
         return fail(usage, .{});
@@ -884,6 +888,10 @@ pub fn main(init: std.process.Init) !u8 {
                 return fail("error: --io-threads= takes a thread count, e.g. --io-threads=16\n", .{});
             if (verify.io_threads.? == 0) return fail("error: --io-threads needs at least one thread (use --sync-io for no pool)\n", .{});
             if (verify.io_threads.? > b4m.Verify.max_io_threads) return fail("error: --io-threads is capped at {d}\n", .{b4m.Verify.max_io_threads});
+        } else if (std.mem.startsWith(u8, arg, "--schema-repeats=")) {
+            verify.schema_repeats = std.fmt.parseInt(u32, arg["--schema-repeats=".len..], 10) catch
+                return fail("error: --schema-repeats= takes a count, e.g. --schema-repeats=100\n", .{});
+            if (verify.schema_repeats == 0) return fail("error: --schema-repeats needs at least 1 (every schema appears once in its own chain)\n", .{});
         } else if (std.mem.eql(u8, arg, "--sync-io")) {
             verify.sync_io = true;
         } else if (std.mem.startsWith(u8, arg, "--io-delay=")) {

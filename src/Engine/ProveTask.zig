@@ -88,6 +88,12 @@ parent: ?FactKV.Key = null,
 /// args (durable TermOffs — copied into the task's own scratchpad on the first run). When
 /// set, `run` builds State from it directly, bypassing the name-scan `locate`.
 instance: ?Instance = null,
+/// THE INSTANCE CHAIN: the schema-instance proofs above this one, innermost first, each naming its
+/// task and schema. Set only on an instance task, by the proof that instantiated it. A schema's
+/// proof is the same at every instance, so an instance already in progress up the chain is a
+/// cycle, and a schema repeated along it is a regress that never ends; both are refused at the
+/// instantiation (`Prove.checkChain`). Null for a root, or a proof no instance demanded.
+chain: ?*const ChainLink = null,
 /// resumable production state; created on the first owning entry.
 st: ?*State = null,
 /// Proof expansions in progress across a suspension (`Expand.Resumable`): [0] the proof as
@@ -98,6 +104,14 @@ parked_prove: ?*Prove = null,
 /// Is this task checking an accelerant's generated proof (an instance of a synthetic schema)?
 /// Decided on the first entry and cached; `--perf` counts the task's work as synthetic.
 synthetic: ?bool = null,
+
+/// One schema-instance proof in a chain: its task, its schema, and the instance above it.
+pub const ChainLink = struct {
+    task: Engine.TaskIndex,
+    schema_file: InternPool.Index,
+    schema_name: StrId,
+    up: ?*const ChainLink,
+};
 
 /// A schema-instance production request. `args` are DURABLE (reify'd by the citer into
 /// `extra`) so they survive the payload and cross into the instance's own scratchpad.
@@ -979,6 +993,8 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     prove.model = task.model;
     // PROOF TREE: everything this proof demands records THIS fact as its parent.
     prove.self_key = .{ .namespace = ns, .name = task.name };
+    prove.chain = task.chain;
+    prove.own_schema = .{ .file = task.file, .name = inst.schema_name };
     prove.source_ast = if (inst_source_proof) |src| try Expand.pairSource(ta, .{ .formula = schema_formula, .steps = schema_steps.? }, src) else null;
 
     // rebuild the live SchemaArgs by copying each durable arg into the task's scratchpad.

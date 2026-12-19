@@ -190,6 +190,10 @@ painted_production: bool = false,
 /// Null only for a context with no owning fact (the statement-elaboration helper). See
 /// `Context.proof_parent`.
 self_key: ?FactKV.Key = null,
+/// When this proof is a SCHEMA INSTANCE: the instances above it (`ProveTask.chain`) and its own
+/// schema. An instance it demands extends the chain with this one (`checkChain`).
+chain: ?*const ProveTask.ChainLink = null,
+own_schema: ?struct { file: InternPool.Index, name: StrId } = null,
 /// VALUE-PARAM GUARD WRAPPERS around a model-transferred schema instance's proof (injected by
 /// the instance ProveTask): the outermost `guard_wrappers` block levels are `assume good(p)`
 /// blocks whose export claims (`good(p) -> …`) are TARGET-space steps with no source-space
@@ -2251,8 +2255,8 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
         .in_flight => |owner| {
-            if (owner == self.h.self_index) {
-                // demanding the very instance THIS task is proving — a self-cycle.
+            if (self.ownsUpChain(owner)) {
+                // demanding an instance THIS task, or an instance above it, is proving — a cycle.
                 self.ctx.sink.add(self.diagFile(), c.schema.?.start, "cyclic schema instantiation of '{s}'", .{self.text(c.schema.?)}) catch return error.OutOfMemory;
                 return .failed;
             }
@@ -2264,6 +2268,10 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
         .pending => {},
     };
     // ABSENT: reify the args (and their source twins) durably + rack the instance ProveTask.
+    const chain = switch (try self.childChain(rs.file, rs.name, c.schema.?.start)) {
+        .chain => |l| l,
+        .repeated => return .failed,
+    };
     const durable = try self.reifyArgs(pnames, args);
     const durable_source = if (args_source == args) durable else try self.reifyArgs(pnames, args_source);
     const blocker = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{
@@ -2275,8 +2283,39 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
         .model = inst_model, // monomorphize the schema body UNDER the transfer's model (none for a discharged schema)
         .parent = self.self_key, // proof tree: this instance exists because THIS proof cited it
         .instance = .{ .schema_name = rs.name, .params = pnames, .args = durable, .args_source = durable_source },
+        .chain = chain,
     }));
     return .{ .blocked = blocker };
+}
+
+/// Is task `owner` this proof, or a schema instance above it in the chain? An instance in progress
+/// there is a CYCLE: it is waiting, directly or through the chain, on this proof.
+fn ownsUpChain(self: *const Prove, owner: Engine.TaskIndex) bool {
+    if (owner == self.h.self_index) return true;
+    var link = self.chain;
+    while (link) |l| : (link = l.up) if (l.task == owner) return true;
+    return false;
+}
+
+/// The chain an instance of schema `(file, name)` demanded by this proof starts with: this proof's
+/// link over its own chain when it is itself an instance, else empty. `.repeated` when the schema
+/// would then appear more than `Verify.schema_repeats` times, diagnosed at `loc`: a schema's proof
+/// is the same at every instance, so a chain that repeats one never ends.
+fn childChain(self: *Prove, file: InternPool.Index, name: StrId, loc: u32) Allocator.Error!union(enum) { chain: ?*const ProveTask.ChainLink, repeated } {
+    const own = self.own_schema orelse return .{ .chain = null };
+    const link = try self.ctx.arena.create(ProveTask.ChainLink);
+    link.* = .{ .task = self.h.self_index, .schema_file = own.file, .schema_name = own.name, .up = self.chain };
+    var count: u32 = 1; // the instance being demanded
+    var walk: ?*const ProveTask.ChainLink = link;
+    while (walk) |l| : (walk = l.up) {
+        if (l.schema_file == file and l.schema_name == name) count += 1;
+    }
+    const limit = self.ctx.verify.schema_repeats;
+    if (count > limit) {
+        self.ctx.sink.add(self.diagFile(), loc, "schema '{s}' would appear {d} times in one chain of instances, past the limit of {d} (`--schema-repeats`); a schema's proof is the same at every instance, so a schema that instantiates itself never finishes", .{ self.ctx.interner.stringBytes(name), count, limit }) catch return error.OutOfMemory;
+        return .repeated;
+    }
+    return .{ .chain = link };
 }
 
 /// Demand (fetch) every sort token of `rs`'s parameter list in the schema's own namespace —
@@ -2962,7 +3001,7 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
         .in_flight => |owner| {
-            if (owner == self.h.self_index) {
+            if (self.ownsUpChain(owner)) {
                 self.ctx.sink.add(self.diagFile(), rtok.start, "cyclic schema instantiation of '{s}'", .{self.ctx.interner.stringBytes(sk.name)}) catch return error.OutOfMemory;
                 return .failed;
             }
@@ -2972,6 +3011,10 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         // target, or an alias origin, so this is unreachable in practice —
         // treated as not-yet-available rather than asserted away.
         .pending => {},
+    };
+    const chain = switch (try self.childChain(sk.file, sk.name, rtok.start)) {
+        .chain => |l| l,
+        .repeated => return .failed,
     };
     const durable = try self.reifyArgs(pnames, args);
     const durable_source = if (args_source == args) durable else try self.reifyArgs(pnames, args_source);
@@ -2985,6 +3028,7 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         .model = cite_model orelse self.model,
         .parent = self.self_key, // proof tree: a transferred schema's instance
         .instance = .{ .schema_name = sk.name, .params = pnames, .args = durable, .args_source = durable_source },
+        .chain = chain,
     }));
     return .{ .blocked = blocker };
 }

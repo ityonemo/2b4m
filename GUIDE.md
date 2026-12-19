@@ -1130,6 +1130,17 @@ care about assistant speed is a design smell, so any such cache would have to
 earn its keep without expanding what must be trusted. For now, caching stays
 in the language, as named theorems.)
 
+**A schema cannot instantiate itself.** Its proof is the same at every instance, so a proof that
+instantiates its own schema, directly or through another, always reaches a further instance and
+never ends. Two checks stop it at the instantiation that would continue it. An instance already
+in progress further up the chain is reported as `cyclic schema instantiation of 'ping'`. A schema
+that would appear more than `--schema-repeats` times in one chain (default 1000) is reported
+with that limit. The second catches a schema that instantiates itself at a growing argument,
+where every instance is new. Every proof that can check uses each schema once per chain, so the
+limit never changes which proofs pass, only how soon a runaway one stops. Recursion over a
+schema's argument comes from an induction principle the proof cites, not from the schema
+citing itself.
+
 ### KEYWORD: intheory
 
 Forward-declares a theorem: `intheory <name>` promises that `<name>` will be

@@ -1244,8 +1244,7 @@ fn reportWedge(self: *Context, eng: *Engine) !void {
     // Name each cycle member by the fact it claimed but never published, ordered by
     // declaration site so the report does not depend on task numbering (which is
     // scheduling, not content — see `Verify.chaos_seed`).
-    const Member = struct { file: FileId, loc: u32, name: []const u8 };
-    var members: std.ArrayList(Member) = .empty;
+    var members: std.ArrayList(WedgeMember) = .empty;
     for (stuck) |w| {
         if (!w.in_cycle) continue; // parked behind a failure: already diagnosed
         const key = self.facts.claimOf(self.io, w.task) orelse continue;
@@ -1255,13 +1254,10 @@ fn reportWedge(self: *Context, eng: *Engine) !void {
         // `arithmetic` step generates can each demand the other, while the theorem still
         // proves by the ordinary path.) Only an UNPROVEN fact is a genuine wedge.
         if (self.facts.lookup(self.io, key)) |state| if (state == .proven) continue;
-        const home = self.interner.keyOf(key.namespace).namespace.file;
-        const fid = self.fileOf(home) orelse continue;
-        const decl = self.declOf(fid, key.name) orelse continue;
-        const nt = ast.declName(decl);
-        try members.append(self.arena, .{ .file = fid, .loc = nt.start, .name = self.interner.stringBytes(key.name) });
+        if (try self.wedgeMember(key)) |m| try members.append(self.arena, m);
     }
-    if (members.items.len == 0) return;
+    if (members.items.len == 0) return self.reportSilentWedge(stuck);
+    const Member = WedgeMember;
     const lessThan = struct {
         fn f(_: void, x: Member, y: Member) bool {
             if (x.file != y.file) return @intFromEnum(x.file) < @intFromEnum(y.file);
@@ -1277,6 +1273,40 @@ fn reportWedge(self: *Context, eng: *Engine) !void {
         try names.appendSlice(self.arena, m.name);
     }
     for (members.items) |m| {
-        try self.sink.add(@intFromEnum(m.file), m.loc, "'{s}' is part of a citation cycle ({s}) — each proof waits on the next, so none can be proved", .{ m.name, names.items });
+        try self.sink.add(@intFromEnum(m.file), m.loc, "{s} is part of a citation cycle ({s}) — each proof waits on the next, so none can be proved", .{ m.subject, names.items });
     }
+}
+
+/// `name` is how the cycle list names it, `subject` how its own diagnostic does.
+const WedgeMember = struct { file: FileId, loc: u32, name: []const u8, subject: []const u8 };
+
+/// Where a stalled fact was declared, for its diagnostic. A schema INSTANCE (`ping{18a0…}`) has no
+/// declaration of its own, so it is placed at its schema's and named as an instance of it.
+fn wedgeMember(self: *Context, key: FactKV.Key) !?WedgeMember {
+    const home = self.interner.keyOf(key.namespace).namespace.file;
+    const fid = self.fileOf(home) orelse return null;
+    const bytes = self.interner.stringBytes(key.name);
+    if (self.declOf(fid, key.name)) |decl| return .{ .file = fid, .loc = ast.declName(decl).start, .name = bytes, .subject = try std.fmt.allocPrint(self.arena, "'{s}'", .{bytes}) };
+    const brace = std.mem.indexOfScalar(u8, bytes, '{') orelse return null;
+    const schema = try self.interner.internString(bytes[0..brace]);
+    const decl = self.declOf(fid, schema) orelse return null;
+    const schema_bytes = bytes[0..brace];
+    return .{ .file = fid, .loc = ast.declName(decl).start, .name = try std.fmt.allocPrint(self.arena, "{s} (an instance)", .{schema_bytes}), .subject = try std.fmt.allocPrint(self.arena, "an instance of '{s}'", .{schema_bytes}) };
+}
+
+/// THE BACKSTOP. Tasks left parked behind something that published nothing, with no error in the
+/// sink to say why: whatever stalled them failed silently, and a run that ends this way must not
+/// read as a pass. So each unproven one is reported as never proved. A stall behind a diagnosed
+/// failure is left alone, as `reportWedge` leaves it: the failure's own error already fails the run.
+fn reportSilentWedge(self: *Context, stuck: []const Engine.Wedged) !void {
+    if (self.sink.list.items.len != 0) return;
+    var reported = false;
+    for (stuck) |w| {
+        const key = self.facts.claimOf(self.io, w.task) orelse continue;
+        if (self.facts.lookup(self.io, key)) |state| if (state == .proven) continue;
+        const m = (try self.wedgeMember(key)) orelse continue;
+        try self.sink.add(@intFromEnum(m.file), m.loc, "{s} was never proved: its proof waited on another that never finished, and nothing reported why", .{m.subject});
+        reported = true;
+    }
+    if (!reported) try self.sink.add(@intFromEnum(self.root_files.items[0]), 0, "the check stalled: a proof waited on another that never finished, and nothing reported why", .{});
 }
