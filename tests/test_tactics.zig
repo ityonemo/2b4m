@@ -22,6 +22,10 @@ pub fn addTests(
     // simplify always emits kernel steps (never accelerates): the default check accepts it
     ctx.okSilent(&.{ "check", "tests/cases/tactics/simplify/simplify.b4m" });
 
+    // `chad` is another name for `simplify`, in both modes
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/simplify/chad.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/simplify/chad.b4m" });
+
     // unjoinable normal forms: the diagnostic shows both, copy-pasteable
     ctx.fail(&.{ "check", "tests/cases/tactics/simplify/simplify_bad.b4m" }, "tests/cases/tactics/simplify/simplify_bad.b4m:18:16: error: simplify: normal forms differ: 'add(n, ZERO)' vs 'n'\n");
 

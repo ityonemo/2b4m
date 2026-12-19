@@ -3694,11 +3694,16 @@ pub const Parser = struct {
                 // those spellings surface the actionable diagnostics below.
                 if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "import"))
                     return self.fail("'import' is not a citation rule; cite across a file with `using theory(<name>) <fact>`", .{});
-                const rule = switch (self.tok.tag) {
+                var rule = switch (self.tok.tag) {
                     .identifier, .keyword_model, .keyword_theory => self.advance(),
                     .keyword_axiom, .keyword_theorem => return self.fail("'{s}' is no longer a citation rule; cite a fact with `by cite <name>`", .{self.describe()}),
                     else => return self.fail("expected a rule name, got '{s}'", .{self.describe()}),
                 };
+                // `chad` is another name for `simplify`: the engine matches rules by interned
+                // name, so the token takes `simplify`'s.
+                if (std.mem.eql(u8, self.text(rule), "chad")) {
+                    if (self.interner) |ip| rule.name = try ip.internString("simplify");
+                }
                 try self.checkKeyword(kw, rule);
                 // `instantiation NAME(args)` cites a schema by name (always a plain
                 // identifier). `specialize HEAD(args)` cites a forall-quantified
