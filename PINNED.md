@@ -556,6 +556,29 @@ logic kept in accelerants (which is why disequality symmetry is the accelerant
 `disequality_symmetry` and not a case of the kernel's `symmetry`). Because of that ruling, a
 report of the rules a proof uses reads as a report of the axioms it uses.
 
+## 20. `arithmetic` decides strict-order facts over ℤ that no certifier proves
+
+Over `arithmetic(integer)`, the decision accepts these and strict `check` refuses each with
+"'arithmetic' is valid but no certifier could prove it here" (all four certifiers: form not
+in certification scope):
+
+- `M != ZERO` from a cited `lessThan(ZERO, M)`, at a declared `const M: Int`;
+- the ground `not lessThan(ZERO, neg(ONE))`;
+- the ground `lessThan(neg(ONE), ZERO)`;
+- `forall n: Int; lessThan(ZERO, n) -> (not lessThan(n, ZERO))`.
+
+`--fast` passes all four. The workarounds are std facts: `negOneLessThanZero` with
+`lessThanAsymmetric` (both in `std/integer/ordering.b4m`), and for a disequation, an
+`assume x = ZERO` block rewriting the order fact into `lessThan(ZERO, ZERO)` against
+`lessThanIrreflexive` (`std/integer.b4m`). Theorem 9.21 in `aata/9.2-direct-products.md`
+pays both.
+
+What to settle: which certifier should own each shape. A disequation goal and a negated
+order goal both reduce to an order contradiction, so the likely home is `farkas` (negate the
+goal, refute the system), which certifies other linear order goals but declines these shapes.
+`neg(ONE)` as a ground term may also need the numeral reader that the field-numeral
+certifier uses.
+
 ## 19. Design a matrix theory (deferred pending a good design)
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
