@@ -14,52 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: a certificate for `<=` goals over ℕ with a variable addend
-
-**Live.** `[using arithmetic(peano)]` on `peano.lessOrEqual(n, peano.add(n, g))`, with `g` a
-variable, is decided VALID, so `--fast` accepts it, and strict fails with
-
-    'arithmetic' is valid but no certifier could prove it here
-
-The strict form `n < add(n, succ(g))` certifies, through `aGapShowsLessThan` with gap `g`. The
-`<=` goal reaches the certifiers as the disjunction `lessThan(n, add(n, g)) or n = add(n, g)`,
-which none of them takes: which disjunct holds depends on `g`. Fixture:
-`tests/cases/accel/arithmetic_variable_addend_or_equal.b4m`.
-
-**Workaround.** Go through the gap characterization:
-
-```2b4m
-@gap-characterization |
-  forall a, b: Nat; peano.lessOrEqual(a, b) iff (exists d: Nat; peano.add(a, d) = b)
-  [using theory(peano_order) lessOrEqualIsGapExistential]
-```
-
-then `witness` the gap, `equiv_converse`, `modus_ponens`.
-
-**Fix criteria.** A certificate for a `<=` goal whose gap `d` the tower difference computes:
-prove `add(s, d) = t`, `witness` it, and close with `lessOrEqualIsGapExistential`'s converse.
-The workaround above, generated.
-
-**Proposed strategy, for the user's review (not started):**
-
-1. **When it applies.** The decision says `s <= t` is valid, and the tower difference `t − s`,
-   which `arithmetic`'s normal form already computes when it compares the sides, is a TERM `d`
-   with no negative part: `g` for `n <= add(n, g)`.
-2. **The certificate.**
-   - Prove `add(s, d) = t` with the existing equation certifier.
-   - `witness(d)` gives `exists d; add(s, d) = t`.
-   - `equiv_converse` of `lessOrEqualIsGapExistential` at `(s, t)`, then `modus_ponens`, gives
-     `s <= t`.
-3. **Where it goes:** a new link in `arithmetic`'s certifier chain, ahead of `farkas`, so the "no
-   certifier" diagnostic gains a `gap` line.
-4. **Open questions:**
-   - Cover ℤ too?
-   - Is a `<=` between two sums with a common variable part (`add(n, 2) <= add(n, add(g, 3))`) in
-     scope?
-   - Should `lessOrEqualIsGapExistential` be resolved by well-known name in the selected theory,
-     like the other laws?
-
-## Then: a schema argument that carries a closure discharge
+## Next: a schema argument that carries a closure discharge
 
 `std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
 is an ordinary sort: `Points`, `SetSeq` and group sequences all cite it. At permutations, where

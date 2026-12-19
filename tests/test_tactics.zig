@@ -233,11 +233,16 @@ pub fn addTests(
     // nothing (`tactics/arithmetic/arithmetic.b4m` is the licensed control).
     inline for (.{ &.{ "check", "--fast", "tests/cases/accel/nonneg_without_licence.b4m" }, &.{ "check", "tests/cases/accel/nonneg_without_licence.b4m" } }) |args| ctx.failContains(args, "nonneg_without_licence.b4m:16:12: error: arithmetic: false at nonneg(a) := false");
     // `arithmetic(peano)` reads `nonneg` from the selected theory, so a variable addend stays ℕ:
-    // `n < n + succ(g)` certifies, and `n <= n + g` is valid (fast) with no certifier (strict)
+    // `n < n + succ(g)` certifies through `aGapShowsLessThan`, `n <= n + g` through
+    // `lessOrEqualIsGapExistential`; a shared variable part cancels and the gap may be zero
     ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_variable_addend.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_variable_addend.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" });
-    ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" }, "arithmetic_variable_addend_or_equal.b4m:17:20: error: 'arithmetic' is valid but no certifier could prove it here");
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_or_equal_gap.b4m" });
+    // a `<=` whose difference has a negative part (it rests on a premise) has no gap certificate
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_or_equal_premise_bad.b4m" });
+    ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_or_equal_premise_bad.b4m" }, "error: 'arithmetic' is valid but no certifier could prove it here");
 
     // an implicit block's existence obligation already rules out disagreeing arms
     ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");

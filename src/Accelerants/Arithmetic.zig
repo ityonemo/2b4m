@@ -49,7 +49,7 @@ pub const well_known_facts = [_][]const u8{
     "addLeftSwap",          "addNegLeft",                  "addNegRight",          "addPrevLeft",
     "addPrevRight",         "addSuccLeft",                 "addSuccRight",         "addZeroLeft",
     "addZeroRight",         "aGapShowsLessThan",           "lessThanHasAGap",      "lessThanIrreflexive",
-    "lessThanTransitive",   "mulSuccLeft",                 "mulSuccRight",         "multiplicationPreservesOrder",
+    "lessOrEqualIsGapExistential", "lessThanTransitive",   "mulSuccLeft",                 "mulSuccRight",         "multiplicationPreservesOrder",
     "mulZeroLeft",          "mulZeroRight",                "negAdd",               "negNeg",
     "negPrev",              "negSucc",                     "negZero",              "oneIsSuccZero",
     "prevOfSuccIsIdentity", "succOfPrevIsIdentity",
@@ -2425,6 +2425,7 @@ fn arithBodyEqCert(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step
     if (node == .pred and ac.symIs(node.pred.sym, symbols.less_than) and node.pred.args.len == 2) {
         return arithEmitOrder(site, cert, block, body, prems, symbols);
     }
+    if (node == .bin and node.bin.op == .or_op) return arithEmitLessOrEqual(site, cert, block, body, symbols);
     if (node != .quant or node.quant.q != .exists) return false;
 
     const zero = symbols.zero orelse return false;
@@ -2625,7 +2626,7 @@ fn arithEmitOrder(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step)
     // engine already decided validity, search a small tower / structural difference. Simple
     // structural approach: if t = add(s, succ(x)) syntactically, d = x; else if t = succ^k(s)-
     // shaped, compute via normalized towers. Use the additive normalizer to canonicalize.
-    const d = (try arithOrderDiff(site, s, t, symbols)) orelse
+    const d = (try arithOrderDiff(site, s, t, symbols, 1)) orelse
         // no GROUND difference: try an order PREMISE + transitivity (e.g. prove
         // `less_than(a, succ(b))` from the premise `less_than(a, b)` by chaining a ground
         // edge `less_than(b, succ(b))`). Only fires when a premise anchors the difference.
@@ -2642,6 +2643,50 @@ fn arithEmitOrder(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step)
     const intro_label = try cert.citeLemma(block, "aGapShowsLessThan", intro_stmt);
     const elim = try cert.elimChain(block, intro_label, intro_stmt, &.{ s, d, t });
     _ = try cert.claim(block, body, "modus_ponens", &.{}, &.{ elim.label, eq_label });
+    return true;
+}
+
+/// Emit a proof of `less_than(s, t) or s = t` (`lessOrEqual(s, t)` after its macro expands) over
+/// ℕ through `lessOrEqualIsGapExistential`: synthesize the gap `d` from the normalized towers (it
+/// may be zero), prove `add(s, d) = t`, `witness` it into `exists gap; add(s, gap) = t`, and
+/// take the lemma's converse at (s, t). Declines on any other disjunction, on a difference with
+/// a negative part, and over ℤ (a theory with `neg`), whose gap lemma also asks `nonneg(gap)`.
+fn arithEmitLessOrEqual(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step), body: TermId, symbols: Symbols) Error!bool {
+    if (symbols.neg != null) return false;
+    const add = symbols.add orelse return false;
+    const nat = symbols.nat orelse return false;
+    const disj = site.pool.get(body).bin;
+    const lt = site.pool.get(disj.lhs);
+    const eq = site.pool.get(disj.rhs);
+    if (lt != .pred or !ac.symIs(lt.pred.sym, symbols.less_than) or lt.pred.args.len != 2) return false;
+    if (eq != .eq) return false;
+    const args = site.pool.args(lt.pred);
+    const s = args[0];
+    const t = args[1];
+    if (!site.pool.alphaEq(eq.eq.lhs, s) or !site.pool.alphaEq(eq.eq.rhs, t)) return false;
+
+    const d = (try arithOrderDiff(site, s, t, symbols, 0)) orelse return false;
+    // prove add(s, d) = t via the equation cert.
+    const eq_lhs = try site.pool.addApp(.app, add, &.{ s, d });
+    if (!try arithEmitEquation(site, cert, block, eq_lhs, t, &.{}, symbols)) return false;
+    const eq_label = try arithLastLabel(site, block.items);
+
+    // witness(d): exists gap; add(s, gap) = t.
+    const gap_name = try site.freshNamed("gap");
+    const gap = try site.pool.add(.{ .fvar = .{ .name = gap_name, .sort = nat } });
+    const gap_eq = try site.pool.add(.{ .eq = .{ .lhs = try site.pool.addApp(.app, add, &.{ s, gap }), .rhs = t } });
+    const exists_gap = try site.pool.add(.{ .quant = .{ .q = .exists, .sort = nat, .hint = gap_name, .body = try site.pool.close(gap_eq, gap_name) } });
+    const arg1 = try site.ctx.arena.alloc(*const ast.Expr, 1);
+    arg1[0] = try cert.b.termExpr(d);
+    const witness_label = try cert.claim(block, exists_gap, "witness", arg1, &.{eq_label});
+
+    // the lemma at (s, t) is `(le -> gap) and (gap -> le)`; its converse closes the goal.
+    const stmt = (try arithLemmaFormula(site, "lessOrEqualIsGapExistential", symbols)) orelse return false;
+    const lemma_label = try cert.citeLemma(block, "lessOrEqualIsGapExistential", stmt);
+    const elim = try cert.elimChain(block, lemma_label, stmt, &.{ s, t });
+    const converse = site.pool.get(elim.formula).bin.rhs;
+    const converse_label = try cert.claim(block, converse, "and_rhs", &.{}, &.{elim.label});
+    _ = try cert.claim(block, body, "modus_ponens", &.{}, &.{ converse_label, witness_label });
     return true;
 }
 
@@ -2668,7 +2713,7 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
         if (!site.pool.alphaEq(pl, s)) continue; // need the premise's lower bound = goal's
 
         // the goal's difference over the premise's upper bound `pr`: add(pr, succ(dg)) = t.
-        const dg = (try arithOrderDiff(site, pr, t, symbols)) orelse continue;
+        const dg = (try arithOrderDiff(site, pr, t, symbols, 1)) orelse continue;
 
         // cite the premise, instantiate lessThanHasAGap at (pl, pr), MP → exists w; add(pl,succ(w))=pr.
         const prem_label = if (p.local) p.hyp else try cert.citeGlobalPremise(block, p);
@@ -2721,7 +2766,7 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
 /// Synthesize the difference `d` with `add(s, succ(d)) = t` for a valid `less_than(s, t)`.
 /// Uses the additive-tower parse: t-tower minus s-tower (leaves + offset), minus one for the
 /// `succ`. Returns null if the difference isn't a nonneg tower over the shared leaves.
-fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols) Error!?TermId {
+fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols, slack: i128) Error!?TermId {
     // canonicalize both sides additively (fold sub/neg, sort) so the tower parse is clean.
     var rules: std.ArrayList(rewrite.Rule) = .empty;
     var cites: std.ArrayList(EqCert.RuleCite) = .empty;
@@ -2730,7 +2775,7 @@ fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols) Error!?Te
     const rt = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items, t, 1000) catch return null;
     const tower_s = (try parseArithTower(site, rs.nf, symbols)) orelse return null;
     const tower_t = (try parseArithTower(site, rt.nf, symbols)) orelse return null;
-    if (tower_t.offset < tower_s.offset + 1) return null;
+    if (tower_t.offset < tower_s.offset + slack) return null;
     // multiset difference t - s
     var remaining: std.ArrayList(TermId) = .empty;
     try remaining.appendSlice(site.ctx.arena, tower_t.leaves);
@@ -2741,7 +2786,7 @@ fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols) Error!?Te
         _ = remaining.swapRemove(found);
     }
     const comb = (try buildArithComb(site, remaining.items, symbols)) orelse return null;
-    return try ac.buildArithTowerSigned(site, tower_t.offset - tower_s.offset - 1, comb, symbols);
+    return try ac.buildArithTowerSigned(site, tower_t.offset - tower_s.offset - slack, comb, symbols);
 }
 
 const ArithTower = struct { offset: i128, leaves: []const TermId };
@@ -3184,6 +3229,24 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const rhs = try site.pool.add(.{ .eq = .{ .lhs = a.t, .rhs = bb.t } });
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = lhs, .rhs = rhs } });
         return try closeForallChain(site, body, &.{ cc, a, bb }, sort);
+    }
+    if (std.mem.eql(u8, name, "lessOrEqualIsGapExistential")) {
+        // forall a, b; (less_than(a, b) or a = b) iff (exists gap; add(a, gap) = b), with the
+        // iff desugared as the elaborator does: (P -> Q) and (Q -> P)
+        const add = symbols.add orelse return null;
+        const less_than = symbols.less_than orelse return null;
+        const a = try mkfv(site, sort, "a");
+        const bb = try mkfv(site, sort, "b");
+        const gap = try mkfv(site, sort, "gap");
+        const lt = try site.pool.addApp(.pred, less_than, &.{ a.t, bb.t });
+        const same = try site.pool.add(.{ .eq = .{ .lhs = a.t, .rhs = bb.t } });
+        const le = try site.pool.add(.{ .bin = .{ .op = .or_op, .lhs = lt, .rhs = same } });
+        const gap_eq = try site.pool.add(.{ .eq = .{ .lhs = try site.pool.addApp(.app, add, &.{ a.t, gap.t }), .rhs = bb.t } });
+        const has_gap = try site.pool.add(.{ .quant = .{ .q = .exists, .sort = sort, .hint = gap.name, .body = try site.pool.close(gap_eq, gap.name) } });
+        const forward = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = le, .rhs = has_gap } });
+        const backward = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = has_gap, .rhs = le } });
+        const body = try site.pool.add(.{ .bin = .{ .op = .and_op, .lhs = forward, .rhs = backward } });
+        return try closeForallChain(site, body, &.{ a, bb }, sort);
     }
     if (std.mem.eql(u8, name, "aGapShowsLessThan")) {
         // forall a, d, b; add(a, succ(d)) = b -> less_than(a, b)
