@@ -360,6 +360,8 @@ pub fn addTests(
     // a genuine macro and is accepted.
     ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: macro 'lt' only forwards 'ordering.lessThan' — it is an alias, not a macro; write `pred lt = ordering.lessThan` (--draft allows)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/define/define_alias_bad.b4m" });
+    // a parameterless alias of a macro that takes parameters: the error spells the alias
+    ctx.fail(&.{ "check", "tests/cases/define/macro_alias_params_bad.b4m" }, "tests/cases/define/macro_alias_params_bad.b4m:9:42: error: 'huge' takes no parameters, so it cannot be applied; a macro alias names its parameters: `macro huge(x) = source.huge(x)`\n");
     // `define` is not a keyword: the parser names `macro` instead.
     ctx.fail(&.{ "check", "tests/cases/define/define_keyword_bad.b4m" }, "tests/cases/define/define_keyword_bad.b4m:4:1: error: 'define' is not a keyword; declare a transparent abbreviation with `macro`\n");
     ctx.okSilent(&.{ "check", "tests/cases/define/define_forward_permuted_ok.b4m" });

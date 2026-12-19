@@ -59,8 +59,6 @@ elsewhere; they stay here because the COST is the point.
   regroupings insert `h h^-1`, so the sides are NOT equal by associativity alone — `assoc`
   right-nests both and compares; it cannot invent the pair. Each needs the cancellation
   written out (flatten, regroup, cancel, absorb the identity).
-- **A `macro` ALIAS NEEDS ITS PARAMETER.** `macro inImage = homomorphism.inImage` fails
-  with "expects 0 arguments, got 1"; write `macro inImage(x) = homomorphism.inImage(x)`.
 - **A TRANSFERRED AXIOM MAY ARRIVE IN THE OPPOSITE ORIENTATION.** `opGAssoc` through a model
   gave the associativity reversed from the source axiom, so regrouping needed a `symmetry`.
   Check the orientation rather than assuming it.
