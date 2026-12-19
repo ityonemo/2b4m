@@ -27,6 +27,3 @@ elsewhere; they stay here because the COST is the point.
 ## 23. Smaller language facts, each of which cost a round
 
 - **A schema cannot recurse on its own argument**, and the growing-term form HANGS.
-- **Normality ORIENTATION.** std states it `inN(n) -> inN(g n g^-1)`; Judson writes
-  `h^-1 n h`, which is the axiom at `g = h^-1`, so reaching his form needs an
-  `invInvolution` rewrite.

@@ -266,7 +266,14 @@ a definition, never a named fact. Every other fact takes one of three forms:
   step keeps a sentence name: `eisensteinForcesTheFullDegree`, `cayleyIsInjective`.
 - There is no `Intro` or `Elim`; say what the direction does:
   `aGapShowsLessThan`, `lessThanHasAGap`.
-- Sides are `Left` and `Right`: `addZeroLeft`.
+- Sides are `Left` and `Right`: `addZeroLeft`. If one side is a theorem, the other is
+  too, even when nothing yet cites it.
+- Conjugation is g h g⁻¹, written `op(op(g, h), inverse(g))`, as in Judson's chapter 10 and
+  `subgroupIsNormal`. Every conjugation theorem has a g⁻¹ h g companion named
+  `…ByAnInverse`: `conjugateHasSameOrder` beside `conjugateByAnInverseHasSameOrder`. A proof
+  in either orientation then cites a fact directly, with no `inverse(inverse(g))` rewrite.
+  An `aata/` transliteration keeps whichever orientation Judson writes at that spot, and
+  cites the companion where his is g⁻¹ h g.
 - A name that refers to a `pred` or `oper` uses its name:
   `notLessThanImpliesLessOrEqual`. Otherwise use the plain phrase: `atMost`,
   `atLeast`, `below`, `above`, as in `aSummandIsAtMostTheSum`.
