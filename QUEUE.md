@@ -14,14 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: two size bridges in std/group
-
-An isomorphism preserves `size`, |G| = |H|: reuse
-`std/set/self-map.b4m`'s "a bijection carries a size" along φ (Theorem 9.6 (4) and (5) have
-the same shape). And a `size` form of Lagrange, |G| = [G:H]·|H|, derived from
-`lagrangesTheorem`'s listing form in `std/group/lagrange.b4m`.
-
-## Then: a short form of `definition`, beside the long form
+## Next: a short form of `definition`, beside the long form
 
 The long form restates the symbol twice, in the head and again on the clause's left
 (`definition double(n): double(n) = add(n, n)`). Consider a short form that writes the head
