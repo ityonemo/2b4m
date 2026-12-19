@@ -106,7 +106,9 @@ than leaving a caller to be the first to exercise one. If you add an axiom to
 `std/`, add the example that uses it. It fails likewise on a `model` nothing there
 cites, which was never even built: give a new model an `exercise` in `examples.b4m` that
 transfers through it. And it fails on a theorem-schema nothing instantiates, whose body is checked only at an
-instance: give it an `exercise` that instantiates it.
+instance: give it an `exercise` that instantiates it. And it fails on an `oper` or `pred` no fact
+there mentions, or a `macro` nothing expands: use it in a law or a theorem, or delete it (one a
+theorem mentions is a parameter and passes).
 
 ## `2b4m edit` — USE THIS INSTEAD OF A PYTHON SPLICE
 

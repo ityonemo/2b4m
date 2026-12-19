@@ -238,6 +238,9 @@ pub const ProjectResult = struct {
     /// an uncited one was never checked at all — its mapping could name an import the file
     /// does not declare and still pass. Empty unless asked.
     unused_models: []const Axiom,
+    /// `--library`: root-file operations and predicates no fact mentions, and macros nothing
+    /// expands. Declared and never used; a model mapping one transfers nothing. Empty unless asked.
+    unused_vocabulary: []const Axiom,
     /// `--library`: root-file theorem-schemas no proof instantiated, so their bodies were never
     /// checked.
     uninstantiated_schemas: []const Axiom,
@@ -638,6 +641,7 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .decoded_instances = ctx.decoded_instances.items,
         .unused_axioms = if (library) try collectUnusedAxioms(arena, ctx) else &.{},
         .unused_models = if (library) try collectUnusedModels(arena, ctx) else &.{},
+        .unused_vocabulary = if (library) try collectUnusedVocabulary(arena, ctx) else &.{},
         .uninstantiated_schemas = if (library) try collectUninstantiatedSchemas(arena, ctx) else &.{},
     };
 }
@@ -816,6 +820,96 @@ fn collectUnusedModels(arena: std.mem.Allocator, ctx: *Context) ![]const Project
     }
     std.mem.sort(ProjectResult.Axiom, out.items, {}, axiomLessThan);
     return out.items;
+}
+
+/// `--library`: the root files' own operations and predicates that no fact mentions — no axiom,
+/// hole, definition clause, theorem, lemma or exercise states anything with them — and their
+/// macros that no expansion unfolded. Such a symbol is declared and never used, and a model
+/// mapping it transfers nothing. A symbol with a
+/// definition block is used by its own clauses and is not a candidate. A symbol a theorem
+/// mentions but no law constrains is a PARAMETER: what the theorem says holds for every reading
+/// of it, so it is used.
+fn collectUnusedVocabulary(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.Axiom {
+    // Every symbol a published fact applies. One pool takes every formula, so one pass over its
+    // nodes reads them all.
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
+    const sa = scratch.allocator();
+    var pool = term.Pool.init(sa, sa);
+    var it = ctx.facts.map.valueIterator();
+    while (it.next()) |state| switch (state.*) {
+        .proven => |ix| switch (ctx.interner.keyOf(ix)) {
+            .fact => |f| _ = try pool.copyIn(ctx.interner, f.formula),
+            else => {},
+        },
+        else => {},
+    };
+    var it_axioms = ctx.axiom_origin.keyIterator();
+    while (it_axioms.next()) |ix| switch (ctx.interner.keyOf(ix.*)) {
+        .fact => |f| _ = try pool.copyIn(ctx.interner, f.formula),
+        else => {},
+    };
+    var mentioned: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+    for (pool.nodes.items) |node| switch (node) {
+        .app, .pred => |a| try mentioned.put(sa, @enumFromInt(@intFromEnum(a.sym)), {}),
+        else => {},
+    };
+
+    var out: std.ArrayList(ProjectResult.Axiom) = .empty;
+    for (ctx.root_files.items) |rf| {
+        const root_idx = @intFromEnum(rf);
+        const f = ctx.files.get(root_idx);
+        const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(f.path));
+        for (ctx.parsed.get(root_idx).decls) |*decl| {
+            const name_tok = switch (decl.*) {
+                .oper => |o| switch (o) {
+                    .local => |l| if (l.definition != null or l.determinacy != null) continue else l.name,
+                    .alias => continue,
+                },
+                .pred => |p| switch (p) {
+                    .local => |l| if (l.definition != null) continue else l.name,
+                    .alias => continue,
+                },
+                .macro => |m| {
+                    const file = try ctx.fileIndex(f.path);
+                    if (ctx.macros_expanded.contains(.{ .file = file, .name = m.name.name })) continue;
+                    // a model that maps a symbol ONTO the macro uses it, whether or not a
+                    // transfer happened to expand it
+                    if (macroIsAModelTarget(ctx, file, m.name.name)) continue;
+                    try out.append(arena, .{
+                        .name = ctx.interner.stringBytes(m.name.name),
+                        .path = f.path,
+                        .line = std.zig.findLineColumn(f.source, m.name.start).line + 1,
+                        .is_hole = false,
+                        .is_definition = false,
+                    });
+                    continue;
+                },
+                else => continue,
+            };
+            if (ctx.idents.lookup(ctx.io, .{ .namespace = rns, .name = name_tok.name })) |state| switch (state) {
+                .done => |d| if (mentioned.contains(d.index)) continue,
+                .in_flight => {},
+            };
+            try out.append(arena, .{
+                .name = ctx.interner.stringBytes(name_tok.name),
+                .path = f.path,
+                .line = std.zig.findLineColumn(f.source, name_tok.start).line + 1,
+                .is_hole = false,
+                .is_definition = false,
+            });
+        }
+    }
+    std.mem.sort(ProjectResult.Axiom, out.items, {}, axiomLessThan);
+    return out.items;
+}
+
+fn macroIsAModelTarget(ctx: *Context, file: InternPool.Index, name: InternPool.StrId) bool {
+    var it = ctx.model_macro_targets.valueIterator();
+    while (it.next()) |hit| {
+        if (hit.def.file == file and hit.def.name == name) return true;
+    }
+    return false;
 }
 
 /// The root files' theorem-schemas (a `theorem` or `lemma` with parameters) that no proof

@@ -597,7 +597,7 @@ pub fn addTests(
     // 127, not 128: `std/peano.b4m`'s `noNatIsZeroAndSucc` is cited only within peano.b4m
     // itself (one `specialize` call), so it moved to `lemma` and dropped its `intheory`
     // manifest line -- one fewer declaration in the forwarded count, no mathematics changed.
-    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 289 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
+    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 288 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     // `--axioms`: what a proof BOTTOMS OUT IN, per theorem — `direct` cites one axiom,
     // `viaLemma` inherits a second through the theorem it cites. A HOLE is an axiom to the
     // kernel, so it is listed and MARKED — and only reachable under --draft, since default
@@ -669,6 +669,18 @@ pub fn addTests(
         \\  - spare  (tests/cases/cli/directory-mode/unused-axiom/spare.b4m:9)
         \\
     );
+    // Vocabulary nothing uses fails `--library` too: an operation or predicate no fact mentions,
+    // and a macro nothing expands. One a theorem mentions is a parameter and passes, and so is
+    // one a law in ANOTHER file of the library constrains. Without `--library` the same
+    // directory checks clean.
+    ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/unused-vocabulary", "--library" },
+        \\error: 3 unused operation(s), predicate(s) or macro(s) — no fact in the library mentions them, so a model mapping one transfers nothing; use each in a law or a theorem, or delete it:
+        \\  - orphan  (tests/cases/cli/directory-mode/unused-vocabulary/base.b4m:9)
+        \\  - stray  (tests/cases/cli/directory-mode/unused-vocabulary/base.b4m:10)
+        \\  - spareMacro  (tests/cases/cli/directory-mode/unused-vocabulary/base.b4m:13)
+        \\
+    );
+    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/unused-vocabulary" }, "OK: 2 files, 16 declarations, 2 facts proved\n  \xe2\x80\x94 fully verified\n");
     // An import whose ONLY use is inside a `model` block counts as USED. Six corpus imports
     // are used exactly this way (4 under std/), so a regression here would break the library.
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/unused_import_model/consumer.b4m" });

@@ -1045,6 +1045,16 @@ pub fn main(init: std.process.Init) !u8 {
         try err.flush();
         return 1;
     }
+    // `--library`: vocabulary nothing uses is a name with no mathematics behind it.
+    if (result.unused_vocabulary.len > 0) {
+        var ebuf: [4096]u8 = undefined;
+        var efw: Io.File.Writer = .initStreaming(.stderr(), io, &ebuf);
+        const err = &efw.interface;
+        try err.print("error: {d} unused operation(s), predicate(s) or macro(s) — no fact in the library mentions them, so a model mapping one transfers nothing; use each in a law or a theorem, or delete it:\n", .{result.unused_vocabulary.len});
+        for (result.unused_vocabulary) |m| try err.print("  - {s}  ({s}:{d})\n", .{ m.name, m.path, m.line });
+        try err.flush();
+        return 1;
+    }
     // `--library`: a theorem-schema is checked only at an instance, so one nothing instantiates
     // was never checked.
     if (result.uninstantiated_schemas.len > 0) {

@@ -249,6 +249,10 @@ model_discharged: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty,
 /// A theorem-schema's body is checked only at an instance, so `--library` fails on a root-file
 /// one that is absent here: it was never checked at all. Under `side_lock`.
 schemas_instantiated: std.AutoHashMapUnmanaged(SchemaAt, void) = .empty,
+/// EXPANDED MACROS: each `(file, name)` of a macro some expansion unfolded. A macro is invisible
+/// past expansion, so this is the only record of its use: `--library` fails on a root-file macro
+/// absent here. Under `side_lock`.
+macros_expanded: std.AutoHashMapUnmanaged(MacroAt, void) = .empty,
 /// AXIOM TAINT (the `--axioms` report): a published fact Index -> the AXIOM fact Indexes its
 /// proof transitively rests on. An axiom maps to `&.{itself}`; a theorem citing it INHERITS
 /// that list (via `resolveFactRef`, accumulated in `Prove.axioms_used`) — the same side-channel
@@ -782,6 +786,15 @@ pub fn recordHoleReached(self: *Context, decl: HoleDecl) std.mem.Allocator.Error
 }
 
 pub const SchemaAt = struct { file: InternPool.Index, name: InternPool.StrId };
+
+pub const MacroAt = struct { file: InternPool.Index, name: InternPool.StrId };
+
+/// Note that an expansion unfolded the macro `name` declared in `file`.
+pub fn recordMacroExpanded(self: *Context, at: MacroAt) std.mem.Allocator.Error!void {
+    self.side_lock.lock();
+    defer self.side_lock.unlock();
+    try self.macros_expanded.put(self.arena, at, {});
+}
 
 /// Note that a proof demanded an instance of the schema `name` declared in `file`.
 pub fn recordSchemaInstantiated(self: *Context, at: SchemaAt) std.mem.Allocator.Error!void {

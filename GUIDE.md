@@ -156,6 +156,13 @@ than by a citation. It also FAILS on a `model` nothing in the
 directory cites: a model is built only when cited, so an uncited one has never been
 checked at all, and a stale name in its mapping would pass.
 
+It FAILS, too, on VOCABULARY nothing uses: an `oper` or `pred` declared in the directory that
+no fact there mentions (no axiom, hole, definition clause, theorem, lemma or exercise states
+anything with it), and a `macro` nothing expands. A symbol with no fact behind it is a name with
+no mathematics, and a model mapping it transfers nothing. One a theorem mentions but no law
+constrains is a parameter, so it passes: what the theorem says holds for every reading of it.
+A model that maps a symbol onto a macro uses the macro.
+
 **A proof must use every fact it introduces.** `check` rejects a step whose formula no
 later step and not the conclusion ever reaches — `unused fact: step 'x' is never used`.
 Dead steps are usually abandoned attempts, and the check keeps a proof's skeleton honest.

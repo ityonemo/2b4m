@@ -14,16 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: a `--library` check for lawless vocabulary
-
-Fail on a library-declared `oper` or `pred` that no axiom or definition constrains, and on a
-`macro` nothing in the library uses. A lawless operation is mapped by a model and transfers nothing, and nothing says so: ℚ[x]'s
-`mulRatPoly` was mapped but lawless, found only when `fieldpoly.convolution` rejected a
-`QPoly`. Build it like the unused-model check (`collectUnusedModels` in `src/root.zig`, its
-error block in `src/main.zig`). The six restated `convolution` blocks and the per-carrier
-`Seq` sorts stay: the no-parameterized-sorts ruling forces them.
-
-## Then: sweep std for predicate conjuncts nothing consumes
+## Next: sweep std for predicate conjuncts nothing consumes
 
 `isTheIntegerDecomposition`'s coprimality conjunct put both monomials at index ZERO, so the
 polynomial's only nonzero coefficient was `r + s`: the condition was about the single number

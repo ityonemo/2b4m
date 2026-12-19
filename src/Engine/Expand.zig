@@ -227,6 +227,15 @@ const Expander = struct {
     }
 
     fn resolveMacro(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
+        const resolved = try self.resolveMacroUnrecorded(env, tok);
+        switch (resolved) {
+            .macro => |m| try self.ctx.recordMacroExpanded(.{ .file = m.site.file, .name = m.site.name }),
+            else => {},
+        }
+        return resolved;
+    }
+
+    fn resolveMacroUnrecorded(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
         const direct = try self.resolveDeclMacro(env, tok);
         if (direct != .other) return direct;
         // model-mapped: only for names the MODEL applies to (a parent-space body is exact), and
