@@ -14,40 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: `std/group/abelian.b4m`, the abelian group
-
-An abelian group is a theory of its own, as the commutative ring is (`std/ring/commutative.b4m`):
-`std/group/abelian.b4m` holds `opIsCommutative`, and every group theorem that needs
-commutativity moves there. `std/group.b4m` then states no commutativity at all, and a group
-theorem is one that holds in every group.
-
-What moves today: `opIsCommutative` itself (`std/group.b4m:78`, an opt-in axiom there now), the
-results that cite it (`squareIdImpliesAbelian`, `opLeftSwap`, the abelian-only theorems in
-`std/group/klein.b4m`, `std/group/order.b4m`, `std/group/power.b4m`, `std/group/ordering.b4m`
-and the other citers `2b4m query uses` finds), and the `assoc_commut` laws for `op`.
-
-A carrier models both theories in ONE block, since a model maps names from several theories,
-each at its own root:
-
-```
-theory group <<< "std/group.b4m"
-theory abelian <<< "std/group/abelian.b4m"
-
-model RingIsAnAdditiveGroup {
-  group.Group: Ring
-  group.op: add
-  …
-  group.opIsAssociative <- addIsAssociative
-  …
-  abelian.opIsCommutative <- addIsCommutative
-}
-```
-
-So each carrier that now discharges `group.opIsCommutative` (`RingIsAnAdditiveGroup`, ℤ, the
-power files) keeps its one model and changes only that line's root, and its transfers reach the
-group theorems and the abelian ones alike.
-
-## Then: the commutative ring and the field, layered the same way
+## Next: the commutative ring and the field, layered the same way
 
 `std/ring/commutative.b4m`, `std/ring/integral-domain.b4m` and `std/field.b4m` each declare a
 sort of their own (`Ring`, `IntegralDomain`, `Field`), restate every ring axiom over it, add
