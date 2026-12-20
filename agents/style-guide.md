@@ -406,7 +406,7 @@ spelling alone. One model may map names from several theories; each is named at 
   that it is optional: `std/power.b4m` has `opIdentityRight`, and `inverse` for negative powers. A law
   needs it precisely when its proof cites it, and a carrier without it leaves it out.
 - **Commutativity is a layer, not an opt-in axiom.** It lives over its structure's sort in a file of
-  its own (`std/monoid/commutative.b4m`, `std/power/commutative.b4m`), with the laws that need it, so a
+  its own (`std/monoid/commutative.b4m`, `std/power/commutative.b4m`, `std/group/abelian.b4m`), with the laws that need it, so a
   theorem of the structure itself holds without it. A commutative carrier discharges the layer's axiom
   in the same model block as the structure's (`design/conventions.md` has the import rule).
 - **Ask carriers for what they assume.** An abstract axiom that a carrier also has as an axiom, in the
