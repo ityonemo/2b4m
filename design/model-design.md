@@ -129,7 +129,7 @@ is not:
 ```2b4m
 theory rational <<< "std/rational.b4m"
 …
-[using model(rational.RatIsAnOrderedField) ordering.zeroLessThanOne]
+[using model(rational.RatIsAnOrderedCommutativeField) ordering.zeroLessThanOne]
 ```
 
 That is `std/rational/integer-ordering.b4m` citing a universe declared in

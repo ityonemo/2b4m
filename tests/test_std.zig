@@ -284,7 +284,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/field/ordering/units.b4m" });
 
     // the rationals ℚ (std/rational.b4m): the prime ordered field. MODELS
-    // std/field/ordering.b4m (RatIsAnOrderedField, the algebra lens) + a ring embedding
+    // std/field/ordering.b4m (RatIsAnOrderedCommutativeField, the algebra lens) + a ring embedding
     // ℤ↪ℚ (fromInt: homomorphism + injective) linking integer arithmetic to ℚ.
     // Derives fromIntNonzero (nonzero ints embed to invertible rationals). First
     // concrete sort of the tower; independent, containment-by-embedding.

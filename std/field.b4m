@@ -14,7 +14,6 @@
 // value stays unusable in a proof but remains WRITABLE in a statement.
 
 theory ring <<< "std/ring.b4m"
-theory integral_domain <<< "std/ring/integral-domain.b4m"
 theory ordering <<< "std/field/ordering.b4m"
 theory field_power <<< "std/field/power.b4m"
 
@@ -372,30 +371,76 @@ pred lessThanOrderedField = ordering.lessThan
 fact noZeroDivisorsOrderedField = ordering.noZeroDivisors
 fact zeroLessThanOneOrderedField = ordering.zeroLessThanOne
 
-// -- a field IS an integral domain ------------------------------------------
-//
-// `std/ring/integral-domain.b4m` assumes `noZeroDivisors`; here it is a THEOREM, proved from `recipMulLeft`
-// above. The domain shares the ring's sort, so the model maps no symbol and only discharges the
-// domain's two axioms. The discharge runs the other way from the usual direction — the field does not
-// weaken to reach the domain, it proves the domain's defining axiom — and in return the
-// domain corpus (multiplicative cancellation, chiefly) transfers in.
-//
-// This makes the domain layer pay at the field level too: `cancelMulLeft` is a
-// domain fact, not a field one, so a field reaches it through the domain rather than through
-// reciprocals.
-model FieldIsAnIntegralDomain {
-  integral_domain.noZeroDivisors <- noZeroDivisors
-  integral_domain.oneNotZero <- oneNotZero
-}
-
-// MULTIPLICATIVE CANCELLATION, transferred from the domain layer rather than re-proved
-// through reciprocals. A model transfer puts no bare name in scope (see the shim idiom in
-// `agents/2b4m-cheatsheet.md`), so this one-line theorem is what callers cite.
+// MULTIPLICATIVE CANCELLATION by the reciprocal: from a·b = a·c with a nonzero,
+// b = (recip(a)·a)·b = recip(a)·(a·b) = recip(a)·(a·c) = (recip(a)·a)·c = c.
 theorem cancelMulLeft: forall a, b, c: Field; (not (a = ZERO)) -> mul(a, b) = mul(a, c) -> b = c
 proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-b |
+        fix b: Field {
+          @generalize-c |
+            fix c: Field {
+              @given-a-not-zero |
+                assume not (a = ZERO) {
+                  @a-is-not-zero |
+                    not (a = ZERO)
+                    [by hypothesis given-a-not-zero]
+                  @nonzero-at-a |
+                    nonzero(a) iff (not (a = ZERO))
+                    [using specialize definition(ring.nonzero)(a)]
+                  @a-is-nonzero |
+                    nonzero(a)
+                    [using tautology nonzero-at-a a-is-not-zero]
+                  @left-inverse |
+                    mul(recip(a), a) = ONE
+                    [using specialize recipMulLeft(a) a-is-nonzero]
+                  @given-products-agree |
+                    assume mul(a, b) = mul(a, c) {
+                      @products-agree |
+                        mul(a, b) = mul(a, c)
+                        [by hypothesis given-products-agree]
+                      @b-regrouped |
+                        mul(mul(recip(a), a), b) = mul(recip(a), mul(a, b))
+                        [using assoc(mulIsAssociative)]
+                      @c-regrouped |
+                        mul(mul(recip(a), a), c) = mul(recip(a), mul(a, c))
+                        [using assoc(mulIsAssociative)]
+                      @the-unit-keeps-b |
+                        mul(ONE, b) = b
+                        [using specialize mulOneLeft(b)]
+                      @the-unit-keeps-c |
+                        mul(ONE, c) = c
+                        [using specialize mulOneLeft(c)]
+                      @b-is-the-product |
+                        b = mul(recip(a), mul(a, b))
+                        [using chain the-unit-keeps-b left-inverse b-regrouped]
+                      @c-is-the-product |
+                        c = mul(recip(a), mul(a, c))
+                        [using chain the-unit-keeps-c left-inverse c-regrouped]
+                      @conclusion-b-equals-c |
+                        b = c
+                        [using chain b-is-the-product products-agree c-is-the-product]
+                    }
+                  @products-agree-implies-equal |
+                    mul(a, b) = mul(a, c) -> b = c
+                    [by discharge given-products-agree]
+                }
+              @conclusion-cancel-at-a-b-c |
+                (not (a = ZERO)) -> mul(a, b) = mul(a, c) -> b = c
+                [by discharge given-a-not-zero]
+            }
+          @discharge-c |
+            forall c: Field; (not (a = ZERO)) -> mul(a, b) = mul(a, c) -> b = c
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Field; (not (a = ZERO)) -> mul(a, b) = mul(a, c) -> b = c
+        [by generalize generalize-b]
+    }
   @conclusion |
     forall a, b, c: Field; (not (a = ZERO)) -> mul(a, b) = mul(a, c) -> b = c
-    [using model(FieldIsAnIntegralDomain) integral_domain.cancelMulLeft]
+    [by generalize generalize-a]
 qed
 
 // -- division ------------------------------------------------------------------------------
@@ -604,10 +649,74 @@ oper powerAtNatural = field_power.powerAtNatural
 fact powerAtNaturalZero = field_power.powerAtNaturalZero
 fact powerAtNaturalSucc = field_power.powerAtNaturalSucc
 
-// Cancellation on the right, the mirror of `cancelMulLeft`, from the domain layer too.
+// Cancellation on the right, the mirror of `cancelMulLeft`: b = b·(a·recip(a)) = (b·a)·recip(a),
+// and likewise for c.
 theorem cancelMulRight: forall a, b, c: Field; (not (a = ZERO)) -> mul(b, a) = mul(c, a) -> b = c
 proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-b |
+        fix b: Field {
+          @generalize-c |
+            fix c: Field {
+              @given-a-not-zero |
+                assume not (a = ZERO) {
+                  @a-is-not-zero |
+                    not (a = ZERO)
+                    [by hypothesis given-a-not-zero]
+                  @nonzero-at-a |
+                    nonzero(a) iff (not (a = ZERO))
+                    [using specialize definition(ring.nonzero)(a)]
+                  @a-is-nonzero |
+                    nonzero(a)
+                    [using tautology nonzero-at-a a-is-not-zero]
+                  @right-inverse |
+                    mul(a, recip(a)) = ONE
+                    [using specialize recipMulRight(a) a-is-nonzero]
+                  @given-products-agree |
+                    assume mul(b, a) = mul(c, a) {
+                      @products-agree |
+                        mul(b, a) = mul(c, a)
+                        [by hypothesis given-products-agree]
+                      @b-regrouped |
+                        mul(b, mul(a, recip(a))) = mul(mul(b, a), recip(a))
+                        [using assoc(mulIsAssociative)]
+                      @c-regrouped |
+                        mul(c, mul(a, recip(a))) = mul(mul(c, a), recip(a))
+                        [using assoc(mulIsAssociative)]
+                      @the-unit-keeps-b |
+                        mul(b, ONE) = b
+                        [using specialize mulOneRight(b)]
+                      @the-unit-keeps-c |
+                        mul(c, ONE) = c
+                        [using specialize mulOneRight(c)]
+                      @b-is-the-product |
+                        b = mul(mul(b, a), recip(a))
+                        [using chain the-unit-keeps-b right-inverse b-regrouped]
+                      @c-is-the-product |
+                        c = mul(mul(c, a), recip(a))
+                        [using chain the-unit-keeps-c right-inverse c-regrouped]
+                      @conclusion-b-equals-c |
+                        b = c
+                        [using chain b-is-the-product products-agree c-is-the-product]
+                    }
+                  @products-agree-implies-equal |
+                    mul(b, a) = mul(c, a) -> b = c
+                    [by discharge given-products-agree]
+                }
+              @conclusion-cancel-at-a-b-c |
+                (not (a = ZERO)) -> mul(b, a) = mul(c, a) -> b = c
+                [by discharge given-a-not-zero]
+            }
+          @discharge-c |
+            forall c: Field; (not (a = ZERO)) -> mul(b, a) = mul(c, a) -> b = c
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Field; (not (a = ZERO)) -> mul(b, a) = mul(c, a) -> b = c
+        [by generalize generalize-b]
+    }
   @conclusion |
     forall a, b, c: Field; (not (a = ZERO)) -> mul(b, a) = mul(c, a) -> b = c
-    [using model(FieldIsAnIntegralDomain) integral_domain.cancelMulRight]
+    [by generalize generalize-a]
 qed

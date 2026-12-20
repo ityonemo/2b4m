@@ -132,7 +132,7 @@ A model is named as the sentence it asserts, with sorts spelled as they are (`Co
 `RatPoly`, `CStar`), so that a grep for a sort finds its models.
 
 - `<X>IsA<Y>` when `X` is one specific sort, or a placeholder sort such as `H`:
-  `RealIsAField`, `HIsAGroup`.
+  `RealIsAnOrderedCommutativeField`, `HIsAGroup`.
 - `A<X>IsA<Y>` for any one of a kind: `AComplexSequenceIsASequence`.
 - A plural sort takes `Are`: `NonNegIntsAreNat`, `IntRatsAreInt`.
 - When `Y` is one specific sort it takes no article: `NonNegIntsAreNat`.
