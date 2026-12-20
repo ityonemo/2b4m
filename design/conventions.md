@@ -28,6 +28,12 @@ outside it and between its own sub-theories:
 - **From outside a domain, import its root:** `std/peano.b4m`, not `std/peano/ordering.b4m`.
 - **Exception — a PARALLEL sub-theory.** A sub-theory may import the same-named sub-theory
   of another domain directly: `std/real/power.b4m` imports `std/peano/power.b4m`.
+- **Exception — a COMMUTATIVE layer.** Commutativity is a layer of its own over its
+  structure (`std/monoid/commutative.b4m`, `std/ring/commutative.b4m`), and the root states
+  none of it, so that a theorem of the root holds without it. Import the layer directly,
+  from inside the domain or outside it: a model discharges its axiom where the layer
+  declares it, in the same block as the root's (`monoid_commutative.opIsCommutative <- …`
+  beside `monoid.opIsAssociative <- …`), and a proof that needs it cites the layer.
 - **Within a domain, cross between sub-theories through the root.** If
   `std/real/polynomial.b4m` needs a result from `std/real/units.b4m`, it imports
   `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
