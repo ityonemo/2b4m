@@ -120,6 +120,22 @@ normally starts to earn its cost, but it is the earliest sensible moment, not th
 back mostly statement-shuffling, and paying again if a vector or module layer later wants
 `Fn` shaped its own way.
 
+**THE LAYERING (user, 2026-12-20): vectors first, then linearity, then the carriers as models.**
+
+1. **Vectors.** An abelian group V of vectors with a scalar action `scale(r, v)` satisfying
+   r(u + v) = ru + rv, (r + s)v = rv + sv, (rs)v = r(sv) and 1v = v. Over std's ring sort it is
+   a module; a vector space is the layer where the scalars are a field. It follows the
+   commutativity-layer pattern: each layer is its own file over the one below.
+2. **Linearity.** A property of a MAP between two such structures, not of a vector:
+   f(u + v) = f(u) + f(v) and f(rv) = r f(v). Additivity alone is a homomorphism of (V, +) and
+   needs no scalars. Its theorems (a composite of linear maps is linear, the kernel and image
+   are subspaces) are stated once here.
+3. **The carriers as models.** Sequences in R and functions X → R are vector spaces under
+   pointwise sum and scaling, each a `model` of layer 1, so the abstract theorems and linearity
+   transfer to them: a limit, a series sum, a derivative or an integral is then a linear map.
+   `std/real/vector.b4m`'s carrier becomes a model of layer 1 instead of a partial theory of
+   its own, and Judson ch. 20 (`vendor/aata/src/vect.xml`) rests on the same layers.
+
 ## Then: design a matrix theory
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
