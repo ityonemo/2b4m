@@ -24,18 +24,3 @@ not be re-probed says so.
 Not defects — real boundaries that cost a round each until known. Some are also documented
 elsewhere; they stay here because the COST is the point.
 
-# DEFECTS
-
-## 65. `arithmetic` refutes a true `<=` between opaque ℕ-valued applications
-
-`[using arithmetic(peano)]` on `peano.lessOrEqual(size(a), peano.add(size(a), size(b)))`, where
-`size` is an `oper` from another sort into ℕ, fails in BOTH modes with
-`arithmetic: the statement is false`. The goal is true: it is `theLeftSummandIsAtMostTheSum` at
-`(size(a), size(b))`. A refutation fails before `fallback(…)` is read, so a fallback does not
-carry it either; cite the theorem with `specialize` instead
-(`std/field/polynomial.b4m` does, at `degree(divisor)`).
-
-The decision gives each ℕ-sorted VARIABLE its `nonneg` guard; an opaque ℕ-valued application
-appears to get none, so the decision ranges it over the negatives and finds `size(b) < 0`. The
-message shows no countermodel values because the offending atom is an abstracted term.
-Repro: the theorem above with `sort Thing`, `oper size(x: Thing) => Nat` and two `fix` blocks.

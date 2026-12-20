@@ -243,6 +243,10 @@ pub fn addTests(
     // a `<=` whose difference has a negative part (it rests on a premise) has no gap certificate
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_or_equal_premise_bad.b4m" });
     ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_or_equal_premise_bad.b4m" }, "error: 'arithmetic' is valid but no certifier could prove it here");
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_opaque_leaf_nonneg.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_opaque_leaf_nonneg.b4m" });
+    ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_opaque_leaf_nonneg_bad.b4m" }, "is outside linear arithmetic, so the decision cannot settle this step");
+    ctx.failContains(&.{ "check", "--fast", "tests/cases/accel/arithmetic_opaque_leaf_nonneg_bad.b4m" }, "is outside linear arithmetic, so the decision cannot settle this step");
 
     // an implicit block's existence obligation already rules out disagreeing arms
     ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");

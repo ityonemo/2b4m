@@ -246,9 +246,13 @@ fn resolveArithSym(site: *Site, s: *const Symbols, ns: InternPool.Index, name: [
     return sym;
 }
 
-/// Collect a `nonneg(v)` guard for each distinct free var of the arithmetic sort in `id`
-/// (dedup by name) into `out` — the ℕ theory's per-variable x ≥ 0 the pure-ℤ engine needs.
-fn collectArithNonneg(site: *Site, id: TermId, nat: term.SortId, nn: term.SymId, seen: *std.AutoHashMapUnmanaged(StrId, void), out: *std.ArrayList(TermId)) Error!void {
+/// Collect a `nonneg(t)` guard into `out` for each distinct free var of the arithmetic sort in
+/// `id` (dedup by name), and for each distinct OPAQUE application into the carrier (`size(a)`,
+/// dedup by term) — the ℕ theory's x ≥ 0 the pure-ℤ engine needs. The decision reads an opaque
+/// application as a free atom, so without its guard it ranges below zero and refutes a true goal
+/// (`size(a) <= add(size(a), size(b))`). `nonnegAll` licenses the guard for every term of the
+/// carrier, and the guards feed only the decision, never a certificate.
+fn collectArithNonneg(site: *Site, id: TermId, symbols: *const Symbols, nat: term.SortId, nn: term.SymId, seen: *std.AutoHashMapUnmanaged(StrId, void), out: *std.ArrayList(TermId)) Error!void {
     // collect one `nonneg(x)` per distinct nat-sorted fvar. Iterative work-stack; the `seen` dedup
     // makes emission order-independent. NOTE the original emits the fvar's `nonneg` on FIRST sight
     // in traversal order — dedup by name means the SET is identical regardless of stack order.
@@ -266,9 +270,26 @@ fn collectArithNonneg(site: *Site, id: TermId, nat: term.SortId, nn: term.SymId,
                 if (gop.found_existing) continue;
                 try out.append(site.ctx.arena, try site.pool.addApp(.pred, nn, &.{cur}));
             },
+            .app => |a| {
+                if (isOpaqueIntoCarrier(site, symbols, a.sym)) {
+                    const guard = try site.pool.addApp(.pred, nn, &.{cur});
+                    if (std.mem.indexOfScalar(TermId, out.items, guard) == null) try out.append(site.ctx.arena, guard);
+                }
+                try site.pool.pushChildren(&stack, wa, node);
+            },
             else => try site.pool.pushChildren(&stack, wa, node),
         }
     }
+}
+
+/// Is `sym` an operation into the carrier that the decision does not read (so treats as a free
+/// atom)? The arithmetic vocabulary is read, not abstracted, and needs no guard.
+fn isOpaqueIntoCarrier(site: *Site, symbols: *const Symbols, sym: term.SymId) bool {
+    for ([_]?term.SymId{ symbols.zero, symbols.one, symbols.succ, symbols.prev, symbols.add, symbols.neg, symbols.sub }) |known| {
+        if (known == sym) return false;
+    }
+    const sort = carrier.ofSymbol(site.ctx.interner, sym, .oper) orelse return false;
+    return !symbols.foreign(sort);
 }
 
 fn collectArithSyms(site: *Site, id: TermId, s: *Symbols) Error!void {
@@ -611,8 +632,8 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
         try dprems.appendSlice(site.ctx.arena, prem_formulae);
         if (symbols.nonneg) |nn| if (symbols.nat) |nat| {
             var seen: std.AutoHashMapUnmanaged(StrId, void) = .empty;
-            try collectArithNonneg(site, peel.body, nat, nn, &seen, &dprems);
-            for (prem_formulae) |pf| try collectArithNonneg(site, pf, nat, nn, &seen, &dprems);
+            try collectArithNonneg(site, peel.body, &symbols, nat, nn, &seen, &dprems);
+            for (prem_formulae) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &dprems);
         };
         switch (try smt.decideMixed(site.ctx.arena, site.pool, symbols, dprems.items, peel.body)) {
             .valid => {
@@ -687,8 +708,8 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
         try decide_prems.appendSlice(site.ctx.arena, prem_formulae);
         if (symbols.nonneg) |nn| if (symbols.nat) |nat| {
             var seen: std.AutoHashMapUnmanaged(StrId, void) = .empty;
-            try collectArithNonneg(site, decide_peel.body, nat, nn, &seen, &decide_prems);
-            for (prem_formulae) |pf| try collectArithNonneg(site, pf, nat, nn, &seen, &decide_prems);
+            try collectArithNonneg(site, decide_peel.body, &symbols, nat, nn, &seen, &decide_prems);
+            for (prem_formulae) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &decide_prems);
         };
         const verdict = smt.decideMixed(site.ctx.arena, site.pool, symbols, decide_prems.items, decide_peel.body) catch return error.OutOfMemory;
         switch (verdict) {
@@ -1480,8 +1501,8 @@ fn arithMixedCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step), 
     try decide_prems.appendSlice(site.ctx.arena, strip_assumes.items);
     if (symbols.nonneg) |nn| if (symbols.nat) |nat| {
         var seen: std.AutoHashMapUnmanaged(StrId, void) = .empty;
-        try collectArithNonneg(site, body, nat, nn, &seen, &decide_prems);
-        for (decide_prems.items[0 .. prems.len + strip_assumes.items.len]) |pf| try collectArithNonneg(site, pf, nat, nn, &seen, &decide_prems);
+        try collectArithNonneg(site, body, &symbols, nat, nn, &seen, &decide_prems);
+        for (decide_prems.items[0 .. prems.len + strip_assumes.items.len]) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &decide_prems);
     };
     const verdict = smt.decideMixed(site.ctx.arena, site.pool, symbols, decide_prems.items, body) catch return error.OutOfMemory;
     if (verdict != .valid) return false;
