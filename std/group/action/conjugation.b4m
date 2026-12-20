@@ -1,0 +1,312 @@
+// std/group/action/conjugation.b4m — A GROUP ACTING ON ITSELF BY CONJUGATION, (g, x) ↦ gxg⁻¹,
+// and the two sets that action reads off: the center Z(G), the points every g fixes, and the
+// centralizer C(x), the elements fixing x.
+// The model sends std/group/action.b4m's points to the group itself and its listings of points
+// to `Seq`, so the orbit-stabilizer count and the class equation of
+// std/group/action/counting.b4m hold of conjugation. Its orbits are the conjugacy classes.
+// `equivalent`, `fixes` and `isFixedPoint` are defined in their source files, so the model maps
+// each to a definition here with the same clause: `isConjugateTo`, `conjugationFixes` and
+// `isFixedByConjugation`. The theorems say these are Judson's C(x) and Z(G).
+
+theory group <<< "std/group.b4m"
+theory sequence <<< "std/group/sequence.b4m"
+theory action <<< "std/group/action.b4m"
+theory action_counting <<< "std/group/action/counting.b4m"
+
+sort Group = group.Group
+sort Seq = sequence.Seq
+
+const E = group.E
+
+oper op = group.op
+oper inverse = group.inverse
+oper at = sequence.at
+
+// (g, x) ↦ gxg⁻¹
+
+oper conjugate(g: Group, x: Group) => Group = op(op(g, x), inverse(g))
+
+// some g conjugates x to y
+
+pred isConjugateTo(x: Group, y: Group) iff exists g: Group; conjugate(g, x) = y
+
+// gxg⁻¹ = x
+
+pred conjugationFixes(g: Group, x: Group) iff conjugate(g, x) = x
+
+// every g fixes x by conjugation
+
+pred isFixedByConjugation(x: Group) iff forall g: Group; conjugate(g, x) = x
+
+// Z(G): x commutes with every g
+
+pred inCenter(x: Group) iff forall g: Group; op(x, g) = op(g, x)
+
+// C(x): g commutes with x
+
+pred inCentralizer(g: Group, x: Group) iff op(g, x) = op(x, g)
+
+fact singletonExists = sequence.singletonExists
+fact concatenationExists = sequence.concatenationExists
+fact seqRemove = sequence.seqRemove
+
+// What this file proves:
+
+intheory conjugationFixesExactlyWhatCommutes
+intheory theCentralizerIsWhatConjugationFixes
+intheory theCenterIsWhatConjugationFixes
+
+model GroupActsOnItselfByConjugation {
+  action.Point: Group
+  action.act: conjugate
+  action.actByIdentity <- conjugatingByTheIdentityFixes
+  action.actByAProduct <- conjugatingByAProductConjugatesInTurn
+  action.equivalent <- isConjugateTo
+  action.fixes <- conjugationFixes
+  action_counting.PointSeq: Seq
+  action_counting.atPointSeq: at
+  action_counting.pointSeqSingleton <- singletonExists
+  action_counting.pointSeqConcat <- concatenationExists
+  action_counting.pointSeqRemove <- seqRemove
+  action_counting.isFixedPoint <- isFixedByConjugation
+}
+
+// ege⁻¹ = g
+lemma conjugatingByTheIdentityFixes: forall g: Group; conjugate(E, g) = g
+proof
+  @generalize-g |
+    fix g: Group {
+      @conclusion-e-fixes-g |
+        conjugate(E, g) = g
+        [using simplify definition(conjugate) group.opIdentityLeft group.opIdentityRight
+          group.inverseOfIdentity]
+    }
+  @conclusion |
+    forall g: Group; conjugate(E, g) = g
+    [by generalize generalize-g]
+qed
+
+// (gh)x(gh)⁻¹ = g(hxh⁻¹)g⁻¹
+lemma conjugatingByAProductConjugatesInTurn:
+  forall g, h: Group; forall x: Group; conjugate(op(g, h), x) = conjugate(g, conjugate(h, x))
+proof
+  @generalize-g |
+    fix g: Group {
+      @generalize-h |
+        fix h: Group {
+          @generalize-x |
+            fix x: Group {
+              @conjugate-by-the-product |
+                conjugate(op(g, h), x) = op(op(op(g, h), x), inverse(op(g, h)))
+                [using specialize definition(conjugate)(op(g, h), x)]
+              @the-inverse-of-the-product |
+                inverse(op(g, h)) = op(inverse(h), inverse(g))
+                [using specialize group.inverseOfProduct(g, h)]
+              @conjugate-by-h |
+                conjugate(h, x) = op(op(h, x), inverse(h))
+                [using specialize definition(conjugate)(h, x)]
+              @conjugate-by-g-of-that |
+                conjugate(g, conjugate(h, x)) = op(op(g, conjugate(h, x)), inverse(g))
+                [using specialize definition(conjugate)(g, conjugate(h, x))]
+              @regrouped |
+                op(op(op(g, h), x), op(inverse(h), inverse(g))) =
+                  op(op(g, op(op(h, x), inverse(h))), inverse(g))
+                [using assoc(group.opIsAssociative)]
+              @conclusion-conjugates-in-turn |
+                conjugate(op(g, h), x) = conjugate(g, conjugate(h, x))
+                [using chain conjugate-by-the-product the-inverse-of-the-product regrouped
+                  conjugate-by-h conjugate-by-g-of-that]
+            }
+          @discharge-x |
+            forall x: Group; conjugate(op(g, h), x) = conjugate(g, conjugate(h, x))
+            [by generalize generalize-x]
+        }
+      @discharge-h |
+        forall h: Group; forall x: Group; conjugate(op(g, h), x) = conjugate(g, conjugate(h, x))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Group; forall x: Group; conjugate(op(g, h), x) = conjugate(g, conjugate(h, x))
+    [by generalize generalize-g]
+qed
+
+// gxg⁻¹ = x exactly when gx = xg: multiply on the right by g, or by g⁻¹.
+theorem conjugationFixesExactlyWhatCommutes:
+  forall g, x: Group; conjugate(g, x) = x iff op(g, x) = op(x, g)
+proof
+  @generalize-g |
+    fix g: Group {
+      @generalize-x |
+        fix x: Group {
+          @conjugate-at-g-and-x |
+            conjugate(g, x) = op(op(g, x), inverse(g))
+            [using specialize definition(conjugate)(g, x)]
+          @given-g-conjugates-x-to-itself |
+            assume conjugate(g, x) = x {
+              @g-conjugates-x-to-itself |
+                conjugate(g, x) = x
+                [by hypothesis given-g-conjugates-x-to-itself]
+              @gx-is-recovered |
+                op(op(op(g, x), inverse(g)), g) = op(g, x)
+                [using specialize group.solutionExists(op(g, x), g)]
+              @the-conjugate-is-x |
+                op(op(g, x), inverse(g)) = x
+                [using chain conjugate-at-g-and-x g-conjugates-x-to-itself]
+              @conclusion-g-commutes-with-x |
+                op(g, x) = op(x, g)
+                [using chain gx-is-recovered the-conjugate-is-x]
+            }
+          @fixing-implies-commuting |
+            conjugate(g, x) = x -> op(g, x) = op(x, g)
+            [by discharge given-g-conjugates-x-to-itself]
+          @given-g-commutes-with-x |
+            assume op(g, x) = op(x, g) {
+              @g-commutes-with-x |
+                op(g, x) = op(x, g)
+                [by hypothesis given-g-commutes-with-x]
+              @regrouped |
+                op(op(x, g), inverse(g)) = op(x, op(g, inverse(g)))
+                [using assoc(group.opIsAssociative)]
+              @g-cancels-its-inverse |
+                op(g, inverse(g)) = E
+                [using specialize group.opInverseRight(g)]
+              @x-times-the-identity |
+                op(x, E) = x
+                [using specialize group.opIdentityRight(x)]
+              @conclusion-g-conjugates-x-to-itself |
+                conjugate(g, x) = x
+                [using chain conjugate-at-g-and-x g-commutes-with-x regrouped g-cancels-its-inverse
+                  x-times-the-identity]
+            }
+          @commuting-implies-fixing |
+            op(g, x) = op(x, g) -> conjugate(g, x) = x
+            [by discharge given-g-commutes-with-x]
+          @conclusion-fixing-is-commuting |
+            conjugate(g, x) = x iff op(g, x) = op(x, g)
+            [by make_equivalence fixing-implies-commuting commuting-implies-fixing]
+        }
+      @discharge-x |
+        forall x: Group; conjugate(g, x) = x iff op(g, x) = op(x, g)
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall g, x: Group; conjugate(g, x) = x iff op(g, x) = op(x, g)
+    [by generalize generalize-g]
+qed
+
+// C(x) is the stabilizer of x under conjugation.
+theorem theCentralizerIsWhatConjugationFixes:
+  forall g, x: Group; conjugationFixes(g, x) iff inCentralizer(g, x)
+proof
+  @generalize-g |
+    fix g: Group {
+      @generalize-x |
+        fix x: Group {
+          @fixing-at-g-and-x |
+            conjugationFixes(g, x) iff conjugate(g, x) = x
+            [using specialize definition(conjugationFixes)(g, x)]
+          @centralizing-at-g-and-x |
+            inCentralizer(g, x) iff op(g, x) = op(x, g)
+            [using specialize definition(inCentralizer)(g, x)]
+          @fixing-is-commuting-at-g-and-x |
+            conjugate(g, x) = x iff op(g, x) = op(x, g)
+            [using specialize conjugationFixesExactlyWhatCommutes(g, x)]
+          @conclusion-g-fixes-x-exactly-when-it-centralizes-x |
+            conjugationFixes(g, x) iff inCentralizer(g, x)
+            [using tautology fixing-at-g-and-x centralizing-at-g-and-x
+              fixing-is-commuting-at-g-and-x]
+        }
+      @discharge-x |
+        forall x: Group; conjugationFixes(g, x) iff inCentralizer(g, x)
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall g, x: Group; conjugationFixes(g, x) iff inCentralizer(g, x)
+    [by generalize generalize-g]
+qed
+
+// Z(G) is the set of points fixed by conjugation: gxg⁻¹ = x for all g exactly when xg = gx for all g.
+theorem theCenterIsWhatConjugationFixes: forall x: Group; isFixedByConjugation(x) iff inCenter(x)
+proof
+  @generalize-x |
+    fix x: Group {
+      @fixed-at-x |
+        isFixedByConjugation(x) iff (forall g: Group; conjugate(g, x) = x)
+        [using specialize definition(isFixedByConjugation)(x)]
+      @central-at-x |
+        inCenter(x) iff (forall g: Group; op(x, g) = op(g, x))
+        [using specialize definition(inCenter)(x)]
+      @given-x-is-fixed |
+        assume isFixedByConjugation(x) {
+          @x-is-fixed |
+            isFixedByConjugation(x)
+            [by hypothesis given-x-is-fixed]
+          @every-g-fixes-x |
+            forall g: Group; conjugate(g, x) = x
+            [using tautology fixed-at-x x-is-fixed]
+          @generalize-g-commuting |
+            fix g: Group {
+              @g-fixes-x |
+                conjugate(g, x) = x
+                [using specialize every-g-fixes-x(g)]
+              @fixing-is-commuting-for-g |
+                conjugate(g, x) = x iff op(g, x) = op(x, g)
+                [using specialize conjugationFixesExactlyWhatCommutes(g, x)]
+              @g-commutes-with-x |
+                op(g, x) = op(x, g)
+                [using tautology fixing-is-commuting-for-g g-fixes-x]
+              @conclusion-x-commutes-with-g |
+                op(x, g) = op(g, x)
+                [by symmetry g-commutes-with-x]
+            }
+          @x-commutes-with-every-g |
+            forall g: Group; op(x, g) = op(g, x)
+            [by generalize generalize-g-commuting]
+          @conclusion-x-is-central |
+            inCenter(x)
+            [using tautology central-at-x x-commutes-with-every-g]
+        }
+      @fixed-implies-central |
+        isFixedByConjugation(x) -> inCenter(x)
+        [by discharge given-x-is-fixed]
+      @given-x-is-central |
+        assume inCenter(x) {
+          @x-is-central |
+            inCenter(x)
+            [by hypothesis given-x-is-central]
+          @x-commutes-with-each-g |
+            forall g: Group; op(x, g) = op(g, x)
+            [using tautology central-at-x x-is-central]
+          @generalize-g-fixing |
+            fix g: Group {
+              @x-commutes-with-g |
+                op(x, g) = op(g, x)
+                [using specialize x-commutes-with-each-g(g)]
+              @g-commutes-with-x-here |
+                op(g, x) = op(x, g)
+                [by symmetry x-commutes-with-g]
+              @fixing-is-commuting-at-g |
+                conjugate(g, x) = x iff op(g, x) = op(x, g)
+                [using specialize conjugationFixesExactlyWhatCommutes(g, x)]
+              @conclusion-g-fixes-x |
+                conjugate(g, x) = x
+                [using tautology fixing-is-commuting-at-g g-commutes-with-x-here]
+            }
+          @every-g-fixes-x-here |
+            forall g: Group; conjugate(g, x) = x
+            [by generalize generalize-g-fixing]
+          @conclusion-x-is-fixed |
+            isFixedByConjugation(x)
+            [using tautology fixed-at-x every-g-fixes-x-here]
+        }
+      @central-implies-fixed |
+        inCenter(x) -> isFixedByConjugation(x)
+        [by discharge given-x-is-central]
+      @conclusion-fixed-is-central |
+        isFixedByConjugation(x) iff inCenter(x)
+        [by make_equivalence fixed-implies-central central-implies-fixed]
+    }
+  @conclusion |
+    forall x: Group; isFixedByConjugation(x) iff inCenter(x)
+    [by generalize generalize-x]
+qed
