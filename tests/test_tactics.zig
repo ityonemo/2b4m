@@ -248,6 +248,11 @@ pub fn addTests(
     // Regression: "unknown statement 'mIsOne'" (and, in a whole-file run, an intermittent
     // "whose proof has not completed").
     ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_cited_axiom.b4m" });
+    // strict certifies a disequation or negated order by refuting its opposite, with cited global
+    // premises as edges and ground constant gaps (`neg(ONE) < ZERO`) as edges of their own.
+    // Regression: each step read "'arithmetic' is valid but no certifier could prove it here".
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_refutes_order.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_refutes_order.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_cited_axiom.b4m", "mDoubledIsTwo" });
     ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_opaque_leaf_nonneg.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_opaque_leaf_nonneg.b4m" });

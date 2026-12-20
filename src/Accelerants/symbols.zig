@@ -38,6 +38,9 @@ pub const Symbols = struct {
     /// nonneg(x) per bound variable when this is set. Absent → pure ℤ (no
     /// nonnegativity assumed anywhere).
     nonneg: ?SymId = null,
+    /// the same `nonneg` where it is a SIGN TEST rather than an assumption (ℤ): never read as
+    /// x >= 0 of a variable, only what ℤ's gap lemmas ask of a gap.
+    sign_test: ?SymId = null,
 
     /// Is `sort` something other than the carrier? A refined sort is its root's.
     pub fn foreign(self: *const Symbols, sort: SortId) bool {

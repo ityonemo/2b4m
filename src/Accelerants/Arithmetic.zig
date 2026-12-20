@@ -51,7 +51,8 @@ pub const well_known_facts = [_][]const u8{
     "addZeroRight",         "aGapShowsLessThan",           "lessThanHasAGap",      "lessThanIrreflexive",
     "lessOrEqualIsGapExistential", "lessThanTransitive",   "mulSuccLeft",                 "mulSuccRight",         "multiplicationPreservesOrder",
     "mulZeroLeft",          "mulZeroRight",                "negAdd",               "negNeg",
-    "negPrev",              "negSucc",                     "negZero",              "oneIsSuccZero",
+    "negPrev",              "negSucc",                     "negZero",              "nonnegSucc",
+    "nonnegZero",           "oneIsSuccZero",
     "prevOfSuccIsIdentity", "succOfPrevIsIdentity",
 };
 
@@ -171,6 +172,7 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId, c: ast.
     // theory proves it of everything — ℕ's `nonnegAll` — and ℤ's `nonneg`, a real sign test,
     // has no such fact. Unlicensed → pure ℤ.
     if (s.nonneg) |nn| if (!(try nonnegHoldsEverywhere(site, nn, s.nat))) {
+        s.sign_test = nn;
         s.nonneg = null;
     };
     return s;
@@ -993,12 +995,70 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
         });
         try hyps.append(site.ctx.arena, .{ .lo = args[0], .hi = args[1], .ref = p.hyp });
     };
-    if (edges.items.len == 0) return false; // nothing to combine: not Farkas
-    const base_count = edges.items.len;
 
     // the fold + derived-edge steps live in an INNER block that runs inside the innermost assume
     // (where every antecedent hypothesis is in scope).
     var inner: std.ArrayList(ast.Step) = .empty;
+
+    // a cited GLOBAL order premise is a base edge too, cited inside the certificate
+    for (prems) |p| if (!p.local and !p.clause) {
+        const pn = site.pool.get(p.formula);
+        if (pn != .pred or !ac.symIs(pn.pred.sym, less_than) or pn.pred.args.len != 2) continue;
+        const args = site.pool.args(pn.pred);
+        const label = try cert.citeGlobalPremise(&inner, p);
+        try edges.append(site.ctx.arena, .{
+            .lo = try farkasNodeId(site, &node_ids, args[0]),
+            .hi = try farkasNodeId(site, &node_ids, args[1]),
+        });
+        try hyps.append(site.ctx.arena, .{ .lo = args[0], .hi = args[1], .ref = label });
+    };
+
+    // A NEGATED conclusion `not P`, with P an order atom or an equation, is proved by refuting P:
+    // the steps run inside `assume P`, which a `contradiction` step closes. An order atom is one
+    // more edge; an equation `a = b` rewrites each edge across it, in both directions, so that
+    // `lessThan(ZERO, M)` under `M = ZERO` becomes the self-loop `lessThan(ZERO, ZERO)`.
+    const negated: ?TermId = blk: {
+        const cn = site.pool.get(body);
+        if (cn != .not) break :blk null;
+        const pn = site.pool.get(cn.not);
+        if (pn == .eq) break :blk cn.not;
+        if (pn == .pred and ac.symIs(pn.pred.sym, less_than) and pn.pred.args.len == 2) break :blk cn.not;
+        break :blk null;
+    };
+    const negation_label: StrId = if (negated != null) try site.freshNamed("given-negation") else undefined;
+    if (negated) |p| {
+        const restate = try site.freshNamed("negation-hyp");
+        try inner.append(site.ctx.arena, try cert.b.claimStep(restate, try cert.b.termExpr(p), .by, try site.internStr("hypothesis"), &.{}, try common.oneRef(site, cert.b, negation_label)));
+        const pn = site.pool.get(p);
+        if (pn == .pred) {
+            const args = site.pool.args(pn.pred);
+            try edges.append(site.ctx.arena, .{
+                .lo = try farkasNodeId(site, &node_ids, args[0]),
+                .hi = try farkasNodeId(site, &node_ids, args[1]),
+            });
+            try hyps.append(site.ctx.arena, .{ .lo = args[0], .hi = args[1], .ref = restate });
+        } else {
+            const sides = [2][2]TermId{ .{ pn.eq.lhs, pn.eq.rhs }, .{ pn.eq.rhs, pn.eq.lhs } };
+            const before = hyps.items.len;
+            for (0..before) |i| {
+                const h = hyps.items[i];
+                for (sides) |side| {
+                    const lo = try site.pool.rewriteAll(h.lo, side[0], side[1]);
+                    const hi = try site.pool.rewriteAll(h.hi, side[0], side[1]);
+                    if (site.pool.alphaEq(lo, h.lo) and site.pool.alphaEq(hi, h.hi)) continue;
+                    const rewritten = try site.pool.addApp(.pred, less_than, &.{ lo, hi });
+                    const label = try cert.claim(&inner, rewritten, "rewrite", &.{}, &.{ restate, h.ref });
+                    try edges.append(site.ctx.arena, .{
+                        .lo = try farkasNodeId(site, &node_ids, lo),
+                        .hi = try farkasNodeId(site, &node_ids, hi),
+                    });
+                    try hyps.append(site.ctx.arena, .{ .lo = lo, .hi = hi, .ref = label });
+                }
+            }
+        }
+    }
+    if (edges.items.len == 0) return false; // nothing to combine: not Farkas
+    const base_count = edges.items.len;
 
     // 2b. COEFFICIENT SCALING: derive `less_than(mul(k,lo), mul(k,hi))` edges for each literal k
     //     the conclusion / hypotheses mention.
@@ -1027,12 +1087,30 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
     }
 
     // 3. prove the conclusion `body` from the order edges, dispatching on its shape.
-    const concl_label = (try emitFarkasConclusion(site, cert, &inner, symbols, less_than, body, edges.items, hyps.items, &node_ids)) orelse return false;
+    if (negated) |p| {
+        // refute P: fold a cycle to `lessThan(x, x)` against `lessThanIrreflexive` at x
+        const irr_stmt = (try arithLemmaFormula(site, "lessThanIrreflexive", symbols)) orelse return false;
+        const refutation = (try farkas.refute(site.ctx.arena, edges.items, null)) orelse blk: {
+            if (!try addConstantGapEdges(site, cert, &inner, symbols, less_than, &edges, &hyps, &node_ids)) return false;
+            break :blk (try farkas.refute(site.ctx.arena, edges.items, null)) orelse return false;
+        };
+        const cycle_label = try emitFarkasFold(site, cert, &inner, symbols, refutation.chain, hyps.items);
+        const irr_label = try cert.citeLemma(&inner, "lessThanIrreflexive", irr_stmt);
+        const not_lt = try cert.elimChain(&inner, irr_label, irr_stmt, &.{node_ids.items[refutation.node]});
+        var refuted: std.ArrayList(ast.Step) = .empty;
+        try refuted.append(site.ctx.arena, try cert.b.assumeTerm(negation_label, p, inner.items));
+        _ = try cert.claim(&refuted, body, "contradiction", &.{}, &.{ negation_label, cycle_label, not_lt.label });
+        inner = refuted;
+    } else {
+        if ((try emitFarkasConclusion(site, cert, &inner, symbols, less_than, body, edges.items, hyps.items, &node_ids)) == null) {
+            if (!try addConstantGapEdges(site, cert, &inner, symbols, less_than, &edges, &hyps, &node_ids)) return false;
+            _ = (try emitFarkasConclusion(site, cert, &inner, symbols, less_than, body, edges.items, hyps.items, &node_ids)) orelse return false;
+        }
+    }
 
     // 4. wrap `inner` in nested assume blocks (innermost antecedent first): each block restates
     //    its hypothesis, runs the (progressively) exported proof, and `discharge` exports
     //    `H_k -> … -> C`. Mirrors `wrapSimplifyPremises`.
-    _ = concl_label;
     var carry_steps = inner.items;
     var carry_formula = body; // the conclusion proved inside the current level
     var k = ante_count;
@@ -1171,6 +1249,31 @@ fn numeralValue(site: *Site, symbols: Symbols, prems: []const ArithPremise, t: T
         return a + b;
     }
     return null;
+}
+
+/// The edges no hypothesis states but the terms themselves do: for each ordered pair of nodes
+/// whose tower difference is a positive constant (`neg(ONE)` below `ZERO`, `n` below `succ(n)`),
+/// prove `lessThan(x, y)` through the gap lemma and add it. Returns whether any edge was added.
+/// Bounded to a small node set, since every pair is tried.
+fn addConstantGapEdges(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step), symbols: Symbols, less_than: term.SymId, edges: *std.ArrayList(farkas.Edge), hyps: *std.ArrayList(OrderHyp), node_ids: *std.ArrayList(TermId)) Error!bool {
+    const nodes = try site.ctx.arena.dupe(TermId, node_ids.items);
+    if (nodes.len > 12) return false;
+    var added = false;
+    for (nodes) |x| for (nodes) |y| {
+        if (site.pool.alphaEq(x, y)) continue;
+        if ((try arithOrderDiff(site, x, y, symbols, 1, certQualifier(cert))) == null) continue;
+        const goal = try site.pool.addApp(.pred, less_than, &.{ x, y });
+        var probe: std.ArrayList(ast.Step) = .empty;
+        if (!try arithEmitOrder(site, cert, &probe, goal, &.{}, symbols)) continue;
+        try block.appendSlice(site.ctx.arena, probe.items);
+        try edges.append(site.ctx.arena, .{
+            .lo = try farkasNodeId(site, node_ids, x),
+            .hi = try farkasNodeId(site, node_ids, y),
+        });
+        try hyps.append(site.ctx.arena, .{ .lo = x, .hi = y, .ref = try arithLastLabel(site, probe.items) });
+        added = true;
+    };
+    return added;
 }
 
 /// Intern a term as an abstract Farkas node identity (by structural order).
@@ -2534,7 +2637,7 @@ pub fn arithEmitEquation(site: *Site, cert: *ArithCert, block: *std.ArrayList(as
     var rules: std.ArrayList(rewrite.Rule) = .empty;
     var cites: std.ArrayList(EqCert.RuleCite) = .empty;
     const have_mul = symbols.mul != null and (usesSym(site, symbols.mul.?, s) or usesSym(site, symbols.mul.?, t));
-    const qualifier: StrId = if (cert.c.schema) |sel| sel.name else InternPool.Index.none;
+    const qualifier = certQualifier(cert);
     if (have_mul) {
         // FIRST try the ring `Polynomial` canonicalizer (distribution/fold + AC) — handles
         // symbolic ring identities like `mul(2, n) = add(n, n)`. If the NFs disagree it may
@@ -2636,6 +2739,7 @@ fn arithCanon(site: *Site, symbols: Symbols, rules: []const rewrite.Rule, pre_ru
 /// don't yield a nonneg difference or the equation can't join. (Peano shape; the ℤ nonneg-
 /// antecedent variant is not needed by the fixtures.)
 fn arithEmitOrder(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step), body: TermId, prems: []const ArithPremise, symbols: Symbols) Error!bool {
+    if (!try lawStated(site, cert, "aGapShowsLessThan")) return false;
     const succ = symbols.succ orelse return false;
     const add = symbols.add orelse return false;
     const pred = site.pool.get(body).pred;
@@ -2647,7 +2751,7 @@ fn arithEmitOrder(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step)
     // engine already decided validity, search a small tower / structural difference. Simple
     // structural approach: if t = add(s, succ(x)) syntactically, d = x; else if t = succ^k(s)-
     // shaped, compute via normalized towers. Use the additive normalizer to canonicalize.
-    const d = (try arithOrderDiff(site, s, t, symbols, 1)) orelse
+    const d = (try arithOrderDiff(site, s, t, symbols, 1, certQualifier(cert))) orelse
         // no GROUND difference: try an order PREMISE + transitivity (e.g. prove
         // `less_than(a, succ(b))` from the premise `less_than(a, b)` by chaining a ground
         // edge `less_than(b, succ(b))`). Only fires when a premise anchors the difference.
@@ -2661,10 +2765,53 @@ fn arithEmitOrder(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step)
 
     // cite aGapShowsLessThan, apply_at at (s, d, t), modus_ponens the equation → less_than(s,t).
     const intro_stmt = (try arithLemmaFormula(site, "aGapShowsLessThan", symbols)) orelse return false;
+    var nonneg_label: ?StrId = null;
+    {
+        // over ℤ the lemma first asks `nonneg(gap)`: provable here only for a ground gap
+        var probe = intro_stmt;
+        for (0..3) |_| {
+            const qn = site.pool.get(probe);
+            if (qn != .quant) return false;
+            probe = qn.quant.body;
+        }
+        const pn = site.pool.get(probe);
+        if (pn == .bin and pn.bin.op == .implies and site.pool.get(pn.bin.lhs) == .pred) {
+            nonneg_label = (try arithEmitGroundNonneg(site, cert, block, d, symbols)) orelse return false;
+        }
+    }
     const intro_label = try cert.citeLemma(block, "aGapShowsLessThan", intro_stmt);
     const elim = try cert.elimChain(block, intro_label, intro_stmt, &.{ s, d, t });
-    _ = try cert.claim(block, body, "modus_ponens", &.{}, &.{ elim.label, eq_label });
+    var gap_label = elim.label;
+    if (nonneg_label) |nl| {
+        gap_label = try cert.claim(block, site.pool.get(elim.formula).bin.rhs, "modus_ponens", &.{}, &.{ elim.label, nl });
+    }
+    _ = try cert.claim(block, body, "modus_ponens", &.{}, &.{ gap_label, eq_label });
     return true;
+}
+
+/// Prove `nonneg(d)` for a ground gap `d = succ^k(ZERO)` from `nonnegZero` and `nonnegSucc`,
+/// returning the label of the step, or null when `d` is not such a tower or the laws are absent.
+fn arithEmitGroundNonneg(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step), d: TermId, symbols: Symbols) Error!?StrId {
+    var tower: std.ArrayList(TermId) = .empty; // d, its argument, …, down to ZERO
+    var cur = d;
+    while (true) {
+        try tower.append(site.ctx.arena, cur);
+        const node = site.pool.get(cur);
+        if (node != .app) return null;
+        if (node.app.args.len == 0 and ac.symIs(node.app.sym, symbols.zero)) break;
+        if (node.app.args.len != 1 or !ac.symIs(node.app.sym, symbols.succ)) return null;
+        cur = site.pool.args(node.app)[0];
+    }
+    const zero_stmt = (try arithLemmaFormula(site, "nonnegZero", symbols)) orelse return null;
+    const succ_stmt = (try arithLemmaFormula(site, "nonnegSucc", symbols)) orelse return null;
+    var label = try cert.citeLemma(block, "nonnegZero", zero_stmt);
+    var i = tower.items.len - 1;
+    while (i > 0) : (i -= 1) {
+        const succ_label = try cert.citeLemma(block, "nonnegSucc", succ_stmt);
+        const elim = try cert.elimChain(block, succ_label, succ_stmt, &.{tower.items[i]});
+        label = try cert.claim(block, site.pool.get(elim.formula).bin.rhs, "modus_ponens", &.{}, &.{ elim.label, label });
+    }
+    return label;
 }
 
 /// Emit a proof of `less_than(s, t) or s = t` (`lessOrEqual(s, t)` after its macro expands) over
@@ -2686,7 +2833,7 @@ fn arithEmitLessOrEqual(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast
     const t = args[1];
     if (!site.pool.alphaEq(eq.eq.lhs, s) or !site.pool.alphaEq(eq.eq.rhs, t)) return false;
 
-    const d = (try arithOrderDiff(site, s, t, symbols, 0)) orelse return false;
+    const d = (try arithOrderDiff(site, s, t, symbols, 0, certQualifier(cert))) orelse return false;
     // prove add(s, d) = t via the equation cert.
     const eq_lhs = try site.pool.addApp(.app, add, &.{ s, d });
     if (!try arithEmitEquation(site, cert, block, eq_lhs, t, &.{}, symbols)) return false;
@@ -2723,6 +2870,8 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
     const less_than = symbols.less_than orelse return false;
     const succ = symbols.succ orelse return false;
     const add = symbols.add orelse return false;
+    // ℤ's gap lemmas carry a `nonneg(gap)` this route does not discharge
+    if (symbols.neg != null) return false;
     const elim_stmt = (try arithLemmaFormula(site, "lessThanHasAGap", symbols)) orelse return false;
     const intro_stmt = (try arithLemmaFormula(site, "aGapShowsLessThan", symbols)) orelse return false;
     for (prems) |p| {
@@ -2734,7 +2883,7 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
         if (!site.pool.alphaEq(pl, s)) continue; // need the premise's lower bound = goal's
 
         // the goal's difference over the premise's upper bound `pr`: add(pr, succ(dg)) = t.
-        const dg = (try arithOrderDiff(site, pr, t, symbols, 1)) orelse continue;
+        const dg = (try arithOrderDiff(site, pr, t, symbols, 1, certQualifier(cert))) orelse continue;
 
         // cite the premise, instantiate lessThanHasAGap at (pl, pr), MP → exists w; add(pl,succ(w))=pr.
         const prem_label = if (p.local) p.hyp else try cert.citeGlobalPremise(block, p);
@@ -2787,11 +2936,11 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
 /// Synthesize the difference `d` with `add(s, succ(d)) = t` for a valid `less_than(s, t)`.
 /// Uses the additive-tower parse: t-tower minus s-tower (leaves + offset), minus one for the
 /// `succ`. Returns null if the difference isn't a nonneg tower over the shared leaves.
-fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols, slack: i128) Error!?TermId {
+fn arithOrderDiff(site: *Site, s: TermId, t: TermId, symbols: Symbols, slack: i128, qualifier: StrId) Error!?TermId {
     // canonicalize both sides additively (fold sub/neg, sort) so the tower parse is clean.
     var rules: std.ArrayList(rewrite.Rule) = .empty;
     var cites: std.ArrayList(EqCert.RuleCite) = .empty;
-    try pushAdditiveElim(site, &rules, &cites, symbols, .none, 0);
+    try pushAdditiveElim(site, &rules, &cites, symbols, qualifier, 0);
     const rs = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items, s, 1000) catch return null;
     const rt = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items, t, 1000) catch return null;
     const tower_s = (try parseArithTower(site, rs.nf, symbols)) orelse return null;
@@ -3280,7 +3429,26 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const eq = try site.pool.add(.{ .eq = .{ .lhs = try site.pool.addApp(.app, add, &.{ a.t, try site.pool.addApp(.app, succ, &.{d.t}) }), .rhs = bb.t } });
         const lt = try site.pool.addApp(.pred, less_than, &.{ a.t, bb.t });
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = eq, .rhs = lt } });
+        // over ℤ (a theory with `neg`) the gap must be shown nonnegative first
+        if (symbols.neg != null) if (symbols.sign_test) |nonneg| {
+            const guarded = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = try site.pool.addApp(.pred, nonneg, &.{d.t}), .rhs = body } });
+            return try closeForallChain(site, guarded, &.{ a, d, bb }, sort);
+        };
         return try closeForallChain(site, body, &.{ a, d, bb }, sort);
+    }
+    if (std.mem.eql(u8, name, "nonnegZero")) {
+        // nonneg(ZERO), ℤ's sign test
+        const nonneg = symbols.sign_test orelse return null;
+        const zero = symbols.zero orelse return null;
+        return try site.pool.addApp(.pred, nonneg, &.{try site.pool.addApp(.app, zero, &.{})});
+    }
+    if (std.mem.eql(u8, name, "nonnegSucc")) {
+        // forall n; nonneg(n) -> nonneg(succ(n)), ℤ's sign test
+        const nonneg = symbols.sign_test orelse return null;
+        const succ = symbols.succ orelse return null;
+        const n = try mkfv(site, sort, "n");
+        const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = try site.pool.addApp(.pred, nonneg, &.{n.t}), .rhs = try site.pool.addApp(.pred, nonneg, &.{try site.pool.addApp(.app, succ, &.{n.t})}) } });
+        return try closeForallChain(site, body, &.{n}, sort);
     }
     if (std.mem.eql(u8, name, "lessThanHasAGap")) {
         // forall a, b; less_than(a, b) -> exists d; add(a, succ(d)) = b
@@ -3508,4 +3676,19 @@ fn pinnedByClause(site: *Site, prems: []const ArithPremise, t: TermId) bool {
         if (node == .eq and site.pool.alphaEq(node.eq.lhs, t)) return true;
     };
     return false;
+}
+
+/// The theory selector a certificate cites its laws through (`arithmetic(T)`), or none for the
+/// proving file's own.
+fn certQualifier(cert: *const ArithCert) StrId {
+    return if (cert.c.schema) |sel| sel.name else InternPool.Index.none;
+}
+
+/// Whether the theory a certificate cites its laws from (the `arithmetic(T)` selector, else the
+/// step's laws file) states `name`: a route whose certificate needs a law the carrier lacks, such
+/// as a successor gap over a dense order, declines instead of emitting a citation that fails.
+fn lawStated(site: *Site, cert: *const ArithCert, name: []const u8) Error!bool {
+    const file = if (selectedNamespace(site, cert.c)) |ns| site.ctx.interner.keyOf(ns).namespace.file else site.laws.file;
+    const fid = site.ctx.fileOf(file) orelse return false;
+    return site.ctx.declOf(fid, try site.ctx.interner.internString(name)) != null;
 }

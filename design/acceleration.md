@@ -365,9 +365,17 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   coefficient scaling (`mul`-by-literal bounds via `multiplicationPreservesOrder`), sums of
   bounds (via `additionPreservesOrder` plus transitivity; one bound may serve both summands),
   and translation by a common addend (`additionPreservesOrder`, commuted for a right addend,
-  after composing a chain). A cited local `lessThan` premise is a hypothesis like an
-  antecedent. Every step holds in any ordered field, so it certifies over ℝ as over ℕ and ℤ,
-  given the laws under those names in the selected theory.
+  after composing a chain). A cited `lessThan` premise, local or global, is a hypothesis like
+  an antecedent. These steps hold in any ordered field, so they certify over ℝ as over ℕ and
+  ℤ, given the laws under those names in the selected theory. A NEGATED conclusion, `not
+  lessThan(s, t)` or `s != t`, is proved by refutation: the certificate assumes its opposite
+  (an order atom is one more edge; an equation rewrites every edge across it, both ways),
+  folds a cycle to `x < x`, and closes with `contradiction` against `lessThanIrreflexive`.
+  When the edges reach neither the conclusion nor a cycle, two terms whose difference is a
+  positive constant (`neg(ONE)` and `ZERO`, `n` and `succ(n)`) contribute an edge of their
+  own, proved by the gap route above. That route needs a successor gap, so it applies only
+  where the selected theory states `aGapShowsLessThan` (ℕ, ℤ); over ℤ the gap's
+  `nonneg` comes from `nonnegZero` and `nonnegSucc`.
 - **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
   exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
   and transitivity, then `s` added to both sides and the equation certifier closing the sum. A

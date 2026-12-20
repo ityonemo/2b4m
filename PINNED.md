@@ -245,3 +245,20 @@ the closure fact for its function argument, written after the argument list:
   (`invertible(a) -> invertible(compose(f, a))`) discharges the guard.
 - **Open:** whether the fact is checked against the guard's shape up front, or only where the
   instance needs it, as a model's `-|` is.
+
+## 19. `arithmetic` order certificates that need an equation premise or a variable offset
+
+Strict `arithmetic` certifies order goals over ℕ and ℤ by composing and refuting order edges
+(`design/acceleration.md`, the Farkas certifier). These shapes are still decided and not
+certified ("'arithmetic' is valid but no certifier could prove it here"); `--fast` admits them:
+
+- an equation premise or antecedent feeding an order: `M = succ(ZERO) ⊢ lessThan(ZERO, M)`,
+  `forall n, m: Nat; n = m -> (not lessThan(n, m))`;
+- an edge translated by a variable addend: `lessThan(ZERO, M) ⊢
+  lessThan(succ(ZERO), add(M, succ(ZERO)))`.
+
+**The likely route:** rewrite each order edge across a cited or antecedent equation, as a
+negated conclusion's equation already does, and give `farkas` weighted edges (`x + c ≤ y`), so
+an edge and a constant gap compose without first being proved as a separate `lessThan`.
+
+Build it when a std or aata proof needs one of these shapes and the hand workaround is long.
