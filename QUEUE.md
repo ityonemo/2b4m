@@ -14,36 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: a schema argument that carries a closure discharge
-
-`std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
-is an ordinary sort: `Points`, `SetSeq` and group sequences all cite it. At permutations, where
-`Item` is `Perm` (`Fn where invertible`), the citation
-`indexed.mappedListExists((fun a: Perm => compose(f, a)))` fails inside the transferred proof with
-"cannot discharge the guard premise 'invertible(compose(f, at(s, ZERO)))'". The refusal is right: the
-proof applies `f` to an entry and needs the result in `Item`, and nothing in the citation says the
-map preserves `invertible`. A model's symbol mapping has a place for that (`at -| atIsAPermutation`);
-a schema argument has none.
-
-The cost is `std/permutation/sequence.b4m`'s `mappedSequenceExists`, which repeats the container's
-induction by hand.
-
-**Proposed strategy, for the user's review (not started):** let a schema argument carry a
-closure discharge, as a model's symbol map does.
-
-    [using instantiation indexed.mappedListExists((fun a: Perm => compose(f, a)) -| composeKeepsInvertible)]
-
-- **The instance:** wherever the proof applies the function argument to an entry of the guarded
-  sort and needs the result back in it, the instance receives the named fact
-  (`invertible(a) -> invertible(compose(f, a))`) for that guard.
-- **The payoff:** `mappedSequenceExists` (238 lines in `std/permutation/sequence.b4m`) becomes a
-  one-step citation of `indexed.mappedListExists`.
-- **Open questions:**
-  - The syntax: `-|` inside the argument list, or after it?
-  - Is the closure fact checked against the guard's shape up front, or only where the instance
-    needs it, as a model's `-|` is?
-
-## Then: `arithmetic` decides strict-order facts over ℤ that no certifier proves
+## Next: `arithmetic` decides strict-order facts over ℤ that no certifier proves
 
 Over `arithmetic(integer)`, the decision accepts these and strict `check` refuses each with
 "'arithmetic' is valid but no certifier could prove it here" (all four certifiers: form not

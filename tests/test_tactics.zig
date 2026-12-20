@@ -610,6 +610,12 @@ pub fn addTests(
     // its body's inner `specialize` needs that guard. Regression: "cannot discharge the guard
     // premise 'good(x)'" inside std/integer.b4m's induction body.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_instance_free_var.b4m" });
+    // ... and a `model(M) schema(args)` citation whose lambda captures a variable bound at a
+    // refined sort: the captured variable becomes a guarded instance parameter, its guard
+    // discharged at the citing step, in both modes. Regression: "cannot discharge the guard
+    // premise 'invertible(compose(g, at(s, ZERO)))'".
+    ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_captured_refined.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/model/guarded/model_guarded_captured_refined.b4m" });
     // ... and a transferred proof whose step cites another file's theorem with
     // `[using theory(I) thm]`: the import cite resolves to the TRANSFERRED copy, as `by cite` does.
     // Regression: it handed the kernel the untransferred source statement.

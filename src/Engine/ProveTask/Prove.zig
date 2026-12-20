@@ -2233,7 +2233,7 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
     for (params) |p| try pnames_list.append(self.ctx.arena, tokName(p.name));
     if (inst_model != InternPool.Index.none and inst_model != .universe) {
         const base = try self.ctx.arena.dupe(StrId, pnames_list.items);
-        self.freeFvarParams(rs, inst_model, base, &pnames_list, args, args_source) catch |err| switch (err) {
+        self.freeFvarParams(e.walk, rs, inst_model, base, &pnames_list, args, args_source) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Recover => return .failed,
         };
@@ -2355,7 +2355,14 @@ fn appendSortRef(arena: Allocator, refs: *std.ArrayList(RefScan.Ref), tok: lexer
 /// onto Perm) failed at the induction body's inner `specialize` with "cannot discharge the
 /// guard premise 'invertible(g)'". A variable that would shadow a schema param or a global of
 /// the schema's namespace is left alone (the body may name that global).
-fn freeFvarParams(self: *Prove, rs: ResolvedSchema, model: InternPool.Index, base: []const StrId, out: *std.ArrayList(StrId), args: *Schema.SchemaArgs, args_source: *Schema.SchemaArgs) Error!void {
+///
+/// A variable BOUND AT A REFINED SORT counts too, whatever the model does to its sort. Inside
+/// a proof that is itself transferred through a guarded model, `fix g: Group` binds `g` at the
+/// carrier `Fn` of the image `Perm`, with `invertible(g)` taught to its block; the carrier's
+/// image under a nested citation's model is `Fn` again, unrefined, so the guard would be lost
+/// at the second transfer. The binder's recorded refinement (`BinderInfo.refined`, as
+/// `refinedImageOf` reads it for an accelerant) keeps it.
+fn freeFvarParams(self: *Prove, w: *const Walk, rs: ResolvedSchema, model: InternPool.Index, base: []const StrId, out: *std.ArrayList(StrId), args: *Schema.SchemaArgs, args_source: *Schema.SchemaArgs) Error!void {
     var seen_source: std.ArrayList(term.Node.Fvar) = .empty;
     var seen_target: std.ArrayList(term.Node.Fvar) = .empty;
     for (base) |pname| {
@@ -2369,8 +2376,9 @@ fn freeFvarParams(self: *Prove, rs: ResolvedSchema, model: InternPool.Index, bas
         }
         if (clash) continue;
         if (self.ctx.idents.lookup(self.ctx.io, .{ .namespace = rs.ns, .name = fv.name }) != null) continue;
-        const src_sort: InternPool.Index = @enumFromInt(@intFromEnum(fv.sort));
-        const image = self.ctx.interner.applyModel(model, src_sort);
+        const recorded: InternPool.Index = if (w.findIdentByFvar(fv.name)) |ident| ident.info.refined else .none;
+        const src_sort: InternPool.Index = if (recorded != InternPool.Index.none) recorded else @enumFromInt(@intFromEnum(fv.sort));
+        const image = if (recorded != InternPool.Index.none) recorded else self.ctx.interner.applyModel(model, src_sort);
         if (!self.ctx.interner.isRefined(image)) continue;
         // the target-space twin: the same variable at the image's carrier (as the target args hold it).
         var tsort: SortId = @enumFromInt(@intFromEnum(self.ctx.interner.carrierOf(image)));
@@ -2379,7 +2387,9 @@ fn freeFvarParams(self: *Prove, rs: ResolvedSchema, model: InternPool.Index, bas
         }
         const sv = try self.pool.add(.{ .fvar = .{ .name = fv.name, .sort = fv.sort } });
         const tv = try self.pool.add(.{ .fvar = .{ .name = fv.name, .sort = tsort } });
-        try args_source.put(self.ctx.arena, fv.name, .{ .value = .{ .id = sv, .sort = fv.sort } });
+        // the durable sort is the refined one when the binder recorded it, so the instance's
+        // guard injection (`applyModel(model, sort)`) still finds the refinement
+        try args_source.put(self.ctx.arena, fv.name, .{ .value = .{ .id = sv, .sort = @enumFromInt(@intFromEnum(src_sort)) } });
         try args.put(self.ctx.arena, fv.name, .{ .value = .{ .id = tv, .sort = tsort } });
         try out.append(self.ctx.arena, fv.name);
     }
@@ -2853,6 +2863,13 @@ fn lowerModel(self: *Prove, w: *const Walk, kb: kernel.BlockId, goal: TermId, c:
         const instance = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(inst).fact.formula);
         return self.withGuardPremises(kb, c.rule.start, instance, goal, try self.ta().alloc(kernel.SRef, 0));
     }
+    // EXPLICIT args on a schema the model leaves alone: `fact` is the source schema's instance
+    // under the model, whose statement leads with the guards of the variables its args capture
+    // (`demandSchemaTransferUnder`); this step discharges them as `instantiation` does.
+    if (c.args.len != 0) {
+        const instance = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(fact).fact.formula);
+        return self.withGuardPremises(kb, c.rule.start, instance, goal, try self.ta().alloc(kernel.SRef, 0));
+    }
     const loc = c.refs[0].start;
     return .{ .cite_ref = .{ .stmt = fact, .loc = loc } };
 }
@@ -2906,21 +2923,24 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         self.ctx.sink.add(self.diagFile(), rtok.start, "'{s}' (discharging '{s}') takes {d} parameter(s); this schema takes {d}", .{ self.ctx.interner.stringBytes(sk.name), self.text(rtok), params.len, citing_params.len }) catch return error.OutOfMemory;
         return .failed;
     }
-    const pnames = try self.ctx.arena.alloc(StrId, params.len);
-    for (params, pnames) |p, *out| out.* = tokName(p.name);
+    var pnames_list: std.ArrayList(StrId) = .empty;
+    for (params) |p| try pnames_list.append(self.ctx.arena, tokName(p.name));
+    const base_pnames = try self.ctx.arena.dupe(StrId, pnames_list.items);
+    const pnames = base_pnames;
+    const explicit_rs = ResolvedSchema{
+        .index = schema_ix,
+        .file = sk.file,
+        .ns = self.ctx.interner.namespace(.universe, sk.file) catch return error.OutOfMemory,
+        .name = sk.name,
+        .fact = ast.factOf(decl).?,
+        .source = self.ctx.files.get(@intFromEnum(tfid)).source,
+    };
     // EXPLICIT args: bind them against the DISCHARGING schema directly, exactly as
     // `instantiation` does — so `model(M) src.sch(pred)` and `instantiation local(pred)` take
     // the same path from here, and the arity/sort diagnostics are the shared ones.
     // AMBIENT args: re-key the citing schema's arguments by the discharging schema's param names.
     const args, const args_source = if (explicit_args) blk: {
-        const rs = ResolvedSchema{
-            .index = schema_ix,
-            .file = sk.file,
-            .ns = self.ctx.interner.namespace(.universe, sk.file) catch return error.OutOfMemory,
-            .name = sk.name,
-            .fact = ast.factOf(decl).?,
-            .source = self.ctx.files.get(@intFromEnum(tfid)).source,
-        };
+        const rs = explicit_rs;
         // the CITING PROOF's walk, so a predicate argument may mention the proof's own
         // `fix`/`unpack` binders. A fresh empty walk here made every such argument die as
         // `unknown identifier`, since Elab resolves locals through the walk before globals.
@@ -2989,7 +3009,18 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         break :blk .{ rekeyed, src };
     };
 
-    const hash = Schema.instanceHash(self.ctx.interner, self.pool, sk.name, pnames, args);
+    // CAPTURED VARIABLES. An explicit arg may mention the citing proof's own `fix`/`unpack`
+    // variables (`fun a: Group => op(g, a)`); under a guarded model the instance must assume
+    // their guards, as `demandInstance` arranges for an `instantiation` (`freeFvarParams`).
+    const inst_model = cite_model orelse self.model;
+    if (explicit_args and inst_model != InternPool.Index.none and inst_model != .universe) {
+        self.freeFvarParams(w, explicit_rs, inst_model, base_pnames, &pnames_list, args, args_source) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
+    }
+    const all_pnames = pnames_list.items;
+    const hash = Schema.instanceHash(self.ctx.interner, self.pool, sk.name, all_pnames, args);
     const inst_name_bytes = std.fmt.allocPrint(self.ctx.arena, "{s}{{{x}}}", .{ self.ctx.interner.stringBytes(sk.name), hash }) catch return error.OutOfMemory;
     const inst_name = self.ctx.interner.internString(inst_name_bytes) catch return error.OutOfMemory;
     // The instance is proved under `cite_model orelse self.model` (see the rack below), so its
@@ -3016,8 +3047,8 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         .chain => |l| l,
         .repeated => return .failed,
     };
-    const durable = try self.reifyArgs(pnames, args);
-    const durable_source = if (args_source == args) durable else try self.reifyArgs(pnames, args_source);
+    const durable = try self.reifyArgs(all_pnames, args);
+    const durable_source = if (args_source == args) durable else try self.reifyArgs(all_pnames, args_source);
     const blocker = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{
         .file = sk.file,
         .name = inst_name,
@@ -3027,7 +3058,7 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         // its own sorts/symbols remap to the carrier's); under the ambient model otherwise.
         .model = cite_model orelse self.model,
         .parent = self.self_key, // proof tree: a transferred schema's instance
-        .instance = .{ .schema_name = sk.name, .params = pnames, .args = durable, .args_source = durable_source },
+        .instance = .{ .schema_name = sk.name, .params = all_pnames, .args = durable, .args_source = durable_source },
         .chain = chain,
     }));
     return .{ .blocked = blocker };
