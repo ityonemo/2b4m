@@ -64,6 +64,8 @@ pub const Known = struct {
     entries: std.ArrayList(Teach) = .empty,
     /// proposition id -> its most recent entry (entries chain backwards via `next`)
     index: std.AutoHashMapUnmanaged(TermId, u32) = .empty,
+    /// every (proposition, block) pair taught, for `visible`
+    taught_in: std.AutoHashMapUnmanaged(struct { prop: TermId, block: kernel.BlockId }, void) = .empty,
     /// step indices a lookup consumed (use-all-facts reachability roots)
     reachable: std.ArrayList(u32) = .empty,
     /// set by a failed lookup; the driver rejects the step after its formula is elaborated
@@ -100,6 +102,18 @@ pub const Known = struct {
         const gop = try self.index.getOrPut(arena, prop);
         try self.entries.append(arena, .{ .prop = prop, .block = block, .step = step, .next = if (gop.found_existing) gop.value_ptr.* else null });
         gop.value_ptr.* = idx;
+        try self.taught_in.put(arena, .{ .prop = prop, .block = block }, {});
+    }
+
+    /// Is `prop` visible in block `kb`? One probe per ancestor of `kb`. `lookup` walks the
+    /// prop's whole chain of teaching blocks on a miss, which is what a contradiction test
+    /// mostly gets, and the chains of a large proof's common facts run to thousands.
+    pub fn visible(self: *const Known, prop: TermId, kb: kernel.BlockId) bool {
+        var cur: ?kernel.BlockId = kb;
+        while (cur) |c| : (cur = self.blocks.items[@intFromEnum(c)].parent) {
+            if (self.taught_in.contains(.{ .prop = prop, .block = c })) return true;
+        }
+        return false;
     }
 
     /// The visible entry teaching `prop` for a use in block `kb`, if any.

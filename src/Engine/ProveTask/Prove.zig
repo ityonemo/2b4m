@@ -1159,7 +1159,7 @@ fn teachAll(self: *Prove, e: *Elab, prop: TermId, block: kernel.BlockId, step: ?
         // contradictory: `Known.contradictory`
         const node = self.pool.get(m);
         const partner = if (node == .not) node.not else try self.pool.add(.{ .not = m });
-        if (self.known.lookup(partner, block) != null) try self.known.contradictory.put(self.ta(), block, {});
+        if (self.known.visible(partner, block)) try self.known.contradictory.put(self.ta(), block, {});
     }
 }
 
