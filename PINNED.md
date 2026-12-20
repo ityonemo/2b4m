@@ -225,3 +225,23 @@ and the diagnostic caught it. The option is still worth having for matrix or gro
 `AB != BA` is load-bearing and the bookkeeping gets deep enough that hand steps stop being
 reasonable.
 
+
+## 18. A closure discharge at the citation: `-|` after a schema's argument list
+
+**It may not be necessary.** The case that motivated it, transferring the group's
+`translatedSequenceExists` to permutations, needs no new syntax: a captured variable of a
+`model(M) schema(args)` citation is a guarded instance parameter, and the model's own `-|`
+closure facts cover the rest. Build this only when a citation turns up that those cannot reach.
+
+**The design, if one does:** a citation of a schema through `instantiation` or `model(…)` names
+the closure fact for its function argument, written after the argument list:
+
+    [using instantiation indexed.mappedListExists((fun a: Perm => compose(f, a))) -| composeKeepsInvertible]
+
+- **Where it lives:** at the call site, per citation. A model's `-|` stays the default, and a
+  call-level `-|` adds to it for that one instance.
+- **What it does:** wherever the instance's proof applies the function argument to an entry of
+  a guarded sort and needs the result back in that sort, the named fact
+  (`invertible(a) -> invertible(compose(f, a))`) discharges the guard.
+- **Open:** whether the fact is checked against the guard's shape up front, or only where the
+  instance needs it, as a model's `-|` is.
