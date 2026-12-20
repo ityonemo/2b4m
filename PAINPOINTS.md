@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 67 or higher** (66 is the highest number ever used); bump this line
+entry. **A new entry takes 68 or higher** (67 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -26,6 +26,18 @@ elsewhere; they stay here because the COST is the point.
 
 
 # DEFECTS
+
+**67. UNCONFIRMED, watch for it: instantiating a schema at a `fun` whose parameters share
+names with a hypothesis's own binders may substitute sequentially.** Reported while building
+`std/peano/indexed/equivalence-classes.b4m`: instantiating a schema at `(fun a: Item, b: Item =>
+a = b)`, where the schema's symmetry antecedent binds its own `a, b` and applies the parameter
+swapped (`related(b, a)`), failed with `step claims 'forall a: Item; forall b: Item; a = b -> b =
+a' but the hypothesis derives '… a = b -> a = a'`. That is a sequential substitution capturing
+a parameter, rather than a simultaneous one. Renaming the `fun` parameters (`first`, `second`)
+avoided it. A minimal schema with that one symmetry antecedent, instantiated at `(fun a: Item,
+b: Item => a = b)`, checks green, so the trigger needs more context than that: probably a deeper
+nesting or the multi-antecedent shape of `everyFiniteEquivalenceHasAClassEquation`. Until it
+is reproduced, name `fun` parameters apart from the schema's binders.
 
 **66. A definition cited through a `pred` alias does not resolve in a transferred proof.** In a
 file whose `pred nonzero = ring.nonzero` aliases a definition, `[by definition nonzero]` and
