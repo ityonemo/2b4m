@@ -1,0 +1,384 @@
+// std/ring/module.b4m — a MODULE over a ring: a ring acting on an abelian group.
+//
+// A module is to a ring what a group action (std/group/action.b4m) is to a group. The ring'b
+// scalars act on an abelian group of module elements by `scale(a, v)`, and the action has two
+// halves:
+//   - the MULTIPLICATIVE half is an action law: `scale(ONE_SCALAR, v) = v` and
+//     `scale(mul(a, b), v) = scale(a, scale(b, v))`, the counterparts of `actByIdentity` and
+//     `actByAProduct`;
+//   - the ADDITIVE half ties the action to the two additions: each scalar acts by an additive
+//     map, `scale(a, add(u, v)) = add(scale(a, u), scale(a, v))`, and a sum of scalars acts as
+//     the sum of their actions, `scale(add(a, b), v) = add(scale(a, v), scale(b, v))`.
+//
+// The scalars are std/ring.b4m'b ring, which has a unit and need not commute, so these are LEFT
+// modules. A vector space is the layer where the scalars are a field; it lifts what is proved
+// here through a model.
+//
+// The module elements under `add`, `ZERO` and `neg` are an abelian group, modeled additively onto
+// std/group.b4m and std/group/abelian.b4m as std/ring.b4m models its own addition, so
+// cancellation and inverse uniqueness arrive by transfer.
+
+theory ring <<< "std/ring.b4m"
+theory group <<< "std/group.b4m"
+theory abelian <<< "std/group/abelian.b4m"
+
+sort Scalar = ring.Ring
+
+const ZERO_SCALAR = ring.ZERO
+const ONE_SCALAR = ring.ONE
+
+oper addScalar = ring.add
+oper mulScalar = ring.mul
+oper negScalar = ring.neg
+
+fact addScalarNegRight = ring.addNegRight
+fact addScalarZeroLeft = ring.addZeroLeft
+
+// -- the module elements: an abelian group --------------------------------------------------------
+
+sort Module
+
+const ZERO: Module
+
+oper add(u: Module, v: Module) => Module
+oper neg(v: Module) => Module
+
+// Subtraction is adding the negation, so nothing is invented.
+oper sub(u: Module, v: Module) => Module = add(u, neg(v))
+
+axiom addIsAssociative: forall u, v, w: Module; add(add(u, v), w) = add(u, add(v, w))
+
+axiom addZeroLeft: forall v: Module; add(ZERO, v) = v
+
+axiom addNegLeft: forall v: Module; add(neg(v), v) = ZERO
+
+axiom addIsCommutative: forall u, v: Module; add(u, v) = add(v, u)
+
+// -- the action of the scalars --------------------------------------------------------------------
+
+oper scale(a: Scalar, v: Module) => Module
+
+axiom scaleByOne: forall v: Module; scale(ONE_SCALAR, v) = v
+
+axiom scaleByAProduct:
+  forall a, b: Scalar; forall v: Module; scale(mulScalar(a, b), v) = scale(a, scale(b, v))
+
+axiom scaleDistributesOverAdd:
+  forall a: Scalar; forall u, v: Module; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+
+axiom aSumOfScalarsDistributes:
+  forall a, b: Scalar; forall v: Module; scale(addScalar(a, b), v) = add(scale(a, v), scale(b, v))
+
+// What this file proves:
+
+intheory addZeroRight
+intheory addNegRight
+intheory addCancelRight
+intheory additiveInverseUnique
+intheory scaleByZero
+intheory scaleZero
+intheory scaleByANegation
+intheory scaleANegation
+intheory scaleByMinusOne
+intheory scaleDistributesOverSub
+intheory scalingsByCommutingScalarsCommute
+
+model ModuleIsAnAdditiveGroup {
+  group.Group: Module
+  group.E: ZERO
+  group.op: add
+  group.inverse: neg
+  group.opIsAssociative <- addIsAssociative
+  group.opIdentityLeft <- addZeroLeft
+  group.opInverseLeft <- addNegLeft
+  abelian.opIsCommutative <- addIsCommutative
+}
+
+// -- the abelian group, by transfer ---------------------------------------------------------------
+
+// v + 0 = v.
+theorem addZeroRight: forall v: Module; add(v, ZERO) = v
+proof
+  @conclusion |
+    forall v: Module; add(v, ZERO) = v
+    [using model(ModuleIsAnAdditiveGroup) group.opIdentityRight]
+qed
+
+// v + (−v) = 0.
+theorem addNegRight: forall v: Module; add(v, neg(v)) = ZERO
+proof
+  @conclusion |
+    forall v: Module; add(v, neg(v)) = ZERO
+    [using model(ModuleIsAnAdditiveGroup) group.opInverseRight]
+qed
+
+// A common right summand cancels.
+theorem addCancelRight: forall u, w, v: Module; add(u, w) = add(v, w) -> u = v
+proof
+  @conclusion |
+    forall u, w, v: Module; add(u, w) = add(v, w) -> u = v
+    [using model(ModuleIsAnAdditiveGroup) group.cancelRight]
+qed
+
+// A right additive inverse is the negation.
+theorem additiveInverseUnique: forall u, v: Module; add(u, v) = ZERO -> v = neg(u)
+proof
+  @conclusion |
+    forall u, v: Module; add(u, v) = ZERO -> v = neg(u)
+    [using model(ModuleIsAnAdditiveGroup) group.inverseUnique]
+qed
+
+// -- the elementary laws of the action ------------------------------------------------------------
+
+// 0v = 0: 0v = (0 + 0)v = 0v + 0v, and 0 + 0v = 0v, so cancelling 0v leaves 0 = 0v.
+theorem scaleByZero: forall v: Module; scale(ZERO_SCALAR, v) = ZERO
+proof
+  @generalize-v |
+    fix v: Module {
+      @zero-is-zero-plus-zero |
+        addScalar(ZERO_SCALAR, ZERO_SCALAR) = ZERO_SCALAR
+        [using specialize addScalarZeroLeft(ZERO_SCALAR)]
+      @the-scaling-distributes |
+        scale(addScalar(ZERO_SCALAR, ZERO_SCALAR), v) =
+          add(scale(ZERO_SCALAR, v), scale(ZERO_SCALAR, v))
+        [using specialize aSumOfScalarsDistributes(ZERO_SCALAR, ZERO_SCALAR, v)]
+      @the-scaling-is-twice-itself |
+        scale(ZERO_SCALAR, v) = add(scale(ZERO_SCALAR, v), scale(ZERO_SCALAR, v))
+        [using chain zero-is-zero-plus-zero the-scaling-distributes]
+      @zero-plus-the-scaling |
+        add(ZERO, scale(ZERO_SCALAR, v)) = scale(ZERO_SCALAR, v)
+        [using specialize addZeroLeft(scale(ZERO_SCALAR, v))]
+      @the-two-sums-agree |
+        add(ZERO, scale(ZERO_SCALAR, v)) = add(scale(ZERO_SCALAR, v), scale(ZERO_SCALAR, v))
+        [by rewrite the-scaling-is-twice-itself zero-plus-the-scaling]
+      @zero-is-the-scaling |
+        ZERO = scale(ZERO_SCALAR, v)
+        [using specialize addCancelRight(ZERO, scale(ZERO_SCALAR, v), scale(ZERO_SCALAR, v))
+          the-two-sums-agree]
+      @conclusion-the-scaling-is-zero |
+        scale(ZERO_SCALAR, v) = ZERO
+        [by symmetry zero-is-the-scaling]
+    }
+  @conclusion |
+    forall v: Module; scale(ZERO_SCALAR, v) = ZERO
+    [by generalize generalize-v]
+qed
+
+// r0 = 0: r0 = a(0 + 0) = r0 + r0, and cancel as above.
+theorem scaleZero: forall a: Scalar; scale(a, ZERO) = ZERO
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @zero-is-zero-plus-zero |
+        add(ZERO, ZERO) = ZERO
+        [using specialize addZeroLeft(ZERO)]
+      @the-scaling-distributes |
+        scale(a, add(ZERO, ZERO)) = add(scale(a, ZERO), scale(a, ZERO))
+        [using specialize scaleDistributesOverAdd(a, ZERO, ZERO)]
+      @the-scaling-is-twice-itself |
+        scale(a, ZERO) = add(scale(a, ZERO), scale(a, ZERO))
+        [using chain zero-is-zero-plus-zero the-scaling-distributes]
+      @zero-plus-the-scaling |
+        add(ZERO, scale(a, ZERO)) = scale(a, ZERO)
+        [using specialize addZeroLeft(scale(a, ZERO))]
+      @the-two-sums-agree |
+        add(ZERO, scale(a, ZERO)) = add(scale(a, ZERO), scale(a, ZERO))
+        [by rewrite the-scaling-is-twice-itself zero-plus-the-scaling]
+      @zero-is-the-scaling |
+        ZERO = scale(a, ZERO)
+        [using specialize addCancelRight(ZERO, scale(a, ZERO), scale(a, ZERO)) the-two-sums-agree]
+      @conclusion-the-scaling-is-zero |
+        scale(a, ZERO) = ZERO
+        [by symmetry zero-is-the-scaling]
+    }
+  @conclusion |
+    forall a: Scalar; scale(a, ZERO) = ZERO
+    [by generalize generalize-a]
+qed
+
+// (−a)v = −(rv): rv + (−a)v = (a + (−a))v = 0v = 0, so (−a)v is the inverse of rv.
+theorem scaleByANegation: forall a: Scalar; forall v: Module; scale(negScalar(a), v) = neg(scale(a, v))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Module {
+          @the-scaling-distributes |
+            scale(addScalar(a, negScalar(a)), v) = add(scale(a, v), scale(negScalar(a), v))
+            [using specialize aSumOfScalarsDistributes(a, negScalar(a), v)]
+          @the-scalars-cancel |
+            addScalar(a, negScalar(a)) = ZERO_SCALAR
+            [using specialize addScalarNegRight(a)]
+          @zero-scales-to-zero |
+            scale(ZERO_SCALAR, v) = ZERO
+            [using specialize scaleByZero(v)]
+          @the-cancelled-scaling-is-zero |
+            scale(addScalar(a, negScalar(a)), v) = ZERO
+            [using chain the-scalars-cancel zero-scales-to-zero]
+          @the-two-scalings-sum-to-zero |
+            add(scale(a, v), scale(negScalar(a), v)) = ZERO
+            [by rewrite the-scaling-distributes the-cancelled-scaling-is-zero]
+          @conclusion-the-negated-scaling |
+            scale(negScalar(a), v) = neg(scale(a, v))
+            [using specialize additiveInverseUnique(scale(a, v), scale(negScalar(a), v))
+              the-two-scalings-sum-to-zero]
+        }
+      @discharge-v |
+        forall v: Module; scale(negScalar(a), v) = neg(scale(a, v))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Module; scale(negScalar(a), v) = neg(scale(a, v))
+    [by generalize generalize-a]
+qed
+
+// a(−v) = −(rv): rv + a(−v) = a(v + (−v)) = r0 = 0.
+theorem scaleANegation: forall a: Scalar; forall v: Module; scale(a, neg(v)) = neg(scale(a, v))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Module {
+          @the-scaling-distributes |
+            scale(a, add(v, neg(v))) = add(scale(a, v), scale(a, neg(v)))
+            [using specialize scaleDistributesOverAdd(a, v, neg(v))]
+          @the-vectors-cancel |
+            add(v, neg(v)) = ZERO
+            [using specialize addNegRight(v)]
+          @zero-scales-to-zero |
+            scale(a, ZERO) = ZERO
+            [using specialize scaleZero(a)]
+          @the-cancelled-scaling-is-zero |
+            scale(a, add(v, neg(v))) = ZERO
+            [using chain the-vectors-cancel zero-scales-to-zero]
+          @the-two-scalings-sum-to-zero |
+            add(scale(a, v), scale(a, neg(v))) = ZERO
+            [by rewrite the-scaling-distributes the-cancelled-scaling-is-zero]
+          @conclusion-the-scaled-negation |
+            scale(a, neg(v)) = neg(scale(a, v))
+            [using specialize additiveInverseUnique(scale(a, v), scale(a, neg(v)))
+              the-two-scalings-sum-to-zero]
+        }
+      @discharge-v |
+        forall v: Module; scale(a, neg(v)) = neg(scale(a, v))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Module; scale(a, neg(v)) = neg(scale(a, v))
+    [by generalize generalize-a]
+qed
+
+// (−1)v = −v.
+theorem scaleByMinusOne: forall v: Module; scale(negScalar(ONE_SCALAR), v) = neg(v)
+proof
+  @generalize-v |
+    fix v: Module {
+      @the-negated-scaling |
+        scale(negScalar(ONE_SCALAR), v) = neg(scale(ONE_SCALAR, v))
+        [using specialize scaleByANegation(ONE_SCALAR, v)]
+      @one-scales-to-itself |
+        scale(ONE_SCALAR, v) = v
+        [using specialize scaleByOne(v)]
+      @conclusion-minus-one-negates |
+        scale(negScalar(ONE_SCALAR), v) = neg(v)
+        [by rewrite one-scales-to-itself the-negated-scaling]
+    }
+  @conclusion |
+    forall v: Module; scale(negScalar(ONE_SCALAR), v) = neg(v)
+    [by generalize generalize-v]
+qed
+
+// a(u − v) = ru − rv.
+theorem scaleDistributesOverSub:
+  forall a: Scalar; forall u, v: Module; scale(a, sub(u, v)) = sub(scale(a, u), scale(a, v))
+proof
+  @the-subtraction-clause |
+    forall u2, v2: Module; sub(u2, v2) = add(u2, neg(v2))
+    [by definition(0) sub]
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-u |
+        fix u: Module {
+          @generalize-v |
+            fix v: Module {
+              @the-difference-unfolds |
+                sub(u, v) = add(u, neg(v))
+                [using specialize the-subtraction-clause(u, v)]
+              @the-scaling-distributes |
+                scale(a, add(u, neg(v))) = add(scale(a, u), scale(a, neg(v)))
+                [using specialize scaleDistributesOverAdd(a, u, neg(v))]
+              @the-scaled-negation |
+                scale(a, neg(v)) = neg(scale(a, v))
+                [using specialize scaleANegation(a, v)]
+              @the-scaled-difference-unfolds |
+                sub(scale(a, u), scale(a, v)) = add(scale(a, u), neg(scale(a, v)))
+                [using specialize the-subtraction-clause(scale(a, u), scale(a, v))]
+              @conclusion-the-scaling-of-a-difference |
+                scale(a, sub(u, v)) = sub(scale(a, u), scale(a, v))
+                [using chain the-difference-unfolds the-scaling-distributes the-scaled-negation
+                  the-scaled-difference-unfolds]
+            }
+          @discharge-v |
+            forall v: Module; scale(a, sub(u, v)) = sub(scale(a, u), scale(a, v))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: Module; scale(a, sub(u, v)) = sub(scale(a, u), scale(a, v))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall a: Scalar; forall u, v: Module; scale(a, sub(u, v)) = sub(scale(a, u), scale(a, v))
+    [by generalize generalize-a]
+qed
+
+// Scalars that commute act in either order: a(sv) = (rs)v = (sr)v = b(rv).
+theorem scalingsByCommutingScalarsCommute:
+  forall a, b: Scalar;
+    mulScalar(a, b) = mulScalar(b, a) ->
+    (forall v: Module; scale(a, scale(b, v)) = scale(b, scale(a, v)))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-b |
+        fix b: Scalar {
+          @given-a-and-b-commute |
+            assume mulScalar(a, b) = mulScalar(b, a) {
+              @generalize-v |
+                fix v: Module {
+                  @a-after-b-is-the-product |
+                    scale(mulScalar(a, b), v) = scale(a, scale(b, v))
+                    [using specialize scaleByAProduct(a, b, v)]
+                  @b-after-a-is-the-other-product |
+                    scale(mulScalar(b, a), v) = scale(b, scale(a, v))
+                    [using specialize scaleByAProduct(b, a, v)]
+                  @the-products-agree |
+                    mulScalar(a, b) = mulScalar(b, a)
+                    [by hypothesis given-a-and-b-commute]
+                  @the-other-product-is-a-after-b |
+                    scale(mulScalar(b, a), v) = scale(a, scale(b, v))
+                    [by rewrite the-products-agree a-after-b-is-the-product]
+                  @conclusion-the-scalings-commute |
+                    scale(a, scale(b, v)) = scale(b, scale(a, v))
+                    [by rewrite the-other-product-is-a-after-b b-after-a-is-the-other-product]
+                }
+              @discharge-v |
+                forall v: Module; scale(a, scale(b, v)) = scale(b, scale(a, v))
+                [by generalize generalize-v]
+            }
+          @commuting-implies-the-scalings-commute |
+            mulScalar(a, b) = mulScalar(b, a) ->
+            (forall v: Module; scale(a, scale(b, v)) = scale(b, scale(a, v)))
+            [by discharge given-a-and-b-commute]
+        }
+      @discharge-b |
+        forall b: Scalar;
+          mulScalar(a, b) = mulScalar(b, a) ->
+          (forall v: Module; scale(a, scale(b, v)) = scale(b, scale(a, v)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Scalar;
+      mulScalar(a, b) = mulScalar(b, a) ->
+      (forall v: Module; scale(a, scale(b, v)) = scale(b, scale(a, v)))
+    [by generalize generalize-a]
+qed
