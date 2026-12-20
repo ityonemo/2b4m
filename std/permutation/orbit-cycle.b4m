@@ -4,6 +4,10 @@
 // period, and the cycle on that list does exactly what sigma does on the orbit and nothing
 // elsewhere. This is the bridge from the period (std/permutation/period.b4m) to cycle
 // notation (std/permutation/cycle.b4m), and the one-orbit case of the decomposition theorem.
+//
+// Read as a set, the orbit of x is exactly the points of that list, and sigma carries each to the
+// next and the last back to x (theOrbitOfAPointIsItsCycle): the orbit of x IS the cycle of sigma
+// through x. A fixed point is a cycle of one point.
 
 theory permutation <<< "std/permutation.b4m"
 theory permutation_cycle <<< "std/permutation/cycle.b4m"
@@ -99,6 +103,7 @@ fact notLessThanZero = peano.notLessThanZero
 intheory orbitIsACycle
 intheory preimageOfAnOrbitMemberIsInTheOrbit
 intheory orbitOfAMovedPointIsInTheSupport
+intheory theOrbitOfAPointIsItsCycle
 
 // -- the list of iterates ------------------------------------------------------------------
 
@@ -1857,5 +1862,339 @@ proof
   @conclusion |
     forall sigma: Perm; forall x: Element;
       member(x, support(sigma)) -> set.subset(orbit(sigma, x), support(sigma))
+    [by generalize generalize-sigma]
+qed
+
+// -- the orbit is the cycle through its point -------------------------------------------------------
+
+// List the iterates x, sigma(x), …, sigma^last(x) up to the least period. sigma carries each entry
+// to the next and the last back to x, so the list is the cycle (x sigma(x) … sigma^last(x)) of sigma;
+// every iterate is an early one, so the orbit is exactly the listed points. A fixed point is a cycle
+// of one point.
+theorem theOrbitOfAPointIsItsCycle:
+  forall sigma: Perm; forall x: Element;
+    isFinite(support(sigma)) ->
+    exists s: Points; exists last: Nat;
+      at(s, ZERO) = x and
+      distinct(s, succ(last)) and
+      (forall i: Nat; lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))) and
+      apply(sigma, at(s, last)) = at(s, ZERO) and
+      (forall y: Element;
+         member(y, orbit(sigma, x)) iff (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)))
+proof
+  @generalize-sigma |
+    fix sigma: Perm {
+      @generalize-x |
+        fix x: Element {
+          @given-finite |
+            assume isFinite(support(sigma)) {
+              @support-is-finite |
+                isFinite(support(sigma))
+                [by hypothesis given-finite]
+              @least-period-exists |
+                exists last: Nat;
+                  iterate(sigma, succ(last), x) = x and
+                  (forall m: Nat; iterate(sigma, succ(m), x) = x -> lessOrEqual(last, m))
+                [using specialize leastPeriodExists(sigma, x) support-is-finite]
+              @with-period |
+                unpack last: Nat from least-period-exists {
+                  @period-facts |
+                    iterate(sigma, succ(last), x) = x and
+                    (forall m: Nat; iterate(sigma, succ(m), x) = x -> lessOrEqual(last, m))
+                    [by hypothesis with-period]
+                  @return |
+                    iterate(sigma, succ(last), x) = x
+                    [by and_lhs period-facts]
+                  @least |
+                    forall m: Nat; iterate(sigma, succ(m), x) = x -> lessOrEqual(last, m)
+                    [by and_rhs period-facts]
+                  @every-iterate-is-an-early-one |
+                    forall n: Nat; exists i: Nat;
+                      lessThan(i, succ(last)) and iterate(sigma, n, x) = iterate(sigma, i, x)
+                    [using specialize everyIterateIsAnEarlyOne(sigma, x, last) return]
+                  @list-exists |
+                    exists s: Points; forall i: Nat;
+                      lessThan(i, succ(last)) -> at(s, i) = iterate(sigma, i, x)
+                    [using specialize iterateListExists(sigma, last, x)]
+                  @with-list-s |
+                    unpack s: Points from list-exists {
+                      @lists |
+                        forall i: Nat; lessThan(i, succ(last)) -> at(s, i) = iterate(sigma, i, x)
+                        [by hypothesis with-list-s]
+                      @zero-in-range |
+                        lessThan(ZERO, succ(last))
+                        [using specialize zeroBelowSucc(last)]
+                      @entry-zero |
+                        at(s, ZERO) = iterate(sigma, ZERO, x)
+                        [using specialize lists(ZERO) zero-in-range]
+                      @zeroth-iterate-is-x |
+                        iterate(sigma, ZERO, x) = x
+                        [using specialize iterateZero(sigma, x)]
+                      @head-is-x |
+                        at(s, ZERO) = x
+                        [using chain entry-zero zeroth-iterate-is-x]
+                      @distinct-entries |
+                        distinct(s, succ(last))
+                        [using specialize iterateListIsDistinct(sigma, x, last, s) return least
+                          lists]
+                      // sigma carries each entry to the next
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-before-last |
+                            assume lessThan(i, last) {
+                              @i-before-last |
+                                lessThan(i, last)
+                                [by hypothesis given-i-before-last]
+                              @i-in-range |
+                                lessThan(i, succ(last))
+                                [using specialize lessThanSuccRight(i, last) i-before-last]
+                              @next-in-range |
+                                lessThan(succ(i), succ(last))
+                                [using specialize succPreservesOrder(i, last) i-before-last]
+                              @entry-i |
+                                at(s, i) = iterate(sigma, i, x)
+                                [using specialize lists(i) i-in-range]
+                              @entry-next |
+                                at(s, succ(i)) = iterate(sigma, succ(i), x)
+                                [using specialize lists(succ(i)) next-in-range]
+                              @the-next-iterate |
+                                iterate(sigma, succ(i), x) = apply(sigma, iterate(sigma, i, x))
+                                [using specialize iterateSucc(sigma, i, x)]
+                              @the-next-iterate-is-sigma-at-entry-i |
+                                iterate(sigma, succ(i), x) = apply(sigma, at(s, i))
+                                [by rewrite entry-i the-next-iterate]
+                              @conclusion-sigma-advances-entry-i |
+                                apply(sigma, at(s, i)) = at(s, succ(i))
+                                [using chain the-next-iterate-is-sigma-at-entry-i entry-next]
+                            }
+                          @conclusion-advances-at-i |
+                            lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))
+                            [by discharge given-i-before-last]
+                        }
+                      @sigma-advances-along-the-list |
+                        forall i: Nat; lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))
+                        [by generalize generalize-i]
+                      // and the last entry back to x
+                      @last-in-range |
+                        lessThan(last, succ(last))
+                        [using specialize lessThanSelf(last)]
+                      @entry-last |
+                        at(s, last) = iterate(sigma, last, x)
+                        [using specialize lists(last) last-in-range]
+                      @the-returning-iterate |
+                        iterate(sigma, succ(last), x) = apply(sigma, iterate(sigma, last, x))
+                        [using specialize iterateSucc(sigma, last, x)]
+                      @the-returning-iterate-is-sigma-at-the-last-entry |
+                        iterate(sigma, succ(last), x) = apply(sigma, at(s, last))
+                        [by rewrite entry-last the-returning-iterate]
+                      @sigma-wraps-the-last-entry-to-x |
+                        apply(sigma, at(s, last)) = x
+                        [using chain the-returning-iterate-is-sigma-at-the-last-entry return]
+                      @sigma-wraps-around |
+                        apply(sigma, at(s, last)) = at(s, ZERO)
+                        [using chain sigma-wraps-the-last-entry-to-x head-is-x]
+                      // the orbit is the listed points
+                      @generalize-y |
+                        fix y: Element {
+                          @orbit-membership-at-y |
+                            member(y, orbit(sigma, x)) iff (exists n: Nat; y = iterate(sigma, n, x))
+                            [using specialize orbitMember(sigma, x, y)]
+                          @given-y-in-the-orbit |
+                            assume member(y, orbit(sigma, x)) {
+                              @y-in-the-orbit |
+                                member(y, orbit(sigma, x))
+                                [by hypothesis given-y-in-the-orbit]
+                              @y-is-an-iterate |
+                                exists n: Nat; y = iterate(sigma, n, x)
+                                [using tautology orbit-membership-at-y y-in-the-orbit]
+                              @with-exponent-n |
+                                unpack n: Nat from y-is-an-iterate {
+                                  @y-is-the-n-th-iterate |
+                                    y = iterate(sigma, n, x)
+                                    [by hypothesis with-exponent-n]
+                                  @the-n-th-iterate-is-early |
+                                    exists i: Nat;
+                                      lessThan(i, succ(last)) and
+                                      iterate(sigma, n, x) = iterate(sigma, i, x)
+                                    [using specialize every-iterate-is-an-early-one(n)]
+                                  @with-early-exponent-i |
+                                    unpack i: Nat from the-n-th-iterate-is-early {
+                                      @early-facts |
+                                        lessThan(i, succ(last)) and
+                                        iterate(sigma, n, x) = iterate(sigma, i, x)
+                                        [by hypothesis with-early-exponent-i]
+                                      @i-in-range |
+                                        lessThan(i, succ(last))
+                                        [by and_lhs early-facts]
+                                      @the-iterates-agree |
+                                        iterate(sigma, n, x) = iterate(sigma, i, x)
+                                        [by and_rhs early-facts]
+                                      @entry-i |
+                                        at(s, i) = iterate(sigma, i, x)
+                                        [using specialize lists(i) i-in-range]
+                                      @y-is-entry-i |
+                                        y = at(s, i)
+                                        [using chain y-is-the-n-th-iterate the-iterates-agree
+                                          entry-i]
+                                      @in-range-and-listed |
+                                        lessThan(i, succ(last)) and y = at(s, i)
+                                        [by both i-in-range y-is-entry-i]
+                                      @conclusion-y-is-listed-at-i |
+                                        exists i2: Nat; lessThan(i2, succ(last)) and y = at(s, i2)
+                                        [by witness(i) in-range-and-listed]
+                                    }
+                                  @conclusion-y-is-listed-at-n |
+                                    exists i2: Nat; lessThan(i2, succ(last)) and y = at(s, i2)
+                                    [by unpacked with-early-exponent-i]
+                                }
+                              @conclusion-y-is-listed |
+                                exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)
+                                [by unpacked with-exponent-n]
+                            }
+                          @in-the-orbit-implies-listed |
+                            member(y, orbit(sigma, x)) ->
+                            (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i))
+                            [by discharge given-y-in-the-orbit]
+                          @given-y-listed |
+                            assume exists i: Nat; lessThan(i, succ(last)) and y = at(s, i) {
+                              @y-is-listed |
+                                exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)
+                                [by hypothesis given-y-listed]
+                              @with-position-i |
+                                unpack i: Nat from y-is-listed {
+                                  @listed-facts |
+                                    lessThan(i, succ(last)) and y = at(s, i)
+                                    [by hypothesis with-position-i]
+                                  @i-in-range |
+                                    lessThan(i, succ(last))
+                                    [by and_lhs listed-facts]
+                                  @y-is-entry-i |
+                                    y = at(s, i)
+                                    [by and_rhs listed-facts]
+                                  @entry-i |
+                                    at(s, i) = iterate(sigma, i, x)
+                                    [using specialize lists(i) i-in-range]
+                                  @y-is-the-i-th-iterate |
+                                    y = iterate(sigma, i, x)
+                                    [using chain y-is-entry-i entry-i]
+                                  @conclusion-y-is-an-iterate-at-i |
+                                    exists n: Nat; y = iterate(sigma, n, x)
+                                    [by witness(i) y-is-the-i-th-iterate]
+                                }
+                              @y-is-an-iterate |
+                                exists n: Nat; y = iterate(sigma, n, x)
+                                [by unpacked with-position-i]
+                              @conclusion-y-in-the-orbit |
+                                member(y, orbit(sigma, x))
+                                [using tautology orbit-membership-at-y y-is-an-iterate]
+                            }
+                          @listed-implies-in-the-orbit |
+                            (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)) ->
+                            member(y, orbit(sigma, x))
+                            [by discharge given-y-listed]
+                          @conclusion-the-orbit-is-the-list-at-y |
+                            member(y, orbit(sigma, x)) iff
+                            (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i))
+                            [by make_equivalence in-the-orbit-implies-listed
+                              listed-implies-in-the-orbit]
+                        }
+                      @the-orbit-is-the-list |
+                        forall y: Element;
+                          member(y, orbit(sigma, x)) iff
+                          (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i))
+                        [by generalize generalize-y]
+                      @all-five |
+                        at(s, ZERO) = x and
+                        distinct(s, succ(last)) and
+                        (forall i: Nat;
+                           lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))) and
+                        apply(sigma, at(s, last)) = at(s, ZERO) and
+                        (forall y: Element;
+                           member(y, orbit(sigma, x)) iff
+                           (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)))
+                        [using tautology head-is-x distinct-entries sigma-advances-along-the-list
+                          sigma-wraps-around the-orbit-is-the-list]
+                      @inner-witness |
+                        exists last2: Nat;
+                          at(s, ZERO) = x and
+                          distinct(s, succ(last2)) and
+                          (forall i: Nat;
+                             lessThan(i, last2) -> apply(sigma, at(s, i)) = at(s, succ(i))) and
+                          apply(sigma, at(s, last2)) = at(s, ZERO) and
+                          (forall y: Element;
+                             member(y, orbit(sigma, x)) iff
+                             (exists i: Nat; lessThan(i, succ(last2)) and y = at(s, i)))
+                        [by witness(last) all-five]
+                      @conclusion-witness |
+                        exists s2: Points; exists last2: Nat;
+                          at(s2, ZERO) = x and
+                          distinct(s2, succ(last2)) and
+                          (forall i: Nat;
+                             lessThan(i, last2) -> apply(sigma, at(s2, i)) = at(s2, succ(i))) and
+                          apply(sigma, at(s2, last2)) = at(s2, ZERO) and
+                          (forall y: Element;
+                             member(y, orbit(sigma, x)) iff
+                             (exists i: Nat; lessThan(i, succ(last2)) and y = at(s2, i)))
+                        [by witness(s) inner-witness]
+                    }
+                  @conclusion-with-s |
+                    exists s2: Points; exists last2: Nat;
+                      at(s2, ZERO) = x and
+                      distinct(s2, succ(last2)) and
+                      (forall i: Nat;
+                         lessThan(i, last2) -> apply(sigma, at(s2, i)) = at(s2, succ(i))) and
+                      apply(sigma, at(s2, last2)) = at(s2, ZERO) and
+                      (forall y: Element;
+                         member(y, orbit(sigma, x)) iff
+                         (exists i: Nat; lessThan(i, succ(last2)) and y = at(s2, i)))
+                    [by unpacked with-list-s]
+                }
+              @conclusion-with-last |
+                exists s2: Points; exists last2: Nat;
+                  at(s2, ZERO) = x and
+                  distinct(s2, succ(last2)) and
+                  (forall i: Nat;
+                     lessThan(i, last2) -> apply(sigma, at(s2, i)) = at(s2, succ(i))) and
+                  apply(sigma, at(s2, last2)) = at(s2, ZERO) and
+                  (forall y: Element;
+                     member(y, orbit(sigma, x)) iff
+                     (exists i: Nat; lessThan(i, succ(last2)) and y = at(s2, i)))
+                [by unpacked with-period]
+            }
+          @conclusion-implication |
+            isFinite(support(sigma)) ->
+            exists s: Points; exists last: Nat;
+              at(s, ZERO) = x and
+              distinct(s, succ(last)) and
+              (forall i: Nat; lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))) and
+              apply(sigma, at(s, last)) = at(s, ZERO) and
+              (forall y: Element;
+                 member(y, orbit(sigma, x)) iff
+                 (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)))
+            [by discharge given-finite]
+        }
+      @discharge-x |
+        forall x: Element;
+          isFinite(support(sigma)) ->
+          exists s: Points; exists last: Nat;
+            at(s, ZERO) = x and
+            distinct(s, succ(last)) and
+            (forall i: Nat; lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))) and
+            apply(sigma, at(s, last)) = at(s, ZERO) and
+            (forall y: Element;
+               member(y, orbit(sigma, x)) iff
+               (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)))
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall sigma: Perm; forall x: Element;
+      isFinite(support(sigma)) ->
+      exists s: Points; exists last: Nat;
+        at(s, ZERO) = x and
+        distinct(s, succ(last)) and
+        (forall i: Nat; lessThan(i, last) -> apply(sigma, at(s, i)) = at(s, succ(i))) and
+        apply(sigma, at(s, last)) = at(s, ZERO) and
+        (forall y: Element;
+           member(y, orbit(sigma, x)) iff (exists i: Nat; lessThan(i, succ(last)) and y = at(s, i)))
     [by generalize generalize-sigma]
 qed
