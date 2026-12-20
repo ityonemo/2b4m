@@ -1162,9 +1162,14 @@ fn checkNoShadow(self: *Elab, name: StrId, tok: lexer.Token) Error!void {
     if (self.walk.findIdent(name) != null) {
         return self.fail(tok.start, "'{s}' shadows an enclosing variable; choose a fresh name", .{self.text(tok)});
     }
-    if (self.lookupIdent(self.ns, name) != null) {
-        return self.fail(tok.start, "'{s}' shadows a declaration; choose a fresh name", .{self.text(tok)});
-    }
+    // The declarations of the proof's OWN file only: `lookupIdent`'s model-home fallback would
+    // also see the target file of a model the proof is transferred through, whose names the
+    // source proof never wrote — a binder `e` in a transferred group proof is not a shadow of a
+    // target file's constant `e`.
+    if (self.idents.lookup(self.io, .{ .namespace = self.ns, .name = name })) |state| switch (state) {
+        .done => return self.fail(tok.start, "'{s}' shadows a declaration; choose a fresh name", .{self.text(tok)}),
+        .in_flight => {},
+    };
 }
 
 // -- small utilities -------------------------------------------------------------------

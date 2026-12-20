@@ -531,6 +531,9 @@ pub fn addTests(
     // hypothesis, so the corpus transfers. This fixture IS the entry point — without it the
     // section looks like dead code (nothing in std cites it) and gets re-proved by hand.
     ctx.okSilent(&.{ "check", "tests/cases/model/model_element_order.b4m" });
+    // A TRANSFERRED PROOF'S BINDERS ARE CHECKED FOR SHADOWING IN THEIR OWN FILE: a source binder
+    // `e` is no shadow of the target file's constant `e`.
+    ctx.okSilent(&.{ "check", "tests/cases/model/model_binder_spelled_like_a_target_name.b4m" });
     // LAGRANGE AT AN ARBITRARY SUBGROUP. std/group/coset.b4m and std/group/lagrange.b4m are
     // written over ONE predicate `inSubgroup` with the three criteria as axioms — which is a
     // MODEL SOURCE, not a restriction to one subgroup. Mapping it onto the CYCLIC subgroup
