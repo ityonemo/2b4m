@@ -1,0 +1,777 @@
+// std/group/action.b4m — a GROUP ACTION: a group G acting on a set X of points.
+//
+// The action is `act(g, x)`, Judson's gx, with the two axioms of a (left) action: the identity
+// fixes every point, and acting by a product is acting by each factor in turn. The points are a
+// sort of their own, unrelated to the group: a concrete action models this file, mapping
+// `Point` to the set it acts on (the group itself, for left multiplication or conjugation).
+//
+// Two points are G-EQUIVALENT when some element carries one to the other; that relation is an
+// equivalence, and its classes are the ORBITS. An element FIXES a point when it carries the
+// point to itself. That one relation, read with the point held, is the STABILIZER G_x, and read
+// with the element held, the FIXED POINT SET X_g; Judson's two sets are the two sections of it.
+//
+// The stabilizer of a point is a subgroup, and it is a different subgroup at each point, so it is
+// stated with the point as an argument rather than as `std/group/subgroup.b4m`'s one predicate.
+// Its cosets are written the same way: `inStabilizerCoset(x, a, g)` is g ∈ a·G_x.
+//
+// THE ORBIT-STABILIZER THEOREM is stated in the listing idiom of `std/group/lagrange.b4m`: if k
+// representatives list the cosets of G_x, the k points they carry x to list the orbit of x.
+// So |O_x| = [G:G_x], with both sides counted by the same k.
+
+theory group <<< "std/group.b4m"
+theory sequence <<< "std/group/sequence.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Group = group.Group
+
+const E = group.E
+
+oper op = group.op
+oper inverse = group.inverse
+
+fact opIsAssociative = group.opIsAssociative
+fact opIdentityLeft = group.opIdentityLeft
+fact opInverseLeft = group.opInverseLeft
+fact opInverseRight = group.opInverseRight
+
+sort Nat = peano.Nat
+
+pred lessThan = peano.lessThan
+
+sort Seq = sequence.Seq
+
+oper at = sequence.at
+
+// -- the action -------------------------------------------------------------------------------
+
+sort Point
+
+oper act(g: Group, x: Point) => Point
+
+axiom actByIdentity: forall x: Point; act(E, x) = x
+
+axiom actByAProduct: forall g, h: Group; forall x: Point; act(op(g, h), x) = act(g, act(h, x))
+
+// x ~ y: some element of the group carries x to y. The orbit of x is the points equivalent to it.
+
+pred equivalent(x: Point, y: Point) iff exists g: Group; act(g, x) = y
+
+// g fixes x. With x held this is the stabilizer G_x, with g held the fixed point set X_g.
+
+pred fixes(g: Group, x: Point) iff act(g, x) = x
+
+// g lies in the left coset a·G_x.
+
+macro inStabilizerCoset(x, a, g) = exists h: Group; fixes(h, x) and g = op(a, h)
+
+// k representatives of the cosets of G_x: their cosets are distinct, and every element lies in
+// one of them.
+
+macro listsStabilizerCosets(x, representatives, k) =
+  (forall i, j: Nat;
+     lessThan(i, k) ->
+     lessThan(j, k) ->
+     inStabilizerCoset(x, at(representatives, i), at(representatives, j)) ->
+     i = j) and
+  (forall g: Group; exists i: Nat;
+     lessThan(i, k) and inStabilizerCoset(x, at(representatives, i), g))
+
+// What this file proves:
+
+intheory actByAnInverseUndoes
+intheory equivalenceIsReflexive
+intheory equivalenceIsSymmetric
+intheory equivalenceIsTransitive
+intheory theStabilizerHasTheIdentity
+intheory theStabilizerIsClosedUnderOp
+intheory theStabilizerIsClosedUnderInverse
+intheory actingAlikeIsSharingACoset
+intheory orbitStabilizerTheorem
+
+// -- each element acts invertibly --------------------------------------------------------------
+
+// g⁻¹(gx) = (g⁻¹g)x = ex = x.
+theorem actByAnInverseUndoes: forall g: Group; forall x: Point; act(inverse(g), act(g, x)) = x
+proof
+  @generalize-g |
+    fix g: Group {
+      @generalize-x |
+        fix x: Point {
+          @act-by-a-product-at-inverse-g-and-g |
+            act(op(inverse(g), g), x) = act(inverse(g), act(g, x))
+            [using specialize actByAProduct(inverse(g), g, x)]
+          @the-inverse-cancels |
+            op(inverse(g), g) = E
+            [using specialize opInverseLeft(g)]
+          @the-identity-fixes-x |
+            act(E, x) = x
+            [using specialize actByIdentity(x)]
+          @conclusion-undone-at-x |
+            act(inverse(g), act(g, x)) = x
+            [using chain act-by-a-product-at-inverse-g-and-g the-inverse-cancels the-identity-fixes-x]
+        }
+      @discharge-x |
+        forall x: Point; act(inverse(g), act(g, x)) = x
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall g: Group; forall x: Point; act(inverse(g), act(g, x)) = x
+    [by generalize generalize-g]
+qed
+
+// -- G-equivalence is an equivalence relation -------------------------------------------------
+
+// ex = x.
+theorem equivalenceIsReflexive: forall x: Point; equivalent(x, x)
+proof
+  @generalize-x |
+    fix x: Point {
+      @the-identity-fixes-x |
+        act(E, x) = x
+        [using specialize actByIdentity(x)]
+      @some-element-carries-x-to-itself |
+        exists g: Group; act(g, x) = x
+        [by witness(E) the-identity-fixes-x]
+      @equivalence-at-x-and-x |
+        equivalent(x, x) iff (exists g: Group; act(g, x) = x)
+        [using specialize definition(equivalent)(x, x)]
+      @conclusion-x-is-equivalent-to-itself |
+        equivalent(x, x)
+        [using tautology equivalence-at-x-and-x some-element-carries-x-to-itself]
+    }
+  @conclusion |
+    forall x: Point; equivalent(x, x)
+    [by generalize generalize-x]
+qed
+
+// gx = y gives g⁻¹y = x.
+theorem equivalenceIsSymmetric: forall x, y: Point; equivalent(x, y) -> equivalent(y, x)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-y |
+        fix y: Point {
+          @given-x-equivalent-to-y |
+            assume equivalent(x, y) {
+              @x-is-equivalent-to-y |
+                equivalent(x, y)
+                [by hypothesis given-x-equivalent-to-y]
+              @equivalence-at-x-and-y |
+                equivalent(x, y) iff (exists g: Group; act(g, x) = y)
+                [using specialize definition(equivalent)(x, y)]
+              @some-element-carries-x-to-y |
+                exists g: Group; act(g, x) = y
+                [using tautology equivalence-at-x-and-y x-is-equivalent-to-y]
+              @with-carrier-g |
+                unpack g: Group from some-element-carries-x-to-y {
+                  @g-carries-x-to-y |
+                    act(g, x) = y
+                    [by hypothesis with-carrier-g]
+                  @the-inverse-undoes-g |
+                    act(inverse(g), act(g, x)) = x
+                    [using specialize actByAnInverseUndoes(g, x)]
+                  @the-inverse-carries-y-to-x |
+                    act(inverse(g), y) = x
+                    [by rewrite g-carries-x-to-y the-inverse-undoes-g]
+                  @conclusion-some-element-carries-y-to-x |
+                    exists h: Group; act(h, y) = x
+                    [by witness(inverse(g)) the-inverse-carries-y-to-x]
+                }
+              @some-element-carries-y-to-x |
+                exists h: Group; act(h, y) = x
+                [by unpacked with-carrier-g]
+              @equivalence-at-y-and-x |
+                equivalent(y, x) iff (exists h: Group; act(h, y) = x)
+                [using specialize definition(equivalent)(y, x)]
+              @conclusion-y-is-equivalent-to-x |
+                equivalent(y, x)
+                [using tautology equivalence-at-y-and-x some-element-carries-y-to-x]
+            }
+          @x-equivalent-to-y-implies-y-equivalent-to-x |
+            equivalent(x, y) -> equivalent(y, x)
+            [by discharge given-x-equivalent-to-y]
+        }
+      @discharge-y |
+        forall y: Point; equivalent(x, y) -> equivalent(y, x)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Point; equivalent(x, y) -> equivalent(y, x)
+    [by generalize generalize-x]
+qed
+
+// gx = y and hy = z give (hg)x = h(gx) = hy = z.
+theorem equivalenceIsTransitive:
+  forall x, y, z: Point; equivalent(x, y) -> equivalent(y, z) -> equivalent(x, z)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-y |
+        fix y: Point {
+          @generalize-z |
+            fix z: Point {
+              @given-x-equivalent-to-y |
+                assume equivalent(x, y) {
+                  @given-y-equivalent-to-z |
+                    assume equivalent(y, z) {
+                      @x-is-equivalent-to-y |
+                        equivalent(x, y)
+                        [by hypothesis given-x-equivalent-to-y]
+                      @y-is-equivalent-to-z |
+                        equivalent(y, z)
+                        [by hypothesis given-y-equivalent-to-z]
+                      @equivalence-at-x-and-y |
+                        equivalent(x, y) iff (exists g: Group; act(g, x) = y)
+                        [using specialize definition(equivalent)(x, y)]
+                      @equivalence-at-y-and-z |
+                        equivalent(y, z) iff (exists h: Group; act(h, y) = z)
+                        [using specialize definition(equivalent)(y, z)]
+                      @equivalence-at-x-and-z |
+                        equivalent(x, z) iff (exists f: Group; act(f, x) = z)
+                        [using specialize definition(equivalent)(x, z)]
+                      @some-element-carries-x-to-y |
+                        exists g: Group; act(g, x) = y
+                        [using tautology equivalence-at-x-and-y x-is-equivalent-to-y]
+                      @some-element-carries-y-to-z |
+                        exists h: Group; act(h, y) = z
+                        [using tautology equivalence-at-y-and-z y-is-equivalent-to-z]
+                      @with-carrier-g |
+                        unpack g: Group from some-element-carries-x-to-y {
+                          @g-carries-x-to-y |
+                            act(g, x) = y
+                            [by hypothesis with-carrier-g]
+                          @with-carrier-h |
+                            unpack h: Group from some-element-carries-y-to-z {
+                              @h-carries-y-to-z |
+                                act(h, y) = z
+                                [by hypothesis with-carrier-h]
+                              @act-by-a-product-at-h-and-g |
+                                act(op(h, g), x) = act(h, act(g, x))
+                                [using specialize actByAProduct(h, g, x)]
+                              @the-product-carries-x-to-z |
+                                act(op(h, g), x) = z
+                                [using chain act-by-a-product-at-h-and-g g-carries-x-to-y
+                                  h-carries-y-to-z]
+                              @conclusion-some-element-carries-x-to-z |
+                                exists f: Group; act(f, x) = z
+                                [by witness(op(h, g)) the-product-carries-x-to-z]
+                            }
+                          @conclusion-x-reaches-z |
+                            exists f: Group; act(f, x) = z
+                            [by unpacked with-carrier-h]
+                        }
+                      @some-element-carries-x-to-z |
+                        exists f: Group; act(f, x) = z
+                        [by unpacked with-carrier-g]
+                      @conclusion-x-is-equivalent-to-z |
+                        equivalent(x, z)
+                        [using tautology equivalence-at-x-and-z some-element-carries-x-to-z]
+                    }
+                  @y-equivalent-to-z-implies-x-equivalent-to-z |
+                    equivalent(y, z) -> equivalent(x, z)
+                    [by discharge given-y-equivalent-to-z]
+                }
+              @conclusion-transitive-at-x-y-z |
+                equivalent(x, y) -> equivalent(y, z) -> equivalent(x, z)
+                [by discharge given-x-equivalent-to-y]
+            }
+          @discharge-z |
+            forall z: Point; equivalent(x, y) -> equivalent(y, z) -> equivalent(x, z)
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y, z: Point; equivalent(x, y) -> equivalent(y, z) -> equivalent(x, z)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, z: Point; equivalent(x, y) -> equivalent(y, z) -> equivalent(x, z)
+    [by generalize generalize-x]
+qed
+
+// -- the stabilizer is a subgroup ---------------------------------------------------------------
+
+// The identity fixes every point.
+theorem theStabilizerHasTheIdentity: forall x: Point; fixes(E, x)
+proof
+  @generalize-x |
+    fix x: Point {
+      @the-identity-fixes-x |
+        act(E, x) = x
+        [using specialize actByIdentity(x)]
+      @fixing-at-e-and-x |
+        fixes(E, x) iff act(E, x) = x
+        [using specialize definition(fixes)(E, x)]
+      @conclusion-e-fixes-x |
+        fixes(E, x)
+        [using tautology fixing-at-e-and-x the-identity-fixes-x]
+    }
+  @conclusion |
+    forall x: Point; fixes(E, x)
+    [by generalize generalize-x]
+qed
+
+// (gh)x = g(hx) = gx = x.
+theorem theStabilizerIsClosedUnderOp:
+  forall x: Point; forall g, h: Group; fixes(g, x) -> fixes(h, x) -> fixes(op(g, h), x)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-g |
+        fix g: Group {
+          @generalize-h |
+            fix h: Group {
+              @given-g-fixes-x |
+                assume fixes(g, x) {
+                  @given-h-fixes-x |
+                    assume fixes(h, x) {
+                      @g-is-in-the-stabilizer |
+                        fixes(g, x)
+                        [by hypothesis given-g-fixes-x]
+                      @h-is-in-the-stabilizer |
+                        fixes(h, x)
+                        [by hypothesis given-h-fixes-x]
+                      @fixing-at-g |
+                        fixes(g, x) iff act(g, x) = x
+                        [using specialize definition(fixes)(g, x)]
+                      @fixing-at-h |
+                        fixes(h, x) iff act(h, x) = x
+                        [using specialize definition(fixes)(h, x)]
+                      @fixing-at-the-product |
+                        fixes(op(g, h), x) iff act(op(g, h), x) = x
+                        [using specialize definition(fixes)(op(g, h), x)]
+                      @g-fixes-x |
+                        act(g, x) = x
+                        [using tautology fixing-at-g g-is-in-the-stabilizer]
+                      @h-fixes-x |
+                        act(h, x) = x
+                        [using tautology fixing-at-h h-is-in-the-stabilizer]
+                      @act-by-a-product-at-g-and-h |
+                        act(op(g, h), x) = act(g, act(h, x))
+                        [using specialize actByAProduct(g, h, x)]
+                      @the-product-fixes-x |
+                        act(op(g, h), x) = x
+                        [using chain act-by-a-product-at-g-and-h h-fixes-x g-fixes-x]
+                      @conclusion-the-product-is-in-the-stabilizer |
+                        fixes(op(g, h), x)
+                        [using tautology fixing-at-the-product the-product-fixes-x]
+                    }
+                  @h-fixing-implies-the-product-fixing |
+                    fixes(h, x) -> fixes(op(g, h), x)
+                    [by discharge given-h-fixes-x]
+                }
+              @conclusion-closed-at-g-h |
+                fixes(g, x) -> fixes(h, x) -> fixes(op(g, h), x)
+                [by discharge given-g-fixes-x]
+            }
+          @discharge-h |
+            forall h: Group; fixes(g, x) -> fixes(h, x) -> fixes(op(g, h), x)
+            [by generalize generalize-h]
+        }
+      @discharge-g |
+        forall g, h: Group; fixes(g, x) -> fixes(h, x) -> fixes(op(g, h), x)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall x: Point; forall g, h: Group; fixes(g, x) -> fixes(h, x) -> fixes(op(g, h), x)
+    [by generalize generalize-x]
+qed
+
+// g⁻¹x = g⁻¹(gx) = x.
+theorem theStabilizerIsClosedUnderInverse:
+  forall x: Point; forall g: Group; fixes(g, x) -> fixes(inverse(g), x)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-g |
+        fix g: Group {
+          @given-g-fixes-x |
+            assume fixes(g, x) {
+              @g-is-in-the-stabilizer |
+                fixes(g, x)
+                [by hypothesis given-g-fixes-x]
+              @fixing-at-g |
+                fixes(g, x) iff act(g, x) = x
+                [using specialize definition(fixes)(g, x)]
+              @fixing-at-the-inverse |
+                fixes(inverse(g), x) iff act(inverse(g), x) = x
+                [using specialize definition(fixes)(inverse(g), x)]
+              @g-fixes-x |
+                act(g, x) = x
+                [using tautology fixing-at-g g-is-in-the-stabilizer]
+              @the-inverse-undoes-g |
+                act(inverse(g), act(g, x)) = x
+                [using specialize actByAnInverseUndoes(g, x)]
+              @the-inverse-fixes-x |
+                act(inverse(g), x) = x
+                [by rewrite g-fixes-x the-inverse-undoes-g]
+              @conclusion-the-inverse-is-in-the-stabilizer |
+                fixes(inverse(g), x)
+                [using tautology fixing-at-the-inverse the-inverse-fixes-x]
+            }
+          @conclusion-closed-at-g |
+            fixes(g, x) -> fixes(inverse(g), x)
+            [by discharge given-g-fixes-x]
+        }
+      @discharge-g |
+        forall g: Group; fixes(g, x) -> fixes(inverse(g), x)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall x: Point; forall g: Group; fixes(g, x) -> fixes(inverse(g), x)
+    [by generalize generalize-x]
+qed
+
+// -- the orbit-stabilizer theorem ---------------------------------------------------------------
+
+// ax = gx exactly when g ∈ a·G_x: the witness is a⁻¹g, which fixes x because a⁻¹(gx) = a⁻¹(ax) = x;
+// conversely g = ah with hx = x gives gx = a(hx) = ax.
+theorem actingAlikeIsSharingACoset:
+  forall x: Point; forall a, g: Group; act(a, x) = act(g, x) iff inStabilizerCoset(x, a, g)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-a |
+        fix a: Group {
+          @generalize-g |
+            fix g: Group {
+              @given-alike |
+                assume act(a, x) = act(g, x) {
+                  @a-and-g-act-alike |
+                    act(a, x) = act(g, x)
+                    [by hypothesis given-alike]
+                  @act-by-a-product-at-inverse-a-and-g |
+                    act(op(inverse(a), g), x) = act(inverse(a), act(g, x))
+                    [using specialize actByAProduct(inverse(a), g, x)]
+                  @the-inverse-undoes-a |
+                    act(inverse(a), act(a, x)) = x
+                    [using specialize actByAnInverseUndoes(a, x)]
+                  @the-quotient-fixes-x-by-action |
+                    act(op(inverse(a), g), x) = x
+                    [using chain act-by-a-product-at-inverse-a-and-g a-and-g-act-alike the-inverse-undoes-a]
+                  @fixing-at-the-quotient |
+                    fixes(op(inverse(a), g), x) iff act(op(inverse(a), g), x) = x
+                    [using specialize definition(fixes)(op(inverse(a), g), x)]
+                  @the-quotient-fixes-x |
+                    fixes(op(inverse(a), g), x)
+                    [using tautology fixing-at-the-quotient the-quotient-fixes-x-by-action]
+                  @regrouped |
+                    op(a, op(inverse(a), g)) = op(op(a, inverse(a)), g)
+                    [using assoc(opIsAssociative)]
+                  @a-times-its-inverse |
+                    op(a, inverse(a)) = E
+                    [using specialize opInverseRight(a)]
+                  @the-identity-keeps-g |
+                    op(E, g) = g
+                    [using specialize opIdentityLeft(g)]
+                  @g-is-a-times-the-quotient |
+                    g = op(a, op(inverse(a), g))
+                    [using chain regrouped a-times-its-inverse the-identity-keeps-g]
+                  @the-quotient-witnesses |
+                    fixes(op(inverse(a), g), x) and g = op(a, op(inverse(a), g))
+                    [by both the-quotient-fixes-x g-is-a-times-the-quotient]
+                  @conclusion-g-is-in-the-coset |
+                    exists h: Group; fixes(h, x) and g = op(a, h)
+                    [by witness(op(inverse(a), g)) the-quotient-witnesses]
+                }
+              @alike-implies-in-the-coset |
+                act(a, x) = act(g, x) -> (exists h: Group; fixes(h, x) and g = op(a, h))
+                [by discharge given-alike]
+              @given-in-the-coset |
+                assume exists h: Group; fixes(h, x) and g = op(a, h) {
+                  @g-is-in-the-coset |
+                    exists h: Group; fixes(h, x) and g = op(a, h)
+                    [by hypothesis given-in-the-coset]
+                  @with-stabilizer-element-h |
+                    unpack h: Group from g-is-in-the-coset {
+                      @h-witnesses |
+                        fixes(h, x) and g = op(a, h)
+                        [by hypothesis with-stabilizer-element-h]
+                      @h-is-in-the-stabilizer |
+                        fixes(h, x)
+                        [by and_lhs h-witnesses]
+                      @g-is-a-times-h |
+                        g = op(a, h)
+                        [by and_rhs h-witnesses]
+                      @fixing-at-h |
+                        fixes(h, x) iff act(h, x) = x
+                        [using specialize definition(fixes)(h, x)]
+                      @h-fixes-x |
+                        act(h, x) = x
+                        [using tautology fixing-at-h h-is-in-the-stabilizer]
+                      @act-by-a-product-at-a-and-h |
+                        act(op(a, h), x) = act(a, act(h, x))
+                        [using specialize actByAProduct(a, h, x)]
+                      @conclusion-a-and-g-act-alike |
+                        act(a, x) = act(g, x)
+                        [using chain g-is-a-times-h act-by-a-product-at-a-and-h h-fixes-x]
+                    }
+                  @conclusion-coset-members-act-alike |
+                    act(a, x) = act(g, x)
+                    [by unpacked with-stabilizer-element-h]
+                }
+              @in-the-coset-implies-alike |
+                (exists h: Group; fixes(h, x) and g = op(a, h)) -> act(a, x) = act(g, x)
+                [by discharge given-in-the-coset]
+              @conclusion-coset-members-act-alike-iff-in-the-coset |
+                act(a, x) = act(g, x) iff (exists h: Group; fixes(h, x) and g = op(a, h))
+                [by make_equivalence alike-implies-in-the-coset in-the-coset-implies-alike]
+            }
+          @discharge-g |
+            forall g: Group; act(a, x) = act(g, x) iff inStabilizerCoset(x, a, g)
+            [by generalize generalize-g]
+        }
+      @discharge-a |
+        forall a, g: Group; act(a, x) = act(g, x) iff inStabilizerCoset(x, a, g)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall x: Point; forall a, g: Group; act(a, x) = act(g, x) iff inStabilizerCoset(x, a, g)
+    [by generalize generalize-x]
+qed
+
+// THE ORBIT-STABILIZER THEOREM: |O_x| = [G:G_x]. Representatives a_0, …, a_{k-1} of the cosets
+// of G_x carry x to k points, and these list the orbit. Two of them agree only when their
+// representatives share a coset, so only when they are the same one; and a point gx of the
+// orbit is a_i x for the a_i whose coset holds g.
+theorem orbitStabilizerTheorem:
+  forall x: Point; forall representatives: Seq; forall k: Nat;
+    listsStabilizerCosets(x, representatives, k) ->
+    ((forall i, j: Nat;
+        lessThan(i, k) ->
+        lessThan(j, k) ->
+        act(at(representatives, i), x) = act(at(representatives, j), x) ->
+        i = j) and
+     (forall y: Point;
+        equivalent(x, y) -> (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)))
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-representatives |
+        fix representatives: Seq {
+          @generalize-k |
+            fix k: Nat {
+              @given-the-coset-listing |
+                assume listsStabilizerCosets(x, representatives, k) {
+                  @the-coset-listing |
+                    listsStabilizerCosets(x, representatives, k)
+                    [by hypothesis given-the-coset-listing]
+                  @the-cosets-are-distinct |
+                    forall i, j: Nat;
+                      lessThan(i, k) ->
+                      lessThan(j, k) ->
+                      inStabilizerCoset(x, at(representatives, i), at(representatives, j)) ->
+                      i = j
+                    [by and_lhs the-coset-listing]
+                  @the-cosets-cover |
+                    forall g: Group; exists i: Nat;
+                      lessThan(i, k) and inStabilizerCoset(x, at(representatives, i), g)
+                    [by and_rhs the-coset-listing]
+                  // the points are distinct:
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-i-below-k |
+                            assume lessThan(i, k) {
+                              @given-j-below-k |
+                                assume lessThan(j, k) {
+                                  @given-the-points-agree |
+                                    assume act(at(representatives, i), x) =
+                                        act(at(representatives, j), x) {
+                                      @i-is-below-k |
+                                        lessThan(i, k)
+                                        [by hypothesis given-i-below-k]
+                                      @j-is-below-k |
+                                        lessThan(j, k)
+                                        [by hypothesis given-j-below-k]
+                                      @the-points-agree |
+                                        act(at(representatives, i), x) =
+                                          act(at(representatives, j), x)
+                                        [by hypothesis given-the-points-agree]
+                                      @alike-at-the-representatives |
+                                        act(at(representatives, i), x) =
+                                          act(at(representatives, j), x) iff
+                                        inStabilizerCoset(x, at(representatives, i),
+                                          at(representatives, j))
+                                        [using specialize actingAlikeIsSharingACoset(x,
+                                          at(representatives, i), at(representatives, j))]
+                                      @the-representatives-share-a-coset |
+                                        inStabilizerCoset(x, at(representatives, i),
+                                          at(representatives, j))
+                                        [using tautology alike-at-the-representatives
+                                          the-points-agree]
+                                      @conclusion-i-is-j |
+                                        i = j
+                                        [using specialize the-cosets-are-distinct(i, j) i-is-below-k
+                                          j-is-below-k the-representatives-share-a-coset]
+                                    }
+                                  @agreeing-points-implies-i-is-j |
+                                    act(at(representatives, i), x) =
+                                      act(at(representatives, j), x) ->
+                                    i = j
+                                    [by discharge given-the-points-agree]
+                                }
+                              @j-below-k-implies-distinct |
+                                lessThan(j, k) ->
+                                act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                                i = j
+                                [by discharge given-j-below-k]
+                            }
+                          @conclusion-distinct-at-i-j |
+                            lessThan(i, k) ->
+                            lessThan(j, k) ->
+                            act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                            i = j
+                            [by discharge given-i-below-k]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          lessThan(i, k) ->
+                          lessThan(j, k) ->
+                          act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                          i = j
+                        [by generalize generalize-j]
+                    }
+                  @the-points-are-distinct |
+                    forall i, j: Nat;
+                      lessThan(i, k) ->
+                      lessThan(j, k) ->
+                      act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                      i = j
+                    [by generalize generalize-i]
+                  // the points cover the orbit:
+                  @generalize-y |
+                    fix y: Point {
+                      @given-y-in-the-orbit |
+                        assume equivalent(x, y) {
+                          @y-is-in-the-orbit |
+                            equivalent(x, y)
+                            [by hypothesis given-y-in-the-orbit]
+                          @equivalence-at-x-and-y |
+                            equivalent(x, y) iff (exists g: Group; act(g, x) = y)
+                            [using specialize definition(equivalent)(x, y)]
+                          @some-element-carries-x-to-y |
+                            exists g: Group; act(g, x) = y
+                            [using tautology equivalence-at-x-and-y y-is-in-the-orbit]
+                          @with-carrier-g |
+                            unpack g: Group from some-element-carries-x-to-y {
+                              @g-carries-x-to-y |
+                                act(g, x) = y
+                                [by hypothesis with-carrier-g]
+                              @g-lies-in-a-listed-coset |
+                                exists i: Nat;
+                                  lessThan(i, k) and inStabilizerCoset(x, at(representatives, i), g)
+                                [using specialize the-cosets-cover(g)]
+                              @with-coset-index-i |
+                                unpack i: Nat from g-lies-in-a-listed-coset {
+                                  @i-witnesses |
+                                    lessThan(i, k) and
+                                    inStabilizerCoset(x, at(representatives, i), g)
+                                    [by hypothesis with-coset-index-i]
+                                  @i-is-below-k |
+                                    lessThan(i, k)
+                                    [by and_lhs i-witnesses]
+                                  @g-is-in-the-ith-coset |
+                                    inStabilizerCoset(x, at(representatives, i), g)
+                                    [by and_rhs i-witnesses]
+                                  @alike-at-the-ith-representative |
+                                    act(at(representatives, i), x) = act(g, x) iff
+                                    inStabilizerCoset(x, at(representatives, i), g)
+                                    [using specialize actingAlikeIsSharingACoset(x,
+                                      at(representatives, i), g)]
+                                  @the-ith-representative-acts-like-g |
+                                    act(at(representatives, i), x) = act(g, x)
+                                    [using tautology alike-at-the-ith-representative
+                                      g-is-in-the-ith-coset]
+                                  @the-ith-point-is-y |
+                                    act(at(representatives, i), x) = y
+                                    [using chain the-ith-representative-acts-like-g
+                                      g-carries-x-to-y]
+                                  @i-lists-y |
+                                    lessThan(i, k) and act(at(representatives, i), x) = y
+                                    [by both i-is-below-k the-ith-point-is-y]
+                                  @conclusion-y-is-listed |
+                                    exists n: Nat;
+                                      lessThan(n, k) and act(at(representatives, n), x) = y
+                                    [by witness(i) i-lists-y]
+                                }
+                              @conclusion-y-is-listed-by-g |
+                                exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y
+                                [by unpacked with-coset-index-i]
+                            }
+                          @conclusion-y-is-listed-from-the-orbit |
+                            exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y
+                            [by unpacked with-carrier-g]
+                        }
+                      @y-in-the-orbit-implies-listed |
+                        equivalent(x, y) ->
+                        (exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y)
+                        [by discharge given-y-in-the-orbit]
+                    }
+                  @the-points-cover-the-orbit |
+                    forall y: Point;
+                      equivalent(x, y) ->
+                      (exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y)
+                    [by generalize generalize-y]
+                  @conclusion-the-orbit-is-listed |
+                    (forall i, j: Nat;
+                       lessThan(i, k) ->
+                       lessThan(j, k) ->
+                       act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                       i = j) and
+                    (forall y: Point;
+                       equivalent(x, y) ->
+                       (exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y))
+                    [by both the-points-are-distinct the-points-cover-the-orbit]
+                }
+              @conclusion-the-orbit-is-listed-at-k |
+                listsStabilizerCosets(x, representatives, k) ->
+                ((forall i, j: Nat;
+                    lessThan(i, k) ->
+                    lessThan(j, k) ->
+                    act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                    i = j) and
+                 (forall y: Point;
+                    equivalent(x, y) ->
+                    (exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y)))
+                [by discharge given-the-coset-listing]
+            }
+          @discharge-k |
+            forall k: Nat;
+              listsStabilizerCosets(x, representatives, k) ->
+              ((forall i, j: Nat;
+                  lessThan(i, k) ->
+                  lessThan(j, k) ->
+                  act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                  i = j) and
+               (forall y: Point;
+                  equivalent(x, y) ->
+                  (exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y)))
+            [by generalize generalize-k]
+        }
+      @discharge-representatives |
+        forall representatives: Seq; forall k: Nat;
+          listsStabilizerCosets(x, representatives, k) ->
+          ((forall i, j: Nat;
+              lessThan(i, k) ->
+              lessThan(j, k) ->
+              act(at(representatives, i), x) = act(at(representatives, j), x) ->
+              i = j) and
+           (forall y: Point;
+              equivalent(x, y) ->
+              (exists n: Nat; lessThan(n, k) and act(at(representatives, n), x) = y)))
+        [by generalize generalize-representatives]
+    }
+  @conclusion |
+    forall x: Point; forall representatives: Seq; forall k: Nat;
+      listsStabilizerCosets(x, representatives, k) ->
+      ((forall i, j: Nat;
+          lessThan(i, k) ->
+          lessThan(j, k) ->
+          act(at(representatives, i), x) = act(at(representatives, j), x) ->
+          i = j) and
+       (forall y: Point;
+          equivalent(x, y) ->
+          (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)))
+    [by generalize generalize-x]
+qed

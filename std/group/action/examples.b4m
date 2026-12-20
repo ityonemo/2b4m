@@ -1,0 +1,282 @@
+// Worked examples for `std/group/action.b4m`: a group acting on a set of points.
+//
+// Why this file exists: the theory's headlines are that G-equivalence is an equivalence
+// relation, that a stabilizer is a subgroup, and the orbit-stabilizer theorem. The exercises
+// read each off, and two models show the action at work: the group acting on itself by left
+// multiplication, whose two axioms are the group's left identity and associativity, and the
+// stabilizer of one point entered as a subgroup of std/group/subgroup.b4m, so that subgroup
+// theory holds of it.
+
+theory action <<< "std/group/action.b4m"
+theory group <<< "std/group.b4m"
+theory subgroup <<< "std/group/subgroup.b4m"
+
+sort Group = action.Group
+sort Point = action.Point
+sort Nat = action.Nat
+sort Seq = action.Seq
+
+const E = action.E
+
+oper op = action.op
+oper inverse = action.inverse
+oper act = action.act
+oper at = action.at
+
+pred equivalent = action.equivalent
+pred fixes = action.fixes
+pred lessThan = action.lessThan
+
+macro listsStabilizerCosets(x, representatives, k) =
+  action.listsStabilizerCosets(x, representatives, k)
+
+fact opIsAssociative = group.opIsAssociative
+fact opIdentityLeft = group.opIdentityLeft
+
+// -- the group acting on itself ----------------------------------------------------------------
+
+// Left multiplication: (g, x) ↦ gx. Its identity axiom is ex = x and its product axiom is
+// (gh)x = g(hx), so the group's own axioms discharge both.
+model LeftMultiplicationIsAnAction {
+  action.Point: Group
+  action.act: op
+  action.actByIdentity <- opIdentityLeft
+  action.actByAProduct <- opIsAssociative
+}
+
+// Acting by g and then by g⁻¹ undoes it: under left multiplication, g⁻¹(gx) = x.
+exercise leftMultiplicationIsUndoneByTheInverse: forall g, x: Group; op(inverse(g), op(g, x)) = x
+proof
+  @conclusion |
+    forall g, x: Group; op(inverse(g), op(g, x)) = x
+    [using model(LeftMultiplicationIsAnAction) action.actByAnInverseUndoes]
+qed
+
+// -- orbits ------------------------------------------------------------------------------------
+
+// Two points of one orbit have the same orbit: x ~ y and x ~ z give y ~ z, by symmetry and then
+// transitivity.
+exercise twoPointsOfAnOrbitAreEquivalent:
+  forall x, y, z: Point; equivalent(x, y) -> equivalent(x, z) -> equivalent(y, z)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-y |
+        fix y: Point {
+          @generalize-z |
+            fix z: Point {
+              @given-x-equivalent-to-y |
+                assume equivalent(x, y) {
+                  @given-x-equivalent-to-z |
+                    assume equivalent(x, z) {
+                      @x-is-equivalent-to-y |
+                        equivalent(x, y)
+                        [by hypothesis given-x-equivalent-to-y]
+                      @x-is-equivalent-to-z |
+                        equivalent(x, z)
+                        [by hypothesis given-x-equivalent-to-z]
+                      @y-is-equivalent-to-x |
+                        equivalent(y, x)
+                        [using specialize action.equivalenceIsSymmetric(x, y) x-is-equivalent-to-y]
+                      @conclusion-y-is-equivalent-to-z |
+                        equivalent(y, z)
+                        [using specialize action.equivalenceIsTransitive(y, x, z)
+                          y-is-equivalent-to-x x-is-equivalent-to-z]
+                    }
+                  @x-equivalent-to-z-implies-y-equivalent-to-z |
+                    equivalent(x, z) -> equivalent(y, z)
+                    [by discharge given-x-equivalent-to-z]
+                }
+              @conclusion-orbit-mates-are-equivalent-at-x-y-z |
+                equivalent(x, y) -> equivalent(x, z) -> equivalent(y, z)
+                [by discharge given-x-equivalent-to-y]
+            }
+          @discharge-z |
+            forall z: Point; equivalent(x, y) -> equivalent(x, z) -> equivalent(y, z)
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y, z: Point; equivalent(x, y) -> equivalent(x, z) -> equivalent(y, z)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, z: Point; equivalent(x, y) -> equivalent(x, z) -> equivalent(y, z)
+    [by generalize generalize-x]
+qed
+
+// Every point is in its own orbit.
+exercise everyPointIsInItsOwnOrbit: forall x: Point; equivalent(x, x)
+proof
+  @conclusion |
+    forall x: Point; equivalent(x, x)
+    [using theory(action) equivalenceIsReflexive]
+qed
+
+// -- the stabilizer of a point is a subgroup -------------------------------------------------
+
+// One point, held fixed, and its stabilizer as a subgroup predicate.
+
+const BASE: Point
+
+pred inBaseStabilizer(g: Group) iff fixes(g, BASE)
+
+sort BaseStabilizer = Group where inBaseStabilizer
+
+lemma baseStabilizerHasTheIdentity: inBaseStabilizer(E)
+proof
+  @e-fixes-the-base |
+    fixes(E, BASE)
+    [using specialize action.theStabilizerHasTheIdentity(BASE)]
+  @membership-at-e |
+    inBaseStabilizer(E) iff fixes(E, BASE)
+    [using specialize definition(inBaseStabilizer)(E)]
+  @conclusion |
+    inBaseStabilizer(E)
+    [using tautology membership-at-e e-fixes-the-base]
+qed
+
+lemma baseStabilizerIsClosedUnderOp:
+  forall g, h: Group; inBaseStabilizer(g) -> inBaseStabilizer(h) -> inBaseStabilizer(op(g, h))
+proof
+  @generalize-g |
+    fix g: Group {
+      @generalize-h |
+        fix h: Group {
+          @membership-at-g |
+            inBaseStabilizer(g) iff fixes(g, BASE)
+            [using specialize definition(inBaseStabilizer)(g)]
+          @membership-at-h |
+            inBaseStabilizer(h) iff fixes(h, BASE)
+            [using specialize definition(inBaseStabilizer)(h)]
+          @membership-at-the-product |
+            inBaseStabilizer(op(g, h)) iff fixes(op(g, h), BASE)
+            [using specialize definition(inBaseStabilizer)(op(g, h))]
+          @closed-at-g-and-h |
+            fixes(g, BASE) -> fixes(h, BASE) -> fixes(op(g, h), BASE)
+            [using specialize action.theStabilizerIsClosedUnderOp(BASE, g, h)]
+          @conclusion-closed-at-g-and-h |
+            inBaseStabilizer(g) -> inBaseStabilizer(h) -> inBaseStabilizer(op(g, h))
+            [using tautology membership-at-g membership-at-h membership-at-the-product
+              closed-at-g-and-h]
+        }
+      @discharge-h |
+        forall h: Group; inBaseStabilizer(g) -> inBaseStabilizer(h) -> inBaseStabilizer(op(g, h))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Group; inBaseStabilizer(g) -> inBaseStabilizer(h) -> inBaseStabilizer(op(g, h))
+    [by generalize generalize-g]
+qed
+
+lemma baseStabilizerIsClosedUnderInverse:
+  forall g: Group; inBaseStabilizer(g) -> inBaseStabilizer(inverse(g))
+proof
+  @generalize-g |
+    fix g: Group {
+      @membership-at-g |
+        inBaseStabilizer(g) iff fixes(g, BASE)
+        [using specialize definition(inBaseStabilizer)(g)]
+      @membership-at-the-inverse |
+        inBaseStabilizer(inverse(g)) iff fixes(inverse(g), BASE)
+        [using specialize definition(inBaseStabilizer)(inverse(g))]
+      @closed-at-g |
+        fixes(g, BASE) -> fixes(inverse(g), BASE)
+        [using specialize action.theStabilizerIsClosedUnderInverse(BASE, g)]
+      @conclusion-closed-at-g |
+        inBaseStabilizer(g) -> inBaseStabilizer(inverse(g))
+        [using tautology membership-at-g membership-at-the-inverse closed-at-g]
+    }
+  @conclusion |
+    forall g: Group; inBaseStabilizer(g) -> inBaseStabilizer(inverse(g))
+    [by generalize generalize-g]
+qed
+
+model TheBaseStabilizerIsASubgroup {
+  subgroup.inSubgroup: inBaseStabilizer
+  subgroup.SubGroup: BaseStabilizer
+  subgroup.subgroupHasIdentity <- baseStabilizerHasTheIdentity
+  subgroup.subgroupClosedOp <- baseStabilizerIsClosedUnderOp
+  subgroup.subgroupClosedInverse <- baseStabilizerIsClosedUnderInverse
+}
+
+// Subgroup theory then holds of the stabilizer: it is closed under g·h⁻¹.
+exercise theBaseStabilizerIsClosedUnderDivision:
+  forall g: Group;
+    inBaseStabilizer(g) ->
+    forall h: Group; inBaseStabilizer(h) -> inBaseStabilizer(op(g, inverse(h)))
+proof
+  @conclusion |
+    forall g: Group;
+      inBaseStabilizer(g) ->
+      forall h: Group; inBaseStabilizer(h) -> inBaseStabilizer(op(g, inverse(h)))
+    [using model(TheBaseStabilizerIsASubgroup) subgroup.subgroupClosedDivide]
+qed
+
+// -- the orbit-stabilizer theorem ----------------------------------------------------------------
+
+// The orbit of x is the k points that k coset representatives of G_x carry it to: every point of
+// the orbit is one of them.
+exercise everyPointOfTheOrbitIsCarriedByARepresentative:
+  forall x: Point; forall representatives: Seq; forall k: Nat;
+    listsStabilizerCosets(x, representatives, k) ->
+    forall y: Point;
+      equivalent(x, y) -> (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-representatives |
+        fix representatives: Seq {
+          @generalize-k |
+            fix k: Nat {
+              @given-the-coset-listing |
+                assume listsStabilizerCosets(x, representatives, k) {
+                  @the-coset-listing |
+                    listsStabilizerCosets(x, representatives, k)
+                    [by hypothesis given-the-coset-listing]
+                  @the-orbit-is-listed |
+                    (forall i, j: Nat;
+                       lessThan(i, k) ->
+                       lessThan(j, k) ->
+                       act(at(representatives, i), x) = act(at(representatives, j), x) ->
+                       i = j) and
+                    (forall y: Point;
+                       equivalent(x, y) ->
+                       (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y))
+                    [using specialize action.orbitStabilizerTheorem(x, representatives, k)
+                      the-coset-listing]
+                  @conclusion-the-orbit-is-covered |
+                    forall y: Point;
+                      equivalent(x, y) ->
+                      (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+                    [by and_rhs the-orbit-is-listed]
+                }
+              @conclusion-the-orbit-is-covered-at-k |
+                listsStabilizerCosets(x, representatives, k) ->
+                forall y: Point;
+                  equivalent(x, y) ->
+                  (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+                [by discharge given-the-coset-listing]
+            }
+          @discharge-k |
+            forall k: Nat;
+              listsStabilizerCosets(x, representatives, k) ->
+              forall y: Point;
+                equivalent(x, y) ->
+                (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+            [by generalize generalize-k]
+        }
+      @discharge-representatives |
+        forall representatives: Seq; forall k: Nat;
+          listsStabilizerCosets(x, representatives, k) ->
+          forall y: Point;
+            equivalent(x, y) ->
+            (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+        [by generalize generalize-representatives]
+    }
+  @conclusion |
+    forall x: Point; forall representatives: Seq; forall k: Nat;
+      listsStabilizerCosets(x, representatives, k) ->
+      forall y: Point;
+        equivalent(x, y) -> (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+    [by generalize generalize-x]
+qed
