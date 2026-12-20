@@ -1039,6 +1039,11 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
             try hyps.append(site.ctx.arena, .{ .lo = args[0], .hi = args[1], .ref = restate });
         } else {
             const sides = [2][2]TermId{ .{ pn.eq.lhs, pn.eq.rhs }, .{ pn.eq.rhs, pn.eq.lhs } };
+            // the equation's own sides may differ by a constant (`succ(succ(k)) = k`): that gap
+            // is an edge, and rewriting it across the equation closes it into a self-loop
+            _ = try farkasNodeId(site, &node_ids, pn.eq.lhs);
+            _ = try farkasNodeId(site, &node_ids, pn.eq.rhs);
+            _ = try addConstantGapEdges(site, cert, &inner, symbols, less_than, &edges, &hyps, &node_ids);
             const before = hyps.items.len;
             for (0..before) |i| {
                 const h = hyps.items[i];

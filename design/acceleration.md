@@ -371,6 +371,8 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   lessThan(s, t)` or `s != t`, is proved by refutation: the certificate assumes its opposite
   (an order atom is one more edge; an equation rewrites every edge across it, both ways),
   folds a cycle to `x < x`, and closes with `contradiction` against `lessThanIrreflexive`.
+  An assumed equation whose sides differ by a positive gap (`succ(succ(k)) = k`) supplies that
+  gap as an edge first, so the rewrite closes it into a self-loop.
   When the edges reach neither the conclusion nor a cycle, two terms whose difference is a
   positive constant (`neg(ONE)` and `ZERO`, `n` and `succ(n)`) contribute an edge of their
   own, proved by the gap route above. That route needs a successor gap, so it applies only
