@@ -1,6 +1,6 @@
 // std/ring/module.b4m — a MODULE over a ring: a ring acting on an abelian group.
 //
-// A module is to a ring what a group action (std/group/action.b4m) is to a group. The ring'b
+// A module is to a ring what a group action (std/group/action.b4m) is to a group. The ring's
 // scalars act on an abelian group of module elements by `scale(a, v)`, and the action has two
 // halves:
 //   - the MULTIPLICATIVE half is an action law: `scale(ONE_SCALAR, v) = v` and
@@ -10,17 +10,35 @@
 //     map, `scale(a, add(u, v)) = add(scale(a, u), scale(a, v))`, and a sum of scalars acts as
 //     the sum of their actions, `scale(add(a, b), v) = add(scale(a, v), scale(b, v))`.
 //
-// The scalars are std/ring.b4m'b ring, which has a unit and need not commute, so these are LEFT
+// The scalars are std/ring.b4m's ring, which has a unit and need not commute, so these are LEFT
 // modules. A vector space is the layer where the scalars are a field; it lifts what is proved
 // here through a model.
 //
 // The module elements under `add`, `ZERO` and `neg` are an abelian group, modeled additively onto
 // std/group.b4m and std/group/abelian.b4m as std/ring.b4m models its own addition, so
 // cancellation and inverse uniqueness arrive by transfer.
+//
+// A COMBINATION c₀s₀ + ⋯ + c₍ₖ₋₁₎s₍ₖ₋₁₎ reads its coefficients from a scalar sequence and its
+// elements from a module sequence, and is defined by recursion on the number of entries. Its
+// coefficient-wise laws give the SPAN of the first k entries, `inSpan(v, s, k)`, closure under
+// zero, addition and scaling.
 
 theory ring <<< "std/ring.b4m"
 theory group <<< "std/group.b4m"
 theory abelian <<< "std/group/abelian.b4m"
+theory sequence <<< "std/function/sequence.b4m"
+theory element <<< "std/element.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper prevNat = peano.prev
+
+fact succNatNotZero = peano.succNotZero
+fact prevNatOfSuccNatIsIdentity = peano.prevOfSuccIsIdentity
 
 sort Scalar = ring.Ring
 
@@ -34,9 +52,15 @@ oper negScalar = ring.neg
 fact addScalarNegRight = ring.addNegRight
 fact addScalarZeroLeft = ring.addZeroLeft
 
-// -- the module elements: an abelian group --------------------------------------------------------
+// -- the declarations -----------------------------------------------------------------------------
+//
+// The module elements are an abelian group under `add`, `ZERO` and `neg`, acted on by the scalars
+// through `scale`. A combination c₀s₀ + ⋯ + c₍ₖ₋₁₎s₍ₖ₋₁₎ reads its coefficients from a SCALAR
+// SEQUENCE and its module elements from a MODULE SEQUENCE.
 
 sort Module
+sort ScalarSeq
+sort ModuleSeq
 
 const ZERO: Module
 
@@ -45,6 +69,24 @@ oper neg(v: Module) => Module
 
 // Subtraction is adding the negation, so nothing is invented.
 oper sub(u: Module, v: Module) => Module = add(u, neg(v))
+
+oper scale(a: Scalar, v: Module) => Module
+
+oper atScalarSeq(c: ScalarSeq, i: Nat) => Scalar
+oper atModuleSeq(s: ModuleSeq, i: Nat) => Module
+
+// The combination of the first k entries: c₀s₀ + ⋯ + c₍ₖ₋₁₎s₍ₖ₋₁₎, and ZERO for k = 0.
+oper combination(c: ScalarSeq, s: ModuleSeq, k: Nat) => Module:
+  combination(c, s, ZERO_NAT) = ZERO;
+  combination(c, s, k) =
+      add(combination(c, s, prevNat(k)), scale(atScalarSeq(c, prevNat(k)), atModuleSeq(s, prevNat(k))))
+    when k != ZERO_NAT.
+  termination(peano): _, {combinationIsGrounded, combinationGrounded}
+
+// v lies in the span of the first k entries of s when some coefficients combine them to v.
+pred inSpan(v: Module, s: ModuleSeq, k: Nat) iff exists c: ScalarSeq; v = combination(c, s, k)
+
+// -- the abelian group ----------------------------------------------------------------------------
 
 axiom addIsAssociative: forall u, v, w: Module; add(add(u, v), w) = add(u, add(v, w))
 
@@ -56,8 +98,6 @@ axiom addIsCommutative: forall u, v: Module; add(u, v) = add(v, u)
 
 // -- the action of the scalars --------------------------------------------------------------------
 
-oper scale(a: Scalar, v: Module) => Module
-
 axiom scaleByOne: forall v: Module; scale(ONE_SCALAR, v) = v
 
 axiom scaleByAProduct:
@@ -68,6 +108,18 @@ axiom scaleDistributesOverAdd:
 
 axiom aSumOfScalarsDistributes:
   forall a, b: Scalar; forall v: Module; scale(addScalar(a, b), v) = add(scale(a, v), scale(b, v))
+
+// -- coefficient sequences ------------------------------------------------------------------------
+//
+// A coefficient sequence with any prescribed entries exists: these two axioms are
+// std/function/sequence.b4m's, modeled so its builders transfer.
+
+axiom scalarSeqExtensionality:
+  forall c, d: ScalarSeq; (forall i: Nat; atScalarSeq(c, i) = atScalarSeq(d, i)) -> c = d
+
+axiom scalarSeqFromSpec(spec(Nat, Scalar)):
+  (forall i: Nat; exists a: Scalar; spec(i, a) and (forall a2: Scalar; spec(i, a2) -> a = a2)) ->
+  (exists c: ScalarSeq; forall i: Nat; spec(i, atScalarSeq(c, i)))
 
 // What this file proves:
 
@@ -82,6 +134,15 @@ intheory scaleANegation
 intheory scaleByMinusOne
 intheory scaleDistributesOverSub
 intheory scalingsByCommutingScalarsCommute
+intheory combinationsAddCoefficientwise
+intheory combinationsScaleCoefficientwise
+intheory zeroCoefficientsCombineToZero
+intheory theSpanContainsZero
+intheory theSpanIsClosedUnderAdd
+intheory theSpanIsClosedUnderScale
+intheory coefficientsWithPrescribedEntriesExist
+intheory combinationAtASuccessor
+intheory combinationOfNothingIsZero
 
 model ModuleIsAnAdditiveGroup {
   group.Group: Module
@@ -92,6 +153,15 @@ model ModuleIsAnAdditiveGroup {
   group.opIdentityLeft <- addZeroLeft
   group.opInverseLeft <- addNegLeft
   abelian.opIsCommutative <- addIsCommutative
+}
+
+model ScalarSeqIsASequence {
+  sequence.Seq: ScalarSeq
+  element.Element: Scalar
+  peano.Nat: Nat
+  sequence.at: atScalarSeq
+  sequence.sequenceExtensionality <- scalarSeqExtensionality
+  sequence.sequenceFromSpec <- scalarSeqFromSpec
 }
 
 // -- the abelian group, by transfer ---------------------------------------------------------------
@@ -381,4 +451,729 @@ proof
       mulScalar(a, b) = mulScalar(b, a) ->
       (forall v: Module; scale(a, scale(b, v)) = scale(b, scale(a, v)))
     [by generalize generalize-a]
+qed
+
+// -- combinations ---------------------------------------------------------------------------------
+
+// `termination(peano)`: the recursion descends by one on `k`; the coefficients and the module
+// elements ride along.
+lemma combinationIsGrounded:
+  forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat; combinationGrounded(k) iff (combinationGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition combinationGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => combinationGrounded(index))) the-generated-clause]
+  @generalize-c |
+    fix c: ScalarSeq {
+      @generalize-s |
+        fix s: ModuleSeq {
+          @grounded-at-every-k |
+            forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+            [using tautology grounded]
+        }
+      @discharge-s |
+        forall s: ModuleSeq; forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+    [by generalize generalize-c]
+qed
+
+// The combination of no entries is zero.
+theorem combinationOfNothingIsZero: forall c: ScalarSeq; forall s: ModuleSeq; combination(c, s, ZERO_NAT) = ZERO
+proof
+  @conclusion |
+    forall c: ScalarSeq; forall s: ModuleSeq; combination(c, s, ZERO_NAT) = ZERO
+    [by definition(0) combination]
+qed
+
+// One more entry adds its term: the combination of k + 1 entries is that of k, plus c_k s_k.
+theorem combinationAtASuccessor:
+  forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+    combination(c, s, succNat(k)) =
+      add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+proof
+  @the-recursive-clause |
+    forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+      k != ZERO_NAT ->
+      combination(c, s, k) =
+        add(combination(c, s, prevNat(k)), scale(atScalarSeq(c, prevNat(k)), atModuleSeq(s, prevNat(k))))
+    [by definition(1) combination]
+  @generalize-c |
+    fix c: ScalarSeq {
+      @generalize-s |
+        fix s: ModuleSeq {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNatNotZero(k)]
+              @the-clause-at-the-successor |
+                succNat(k) != ZERO_NAT ->
+                combination(c, s, succNat(k)) =
+                  add(combination(c, s, prevNat(succNat(k))),
+                    scale(atScalarSeq(c, prevNat(succNat(k))), atModuleSeq(s, prevNat(succNat(k)))))
+                [by apply_at(c, s, succNat(k)) the-recursive-clause]
+              @the-combination-unfolds |
+                combination(c, s, succNat(k)) =
+                  add(combination(c, s, prevNat(succNat(k))),
+                    scale(atScalarSeq(c, prevNat(succNat(k))), atModuleSeq(s, prevNat(succNat(k)))))
+                [by modus_ponens the-clause-at-the-successor the-successor-is-nonzero]
+              @the-predecessor-of-the-successor-is-k |
+                prevNat(succNat(k)) = k
+                [using specialize prevNatOfSuccNatIsIdentity(k)]
+              @conclusion-one-more-term |
+                combination(c, s, succNat(k)) =
+                  add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                [by rewrite the-predecessor-of-the-successor-is-k the-combination-unfolds]
+            }
+          @discharge-k |
+            forall k: Nat;
+              combination(c, s, succNat(k)) =
+                add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+            [by generalize generalize-k]
+        }
+      @discharge-s |
+        forall s: ModuleSeq; forall k: Nat;
+          combination(c, s, succNat(k)) =
+            add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+      combination(c, s, succNat(k)) =
+        add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+    [by generalize generalize-c]
+qed
+
+// Any term in `i` prescribes a coefficient sequence.
+theorem coefficientsWithPrescribedEntriesExist(g(Nat) => Scalar):
+  exists c: ScalarSeq; forall i: Nat; atScalarSeq(c, i) = g(i)
+proof
+  @conclusion |
+    exists c: ScalarSeq; forall i: Nat; atScalarSeq(c, i) = g(i)
+    [using model(ScalarSeqIsASequence)
+      sequence.aSequenceWithPrescribedEntriesExists((fun i: Nat => g(i)))]
+qed
+
+// Coefficients that add entrywise give combinations that add: by induction on the number of
+// entries, each step splitting (c_k + d_k)s_k and regrouping the four summands.
+theorem combinationsAddCoefficientwise:
+  forall c, d, e: ScalarSeq; forall s: ModuleSeq;
+    (forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))) ->
+    (forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)))
+proof
+  @generalize-c |
+    fix c: ScalarSeq {
+      @generalize-d |
+        fix d: ScalarSeq {
+          @generalize-e |
+            fix e: ScalarSeq {
+              @generalize-s |
+                fix s: ModuleSeq {
+                  @given-e-is-c-plus-d |
+                    assume forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i)) {
+                      @e-is-c-plus-d |
+                        forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))
+                        [by hypothesis given-e-is-c-plus-d]
+                      // base case: every empty combination is zero
+                      @e-combines-to-zero |
+                        combination(e, s, ZERO_NAT) = ZERO
+                        [using specialize combinationOfNothingIsZero(e, s)]
+                      @c-combines-to-zero |
+                        combination(c, s, ZERO_NAT) = ZERO
+                        [using specialize combinationOfNothingIsZero(c, s)]
+                      @d-combines-to-zero |
+                        combination(d, s, ZERO_NAT) = ZERO
+                        [using specialize combinationOfNothingIsZero(d, s)]
+                      @zero-plus-zero |
+                        add(ZERO, ZERO) = ZERO
+                        [using specialize addZeroLeft(ZERO)]
+                      @base-case |
+                        combination(e, s, ZERO_NAT) =
+                          add(combination(c, s, ZERO_NAT), combination(d, s, ZERO_NAT))
+                        [using simplify e-combines-to-zero c-combines-to-zero d-combines-to-zero
+                          zero-plus-zero]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)) {
+                              @inductive-hypothesis |
+                                combination(e, s, k) = add(combination(c, s, k), combination(d, s, k))
+                                [by hypothesis given-inductive-hypothesis]
+                              @e-gains-a-term |
+                                combination(e, s, succNat(k)) =
+                                  add(combination(e, s, k), scale(atScalarSeq(e, k), atModuleSeq(s, k)))
+                                [using specialize combinationAtASuccessor(e, s, k)]
+                              @c-gains-a-term |
+                                combination(c, s, succNat(k)) =
+                                  add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                                [using specialize combinationAtASuccessor(c, s, k)]
+                              @d-gains-a-term |
+                                combination(d, s, succNat(k)) =
+                                  add(combination(d, s, k), scale(atScalarSeq(d, k), atModuleSeq(s, k)))
+                                [using specialize combinationAtASuccessor(d, s, k)]
+                              @e-at-k-is-c-plus-d |
+                                atScalarSeq(e, k) = addScalar(atScalarSeq(c, k), atScalarSeq(d, k))
+                                [using specialize e-is-c-plus-d(k)]
+                              @the-coefficient-sum-distributes |
+                                scale(addScalar(atScalarSeq(c, k), atScalarSeq(d, k)), atModuleSeq(s, k)) =
+                                  add(scale(atScalarSeq(c, k), atModuleSeq(s, k)),
+                                    scale(atScalarSeq(d, k), atModuleSeq(s, k)))
+                                [using specialize aSumOfScalarsDistributes(atScalarSeq(c, k),
+                                  atScalarSeq(d, k), atModuleSeq(s, k))]
+                              @e-by-the-hypothesis |
+                                combination(e, s, succNat(k)) =
+                                  add(add(combination(c, s, k), combination(d, s, k)),
+                                    scale(atScalarSeq(e, k), atModuleSeq(s, k)))
+                                [by rewrite inductive-hypothesis e-gains-a-term]
+                              @e-with-the-split-coefficient |
+                                combination(e, s, succNat(k)) =
+                                  add(add(combination(c, s, k), combination(d, s, k)),
+                                    scale(addScalar(atScalarSeq(c, k), atScalarSeq(d, k)), atModuleSeq(s, k)))
+                                [by rewrite e-at-k-is-c-plus-d e-by-the-hypothesis]
+                              @e-as-four-summands |
+                                combination(e, s, succNat(k)) =
+                                  add(add(combination(c, s, k), combination(d, s, k)),
+                                    add(scale(atScalarSeq(c, k), atModuleSeq(s, k)),
+                                      scale(atScalarSeq(d, k), atModuleSeq(s, k))))
+                                [by rewrite the-coefficient-sum-distributes e-with-the-split-coefficient]
+                              @the-summands-regroup |
+                                add(add(combination(c, s, k), combination(d, s, k)),
+                                  add(scale(atScalarSeq(c, k), atModuleSeq(s, k)),
+                                    scale(atScalarSeq(d, k), atModuleSeq(s, k)))) =
+                                  add(add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k))),
+                                    add(combination(d, s, k), scale(atScalarSeq(d, k), atModuleSeq(s, k))))
+                                [using assoc_commut]
+                              @e-regrouped |
+                                combination(e, s, succNat(k)) =
+                                  add(add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k))),
+                                    add(combination(d, s, k), scale(atScalarSeq(d, k), atModuleSeq(s, k))))
+                                [using chain e-as-four-summands the-summands-regroup]
+                              @e-folds-c |
+                                combination(e, s, succNat(k)) =
+                                  add(combination(c, s, succNat(k)),
+                                    add(combination(d, s, k), scale(atScalarSeq(d, k), atModuleSeq(s, k))))
+                                [by rewrite c-gains-a-term e-regrouped]
+                              @conclusion-the-step-adds |
+                                combination(e, s, succNat(k)) =
+                                  add(combination(c, s, succNat(k)), combination(d, s, succNat(k)))
+                                [by rewrite d-gains-a-term e-folds-c]
+                            }
+                          @the-hypothesis-implies-the-step |
+                            combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)) ->
+                            combination(e, s, succNat(k)) =
+                              add(combination(c, s, succNat(k)), combination(d, s, succNat(k)))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)) ->
+                          combination(e, s, succNat(k)) =
+                            add(combination(c, s, succNat(k)), combination(d, s, succNat(k)))
+                        [by generalize induction-step]
+                      @conclusion-every-length-adds |
+                        forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k))
+                        [using instantiation peano.induction(
+                          (fun k: Nat => combination(e, s, k) = add(combination(c, s, k), combination(d, s, k))))
+                          base-case induction-step-for-all-k]
+                    }
+                  @adding-coefficients-implies-adding-combinations |
+                    (forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))) ->
+                    (forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)))
+                    [by discharge given-e-is-c-plus-d]
+                }
+              @discharge-s |
+                forall s: ModuleSeq;
+                  (forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))) ->
+                  (forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)))
+                [by generalize generalize-s]
+            }
+          @discharge-e |
+            forall e: ScalarSeq; forall s: ModuleSeq;
+              (forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))) ->
+              (forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)))
+            [by generalize generalize-e]
+        }
+      @discharge-d |
+        forall d, e: ScalarSeq; forall s: ModuleSeq;
+          (forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))) ->
+          (forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall c, d, e: ScalarSeq; forall s: ModuleSeq;
+      (forall i: Nat; atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))) ->
+      (forall k: Nat; combination(e, s, k) = add(combination(c, s, k), combination(d, s, k)))
+    [by generalize generalize-c]
+qed
+
+// Coefficients scaled entrywise by a give the combination scaled by a: by induction, each step
+// reading (a c_k)s_k as a(c_k s_k) and gathering the two terms under one scaling.
+theorem combinationsScaleCoefficientwise:
+  forall a: Scalar; forall c, e: ScalarSeq; forall s: ModuleSeq;
+    (forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))) ->
+    (forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k)))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-c |
+        fix c: ScalarSeq {
+          @generalize-e |
+            fix e: ScalarSeq {
+              @generalize-s |
+                fix s: ModuleSeq {
+                  @given-e-is-a-times-c |
+                    assume forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i)) {
+                      @e-is-a-times-c |
+                        forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))
+                        [by hypothesis given-e-is-a-times-c]
+                      // base case: both sides are zero
+                      @e-combines-to-zero |
+                        combination(e, s, ZERO_NAT) = ZERO
+                        [using specialize combinationOfNothingIsZero(e, s)]
+                      @c-combines-to-zero |
+                        combination(c, s, ZERO_NAT) = ZERO
+                        [using specialize combinationOfNothingIsZero(c, s)]
+                      @a-scales-zero-to-zero |
+                        scale(a, ZERO) = ZERO
+                        [using specialize scaleZero(a)]
+                      @base-case |
+                        combination(e, s, ZERO_NAT) = scale(a, combination(c, s, ZERO_NAT))
+                        [using simplify e-combines-to-zero c-combines-to-zero a-scales-zero-to-zero]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume combination(e, s, k) = scale(a, combination(c, s, k)) {
+                              @inductive-hypothesis |
+                                combination(e, s, k) = scale(a, combination(c, s, k))
+                                [by hypothesis given-inductive-hypothesis]
+                              @e-gains-a-term |
+                                combination(e, s, succNat(k)) =
+                                  add(combination(e, s, k), scale(atScalarSeq(e, k), atModuleSeq(s, k)))
+                                [using specialize combinationAtASuccessor(e, s, k)]
+                              @c-gains-a-term |
+                                combination(c, s, succNat(k)) =
+                                  add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                                [using specialize combinationAtASuccessor(c, s, k)]
+                              @e-at-k-is-a-times-c |
+                                atScalarSeq(e, k) = mulScalar(a, atScalarSeq(c, k))
+                                [using specialize e-is-a-times-c(k)]
+                              @the-product-acts-in-turn |
+                                scale(mulScalar(a, atScalarSeq(c, k)), atModuleSeq(s, k)) =
+                                  scale(a, scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                                [using specialize scaleByAProduct(a, atScalarSeq(c, k), atModuleSeq(s, k))]
+                              @a-distributes |
+                                scale(a, add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))) =
+                                  add(scale(a, combination(c, s, k)),
+                                    scale(a, scale(atScalarSeq(c, k), atModuleSeq(s, k))))
+                                [using specialize scaleDistributesOverAdd(a, combination(c, s, k),
+                                  scale(atScalarSeq(c, k), atModuleSeq(s, k)))]
+                              @e-by-the-hypothesis |
+                                combination(e, s, succNat(k)) =
+                                  add(scale(a, combination(c, s, k)), scale(atScalarSeq(e, k), atModuleSeq(s, k)))
+                                [by rewrite inductive-hypothesis e-gains-a-term]
+                              @e-with-the-product-coefficient |
+                                combination(e, s, succNat(k)) =
+                                  add(scale(a, combination(c, s, k)),
+                                    scale(mulScalar(a, atScalarSeq(c, k)), atModuleSeq(s, k)))
+                                [by rewrite e-at-k-is-a-times-c e-by-the-hypothesis]
+                              @e-as-two-scalings-by-a |
+                                combination(e, s, succNat(k)) =
+                                  add(scale(a, combination(c, s, k)),
+                                    scale(a, scale(atScalarSeq(c, k), atModuleSeq(s, k))))
+                                [by rewrite the-product-acts-in-turn e-with-the-product-coefficient]
+                              @e-as-one-scaling-by-a |
+                                combination(e, s, succNat(k)) =
+                                  scale(a, add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k))))
+                                [by rewrite a-distributes e-as-two-scalings-by-a]
+                              @conclusion-the-step-scales |
+                                combination(e, s, succNat(k)) = scale(a, combination(c, s, succNat(k)))
+                                [by rewrite c-gains-a-term e-as-one-scaling-by-a]
+                            }
+                          @the-hypothesis-implies-the-step |
+                            combination(e, s, k) = scale(a, combination(c, s, k)) ->
+                            combination(e, s, succNat(k)) = scale(a, combination(c, s, succNat(k)))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          combination(e, s, k) = scale(a, combination(c, s, k)) ->
+                          combination(e, s, succNat(k)) = scale(a, combination(c, s, succNat(k)))
+                        [by generalize induction-step]
+                      @conclusion-every-length-scales |
+                        forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k))
+                        [using instantiation peano.induction(
+                          (fun k: Nat => combination(e, s, k) = scale(a, combination(c, s, k))))
+                          base-case induction-step-for-all-k]
+                    }
+                  @scaling-coefficients-implies-scaling-the-combination |
+                    (forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))) ->
+                    (forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k)))
+                    [by discharge given-e-is-a-times-c]
+                }
+              @discharge-s |
+                forall s: ModuleSeq;
+                  (forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))) ->
+                  (forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k)))
+                [by generalize generalize-s]
+            }
+          @discharge-e |
+            forall e: ScalarSeq; forall s: ModuleSeq;
+              (forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))) ->
+              (forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k)))
+            [by generalize generalize-e]
+        }
+      @discharge-c |
+        forall c, e: ScalarSeq; forall s: ModuleSeq;
+          (forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))) ->
+          (forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k)))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall a: Scalar; forall c, e: ScalarSeq; forall s: ModuleSeq;
+      (forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))) ->
+      (forall k: Nat; combination(e, s, k) = scale(a, combination(c, s, k)))
+    [by generalize generalize-a]
+qed
+
+// Zero coefficients combine to zero: each step adds 0·s_k = 0.
+theorem zeroCoefficientsCombineToZero:
+  forall c: ScalarSeq; forall s: ModuleSeq;
+    (forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR) -> (forall k: Nat; combination(c, s, k) = ZERO)
+proof
+  @generalize-c |
+    fix c: ScalarSeq {
+      @generalize-s |
+        fix s: ModuleSeq {
+          @given-the-coefficients-are-zero |
+            assume forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR {
+              @the-coefficients-are-zero |
+                forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR
+                [by hypothesis given-the-coefficients-are-zero]
+              @base-case |
+                combination(c, s, ZERO_NAT) = ZERO
+                [using specialize combinationOfNothingIsZero(c, s)]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume combination(c, s, k) = ZERO {
+                      @inductive-hypothesis |
+                        combination(c, s, k) = ZERO
+                        [by hypothesis given-inductive-hypothesis]
+                      @c-gains-a-term |
+                        combination(c, s, succNat(k)) =
+                          add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                        [using specialize combinationAtASuccessor(c, s, k)]
+                      @the-coefficient-at-k-is-zero |
+                        atScalarSeq(c, k) = ZERO_SCALAR
+                        [using specialize the-coefficients-are-zero(k)]
+                      @zero-scales-to-zero |
+                        scale(ZERO_SCALAR, atModuleSeq(s, k)) = ZERO
+                        [using specialize scaleByZero(atModuleSeq(s, k))]
+                      @zero-plus-zero |
+                        add(ZERO, ZERO) = ZERO
+                        [using specialize addZeroLeft(ZERO)]
+                      @conclusion-the-step-stays-zero |
+                        combination(c, s, succNat(k)) = ZERO
+                        [using simplify c-gains-a-term inductive-hypothesis the-coefficient-at-k-is-zero
+                          zero-scales-to-zero zero-plus-zero]
+                    }
+                  @the-hypothesis-implies-the-step |
+                    combination(c, s, k) = ZERO -> combination(c, s, succNat(k)) = ZERO
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat; combination(c, s, k) = ZERO -> combination(c, s, succNat(k)) = ZERO
+                [by generalize induction-step]
+              @conclusion-every-length-is-zero |
+                forall k: Nat; combination(c, s, k) = ZERO
+                [using instantiation peano.induction((fun k: Nat => combination(c, s, k) = ZERO))
+                  base-case induction-step-for-all-k]
+            }
+          @zero-coefficients-imply-a-zero-combination |
+            (forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR) -> (forall k: Nat; combination(c, s, k) = ZERO)
+            [by discharge given-the-coefficients-are-zero]
+        }
+      @discharge-s |
+        forall s: ModuleSeq;
+          (forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR) -> (forall k: Nat; combination(c, s, k) = ZERO)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall c: ScalarSeq; forall s: ModuleSeq;
+      (forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR) -> (forall k: Nat; combination(c, s, k) = ZERO)
+    [by generalize generalize-c]
+qed
+
+// -- the span ---------------------------------------------------------------------------------------
+
+// Zero lies in every span: all-zero coefficients combine to it.
+theorem theSpanContainsZero: forall s: ModuleSeq; forall k: Nat; inSpan(ZERO, s, k)
+proof
+  @zero-coefficients-exist |
+    exists c: ScalarSeq; forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR
+    [using instantiation coefficientsWithPrescribedEntriesExist((fun i: Nat => ZERO_SCALAR))]
+  @generalize-s |
+    fix s: ModuleSeq {
+      @generalize-k |
+        fix k: Nat {
+          @with-zero-coefficients-c |
+            unpack c: ScalarSeq from zero-coefficients-exist {
+              @c-is-zero |
+                forall i: Nat; atScalarSeq(c, i) = ZERO_SCALAR
+                [by hypothesis with-zero-coefficients-c]
+              @c-combines-to-zero |
+                forall k2: Nat; combination(c, s, k2) = ZERO
+                [using specialize zeroCoefficientsCombineToZero(c, s) c-is-zero]
+              @c-combines-to-zero-at-k |
+                combination(c, s, k) = ZERO
+                [by apply_at(k) c-combines-to-zero]
+              @zero-is-the-combination |
+                ZERO = combination(c, s, k)
+                [by symmetry c-combines-to-zero-at-k]
+              @some-coefficients-give-zero |
+                exists d: ScalarSeq; ZERO = combination(d, s, k)
+                [by witness(c) zero-is-the-combination]
+              @span-at-zero |
+                inSpan(ZERO, s, k) iff (exists d: ScalarSeq; ZERO = combination(d, s, k))
+                [using specialize definition(inSpan)(ZERO, s, k)]
+              @conclusion-zero-is-in-the-span |
+                inSpan(ZERO, s, k)
+                [using tautology span-at-zero some-coefficients-give-zero]
+            }
+          @zero-is-in-the-span |
+            inSpan(ZERO, s, k)
+            [by unpacked with-zero-coefficients-c]
+        }
+      @discharge-k |
+        forall k: Nat; inSpan(ZERO, s, k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: ModuleSeq; forall k: Nat; inSpan(ZERO, s, k)
+    [by generalize generalize-s]
+qed
+
+// A span is closed under addition: add the two coefficient sequences entrywise.
+theorem theSpanIsClosedUnderAdd:
+  forall u, v: Module; forall s: ModuleSeq; forall k: Nat;
+    inSpan(u, s, k) -> inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+proof
+  @generalize-u |
+    fix u: Module {
+      @generalize-v |
+        fix v: Module {
+          @generalize-s |
+            fix s: ModuleSeq {
+              @generalize-k |
+                fix k: Nat {
+                  @span-at-u |
+                    inSpan(u, s, k) iff (exists c: ScalarSeq; u = combination(c, s, k))
+                    [using specialize definition(inSpan)(u, s, k)]
+                  @span-at-v |
+                    inSpan(v, s, k) iff (exists c: ScalarSeq; v = combination(c, s, k))
+                    [using specialize definition(inSpan)(v, s, k)]
+                  @span-at-the-sum |
+                    inSpan(add(u, v), s, k) iff (exists c: ScalarSeq; add(u, v) = combination(c, s, k))
+                    [using specialize definition(inSpan)(add(u, v), s, k)]
+                  @given-u-in-the-span |
+                    assume inSpan(u, s, k) {
+                      @given-v-in-the-span |
+                        assume inSpan(v, s, k) {
+                          @u-in-the-span |
+                            inSpan(u, s, k)
+                            [by hypothesis given-u-in-the-span]
+                          @v-in-the-span |
+                            inSpan(v, s, k)
+                            [by hypothesis given-v-in-the-span]
+                          @coefficients-for-u-exist |
+                            exists c: ScalarSeq; u = combination(c, s, k)
+                            [using tautology span-at-u u-in-the-span]
+                          @coefficients-for-v-exist |
+                            exists c: ScalarSeq; v = combination(c, s, k)
+                            [using tautology span-at-v v-in-the-span]
+                          @with-coefficients-c |
+                            unpack c: ScalarSeq from coefficients-for-u-exist {
+                              @u-is-the-c-combination |
+                                u = combination(c, s, k)
+                                [by hypothesis with-coefficients-c]
+                              @with-coefficients-d |
+                                unpack d: ScalarSeq from coefficients-for-v-exist {
+                                  @v-is-the-d-combination |
+                                    v = combination(d, s, k)
+                                    [by hypothesis with-coefficients-d]
+                                  @summed-coefficients-exist |
+                                    exists e: ScalarSeq; forall i: Nat;
+                                      atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))
+                                    [using instantiation coefficientsWithPrescribedEntriesExist(
+                                      (fun i: Nat => addScalar(atScalarSeq(c, i), atScalarSeq(d, i))))]
+                                  @with-summed-coefficients-e |
+                                    unpack e: ScalarSeq from summed-coefficients-exist {
+                                      @e-is-c-plus-d |
+                                        forall i: Nat;
+                                          atScalarSeq(e, i) = addScalar(atScalarSeq(c, i), atScalarSeq(d, i))
+                                        [by hypothesis with-summed-coefficients-e]
+                                      @e-combines-to-the-sum |
+                                        forall k2: Nat;
+                                          combination(e, s, k2) = add(combination(c, s, k2), combination(d, s, k2))
+                                        [using specialize combinationsAddCoefficientwise(c, d, e, s) e-is-c-plus-d]
+                                      @e-combines-to-the-sum-at-k |
+                                        combination(e, s, k) = add(combination(c, s, k), combination(d, s, k))
+                                        [by apply_at(k) e-combines-to-the-sum]
+                                      @e-combines-to-u-plus-v |
+                                        combination(e, s, k) = add(u, v)
+                                        [using simplify e-combines-to-the-sum-at-k u-is-the-c-combination
+                                          v-is-the-d-combination]
+                                      @u-plus-v-is-the-e-combination |
+                                        add(u, v) = combination(e, s, k)
+                                        [by symmetry e-combines-to-u-plus-v]
+                                      @conclusion-coefficients-for-the-sum-exist |
+                                        exists e2: ScalarSeq; add(u, v) = combination(e2, s, k)
+                                        [by witness(e) u-plus-v-is-the-e-combination]
+                                    }
+                                  @conclusion-from-d |
+                                    exists e2: ScalarSeq; add(u, v) = combination(e2, s, k)
+                                    [by unpacked with-summed-coefficients-e]
+                                }
+                              @conclusion-from-c |
+                                exists e2: ScalarSeq; add(u, v) = combination(e2, s, k)
+                                [by unpacked with-coefficients-d]
+                            }
+                          @coefficients-for-the-sum-exist |
+                            exists e2: ScalarSeq; add(u, v) = combination(e2, s, k)
+                            [by unpacked with-coefficients-c]
+                          @conclusion-the-sum-is-in-the-span |
+                            inSpan(add(u, v), s, k)
+                            [using tautology span-at-the-sum coefficients-for-the-sum-exist]
+                        }
+                      @v-in-the-span-implies-the-sum-is |
+                        inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+                        [by discharge given-v-in-the-span]
+                    }
+                  @both-in-the-span-implies-the-sum-is |
+                    inSpan(u, s, k) -> inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+                    [by discharge given-u-in-the-span]
+                }
+              @discharge-k |
+                forall k: Nat; inSpan(u, s, k) -> inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+                [by generalize generalize-k]
+            }
+          @discharge-s |
+            forall s: ModuleSeq; forall k: Nat;
+              inSpan(u, s, k) -> inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+            [by generalize generalize-s]
+        }
+      @discharge-v |
+        forall v: Module; forall s: ModuleSeq; forall k: Nat;
+          inSpan(u, s, k) -> inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Module; forall s: ModuleSeq; forall k: Nat;
+      inSpan(u, s, k) -> inSpan(v, s, k) -> inSpan(add(u, v), s, k)
+    [by generalize generalize-u]
+qed
+
+// A span is closed under scaling: scale every coefficient by a.
+theorem theSpanIsClosedUnderScale:
+  forall a: Scalar; forall v: Module; forall s: ModuleSeq; forall k: Nat;
+    inSpan(v, s, k) -> inSpan(scale(a, v), s, k)
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Module {
+          @generalize-s |
+            fix s: ModuleSeq {
+              @generalize-k |
+                fix k: Nat {
+                  @span-at-v |
+                    inSpan(v, s, k) iff (exists c: ScalarSeq; v = combination(c, s, k))
+                    [using specialize definition(inSpan)(v, s, k)]
+                  @span-at-the-scaling |
+                    inSpan(scale(a, v), s, k) iff (exists c: ScalarSeq; scale(a, v) = combination(c, s, k))
+                    [using specialize definition(inSpan)(scale(a, v), s, k)]
+                  @given-v-in-the-span |
+                    assume inSpan(v, s, k) {
+                      @v-in-the-span |
+                        inSpan(v, s, k)
+                        [by hypothesis given-v-in-the-span]
+                      @coefficients-for-v-exist |
+                        exists c: ScalarSeq; v = combination(c, s, k)
+                        [using tautology span-at-v v-in-the-span]
+                      @with-coefficients-c |
+                        unpack c: ScalarSeq from coefficients-for-v-exist {
+                          @v-is-the-c-combination |
+                            v = combination(c, s, k)
+                            [by hypothesis with-coefficients-c]
+                          @scaled-coefficients-exist |
+                            exists e: ScalarSeq; forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))
+                            [using instantiation coefficientsWithPrescribedEntriesExist(
+                              (fun i: Nat => mulScalar(a, atScalarSeq(c, i))))]
+                          @with-scaled-coefficients-e |
+                            unpack e: ScalarSeq from scaled-coefficients-exist {
+                              @e-is-a-times-c |
+                                forall i: Nat; atScalarSeq(e, i) = mulScalar(a, atScalarSeq(c, i))
+                                [by hypothesis with-scaled-coefficients-e]
+                              @e-combines-to-the-scaling |
+                                forall k2: Nat; combination(e, s, k2) = scale(a, combination(c, s, k2))
+                                [using specialize combinationsScaleCoefficientwise(a, c, e, s) e-is-a-times-c]
+                              @e-combines-to-the-scaling-at-k |
+                                combination(e, s, k) = scale(a, combination(c, s, k))
+                                [by apply_at(k) e-combines-to-the-scaling]
+                              @e-combines-to-a-times-v |
+                                combination(e, s, k) = scale(a, v)
+                                [by rewrite v-is-the-c-combination e-combines-to-the-scaling-at-k]
+                              @a-times-v-is-the-e-combination |
+                                scale(a, v) = combination(e, s, k)
+                                [by symmetry e-combines-to-a-times-v]
+                              @conclusion-coefficients-for-the-scaling-exist |
+                                exists e2: ScalarSeq; scale(a, v) = combination(e2, s, k)
+                                [by witness(e) a-times-v-is-the-e-combination]
+                            }
+                          @conclusion-from-c |
+                            exists e2: ScalarSeq; scale(a, v) = combination(e2, s, k)
+                            [by unpacked with-scaled-coefficients-e]
+                        }
+                      @coefficients-for-the-scaling-exist |
+                        exists e2: ScalarSeq; scale(a, v) = combination(e2, s, k)
+                        [by unpacked with-coefficients-c]
+                      @conclusion-the-scaling-is-in-the-span |
+                        inSpan(scale(a, v), s, k)
+                        [using tautology span-at-the-scaling coefficients-for-the-scaling-exist]
+                    }
+                  @v-in-the-span-implies-the-scaling-is |
+                    inSpan(v, s, k) -> inSpan(scale(a, v), s, k)
+                    [by discharge given-v-in-the-span]
+                }
+              @discharge-k |
+                forall k: Nat; inSpan(v, s, k) -> inSpan(scale(a, v), s, k)
+                [by generalize generalize-k]
+            }
+          @discharge-s |
+            forall s: ModuleSeq; forall k: Nat; inSpan(v, s, k) -> inSpan(scale(a, v), s, k)
+            [by generalize generalize-s]
+        }
+      @discharge-v |
+        forall v: Module; forall s: ModuleSeq; forall k: Nat; inSpan(v, s, k) -> inSpan(scale(a, v), s, k)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Module; forall s: ModuleSeq; forall k: Nat;
+      inSpan(v, s, k) -> inSpan(scale(a, v), s, k)
+    [by generalize generalize-a]
+qed
+
+// Addition is left-swappable, u + (v + w) = v + (u + w), the law `assoc_commut` regroups by.
+lemma addLeftSwap: forall u, v, w: Module; add(u, add(v, w)) = add(v, add(u, w))
+proof
+  @conclusion |
+    forall u, v, w: Module; add(u, add(v, w)) = add(v, add(u, w))
+    [using model(ModuleIsAnAdditiveGroup) abelian.opLeftSwap]
 qed

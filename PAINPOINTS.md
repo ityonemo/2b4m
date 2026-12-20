@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 68 or higher** (67 is the highest number ever used); bump this line
+entry. **A new entry takes 69 or higher** (68 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -26,6 +26,14 @@ elsewhere; they stay here because the COST is the point.
 
 
 # DEFECTS
+
+**68. A self-referential sort alias is accepted and stalls every proof that reaches it.**
+`sort Nat = Nat` beside `theory peano <<< "std/peano.b4m"` parses and resolves without an error;
+an `exercise x: forall n: Nat; n = n` then fails with `'x' was never proved: its proof waited on
+another that never finished, and nothing reported why`, which names neither the alias nor its
+line. A bulk rename that strips a qualifier (`module.Module` → `Module`) produces exactly this
+line. The check belongs at the alias: an alias whose right side resolves to itself is an error
+there.
 
 **67. UNCONFIRMED, watch for it: instantiating a schema at a `fun` whose parameters share
 names with a hypothesis's own binders may substitute sequentially.** Reported while building
