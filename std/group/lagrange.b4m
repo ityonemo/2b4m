@@ -17,6 +17,7 @@
 // mul(succ(blocks), m) = add(mul(blocks, m), m) puts the new block at base mul(blocks, m) with length m —
 // exactly `seqConcat`'s shape.
 
+theory group <<< "std/group.b4m"
 theory coset <<< "std/group/coset.b4m"
 theory sequence <<< "std/group/sequence.b4m"
 theory counting <<< "std/group/counting.b4m"
@@ -24,25 +25,34 @@ theory peano <<< "std/peano.b4m"
 
 sort Group = coset.Group
 
+const E = coset.E
+
 oper op = coset.op
+oper inverse = coset.inverse
 
 pred inSubgroup = coset.inSubgroup
 
 fact elementIsInItsOwnCoset = coset.elementIsInItsOwnCoset
 fact cosetsAreEqualOrDisjoint = coset.cosetsAreEqualOrDisjoint
 fact everyCosetIsListedByTheSubgroupsLength = coset.everyCosetIsListedByTheSubgroupsLength
+fact subgroupHasIdentity = coset.subgroupHasIdentity
+fact subgroupClosedOp = coset.subgroupClosedOp
+fact subgroupClosedInverse = coset.subgroupClosedInverse
 
 macro inCoset(g, a) = coset.inCoset(g, a)
 macro listsTheSubgroup(s, n) = coset.listsTheSubgroup(s, n)
 macro listsTheCoset(g, s, n) = coset.listsTheCoset(g, s, n)
 
 sort Nat = peano.Nat
+sort NatSeq = peano.NatSeq
 
 const ZERO = peano.ZERO
 
 oper succ = peano.succ
 oper add = peano.add
 oper mul = peano.mul
+oper atNatSeq = peano.atNatSeq
+oper sumUpTo = peano.sumUpTo
 
 pred lessThan = peano.lessThan
 
@@ -71,6 +81,11 @@ macro listsTheGroup(s, n) =
   (forall i: Nat; forall j: Nat;
      lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
   (forall a: Group; exists i: Nat; lessThan(i, n) and at(s, i) = a)
+
+// n distinct entries, whatever they list
+
+macro listsWithoutRepetition(s, n) =
+  forall j1, j2: Nat; lessThan(j1, n) -> lessThan(j2, n) -> at(s, j1) = at(s, j2) -> j1 = j2
 
 // A listing of COSET REPRESENTATIVES: k entries whose cosets are pairwise distinct and
 // together cover the group.
@@ -104,6 +119,7 @@ intheory theSubgroupsLengthDividesTheGroups
 intheory indicesMultiplyAlongAChain
 intheory everyPrefixOfBlocksIsListed
 intheory allTheBlocksAreTheGroup
+intheory lagrangesTheoremForAnySubgroup
 
 // The EMPTY accumulator: below ZERO there is nothing to list, so any sequence does.
 lemma noBlocksAreListedVacuously:
@@ -3114,6 +3130,925 @@ proof
     [by generalize generalize-reps]
 qed
 
+// g₂ = g₂h₂h₂⁻¹ = g₁h₁h₂⁻¹: when g₁h₁ = g₂h₂, the second factor is the first times h₁h₂⁻¹.
+lemma aSharedTranslateRelatesTheRepresentatives:
+  forall g1, g2, h1, h2: Group; op(g1, h1) = op(g2, h2) -> g2 = op(g1, op(h1, inverse(h2)))
+proof
+  @generalize-g1 |
+    fix g1: Group {
+      @generalize-g2 |
+        fix g2: Group {
+          @generalize-h1 |
+            fix h1: Group {
+              @generalize-h2 |
+                fix h2: Group {
+                  @given-the-translates-agree |
+                    assume op(g1, h1) = op(g2, h2) {
+                      @the-translates-agree |
+                        op(g1, h1) = op(g2, h2)
+                        [by hypothesis given-the-translates-agree]
+                      @g2-times-the-identity |
+                        op(g2, E) = g2
+                        [using specialize group.opIdentityRight(g2)]
+                      @g2-is-g2-times-the-identity |
+                        g2 = op(g2, E)
+                        [by symmetry g2-times-the-identity]
+                      @h2-times-its-inverse |
+                        op(h2, inverse(h2)) = E
+                        [using specialize group.opInverseRight(h2)]
+                      @g2-is-g2-times-h2-times-its-inverse |
+                        g2 = op(g2, op(h2, inverse(h2)))
+                        [by rewrite h2-times-its-inverse g2-is-g2-times-the-identity]
+                      @regrouped-at-g2 |
+                        op(op(g2, h2), inverse(h2)) = op(g2, op(h2, inverse(h2)))
+                        [using specialize group.opIsAssociative(g2, h2, inverse(h2))]
+                      @g2-is-the-translate-times-the-inverse |
+                        g2 = op(op(g2, h2), inverse(h2))
+                        [by rewrite regrouped-at-g2 g2-is-g2-times-h2-times-its-inverse]
+                      @g2-is-the-other-translate-times-the-inverse |
+                        g2 = op(op(g1, h1), inverse(h2))
+                        [by rewrite the-translates-agree g2-is-the-translate-times-the-inverse]
+                      @regrouped-at-g1 |
+                        op(op(g1, h1), inverse(h2)) = op(g1, op(h1, inverse(h2)))
+                        [using specialize group.opIsAssociative(g1, h1, inverse(h2))]
+                      @conclusion-g2-is-g1-times-the-quotient |
+                        g2 = op(g1, op(h1, inverse(h2)))
+                        [by rewrite regrouped-at-g1 g2-is-the-other-translate-times-the-inverse]
+                    }
+                  @the-translates-agree-implies-g2-is-g1-times-the-quotient |
+                    op(g1, h1) = op(g2, h2) -> g2 = op(g1, op(h1, inverse(h2)))
+                    [by discharge given-the-translates-agree]
+                }
+              @discharge-h2 |
+                forall h2: Group; op(g1, h1) = op(g2, h2) -> g2 = op(g1, op(h1, inverse(h2)))
+                [by generalize generalize-h2]
+            }
+          @discharge-h1 |
+            forall h1, h2: Group; op(g1, h1) = op(g2, h2) -> g2 = op(g1, op(h1, inverse(h2)))
+            [by generalize generalize-h1]
+        }
+      @discharge-g2 |
+        forall g2, h1, h2: Group; op(g1, h1) = op(g2, h2) -> g2 = op(g1, op(h1, inverse(h2)))
+        [by generalize generalize-g2]
+    }
+  @conclusion |
+    forall g1, g2, h1, h2: Group; op(g1, h1) = op(g2, h2) -> g2 = op(g1, op(h1, inverse(h2)))
+    [by generalize generalize-g1]
+qed
+
+// LAGRANGE FOR A SUBGROUP GIVEN AS A PREDICATE. The subgroup is the schema parameter `inH`, its
+// three criteria are hypotheses, and the cosets are written out as `exists h: Group; inH(h) and
+// a = op(g, h)`, so a caller instantiates it at a subgroup that varies with a parameter, such as
+// the stabilizer of each point. The proof lists G as a partition with an empty base and one block
+// per representative (`peano.aPartitionIsListed`): each coset is a translate of H, listed by H's
+// own length (`coset.aTranslateIsListedByTheSameLength`), and two cosets sharing an element have
+// the same representative, by the closure of H.
+theorem lagrangesTheoremForAnySubgroup(inH(Group)):
+  inH(E) ->
+  (forall a, b: Group; inH(a) -> inH(b) -> inH(op(a, b))) ->
+  (forall a: Group; inH(a) -> inH(inverse(a))) ->
+  forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
+    ((forall i: Nat; forall j: Nat;
+        lessThan(i, k) ->
+        lessThan(j, k) ->
+        (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+        i = j) and
+     (forall a: Group; exists i: Nat;
+        lessThan(i, k) and (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+    ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+     (forall i: Nat; forall j: Nat;
+        lessThan(i, m) -> lessThan(j, m) -> at(h_listing, i) = at(h_listing, j) -> i = j) and
+     (forall h: Group; inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+    exists s: Seq; listsTheGroup(s, mul(k, m))
+proof
+  @given-the-identity-is-in-h |
+    assume inH(E) {
+      @given-h-is-closed-under-op |
+        assume forall a, b: Group; inH(a) -> inH(b) -> inH(op(a, b)) {
+          @given-h-is-closed-under-inverse |
+            assume forall a: Group; inH(a) -> inH(inverse(a)) {
+              @h-is-closed-under-op |
+                forall a, b: Group; inH(a) -> inH(b) -> inH(op(a, b))
+                [by hypothesis given-h-is-closed-under-op]
+              @h-is-closed-under-inverse |
+                forall a: Group; inH(a) -> inH(inverse(a))
+                [by hypothesis given-h-is-closed-under-inverse]
+              // every translate gH is listed by the length of H
+              @every-translate-of-h-is-listed |
+                forall g: Group; forall s: Seq; forall n: Nat;
+                  ((forall i: Nat; lessThan(i, n) -> inH(at(s, i))) and
+                   (forall i: Nat; forall j: Nat;
+                      lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+                   (forall c: Group; inH(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) ->
+                  exists t: Seq;
+                    (forall i: Nat;
+                       lessThan(i, n) -> (exists c: Group; inH(c) and at(t, i) = op(g, c))) and
+                    (forall i: Nat; forall j: Nat;
+                       lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+                    (forall a: Group;
+                       (exists c: Group; inH(c) and a = op(g, c)) ->
+                       (exists i: Nat; lessThan(i, n) and at(t, i) = a))
+                [using instantiation coset.aTranslateIsListedByTheSameLength(
+                  (fun c: Group => inH(c)))]
+              @generalize-reps |
+                fix reps: Seq {
+                  // a base and blocks listed together, at the cosets of the representatives
+                  @the-parts-are-listed-together |
+                    forall base_listing: Seq; forall base_length: Nat; forall sizes: NatSeq;
+                    forall block_count: Nat;
+                      (listsWithoutRepetition(base_listing, base_length) and
+                       (forall j: Nat;
+                          lessThan(j, base_length) ->
+                          (not (at(base_listing, j) = at(base_listing, j)))) and
+                       (forall a: Group;
+                          (not (a = a)) ->
+                          (exists j: Nat; lessThan(j, base_length) and at(base_listing, j) = a))) ->
+                      (forall i: Nat;
+                         lessThan(i, block_count) ->
+                         (exists t: Seq;
+                            listsWithoutRepetition(t, atNatSeq(sizes, i)) and
+                            (forall j: Nat;
+                               lessThan(j, atNatSeq(sizes, i)) ->
+                               (exists h: Group; inH(h) and at(t, j) = op(at(reps, i), h))) and
+                            (forall a: Group;
+                               (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                               (exists j: Nat;
+                                  lessThan(j, atNatSeq(sizes, i)) and at(t, j) = a)))) ->
+                      (forall i: Nat;
+                         lessThan(i, block_count) ->
+                         (forall a: Group;
+                            (not (a = a)) ->
+                            (not (exists h: Group; inH(h) and a = op(at(reps, i), h))))) ->
+                      (forall i, i2: Nat;
+                         lessThan(i, block_count) ->
+                         lessThan(i2, block_count) ->
+                         (forall a: Group;
+                            (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                            (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                            i = i2)) ->
+                      (exists listing: Seq;
+                         listsWithoutRepetition(listing,
+                           add(base_length, sumUpTo(sizes, block_count))) and
+                         (forall j: Nat;
+                            lessThan(j, add(base_length, sumUpTo(sizes, block_count))) ->
+                            ((not (at(listing, j) = at(listing, j))) or
+                             (exists block: Nat;
+                                lessThan(block, block_count) and
+                                (exists h: Group;
+                                   inH(h) and at(listing, j) = op(at(reps, block), h))))) and
+                         (forall a: Group;
+                            ((not (a = a)) or
+                             (exists block: Nat;
+                                lessThan(block, block_count) and
+                                (exists h: Group; inH(h) and a = op(at(reps, block), h)))) ->
+                            (exists j: Nat;
+                               lessThan(j, add(base_length, sumUpTo(sizes, block_count))) and
+                               at(listing, j) = a)))
+                    [using model(sequence.SeqIsIndexed)
+                      peano.aPartitionIsListed((fun g: Group => not (g = g)),
+                        (fun i: Nat, g: Group => exists h: Group;
+                           inH(h) and g = op(at(reps, i), h)))]
+                  @generalize-k |
+                    fix k: Nat {
+                      @generalize-h-listing |
+                        fix h_listing: Seq {
+                          @generalize-m |
+                            fix m: Nat {
+                              @given-reps |
+                                assume (forall i: Nat; forall j: Nat;
+                                     lessThan(i, k) ->
+                                     lessThan(j, k) ->
+                                     (exists h: Group;
+                                        inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                                     i = j) and
+                                  (forall a: Group; exists i: Nat;
+                                     lessThan(i, k) and
+                                     (exists h: Group; inH(h) and a = op(at(reps, i), h))) {
+                                  @given-h-is-listed |
+                                    assume (forall i: Nat;
+                                         lessThan(i, m) -> inH(at(h_listing, i))) and
+                                      (forall i: Nat; forall j: Nat;
+                                         lessThan(i, m) ->
+                                         lessThan(j, m) ->
+                                         at(h_listing, i) = at(h_listing, j) ->
+                                         i = j) and
+                                      (forall h: Group;
+                                         inH(h) ->
+                                         exists i: Nat; lessThan(i, m) and at(h_listing, i) = h) {
+                                      @the-representatives |
+                                        (forall i: Nat; forall j: Nat;
+                                           lessThan(i, k) ->
+                                           lessThan(j, k) ->
+                                           (exists h: Group;
+                                              inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                                           i = j) and
+                                        (forall a: Group; exists i: Nat;
+                                           lessThan(i, k) and
+                                           (exists h: Group; inH(h) and a = op(at(reps, i), h)))
+                                        [by hypothesis given-reps]
+                                      @h-is-listed |
+                                        (forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                                        (forall i: Nat; forall j: Nat;
+                                           lessThan(i, m) ->
+                                           lessThan(j, m) ->
+                                           at(h_listing, i) = at(h_listing, j) ->
+                                           i = j) and
+                                        (forall h: Group;
+                                           inH(h) ->
+                                           exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)
+                                        [by hypothesis given-h-is-listed]
+                                      @the-representatives-are-in-distinct-cosets |
+                                        forall i: Nat; forall j: Nat;
+                                          lessThan(i, k) ->
+                                          lessThan(j, k) ->
+                                          (exists h: Group;
+                                             inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                                          i = j
+                                        [using tautology the-representatives]
+                                      @the-cosets-cover-the-group |
+                                        forall a: Group; exists i: Nat;
+                                          lessThan(i, k) and
+                                          (exists h: Group; inH(h) and a = op(at(reps, i), h))
+                                        [using tautology the-representatives]
+                                      @the-constant-sequence-exists |
+                                        exists sizes: NatSeq; forall i: Nat; atNatSeq(sizes, i) = m
+                                        [using specialize peano.aConstantNatSeqExists(m)]
+                                      @with-constant-sizes |
+                                        unpack sizes: NatSeq from the-constant-sequence-exists {
+                                          @every-size-is-m |
+                                            forall i: Nat; atNatSeq(sizes, i) = m
+                                            [by hypothesis with-constant-sizes]
+                                          // the base is empty: no entry of h_listing below ZERO
+                                          @generalize-i-of-nothing |
+                                            fix i: Nat {
+                                              @generalize-j-of-nothing |
+                                                fix j: Nat {
+                                                  @nothing-is-below-zero |
+                                                    not lessThan(i, ZERO)
+                                                    [using specialize notLessThanZero(i)]
+                                                  @conclusion-vacuously-distinct |
+                                                    lessThan(i, ZERO) ->
+                                                    lessThan(j, ZERO) ->
+                                                    at(h_listing, i) = at(h_listing, j) ->
+                                                    i = j
+                                                    [using tautology nothing-is-below-zero]
+                                                }
+                                              @discharge-j-of-nothing |
+                                                forall j: Nat;
+                                                  lessThan(i, ZERO) ->
+                                                  lessThan(j, ZERO) ->
+                                                  at(h_listing, i) = at(h_listing, j) ->
+                                                  i = j
+                                                [by generalize generalize-j-of-nothing]
+                                            }
+                                          @the-empty-listing-is-distinct |
+                                            listsWithoutRepetition(h_listing, ZERO)
+                                            [by generalize generalize-i-of-nothing]
+                                          @generalize-j-empty |
+                                            fix j: Nat {
+                                              @no-index-is-below-zero |
+                                                not lessThan(j, ZERO)
+                                                [using specialize notLessThanZero(j)]
+                                              @conclusion-vacuously-not-itself |
+                                                lessThan(j, ZERO) ->
+                                                (not (at(h_listing, j) = at(h_listing, j)))
+                                                [using tautology no-index-is-below-zero]
+                                            }
+                                          @the-empty-listing-has-no-entries |
+                                            forall j: Nat;
+                                              lessThan(j, ZERO) ->
+                                              (not (at(h_listing, j) = at(h_listing, j)))
+                                            [by generalize generalize-j-empty]
+                                          @generalize-a-empty |
+                                            fix a: Group {
+                                              @a-is-itself |
+                                                a = a
+                                                [by reflexivity]
+                                              @conclusion-vacuously-an-entry |
+                                                (not (a = a)) ->
+                                                (exists j: Nat; lessThan(j, ZERO) and at(h_listing, j) = a)
+                                                [using tautology a-is-itself]
+                                            }
+                                          @the-empty-listing-covers-nothing |
+                                            forall a: Group;
+                                              (not (a = a)) ->
+                                              (exists j: Nat; lessThan(j, ZERO) and at(h_listing, j) = a)
+                                            [by generalize generalize-a-empty]
+                                          @the-empty-base-is-listed |
+                                            listsWithoutRepetition(h_listing, ZERO) and
+                                            (forall j: Nat;
+                                               lessThan(j, ZERO) ->
+                                               (not (at(h_listing, j) = at(h_listing, j)))) and
+                                            (forall a: Group;
+                                               (not (a = a)) ->
+                                               (exists j: Nat; lessThan(j, ZERO) and at(h_listing, j) = a))
+                                            [using tautology the-empty-listing-is-distinct
+                                              the-empty-listing-has-no-entries
+                                              the-empty-listing-covers-nothing]
+                                          // the coset of each representative is listed by m entries
+                                          @generalize-i-listed |
+                                            fix i: Nat {
+                                              @given-i-below-k-listed |
+                                                assume lessThan(i, k) {
+                                                  @size-i-is-m |
+                                                    atNatSeq(sizes, i) = m
+                                                    [using specialize every-size-is-m(i)]
+                                                  @the-coset-of-representative-i-is-listed-by-m |
+                                                    exists t: Seq;
+                                                      (forall j: Nat;
+                                                         lessThan(j, m) ->
+                                                         (exists c: Group;
+                                                            inH(c) and at(t, j) = op(at(reps, i), c))) and
+                                                      (forall j1: Nat; forall j2: Nat;
+                                                         lessThan(j1, m) ->
+                                                         lessThan(j2, m) ->
+                                                         at(t, j1) = at(t, j2) ->
+                                                         j1 = j2) and
+                                                      (forall a: Group;
+                                                         (exists c: Group; inH(c) and a = op(at(reps, i), c)) ->
+                                                         (exists j: Nat; lessThan(j, m) and at(t, j) = a))
+                                                    [using specialize every-translate-of-h-is-listed(
+                                                      at(reps, i), h_listing, m) h-is-listed]
+                                                  @with-coset-listing-t |
+                                                    unpack t: Seq from the-coset-of-representative-i-is-listed-by-m {
+                                                      @t-lists-the-coset |
+                                                        (forall j: Nat;
+                                                           lessThan(j, m) ->
+                                                           (exists c: Group;
+                                                              inH(c) and at(t, j) = op(at(reps, i), c))) and
+                                                        (forall j1: Nat; forall j2: Nat;
+                                                           lessThan(j1, m) ->
+                                                           lessThan(j2, m) ->
+                                                           at(t, j1) = at(t, j2) ->
+                                                           j1 = j2) and
+                                                        (forall a: Group;
+                                                           (exists c: Group; inH(c) and a = op(at(reps, i), c)) ->
+                                                           (exists j: Nat; lessThan(j, m) and at(t, j) = a))
+                                                        [by hypothesis with-coset-listing-t]
+                                                      @t-lists-the-coset-in-partition-order |
+                                                        listsWithoutRepetition(t, m) and
+                                                        (forall j: Nat;
+                                                           lessThan(j, m) ->
+                                                           (exists h: Group;
+                                                              inH(h) and at(t, j) = op(at(reps, i), h))) and
+                                                        (forall a: Group;
+                                                           (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                           (exists j: Nat; lessThan(j, m) and at(t, j) = a))
+                                                        [using tautology t-lists-the-coset]
+                                                      @t-lists-the-coset-by-size-i |
+                                                        listsWithoutRepetition(t, atNatSeq(sizes, i)) and
+                                                        (forall j: Nat;
+                                                           lessThan(j, atNatSeq(sizes, i)) ->
+                                                           (exists h: Group;
+                                                              inH(h) and at(t, j) = op(at(reps, i), h))) and
+                                                        (forall a: Group;
+                                                           (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                           (exists j: Nat;
+                                                              lessThan(j, atNatSeq(sizes, i)) and at(t, j) = a))
+                                                        [by rewrite size-i-is-m
+                                                          t-lists-the-coset-in-partition-order]
+                                                      @conclusion-coset-i-is-listed-by-t |
+                                                        exists t2: Seq;
+                                                          listsWithoutRepetition(t2, atNatSeq(sizes, i)) and
+                                                          (forall j: Nat;
+                                                             lessThan(j, atNatSeq(sizes, i)) ->
+                                                             (exists h: Group;
+                                                                inH(h) and at(t2, j) = op(at(reps, i), h))) and
+                                                          (forall a: Group;
+                                                             (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                             (exists j: Nat;
+                                                                lessThan(j, atNatSeq(sizes, i)) and at(t2, j) = a))
+                                                        [by witness(t) t-lists-the-coset-by-size-i]
+                                                    }
+                                                  @conclusion-coset-i-is-listed |
+                                                    exists t: Seq;
+                                                      listsWithoutRepetition(t, atNatSeq(sizes, i)) and
+                                                      (forall j: Nat;
+                                                         lessThan(j, atNatSeq(sizes, i)) ->
+                                                         (exists h: Group;
+                                                            inH(h) and at(t, j) = op(at(reps, i), h))) and
+                                                      (forall a: Group;
+                                                         (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                         (exists j: Nat;
+                                                            lessThan(j, atNatSeq(sizes, i)) and at(t, j) = a))
+                                                    [by unpacked with-coset-listing-t]
+                                                }
+                                              @i-below-k-implies-coset-i-is-listed |
+                                                lessThan(i, k) ->
+                                                (exists t: Seq;
+                                                   listsWithoutRepetition(t, atNatSeq(sizes, i)) and
+                                                   (forall j: Nat;
+                                                      lessThan(j, atNatSeq(sizes, i)) ->
+                                                      (exists h: Group;
+                                                         inH(h) and at(t, j) = op(at(reps, i), h))) and
+                                                   (forall a: Group;
+                                                      (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                      (exists j: Nat;
+                                                         lessThan(j, atNatSeq(sizes, i)) and at(t, j) = a)))
+                                                [by discharge given-i-below-k-listed]
+                                            }
+                                          @every-coset-is-listed |
+                                            forall i: Nat;
+                                              lessThan(i, k) ->
+                                              (exists t: Seq;
+                                                 listsWithoutRepetition(t, atNatSeq(sizes, i)) and
+                                                 (forall j: Nat;
+                                                    lessThan(j, atNatSeq(sizes, i)) ->
+                                                    (exists h: Group;
+                                                       inH(h) and at(t, j) = op(at(reps, i), h))) and
+                                                 (forall a: Group;
+                                                    (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                    (exists j: Nat;
+                                                       lessThan(j, atNatSeq(sizes, i)) and at(t, j) = a)))
+                                            [by generalize generalize-i-listed]
+                                          // the empty base meets no coset
+                                          @generalize-i-avoiding |
+                                            fix i: Nat {
+                                              @generalize-a-avoiding |
+                                                fix a: Group {
+                                                  @a-is-a |
+                                                    a = a
+                                                    [by reflexivity]
+                                                  @conclusion-a-is-no-base-item |
+                                                    (not (a = a)) ->
+                                                    (not (exists h: Group; inH(h) and a = op(at(reps, i), h)))
+                                                    [using tautology a-is-a]
+                                                }
+                                              @the-base-avoids-coset-i |
+                                                forall a: Group;
+                                                  (not (a = a)) ->
+                                                  (not (exists h: Group; inH(h) and a = op(at(reps, i), h)))
+                                                [by generalize generalize-a-avoiding]
+                                              @conclusion-the-base-avoids-coset-i |
+                                                lessThan(i, k) ->
+                                                (forall a: Group;
+                                                   (not (a = a)) ->
+                                                   (not (exists h: Group; inH(h) and a = op(at(reps, i), h))))
+                                                [using tautology the-base-avoids-coset-i]
+                                            }
+                                          @the-empty-base-avoids-the-cosets |
+                                            forall i: Nat;
+                                              lessThan(i, k) ->
+                                              (forall a: Group;
+                                                 (not (a = a)) ->
+                                                 (not (exists h: Group; inH(h) and a = op(at(reps, i), h))))
+                                            [by generalize generalize-i-avoiding]
+                                          // two cosets sharing an element belong to the same representative
+                                          @generalize-i-disjoint |
+                                            fix i: Nat {
+                                              @generalize-i2 |
+                                                fix i2: Nat {
+                                                  @given-i-below-k-disjoint |
+                                                    assume lessThan(i, k) {
+                                                      @given-i2-below-k |
+                                                        assume lessThan(i2, k) {
+                                                          @i-is-below-k |
+                                                            lessThan(i, k)
+                                                            [by hypothesis given-i-below-k-disjoint]
+                                                          @i2-is-below-k |
+                                                            lessThan(i2, k)
+                                                            [by hypothesis given-i2-below-k]
+                                                          @generalize-a-shared |
+                                                            fix a: Group {
+                                                              @given-a-in-coset-i |
+                                                                assume exists h: Group; inH(h) and a = op(at(reps, i), h) {
+                                                                  @given-a-in-coset-i2 |
+                                                                    assume exists h: Group; inH(h) and a = op(at(reps, i2), h) {
+                                                                      @a-is-in-coset-i |
+                                                                        exists h: Group; inH(h) and a = op(at(reps, i), h)
+                                                                        [by hypothesis given-a-in-coset-i]
+                                                                      @a-is-in-coset-i2 |
+                                                                        exists h: Group; inH(h) and a = op(at(reps, i2), h)
+                                                                        [by hypothesis given-a-in-coset-i2]
+                                                                      @with-h1 |
+                                                                        unpack h1: Group from a-is-in-coset-i {
+                                                                          @h1-places-a |
+                                                                            inH(h1) and a = op(at(reps, i), h1)
+                                                                            [by hypothesis with-h1]
+                                                                          @with-h2 |
+                                                                            unpack h2: Group from a-is-in-coset-i2 {
+                                                                              @h2-places-a |
+                                                                                inH(h2) and a = op(at(reps, i2), h2)
+                                                                                [by hypothesis with-h2]
+                                                                              @h1-is-in-h |
+                                                                                inH(h1)
+                                                                                [by and_lhs h1-places-a]
+                                                                              @a-is-representative-i-times-h1 |
+                                                                                a = op(at(reps, i), h1)
+                                                                                [by and_rhs h1-places-a]
+                                                                              @h2-is-in-h |
+                                                                                inH(h2)
+                                                                                [by and_lhs h2-places-a]
+                                                                              @a-is-representative-i2-times-h2 |
+                                                                                a = op(at(reps, i2), h2)
+                                                                                [by and_rhs h2-places-a]
+                                                                              @representative-i-times-h1-is-a |
+                                                                                op(at(reps, i), h1) = a
+                                                                                [by symmetry a-is-representative-i-times-h1]
+                                                                              @the-translates-agree |
+                                                                                op(at(reps, i), h1) = op(at(reps, i2), h2)
+                                                                                [using chain representative-i-times-h1-is-a
+                                                                                  a-is-representative-i2-times-h2]
+                                                                              @representative-i2-is-a-translate-of-representative-i |
+                                                                                at(reps, i2) = op(at(reps, i), op(h1, inverse(h2)))
+                                                                                [using specialize aSharedTranslateRelatesTheRepresentatives(
+                                                                                  at(reps, i), at(reps, i2), h1, h2) the-translates-agree]
+                                                                              @the-inverse-of-h2-is-in-h |
+                                                                                inH(inverse(h2))
+                                                                                [using specialize h-is-closed-under-inverse(h2) h2-is-in-h]
+                                                                              @the-quotient-is-in-h |
+                                                                                inH(op(h1, inverse(h2)))
+                                                                                [using specialize h-is-closed-under-op(h1, inverse(h2))
+                                                                                  h1-is-in-h the-inverse-of-h2-is-in-h]
+                                                                              @the-quotient-places-representative-i2 |
+                                                                                inH(op(h1, inverse(h2))) and
+                                                                                at(reps, i2) = op(at(reps, i), op(h1, inverse(h2)))
+                                                                                [by both the-quotient-is-in-h
+                                                                                  representative-i2-is-a-translate-of-representative-i]
+                                                                              @representative-i2-is-in-coset-i |
+                                                                                exists h: Group;
+                                                                                  inH(h) and at(reps, i2) = op(at(reps, i), h)
+                                                                                [by witness(op(h1, inverse(h2)))
+                                                                                  the-quotient-places-representative-i2]
+                                                                              @conclusion-i-is-i2-given-h2 |
+                                                                                i = i2
+                                                                                [using specialize the-representatives-are-in-distinct-cosets(
+                                                                                  i, i2) i-is-below-k i2-is-below-k
+                                                                                  representative-i2-is-in-coset-i]
+                                                                            }
+                                                                          @conclusion-i-is-i2-given-h1 |
+                                                                            i = i2
+                                                                            [by unpacked with-h2]
+                                                                        }
+                                                                      @conclusion-i-is-i2 |
+                                                                        i = i2
+                                                                        [by unpacked with-h1]
+                                                                    }
+                                                                  @a-in-coset-i2-implies-i-is-i2 |
+                                                                    (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                                    i = i2
+                                                                    [by discharge given-a-in-coset-i2]
+                                                                }
+                                                              @conclusion-a-shared-makes-i-i2 |
+                                                                (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                                (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                                i = i2
+                                                                [by discharge given-a-in-coset-i]
+                                                            }
+                                                          @conclusion-cosets-i-and-i2-share-only-if-equal |
+                                                            (forall a: Group;
+                                                               (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                               (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                               i = i2)
+                                                            [by generalize generalize-a-shared]
+                                                        }
+                                                      @i2-below-k-implies-disjoint |
+                                                        lessThan(i2, k) ->
+                                                        (forall a: Group;
+                                                           (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                           (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                           i = i2)
+                                                        [by discharge given-i2-below-k]
+                                                    }
+                                                  @conclusion-disjoint-at-i-and-i2 |
+                                                    lessThan(i, k) ->
+                                                    lessThan(i2, k) ->
+                                                    (forall a: Group;
+                                                       (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                       (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                       i = i2)
+                                                    [by discharge given-i-below-k-disjoint]
+                                                }
+                                              @discharge-i2 |
+                                                forall i2: Nat;
+                                                  lessThan(i, k) ->
+                                                  lessThan(i2, k) ->
+                                                  (forall a: Group;
+                                                     (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                     (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                     i = i2)
+                                                [by generalize generalize-i2]
+                                            }
+                                          @the-cosets-are-disjoint |
+                                            forall i, i2: Nat;
+                                              lessThan(i, k) ->
+                                              lessThan(i2, k) ->
+                                              (forall a: Group;
+                                                 (exists h: Group; inH(h) and a = op(at(reps, i), h)) ->
+                                                 (exists h: Group; inH(h) and a = op(at(reps, i2), h)) ->
+                                                 i = i2)
+                                            [by generalize generalize-i-disjoint]
+                                          @the-cosets-are-listed-together |
+                                            exists listing: Seq;
+                                              listsWithoutRepetition(listing,
+                                                add(ZERO, sumUpTo(sizes, k))) and
+                                              (forall j: Nat;
+                                                 lessThan(j, add(ZERO, sumUpTo(sizes, k))) ->
+                                                 ((not (at(listing, j) = at(listing, j))) or
+                                                  (exists block: Nat;
+                                                     lessThan(block, k) and
+                                                     (exists h: Group;
+                                                        inH(h) and at(listing, j) = op(at(reps, block), h))))) and
+                                              (forall a: Group;
+                                                 ((not (a = a)) or
+                                                  (exists block: Nat;
+                                                     lessThan(block, k) and
+                                                     (exists h: Group;
+                                                        inH(h) and a = op(at(reps, block), h)))) ->
+                                                 (exists j: Nat;
+                                                    lessThan(j, add(ZERO, sumUpTo(sizes, k))) and
+                                                    at(listing, j) = a))
+                                            [using specialize the-parts-are-listed-together(h_listing,
+                                              ZERO, sizes, k) the-empty-base-is-listed
+                                              every-coset-is-listed the-empty-base-avoids-the-cosets
+                                              the-cosets-are-disjoint]
+                                          // the length is m + … + m, k times
+                                          @generalize-i-sized |
+                                            fix i: Nat {
+                                              @given-i-below-k-sized |
+                                                assume lessThan(i, k) {
+                                                  @conclusion-size-i-is-m |
+                                                    atNatSeq(sizes, i) = m
+                                                    [using specialize every-size-is-m(i)]
+                                                }
+                                              @i-below-k-implies-size-i-is-m |
+                                                lessThan(i, k) -> atNatSeq(sizes, i) = m
+                                                [by discharge given-i-below-k-sized]
+                                            }
+                                          @the-sizes-below-k-are-m |
+                                            forall i: Nat; lessThan(i, k) -> atNatSeq(sizes, i) = m
+                                            [by generalize generalize-i-sized]
+                                          @the-sum-is-k-times-m |
+                                            sumUpTo(sizes, k) = mul(k, m)
+                                            [using specialize peano.aSumOfAConstantIsAProduct(sizes, m,
+                                              k) the-sizes-below-k-are-m]
+                                          @nothing-plus-the-sum |
+                                            add(ZERO, sumUpTo(sizes, k)) = sumUpTo(sizes, k)
+                                            [using specialize peano.addZeroLeft(sumUpTo(sizes, k))]
+                                          @the-length-is-k-times-m |
+                                            add(ZERO, sumUpTo(sizes, k)) = mul(k, m)
+                                            [using chain nothing-plus-the-sum the-sum-is-k-times-m]
+                                          @with-listing |
+                                            unpack listing: Seq from the-cosets-are-listed-together {
+                                              @listing-lists-the-cosets |
+                                                listsWithoutRepetition(listing,
+                                                  add(ZERO, sumUpTo(sizes, k))) and
+                                                (forall j: Nat;
+                                                   lessThan(j, add(ZERO, sumUpTo(sizes, k))) ->
+                                                   ((not (at(listing, j) = at(listing, j))) or
+                                                    (exists block: Nat;
+                                                       lessThan(block, k) and
+                                                       (exists h: Group;
+                                                          inH(h) and at(listing, j) = op(at(reps, block), h))))) and
+                                                (forall a: Group;
+                                                   ((not (a = a)) or
+                                                    (exists block: Nat;
+                                                       lessThan(block, k) and
+                                                       (exists h: Group;
+                                                          inH(h) and a = op(at(reps, block), h)))) ->
+                                                   (exists j: Nat;
+                                                      lessThan(j, add(ZERO, sumUpTo(sizes, k))) and
+                                                      at(listing, j) = a))
+                                                [by hypothesis with-listing]
+                                              @listing-is-distinct |
+                                                listsWithoutRepetition(listing,
+                                                  add(ZERO, sumUpTo(sizes, k)))
+                                                [using tautology listing-lists-the-cosets]
+                                              @listing-covers-the-cosets |
+                                                forall a: Group;
+                                                  ((not (a = a)) or
+                                                   (exists block: Nat;
+                                                      lessThan(block, k) and
+                                                      (exists h: Group;
+                                                         inH(h) and a = op(at(reps, block), h)))) ->
+                                                  (exists j: Nat;
+                                                     lessThan(j, add(ZERO, sumUpTo(sizes, k))) and
+                                                     at(listing, j) = a)
+                                                [using tautology listing-lists-the-cosets]
+                                              @listing-is-distinct-below-k-times-m |
+                                                listsWithoutRepetition(listing, mul(k, m))
+                                                [by rewrite the-length-is-k-times-m listing-is-distinct]
+                                              @generalize-a-covered |
+                                                fix a: Group {
+                                                  @a-is-in-some-coset |
+                                                    exists block: Nat;
+                                                      lessThan(block, k) and
+                                                      (exists h: Group; inH(h) and a = op(at(reps, block), h))
+                                                    [using specialize the-cosets-cover-the-group(a)]
+                                                  @a-is-in-the-union |
+                                                    (not (a = a)) or
+                                                    (exists block: Nat;
+                                                       lessThan(block, k) and
+                                                       (exists h: Group; inH(h) and a = op(at(reps, block), h)))
+                                                    [by either_rhs a-is-in-some-coset]
+                                                  @a-is-listed |
+                                                    exists j: Nat;
+                                                      lessThan(j, add(ZERO, sumUpTo(sizes, k))) and
+                                                      at(listing, j) = a
+                                                    [using specialize listing-covers-the-cosets(a)
+                                                      a-is-in-the-union]
+                                                  @conclusion-a-is-listed-below-k-times-m |
+                                                    exists j: Nat; lessThan(j, mul(k, m)) and at(listing, j) = a
+                                                    [by rewrite the-length-is-k-times-m a-is-listed]
+                                                }
+                                              @listing-covers-the-group |
+                                                forall a: Group; exists j: Nat;
+                                                  lessThan(j, mul(k, m)) and at(listing, j) = a
+                                                [by generalize generalize-a-covered]
+                                              @listing-lists-the-group |
+                                                listsTheGroup(listing, mul(k, m))
+                                                [using tautology listing-is-distinct-below-k-times-m
+                                                  listing-covers-the-group]
+                                              @conclusion-the-group-is-listed-by-the-listing |
+                                                exists s: Seq; listsTheGroup(s, mul(k, m))
+                                                [by witness(listing) listing-lists-the-group]
+                                            }
+                                          @conclusion-the-group-is-listed-with-sizes |
+                                            exists s: Seq; listsTheGroup(s, mul(k, m))
+                                            [by unpacked with-listing]
+                                        }
+                                      @conclusion-the-group-is-listed |
+                                        exists s: Seq; listsTheGroup(s, mul(k, m))
+                                        [by unpacked with-constant-sizes]
+                                    }
+                                  @h-listed-implies-the-group-is-listed |
+                                    ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                                     (forall i: Nat; forall j: Nat;
+                                        lessThan(i, m) ->
+                                        lessThan(j, m) ->
+                                        at(h_listing, i) = at(h_listing, j) ->
+                                        i = j) and
+                                     (forall h: Group;
+                                        inH(h) ->
+                                        exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+                                    exists s: Seq; listsTheGroup(s, mul(k, m))
+                                    [by discharge given-h-is-listed]
+                                }
+                              @representatives-imply-the-group-is-listed |
+                                ((forall i: Nat; forall j: Nat;
+                                    lessThan(i, k) ->
+                                    lessThan(j, k) ->
+                                    (exists h: Group;
+                                       inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                                    i = j) and
+                                 (forall a: Group; exists i: Nat;
+                                    lessThan(i, k) and
+                                    (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+                                ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                                 (forall i: Nat; forall j: Nat;
+                                    lessThan(i, m) ->
+                                    lessThan(j, m) ->
+                                    at(h_listing, i) = at(h_listing, j) ->
+                                    i = j) and
+                                 (forall h: Group;
+                                    inH(h) ->
+                                    exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+                                exists s: Seq; listsTheGroup(s, mul(k, m))
+                                [by discharge given-reps]
+                            }
+                          @discharge-m |
+                            forall m: Nat;
+                              ((forall i: Nat; forall j: Nat;
+                                  lessThan(i, k) ->
+                                  lessThan(j, k) ->
+                                  (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                                  i = j) and
+                               (forall a: Group; exists i: Nat;
+                                  lessThan(i, k) and
+                                  (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+                              ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                               (forall i: Nat; forall j: Nat;
+                                  lessThan(i, m) ->
+                                  lessThan(j, m) ->
+                                  at(h_listing, i) = at(h_listing, j) ->
+                                  i = j) and
+                               (forall h: Group;
+                                  inH(h) ->
+                                  exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+                              exists s: Seq; listsTheGroup(s, mul(k, m))
+                            [by generalize generalize-m]
+                        }
+                      @discharge-h-listing |
+                        forall h_listing: Seq; forall m: Nat;
+                          ((forall i: Nat; forall j: Nat;
+                              lessThan(i, k) ->
+                              lessThan(j, k) ->
+                              (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                              i = j) and
+                           (forall a: Group; exists i: Nat;
+                              lessThan(i, k) and
+                              (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+                          ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                           (forall i: Nat; forall j: Nat;
+                              lessThan(i, m) ->
+                              lessThan(j, m) ->
+                              at(h_listing, i) = at(h_listing, j) ->
+                              i = j) and
+                           (forall h: Group;
+                              inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+                          exists s: Seq; listsTheGroup(s, mul(k, m))
+                        [by generalize generalize-h-listing]
+                    }
+                  @discharge-k |
+                    forall k: Nat; forall h_listing: Seq; forall m: Nat;
+                      ((forall i: Nat; forall j: Nat;
+                          lessThan(i, k) ->
+                          lessThan(j, k) ->
+                          (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                          i = j) and
+                       (forall a: Group; exists i: Nat;
+                          lessThan(i, k) and
+                          (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+                      ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                       (forall i: Nat; forall j: Nat;
+                          lessThan(i, m) ->
+                          lessThan(j, m) ->
+                          at(h_listing, i) = at(h_listing, j) ->
+                          i = j) and
+                       (forall h: Group;
+                          inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+                      exists s: Seq; listsTheGroup(s, mul(k, m))
+                    [by generalize generalize-k]
+                }
+              @discharge-reps |
+                forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
+                  ((forall i: Nat; forall j: Nat;
+                      lessThan(i, k) ->
+                      lessThan(j, k) ->
+                      (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                      i = j) and
+                   (forall a: Group; exists i: Nat;
+                      lessThan(i, k) and (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+                  ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+                   (forall i: Nat; forall j: Nat;
+                      lessThan(i, m) ->
+                      lessThan(j, m) ->
+                      at(h_listing, i) = at(h_listing, j) ->
+                      i = j) and
+                   (forall h: Group;
+                      inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+                  exists s: Seq; listsTheGroup(s, mul(k, m))
+                [by generalize generalize-reps]
+            }
+          @closed-under-inverse-implies-lagrange |
+            (forall a: Group; inH(a) -> inH(inverse(a))) ->
+            forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
+              ((forall i: Nat; forall j: Nat;
+                  lessThan(i, k) ->
+                  lessThan(j, k) ->
+                  (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+                  i = j) and
+               (forall a: Group; exists i: Nat;
+                  lessThan(i, k) and (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+              ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+               (forall i: Nat; forall j: Nat;
+                  lessThan(i, m) ->
+                  lessThan(j, m) ->
+                  at(h_listing, i) = at(h_listing, j) ->
+                  i = j) and
+               (forall h: Group;
+                  inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+              exists s: Seq; listsTheGroup(s, mul(k, m))
+            [by discharge given-h-is-closed-under-inverse]
+        }
+      @closed-under-op-implies-lagrange |
+        (forall a, b: Group; inH(a) -> inH(b) -> inH(op(a, b))) ->
+        (forall a: Group; inH(a) -> inH(inverse(a))) ->
+        forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
+          ((forall i: Nat; forall j: Nat;
+              lessThan(i, k) ->
+              lessThan(j, k) ->
+              (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+              i = j) and
+           (forall a: Group; exists i: Nat;
+              lessThan(i, k) and (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+          ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+           (forall i: Nat; forall j: Nat;
+              lessThan(i, m) -> lessThan(j, m) -> at(h_listing, i) = at(h_listing, j) -> i = j) and
+           (forall h: Group; inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+          exists s: Seq; listsTheGroup(s, mul(k, m))
+        [by discharge given-h-is-closed-under-op]
+    }
+  @conclusion |
+    inH(E) ->
+    (forall a, b: Group; inH(a) -> inH(b) -> inH(op(a, b))) ->
+    (forall a: Group; inH(a) -> inH(inverse(a))) ->
+    forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
+      ((forall i: Nat; forall j: Nat;
+          lessThan(i, k) ->
+          lessThan(j, k) ->
+          (exists h: Group; inH(h) and at(reps, j) = op(at(reps, i), h)) ->
+          i = j) and
+       (forall a: Group; exists i: Nat;
+          lessThan(i, k) and (exists h: Group; inH(h) and a = op(at(reps, i), h)))) ->
+      ((forall i: Nat; lessThan(i, m) -> inH(at(h_listing, i))) and
+       (forall i: Nat; forall j: Nat;
+          lessThan(i, m) -> lessThan(j, m) -> at(h_listing, i) = at(h_listing, j) -> i = j) and
+       (forall h: Group; inH(h) -> exists i: Nat; lessThan(i, m) and at(h_listing, i) = h)) ->
+      exists s: Seq; listsTheGroup(s, mul(k, m))
+    [by discharge given-the-identity-is-in-h]
+qed
+
 // LAGRANGE. Run the prefix induction out to blocks = k, then read the whole group off the k blocks.
 theorem lagrangesTheorem:
   forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
@@ -3121,88 +4056,23 @@ theorem lagrangesTheorem:
     listsTheSubgroup(h_listing, m) ->
     exists s: Seq; listsTheGroup(s, mul(k, m))
 proof
-  @generalize-reps |
-    fix reps: Seq {
-      @generalize-k |
-        fix k: Nat {
-          @generalize-h-listing |
-            fix h_listing: Seq {
-              @generalize-m |
-                fix m: Nat {
-                  @given-reps |
-                    assume listsCosetReps(reps, k) {
-                      @given-subgroup-listed |
-                        assume listsTheSubgroup(h_listing, m) {
-                          @reps |
-                            listsCosetReps(reps, k)
-                            [by hypothesis given-reps]
-                          @subgroup-listed |
-                            listsTheSubgroup(h_listing, m)
-                            [by hypothesis given-subgroup-listed]
-                          @k-reaches-itself |
-                            lessThan(k, k) or k = k
-                            [by either_rhs k-is-k]
-                          @k-is-k |
-                            k = k
-                            [by reflexivity]
-                          @all-blocks-exist |
-                            exists s: Seq; listsTheBlocksBelow(s, reps, k, m)
-                            [using specialize everyPrefixOfBlocksIsListed(reps, k, h_listing, m, k)
-                              reps subgroup-listed k-reaches-itself]
-                          @with-all-blocks |
-                            unpack s: Seq from all-blocks-exist {
-                              @blocks |
-                                listsTheBlocksBelow(s, reps, k, m)
-                                [by hypothesis with-all-blocks]
-                              @group-listed |
-                                listsTheGroup(s, mul(k, m))
-                                [using specialize allTheBlocksAreTheGroup(reps, k, m, s) reps
-                                  blocks]
-                              @conclusion-group-listed-inner |
-                                exists s2: Seq; listsTheGroup(s2, mul(k, m))
-                                [by witness(s) group-listed]
-                            }
-                          @conclusion-group-listed |
-                            exists s: Seq; listsTheGroup(s, mul(k, m))
-                            [by unpacked with-all-blocks]
-                        }
-                      @subgroup-listed-implies |
-                        listsTheSubgroup(h_listing, m) -> exists s: Seq; listsTheGroup(s, mul(k, m))
-                        [by discharge given-subgroup-listed]
-                    }
-                  @reps-implies |
-                    listsCosetReps(reps, k) ->
-                    listsTheSubgroup(h_listing, m) ->
-                    exists s: Seq; listsTheGroup(s, mul(k, m))
-                    [by discharge given-reps]
-                }
-              @discharge-m |
-                forall m: Nat;
-                  listsCosetReps(reps, k) ->
-                  listsTheSubgroup(h_listing, m) ->
-                  exists s: Seq; listsTheGroup(s, mul(k, m))
-                [by generalize generalize-m]
-            }
-          @discharge-h-listing |
-            forall h_listing: Seq; forall m: Nat;
-              listsCosetReps(reps, k) ->
-              listsTheSubgroup(h_listing, m) ->
-              exists s: Seq; listsTheGroup(s, mul(k, m))
-            [by generalize generalize-h-listing]
-        }
-      @discharge-k |
-        forall k: Nat; forall h_listing: Seq; forall m: Nat;
-          listsCosetReps(reps, k) ->
-          listsTheSubgroup(h_listing, m) ->
-          exists s: Seq; listsTheGroup(s, mul(k, m))
-        [by generalize generalize-k]
-    }
+  @the-identity-is-in-the-subgroup |
+    inSubgroup(E)
+    [by cite subgroupHasIdentity]
+  @the-subgroup-is-closed-under-op |
+    forall a, b: Group; inSubgroup(a) -> inSubgroup(b) -> inSubgroup(op(a, b))
+    [by cite subgroupClosedOp]
+  @the-subgroup-is-closed-under-inverse |
+    forall a: Group; inSubgroup(a) -> inSubgroup(inverse(a))
+    [by cite subgroupClosedInverse]
   @conclusion |
     forall reps: Seq; forall k: Nat; forall h_listing: Seq; forall m: Nat;
       listsCosetReps(reps, k) ->
       listsTheSubgroup(h_listing, m) ->
       exists s: Seq; listsTheGroup(s, mul(k, m))
-    [by generalize generalize-reps]
+    [using instantiation lagrangesTheoremForAnySubgroup((fun h: Group => inSubgroup(h)))
+      the-identity-is-in-the-subgroup the-subgroup-is-closed-under-op
+      the-subgroup-is-closed-under-inverse]
 qed
 
 // -- |H| DIVIDES |G| -----------------------------------------------------------------------------
