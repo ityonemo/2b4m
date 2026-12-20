@@ -57,8 +57,8 @@ which is the expensive part.
    layer. The corpus has already abstracted limits once, along the axis where the ε–δ proofs
    actually live; linearity is a different axis.
 
-There is no `linear` or `module` theory in `std/`, and no abstraction over FUNCTION carriers —
-so an `Fn`-based linearity layer is still greenfield. But the ℝ-vector-space seed exists:
+The module and linear-map layers exist (below), but there is no abstraction over FUNCTION
+carriers, so an `Fn`-based linearity layer is still greenfield. But the ℝ-vector-space seed exists:
 **`std/real/vector.b4m`** axiomatizes an abstract normed real vector space at its `Value`
 carrier — `ZERO`, `add`, `scale(Real, Value)`, `sub`, `abs`, with `addingIsAssociative`,
 `addingIsCommutative`, `addingZeroChangesNothing`, `aScalingDistributesOverASum` and the norm
@@ -111,21 +111,32 @@ normally starts to earn its cost, but it is the earliest sensible moment, not th
 back mostly statement-shuffling, and paying again if a vector or module layer later wants
 `Fn` shaped its own way.
 
-**THE LAYERING (user, 2026-12-20): vectors first, then linearity, then the carriers as models.**
+**THE LAYERING (user, 2026-12-20): modules, then linearity, then vector spaces, then the
+carriers as models.** `Vector` names the abstract vector space's sort; `Vec(sort, n)` names a
+concrete one.
 
-1. **Vectors.** An abelian group V of vectors with a scalar action `scale(r, v)` satisfying
-   r(u + v) = ru + rv, (r + s)v = rv + sv, (rs)v = r(sv) and 1v = v. Over std's ring sort it is
-   a module; a vector space is the layer where the scalars are a field. It follows the
-   commutativity-layer pattern: each layer is its own file over the one below.
-2. **Linearity.** A property of a MAP between two such structures, not of a vector:
-   f(u + v) = f(u) + f(v) and f(rv) = r f(v). Additivity alone is a homomorphism of (V, +) and
-   needs no scalars. Its theorems (a composite of linear maps is linear, the kernel and image
-   are subspaces) are stated once here.
-3. **The carriers as models.** Sequences in R and functions X → R are vector spaces under
-   pointwise sum and scaling, each a `model` of layer 1, so the abstract theorems and linearity
-   transfer to them: a limit, a series sum, a derivative or an integral is then a linear map.
-   `std/real/vector.b4m`'s carrier becomes a model of layer 1 instead of a partial theory of
-   its own, and Judson ch. 20 (`vendor/aata/src/vect.xml`) rests on the same layers.
+1. **Modules — BUILT.** `std/ring/module.b4m` (a ring acting on an abelian group, its
+   elementary laws, combinations by recursion, the span and its closure),
+   `std/ring/module/submodule.b4m` (closure, combinations, a submodule holds the span of its
+   elements) and `std/ring/module/linear.b4m` (a linear map M → N: homomorphism transfers,
+   kernel and image as submodules, the kernel criterion for injectivity). Still to add there:
+   - each listed element lies in its span (needs indicator coefficients, built from
+     `scalarSeqFromSpec` with a single-valuedness proof);
+   - a linear map preserves combinations, so the image of a span is the span of the images
+     (needs a module-sequence sort on each side and an existence axiom for the image sequence);
+   - a composite of linear maps is linear (a third module, or a sibling file).
+2. **Vector spaces.** `std/field/vector.b4m`, sort `Vector`, over `std/field.b4m`: mostly lifts of
+   the module layer through a model. Proved there only what needs a field: αv = 0 ⇒ α = 0 or
+   v = 0, independence, bases, dimension.
+3. **Linear maps of vector spaces.** Lifts of `std/ring/module/linear.b4m`, plus what needs a
+   field (rank and nullity once dimension exists).
+4. **The carriers as models.** Sequences in R and functions X → R are vector spaces under
+   pointwise sum and scaling, each a `model` of the vector layer, so the abstract theorems and
+   linearity transfer to them: a limit, a series sum, a derivative or an integral is then a
+   linear map. `std/real/vector.b4m`'s carrier becomes a model instead of a partial theory of
+   its own.
+5. **aata §20.1–§20.3** (`vendor/aata/src/vect.xml`) on those layers, without the Chapter 20
+   exercises.
 
 ## Then: design a matrix theory
 
