@@ -499,6 +499,14 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/fact_alias.b4m" });
     ctx.fail(&.{ "check", "tests/cases/namespaces/fact_local_bad.b4m" }, "tests/cases/namespaces/fact_local_bad.b4m:3:9: error: a 'fact' is a re-export and must name a target: `fact <name> = <namespace>.<name>`. A local claim has a kind — use `axiom` for this theory's own primitive, `theorem` for a proved result, or `hole` (optionally `cites \"...\"`) for an unproved one\n");
     ctx.fail(&.{ "check", "tests/cases/namespaces/fact_old_spelling_bad.b4m" }, "tests/cases/namespaces/fact_old_spelling_bad.b4m:2:11: error: a re-export is spelled `fact`, not `axiom`: write `fact <name> = <namespace>.<name>`. The alias cannot know its target's kind, so restating it was redundant and went stale\n");
+    // An alias whose unqualified target leads back to itself can never resolve; without the
+    // parse-time check every proof reaching it stalled with a message naming nothing.
+    ctx.fail(&.{ "check", "tests/cases/namespaces/alias_self_bad.b4m" }, "tests/cases/namespaces/alias_self_bad.b4m:1:6: error: alias 'Item' names itself, so it can never resolve — qualify its target with the theory that owns it (`= <namespace>.Item`)\n");
+    ctx.fail(&.{ "check", "tests/cases/namespaces/alias_cycle_bad.b4m" },
+        \\tests/cases/namespaces/alias_cycle_bad.b4m:1:6: error: alias 'Item' resolves back to itself through 'Element', so it can never resolve — qualify a target in the cycle with the theory that owns it
+        \\tests/cases/namespaces/alias_cycle_bad.b4m:2:6: error: alias 'Element' resolves back to itself through 'Item', so it can never resolve — qualify a target in the cycle with the theory that owns it
+        \\
+    );
 
     // A CITED hole PASSES a strict check — the citation names an external authority this
     // checker cannot verify, so the run discloses it rather than rejecting. Still a hole:

@@ -763,6 +763,38 @@ pub const Parser = struct {
         if (!gop.found_existing) gop.value_ptr.* = .{ .at = name.start, .kind = kind, .from = target.qualifier };
     }
 
+    /// An alias whose UNQUALIFIED target leads back to the alias itself (`sort Nat = Nat`, or
+    /// `sort A = B` beside `sort B = A`) can never resolve: its fetch waits on itself, and every
+    /// proof that reaches it stalls with no message naming the alias. A qualified target names
+    /// another file, and imports are acyclic, so only the same-file edges can close a cycle.
+    /// Each alias on a cycle is reported at its own name.
+    fn rejectAliasCycles(self: *Parser, decls: []const ast.Decl) Allocator.Error!void {
+        const ip = self.interner orelse return;
+        var edges: std.AutoArrayHashMapUnmanaged(InternPool.StrId, InternPool.StrId) = .empty;
+        for (decls) |*decl| {
+            const a = ast.aliasOf(decl) orelse continue;
+            if (a.target.qualifier != InternPool.StrId.none) continue;
+            try edges.put(self.arena, a.name.name, a.target.name);
+        }
+        for (decls) |*decl| {
+            const a = ast.aliasOf(decl) orelse continue;
+            if (a.target.qualifier != InternPool.StrId.none) continue;
+            const start = a.name.name;
+            var cur = a.target.name;
+            var steps: usize = 0;
+            while (cur != start and steps < edges.count()) : (steps += 1) {
+                cur = edges.get(cur) orelse break;
+            }
+            if (cur != start) continue;
+            const target = ip.stringBytes(a.target.name);
+            if (a.target.name == start) {
+                self.sink.add(self.file, a.name.start, "alias '{s}' names itself, so it can never resolve — qualify its target with the theory that owns it (`= <namespace>.{s}`)", .{ target, target }) catch return error.OutOfMemory;
+            } else {
+                self.sink.add(self.file, a.name.start, "alias '{s}' resolves back to itself through '{s}', so it can never resolve — qualify a target in the cycle with the theory that owns it", .{ ip.stringBytes(start), target }) catch return error.OutOfMemory;
+            }
+        }
+    }
+
     /// Record every name a declaration introduces, so `collectClauseVars` can ask whether a
     /// name is a symbol rather than inferring it from case. Called from `parseFile` on each
     /// `parseDecl` result, so a new declaration kind is covered by adding its arm HERE rather
@@ -2501,6 +2533,7 @@ pub const Parser = struct {
             self.pending.clearRetainingCapacity();
         }
         try self.resolveLongDefinitions(&decls);
+        try self.rejectAliasCycles(decls.items);
         if (self.intern_oom) return error.OutOfMemory;
         // Dead imports are an ERROR, not a warning (`no-warnings-hard-errors`): an import
         // nothing cites is either a leftover or — the case that motivated this — a MISSPELLED
