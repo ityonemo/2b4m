@@ -243,6 +243,12 @@ pub fn addTests(
     // a `<=` whose difference has a negative part (it rests on a premise) has no gap certificate
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_or_equal_premise_bad.b4m" });
     ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_or_equal_premise_bad.b4m" }, "error: 'arithmetic' is valid but no certifier could prove it here");
+    // an `arithmetic` premise that is a same-file AXIOM, cited in the ref slot: under `--fast` the
+    // decision reads its statement without a proof of it, so a one-theorem check passes too.
+    // Regression: "unknown statement 'mIsOne'" (and, in a whole-file run, an intermittent
+    // "whose proof has not completed").
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_cited_axiom.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_cited_axiom.b4m", "mDoubledIsTwo" });
     ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_opaque_leaf_nonneg.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_opaque_leaf_nonneg.b4m" });
     ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_opaque_leaf_nonneg_bad.b4m" }, "is outside linear arithmetic, so the decision cannot settle this step");

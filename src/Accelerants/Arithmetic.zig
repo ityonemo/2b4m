@@ -383,8 +383,8 @@ fn resolveArithPremise(site: *Site, w: *const Walk, ref: lexer.Token) Error!Arit
             .head = ref,
         };
     }
-    const fact = try site.resolveFactRef(ref);
-    const formula = try site.pool.copyIn(site.ctx.interner, site.ctx.interner.keyOf(fact).fact.formula);
+    // `--fast` racks no proof for a cited fact, so the decision reads its statement alone.
+    const formula = try common.citedFactFormula(site, ref);
     return .{
         .formula = formula,
         .local = false,
