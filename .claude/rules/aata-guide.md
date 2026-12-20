@@ -34,6 +34,25 @@ the book's cumulative build:
 **Rule of thumb:** import the *objects* Judson already has; prove the *theorems*
 Judson develops.
 
+### Where each step comes from
+
+Every step of a main-text proof rests on one of three sources, decided by what Judson writes
+at that spot:
+
+1. **He proves or justifies it in the same section**, even in one clause ("Since the orbits
+   of the action partition $X$, ..."): prove it in the file, from his justification.
+2. **He cites a result of his own book**, by number or by name ("By Theorem 14.11 and
+   Lagrange's Theorem"), from another section or chapter: an INTERNAL citation. Import the
+   `aata/` transliteration that proves it (`theory orbits <<< "14.1-groups-acting-on-sets.md"`)
+   and cite its theorem, never the `std/` version.
+3. **He gives no justification, or treats it as well known**: elementary arithmetic, counting
+   (a partition counts the whole, a sum of a constant), algebra he elides: cite `std/`.
+
+**Nothing from the same chapter comes from `std/`.** A result of the chapter being
+transliterated is proved in its file or cited from its sibling `aata/` file, even where he
+uses it without comment. A file never says "proved in std", "we cite this from std", or "a
+one-line citation here" about a result of his.
+
 ## Exercises
 
 In the **exercises** section you may use `std/` **liberally**, including that
@@ -126,10 +145,10 @@ substituting a bare `**Proof.**` misattributes your argument to him.
   transliterated. Where one carries a general remark, keep the remark. Declare the omission
   rather than leaving a silent gap, and never let a header claim completeness it does not
   have.
-- **A result he states FLATLY has no proof structure to transcribe** — a citation is correct
-  there. A one-line `[using model(M) …]` can be the FAITHFUL rendering: his §9.2 product-law
-  proof is "follows directly from the associativity of $G$ and $H$", and expanding that into
-  steps would be less faithful, not more.
+- **A result he states FLATLY with no justification has no proof structure to transcribe** — a
+  citation (by "Where each step comes from" above) is correct there. A one-line
+  `[using model(M) …]` can be the FAITHFUL rendering: his §9.2 product-law proof is "follows
+  directly from the associativity of $G$ and $H$", and expanding that into steps would be less faithful, not more.
 - **Chapter 7's cryptography exposition** may be elided wholesale with one declaration.
 
 ### Auditing fidelity
