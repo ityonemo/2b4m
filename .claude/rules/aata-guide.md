@@ -39,19 +39,26 @@ Judson develops.
 Every step of a main-text proof rests on one of three sources, decided by what Judson writes
 at that spot:
 
-1. **He proves or justifies it in the same section**, even in one clause ("Since the orbits
-   of the action partition $X$, ..."): prove it in the file, from his justification.
-2. **He cites a result of his own book**, by number or by name ("By Theorem 14.11 and
-   Lagrange's Theorem"), from another section or chapter: an INTERNAL citation. Import the
+1. **He proves it in the same section**: prove it in the file, following his proof.
+2. **He proves it in another section or chapter**, whether he cites it by number, by name
+   ("By Theorem 14.11 and Lagrange's Theorem") or not at all: an INTERNAL citation. Import the
    `aata/` transliteration that proves it (`theory orbits <<< "14.1-groups-acting-on-sets.md"`)
    and cite its theorem, never the `std/` version.
-3. **He gives no justification, or treats it as well known**: elementary arithmetic, counting
-   (a partition counts the whole, a sum of a constant), algebra he elides: cite `std/`.
+3. **He treats it as known**, stating or using it without proof anywhere in the book:
+   elementary arithmetic, counting, set theory, algebra he elides. Cite `std/`, wherever the
+   step sits, even inside a clause that justifies a step. In "Since the orbits of the action
+   partition $X$, ..." the partition is (2), Proposition 14.6, and that a partition's classes
+   add up to the whole is (3).
 
-**Nothing from the same chapter comes from `std/`.** A result of the chapter being
-transliterated is proved in its file or cited from its sibling `aata/` file, even where he
-uses it without comment. A file never says "proved in std", "we cite this from std", or "a
-one-line citation here" about a result of his.
+**What never comes from `std/` is a result Judson proves.** A `std/` theorem that packages one
+(`std/group/action/burnside.b4m` for Theorem 14.19) is not cited, and a file never says
+"proved in std", "we cite this from std", or "a one-line citation here" about a result of his.
+
+**One exception to (2).** Where an engine limit of 2b4m keeps a cited result's `aata/`
+transliteration from being used at the site, cite the `std/` form of the same result there,
+with a `//` comment at the step naming the `aata/` result it stands in for and the limit that
+blocks it. §14.3's Lagrange's Theorem at the stabilizer $G_x$, which varies with $x$, is the
+example.
 
 ## Exercises
 
