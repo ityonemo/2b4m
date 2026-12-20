@@ -16,10 +16,11 @@
 //! you asked for, the error LISTS the spaces that step actually produced, since a reader who
 //! gets the tower wrong needs to be told what the right one is.
 //!
-//! The rendering is separate code from the generation, and it is a READABLE reprint, not a
-//! byte-for-byte round-trip: the `{hash}`/`{mN}` name mangle is trimmed, `.symbol` identity
-//! tokens print their entity's name, and a hygienic `x#N` binder prints as `x` — so two distinct
-//! binders CAN print alike in one scope (paste-and-fix, by design).
+//! The reprint goes through the AST's `render` methods, as `fmt` does, over a `Canvas` that spells
+//! the generated tokens from the interner. It is a READABLE reprint, not a byte-for-byte
+//! round-trip: the `{hash}`/`{mN}` name mangle is trimmed, `.symbol` identity tokens print their
+//! entity's name, and a hygienic `x#N` binder prints as `x` — so two distinct binders CAN print
+//! alike in one scope (paste-and-fix, by design).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -31,6 +32,7 @@ const parser = @import("../parser.zig");
 const diagnostics = @import("../diagnostics.zig");
 const InternPool = @import("../InternPool.zig");
 const root = @import("../root.zig");
+const Canvas = @import("../Canvas.zig");
 
 pub const Result = struct {
     text: []const u8,
@@ -125,357 +127,14 @@ pub fn accelerant(
     return .{ .text = try out.toOwnedSlice(), .ok = false };
 }
 
-// --- token text ------------------------------------------------------------------------
+// --- the reprint --------------------------------------------------------------------------
 
-/// The display text of a token that may be SYNTHETIC (accelerant-generated AST): a `.symbol`
-/// token prints its entity's name (an anonymous entity as `_`); a synthetic identifier (empty
-/// source span, stamped name) prints its interned bytes trimmed at the `#` hygiene mangle; a
-/// real token prints its source span.
-pub fn tokenText(interner: *const InternPool, source: []const u8, t: Token) []const u8 {
-    if (t.tag == .symbol) {
-        // a namespaced symbol token carries the NAME itself; the exact and term-derived forms
-        // carry the entity (see Elab.resolveSymbolTok)
-        if (t.qualifier != .universe and t.qualifier != InternPool.Index.none) return interner.stringBytes(t.name);
-        const nm = interner.nameOf(t.name);
-        return if (nm == InternPool.Index.none) "_" else interner.stringBytes(nm);
-    }
-    if (t.start == t.end and t.name != InternPool.Index.none) {
-        const bytes = interner.stringBytes(t.name);
-        return bytes[0 .. std.mem.indexOfScalar(u8, bytes, '#') orelse bytes.len];
-    }
-    return source[t.start..t.end];
-}
-
-/// A declaration name with every mangle trimmed: `{hash}`/`{mN}` (accelerant naming), `#`
-/// (hygiene), `$` (legacy).
-fn displayName(name: []const u8) []const u8 {
-    var end = name.len;
-    for ([_]u8{ '{', '#', '$' }) |ch| {
-        if (std.mem.indexOfScalar(u8, name, ch)) |i| end = @min(end, i);
-    }
-    return name[0..end];
-}
-
-// --- the AST → 2b4m renderer --------------------------------------------------------------
-
-/// Render a fact declaration (theorem/axiom/hole, local or alias) as 2b4m source:
-/// `theorem <name>[(params)]: <formula>\nproof\n  …\nqed\n`. Non-fact decls render a comment.
+/// Render a generated declaration as 2b4m source, through the same `render` methods `fmt`
+/// uses. A real token in it (one copied from the step) spells from the root `source`.
 pub fn renderDecl(arena: Allocator, interner: *const InternPool, source: []const u8, decl: *const ast.Decl) Allocator.Error![]const u8 {
-    var out: std.Io.Writer.Allocating = .init(arena);
-    var r: Renderer = .{ .arena = arena, .interner = interner, .source = source, .w = &out.writer };
-    r.decl(decl) catch return error.OutOfMemory;
-    return out.toOwnedSlice();
-}
-
-const Error = error{ OutOfMemory, WriteFailed };
-
-const Renderer = struct {
-    arena: Allocator,
-    interner: *const InternPool,
-    source: []const u8,
-    w: *std.Io.Writer,
-
-    fn text(self: *const Renderer, t: Token) []const u8 {
-        return tokenText(self.interner, self.source, t);
-    }
-
-    /// A step label's text without its `@` sigil (a real `@label` token spans the sigil). A
-    /// SYNTHETIC label is `freshNamed` (`simplify#7`): every label of one producer shares the
-    /// stem, so trimming the `#N` would collide them all — render it as the kebab label
-    /// `simplify-7` instead (labels and refs admit hyphens), which is unique AND legal.
-    fn label(self: *const Renderer, t: Token) Error![]const u8 {
-        if (t.start == t.end and t.name != InternPool.Index.none) {
-            const bytes = self.interner.stringBytes(t.name);
-            if (std.mem.indexOfScalar(u8, bytes, '#')) |i| {
-                return std.fmt.allocPrint(self.arena, "{s}-{s}", .{ bytes[0..i], bytes[i + 1 ..] });
-            }
-            return bytes;
-        }
-        const s = self.text(t);
-        return if (s.len > 0 and s[0] == '@') s[1..] else s;
-    }
-
-    fn decl(self: *Renderer, d: *const ast.Decl) Error!void {
-        switch (d.*) {
-            .theorem => |t| switch (t) {
-                .local => |l| {
-                    try self.factHead("theorem", l.fact);
-                    try self.w.writeAll("proof\n");
-                    try self.steps(l.steps);
-                    try self.w.writeAll("qed\n");
-                },
-                .alias => |a| try self.w.print("theorem {s} = {s}\n", .{ displayName(self.text(a.name)), self.text(a.target) }),
-            },
-            .axiom => |a| try self.factOrAlias("axiom", a),
-            .hole => |a| try self.factOrAlias("hole", a),
-            else => try self.w.writeAll("// (not a fact declaration)\n"),
-        }
-    }
-
-    fn factOrAlias(self: *Renderer, kw: []const u8, a: ast.Axiom) Error!void {
-        switch (a) {
-            .local => |f| try self.factHead(kw, f),
-            .alias => |al| try self.w.print("{s} {s} = {s}\n", .{ kw, displayName(self.text(al.name)), self.text(al.target) }),
-        }
-    }
-
-    /// `<kw> <name>[(p: A -> B, x: S)]: <formula>\n`
-    fn factHead(self: *Renderer, kw: []const u8, f: ast.Fact) Error!void {
-        try self.w.print("{s} {s}", .{ kw, displayName(self.text(f.name)) });
-        // a non-null but EMPTY param list is a schema with no params (a producer's context-free
-        // synthetic); `()` is not grammar, so it prints as a plain fact.
-        if (f.params) |ps| if (ps.len > 0) {
-            try self.w.writeAll("(");
-            for (ps, 0..) |prm, i| {
-                if (i > 0) try self.w.writeAll(", ");
-                // reprint in the SURFACE syntax, so the dump is re-readable: `x: Nat`,
-                // `prop(Nat)`, `f(Item) => Item`.
-                try self.w.print("{s}", .{self.text(prm.name)});
-                switch (prm.kind) {
-                    .value => |t| try self.w.print(": {s}", .{self.text(t)}),
-                    .pred, .oper => {
-                        try self.w.writeAll("(");
-                        for (prm.argSorts(), 0..) |a, j| {
-                            if (j > 0) try self.w.writeAll(", ");
-                            try self.w.print("{s}", .{self.text(a)});
-                        }
-                        try self.w.writeAll(")");
-                        if (prm.resultSort()) |rt| try self.w.print(" => {s}", .{self.text(rt)});
-                    },
-                }
-            }
-            try self.w.writeAll(")");
-        };
-        try self.w.writeAll(": ");
-        try self.expr(f.formula);
-        try self.w.writeAll("\n");
-    }
-
-    /// One pending block of steps. A frame renders its `header` (a case arm's `@arm |` /
-    /// `assume … {`) when first entered and its `closer` when exhausted.
-    const Frame = struct {
-        steps: []const ast.Step,
-        idx: usize = 0,
-        depth: u32,
-        header: ?ast.Step.CaseBlock.Arm = null,
-        closer: ?[]const u8 = null,
-    };
-
-    /// Render a proof body. ITERATIVE over block nesting (an explicit frame stack — no
-    /// recursion): a block step prints its header line(s) and pushes a frame for its body.
-    fn steps(self: *Renderer, top: []const ast.Step) Error!void {
-        var stack: std.ArrayList(Frame) = .empty;
-        try stack.append(self.arena, .{ .steps = top, .depth = 1 });
-        while (stack.items.len > 0) {
-            const last = stack.items.len - 1;
-            const fr = stack.items[last];
-            if (fr.idx == 0) if (fr.header) |arm| {
-                const pad = try self.indent(fr.depth - 1);
-                try self.w.print("{s}@{s} |\n{s}  assume ", .{ pad, try self.label(arm.label), pad });
-                try self.expr(arm.assumption);
-                try self.w.writeAll(" {\n");
-            };
-            if (fr.idx >= fr.steps.len) {
-                if (fr.closer) |c| try self.w.writeAll(c);
-                _ = stack.pop();
-                continue;
-            }
-            stack.items[last].idx += 1;
-            const s = fr.steps[fr.idx];
-            const depth = fr.depth;
-            const pad = try self.indent(depth);
-            const closer = try std.fmt.allocPrint(self.arena, "{s}  }}\n", .{pad});
-            try self.w.print("{s}@{s} |\n{s}  ", .{ pad, try self.label(s.label), pad });
-            switch (s.body) {
-                .claim => |c| {
-                    try self.expr(c.formula);
-                    try self.w.print("\n{s}  [", .{pad});
-                    try self.justification(c);
-                    try self.w.writeAll("]\n");
-                },
-                .assume => |b| {
-                    try self.w.writeAll("assume ");
-                    try self.expr(b.formula);
-                    try self.w.writeAll(" {\n");
-                    try stack.append(self.arena, .{ .steps = b.steps, .depth = depth + 1, .closer = closer });
-                },
-                .fix => |b| {
-                    try self.w.print("fix {s}: {s} {{\n", .{ self.text(b.name), self.text(b.sort) });
-                    try stack.append(self.arena, .{ .steps = b.steps, .depth = depth + 1, .closer = closer });
-                },
-                .unpack => |b| {
-                    try self.w.print("unpack {s}: {s} from {s} {{\n", .{ self.text(b.name), self.text(b.sort), self.text(b.from) });
-                    try stack.append(self.arena, .{ .steps = b.steps, .depth = depth + 1, .closer = closer });
-                },
-                .case => |b| {
-                    try self.expr(b.goal);
-                    try self.w.print("\n{s}  case {s} {{\n", .{ pad, self.text(b.disj) });
-                    // the case's own closer, then its arms (reversed, so they pop in order);
-                    // each arm is an assume-block one level in, its body one further.
-                    try stack.append(self.arena, .{ .steps = &.{}, .depth = depth, .closer = closer });
-                    const arm_pad = try self.indent(depth + 1);
-                    var i: usize = b.arms.len;
-                    while (i > 0) {
-                        i -= 1;
-                        try stack.append(self.arena, .{
-                            .steps = b.arms[i].steps,
-                            .depth = depth + 2,
-                            .header = b.arms[i],
-                            .closer = try std.fmt.allocPrint(self.arena, "{s}  }}\n", .{arm_pad}),
-                        });
-                    }
-                },
-            }
-        }
-    }
-
-    /// The bracket body of a claim: `<by|using> <rule>[ SCHEMA|(theory)][(args)][ fallback(t)][ refs…]`.
-    fn justification(self: *Renderer, c: ast.Step.Claim) Error!void {
-        const rule = self.text(c.rule);
-        try self.w.print("{s} {s}", .{ @tagName(c.kind), rule });
-        if (c.schema) |s| switch (c.schema_form) {
-            // `instantiation NAME(args)` / `specialize HEAD(args)`
-            .head => try self.w.print(" {s}", .{try self.label(s)}),
-            // `model(M)`, `theory(I)`, `polynomial(peano)`, `definition(N)`
-            .parenthesized => try self.w.print("({s})", .{try self.label(s)}),
-        };
-        if (c.args.len > 0) {
-            try self.w.writeAll("(");
-            for (c.args, 0..) |a, i| {
-                if (i > 0) try self.w.writeAll(", ");
-                try self.expr(a);
-            }
-            try self.w.writeAll(")");
-        }
-        if (c.fallback) |fb| try self.w.print(" fallback({s})", .{self.text(fb)});
-        for (c.refs) |r| try self.w.print(" {s}", .{try self.label(r)});
-        for (c.substitutions) |s| try self.w.print(" {s}({s} <- {s})", .{ self.text(s.tactic), self.text(s.source), self.text(s.target) });
-    }
-
-    /// Two spaces per depth level.
-    fn indent(self: *Renderer, depth: u32) Error![]const u8 {
-        const buf = try self.arena.alloc(u8, depth * 2);
-        @memset(buf, ' ');
-        return buf;
-    }
-
-    // -- expressions --
-
-    const Act = union(enum) {
-        text: []const u8,
-        node: struct { e: *const ast.Expr, paren: bool },
-    };
-
-    /// Render an expression. ITERATIVE (an explicit action stack — no recursion): expanding a
-    /// node pushes its pieces REVERSED so they pop in emission order. Parentheses follow the
-    /// parser's grammar so the output re-parses: the mixed-boolean-operator rule (a different
-    /// boolean operator as an operand is parenthesized), `->` right-associative, and/or/iff
-    /// left-associative, a quantifier only bare as the right side of `->`.
-    fn expr(self: *Renderer, e0: *const ast.Expr) Error!void {
-        var stack: std.ArrayList(Act) = .empty;
-        try stack.append(self.arena, .{ .node = .{ .e = e0, .paren = false } });
-        while (stack.pop()) |act| switch (act) {
-            .text => |s| try self.w.writeAll(s),
-            .node => |n| {
-                var acts: std.ArrayList(Act) = .empty;
-                if (n.paren) try acts.append(self.arena, .{ .text = "(" });
-                switch (n.e.*) {
-                    .name => |t| try acts.append(self.arena, .{ .text = self.text(t) }),
-                    .call => |c| {
-                        try acts.append(self.arena, .{ .text = try std.fmt.allocPrint(self.arena, "{s}(", .{self.text(c.callee)}) });
-                        for (c.args, 0..) |a, i| {
-                            if (i > 0) try acts.append(self.arena, .{ .text = ", " });
-                            try acts.append(self.arena, .{ .node = .{ .e = a, .paren = false } });
-                        }
-                        try acts.append(self.arena, .{ .text = ")" });
-                    },
-                    .binary => |b| {
-                        try acts.append(self.arena, .{ .node = .{ .e = b.lhs, .paren = needParen(b.op, b.lhs, .left) } });
-                        try acts.append(self.arena, .{ .text = opText(b.op) });
-                        try acts.append(self.arena, .{ .node = .{ .e = b.rhs, .paren = needParen(b.op, b.rhs, .right) } });
-                    },
-                    .not => |nn| {
-                        try acts.append(self.arena, .{ .text = "not " });
-                        try acts.append(self.arena, .{ .node = .{ .e = nn.operand, .paren = switch (nn.operand.*) {
-                            .binary, .quant, .lambda => true,
-                            .name, .call, .not => false,
-                        } } });
-                    },
-                    .quant => |q| {
-                        try acts.append(self.arena, .{ .text = if (q.q == .forall) "forall " else "exists " });
-                        try acts.append(self.arena, .{ .text = try self.binders(q.binders) });
-                        try acts.append(self.arena, .{ .text = "; " });
-                        try acts.append(self.arena, .{ .node = .{ .e = q.body, .paren = false } });
-                    },
-                    .lambda => |l| {
-                        try acts.append(self.arena, .{ .text = "fun " });
-                        try acts.append(self.arena, .{ .text = try self.binders(l.binders) });
-                        try acts.append(self.arena, .{ .text = " => " });
-                        try acts.append(self.arena, .{ .node = .{ .e = l.body, .paren = false } });
-                    },
-                }
-                if (n.paren) try acts.append(self.arena, .{ .text = ")" });
-                var i: usize = acts.items.len;
-                while (i > 0) {
-                    i -= 1;
-                    try stack.append(self.arena, acts.items[i]);
-                }
-            },
-        };
-    }
-
-    /// `x, y: S[ where g]` — a binder list shares one sort/guard by construction (the parser
-    /// reads one `names: sort` group per quantifier; delaboration emits one binder per level).
-    fn binders(self: *Renderer, bs: []const ast.Binder) Error![]const u8 {
-        var out: std.Io.Writer.Allocating = .init(self.arena);
-        const w = &out.writer;
-        for (bs, 0..) |b, i| {
-            if (i > 0) try w.writeAll(", ");
-            try w.writeAll(self.text(b.name));
-        }
-        if (bs.len > 0) {
-            try w.print(": {s}", .{self.text(bs[0].sort)});
-            if (bs[0].guard) |g| try w.print(" where {s}", .{self.text(g)});
-        }
-        return out.toOwnedSlice();
-    }
-};
-
-fn opText(op: ast.Expr.BinOp) []const u8 {
-    return switch (op) {
-        .implies => " -> ",
-        .and_op => " and ",
-        .or_op => " or ",
-        .iff => " iff ",
-        .equal => " = ",
-        .not_equal => " != ",
-    };
-}
-
-fn isBoolean(op: ast.Expr.BinOp) bool {
-    return switch (op) {
-        .implies, .and_op, .or_op, .iff => true,
-        .equal, .not_equal => false,
-    };
-}
-
-const Side = enum { left, right };
-
-/// Must `child`, as the `side` operand of a binary `op`, be parenthesized to re-parse as the
-/// same tree? (See `parser.parseExpr` / `requireExplicit`.)
-fn needParen(op: ast.Expr.BinOp, child: *const ast.Expr, side: Side) bool {
-    switch (child.*) {
-        .name, .call => return false,
-        .not => return isBoolean(op), // the paren rule: `not` under a boolean operator
-        .quant, .lambda => return !(op == .implies and side == .right), // `->`'s rhs is a full expr
-        .binary => |cb| {
-            if (!isBoolean(op)) return true; // a comparison's operands are unary-level
-            if (!isBoolean(cb.op)) return false; // `a = b and …`: comparisons bind tighter
-            if (cb.op != op) return true; // the mixed-boolean-operator rule
-            // same operator: `->` is right-associative, and/or/iff left-associative.
-            return if (op == .implies) side == .left else side == .right;
-        },
-    }
+    var out: Canvas = .initGenerated(arena, source, interner);
+    try decl.render(&out);
+    return out.finish();
 }
 
 // --- selector resolution -----------------------------------------------------------------
@@ -796,19 +455,6 @@ fn parseTest(arena: Allocator, source: []const u8) !ast.File {
     return file;
 }
 
-test "tokenText: a synthetic `x#3` token prints `x`; a real token prints its source span" {
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var interner = try InternPool.init(arena);
-    const synthetic: Token = .{ .tag = .identifier, .start = 0, .end = 0, .name = try interner.internString("x#3") };
-    try testing.expectEqualStrings("x", tokenText(&interner, "unused", synthetic));
-    const plain: Token = .{ .tag = .identifier, .start = 0, .end = 0, .name = try interner.internString("plain") };
-    try testing.expectEqualStrings("plain", tokenText(&interner, "", plain));
-    const real: Token = .{ .tag = .identifier, .start = 4, .end = 7 };
-    try testing.expectEqualStrings("foo", tokenText(&interner, "abc foo", real));
-}
-
 test "renderDecl: the reprint RE-PARSES to the same tree (render ∘ parse is idempotent) and keeps every construct" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -823,31 +469,13 @@ test "renderDecl: the reprint RE-PARSES to the same tree (render ∘ parse is id
     const twice = try renderDecl(arena, &interner, once, &again.decls[again.decls.len - 1]);
     try testing.expectEqualStrings(once, twice);
     // spot-check the shapes that need care.
-    try testing.expect(std.mem.indexOf(u8, once, "theorem shape(prop(Nat), k: Nat): forall x, y: Nat; (even(x) and (not even(y))) -> add(x, y) != ZERO -> exists z: Nat; add(z, z) = x\n") != null);
+    try testing.expect(std.mem.indexOf(u8, once, "theorem shape(prop(Nat), k: Nat):\n  forall x, y: Nat; (even(x) and (not even(y))) -> add(x, y) != ZERO -> exists z: Nat; add(z, z) = x\n") != null);
     try testing.expect(std.mem.indexOf(u8, once, "assume even(x) or (even(x) -> even(x)) {") != null);
     try testing.expect(std.mem.indexOf(u8, once, "case restated {") != null);
     try testing.expect(std.mem.indexOf(u8, once, "[using arithmetic(peano) fallback(addZeroLeft) restated]") != null);
     try testing.expect(std.mem.indexOf(u8, once, "[using instantiation addZeroLeft(fun n: Nat => even(n), succ(ZERO))]") != null);
     try testing.expect(std.mem.indexOf(u8, once, "[using specialize addZeroLeft(ZERO)]") != null);
     try testing.expect(std.mem.indexOf(u8, once, "[by apply_at(ZERO) inst]") != null);
-}
-
-test "needParen: `->` is right-associative, and/or left-associative, mixed boolean operators and quantifiers parenthesize" {
-    const a: ast.Expr = .{ .name = .{ .tag = .identifier, .start = 0, .end = 1 } };
-    const imp: ast.Expr = .{ .binary = .{ .op = .implies, .tok = a.name, .lhs = &a, .rhs = &a } };
-    const conj: ast.Expr = .{ .binary = .{ .op = .and_op, .tok = a.name, .lhs = &a, .rhs = &a } };
-    const eq: ast.Expr = .{ .binary = .{ .op = .equal, .tok = a.name, .lhs = &a, .rhs = &a } };
-    const q: ast.Expr = .{ .quant = .{ .q = .forall, .tok = a.name, .binders = &.{}, .body = &a } };
-    try testing.expect(needParen(.implies, &imp, .left));
-    try testing.expect(!needParen(.implies, &imp, .right));
-    try testing.expect(!needParen(.and_op, &conj, .left));
-    try testing.expect(needParen(.and_op, &conj, .right));
-    try testing.expect(needParen(.implies, &conj, .right)); // mixed
-    try testing.expect(!needParen(.and_op, &eq, .left)); // a comparison binds tighter
-    try testing.expect(needParen(.equal, &eq, .left));
-    try testing.expect(!needParen(.implies, &q, .right));
-    try testing.expect(needParen(.implies, &q, .left));
-    try testing.expect(needParen(.and_op, &q, .right));
 }
 
 test "selector: a line inside a nested block resolves to that step's rule token; a label inside fix/assume/case resolves; a block label does not" {

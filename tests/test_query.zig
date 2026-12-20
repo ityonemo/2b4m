@@ -413,12 +413,12 @@ pub fn addTests(
         \\proof
         \\  @assume-ant0 |
         \\    assume forall b1: T; f(b1) = b1 {
-        \\    @the-head-law |
-        \\      forall b1: T; f(b1) = b1
-        \\      [by hypothesis assume-ant0]
-        \\    @elim0 |
-        \\      f(p1) = p1
-        \\      [by apply_at(p1) the-head-law]
+        \\      @the-head-law |
+        \\        forall b1: T; f(b1) = b1
+        \\        [by hypothesis assume-ant0]
+        \\      @elim0 |
+        \\        f(p1) = p1
+        \\        [by apply_at(p1) the-head-law]
         \\    }
         \\  @conclusion |
         \\    (forall b1: T; f(b1) = b1) -> f(p1) = p1

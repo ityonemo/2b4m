@@ -2951,12 +2951,13 @@ number** or an enclosing **theorem + step-label** pair.
 
 ```
 $ 2b4m debug accelerant tests/cases/tactics/farkas/farkas.b4m belowBothWaysIsAbsurd conclusion
-theorem arithmetic: forall b1: Nat; forall b2: Nat; lessThan(b1, b2) -> lessThan(b2, b1) -> lessThan(b1, b1)
+theorem arithmetic:
+  forall b1: Nat; forall b2: Nat; lessThan(b1, b2) -> lessThan(b2, b1) -> lessThan(b1, b1)
 proof
   ...
-          @arith-26 |
-            lessThan(a, a)
-            [by modus_ponens arith-25 order-hyp-17]
+                  @arith-26 |
+                    lessThan(a, a)
+                    [by modus_ponens arith-25 order-hyp-17]
   ...
 qed
 ```
@@ -2969,7 +2970,9 @@ SOURCE vocabulary, the model reprint is the TARGET-space formula the kernel actu
 re-checked, and a transfer onto a refined sort shows its relativization (a guard premise per
 binder). Asking for a space the step did not produce lists the spaces it did.
 
-The output round-trips: fed back through `2b4m check` it re-verifies from scratch.
+The reprint is laid out as `2b4m fmt` lays out source, by the same code, with the parentheses
+the grammar needs added where the generated tree records none. The output round-trips: fed
+back through `2b4m check` it re-verifies from scratch.
 It loads through the full multi-file loader, so it works on files with imports
 (and on recursive synthetics like a `model` materialization citing another). The
 kernel-steps → 2b4m-source renderer underneath is also the IR a mechanical

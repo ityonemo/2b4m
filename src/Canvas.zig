@@ -11,11 +11,15 @@
 //! COMMENTS HAVE NO NODE, only a position (`ast.Trivia`). `reach(at)` writes every one that
 //! starts before `at`, and `token` reaches its own position first, so one in the middle of a
 //! formula survives without any `render` method knowing it is there.
+//!
+//! A GENERATED declaration (an accelerant's certificate) has tokens with no source text: their
+//! names live in the interner, which `init` then takes. Such a tree has no comments either.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Token = @import("lexer.zig").Token;
 const ast = @import("ast.zig");
+const InternPool = @import("InternPool.zig");
 
 const Canvas = @This();
 
@@ -29,6 +33,8 @@ pub const Error = Allocator.Error;
 
 arena: Allocator,
 source: []const u8,
+/// spells the tokens that have no source text; null for a parsed file
+interner: ?*const InternPool = null,
 /// in source order; `next_trivia` is the first one not written yet
 trivia: []const ast.Trivia,
 next_trivia: usize = 0,
@@ -47,6 +53,12 @@ const Gap = enum { none, space, line, blank };
 
 pub fn init(arena: Allocator, source: []const u8, trivia: []const ast.Trivia) Canvas {
     return .{ .arena = arena, .source = source, .trivia = trivia };
+}
+
+/// A canvas for a generated declaration, whose tokens the interner spells.
+/// A real token in it (one copied from a step) spells from `source`.
+pub fn initGenerated(arena: Allocator, source: []const u8, interner: *const InternPool) Canvas {
+    return .{ .arena = arena, .source = source, .trivia = &.{}, .interner = interner };
 }
 
 /// Separate the last text from the next with one space.
@@ -88,15 +100,47 @@ pub fn text(self: *Canvas, bytes: []const u8) Error!void {
     self.column += bytes.len;
 }
 
-/// Write a source token, after every comment that precedes it.
+/// Write a token, after every comment that precedes it.
 pub fn token(self: *Canvas, t: Token) Error!void {
     try self.reach(t.start);
-    try self.text(self.source[t.start..t.end]);
+    try self.text(self.spelling(t));
 }
 
-/// The source text of a token, for a caller building a string of its own.
+/// The text of a token, for a caller building a string of its own. A generated token spells
+/// its interned name with every mangle trimmed: `{hash}` (accelerant naming), `#` (hygiene),
+/// `$`. A `.symbol` token spells its entity's name, an anonymous one as `_`.
 pub fn spelling(self: *const Canvas, t: Token) []const u8 {
-    return self.source[t.start..t.end];
+    const interner = self.interner orelse return self.source[t.start..t.end];
+    if (t.tag == .symbol) {
+        // a namespaced symbol token carries the NAME itself; the exact and term-derived forms
+        // carry the entity (see Elab.resolveSymbolTok)
+        if (t.qualifier != .universe and t.qualifier != InternPool.Index.none) return interner.stringBytes(t.name);
+        const name = interner.nameOf(t.name);
+        return if (name == InternPool.Index.none) "_" else interner.stringBytes(name);
+    }
+    if (t.start != t.end or t.name == InternPool.Index.none) return self.source[t.start..t.end];
+    const bytes = interner.stringBytes(t.name);
+    var end = bytes.len;
+    for ([_]u8{ '{', '#', '$' }) |ch| {
+        if (std.mem.indexOfScalar(u8, bytes, ch)) |i| end = @min(end, i);
+    }
+    return bytes[0..end];
+}
+
+/// The text of a step label or a reference to one. A generated label is `freshNamed`
+/// (`simplify#7`): every label of one producer shares the stem, so it spells as the kebab
+/// label `simplify-7`, which is unique and legal, where trimming would collide them.
+pub fn labelSpelling(self: *const Canvas, t: Token) Error![]const u8 {
+    const interner = self.interner orelse return self.spelling(t);
+    if (t.tag == .symbol or t.start != t.end or t.name == InternPool.Index.none) return self.spelling(t);
+    const bytes = interner.stringBytes(t.name);
+    const i = std.mem.indexOfScalar(u8, bytes, '#') orelse return bytes;
+    return std.mem.concat(self.arena, u8, &.{ bytes[0..i], "-", bytes[i + 1 ..] });
+}
+
+/// How many columns a token takes.
+pub fn widthOf(self: *const Canvas, t: Token) usize {
+    return self.spelling(t).len;
 }
 
 /// Write every comment that starts before `at`, keeping the pending gap for what follows.
@@ -167,4 +211,24 @@ pub fn fits(self: *const Canvas, len: usize) bool {
 pub fn finish(self: *Canvas) Error![]const u8 {
     if (!self.atLineStart() and !self.ended_verbatim) try self.out.append(self.arena, '\n');
     return self.out.items;
+}
+
+// --- tests ---
+
+const testing = std.testing;
+
+test "a generated token spells its interned name with the mangle trimmed; a label keeps its number" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var interner = try InternPool.init(arena);
+    const canvas: Canvas = .initGenerated(arena, "abc foo", &interner);
+    const hygienic: Token = .{ .tag = .identifier, .start = 0, .end = 0, .name = try interner.internString("x#3") };
+    try testing.expectEqualStrings("x", canvas.spelling(hygienic));
+    try testing.expectEqualStrings("x-3", try canvas.labelSpelling(hygienic));
+    const mangled: Token = .{ .tag = .identifier, .start = 0, .end = 0, .name = try interner.internString("lemma{m2}") };
+    try testing.expectEqualStrings("lemma", canvas.spelling(mangled));
+    const real: Token = .{ .tag = .identifier, .start = 4, .end = 7 };
+    try testing.expectEqualStrings("foo", canvas.spelling(real));
+    try testing.expectEqual(@as(usize, 3), canvas.widthOf(real));
 }

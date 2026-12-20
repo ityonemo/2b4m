@@ -15,8 +15,10 @@ const Canvas = @import("Canvas.zig");
 const Error = Canvas.Error;
 
 /// Where an expression sits: `indent` is where its continuation lines start, `tail` how many
-/// columns the caller still has to write after it on its last line.
-pub const Place = struct { indent: usize, tail: usize = 0 };
+/// columns the caller still has to write after it on its last line, `paren` whether the
+/// grammar needs it parenthesized there, which only a generated tree, having recorded no
+/// parentheses, leaves to the renderer.
+pub const Place = struct { indent: usize, tail: usize = 0, paren: bool = false };
 
 /// Write `items` as `open a, b, c close`, one per line when the list does not fit.
 fn renderList(out: *Canvas, open: []const u8, items: []const []const u8, close: []const u8, place: Place) Error!void {
@@ -61,7 +63,7 @@ pub const Binder = struct {
         for (binders, 0..) |b, i| {
             try out.token(b.name);
             const more = i + 1 < binders.len;
-            if (!more or binders[i + 1].sort.start != b.sort.start) {
+            if (!more or !binders[i + 1].sharesGroup(b)) {
                 try out.text(":");
                 out.space();
                 try out.token(b.sort);
@@ -79,15 +81,29 @@ pub const Binder = struct {
         }
     }
 
+    /// Is `self` written in `other`'s `names: sort` group? Parsed binders share the sort's
+    /// token; generated ones, whose tokens have no position, share a sort and guard by name.
+    fn sharesGroup(self: Binder, other: Binder) bool {
+        if (self.sort.start != self.sort.end or other.sort.start != other.sort.end) return self.sort.start == other.sort.start;
+        if (!sameName(self.sort, other.sort)) return false;
+        const a = self.guard orelse return other.guard == null;
+        const b = other.guard orelse return false;
+        return sameName(a, b);
+    }
+
+    fn sameName(a: Token, b: Token) bool {
+        return a.tag == b.tag and a.name == b.name and a.qualifier == b.qualifier;
+    }
+
     /// How many columns `renderGroups` takes on one line.
-    fn groupsWidth(binders: []const Binder) usize {
+    fn groupsWidth(binders: []const Binder, out: *const Canvas) usize {
         var len: usize = 0;
         for (binders, 0..) |b, i| {
-            len += widthOf(b.name);
+            len += out.widthOf(b.name);
             const more = i + 1 < binders.len;
-            if (!more or binders[i + 1].sort.start != b.sort.start) {
-                len += ": ".len + widthOf(b.sort);
-                if (b.guard) |g| len += " where ".len + widthOf(g);
+            if (!more or !binders[i + 1].sharesGroup(b)) {
+                len += ": ".len + out.widthOf(b.sort);
+                if (b.guard) |g| len += " where ".len + out.widthOf(g);
             }
             if (more) len += ", ".len;
         }
@@ -104,10 +120,6 @@ pub const Binder = struct {
         try renderList(out, "(", items, ")", place);
     }
 };
-
-fn widthOf(t: Token) usize {
-    return t.end - t.start;
-}
 
 /// A schema parameter. Three KINDS, distinguished by shape rather than by a keyword — the
 /// parser decides on one-token lookahead after the name (see `parseSchemaParams`):
@@ -227,6 +239,10 @@ pub const Expr = union(enum) {
         body: *const Expr,
         /// wrapped in explicit parentheses in the source; only `fmt` reads it
         paren: bool = false,
+
+        fn word(self: Quant) []const u8 {
+            return if (self.q == .forall) "forall" else "exists";
+        }
     };
     pub const Lambda = struct {
         tok: Token,
@@ -257,25 +273,80 @@ pub const Expr = union(enum) {
     }
 
     /// How many columns the expression takes on one line.
-    pub fn flatWidth(self: *const Expr) usize {
+    pub fn flatWidth(self: *const Expr, out: *const Canvas) usize {
         const parens: usize = if (self.isParenthesized()) 2 else 0;
         return parens + switch (self.*) {
-            .name => |t| widthOf(t),
+            .name => |t| out.widthOf(t),
             .call => |c| blk: {
-                var len = widthOf(c.callee) + 2;
-                for (c.args, 0..) |a, i| len += a.flatWidth() + @as(usize, if (i == 0) 0 else 2);
+                var len = out.widthOf(c.callee) + 2;
+                for (c.args, 0..) |a, i| len += a.flatWidth(out) + @as(usize, if (i == 0) 0 else 2);
                 break :blk len;
             },
-            .binary => |b| b.lhs.flatWidth() + b.rhs.flatWidth() + widthOf(b.tok) + 2,
-            .not => |n| "not ".len + n.operand.flatWidth(),
-            .quant => |q| widthOf(q.tok) + 1 + Binder.groupsWidth(q.binders) + "; ".len + q.body.flatWidth(),
-            .lambda => |l| "fun ".len + Binder.groupsWidth(l.binders) + " => ".len + l.body.flatWidth(),
+            .binary => |b| b.lhs.widthAs(needsParens(b.op, b.lhs, .left), out) +
+                b.rhs.widthAs(needsParens(b.op, b.rhs, .right), out) + opWord(b.op).len + 2,
+            .not => |n| "not ".len + n.operand.widthAs(n.operand.needsParensUnderNot(), out),
+            .quant => |q| q.word().len + 1 + Binder.groupsWidth(q.binders, out) + "; ".len + q.body.flatWidth(out),
+            .lambda => |l| "fun ".len + Binder.groupsWidth(l.binders, out) + " => ".len + l.body.flatWidth(out),
+        };
+    }
+
+    /// `flatWidth`, with the parentheses `paren` adds where the tree records none.
+    fn widthAs(self: *const Expr, paren: bool, out: *const Canvas) usize {
+        return self.flatWidth(out) + @as(usize, if (paren and !self.isParenthesized()) 2 else 0);
+    }
+
+    const Side = enum { left, right };
+
+    /// Must `child`, as the `side` operand of a binary `op`, be parenthesized to read back as
+    /// the same tree (see `Parser.parseExpr` and `requireExplicit`)? A different boolean
+    /// operator, or a `not`, under a boolean operator is; `->` nests to the right and the other
+    /// boolean operators to the left; a comparison's operands are unary; a quantifier or
+    /// lambda is bare only as the right side of `->`.
+    fn needsParens(op: BinOp, child: *const Expr, side: Side) bool {
+        switch (child.*) {
+            .name, .call => return false,
+            .not => return isBoolean(op),
+            .quant, .lambda => return !(op == .implies and side == .right),
+            .binary => |inner| {
+                if (!isBoolean(op)) return true;
+                if (!isBoolean(inner.op)) return false;
+                if (inner.op != op) return true;
+                return if (op == .implies) side == .left else side == .right;
+            },
+        }
+    }
+
+    /// Must the expression be parenthesized as the operand of `not`, which binds tightest?
+    fn needsParensUnderNot(self: *const Expr) bool {
+        return switch (self.*) {
+            .binary, .quant, .lambda => true,
+            .name, .call, .not => false,
+        };
+    }
+
+    /// An operator is written from its node, since a generated one has no token text.
+    fn opWord(op: BinOp) []const u8 {
+        return switch (op) {
+            .implies => "->",
+            .and_op => "and",
+            .or_op => "or",
+            .iff => "iff",
+            .equal => "=",
+            .not_equal => "!=",
+        };
+    }
+
+    fn isBoolean(op: BinOp) bool {
+        return switch (op) {
+            .implies, .and_op, .or_op, .iff => true,
+            .equal, .not_equal => false,
         };
     }
 
     pub fn render(self: *const Expr, out: *Canvas, place: Place) Error!void {
-        const flat = out.fits(self.flatWidth() + place.tail);
-        if (!self.isParenthesized()) return self.renderBare(out, place, flat);
+        const paren = place.paren or self.isParenthesized();
+        const flat = out.fits(self.widthAs(place.paren, out) + place.tail);
+        if (!paren) return self.renderBare(out, .{ .indent = place.indent, .tail = place.tail }, flat);
         try out.text("(");
         try self.renderBare(out, .{ .indent = place.indent + 1, .tail = place.tail + 1 }, flat);
         try out.text(")");
@@ -286,23 +357,26 @@ pub const Expr = union(enum) {
         switch (self.*) {
             .name => |t| try out.token(t),
             .not => |n| {
-                try out.token(n.tok);
+                try out.reach(n.tok.start);
+                try out.text("not");
                 out.space();
-                try n.operand.render(out, place);
+                try n.operand.render(out, .{ .indent = place.indent, .tail = place.tail, .paren = n.operand.needsParensUnderNot() });
             },
             .call => |c| {
                 try out.token(c.callee);
                 try renderArgs(c.args, out, place, flat);
             },
             .quant => |q| {
-                try out.token(q.tok);
+                try out.reach(q.tok.start);
+                try out.text(q.word());
                 out.space();
                 try Binder.renderGroups(q.binders, out);
                 try out.text(";");
                 try renderBody(q.body, out, place, flat);
             },
             .lambda => |l| {
-                try out.token(l.tok);
+                try out.reach(l.tok.start);
+                try out.text("fun");
                 out.space();
                 try Binder.renderGroups(l.binders, out);
                 out.space();
@@ -311,12 +385,13 @@ pub const Expr = union(enum) {
             },
             .binary => |b| switch (b.op) {
                 .equal, .not_equal => {
-                    try b.lhs.render(out, .{ .indent = place.indent, .tail = widthOf(b.tok) + 1 });
+                    try b.lhs.render(out, .{ .indent = place.indent, .tail = opWord(b.op).len + 1, .paren = needsParens(b.op, b.lhs, .left) });
                     out.space();
-                    try out.token(b.tok);
+                    try out.reach(b.tok.start);
+                    try out.text(opWord(b.op));
                     const indent = place.indent + 2;
                     if (flat) out.space() else out.line(indent);
-                    try b.rhs.render(out, .{ .indent = indent, .tail = place.tail });
+                    try b.rhs.render(out, .{ .indent = indent, .tail = place.tail, .paren = needsParens(b.op, b.rhs, .right) });
                 },
                 .implies, .and_op, .or_op, .iff => try self.renderChain(out, place, flat),
             },
@@ -333,7 +408,7 @@ pub const Expr = union(enum) {
         if (body.* == .quant and !body.quant.paren) {
             const q = body.quant;
             out.space();
-            if (out.fits(widthOf(q.tok) + 1 + Binder.groupsWidth(q.binders) + 1)) return body.renderBare(out, place, false);
+            if (out.fits(q.word().len + 1 + Binder.groupsWidth(q.binders, out) + 1)) return body.renderBare(out, place, false);
             out.line(place.indent);
             return body.render(out, place);
         }
@@ -362,13 +437,17 @@ pub const Expr = union(enum) {
         }
         for (operands.items, 0..) |operand, i| {
             const last = i == operators.items.len;
+            // `->`'s operands are left sides but the last; the others' are right sides but the first
+            const side: Side = if (op == .implies) (if (last) .right else .left) else (if (i == 0) .left else .right);
             try operand.render(out, .{
                 .indent = place.indent,
-                .tail = if (last) place.tail else widthOf(operators.items[i]) + 1,
+                .tail = if (last) place.tail else opWord(op).len + 1,
+                .paren = needsParens(op, operand, side),
             });
             if (last) break;
             out.space();
-            try out.token(operators.items[i]);
+            try out.reach(operators.items[i].start);
+            try out.text(opWord(op));
             if (flat) out.space() else out.line(place.indent);
         }
     }
@@ -380,17 +459,17 @@ pub const Expr = union(enum) {
             const last = i + 1 == args.len;
             const tail = if (last) place.tail + 1 else 1;
             if (i != 0) out.space();
-            if (!flat and !out.fits(a.flatWidth() + tail)) out.line(place.indent + 2);
+            if (!flat and !out.fits(a.flatWidth(out) + tail)) out.line(place.indent + 2);
             try a.render(out, .{ .indent = place.indent + 2, .tail = tail });
             if (!last) try out.text(",");
         }
         try out.text(")");
     }
 
-    fn argsWidth(args: []const *const Expr) usize {
+    fn argsWidth(args: []const *const Expr, out: *const Canvas) usize {
         if (args.len == 0) return 0;
         var len: usize = "()".len + (args.len - 1) * ", ".len;
-        for (args) |a| len += a.flatWidth();
+        for (args) |a| len += a.flatWidth(out);
         return len;
     }
 };
@@ -460,8 +539,8 @@ pub const Step = struct {
             // a transferred schema's arguments follow its NAME, every other rule's follow the rule
             const after_ref = self.args.len != 0 and self.refs.len != 0 and self.refs[0].start < self.args[0].start();
             const head: []const u8 = if (self.schema) |s| switch (self.schema_form) {
-                .head => try std.mem.concat(arena, u8, &.{ rule, " ", out.spelling(s) }),
-                .parenthesized => try std.mem.concat(arena, u8, &.{ rule, "(", out.spelling(s), ")" }),
+                .head => try std.mem.concat(arena, u8, &.{ rule, " ", try out.labelSpelling(s) }),
+                .parenthesized => try std.mem.concat(arena, u8, &.{ rule, "(", try out.labelSpelling(s), ")" }),
             } else rule;
             try words.append(arena, .{
                 .text = try std.mem.concat(arena, u8, &.{ "[", @tagName(self.kind), " ", head }),
@@ -479,7 +558,7 @@ pub const Step = struct {
                 const takes_args = after_ref and r.start < self.args[0].start() and
                     (i + 1 == self.refs.len or self.refs[i + 1].start > self.args[0].start());
                 try words.append(arena, .{
-                    .text = out.spelling(r),
+                    .text = try out.labelSpelling(r),
                     .args = if (takes_args) self.args else &.{},
                     .at = r.start,
                 });
@@ -492,7 +571,7 @@ pub const Step = struct {
 
             for (words.items, 0..) |word, i| {
                 const tail: usize = if (i + 1 == words.items.len) 1 else 0;
-                const len = word.text.len + Expr.argsWidth(word.args) + tail;
+                const len = word.text.len + Expr.argsWidth(word.args, out) + tail;
                 if (i != 0) {
                     out.space();
                     if (!out.fits(len)) out.line(indent + 2);
@@ -528,7 +607,8 @@ pub const Step = struct {
                 out.space();
                 try out.text("from");
                 out.space();
-                try out.token(b.from);
+                try out.reach(b.from.start);
+                try out.text(try out.labelSpelling(b.from));
                 try renderBlock(b.steps, b.close, out, at);
             },
         }
@@ -538,7 +618,7 @@ pub const Step = struct {
         out.line(indent);
         try out.reach(label.start);
         try out.text("@");
-        try out.text(out.spelling(label));
+        try out.text(try out.labelSpelling(label));
         out.space();
         try out.text("|");
         out.line(indent + 2);
@@ -588,7 +668,8 @@ pub const Step = struct {
             out.line(indent);
             try out.reach(self.disj.start);
             try out.text("case ");
-            try out.token(self.disj);
+            try out.reach(self.disj.start);
+            try out.text(try out.labelSpelling(self.disj));
             out.space();
             try out.text("{");
             for (self.arms) |arm| {
@@ -713,7 +794,7 @@ pub const Oper = union(enum) {
             .local => |l| l,
         };
         try renderKeyword(out, "oper", l.name);
-        const result_width = " => ".len + widthOf(l.result) + @as(usize, if (l.definition != null) 1 else 0);
+        const result_width = " => ".len + out.widthOf(l.result) + @as(usize, if (l.definition != null) 1 else 0);
         if (l.params.len != 0) try Binder.renderParams(l.params, out, .{ .indent = 0, .tail = result_width });
         out.space();
         try out.text("=>");
@@ -722,7 +803,7 @@ pub const Oper = union(enum) {
         if (l.requires) |guard| {
             const tail: usize = if (l.definition != null) 1 else 0;
             out.space();
-            if (!out.fits("requires ".len + guard.flatWidth() + tail)) out.line(2);
+            if (!out.fits("requires ".len + guard.flatWidth(out) + tail)) out.line(2);
             try out.text("requires");
             out.space();
             try guard.render(out, .{ .indent = 4, .tail = tail });
@@ -774,8 +855,8 @@ pub const Definition = struct {
             out.line(2);
             try out.reach(self.body.start());
             const guard = self.guard orelse return self.body.render(out, .{ .indent = 4, .tail = tail });
-            const guard_width = " when ".len + guard.flatWidth() + tail;
-            const flat = out.fits(self.body.flatWidth() + guard_width);
+            const guard_width = " when ".len + guard.flatWidth(out) + tail;
+            const flat = out.fits(self.body.flatWidth(out) + guard_width);
             try self.body.render(out, .{ .indent = 4 });
             if (flat) out.space() else out.line(4);
             try out.text("when");
@@ -791,7 +872,7 @@ pub const Definition = struct {
             const body = clause.rhs;
             out.space();
             try out.text(if (clause.op == .iff) "iff" else "=");
-            if (out.fits(body.flatWidth())) out.space() else out.line(2);
+            if (out.fits(body.flatWidth(out))) out.space() else out.line(2);
             try out.reach(body.start());
             return body.render(out, .{ .indent = 2 });
         }
@@ -1017,7 +1098,7 @@ pub const Fact = struct {
             }
             try out.text(":");
             out.space();
-            if (!out.fits(d.clause.flatWidth())) out.line(2);
+            if (!out.fits(d.clause.flatWidth(out))) out.line(2);
             try d.clause.render(out, .{ .indent = 2 });
             if (d.existence) |e| {
                 out.line(2);
@@ -1035,10 +1116,11 @@ pub const Fact = struct {
             return;
         }
         try renderKeyword(out, keyword, self.name);
-        if (self.params) |params| {
-            const tail: usize = if (self.cites) |c| " cites :".len + widthOf(c) else 1;
+        // a generated schema may take no parameters, which is written as a plain fact
+        if (self.params) |params| if (params.len != 0) {
+            const tail: usize = if (self.cites) |c| " cites :".len + out.widthOf(c) else 1;
             try SchemaParam.renderAll(params, out, .{ .indent = 0, .tail = tail });
-        }
+        };
         if (self.cites) |c| {
             out.space();
             try out.text("cites");
@@ -1047,7 +1129,7 @@ pub const Fact = struct {
         }
         try out.text(":");
         out.space();
-        if (!out.fits(self.formula.flatWidth())) out.line(2);
+        if (!out.fits(self.formula.flatWidth(out))) out.line(2);
         try self.formula.render(out, .{ .indent = 2 });
     }
 };
@@ -1169,7 +1251,7 @@ pub const Decl = union(enum) {
                 out.space();
                 try out.text("=");
                 out.space();
-                if (!out.fits(d.value.flatWidth())) out.line(2);
+                if (!out.fits(d.value.flatWidth(out))) out.line(2);
                 try d.value.render(out, .{ .indent = 2 });
             },
             .oper => |o| try o.render(out),
@@ -1574,5 +1656,47 @@ test "Consistency.pairAt walks the canonical pair order" {
     for (want, 0..) |w, p| {
         try std.testing.expectEqual(w[0], four.pairAt(p).i);
         try std.testing.expectEqual(w[1], four.pairAt(p).j);
+    }
+}
+
+test "a generated tree, which records no parentheses, renders with the ones the grammar needs" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const source = "a b c";
+    const tok = struct {
+        fn at(start: u32) Token {
+            return .{ .tag = .identifier, .start = start, .end = start + 1 };
+        }
+    }.at;
+    const a: Expr = .{ .name = tok(0) };
+    const b: Expr = .{ .name = tok(2) };
+    const c: Expr = .{ .name = tok(4) };
+    const op: Token = .{ .tag = .arrow, .start = 0, .end = 0 };
+    const ab_imp: Expr = .{ .binary = .{ .op = .implies, .tok = op, .lhs = &a, .rhs = &b } };
+    const bc_and: Expr = .{ .binary = .{ .op = .and_op, .tok = op, .lhs = &b, .rhs = &c } };
+    const bc_eq: Expr = .{ .binary = .{ .op = .equal, .tok = op, .lhs = &b, .rhs = &c } };
+    const q: Expr = .{ .quant = .{ .q = .forall, .tok = op, .binders = &.{}, .body = &a } };
+    const not_a: Expr = .{ .not = .{ .tok = op, .operand = &a } };
+    const cases = [_]struct { e: Expr, want: []const u8 }{
+        // `->` nests to the right, so a left `->` is parenthesized and a right one is not
+        .{ .e = .{ .binary = .{ .op = .implies, .tok = op, .lhs = &ab_imp, .rhs = &c } }, .want = "(a -> b) -> c" },
+        .{ .e = .{ .binary = .{ .op = .implies, .tok = op, .lhs = &c, .rhs = &ab_imp } }, .want = "c -> a -> b" },
+        // `and` nests to the left; a different boolean operator is always explicit
+        .{ .e = .{ .binary = .{ .op = .and_op, .tok = op, .lhs = &a, .rhs = &bc_and } }, .want = "a and (b and c)" },
+        .{ .e = .{ .binary = .{ .op = .and_op, .tok = op, .lhs = &bc_and, .rhs = &a } }, .want = "b and c and a" },
+        .{ .e = .{ .binary = .{ .op = .or_op, .tok = op, .lhs = &bc_and, .rhs = &a } }, .want = "(b and c) or a" },
+        // a comparison binds tighter than a boolean operator, and `not` tighter than both
+        .{ .e = .{ .binary = .{ .op = .and_op, .tok = op, .lhs = &bc_eq, .rhs = &a } }, .want = "b = c and a" },
+        .{ .e = .{ .binary = .{ .op = .and_op, .tok = op, .lhs = &not_a, .rhs = &b } }, .want = "(not a) and b" },
+        .{ .e = .{ .not = .{ .tok = op, .operand = &bc_eq } }, .want = "not (b = c)" },
+        // a quantifier is bare only as the right side of `->`
+        .{ .e = .{ .binary = .{ .op = .implies, .tok = op, .lhs = &a, .rhs = &q } }, .want = "a -> forall ; a" },
+        .{ .e = .{ .binary = .{ .op = .and_op, .tok = op, .lhs = &a, .rhs = &q } }, .want = "a and (forall ; a)" },
+    };
+    for (cases) |case| {
+        var out: Canvas = .init(arena, source, &.{});
+        try case.e.render(&out, .{ .indent = 0 });
+        try std.testing.expectEqualStrings(case.want, out.out.items);
     }
 }

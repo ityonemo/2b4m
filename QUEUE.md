@@ -14,18 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: one printer of 2b4m source
-
-`2b4m fmt` prints a parsed file through the AST's `render` methods (`src/ast.zig`), which read
-the tree as written, comments included. `debug accelerant` prints a GENERATED certificate through
-its own `Renderer` (`src/debug/accelerant.zig`), because a synthetic declaration's tokens have no
-source text: their names live in the interner, and no parentheses are recorded, so it has to work
-out where they are needed. The same construct can therefore come out in two layouts.
-
-Giving `Canvas` a way to spell a token that has no source, and the `render` methods a way to add
-the parentheses a generated tree needs, would let the certificate printer go.
-
-## Then: an abstract linearity layer for continuity and differentiability
+## Next: an abstract linearity layer for continuity and differentiability
 
 **Scheduled ahead of the matrix design** (user, 2026-12-18). The earlier finding still governs
 HOW: linearity is a vector-space notion, so the work starts from the vector space
