@@ -12,6 +12,8 @@
 // `lessOrEqual` macros so everything composes.
 
 theory integer <<< "std/integer.b4m"
+theory integer_power <<< "std/integer/power.b4m"
+theory peano <<< "std/peano.b4m"
 
 // -- base vocabulary (mirrors std/integer/product.b4m so Seq/at/productUpTo and
 //    the divisibility/order macros line up) ----------------------------------
@@ -67,6 +69,7 @@ fact nonnegZero = integer.nonnegZero
 fact nonnegSucc = integer.nonnegSucc
 fact nonnegInduction = integer.nonnegInduction
 fact oneIsSuccZero = integer.oneIsSuccZero
+fact negOneLessThanZero = integer.negOneLessThanZero
 
 // -- ring algebra the arguments name explicitly -------------------------------
 
@@ -96,6 +99,8 @@ fact dividesSubtracts = integer.dividesSubtracts
 fact dividesTransitive = integer.dividesTransitive
 fact divisionAlgorithmExists = integer.divisionAlgorithmExists
 fact divisionAlgorithmUnique = integer.divisionAlgorithmUnique
+fact dividesOneImpliesUnit = integer.dividesOneImpliesUnit
+fact mulCancelLeft = integer.mulCancelLeft
 
 // -- the coprime-Bézout engine and its supporting sign lemmas -----------------
 
@@ -117,6 +122,19 @@ fact mulOneLeft = integer.mulOneLeft
 // ring layer.
 
 fact mulLeftSwap = integer.mulLeftSwap
+
+// -- natural powers, for the divisors of a prime power -------------------------
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper power = integer_power.power
+
+fact powerZero = integer_power.powerZero
+fact powerSucc = integer_power.powerSucc
+fact inductionNat = peano.induction
 
 // Additive left-swap `x+(y+r) = y+(x+r)` — the additive analog, again for the
 // `polynomial` normalizer. A pure ring lemma, aliased from integer.b4m's ring
@@ -144,6 +162,7 @@ intheory primeDividesProductImpliesMember
 intheory primeFactorExists
 intheory primeDoesNotDivideOne
 intheory infinitudeOfPrimes
+intheory aDivisorOfAPrimePowerIsOneOrAMultipleOfThePrime
 
 // `doesDivide` IS the multiple existential, so its eliminator is the identity.
 theorem divisibilityHasACofactor:
@@ -1553,4 +1572,245 @@ proof
       lessThan(ZERO, productUpTo(primes, count)) ->
       (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
     [by generalize generalize-primes]
+qed
+
+// -- THE DIVISORS OF A PRIME POWER -------------------------------------------------------------
+// A nonnegative divisor of p^e is 1 or a multiple of p, by induction on e. At e = 0 the divisor
+// divides 1, and nonnegativity rules out -1. At e + 1 a divisor d that p does not divide has
+// p^e · p = d · cofactor, so Euclid puts p in the cofactor; cancelling p leaves d | p^e, and the
+// inductive hypothesis makes d = 1.
+theorem aDivisorOfAPrimePowerIsOneOrAMultipleOfThePrime:
+  forall p: Int;
+    isPrime(p) ->
+    forall e: Nat; forall d: Int;
+      isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+proof
+  @minus-one-is-negative |
+    lessThan(neg(ONE), ZERO)
+    [by cite negOneLessThanZero]
+  @zero-is-below-one |
+    lessThan(ZERO, ONE)
+    [by cite zeroLessThanOne]
+  @generalize-p |
+    fix p: Int {
+      @given-p-prime |
+        assume isPrime(p) {
+          @p-is-prime |
+            isPrime(p)
+            [by hypothesis given-p-prime]
+          @p-exceeds-one |
+            lessThan(ONE, p)
+            [by and_lhs p-is-prime]
+          @p-is-positive |
+            lessThan(ZERO, p)
+            [using specialize lessThanTransitive(ZERO, ONE, p) zero-is-below-one p-exceeds-one]
+          @p-to-the-zero-is-one |
+            power(p, ZERO_NAT) = ONE
+            [using specialize powerZero(p)]
+          @base-case-proof |
+            fix d: Int {
+              @given-d-nonneg |
+                assume isNonneg(d) {
+                  @d-is-nonneg |
+                    isNonneg(d)
+                    [by hypothesis given-d-nonneg]
+                  @d-is-not-negative |
+                    not lessThan(d, ZERO)
+                    [using specialize nonnegNotLessThanZero(d) d-is-nonneg]
+                  @given-d-divides-one |
+                    assume doesDivide(d, power(p, ZERO_NAT)) {
+                      @d-divides-p-to-the-zero |
+                        doesDivide(d, power(p, ZERO_NAT))
+                        [by hypothesis given-d-divides-one]
+                      @d-divides-one |
+                        doesDivide(d, ONE)
+                        [by rewrite p-to-the-zero-is-one d-divides-p-to-the-zero]
+                      @d-is-a-unit |
+                        d = ONE or d = neg(ONE)
+                        [using specialize dividesOneImpliesUnit(d) d-divides-one]
+                      @given-d-minus-one |
+                        assume d = neg(ONE) {
+                          @d-is-minus-one |
+                            d = neg(ONE)
+                            [by hypothesis given-d-minus-one]
+                          @d-is-negative |
+                            lessThan(d, ZERO)
+                            [by rewrite d-is-minus-one minus-one-is-negative]
+                        }
+                      @d-is-not-minus-one |
+                        d != neg(ONE)
+                        [by contradiction given-d-minus-one d-is-negative d-is-not-negative]
+                      @conclusion-base-at-d |
+                        d = ONE or doesDivide(p, d)
+                        [using tautology d-is-a-unit d-is-not-minus-one]
+                    }
+                  @divides-one-implies-one |
+                    doesDivide(d, power(p, ZERO_NAT)) -> (d = ONE or doesDivide(p, d))
+                    [by discharge given-d-divides-one]
+                }
+              @nonneg-implies-base |
+                isNonneg(d) -> doesDivide(d, power(p, ZERO_NAT)) -> (d = ONE or doesDivide(p, d))
+                [by discharge given-d-nonneg]
+            }
+          @base-case |
+            forall d: Int;
+              isNonneg(d) -> doesDivide(d, power(p, ZERO_NAT)) -> (d = ONE or doesDivide(p, d))
+            [by generalize base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume forall d: Int;
+                    isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d)) {
+                  @inductive-hypothesis |
+                    forall d: Int;
+                      isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d))
+                    [by hypothesis given-inductive-hypothesis]
+                  @next-power |
+                    power(p, succNat(k)) = mul(power(p, k), p)
+                    [using specialize powerSucc(p, k)]
+                  @power-commuted |
+                    mul(power(p, k), p) = mul(p, power(p, k))
+                    [using specialize mulIsCommutative(power(p, k), p)]
+                  @generalize-d |
+                    fix d: Int {
+                      @given-d-nonneg |
+                        assume isNonneg(d) {
+                          @d-is-nonneg |
+                            isNonneg(d)
+                            [by hypothesis given-d-nonneg]
+                          @given-d-divides-next-power |
+                            assume doesDivide(d, power(p, succNat(k))) {
+                              @d-divides-next-power |
+                                doesDivide(d, power(p, succNat(k)))
+                                [by hypothesis given-d-divides-next-power]
+                              @given-p-not-dividing-d |
+                                assume not doesDivide(p, d) {
+                                  @p-does-not-divide-d |
+                                    not doesDivide(p, d)
+                                    [by hypothesis given-p-not-dividing-d]
+                                  @with-cofactor |
+                                    unpack cofactor: Int from d-divides-next-power {
+                                      @next-power-is-d-times-cofactor |
+                                        power(p, succNat(k)) = mul(d, cofactor)
+                                        [by hypothesis with-cofactor]
+                                      @p-times-power-is-d-times-cofactor |
+                                        mul(p, power(p, k)) = mul(d, cofactor)
+                                        [using chain power-commuted next-power
+                                          next-power-is-d-times-cofactor]
+                                      @d-times-cofactor-is-p-times-power |
+                                        mul(d, cofactor) = mul(p, power(p, k))
+                                        [by symmetry p-times-power-is-d-times-cofactor]
+                                      @p-divides-d-times-cofactor |
+                                        doesDivide(p, mul(d, cofactor))
+                                        [using specialize aCofactorShowsDivisibility(
+                                          mul(d, cofactor), p, power(p, k))
+                                          d-times-cofactor-is-p-times-power]
+                                      @p-divides-d-or-cofactor |
+                                        doesDivide(p, d) or doesDivide(p, cofactor)
+                                        [using specialize euclidsLemma(d, cofactor, p) p-is-prime
+                                          p-divides-d-times-cofactor]
+                                      @p-divides-cofactor |
+                                        doesDivide(p, cofactor)
+                                        [using tautology p-divides-d-or-cofactor
+                                          p-does-not-divide-d]
+                                      @with-reduced-cofactor |
+                                        unpack reduced: Int from p-divides-cofactor {
+                                          @cofactor-is-p-times-reduced |
+                                            cofactor = mul(p, reduced)
+                                            [by hypothesis with-reduced-cofactor]
+                                          @p-times-power-is-d-times-p-times-reduced |
+                                            mul(p, power(p, k)) = mul(d, mul(p, reduced))
+                                            [by rewrite cofactor-is-p-times-reduced
+                                              p-times-power-is-d-times-cofactor]
+                                          @d-times-p-times-reduced-regrouped |
+                                            mul(d, mul(p, reduced)) = mul(p, mul(d, reduced))
+                                            [using specialize mulLeftSwap(d, p, reduced)]
+                                          @p-times-power-is-p-times-d-times-reduced |
+                                            mul(p, power(p, k)) = mul(p, mul(d, reduced))
+                                            [using chain p-times-power-is-d-times-p-times-reduced
+                                              d-times-p-times-reduced-regrouped]
+                                          @power-is-d-times-reduced |
+                                            power(p, k) = mul(d, reduced)
+                                            [using specialize mulCancelLeft(p, power(p, k),
+                                              mul(d, reduced)) p-is-positive
+                                              p-times-power-is-p-times-d-times-reduced]
+                                          @d-divides-power |
+                                            doesDivide(d, power(p, k))
+                                            [by witness(reduced) power-is-d-times-reduced]
+                                          @d-is-one-or-a-multiple |
+                                            d = ONE or doesDivide(p, d)
+                                            [using specialize inductive-hypothesis(d) d-is-nonneg
+                                              d-divides-power]
+                                          @conclusion-with-reduced-cofactor |
+                                            d = ONE
+                                            [using tautology d-is-one-or-a-multiple p-does-not-divide-d]
+                                        }
+                                      @conclusion-with-cofactor |
+                                        d = ONE
+                                        [by unpacked with-reduced-cofactor]
+                                    }
+                                  @conclusion-d-is-one |
+                                    d = ONE
+                                    [by unpacked with-cofactor]
+                                }
+                              @not-a-multiple-implies-one |
+                                (not doesDivide(p, d)) -> d = ONE
+                                [by discharge given-p-not-dividing-d]
+                              @conclusion-step-at-d |
+                                d = ONE or doesDivide(p, d)
+                                [using tautology not-a-multiple-implies-one]
+                            }
+                          @divides-next-power-implies |
+                            doesDivide(d, power(p, succNat(k))) -> (d = ONE or doesDivide(p, d))
+                            [by discharge given-d-divides-next-power]
+                        }
+                      @nonneg-implies-step |
+                        isNonneg(d) ->
+                        doesDivide(d, power(p, succNat(k))) ->
+                        (d = ONE or doesDivide(p, d))
+                        [by discharge given-d-nonneg]
+                    }
+                  @conclusion-step |
+                    forall d: Int;
+                      isNonneg(d) ->
+                      doesDivide(d, power(p, succNat(k))) ->
+                      (d = ONE or doesDivide(p, d))
+                    [by generalize generalize-d]
+                }
+              @induction-step-at-k |
+                (forall d: Int;
+                   isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d))) ->
+                forall d: Int;
+                  isNonneg(d) ->
+                  doesDivide(d, power(p, succNat(k))) ->
+                  (d = ONE or doesDivide(p, d))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall d: Int;
+                 isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d))) ->
+              forall d: Int;
+                isNonneg(d) -> doesDivide(d, power(p, succNat(k))) -> (d = ONE or doesDivide(p, d))
+            [by generalize induction-step]
+          @conclusion-for-all-e |
+            forall e: Nat; forall d: Int;
+              isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+            [using instantiation inductionNat(
+              (fun e: Nat => forall d: Int;
+                 isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))))
+              base-case induction-step-for-all-k]
+        }
+      @prime-implies-divisors |
+        isPrime(p) ->
+        forall e: Nat; forall d: Int;
+          isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+        [by discharge given-p-prime]
+    }
+  @conclusion |
+    forall p: Int;
+      isPrime(p) ->
+      forall e: Nat; forall d: Int;
+        isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+    [by generalize generalize-p]
 qed

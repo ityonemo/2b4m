@@ -34,6 +34,11 @@ fact trichotomyInt = integer.trichotomy
 fact addIntSuccRight = integer.addSuccRight
 fact addIntZeroRight = integer.addZeroRight
 fact lessThanIntTransitive = integer.lessThanTransitive
+fact signTrichotomy = integer.signTrichotomy
+fact nonnegNotPositiveIsZero = integer.nonnegNotPositiveIsZero
+fact nonnegNotLessThanZero = integer.nonnegNotLessThanZero
+fact positiveIsNonneg = integer.positiveIsNonneg
+fact aPositiveProductHasAPositiveCofactor = integer.aPositiveProductHasAPositiveCofactor
 
 // ℕ, the index sort
 
@@ -72,6 +77,7 @@ intheory toIntInjective
 intheory everyNonnegIsAnImage
 intheory toIntMul
 intheory dividesTransports
+intheory dividesReflects
 
 theorem toIntNonneg: forall n: Nat; nonneg(toInt(n))
 proof
@@ -573,5 +579,181 @@ proof
     forall d: Nat; forall n: Nat;
       (exists cofactor: Nat; n = mulNat(d, cofactor)) ->
       exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)
+    [by generalize generalize-d]
+qed
+
+// -- DIVISIBILITY REFLECTS ACROSS THE EMBEDDING ------------------------------------------------
+// toInt(d) | toInt(n) in ℤ gives d | n in ℕ for a nonzero d. The ℤ cofactor of a nonnegative
+// multiple of a positive divisor is nonnegative, so it is the image of a ℕ cofactor, and
+// `toIntMul` with injectivity pulls the product back. A zero multiple takes cofactor zero.
+theorem dividesReflects:
+  forall d: Nat; forall n: Nat;
+    d != ZERO_NAT ->
+    (exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)) ->
+    exists cofactor: Nat; n = mulNat(d, cofactor)
+proof
+  @zero-image |
+    toInt(ZERO_NAT) = ZERO
+    [by cite toIntZero]
+  @generalize-d |
+    fix d: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-d-nonzero |
+            assume d != ZERO_NAT {
+              @d-nonzero |
+                d != ZERO_NAT
+                [by hypothesis given-d-nonzero]
+              @image-of-d-is-nonneg |
+                nonneg(toInt(d))
+                [using specialize toIntNonneg(d)]
+              @given-image-of-d-zero |
+                assume toInt(d) = ZERO {
+                  @image-of-d-zero |
+                    toInt(d) = ZERO
+                    [by hypothesis given-image-of-d-zero]
+                  @images-of-d-and-zero-agree |
+                    toInt(d) = toInt(ZERO_NAT)
+                    [by rewrite zero-image image-of-d-zero]
+                  @d-is-zero |
+                    d = ZERO_NAT
+                    [using specialize toIntInjective(d, ZERO_NAT) images-of-d-and-zero-agree]
+                }
+              @image-of-d-is-not-zero |
+                toInt(d) != ZERO
+                [by contradiction given-image-of-d-zero d-is-zero d-nonzero]
+              @image-of-d-is-zero-unless-positive |
+                nonneg(toInt(d)) -> (not lessThan(ZERO, toInt(d))) -> toInt(d) = ZERO
+                [using specialize nonnegNotPositiveIsZero(toInt(d))]
+              @image-of-d-is-positive |
+                lessThan(ZERO, toInt(d))
+                [using tautology image-of-d-is-nonneg image-of-d-is-not-zero
+                  image-of-d-is-zero-unless-positive]
+              @given-int-cofactor |
+                assume exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor) {
+                  @int-cofactor-exists |
+                    exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)
+                    [by hypothesis given-int-cofactor]
+                  @with-int-cofactor |
+                    unpack cofactor: Int from int-cofactor-exists {
+                      @image-of-n-is-product |
+                        toInt(n) = mul(toInt(d), cofactor)
+                        [by hypothesis with-int-cofactor]
+                      @image-of-n-is-nonneg |
+                        nonneg(toInt(n))
+                        [using specialize toIntNonneg(n)]
+                      @image-of-n-has-a-sign |
+                        lessThan(ZERO, toInt(n)) or toInt(n) = ZERO or lessThan(toInt(n), ZERO)
+                        [using specialize signTrichotomy(toInt(n))]
+                      @conclusion-nat-cofactor |
+                        exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                        case image-of-n-has-a-sign {
+                          @when-positive |
+                            assume lessThan(ZERO, toInt(n)) {
+                              @image-of-n-is-positive |
+                                lessThan(ZERO, toInt(n))
+                                [by hypothesis when-positive]
+                              @product-is-positive |
+                                lessThan(ZERO, mul(toInt(d), cofactor))
+                                [by rewrite image-of-n-is-product image-of-n-is-positive]
+                              @cofactor-is-positive |
+                                lessThan(ZERO, cofactor)
+                                [using specialize aPositiveProductHasAPositiveCofactor(toInt(d),
+                                  cofactor) image-of-d-is-positive product-is-positive]
+                              @cofactor-is-nonneg |
+                                nonneg(cofactor)
+                                [using specialize positiveIsNonneg(cofactor) cofactor-is-positive]
+                              @cofactor-is-an-image |
+                                exists m: Nat; toInt(m) = cofactor
+                                [using specialize everyNonnegIsAnImage(cofactor) cofactor-is-nonneg]
+                              @with-preimage-m |
+                                unpack m: Nat from cofactor-is-an-image {
+                                  @image-of-m-is-cofactor |
+                                    toInt(m) = cofactor
+                                    [by hypothesis with-preimage-m]
+                                  @image-of-n-is-image-product |
+                                    toInt(n) = mul(toInt(d), toInt(m))
+                                    [by rewrite image-of-m-is-cofactor image-of-n-is-product]
+                                  @image-of-nat-product |
+                                    toInt(mulNat(d, m)) = mul(toInt(d), toInt(m))
+                                    [using specialize toIntMul(d, m)]
+                                  @images-agree |
+                                    toInt(n) = toInt(mulNat(d, m))
+                                    [by rewrite image-of-nat-product image-of-n-is-image-product]
+                                  @n-is-nat-product |
+                                    n = mulNat(d, m)
+                                    [using specialize toIntInjective(n, mulNat(d, m)) images-agree]
+                                  @conclusion-with-preimage |
+                                    exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                                    [by witness(m) n-is-nat-product]
+                                }
+                              @conclusion-when-positive |
+                                exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                                [by unpacked with-preimage-m]
+                            }
+                          @when-zero |
+                            assume toInt(n) = ZERO {
+                              @image-of-n-is-zero |
+                                toInt(n) = ZERO
+                                [by hypothesis when-zero]
+                              @images-of-n-and-zero-agree |
+                                toInt(n) = toInt(ZERO_NAT)
+                                [by rewrite zero-image image-of-n-is-zero]
+                              @n-is-zero |
+                                n = ZERO_NAT
+                                [using specialize toIntInjective(n, ZERO_NAT)
+                                  images-of-n-and-zero-agree]
+                              @d-times-zero |
+                                mulNat(d, ZERO_NAT) = ZERO_NAT
+                                [using specialize mulZeroRight(d)]
+                              @n-is-d-times-zero |
+                                n = mulNat(d, ZERO_NAT)
+                                [by rewrite d-times-zero n-is-zero]
+                              @conclusion-when-zero |
+                                exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                                [by witness(ZERO_NAT) n-is-d-times-zero]
+                            }
+                          @when-negative |
+                            assume lessThan(toInt(n), ZERO) {
+                              @image-of-n-is-negative |
+                                lessThan(toInt(n), ZERO)
+                                [by hypothesis when-negative]
+                              @image-of-n-is-not-negative |
+                                not lessThan(toInt(n), ZERO)
+                                [using specialize nonnegNotLessThanZero(toInt(n))
+                                  image-of-n-is-nonneg]
+                              @conclusion-when-negative |
+                                exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                                [by ex_falso image-of-n-is-negative image-of-n-is-not-negative]
+                            }
+                        }
+                    }
+                  @conclusion-reflected |
+                    exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                    [by unpacked with-int-cofactor]
+                }
+              @int-divides-implies-nat-divides |
+                (exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)) ->
+                exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+                [by discharge given-int-cofactor]
+            }
+          @nonzero-implies-reflected |
+            d != ZERO_NAT ->
+            (exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)) ->
+            exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+            [by discharge given-d-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          d != ZERO_NAT ->
+          (exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)) ->
+          exists nat_cofactor: Nat; n = mulNat(d, nat_cofactor)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall d: Nat; forall n: Nat;
+      d != ZERO_NAT ->
+      (exists cofactor: Int; toInt(n) = mul(toInt(d), cofactor)) ->
+      exists cofactor: Nat; n = mulNat(d, cofactor)
     [by generalize generalize-d]
 qed
