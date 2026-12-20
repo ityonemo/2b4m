@@ -1,0 +1,333 @@
+// std/ring/module/submodule.b4m — a SUBMODULE: a subset of a module closed under its operations.
+//
+// A submodule is to a module what a subgroup (std/group/subgroup.b4m) is to a group. It is stated
+// as an opaque predicate `inSubmodule` on the module elements with three closure axioms: it holds
+// zero, and is closed under addition and under scaling. A caller models the file onto its own
+// predicate (a kernel, an image, a span) by discharging those three.
+//
+// Closure under negation and subtraction need no axiom: −v is (−1)v. A submodule then holds every
+// combination of its elements, so it holds the span of any elements it contains; the span is the
+// least submodule containing them.
+
+theory module <<< "std/ring/module.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Module = module.Module
+sort Scalar = module.Scalar
+sort ScalarSeq = module.ScalarSeq
+sort ModuleSeq = module.ModuleSeq
+sort Nat = peano.Nat
+
+const ZERO = module.ZERO
+const ONE_SCALAR = module.ONE_SCALAR
+const ZERO_NAT = peano.ZERO
+
+oper add = module.add
+oper neg = module.neg
+oper sub = module.sub
+oper scale = module.scale
+oper negScalar = module.negScalar
+oper atScalarSeq = module.atScalarSeq
+oper atModuleSeq = module.atModuleSeq
+oper combination = module.combination
+oper succNat = peano.succ
+
+pred inSpan = module.inSpan
+pred lessThanNat = peano.lessThan
+
+fact scaleByMinusOne = module.scaleByMinusOne
+fact combinationOfNothingIsZero = module.combinationOfNothingIsZero
+fact combinationAtASuccessor = module.combinationAtASuccessor
+
+pred inSubmodule(v: Module)
+
+axiom submoduleHasZero: inSubmodule(ZERO)
+
+axiom submoduleClosedAdd:
+  forall u, v: Module; inSubmodule(u) -> inSubmodule(v) -> inSubmodule(add(u, v))
+
+axiom submoduleClosedScale: forall a: Scalar; forall v: Module; inSubmodule(v) -> inSubmodule(scale(a, v))
+
+// What this file proves:
+
+intheory submoduleClosedNeg
+intheory submoduleClosedSub
+intheory aSubmoduleHoldsEveryCombinationOfItsElements
+intheory aSubmoduleHoldsTheSpanOfItsElements
+
+// −v is (−1)v, a scaling of v.
+theorem submoduleClosedNeg: forall v: Module; inSubmodule(v) -> inSubmodule(neg(v))
+proof
+  @generalize-v |
+    fix v: Module {
+      @given-v-in-the-submodule |
+        assume inSubmodule(v) {
+          @v-in-the-submodule |
+            inSubmodule(v)
+            [by hypothesis given-v-in-the-submodule]
+          @minus-one-times-v-is-in |
+            inSubmodule(scale(negScalar(ONE_SCALAR), v))
+            [using specialize submoduleClosedScale(negScalar(ONE_SCALAR), v) v-in-the-submodule]
+          @minus-one-times-v-is-the-negation |
+            scale(negScalar(ONE_SCALAR), v) = neg(v)
+            [using specialize scaleByMinusOne(v)]
+          @conclusion-the-negation-is-in |
+            inSubmodule(neg(v))
+            [by rewrite minus-one-times-v-is-the-negation minus-one-times-v-is-in]
+        }
+      @v-in-implies-the-negation-is-in |
+        inSubmodule(v) -> inSubmodule(neg(v))
+        [by discharge given-v-in-the-submodule]
+    }
+  @conclusion |
+    forall v: Module; inSubmodule(v) -> inSubmodule(neg(v))
+    [by generalize generalize-v]
+qed
+
+// u − v is u + (−v).
+theorem submoduleClosedSub:
+  forall u, v: Module; inSubmodule(u) -> inSubmodule(v) -> inSubmodule(sub(u, v))
+proof
+  @generalize-u |
+    fix u: Module {
+      @generalize-v |
+        fix v: Module {
+          @given-u-in-the-submodule |
+            assume inSubmodule(u) {
+              @given-v-in-the-submodule |
+                assume inSubmodule(v) {
+                  @u-in-the-submodule |
+                    inSubmodule(u)
+                    [by hypothesis given-u-in-the-submodule]
+                  @v-in-the-submodule |
+                    inSubmodule(v)
+                    [by hypothesis given-v-in-the-submodule]
+                  @the-negation-of-v-is-in |
+                    inSubmodule(neg(v))
+                    [using specialize submoduleClosedNeg(v) v-in-the-submodule]
+                  @u-plus-the-negation-is-in |
+                    inSubmodule(add(u, neg(v)))
+                    [using specialize submoduleClosedAdd(u, neg(v)) u-in-the-submodule
+                      the-negation-of-v-is-in]
+                  @the-difference-is-u-plus-the-negation |
+                    sub(u, v) = add(u, neg(v))
+                    [using specialize definition(module.sub)(u, v)]
+                  @conclusion-the-difference-is-in |
+                    inSubmodule(sub(u, v))
+                    [by rewrite the-difference-is-u-plus-the-negation u-plus-the-negation-is-in]
+                }
+              @v-in-implies-the-difference-is-in |
+                inSubmodule(v) -> inSubmodule(sub(u, v))
+                [by discharge given-v-in-the-submodule]
+            }
+          @both-in-imply-the-difference-is-in |
+            inSubmodule(u) -> inSubmodule(v) -> inSubmodule(sub(u, v))
+            [by discharge given-u-in-the-submodule]
+        }
+      @discharge-v |
+        forall v: Module; inSubmodule(u) -> inSubmodule(v) -> inSubmodule(sub(u, v))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Module; inSubmodule(u) -> inSubmodule(v) -> inSubmodule(sub(u, v))
+    [by generalize generalize-u]
+qed
+
+// By induction on the number of entries: the empty combination is zero, and each step adds a
+// scaling of an element the submodule holds.
+theorem aSubmoduleHoldsEveryCombinationOfItsElements:
+  forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+    (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+    inSubmodule(combination(c, s, k))
+proof
+  @generalize-c |
+    fix c: ScalarSeq {
+      @generalize-s |
+        fix s: ModuleSeq {
+          // base case: the empty combination is zero
+          @the-empty-combination-is-zero |
+            combination(c, s, ZERO_NAT) = ZERO
+            [using specialize combinationOfNothingIsZero(c, s)]
+          @zero-is-in |
+            inSubmodule(ZERO)
+            [by cite submoduleHasZero]
+          @the-empty-combination-is-in |
+            inSubmodule(combination(c, s, ZERO_NAT))
+            [by rewrite the-empty-combination-is-zero zero-is-in]
+          @base-case |
+            (forall i: Nat; lessThanNat(i, ZERO_NAT) -> inSubmodule(atModuleSeq(s, i))) ->
+            inSubmodule(combination(c, s, ZERO_NAT))
+            [using tautology the-empty-combination-is-in]
+          // inductive step: the first k + 1 entries include the first k, and entry k
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+                  inSubmodule(combination(c, s, k)) {
+                  @inductive-hypothesis |
+                    (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+                    inSubmodule(combination(c, s, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-the-first-k-plus-one-are-in |
+                    assume forall i: Nat; lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i)) {
+                      @the-first-k-plus-one-are-in |
+                        forall i: Nat; lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i))
+                        [by hypothesis given-the-first-k-plus-one-are-in]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-below-k |
+                            assume lessThanNat(i, k) {
+                              @i-below-k |
+                                lessThanNat(i, k)
+                                [by hypothesis given-i-below-k]
+                              @i-below-k-plus-one |
+                                lessThanNat(i, succNat(k))
+                                [using specialize peano.lessThanSuccRight(i, k) i-below-k]
+                              @conclusion-entry-i-is-in |
+                                inSubmodule(atModuleSeq(s, i))
+                                [using specialize the-first-k-plus-one-are-in(i) i-below-k-plus-one]
+                            }
+                          @i-below-k-implies-entry-i-is-in |
+                            lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))
+                            [by discharge given-i-below-k]
+                        }
+                      @the-first-k-are-in |
+                        forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))
+                        [by generalize generalize-i]
+                      @the-combination-of-k-is-in |
+                        inSubmodule(combination(c, s, k))
+                        [by modus_ponens inductive-hypothesis the-first-k-are-in]
+                      @k-below-k-plus-one |
+                        lessThanNat(k, succNat(k))
+                        [using specialize peano.lessThanSelf(k)]
+                      @entry-k-is-in |
+                        inSubmodule(atModuleSeq(s, k))
+                        [using specialize the-first-k-plus-one-are-in(k) k-below-k-plus-one]
+                      @the-new-term-is-in |
+                        inSubmodule(scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                        [using specialize submoduleClosedScale(atScalarSeq(c, k), atModuleSeq(s, k))
+                          entry-k-is-in]
+                      @the-sum-is-in |
+                        inSubmodule(add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k))))
+                        [using specialize submoduleClosedAdd(combination(c, s, k),
+                          scale(atScalarSeq(c, k), atModuleSeq(s, k))) the-combination-of-k-is-in
+                          the-new-term-is-in]
+                      @the-combination-gains-the-term |
+                        combination(c, s, succNat(k)) =
+                          add(combination(c, s, k), scale(atScalarSeq(c, k), atModuleSeq(s, k)))
+                        [using specialize combinationAtASuccessor(c, s, k)]
+                      @conclusion-the-combination-of-k-plus-one-is-in |
+                        inSubmodule(combination(c, s, succNat(k)))
+                        [by rewrite the-combination-gains-the-term the-sum-is-in]
+                    }
+                  @conclusion-the-step-holds |
+                    (forall i: Nat; lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i))) ->
+                    inSubmodule(combination(c, s, succNat(k)))
+                    [by discharge given-the-first-k-plus-one-are-in]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+                  inSubmodule(combination(c, s, k))) ->
+                (forall i: Nat; lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i))) ->
+                inSubmodule(combination(c, s, succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+                inSubmodule(combination(c, s, k))) ->
+              (forall i: Nat; lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i))) ->
+              inSubmodule(combination(c, s, succNat(k)))
+            [by generalize induction-step]
+          @conclusion-every-length-is-in |
+            forall k: Nat;
+              (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+              inSubmodule(combination(c, s, k))
+            [using instantiation peano.induction(
+              (fun k: Nat =>
+                 (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+                 inSubmodule(combination(c, s, k)))) base-case induction-step-for-all-k]
+        }
+      @discharge-s |
+        forall s: ModuleSeq; forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+          inSubmodule(combination(c, s, k))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall c: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+      inSubmodule(combination(c, s, k))
+    [by generalize generalize-c]
+qed
+
+// What the span holds is a combination, and the submodule holds every combination of its elements.
+theorem aSubmoduleHoldsTheSpanOfItsElements:
+  forall s: ModuleSeq; forall k: Nat;
+    (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+    (forall v: Module; inSpan(v, s, k) -> inSubmodule(v))
+proof
+  @generalize-s |
+    fix s: ModuleSeq {
+      @generalize-k |
+        fix k: Nat {
+          @given-the-entries-are-in |
+            assume forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i)) {
+              @the-entries-are-in |
+                forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))
+                [by hypothesis given-the-entries-are-in]
+              @generalize-v |
+                fix v: Module {
+                  @given-v-in-the-span |
+                    assume inSpan(v, s, k) {
+                      @v-in-the-span |
+                        inSpan(v, s, k)
+                        [by hypothesis given-v-in-the-span]
+                      @span-at-v |
+                        inSpan(v, s, k) iff (exists c: ScalarSeq; v = combination(c, s, k))
+                        [using specialize definition(module.inSpan)(v, s, k)]
+                      @coefficients-for-v-exist |
+                        exists c: ScalarSeq; v = combination(c, s, k)
+                        [using tautology span-at-v v-in-the-span]
+                      @with-coefficients-c |
+                        unpack c: ScalarSeq from coefficients-for-v-exist {
+                          @v-is-the-c-combination |
+                            v = combination(c, s, k)
+                            [by hypothesis with-coefficients-c]
+                          @the-c-combination-is-in |
+                            inSubmodule(combination(c, s, k))
+                            [using specialize aSubmoduleHoldsEveryCombinationOfItsElements(c, s, k)
+                              the-entries-are-in]
+                          @conclusion-v-is-in |
+                            inSubmodule(v)
+                            [by rewrite v-is-the-c-combination the-c-combination-is-in]
+                        }
+                      @conclusion-v-is-in-the-submodule |
+                        inSubmodule(v)
+                        [by unpacked with-coefficients-c]
+                    }
+                  @v-in-the-span-implies-v-is-in |
+                    inSpan(v, s, k) -> inSubmodule(v)
+                    [by discharge given-v-in-the-span]
+                }
+              @conclusion-the-span-is-in |
+                forall v: Module; inSpan(v, s, k) -> inSubmodule(v)
+                [by generalize generalize-v]
+            }
+          @entries-in-imply-the-span-is-in |
+            (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+            (forall v: Module; inSpan(v, s, k) -> inSubmodule(v))
+            [by discharge given-the-entries-are-in]
+        }
+      @discharge-k |
+        forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+          (forall v: Module; inSpan(v, s, k) -> inSubmodule(v))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: ModuleSeq; forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i))) ->
+      (forall v: Module; inSpan(v, s, k) -> inSubmodule(v))
+    [by generalize generalize-s]
+qed
