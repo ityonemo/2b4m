@@ -1,0 +1,347 @@
+// std/peano/sum.b4m — the finite SUM of a sequence of naturals.
+//
+// `sumUpTo(s, k)` is the sum of the entries at(s, i) for i below k, by recursion on k. A
+// `NatSeq` is observe-only apart from `aFunctionalSpecIsRealizedByANatSeq`: a sequence exists whose i-th entry is
+// the one value a functional spec picks at i. That is how a caller turns "block i has a count"
+// into a sequence of the counts to sum.
+
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper mul = peano.mul
+
+pred lessThan = peano.lessThan
+
+macro divides(d, n) = peano.divides(d, n)
+
+fact induction = peano.induction
+fact mulZeroLeft = peano.mulZeroLeft
+fact mulSuccLeft = peano.mulSuccLeft
+fact lessThanSelf = peano.lessThanSelf
+fact dividesZero = peano.dividesZero
+fact dividesAdd = peano.dividesAdd
+
+// -- the sequence -----------------------------------------------------------------------------
+
+sort NatSeq
+
+oper at(s: NatSeq, i: Nat) => Nat
+
+// A spec picking exactly one value at each index is realized by a sequence.
+axiom aFunctionalSpecIsRealizedByANatSeq(spec(Nat, Nat)):
+  (forall i: Nat; exists value: Nat;
+     spec(i, value) and (forall value2: Nat; spec(i, value2) -> value = value2)) ->
+  (exists s: NatSeq; forall i: Nat; spec(i, at(s, i)))
+
+// -- the sum ----------------------------------------------------------------------------------
+
+oper sumUpTo(s: NatSeq, k: Nat) => Nat:
+  sumUpTo(s, ZERO) = ZERO;
+  sumUpTo(s, k) = add(sumUpTo(s, peano.prev(k)), at(s, peano.prev(k))) when k != ZERO.
+  termination(peano): _, {sumUpToIsGrounded, sumUpToGrounded}
+
+// What this file proves:
+
+intheory sumUpToZero
+intheory sumUpToSucc
+intheory aSumOfAConstantIsAProduct
+intheory aCommonDivisorDividesTheSum
+
+lemma sumUpToIsGrounded: forall s: NatSeq; forall k: Nat; k != ZERO -> sumUpToGrounded(k)
+proof
+  @grounding-steps-down-by-one |
+    forall k: Nat; sumUpToGrounded(k) iff (sumUpToGrounded(peano.prev(k)) or peano.prev(k) = ZERO)
+    [by definition sumUpToGrounded]
+  @every-nonzero-k-is-grounded |
+    forall k: Nat; k != ZERO -> sumUpToGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => sumUpToGrounded(k)))
+      grounding-steps-down-by-one]
+  @generalize-s |
+    fix s: NatSeq {
+      @conclusion-every-nonzero-k-is-grounded |
+        forall k: Nat; k != ZERO -> sumUpToGrounded(k)
+        [using tautology every-nonzero-k-is-grounded]
+    }
+  @conclusion |
+    forall s: NatSeq; forall k: Nat; k != ZERO -> sumUpToGrounded(k)
+    [by generalize generalize-s]
+qed
+
+// The empty sum is zero.
+theorem sumUpToZero: forall s: NatSeq; sumUpTo(s, ZERO) = ZERO
+proof
+  @conclusion |
+    forall s: NatSeq; sumUpTo(s, ZERO) = ZERO
+    [by definition(0) sumUpTo]
+qed
+
+// The recursive clause at a successor, where prev(succ(k)) = k.
+theorem sumUpToSucc:
+  forall s: NatSeq; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+proof
+  @a-nonzero-sum-peels-its-last-term |
+    forall s: NatSeq; forall k: Nat;
+      k != ZERO -> sumUpTo(s, k) = add(sumUpTo(s, peano.prev(k)), at(s, peano.prev(k)))
+    [by definition(1) sumUpTo]
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-k |
+        fix k: Nat {
+          @succ-k-is-nonzero |
+            succ(k) != ZERO
+            [using specialize peano.succNotZero(k)]
+          @the-sum-at-succ-k-peels-prev-of-succ-k |
+            sumUpTo(s, succ(k)) = add(sumUpTo(s, peano.prev(succ(k))), at(s, peano.prev(succ(k))))
+            [using specialize a-nonzero-sum-peels-its-last-term(s, succ(k)) succ-k-is-nonzero]
+          @prev-of-succ-k |
+            peano.prev(succ(k)) = k
+            [using specialize peano.prevOfSuccIsIdentity(k)]
+          @conclusion-the-sum-at-succ-k |
+            sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+            [by rewrite prev-of-succ-k the-sum-at-succ-k-peels-prev-of-succ-k]
+        }
+      @discharge-k |
+        forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: NatSeq; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+    [by generalize generalize-s]
+qed
+
+// k equal terms c sum to k · c. Induction on k, carrying "every term below k is c".
+theorem aSumOfAConstantIsAProduct:
+  forall s: NatSeq; forall c: Nat; forall k: Nat;
+    (forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)
+proof
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-c |
+        fix c: Nat {
+          @base-case-proof |
+            assume forall i: Nat; lessThan(i, ZERO) -> at(s, i) = c {
+              @the-empty-sum |
+                sumUpTo(s, ZERO) = ZERO
+                [using specialize sumUpToZero(s)]
+              @zero-times-c |
+                mul(ZERO, c) = ZERO
+                [using specialize mulZeroLeft(c)]
+              @conclusion-the-empty-sum-is-zero-times-c |
+                sumUpTo(s, ZERO) = mul(ZERO, c)
+                [using chain the-empty-sum zero-times-c]
+            }
+          @base-case |
+            (forall i: Nat; lessThan(i, ZERO) -> at(s, i) = c) -> sumUpTo(s, ZERO) = mul(ZERO, c)
+            [by discharge base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i: Nat; lessThan(i, k) -> at(s, i) = c) ->
+                  sumUpTo(s, k) = mul(k, c) {
+                  @inductive-hypothesis |
+                    (forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-constant-below-succ-k |
+                    assume forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = c {
+                      @constant-below-succ-k |
+                        forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = c
+                        [by hypothesis given-constant-below-succ-k]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-below-k |
+                            assume lessThan(i, k) {
+                              @i-is-below-k |
+                                lessThan(i, k)
+                                [by hypothesis given-i-below-k]
+                              @i-is-below-succ-k |
+                                lessThan(i, succ(k))
+                                [using specialize peano.lessThanSuccRight(i, k) i-is-below-k]
+                              @conclusion-the-term-at-i-is-c |
+                                at(s, i) = c
+                                [using specialize constant-below-succ-k(i) i-is-below-succ-k]
+                            }
+                          @i-below-k-implies-the-term-is-c |
+                            lessThan(i, k) -> at(s, i) = c
+                            [by discharge given-i-below-k]
+                        }
+                      @constant-below-k |
+                        forall i: Nat; lessThan(i, k) -> at(s, i) = c
+                        [by generalize generalize-i]
+                      @the-sum-up-to-k |
+                        sumUpTo(s, k) = mul(k, c)
+                        [using specialize inductive-hypothesis constant-below-k]
+                      @k-is-below-succ-k |
+                        lessThan(k, succ(k))
+                        [using specialize lessThanSelf(k)]
+                      @the-last-term-is-c |
+                        at(s, k) = c
+                        [using specialize constant-below-succ-k(k) k-is-below-succ-k]
+                      @the-sum-at-succ-k |
+                        sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+                        [using specialize sumUpToSucc(s, k)]
+                      @succ-k-times-c |
+                        mul(succ(k), c) = add(mul(k, c), c)
+                        [using specialize mulSuccLeft(k, c)]
+                      @conclusion-the-sum-is-succ-k-times-c |
+                        sumUpTo(s, succ(k)) = mul(succ(k), c)
+                        [using chain the-sum-at-succ-k the-sum-up-to-k the-last-term-is-c
+                          succ-k-times-c]
+                    }
+                  @conclusion-the-bound-holds-at-succ-k |
+                    (forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = c) ->
+                    sumUpTo(s, succ(k)) = mul(succ(k), c)
+                    [by discharge given-constant-below-succ-k]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)) ->
+                (forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = c) ->
+                sumUpTo(s, succ(k)) = mul(succ(k), c)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)) ->
+              (forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = c) ->
+              sumUpTo(s, succ(k)) = mul(succ(k), c)
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat;
+              (forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)
+            [using instantiation induction(
+              (fun k: Nat =>
+                 (forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)))
+              base-case induction-step-for-all-k]
+        }
+      @discharge-c |
+        forall c: Nat; forall k: Nat;
+          (forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall s: NatSeq; forall c: Nat; forall k: Nat;
+      (forall i: Nat; lessThan(i, k) -> at(s, i) = c) -> sumUpTo(s, k) = mul(k, c)
+    [by generalize generalize-s]
+qed
+
+// A divisor of every term divides the sum: induction on k, by dividesAdd at each new term.
+theorem aCommonDivisorDividesTheSum:
+  forall d: Nat; forall s: NatSeq; forall k: Nat;
+    (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) -> divides(d, sumUpTo(s, k))
+proof
+  @generalize-d |
+    fix d: Nat {
+      @generalize-s |
+        fix s: NatSeq {
+          @base-case-proof |
+            assume forall i: Nat; lessThan(i, ZERO) -> divides(d, at(s, i)) {
+              @the-empty-sum |
+                sumUpTo(s, ZERO) = ZERO
+                [using specialize sumUpToZero(s)]
+              @d-divides-zero |
+                divides(d, ZERO)
+                [using specialize dividesZero(d)]
+              @conclusion-d-divides-the-empty-sum |
+                divides(d, sumUpTo(s, ZERO))
+                [by rewrite the-empty-sum d-divides-zero]
+            }
+          @base-case |
+            (forall i: Nat; lessThan(i, ZERO) -> divides(d, at(s, i))) ->
+            divides(d, sumUpTo(s, ZERO))
+            [by discharge base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) ->
+                  divides(d, sumUpTo(s, k)) {
+                  @inductive-hypothesis |
+                    (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) ->
+                    divides(d, sumUpTo(s, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-d-divides-below-succ-k |
+                    assume forall i: Nat; lessThan(i, succ(k)) -> divides(d, at(s, i)) {
+                      @d-divides-below-succ-k |
+                        forall i: Nat; lessThan(i, succ(k)) -> divides(d, at(s, i))
+                        [by hypothesis given-d-divides-below-succ-k]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-below-k |
+                            assume lessThan(i, k) {
+                              @i-is-below-k |
+                                lessThan(i, k)
+                                [by hypothesis given-i-below-k]
+                              @i-is-below-succ-k |
+                                lessThan(i, succ(k))
+                                [using specialize peano.lessThanSuccRight(i, k) i-is-below-k]
+                              @conclusion-d-divides-the-term-at-i |
+                                divides(d, at(s, i))
+                                [using specialize d-divides-below-succ-k(i) i-is-below-succ-k]
+                            }
+                          @i-below-k-implies-d-divides-the-term |
+                            lessThan(i, k) -> divides(d, at(s, i))
+                            [by discharge given-i-below-k]
+                        }
+                      @d-divides-below-k |
+                        forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))
+                        [by generalize generalize-i]
+                      @d-divides-the-sum-up-to-k |
+                        divides(d, sumUpTo(s, k))
+                        [using specialize inductive-hypothesis d-divides-below-k]
+                      @k-is-below-succ-k |
+                        lessThan(k, succ(k))
+                        [using specialize lessThanSelf(k)]
+                      @d-divides-the-last-term |
+                        divides(d, at(s, k))
+                        [using specialize d-divides-below-succ-k(k) k-is-below-succ-k]
+                      @d-divides-the-two-parts |
+                        divides(d, add(sumUpTo(s, k), at(s, k)))
+                        [using specialize dividesAdd(d, sumUpTo(s, k), at(s, k))
+                          d-divides-the-sum-up-to-k d-divides-the-last-term]
+                      @the-sum-at-succ-k |
+                        sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+                        [using specialize sumUpToSucc(s, k)]
+                      @conclusion-d-divides-the-sum-at-succ-k |
+                        divides(d, sumUpTo(s, succ(k)))
+                        [by rewrite the-sum-at-succ-k d-divides-the-two-parts]
+                    }
+                  @conclusion-the-claim-holds-at-succ-k |
+                    (forall i: Nat; lessThan(i, succ(k)) -> divides(d, at(s, i))) ->
+                    divides(d, sumUpTo(s, succ(k)))
+                    [by discharge given-d-divides-below-succ-k]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) ->
+                 divides(d, sumUpTo(s, k))) ->
+                (forall i: Nat; lessThan(i, succ(k)) -> divides(d, at(s, i))) ->
+                divides(d, sumUpTo(s, succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) ->
+               divides(d, sumUpTo(s, k))) ->
+              (forall i: Nat; lessThan(i, succ(k)) -> divides(d, at(s, i))) ->
+              divides(d, sumUpTo(s, succ(k)))
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat;
+              (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) -> divides(d, sumUpTo(s, k))
+            [using instantiation induction(
+              (fun k: Nat =>
+                 (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) ->
+                 divides(d, sumUpTo(s, k)))) base-case induction-step-for-all-k]
+        }
+      @discharge-s |
+        forall s: NatSeq; forall k: Nat;
+          (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) -> divides(d, sumUpTo(s, k))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall d: Nat; forall s: NatSeq; forall k: Nat;
+      (forall i: Nat; lessThan(i, k) -> divides(d, at(s, i))) -> divides(d, sumUpTo(s, k))
+    [by generalize generalize-d]
+qed
