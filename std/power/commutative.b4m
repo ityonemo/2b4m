@@ -1,0 +1,378 @@
+// std/power/commutative.b4m — the laws of powers over a COMMUTATIVE operation.
+//
+// `std/power.b4m` holds what every carrier's powers obey; the laws here need, besides,
+// `op(a, b) = op(b, a)`, so they hold in a commutative monoid or an abelian group and fail in
+// general (`(gh)^n = g^n h^n` fails in S₃). The axiom below is over `std/power.b4m`'s own sort, and a
+// carrier discharges it in the same model block as that theory's axioms.
+//
+// Commutativity also makes the identity a right identity, so `commutativePowerAdd` and
+// `commutativePowerMul` read the right-identity laws off it, for a carrier that does not assume
+// `opIdentityRight`.
+
+theory abstract_power <<< "std/power.b4m"
+theory group <<< "std/group.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory monoid_commutative <<< "std/monoid/commutative.b4m"
+
+sort Sort = abstract_power.Sort
+
+const E = abstract_power.E
+
+oper op = abstract_power.op
+oper inverse = abstract_power.inverse
+
+sort Index = abstract_power.Index
+
+const ZERO = abstract_power.ZERO
+
+oper succ = abstract_power.succ
+oper prev = abstract_power.prev
+oper add = abstract_power.add
+oper mul = abstract_power.mul
+oper power = abstract_power.power
+
+fact opIsAssociative = abstract_power.opIsAssociative
+fact opIdentityLeft = abstract_power.opIdentityLeft
+fact powerZero = abstract_power.powerZero
+fact signedPowerSucc = abstract_power.signedPowerSucc
+fact signedPowerPrev = abstract_power.signedPowerPrev
+fact powerSucc = abstract_power.powerSucc
+fact induction = abstract_power.induction
+fact powersAddOverARightIdentity = abstract_power.powersAddOverARightIdentity
+fact powersMultiplyOverARightIdentity = abstract_power.powersMultiplyOverARightIdentity
+fact inductionBothWays = abstract_power.inductionBothWays
+
+// What this file proves:
+
+intheory commutativePowerAdd
+intheory commutativePowerMul
+intheory signedPowerOfProduct
+intheory powerOfProduct
+
+axiom opIsCommutative: forall a, b: Sort; op(a, b) = op(b, a)
+
+// E is a right identity too: b · E = E · b = b.
+lemma inACommutativeCarrierTheIdentityIsRight: forall b: Sort; op(b, E) = b
+proof
+  @generalize-b |
+    fix b: Sort {
+      @the-factors-swap |
+        op(b, E) = op(E, b)
+        [using specialize opIsCommutative(b, E)]
+      @the-identity-drops |
+        op(E, b) = b
+        [using specialize opIdentityLeft(b)]
+      @conclusion-at-b |
+        op(b, E) = b
+        [using chain the-factors-swap the-identity-drops]
+    }
+  @discharge-b |
+    forall b: Sort; op(b, E) = b
+    [by generalize generalize-b]
+qed
+
+// The carrier is a commutative monoid, so the monoid's middle swap holds of it.
+model SortIsACommutativeMonoid {
+  monoid.Monoid: Sort
+  monoid.E: E
+  monoid.op: op
+  monoid.opIsAssociative <- opIsAssociative
+  monoid.opIdentityLeft <- opIdentityLeft
+  monoid.opIdentityRight <- inACommutativeCarrierTheIdentityIsRight
+  monoid_commutative.opIsCommutative <- opIsCommutative
+}
+
+lemma opMiddleSwap: forall a, b, c, d: Sort; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+proof
+  @conclusion |
+    forall a, b, c, d: Sort; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+    [using model(SortIsACommutativeMonoid) monoid_commutative.opMiddleSwap]
+qed
+
+lemma inverseOfProduct: forall a, b: Sort; inverse(op(a, b)) = op(inverse(b), inverse(a))
+proof
+  @conclusion |
+    forall a, b: Sort; inverse(op(a, b)) = op(inverse(b), inverse(a))
+    [using model(abstract_power.SortIsAGroup) group.inverseOfProduct]
+qed
+
+// a^m · a^n = a^(m+n), in a commutative carrier.
+theorem commutativePowerAdd:
+  forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+proof
+  @the-identity-is-right |
+    forall b: Sort; op(b, E) = b
+    [by cite inACommutativeCarrierTheIdentityIsRight]
+  @given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) ->
+    (forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n)))
+    [by cite powersAddOverARightIdentity]
+  @conclusion |
+    forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+    [by modus_ponens given-a-right-identity the-identity-is-right]
+qed
+
+// (a^m)^n = a^(m·n), in a commutative carrier.
+theorem commutativePowerMul:
+  forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+proof
+  @the-identity-is-right |
+    forall b: Sort; op(b, E) = b
+    [by cite inACommutativeCarrierTheIdentityIsRight]
+  @given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) ->
+    (forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n)))
+    [by cite powersMultiplyOverARightIdentity]
+  @conclusion |
+    forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+    [by modus_ponens given-a-right-identity the-identity-is-right]
+qed
+
+// -- Law (abelian): (gh)^n = g^n · h^n --------------------------------------
+// In a COMMUTATIVE group the exponent distributes over a product. This is the
+// one law that genuinely needs opIsCommutative (that is what makes the group
+// abelian). Bidirectional induction on n (g, h fixed). base n=0: both sides E.
+// succ: unfold each side by signedPowerSucc and use the IH; the resulting four-fold
+// product op(op(g^k,h^k), op(g,h)) is regrouped to op(op(g^k,g), op(h^k,h)) by
+// opMiddleSwap. prev: symmetric, with signedPowerPrev and invProduct turning the
+// trailing inverse(gh) into op(g⁻¹,h⁻¹) (commuting the reversed pair) before the
+// same middle-swap regroup.
+theorem signedPowerOfProduct:
+  forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-h |
+        fix h: Sort {
+          // base case n = ZERO: (gh)^0 = E = op(E, E) = op(g^0, h^0).
+          @product-power-zero |
+            power(op(g, h), ZERO) = E
+            [using specialize powerZero(op(g, h))]
+          @g-power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          @h-power-zero |
+            power(h, ZERO) = E
+            [using specialize powerZero(h)]
+          @identity-times-identity |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @base-case |
+            power(op(g, h), ZERO) = op(power(g, ZERO), power(h, ZERO))
+            [using simplify product-power-zero identity-times-identity g-power-zero h-power-zero]
+          // -- successor step: from n=k to n=succ(k) ---------------------------
+          @successor-step |
+            fix k: Index {
+              @given-inductive-hypothesis |
+                assume power(op(g, h), k) = op(power(g, k), power(h, k)) {
+                  @inductive-hypothesis |
+                    power(op(g, h), k) = op(power(g, k), power(h, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  // (gh)^(succ k) = op((gh)^k, gh) = op(op(g^k,h^k), op(g,h)).
+                  @product-power-unfolds |
+                    power(op(g, h), succ(k)) = op(power(op(g, h), k), op(g, h))
+                    [using specialize signedPowerSucc(op(g, h), k)]
+                  // fold the IH into the unfolded product: op(op(g^k,h^k), op(g,h)).
+                  @product-with-inductive-hypothesis |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), power(h, k)), op(g, h))
+                    [by rewrite inductive-hypothesis product-power-unfolds]
+                  // regroup op(op(g^k,h^k), op(g,h)) = op(op(g^k,g), op(h^k,h)).
+                  @factors-regroup |
+                    op(op(power(g, k), power(h, k)), op(g, h)) =
+                      op(op(power(g, k), g), op(power(h, k), h))
+                    [using specialize opMiddleSwap(power(g, k), power(h, k), g, h)]
+                  @product-regrouped-by-base |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), g), op(power(h, k), h))
+                    [by rewrite factors-regroup product-with-inductive-hypothesis]
+                  // g^(succ k) = op(g^k, g); h^(succ k) = op(h^k, h) — refold each base.
+                  @g-power-succ |
+                    power(g, succ(k)) = op(power(g, k), g)
+                    [using specialize signedPowerSucc(g, k)]
+                  @h-power-succ |
+                    power(h, succ(k)) = op(power(h, k), h)
+                    [using specialize signedPowerSucc(h, k)]
+                  @g-factor-refolded |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), op(power(h, k), h))
+                    [by rewrite g-power-succ product-regrouped-by-base]
+                  @conclusion-successor |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                    [by rewrite h-power-succ g-factor-refolded]
+                }
+              @inductive-hypothesis-implies-successor |
+                power(op(g, h), k) = op(power(g, k), power(h, k)) ->
+                power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @successor-step-all-k |
+            forall k: Index;
+              power(op(g, h), k) = op(power(g, k), power(h, k)) ->
+              power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+            [by generalize successor-step]
+          // -- predecessor step: from n=k to n=prev(k) ------------------------
+          @predecessor-step |
+            fix k: Index {
+              @given-inductive-hypothesis |
+                assume power(op(g, h), k) = op(power(g, k), power(h, k)) {
+                  @inductive-hypothesis |
+                    power(op(g, h), k) = op(power(g, k), power(h, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  // (gh)^(prev k) = op((gh)^k, (gh)⁻¹) = op(op(g^k,h^k), (gh)⁻¹).
+                  @product-power-unfolds |
+                    power(op(g, h), prev(k)) = op(power(op(g, h), k), inverse(op(g, h)))
+                    [using specialize signedPowerPrev(op(g, h), k)]
+                  // fold the IH into the unfolded product: op(op(g^k,h^k), (gh)⁻¹).
+                  @product-with-inductive-hypothesis |
+                    power(op(g, h), prev(k)) = op(op(power(g, k), power(h, k)), inverse(op(g, h)))
+                    [by rewrite inductive-hypothesis product-power-unfolds]
+                  // (gh)⁻¹ = h⁻¹g⁻¹.
+                  @inverse-of-product |
+                    inverse(op(g, h)) = op(inverse(h), inverse(g))
+                    [using specialize inverseOfProduct(g, h)]
+                  @product-with-reversed-inverses |
+                    power(op(g, h), prev(k)) =
+                      op(op(power(g, k), power(h, k)), op(inverse(h), inverse(g)))
+                    [by rewrite inverse-of-product product-with-inductive-hypothesis]
+                  // h⁻¹g⁻¹ = g⁻¹h⁻¹ (commutative).
+                  @inverses-commute |
+                    op(inverse(h), inverse(g)) = op(inverse(g), inverse(h))
+                    [using specialize opIsCommutative(inverse(h), inverse(g))]
+                  @product-with-ordered-inverses |
+                    power(op(g, h), prev(k)) =
+                      op(op(power(g, k), power(h, k)), op(inverse(g), inverse(h)))
+                    [by rewrite inverses-commute product-with-reversed-inverses]
+                  // regroup op(op(g^k,h^k), op(g⁻¹,h⁻¹)) = op(op(g^k,g⁻¹), op(h^k,h⁻¹)).
+                  @factors-regroup |
+                    op(op(power(g, k), power(h, k)), op(inverse(g), inverse(h))) =
+                      op(op(power(g, k), inverse(g)), op(power(h, k), inverse(h)))
+                    [using specialize opMiddleSwap(power(g, k), power(h, k), inverse(g),
+                      inverse(h))]
+                  @product-regrouped-by-base |
+                    power(op(g, h), prev(k)) =
+                      op(op(power(g, k), inverse(g)), op(power(h, k), inverse(h)))
+                    [by rewrite factors-regroup product-with-ordered-inverses]
+                  // g^(prev k) = op(g^k, g⁻¹); h^(prev k) = op(h^k, h⁻¹) — refold each base.
+                  @g-power-prev |
+                    power(g, prev(k)) = op(power(g, k), inverse(g))
+                    [using specialize signedPowerPrev(g, k)]
+                  @h-power-prev |
+                    power(h, prev(k)) = op(power(h, k), inverse(h))
+                    [using specialize signedPowerPrev(h, k)]
+                  @conclusion-predecessor-g |
+                    power(op(g, h), prev(k)) = op(power(g, prev(k)), op(power(h, k), inverse(h)))
+                    [by rewrite g-power-prev product-regrouped-by-base]
+                  @conclusion-predecessor |
+                    power(op(g, h), prev(k)) = op(power(g, prev(k)), power(h, prev(k)))
+                    [by rewrite h-power-prev conclusion-predecessor-g]
+                }
+              @inductive-hypothesis-implies-predecessor |
+                power(op(g, h), k) = op(power(g, k), power(h, k)) ->
+                power(op(g, h), prev(k)) = op(power(g, prev(k)), power(h, prev(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @predecessor-step-all-k |
+            forall k: Index;
+              power(op(g, h), k) = op(power(g, k), power(h, k)) ->
+              power(op(g, h), prev(k)) = op(power(g, prev(k)), power(h, prev(k)))
+            [by generalize predecessor-step]
+          @conclusion-by-induction-on-n |
+            forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+            [using instantiation inductionBothWays(
+              (fun n: Index => power(op(g, h), n) = op(power(g, n), power(h, n)))) base-case
+              successor-step-all-k predecessor-step-all-k]
+        }
+      @discharge-h |
+        forall h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+    [by generalize generalize-g]
+qed
+
+// (g·h)^n = g^n · h^n: induction on n, the step regrouping (g^k·h^k)·(g·h) as (g^k·g)·(h^k·h)
+// by the middle swap.
+theorem powerOfProduct:
+  forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-h |
+        fix h: Sort {
+          // base case n = ZERO: (gh)^0 = E = op(E, E) = op(g^0, h^0).
+          @product-power-zero |
+            power(op(g, h), ZERO) = E
+            [using specialize powerZero(op(g, h))]
+          @g-power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          @h-power-zero |
+            power(h, ZERO) = E
+            [using specialize powerZero(h)]
+          @identity-times-identity |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @base-case |
+            power(op(g, h), ZERO) = op(power(g, ZERO), power(h, ZERO))
+            [using simplify product-power-zero identity-times-identity g-power-zero h-power-zero]
+          // -- successor step: from n=k to n=succ(k) ---------------------------
+          @successor-step |
+            fix k: Index {
+              @given-inductive-hypothesis |
+                assume power(op(g, h), k) = op(power(g, k), power(h, k)) {
+                  @inductive-hypothesis |
+                    power(op(g, h), k) = op(power(g, k), power(h, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  // (gh)^(succ k) = op((gh)^k, gh) = op(op(g^k,h^k), op(g,h)).
+                  @product-power-unfolds |
+                    power(op(g, h), succ(k)) = op(power(op(g, h), k), op(g, h))
+                    [using specialize powerSucc(op(g, h), k)]
+                  // fold the IH into the unfolded product: op(op(g^k,h^k), op(g,h)).
+                  @product-with-inductive-hypothesis |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), power(h, k)), op(g, h))
+                    [by rewrite inductive-hypothesis product-power-unfolds]
+                  // regroup op(op(g^k,h^k), op(g,h)) = op(op(g^k,g), op(h^k,h)).
+                  @factors-regroup |
+                    op(op(power(g, k), power(h, k)), op(g, h)) =
+                      op(op(power(g, k), g), op(power(h, k), h))
+                    [using specialize opMiddleSwap(power(g, k), power(h, k), g, h)]
+                  @product-regrouped-by-base |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), g), op(power(h, k), h))
+                    [by rewrite factors-regroup product-with-inductive-hypothesis]
+                  // g^(succ k) = op(g^k, g); h^(succ k) = op(h^k, h) — refold each base.
+                  @g-power-succ |
+                    power(g, succ(k)) = op(power(g, k), g)
+                    [using specialize powerSucc(g, k)]
+                  @h-power-succ |
+                    power(h, succ(k)) = op(power(h, k), h)
+                    [using specialize powerSucc(h, k)]
+                  @g-factor-refolded |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), op(power(h, k), h))
+                    [by rewrite g-power-succ product-regrouped-by-base]
+                  @conclusion-successor |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                    [by rewrite h-power-succ g-factor-refolded]
+                }
+              @inductive-hypothesis-implies-successor |
+                power(op(g, h), k) = op(power(g, k), power(h, k)) ->
+                power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @successor-step-all-k |
+            forall k: Index;
+              power(op(g, h), k) = op(power(g, k), power(h, k)) ->
+              power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+            [by generalize successor-step]
+          @conclusion-by-induction-on-n |
+            forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+            [using instantiation induction(
+              (fun n: Index => power(op(g, h), n) = op(power(g, n), power(h, n)))) base-case
+              successor-step-all-k]
+        }
+      @discharge-h |
+        forall h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+    [by generalize generalize-g]
+qed

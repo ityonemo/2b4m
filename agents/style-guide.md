@@ -403,13 +403,17 @@ spelling alone. One model may map names from several theories; each is named at 
   its own: `std/complex/exp.b4m` sends ℝ as the values to ℂ and leaves ℝ as the magnitudes where it
   is. Say so in a comment on the model.
 - **What only some carriers have is opt-in.** State it as an axiom of the abstract theory, and say there
-  that it is optional: `std/power.b4m` has `opIsCommutative`, and `inverse` for negative powers. A law
+  that it is optional: `std/power.b4m` has `opIdentityRight`, and `inverse` for negative powers. A law
   needs it precisely when its proof cites it, and a carrier without it leaves it out.
+- **Commutativity is a layer, not an opt-in axiom.** It lives over its structure's sort in a file of
+  its own (`std/monoid/commutative.b4m`, `std/power/commutative.b4m`), with the laws that need it, so a
+  theorem of the structure itself holds without it. A commutative carrier discharges the layer's axiom
+  in the same model block as the structure's (`design/conventions.md` has the import rule).
 - **Ask carriers for what they assume.** An abstract axiom that a carrier also has as an axiom, in the
   same form and handedness, is discharged directly. One that is a theorem there has to be supplied again
   by every carrier further down. When carriers reach a fact from different axioms, prove the law with the
-  fact as a premise and read it off for each: `std/power.b4m` has `a · E = a` from a monoid's axiom or from
-  commutativity.
+  fact as a premise and read it off for each: `std/power.b4m` proves its sum and product laws with
+  `a · E = a` as a premise, which a monoid assumes and `std/power/commutative.b4m` reads off commutativity.
 
 ## The other conventions — quick reminders (design/conventions.md has the detail)
 

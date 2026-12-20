@@ -34,6 +34,9 @@ outside it and between its own sub-theories:
   from inside the domain or outside it: a model discharges its axiom where the layer
   declares it, in the same block as the root's (`monoid_commutative.opIsCommutative <- …`
   beside `monoid.opIsAssociative <- …`), and a proof that needs it cites the layer.
+  A theorem that needs both an ORDER and commutativity lives in the ordering file, which
+  imports the layer (`std/monoid/ordering.b4m`'s `lessThanCancelRight`), not in a layer of its
+  own.
 - **Within a domain, cross between sub-theories through the root.** If
   `std/real/polynomial.b4m` needs a result from `std/real/units.b4m`, it imports
   `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
