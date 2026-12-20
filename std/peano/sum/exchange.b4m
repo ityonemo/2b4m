@@ -1,0 +1,2316 @@
+// std/peano/sum/exchange.b4m — EXCHANGING A DOUBLE SUM, and summing over a partition of the indices.
+//
+// A RESTRICTION of a value to a condition on the indices is a sequence equal to the value where
+// the condition holds and ZERO where it fails. The double sums here are over an k-by-n array whose
+// entry at (i, j) is the weight at(weights, j) column_restriction to `related(i, j)`: row i sums its
+// entries over j below n, column j over i below k, and the row sums and the column sums have the
+// same total (`theRowAndColumnSumsHaveEqualTotals`). The weight depends on the column only,
+// which covers counting (every weight ONE) and summing per-index weights over blocks.
+//
+// A row or column sum is given as an entry of a NatSeq together with a restriction realizing it,
+// so a caller supplies the sums it has rather than a fixed construction of them.
+//
+// SUMMING OVER A PARTITION (`aSumSplitsOverAPartitionOfItsIndices`): when every index below n lies
+// in exactly one of k blocks, the sum of the weights is the sum over the blocks of the block sums,
+// each block sum being the weights column_restriction to the block.
+
+theory peano <<< "std/peano.b4m"
+theory sum <<< "std/peano/sum.b4m"
+
+sort Nat = peano.Nat
+sort NatSeq = sum.NatSeq
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper mul = peano.mul
+oper at = sum.at
+oper sumUpTo = sum.sumUpTo
+
+pred lessThan = peano.lessThan
+
+fact induction = peano.induction
+
+// What this file proves:
+
+intheory aRestrictionOfAConstantExists
+intheory theRowAndColumnSumsHaveEqualTotals
+intheory aSumSplitsOverAPartitionOfItsIndices
+
+// Two restrictions of one value to one condition agree: both are the value where the condition
+// holds and ZERO where it fails.
+lemma restrictionsAgree(related(Nat, Nat)):
+  forall i, j, value, n1, n2: Nat;
+    ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+    ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+    n1 = n2
+proof
+  @generalize-i |
+    fix i: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-value |
+            fix value: Nat {
+              @generalize-n1 |
+                fix n1: Nat {
+                  @generalize-n2 |
+                    fix n2: Nat {
+                      @given-n1-restricts |
+                        assume ((related(i, j) and n1 = value) or
+                           ((not related(i, j)) and n1 = ZERO)) {
+                          @n1-restricts |
+                            ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO))
+                            [by hypothesis given-n1-restricts]
+                          @given-n2-restricts |
+                            assume ((related(i, j) and n2 = value) or
+                               ((not related(i, j)) and n2 = ZERO)) {
+                              @n2-restricts |
+                                ((related(i, j) and n2 = value) or
+                                 ((not related(i, j)) and n2 = ZERO))
+                                [by hypothesis given-n2-restricts]
+                              @both-are-the-value-or-both-are-zero |
+                                (n1 = value and n2 = value) or (n1 = ZERO and n2 = ZERO)
+                                [using tautology n1-restricts n2-restricts]
+                              @conclusion-the-two-agree |
+                                n1 = n2
+                                [by common_conclusion both-are-the-value-or-both-are-zero
+                                  when-both-are-the-value when-both-are-zero]
+                              @when-both-are-the-value |
+                                assume n1 = value and n2 = value {
+                                  @both-are-the-value |
+                                    n1 = value and n2 = value
+                                    [by hypothesis when-both-are-the-value]
+                                  @n1-is-the-value |
+                                    n1 = value
+                                    [by and_lhs both-are-the-value]
+                                  @n2-is-the-value |
+                                    n2 = value
+                                    [by and_rhs both-are-the-value]
+                                  @conclusion-both-are-the-value |
+                                    n1 = n2
+                                    [using chain n1-is-the-value n2-is-the-value]
+                                }
+                              @when-both-are-zero |
+                                assume n1 = ZERO and n2 = ZERO {
+                                  @both-are-zero |
+                                    n1 = ZERO and n2 = ZERO
+                                    [by hypothesis when-both-are-zero]
+                                  @n1-is-zero |
+                                    n1 = ZERO
+                                    [by and_lhs both-are-zero]
+                                  @n2-is-zero |
+                                    n2 = ZERO
+                                    [by and_rhs both-are-zero]
+                                  @conclusion-both-are-zero |
+                                    n1 = n2
+                                    [using chain n1-is-zero n2-is-zero]
+                                }
+                            }
+                          @n2-restricting-implies-agreement |
+                            ((related(i, j) and n2 = value) or
+                             ((not related(i, j)) and n2 = ZERO)) ->
+                            n1 = n2
+                            [by discharge given-n2-restricts]
+                        }
+                      @restricting-implies-agreement |
+                        ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+                        ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+                        n1 = n2
+                        [by discharge given-n1-restricts]
+                    }
+                  @discharge-n2 |
+                    forall n2: Nat;
+                      ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+                      ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+                      n1 = n2
+                    [by generalize generalize-n2]
+                }
+              @discharge-n1 |
+                forall n1, n2: Nat;
+                  ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+                  ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+                  n1 = n2
+                [by generalize generalize-n1]
+            }
+          @discharge-value |
+            forall value, n1, n2: Nat;
+              ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+              ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+              n1 = n2
+            [by generalize generalize-value]
+        }
+      @discharge-j |
+        forall j, value, n1, n2: Nat;
+          ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+          ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+          n1 = n2
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall i, j, value, n1, n2: Nat;
+      ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+      ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+      n1 = n2
+    [by generalize generalize-i]
+qed
+
+// The restriction of a value to a condition exists: at each index it is the value or ZERO as the
+// condition holds or fails, one value per index, so a NatSeq realizes it.
+theorem aRestrictionOfAConstantExists(inSupport(Nat)):
+  forall value: Nat; exists t: NatSeq; forall i: Nat;
+    ((inSupport(i) and at(t, i) = value) or ((not inSupport(i)) and at(t, i) = ZERO))
+proof
+  @two-restrictions-agree |
+    forall i, j, value, n1, n2: Nat;
+      ((inSupport(i) and n1 = value) or ((not inSupport(i)) and n1 = ZERO)) ->
+      ((inSupport(i) and n2 = value) or ((not inSupport(i)) and n2 = ZERO)) ->
+      n1 = n2
+    [using instantiation restrictionsAgree((fun i: Nat, j: Nat => inSupport(i)))]
+  @generalize-value |
+    fix value: Nat {
+      @generalize-i |
+        fix i: Nat {
+          @in-support-or-not |
+            inSupport(i) or (not inSupport(i))
+            [using tautology]
+          @value-is-value |
+            value = value
+            [by reflexivity]
+          @zero-is-zero |
+            ZERO = ZERO
+            [by reflexivity]
+          @a-restricted-entry-exists |
+            exists entry: Nat;
+              ((inSupport(i) and entry = value) or ((not inSupport(i)) and entry = ZERO))
+            [by common_conclusion in-support-or-not when-in-support when-not-in-support]
+          @when-in-support |
+            assume inSupport(i) {
+              @i-is-in-support |
+                inSupport(i)
+                [by hypothesis when-in-support]
+              @the-value-restricts |
+                ((inSupport(i) and value = value) or ((not inSupport(i)) and value = ZERO))
+                [using tautology i-is-in-support value-is-value]
+              @conclusion-the-value-is-an-entry |
+                exists entry: Nat;
+                  ((inSupport(i) and entry = value) or ((not inSupport(i)) and entry = ZERO))
+                [by witness(value) the-value-restricts]
+            }
+          @when-not-in-support |
+            assume not inSupport(i) {
+              @i-is-not-in-support |
+                not inSupport(i)
+                [by hypothesis when-not-in-support]
+              @zero-restricts |
+                ((inSupport(i) and ZERO = value) or ((not inSupport(i)) and ZERO = ZERO))
+                [using tautology i-is-not-in-support zero-is-zero]
+              @conclusion-zero-is-an-entry |
+                exists entry: Nat;
+                  ((inSupport(i) and entry = value) or ((not inSupport(i)) and entry = ZERO))
+                [by witness(ZERO) zero-restricts]
+            }
+          @with-restricted-entry |
+            unpack entry: Nat from a-restricted-entry-exists {
+              @the-entry-restricts |
+                ((inSupport(i) and entry = value) or ((not inSupport(i)) and entry = ZERO))
+                [by hypothesis with-restricted-entry]
+              @generalize-other |
+                fix other: Nat {
+                  @given-other-restricts |
+                    assume ((inSupport(i) and other = value) or
+                       ((not inSupport(i)) and other = ZERO)) {
+                      @other-restricts |
+                        ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO))
+                        [by hypothesis given-other-restricts]
+                      @conclusion-the-entry-is-the-other |
+                        entry = other
+                        [using specialize two-restrictions-agree(i, i, value, entry, other)
+                          the-entry-restricts other-restricts]
+                    }
+                  @other-restricting-implies-it-is-the-entry |
+                    ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO)) ->
+                    entry = other
+                    [by discharge given-other-restricts]
+                }
+              @the-entry-is-the-only-one |
+                forall other: Nat;
+                  ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO)) ->
+                  entry = other
+                [by generalize generalize-other]
+              @the-entry-is-unique |
+                ((inSupport(i) and entry = value) or ((not inSupport(i)) and entry = ZERO)) and
+                (forall other: Nat;
+                   ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO)) ->
+                   entry = other)
+                [by both the-entry-restricts the-entry-is-the-only-one]
+              @conclusion-one-entry-at-i |
+                exists entry2: Nat;
+                  ((inSupport(i) and entry2 = value) or ((not inSupport(i)) and entry2 = ZERO)) and
+                  (forall other: Nat;
+                     ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO)) ->
+                     entry2 = other)
+                [by witness(entry) the-entry-is-unique]
+            }
+          @conclusion-one-entry-at-each-i |
+            exists entry2: Nat;
+              ((inSupport(i) and entry2 = value) or ((not inSupport(i)) and entry2 = ZERO)) and
+              (forall other: Nat;
+                 ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO)) ->
+                 entry2 = other)
+            [by unpacked with-restricted-entry]
+        }
+      @the-restriction-is-functional |
+        forall i: Nat; exists entry2: Nat;
+          ((inSupport(i) and entry2 = value) or ((not inSupport(i)) and entry2 = ZERO)) and
+          (forall other: Nat;
+             ((inSupport(i) and other = value) or ((not inSupport(i)) and other = ZERO)) ->
+             entry2 = other)
+        [by generalize generalize-i]
+      @conclusion-the-restriction-of-value-exists |
+        exists t: NatSeq; forall i: Nat;
+          ((inSupport(i) and at(t, i) = value) or ((not inSupport(i)) and at(t, i) = ZERO))
+        [using instantiation sum.aFunctionalSpecIsRealizedByANatSeq(
+          (fun i: Nat, entry: Nat =>
+             ((inSupport(i) and entry = value) or ((not inSupport(i)) and entry = ZERO))))
+          the-restriction-is-functional]
+    }
+  @conclusion |
+    forall value: Nat; exists t: NatSeq; forall i: Nat;
+      ((inSupport(i) and at(t, i) = value) or ((not inSupport(i)) and at(t, i) = ZERO))
+    [by generalize generalize-value]
+qed
+
+// The array whose entry at (i, j) is the weight of column j column_restriction to related(i, j): its row
+// sums and its column sums have the same total. Induction on the row count k. The step drops the
+// last row: the column sums over the first k rows exist (one value per column, since two
+// restrictions agree), the inductive hypothesis equates their total with the first k row sums,
+// and each full column sum is its shorter_sums sum plus its last-row entry, so the column totals add
+// up by termwise addition of sums.
+theorem theRowAndColumnSumsHaveEqualTotals(related(Nat, Nat)):
+  forall weights: NatSeq; forall n: Nat; forall k: Nat; forall row_sums, column_sums: NatSeq;
+    (forall i: Nat;
+       lessThan(i, k) ->
+       (exists t: NatSeq;
+          (forall j: Nat;
+             lessThan(j, n) ->
+             ((related(i, j) and at(t, j) = at(weights, j)) or
+              ((not related(i, j)) and at(t, j) = ZERO))) and
+          at(row_sums, i) = sumUpTo(t, n))) ->
+    (forall j: Nat;
+       lessThan(j, n) ->
+       (exists t: NatSeq;
+          (forall i: Nat;
+             lessThan(i, k) ->
+             ((related(i, j) and at(t, i) = at(weights, j)) or
+              ((not related(i, j)) and at(t, i) = ZERO))) and
+          at(column_sums, j) = sumUpTo(t, k))) ->
+    sumUpTo(row_sums, k) = sumUpTo(column_sums, n)
+proof
+  @two-restrictions-agree |
+    forall i, j, value, n1, n2: Nat;
+      ((related(i, j) and n1 = value) or ((not related(i, j)) and n1 = ZERO)) ->
+      ((related(i, j) and n2 = value) or ((not related(i, j)) and n2 = ZERO)) ->
+      n1 = n2
+    [using instantiation restrictionsAgree((fun i: Nat, j: Nat => related(i, j)))]
+  @generalize-weights |
+    fix weights: NatSeq {
+      @generalize-n |
+        fix n: Nat {
+          // base case: no rows, so every column sum is an empty sum.
+          @base-case-proof |
+            fix row_sums: NatSeq {
+              @generalize-column-sums |
+                fix column_sums: NatSeq {
+                  @given-no-rows |
+                    assume (forall i: Nat;
+                         lessThan(i, ZERO) ->
+                         (exists t: NatSeq;
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               ((related(i, j) and at(t, j) = at(weights, j)) or
+                                ((not related(i, j)) and at(t, j) = ZERO))) and
+                            at(row_sums, i) = sumUpTo(t, n))) {
+                      @given-empty-columns |
+                        assume (forall j: Nat;
+                             lessThan(j, n) ->
+                             (exists t: NatSeq;
+                                (forall i: Nat;
+                                   lessThan(i, ZERO) ->
+                                   ((related(i, j) and at(t, i) = at(weights, j)) or
+                                    ((not related(i, j)) and at(t, i) = ZERO))) and
+                                at(column_sums, j) = sumUpTo(t, ZERO))) {
+                          @empty-columns |
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               (exists t: NatSeq;
+                                  (forall i: Nat;
+                                     lessThan(i, ZERO) ->
+                                     ((related(i, j) and at(t, i) = at(weights, j)) or
+                                      ((not related(i, j)) and at(t, i) = ZERO))) and
+                                  at(column_sums, j) = sumUpTo(t, ZERO)))
+                            [by hypothesis given-empty-columns]
+                          @generalize-column |
+                            fix column: Nat {
+                              @given-column-below-n |
+                                assume lessThan(column, n) {
+                                  @column-below-n |
+                                    lessThan(column, n)
+                                    [by hypothesis given-column-below-n]
+                                  @the-empty-column-exists |
+                                    exists t: NatSeq;
+                                      (forall i: Nat;
+                                         lessThan(i, ZERO) ->
+                                         ((related(i, column) and at(t, i) = at(weights, column)) or
+                                          ((not related(i, column)) and at(t, i) = ZERO))) and
+                                      at(column_sums, column) = sumUpTo(t, ZERO)
+                                    [using specialize empty-columns(column) column-below-n]
+                                  @with-empty-column |
+                                    unpack empty_column: NatSeq from the-empty-column-exists {
+                                      @the-empty-column-realizes |
+                                        (forall i: Nat;
+                                           lessThan(i, ZERO) ->
+                                           ((related(i, column) and
+                                             at(empty_column, i) = at(weights, column)) or
+                                            ((not related(i, column)) and
+                                             at(empty_column, i) = ZERO))) and
+                                        at(column_sums, column) = sumUpTo(empty_column, ZERO)
+                                        [by hypothesis with-empty-column]
+                                      @the-column-sum-is-an-empty-sum |
+                                        at(column_sums, column) = sumUpTo(empty_column, ZERO)
+                                        [by and_rhs the-empty-column-realizes]
+                                      @the-empty-sum |
+                                        sumUpTo(empty_column, ZERO) = ZERO
+                                        [using specialize sum.sumUpToZero(empty_column)]
+                                      @conclusion-the-column-sum-is-zero |
+                                        at(column_sums, column) = ZERO
+                                        [using chain the-column-sum-is-an-empty-sum the-empty-sum]
+                                    }
+                                  @conclusion-the-column-sum-at-column-is-zero |
+                                    at(column_sums, column) = ZERO
+                                    [by unpacked with-empty-column]
+                                }
+                              @column-below-n-implies-a-zero-sum |
+                                lessThan(column, n) -> at(column_sums, column) = ZERO
+                                [by discharge given-column-below-n]
+                            }
+                          @every-column-sum-is-zero |
+                            forall column: Nat;
+                              lessThan(column, n) -> at(column_sums, column) = ZERO
+                            [by generalize generalize-column]
+                          @the-column-total-is-n-times-zero |
+                            sumUpTo(column_sums, n) = mul(n, ZERO)
+                            [using specialize sum.aSumOfAConstantIsAProduct(column_sums, ZERO, n)
+                              every-column-sum-is-zero]
+                          @n-times-zero |
+                            mul(n, ZERO) = ZERO
+                            [using specialize peano.mulZeroRight(n)]
+                          @the-empty-row-total |
+                            sumUpTo(row_sums, ZERO) = ZERO
+                            [using specialize sum.sumUpToZero(row_sums)]
+                          @conclusion-both-totals-are-zero |
+                            sumUpTo(row_sums, ZERO) = sumUpTo(column_sums, n)
+                            [using chain the-empty-row-total n-times-zero
+                              the-column-total-is-n-times-zero]
+                        }
+                      @empty-columns-imply-equal-totals |
+                        (forall j: Nat;
+                           lessThan(j, n) ->
+                           (exists t: NatSeq;
+                              (forall i: Nat;
+                                 lessThan(i, ZERO) ->
+                                 ((related(i, j) and at(t, i) = at(weights, j)) or
+                                  ((not related(i, j)) and at(t, i) = ZERO))) and
+                              at(column_sums, j) = sumUpTo(t, ZERO))) ->
+                        sumUpTo(row_sums, ZERO) = sumUpTo(column_sums, n)
+                        [by discharge given-empty-columns]
+                    }
+                  @no-rows-imply-equal-totals |
+                    (forall i: Nat;
+                       lessThan(i, ZERO) ->
+                       (exists t: NatSeq;
+                          (forall j: Nat;
+                             lessThan(j, n) ->
+                             ((related(i, j) and at(t, j) = at(weights, j)) or
+                              ((not related(i, j)) and at(t, j) = ZERO))) and
+                          at(row_sums, i) = sumUpTo(t, n))) ->
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       (exists t: NatSeq;
+                          (forall i: Nat;
+                             lessThan(i, ZERO) ->
+                             ((related(i, j) and at(t, i) = at(weights, j)) or
+                              ((not related(i, j)) and at(t, i) = ZERO))) and
+                          at(column_sums, j) = sumUpTo(t, ZERO))) ->
+                    sumUpTo(row_sums, ZERO) = sumUpTo(column_sums, n)
+                    [by discharge given-no-rows]
+                }
+              @discharge-column-sums |
+                forall column_sums: NatSeq;
+                  (forall i: Nat;
+                     lessThan(i, ZERO) ->
+                     (exists t: NatSeq;
+                        (forall j: Nat;
+                           lessThan(j, n) ->
+                           ((related(i, j) and at(t, j) = at(weights, j)) or
+                            ((not related(i, j)) and at(t, j) = ZERO))) and
+                        at(row_sums, i) = sumUpTo(t, n))) ->
+                  (forall j: Nat;
+                     lessThan(j, n) ->
+                     (exists t: NatSeq;
+                        (forall i: Nat;
+                           lessThan(i, ZERO) ->
+                           ((related(i, j) and at(t, i) = at(weights, j)) or
+                            ((not related(i, j)) and at(t, i) = ZERO))) and
+                        at(column_sums, j) = sumUpTo(t, ZERO))) ->
+                  sumUpTo(row_sums, ZERO) = sumUpTo(column_sums, n)
+                [by generalize generalize-column-sums]
+            }
+          @base-case |
+            forall row_sums, column_sums: NatSeq;
+              (forall i: Nat;
+                 lessThan(i, ZERO) ->
+                 (exists t: NatSeq;
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       ((related(i, j) and at(t, j) = at(weights, j)) or
+                        ((not related(i, j)) and at(t, j) = ZERO))) and
+                    at(row_sums, i) = sumUpTo(t, n))) ->
+              (forall j: Nat;
+                 lessThan(j, n) ->
+                 (exists t: NatSeq;
+                    (forall i: Nat;
+                       lessThan(i, ZERO) ->
+                       ((related(i, j) and at(t, i) = at(weights, j)) or
+                        ((not related(i, j)) and at(t, i) = ZERO))) and
+                    at(column_sums, j) = sumUpTo(t, ZERO))) ->
+              sumUpTo(row_sums, ZERO) = sumUpTo(column_sums, n)
+            [by generalize base-case-proof]
+          // inductive step: drop the last row.
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume forall row_sums, column_sums: NatSeq;
+                    (forall i: Nat;
+                       lessThan(i, k) ->
+                       (exists t: NatSeq;
+                          (forall j: Nat;
+                             lessThan(j, n) ->
+                             ((related(i, j) and at(t, j) = at(weights, j)) or
+                              ((not related(i, j)) and at(t, j) = ZERO))) and
+                          at(row_sums, i) = sumUpTo(t, n))) ->
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       (exists t: NatSeq;
+                          (forall i: Nat;
+                             lessThan(i, k) ->
+                             ((related(i, j) and at(t, i) = at(weights, j)) or
+                              ((not related(i, j)) and at(t, i) = ZERO))) and
+                          at(column_sums, j) = sumUpTo(t, k))) ->
+                    sumUpTo(row_sums, k) = sumUpTo(column_sums, n) {
+                  @inductive-hypothesis |
+                    forall row_sums, column_sums: NatSeq;
+                      (forall i: Nat;
+                         lessThan(i, k) ->
+                         (exists t: NatSeq;
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               ((related(i, j) and at(t, j) = at(weights, j)) or
+                                ((not related(i, j)) and at(t, j) = ZERO))) and
+                            at(row_sums, i) = sumUpTo(t, n))) ->
+                      (forall j: Nat;
+                         lessThan(j, n) ->
+                         (exists t: NatSeq;
+                            (forall i: Nat;
+                               lessThan(i, k) ->
+                               ((related(i, j) and at(t, i) = at(weights, j)) or
+                                ((not related(i, j)) and at(t, i) = ZERO))) and
+                            at(column_sums, j) = sumUpTo(t, k))) ->
+                      sumUpTo(row_sums, k) = sumUpTo(column_sums, n)
+                    [by hypothesis given-inductive-hypothesis]
+                  @k-below-succ-k |
+                    lessThan(k, succ(k))
+                    [using specialize peano.lessThanSelf(k)]
+                  @generalize-row-sums |
+                    fix row_sums: NatSeq {
+                      @generalize-column-sums2 |
+                        fix column_sums: NatSeq {
+                          @given-the-rows |
+                            assume (forall i: Nat;
+                                 lessThan(i, succ(k)) ->
+                                 (exists t: NatSeq;
+                                    (forall j: Nat;
+                                       lessThan(j, n) ->
+                                       ((related(i, j) and at(t, j) = at(weights, j)) or
+                                        ((not related(i, j)) and at(t, j) = ZERO))) and
+                                    at(row_sums, i) = sumUpTo(t, n))) {
+                              @rows-below-succ-k |
+                                (forall i: Nat;
+                                   lessThan(i, succ(k)) ->
+                                   (exists t: NatSeq;
+                                      (forall j: Nat;
+                                         lessThan(j, n) ->
+                                         ((related(i, j) and at(t, j) = at(weights, j)) or
+                                          ((not related(i, j)) and at(t, j) = ZERO))) and
+                                      at(row_sums, i) = sumUpTo(t, n)))
+                                [by hypothesis given-the-rows]
+                              @given-the-columns |
+                                assume (forall j: Nat;
+                                     lessThan(j, n) ->
+                                     (exists t: NatSeq;
+                                        (forall i: Nat;
+                                           lessThan(i, succ(k)) ->
+                                           ((related(i, j) and at(t, i) = at(weights, j)) or
+                                            ((not related(i, j)) and at(t, i) = ZERO))) and
+                                        at(column_sums, j) = sumUpTo(t, succ(k)))) {
+                                  @columns-below-succ-k |
+                                    (forall j: Nat;
+                                       lessThan(j, n) ->
+                                       (exists t: NatSeq;
+                                          (forall i: Nat;
+                                             lessThan(i, succ(k)) ->
+                                             ((related(i, j) and at(t, i) = at(weights, j)) or
+                                              ((not related(i, j)) and at(t, i) = ZERO))) and
+                                          at(column_sums, j) = sumUpTo(t, succ(k))))
+                                    [by hypothesis given-the-columns]
+                                  // the first k rows are realized as before.
+                                  @generalize-row |
+                                    fix row: Nat {
+                                      @given-row-below-k |
+                                        assume lessThan(row, k) {
+                                          @row-below-k |
+                                            lessThan(row, k)
+                                            [by hypothesis given-row-below-k]
+                                          @row-below-succ-k |
+                                            lessThan(row, succ(k))
+                                            [using specialize peano.lessThanSuccRight(row, k)
+                                              row-below-k]
+                                          @conclusion-the-row-is-realized |
+                                            exists t: NatSeq;
+                                              (forall j: Nat;
+                                                 lessThan(j, n) ->
+                                                 ((related(row, j) and at(t, j) = at(weights, j)) or
+                                                  ((not related(row, j)) and at(t, j) = ZERO))) and
+                                              at(row_sums, row) = sumUpTo(t, n)
+                                            [using specialize rows-below-succ-k(row) row-below-succ-k]
+                                        }
+                                      @row-below-k-implies-it-is-realized |
+                                        lessThan(row, k) ->
+                                        (exists t: NatSeq;
+                                           (forall j: Nat;
+                                              lessThan(j, n) ->
+                                              ((related(row, j) and at(t, j) = at(weights, j)) or
+                                               ((not related(row, j)) and at(t, j) = ZERO))) and
+                                           at(row_sums, row) = sumUpTo(t, n))
+                                        [by discharge given-row-below-k]
+                                    }
+                                  @rows-below-k |
+                                    (forall i: Nat;
+                                       lessThan(i, k) ->
+                                       (exists t: NatSeq;
+                                          (forall j: Nat;
+                                             lessThan(j, n) ->
+                                             ((related(i, j) and at(t, j) = at(weights, j)) or
+                                              ((not related(i, j)) and at(t, j) = ZERO))) and
+                                          at(row_sums, i) = sumUpTo(t, n)))
+                                    [by generalize generalize-row]
+                                  @the-last-row-exists |
+                                    exists t: NatSeq;
+                                      (forall j: Nat;
+                                         lessThan(j, n) ->
+                                         ((related(k, j) and at(t, j) = at(weights, j)) or
+                                          ((not related(k, j)) and at(t, j) = ZERO))) and
+                                      at(row_sums, k) = sumUpTo(t, n)
+                                    [using specialize rows-below-succ-k(k) k-below-succ-k]
+                                  @with-last-row |
+                                    unpack last_row: NatSeq from the-last-row-exists {
+                                      @the-last-row-realizes |
+                                        (forall j: Nat;
+                                           lessThan(j, n) ->
+                                           ((related(k, j) and at(last_row, j) = at(weights, j)) or
+                                            ((not related(k, j)) and at(last_row, j) = ZERO))) and
+                                        at(row_sums, k) = sumUpTo(last_row, n)
+                                        [by hypothesis with-last-row]
+                                      @the-last-row-restricts |
+                                        (forall j: Nat;
+                                           lessThan(j, n) ->
+                                           ((related(k, j) and at(last_row, j) = at(weights, j)) or
+                                            ((not related(k, j)) and at(last_row, j) = ZERO)))
+                                        [by and_lhs the-last-row-realizes]
+                                      @the-last-row-sum |
+                                        at(row_sums, k) = sumUpTo(last_row, n)
+                                        [by and_rhs the-last-row-realizes]
+                                      // each column has one sum over the first k rows.
+                                      @generalize-column2 |
+                                        fix column2: Nat {
+                                          @restrictions-of-constants-exist |
+                                            forall value: Nat; exists t: NatSeq; forall i: Nat;
+                                              ((related(i, column2) and at(t, i) = value) or
+                                               ((not related(i, column2)) and at(t, i) = ZERO))
+                                            [using instantiation aRestrictionOfAConstantExists(
+                                              (fun i: Nat => related(i, column2)))]
+                                          @a-column-restriction-exists |
+                                            exists t: NatSeq; forall i: Nat;
+                                              ((related(i, column2) and
+                                                at(t, i) = at(weights, column2)) or
+                                               ((not related(i, column2)) and at(t, i) = ZERO))
+                                            [using specialize restrictions-of-constants-exist(
+                                              at(weights, column2))]
+                                          @with-column-restriction |
+                                            unpack column_restriction: NatSeq from a-column-restriction-exists {
+                                              @column-restriction-everywhere |
+                                                forall i: Nat;
+                                                  ((related(i, column2) and
+                                                    at(column_restriction, i) = at(weights, column2)) or
+                                                   ((not related(i, column2)) and
+                                                    at(column_restriction, i) = ZERO))
+                                                [by hypothesis with-column-restriction]
+                                              @generalize-row2 |
+                                                fix row2: Nat {
+                                                  @given-row2-below-k |
+                                                    assume lessThan(row2, k) {
+                                                      @conclusion-column-restriction-at-row2 |
+                                                        ((related(row2, column2) and
+                                                          at(column_restriction, row2) = at(weights, column2)) or
+                                                         ((not related(row2, column2)) and
+                                                          at(column_restriction, row2) = ZERO))
+                                                        [using specialize column-restriction-everywhere(row2)]
+                                                    }
+                                                  @row2-below-k-implies-column-restriction |
+                                                    lessThan(row2, k) ->
+                                                    ((related(row2, column2) and
+                                                      at(column_restriction, row2) = at(weights, column2)) or
+                                                     ((not related(row2, column2)) and
+                                                      at(column_restriction, row2) = ZERO))
+                                                    [by discharge given-row2-below-k]
+                                                }
+                                              @column-restriction-below-k |
+                                                (forall i: Nat;
+                                                   lessThan(i, k) ->
+                                                   ((related(i, column2) and
+                                                     at(column_restriction, i) = at(weights, column2)) or
+                                                    ((not related(i, column2)) and
+                                                     at(column_restriction, i) = ZERO)))
+                                                [by generalize generalize-row2]
+                                              @the-sum-is-its-own |
+                                                sumUpTo(column_restriction, k) =
+                                                  sumUpTo(column_restriction, k)
+                                                [by reflexivity]
+                                              @column-restriction-realizes |
+                                                (forall i: Nat;
+                                                   lessThan(i, k) ->
+                                                   ((related(i, column2) and
+                                                     at(column_restriction, i) = at(weights, column2)) or
+                                                    ((not related(i, column2)) and
+                                                     at(column_restriction, i) = ZERO))) and
+                                                sumUpTo(column_restriction, k) =
+                                                  sumUpTo(column_restriction, k)
+                                                [by both column-restriction-below-k the-sum-is-its-own]
+                                              @the-sum-meets-the-spec |
+                                                (exists t: NatSeq;
+                                                   (forall i: Nat;
+                                                      lessThan(i, k) ->
+                                                      ((related(i, column2) and
+                                                        at(t, i) = at(weights, column2)) or
+                                                       ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                   sumUpTo(column_restriction, k) = sumUpTo(t, k))
+                                                [by witness(column_restriction) column-restriction-realizes]
+                                              @generalize-other |
+                                                fix other: Nat {
+                                                  @given-other-meets-the-spec |
+                                                    assume (exists t: NatSeq;
+                                                         (forall i: Nat;
+                                                            lessThan(i, k) ->
+                                                            ((related(i, column2) and
+                                                              at(t, i) = at(weights, column2)) or
+                                                             ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                         other = sumUpTo(t, k)) {
+                                                      @other-meets-the-spec |
+                                                        (exists t: NatSeq;
+                                                           (forall i: Nat;
+                                                              lessThan(i, k) ->
+                                                              ((related(i, column2) and
+                                                                at(t, i) = at(weights, column2)) or
+                                                               ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                           other = sumUpTo(t, k))
+                                                        [by hypothesis given-other-meets-the-spec]
+                                                      @with-other-column |
+                                                        unpack other_column: NatSeq from other-meets-the-spec {
+                                                          @other-column-realizes |
+                                                            (forall i: Nat;
+                                                               lessThan(i, k) ->
+                                                               ((related(i, column2) and
+                                                                 at(other_column, i) = at(weights, column2)) or
+                                                                ((not related(i, column2)) and
+                                                                 at(other_column, i) = ZERO))) and
+                                                            other = sumUpTo(other_column, k)
+                                                            [by hypothesis with-other-column]
+                                                          @other-column-restricts |
+                                                            (forall i: Nat;
+                                                               lessThan(i, k) ->
+                                                               ((related(i, column2) and
+                                                                 at(other_column, i) = at(weights, column2)) or
+                                                                ((not related(i, column2)) and at(other_column, i) = ZERO)))
+                                                            [by and_lhs other-column-realizes]
+                                                          @other-is-its-sum |
+                                                            other = sumUpTo(other_column, k)
+                                                            [by and_rhs other-column-realizes]
+                                                          @generalize-row3 |
+                                                            fix row3: Nat {
+                                                              @given-row3-below-k |
+                                                                assume lessThan(row3, k) {
+                                                                  @row3-below-k |
+                                                                    lessThan(row3, k)
+                                                                    [by hypothesis given-row3-below-k]
+                                                                  @column-restriction-at-row3 |
+                                                                    ((related(row3, column2) and
+                                                                      at(column_restriction, row3) = at(weights, column2)) or
+                                                                     ((not related(row3, column2)) and
+                                                                      at(column_restriction, row3) = ZERO))
+                                                                    [using specialize column-restriction-below-k(row3)
+                                                                      row3-below-k]
+                                                                  @other-column-at-row3 |
+                                                                    ((related(row3, column2) and
+                                                                      at(other_column, row3) = at(weights, column2)) or
+                                                                     ((not related(row3, column2)) and
+                                                                      at(other_column, row3) = ZERO))
+                                                                    [using specialize other-column-restricts(row3) row3-below-k]
+                                                                  @conclusion-they-agree-at-row3 |
+                                                                    at(column_restriction, row3) = at(other_column, row3)
+                                                                    [using specialize two-restrictions-agree(row3, column2,
+                                                                      at(weights, column2), at(column_restriction, row3),
+                                                                      at(other_column, row3)) column-restriction-at-row3
+                                                                      other-column-at-row3]
+                                                                }
+                                                              @row3-below-k-implies-agreement |
+                                                                lessThan(row3, k) ->
+                                                                at(column_restriction, row3) = at(other_column, row3)
+                                                                [by discharge given-row3-below-k]
+                                                            }
+                                                          @they-agree-below-k |
+                                                            forall row3: Nat;
+                                                              lessThan(row3, k) ->
+                                                              at(column_restriction, row3) = at(other_column, row3)
+                                                            [by generalize generalize-row3]
+                                                          @their-sums-agree |
+                                                            sumUpTo(column_restriction, k) = sumUpTo(other_column, k)
+                                                            [using specialize sum.sumsOfAgreeingSequencesAgree(
+                                                              column_restriction, other_column, k) they-agree-below-k]
+                                                          @conclusion-the-sum-is-other |
+                                                            sumUpTo(column_restriction, k) = other
+                                                            [using chain their-sums-agree other-is-its-sum]
+                                                        }
+                                                      @conclusion-the-sum-is-the-other |
+                                                        sumUpTo(column_restriction, k) = other
+                                                        [by unpacked with-other-column]
+                                                    }
+                                                  @the-spec-at-other-implies-it-is-the-sum |
+                                                    (exists t: NatSeq;
+                                                       (forall i: Nat;
+                                                          lessThan(i, k) ->
+                                                          ((related(i, column2) and
+                                                            at(t, i) = at(weights, column2)) or
+                                                           ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                       other = sumUpTo(t, k)) ->
+                                                    sumUpTo(column_restriction, k) = other
+                                                    [by discharge given-other-meets-the-spec]
+                                                }
+                                              @the-sum-is-the-only-value |
+                                                forall other: Nat;
+                                                  (exists t: NatSeq;
+                                                     (forall i: Nat;
+                                                        lessThan(i, k) ->
+                                                        ((related(i, column2) and
+                                                          at(t, i) = at(weights, column2)) or
+                                                         ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                     other = sumUpTo(t, k)) ->
+                                                  sumUpTo(column_restriction, k) = other
+                                                [by generalize generalize-other]
+                                              @the-sum-is-the-unique-value |
+                                                (exists t: NatSeq;
+                                                   (forall i: Nat;
+                                                      lessThan(i, k) ->
+                                                      ((related(i, column2) and
+                                                        at(t, i) = at(weights, column2)) or
+                                                       ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                   sumUpTo(column_restriction, k) = sumUpTo(t, k)) and
+                                                (forall other: Nat;
+                                                   (exists t: NatSeq;
+                                                      (forall i: Nat;
+                                                         lessThan(i, k) ->
+                                                         ((related(i, column2) and
+                                                           at(t, i) = at(weights, column2)) or
+                                                          ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                      other = sumUpTo(t, k)) ->
+                                                   sumUpTo(column_restriction, k) = other)
+                                                [by both the-sum-meets-the-spec the-sum-is-the-only-value]
+                                              @conclusion-one-value-for-column2 |
+                                                exists entry: Nat;
+                                                  (exists t: NatSeq;
+                                                     (forall i: Nat;
+                                                        lessThan(i, k) ->
+                                                        ((related(i, column2) and
+                                                          at(t, i) = at(weights, column2)) or
+                                                         ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                     entry = sumUpTo(t, k)) and
+                                                  (forall other: Nat;
+                                                     (exists t: NatSeq;
+                                                        (forall i: Nat;
+                                                           lessThan(i, k) ->
+                                                           ((related(i, column2) and
+                                                             at(t, i) = at(weights, column2)) or
+                                                            ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                        other = sumUpTo(t, k)) ->
+                                                     entry = other)
+                                                [by witness(sumUpTo(column_restriction, k))
+                                                  the-sum-is-the-unique-value]
+                                            }
+                                          @conclusion-one-shorter-sum-per-column |
+                                            exists entry: Nat;
+                                              (exists t: NatSeq;
+                                                 (forall i: Nat;
+                                                    lessThan(i, k) ->
+                                                    ((related(i, column2) and
+                                                      at(t, i) = at(weights, column2)) or
+                                                     ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                 entry = sumUpTo(t, k)) and
+                                              (forall other: Nat;
+                                                 (exists t: NatSeq;
+                                                    (forall i: Nat;
+                                                       lessThan(i, k) ->
+                                                       ((related(i, column2) and
+                                                         at(t, i) = at(weights, column2)) or
+                                                        ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                    other = sumUpTo(t, k)) ->
+                                                 entry = other)
+                                            [by unpacked with-column-restriction]
+                                        }
+                                      @the-shorter-sums-are-functional |
+                                        forall column2: Nat; exists entry: Nat;
+                                          (exists t: NatSeq;
+                                             (forall i: Nat;
+                                                lessThan(i, k) ->
+                                                ((related(i, column2) and
+                                                  at(t, i) = at(weights, column2)) or
+                                                 ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                             entry = sumUpTo(t, k)) and
+                                          (forall other: Nat;
+                                             (exists t: NatSeq;
+                                                (forall i: Nat;
+                                                   lessThan(i, k) ->
+                                                   ((related(i, column2) and
+                                                     at(t, i) = at(weights, column2)) or
+                                                    ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                other = sumUpTo(t, k)) ->
+                                             entry = other)
+                                        [by generalize generalize-column2]
+                                      @shorter-column-sums-exist |
+                                        exists s: NatSeq; forall column2: Nat;
+                                          (exists t: NatSeq;
+                                             (forall i: Nat;
+                                                lessThan(i, k) ->
+                                                ((related(i, column2) and
+                                                  at(t, i) = at(weights, column2)) or
+                                                 ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                             at(s, column2) = sumUpTo(t, k))
+                                        [using instantiation sum.aFunctionalSpecIsRealizedByANatSeq(
+                                          (fun column2: Nat, entry: Nat =>
+                                             (exists t: NatSeq;
+                                                (forall i: Nat;
+                                                   lessThan(i, k) ->
+                                                   ((related(i, column2) and
+                                                     at(t, i) = at(weights, column2)) or
+                                                    ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                entry = sumUpTo(t, k)))) the-shorter-sums-are-functional]
+                                      @with-shorter-sums |
+                                        unpack shorter_sums: NatSeq from shorter-column-sums-exist {
+                                          @shorter-sums-realizes |
+                                            forall column2: Nat;
+                                              (exists t: NatSeq;
+                                                 (forall i: Nat;
+                                                    lessThan(i, k) ->
+                                                    ((related(i, column2) and
+                                                      at(t, i) = at(weights, column2)) or
+                                                     ((not related(i, column2)) and at(t, i) = ZERO))) and
+                                                 at(shorter_sums, column2) = sumUpTo(t, k))
+                                            [by hypothesis with-shorter-sums]
+                                          @generalize-column3 |
+                                            fix column3: Nat {
+                                              @given-column3-below-n |
+                                                assume lessThan(column3, n) {
+                                                  @conclusion-shorter-sums-at-column3 |
+                                                    (exists t: NatSeq;
+                                                       (forall i: Nat;
+                                                          lessThan(i, k) ->
+                                                          ((related(i, column3) and
+                                                            at(t, i) = at(weights, column3)) or
+                                                           ((not related(i, column3)) and at(t, i) = ZERO))) and
+                                                       at(shorter_sums, column3) = sumUpTo(t, k))
+                                                    [using specialize shorter-sums-realizes(column3)]
+                                                }
+                                              @column3-below-n-implies-realized |
+                                                lessThan(column3, n) ->
+                                                (exists t: NatSeq;
+                                                   (forall i: Nat;
+                                                      lessThan(i, k) ->
+                                                      ((related(i, column3) and
+                                                        at(t, i) = at(weights, column3)) or
+                                                       ((not related(i, column3)) and at(t, i) = ZERO))) and
+                                                   at(shorter_sums, column3) = sumUpTo(t, k))
+                                                [by discharge given-column3-below-n]
+                                            }
+                                          @columns-below-k |
+                                            (forall j: Nat;
+                                               lessThan(j, n) ->
+                                               (exists t: NatSeq;
+                                                  (forall i: Nat;
+                                                     lessThan(i, k) ->
+                                                     ((related(i, j) and at(t, i) = at(weights, j)) or
+                                                      ((not related(i, j)) and at(t, i) = ZERO))) and
+                                                  at(shorter_sums, j) = sumUpTo(t, k)))
+                                            [by generalize generalize-column3]
+                                          @the-first-k-rows-total-the-shorter-columns |
+                                            sumUpTo(row_sums, k) = sumUpTo(shorter_sums, n)
+                                            [using specialize inductive-hypothesis(row_sums,
+                                              shorter_sums) rows-below-k columns-below-k]
+                                          // each column sum is its shorter_sums sum plus its last-row entry.
+                                          @generalize-column4 |
+                                            fix column4: Nat {
+                                              @given-column4-below-n |
+                                                assume lessThan(column4, n) {
+                                                  @column4-below-n |
+                                                    lessThan(column4, n)
+                                                    [by hypothesis given-column4-below-n]
+                                                  @the-full-column-exists |
+                                                    exists t: NatSeq;
+                                                      (forall i: Nat;
+                                                         lessThan(i, succ(k)) ->
+                                                         ((related(i, column4) and
+                                                           at(t, i) = at(weights, column4)) or
+                                                          ((not related(i, column4)) and at(t, i) = ZERO))) and
+                                                      at(column_sums, column4) = sumUpTo(t, succ(k))
+                                                    [using specialize columns-below-succ-k(column4)
+                                                      column4-below-n]
+                                                  @the-shorter-column-exists |
+                                                    (exists t: NatSeq;
+                                                       (forall i: Nat;
+                                                          lessThan(i, k) ->
+                                                          ((related(i, column4) and
+                                                            at(t, i) = at(weights, column4)) or
+                                                           ((not related(i, column4)) and at(t, i) = ZERO))) and
+                                                       at(shorter_sums, column4) = sumUpTo(t, k))
+                                                    [using specialize shorter-sums-realizes(column4)]
+                                                  @last-row-at-column4 |
+                                                    ((related(k, column4) and
+                                                      at(last_row, column4) = at(weights, column4)) or
+                                                     ((not related(k, column4)) and
+                                                      at(last_row, column4) = ZERO))
+                                                    [using specialize the-last-row-restricts(column4)
+                                                      column4-below-n]
+                                                  @with-full-column |
+                                                    unpack full_column: NatSeq from the-full-column-exists {
+                                                      @the-full-column-realizes |
+                                                        (forall i: Nat;
+                                                           lessThan(i, succ(k)) ->
+                                                           ((related(i, column4) and
+                                                             at(full_column, i) = at(weights, column4)) or
+                                                            ((not related(i, column4)) and
+                                                             at(full_column, i) = ZERO))) and
+                                                        at(column_sums, column4) = sumUpTo(full_column, succ(k))
+                                                        [by hypothesis with-full-column]
+                                                      @the-full-column-restricts |
+                                                        (forall i: Nat;
+                                                           lessThan(i, succ(k)) ->
+                                                           ((related(i, column4) and
+                                                             at(full_column, i) = at(weights, column4)) or
+                                                            ((not related(i, column4)) and at(full_column, i) = ZERO)))
+                                                        [by and_lhs the-full-column-realizes]
+                                                      @the-column-sum-is-the-full-sum |
+                                                        at(column_sums, column4) = sumUpTo(full_column, succ(k))
+                                                        [by and_rhs the-full-column-realizes]
+                                                      @with-shorter-column |
+                                                        unpack shorter_column: NatSeq from the-shorter-column-exists {
+                                                          @the-shorter-column-realizes |
+                                                            (forall i: Nat;
+                                                               lessThan(i, k) ->
+                                                               ((related(i, column4) and
+                                                                 at(shorter_column, i) = at(weights, column4)) or
+                                                                ((not related(i, column4)) and
+                                                                 at(shorter_column, i) = ZERO))) and
+                                                            at(shorter_sums, column4) = sumUpTo(shorter_column, k)
+                                                            [by hypothesis with-shorter-column]
+                                                          @the-shorter-column-restricts |
+                                                            (forall i: Nat;
+                                                               lessThan(i, k) ->
+                                                               ((related(i, column4) and
+                                                                 at(shorter_column, i) = at(weights, column4)) or
+                                                                ((not related(i, column4)) and
+                                                                 at(shorter_column, i) = ZERO)))
+                                                            [by and_lhs the-shorter-column-realizes]
+                                                          @the-shorter-sum |
+                                                            at(shorter_sums, column4) = sumUpTo(shorter_column, k)
+                                                            [by and_rhs the-shorter-column-realizes]
+                                                          @generalize-row4 |
+                                                            fix row4: Nat {
+                                                              @given-row4-below-k |
+                                                                assume lessThan(row4, k) {
+                                                                  @row4-below-k |
+                                                                    lessThan(row4, k)
+                                                                    [by hypothesis given-row4-below-k]
+                                                                  @row4-below-succ-k |
+                                                                    lessThan(row4, succ(k))
+                                                                    [using specialize peano.lessThanSuccRight(row4, k)
+                                                                      row4-below-k]
+                                                                  @full-at-row4 |
+                                                                    ((related(row4, column4) and
+                                                                      at(full_column, row4) = at(weights, column4)) or
+                                                                     ((not related(row4, column4)) and
+                                                                      at(full_column, row4) = ZERO))
+                                                                    [using specialize the-full-column-restricts(row4)
+                                                                      row4-below-succ-k]
+                                                                  @shorter-column-at-row4 |
+                                                                    ((related(row4, column4) and
+                                                                      at(shorter_column, row4) = at(weights, column4)) or
+                                                                     ((not related(row4, column4)) and
+                                                                      at(shorter_column, row4) = ZERO))
+                                                                    [using specialize the-shorter-column-restricts(row4)
+                                                                      row4-below-k]
+                                                                  @conclusion-they-agree-at-row4 |
+                                                                    at(full_column, row4) = at(shorter_column, row4)
+                                                                    [using specialize two-restrictions-agree(row4, column4,
+                                                                      at(weights, column4), at(full_column, row4),
+                                                                      at(shorter_column, row4)) full-at-row4
+                                                                      shorter-column-at-row4]
+                                                                }
+                                                              @row4-below-k-implies-agreement |
+                                                                lessThan(row4, k) ->
+                                                                at(full_column, row4) = at(shorter_column, row4)
+                                                                [by discharge given-row4-below-k]
+                                                            }
+                                                          @they-agree-below-k |
+                                                            forall row4: Nat;
+                                                              lessThan(row4, k) ->
+                                                              at(full_column, row4) = at(shorter_column, row4)
+                                                            [by generalize generalize-row4]
+                                                          @the-first-k-entries-sum-to-the-shorter-sum |
+                                                            sumUpTo(full_column, k) = sumUpTo(shorter_column, k)
+                                                            [using specialize sum.sumsOfAgreeingSequencesAgree(
+                                                              full_column, shorter_column, k) they-agree-below-k]
+                                                          @full-at-k |
+                                                            ((related(k, column4) and
+                                                              at(full_column, k) = at(weights, column4)) or
+                                                             ((not related(k, column4)) and at(full_column, k) = ZERO))
+                                                            [using specialize the-full-column-restricts(k)
+                                                              k-below-succ-k]
+                                                          @the-full-column-ends-in-the-last-row-entry |
+                                                            at(full_column, k) = at(last_row, column4)
+                                                            [using specialize two-restrictions-agree(k, column4,
+                                                              at(weights, column4), at(full_column, k),
+                                                              at(last_row, column4)) full-at-k last-row-at-column4]
+                                                          @the-full-sum-peels |
+                                                            sumUpTo(full_column, succ(k)) =
+                                                              add(sumUpTo(full_column, k), at(full_column, k))
+                                                            [using specialize sum.sumUpToSucc(full_column, k)]
+                                                          @conclusion-the-column-sum-splits |
+                                                            at(column_sums, column4) =
+                                                              add(at(shorter_sums, column4), at(last_row, column4))
+                                                            [using chain the-column-sum-is-the-full-sum
+                                                              the-full-sum-peels
+                                                              the-first-k-entries-sum-to-the-shorter-sum the-shorter-sum
+                                                              the-full-column-ends-in-the-last-row-entry]
+                                                        }
+                                                      @conclusion-the-column-sum-splits-at-column4 |
+                                                        at(column_sums, column4) =
+                                                          add(at(shorter_sums, column4), at(last_row, column4))
+                                                        [by unpacked with-shorter-column]
+                                                    }
+                                                  @conclusion-the-column-sum-at-column4-splits |
+                                                    at(column_sums, column4) =
+                                                      add(at(shorter_sums, column4), at(last_row, column4))
+                                                    [by unpacked with-full-column]
+                                                }
+                                              @column4-below-n-implies-the-split |
+                                                lessThan(column4, n) ->
+                                                at(column_sums, column4) =
+                                                  add(at(shorter_sums, column4), at(last_row, column4))
+                                                [by discharge given-column4-below-n]
+                                            }
+                                          @every-column-sum-splits |
+                                            forall column4: Nat;
+                                              lessThan(column4, n) ->
+                                              at(column_sums, column4) =
+                                                add(at(shorter_sums, column4), at(last_row, column4))
+                                            [by generalize generalize-column4]
+                                          @the-column-total-splits |
+                                            sumUpTo(column_sums, n) =
+                                              add(sumUpTo(shorter_sums, n), sumUpTo(last_row, n))
+                                            [using specialize sum.aSumOfTermwiseSumsIsTheSumOfTheSums(
+                                              shorter_sums, last_row, column_sums, n)
+                                              every-column-sum-splits]
+                                          @the-row-total-peels |
+                                            sumUpTo(row_sums, succ(k)) =
+                                              add(sumUpTo(row_sums, k), at(row_sums, k))
+                                            [using specialize sum.sumUpToSucc(row_sums, k)]
+                                          @conclusion-the-totals-agree-through-the-shorter-sums |
+                                            sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                                            [using chain the-row-total-peels
+                                              the-first-k-rows-total-the-shorter-columns the-last-row-sum
+                                              the-column-total-splits]
+                                        }
+                                      @conclusion-the-totals-agree-with-the-last-row |
+                                        sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                                        [by unpacked with-shorter-sums]
+                                    }
+                                  @conclusion-the-totals-agree-at-succ-k |
+                                    sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                                    [by unpacked with-last-row]
+                                }
+                              @the-columns-imply-equal-totals |
+                                (forall j: Nat;
+                                   lessThan(j, n) ->
+                                   (exists t: NatSeq;
+                                      (forall i: Nat;
+                                         lessThan(i, succ(k)) ->
+                                         ((related(i, j) and at(t, i) = at(weights, j)) or
+                                          ((not related(i, j)) and at(t, i) = ZERO))) and
+                                      at(column_sums, j) = sumUpTo(t, succ(k)))) ->
+                                sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                                [by discharge given-the-columns]
+                            }
+                          @the-rows-and-columns-imply-equal-totals |
+                            (forall i: Nat;
+                               lessThan(i, succ(k)) ->
+                               (exists t: NatSeq;
+                                  (forall j: Nat;
+                                     lessThan(j, n) ->
+                                     ((related(i, j) and at(t, j) = at(weights, j)) or
+                                      ((not related(i, j)) and at(t, j) = ZERO))) and
+                                  at(row_sums, i) = sumUpTo(t, n))) ->
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               (exists t: NatSeq;
+                                  (forall i: Nat;
+                                     lessThan(i, succ(k)) ->
+                                     ((related(i, j) and at(t, i) = at(weights, j)) or
+                                      ((not related(i, j)) and at(t, i) = ZERO))) and
+                                  at(column_sums, j) = sumUpTo(t, succ(k)))) ->
+                            sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                            [by discharge given-the-rows]
+                        }
+                      @discharge-column-sums2 |
+                        forall column_sums: NatSeq;
+                          (forall i: Nat;
+                             lessThan(i, succ(k)) ->
+                             (exists t: NatSeq;
+                                (forall j: Nat;
+                                   lessThan(j, n) ->
+                                   ((related(i, j) and at(t, j) = at(weights, j)) or
+                                    ((not related(i, j)) and at(t, j) = ZERO))) and
+                                at(row_sums, i) = sumUpTo(t, n))) ->
+                          (forall j: Nat;
+                             lessThan(j, n) ->
+                             (exists t: NatSeq;
+                                (forall i: Nat;
+                                   lessThan(i, succ(k)) ->
+                                   ((related(i, j) and at(t, i) = at(weights, j)) or
+                                    ((not related(i, j)) and at(t, i) = ZERO))) and
+                                at(column_sums, j) = sumUpTo(t, succ(k)))) ->
+                          sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                        [by generalize generalize-column-sums2]
+                    }
+                  @conclusion-the-step-at-k |
+                    forall row_sums, column_sums: NatSeq;
+                      (forall i: Nat;
+                         lessThan(i, succ(k)) ->
+                         (exists t: NatSeq;
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               ((related(i, j) and at(t, j) = at(weights, j)) or
+                                ((not related(i, j)) and at(t, j) = ZERO))) and
+                            at(row_sums, i) = sumUpTo(t, n))) ->
+                      (forall j: Nat;
+                         lessThan(j, n) ->
+                         (exists t: NatSeq;
+                            (forall i: Nat;
+                               lessThan(i, succ(k)) ->
+                               ((related(i, j) and at(t, i) = at(weights, j)) or
+                                ((not related(i, j)) and at(t, i) = ZERO))) and
+                            at(column_sums, j) = sumUpTo(t, succ(k)))) ->
+                      sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n)
+                    [by generalize generalize-row-sums]
+                }
+              @induction-step-at-k |
+                (forall row_sums, column_sums: NatSeq;
+                   (forall i: Nat;
+                      lessThan(i, k) ->
+                      (exists t: NatSeq;
+                         (forall j: Nat;
+                            lessThan(j, n) ->
+                            ((related(i, j) and at(t, j) = at(weights, j)) or
+                             ((not related(i, j)) and at(t, j) = ZERO))) and
+                         at(row_sums, i) = sumUpTo(t, n))) ->
+                   (forall j: Nat;
+                      lessThan(j, n) ->
+                      (exists t: NatSeq;
+                         (forall i: Nat;
+                            lessThan(i, k) ->
+                            ((related(i, j) and at(t, i) = at(weights, j)) or
+                             ((not related(i, j)) and at(t, i) = ZERO))) and
+                         at(column_sums, j) = sumUpTo(t, k))) ->
+                   sumUpTo(row_sums, k) = sumUpTo(column_sums, n)) ->
+                (forall row_sums, column_sums: NatSeq;
+                   (forall i: Nat;
+                      lessThan(i, succ(k)) ->
+                      (exists t: NatSeq;
+                         (forall j: Nat;
+                            lessThan(j, n) ->
+                            ((related(i, j) and at(t, j) = at(weights, j)) or
+                             ((not related(i, j)) and at(t, j) = ZERO))) and
+                         at(row_sums, i) = sumUpTo(t, n))) ->
+                   (forall j: Nat;
+                      lessThan(j, n) ->
+                      (exists t: NatSeq;
+                         (forall i: Nat;
+                            lessThan(i, succ(k)) ->
+                            ((related(i, j) and at(t, i) = at(weights, j)) or
+                             ((not related(i, j)) and at(t, i) = ZERO))) and
+                         at(column_sums, j) = sumUpTo(t, succ(k)))) ->
+                   sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall row_sums, column_sums: NatSeq;
+                 (forall i: Nat;
+                    lessThan(i, k) ->
+                    (exists t: NatSeq;
+                       (forall j: Nat;
+                          lessThan(j, n) ->
+                          ((related(i, j) and at(t, j) = at(weights, j)) or
+                           ((not related(i, j)) and at(t, j) = ZERO))) and
+                       at(row_sums, i) = sumUpTo(t, n))) ->
+                 (forall j: Nat;
+                    lessThan(j, n) ->
+                    (exists t: NatSeq;
+                       (forall i: Nat;
+                          lessThan(i, k) ->
+                          ((related(i, j) and at(t, i) = at(weights, j)) or
+                           ((not related(i, j)) and at(t, i) = ZERO))) and
+                       at(column_sums, j) = sumUpTo(t, k))) ->
+                 sumUpTo(row_sums, k) = sumUpTo(column_sums, n)) ->
+              (forall row_sums, column_sums: NatSeq;
+                 (forall i: Nat;
+                    lessThan(i, succ(k)) ->
+                    (exists t: NatSeq;
+                       (forall j: Nat;
+                          lessThan(j, n) ->
+                          ((related(i, j) and at(t, j) = at(weights, j)) or
+                           ((not related(i, j)) and at(t, j) = ZERO))) and
+                       at(row_sums, i) = sumUpTo(t, n))) ->
+                 (forall j: Nat;
+                    lessThan(j, n) ->
+                    (exists t: NatSeq;
+                       (forall i: Nat;
+                          lessThan(i, succ(k)) ->
+                          ((related(i, j) and at(t, i) = at(weights, j)) or
+                           ((not related(i, j)) and at(t, i) = ZERO))) and
+                       at(column_sums, j) = sumUpTo(t, succ(k)))) ->
+                 sumUpTo(row_sums, succ(k)) = sumUpTo(column_sums, n))
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat; forall row_sums, column_sums: NatSeq;
+              (forall i: Nat;
+                 lessThan(i, k) ->
+                 (exists t: NatSeq;
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       ((related(i, j) and at(t, j) = at(weights, j)) or
+                        ((not related(i, j)) and at(t, j) = ZERO))) and
+                    at(row_sums, i) = sumUpTo(t, n))) ->
+              (forall j: Nat;
+                 lessThan(j, n) ->
+                 (exists t: NatSeq;
+                    (forall i: Nat;
+                       lessThan(i, k) ->
+                       ((related(i, j) and at(t, i) = at(weights, j)) or
+                        ((not related(i, j)) and at(t, i) = ZERO))) and
+                    at(column_sums, j) = sumUpTo(t, k))) ->
+              sumUpTo(row_sums, k) = sumUpTo(column_sums, n)
+            [using instantiation induction(
+              (fun k: Nat => forall row_sums, column_sums: NatSeq;
+                 (forall i: Nat;
+                    lessThan(i, k) ->
+                    (exists t: NatSeq;
+                       (forall j: Nat;
+                          lessThan(j, n) ->
+                          ((related(i, j) and at(t, j) = at(weights, j)) or
+                           ((not related(i, j)) and at(t, j) = ZERO))) and
+                       at(row_sums, i) = sumUpTo(t, n))) ->
+                 (forall j: Nat;
+                    lessThan(j, n) ->
+                    (exists t: NatSeq;
+                       (forall i: Nat;
+                          lessThan(i, k) ->
+                          ((related(i, j) and at(t, i) = at(weights, j)) or
+                           ((not related(i, j)) and at(t, i) = ZERO))) and
+                       at(column_sums, j) = sumUpTo(t, k))) ->
+                 sumUpTo(row_sums, k) = sumUpTo(column_sums, n))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat; forall row_sums, column_sums: NatSeq;
+          (forall i: Nat;
+             lessThan(i, k) ->
+             (exists t: NatSeq;
+                (forall j: Nat;
+                   lessThan(j, n) ->
+                   ((related(i, j) and at(t, j) = at(weights, j)) or
+                    ((not related(i, j)) and at(t, j) = ZERO))) and
+                at(row_sums, i) = sumUpTo(t, n))) ->
+          (forall j: Nat;
+             lessThan(j, n) ->
+             (exists t: NatSeq;
+                (forall i: Nat;
+                   lessThan(i, k) ->
+                   ((related(i, j) and at(t, i) = at(weights, j)) or
+                    ((not related(i, j)) and at(t, i) = ZERO))) and
+                at(column_sums, j) = sumUpTo(t, k))) ->
+          sumUpTo(row_sums, k) = sumUpTo(column_sums, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall weights: NatSeq; forall n: Nat; forall k: Nat; forall row_sums, column_sums: NatSeq;
+      (forall i: Nat;
+         lessThan(i, k) ->
+         (exists t: NatSeq;
+            (forall j: Nat;
+               lessThan(j, n) ->
+               ((related(i, j) and at(t, j) = at(weights, j)) or
+                ((not related(i, j)) and at(t, j) = ZERO))) and
+            at(row_sums, i) = sumUpTo(t, n))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         (exists t: NatSeq;
+            (forall i: Nat;
+               lessThan(i, k) ->
+               ((related(i, j) and at(t, i) = at(weights, j)) or
+                ((not related(i, j)) and at(t, i) = ZERO))) and
+            at(column_sums, j) = sumUpTo(t, k))) ->
+      sumUpTo(row_sums, k) = sumUpTo(column_sums, n)
+    [by generalize generalize-weights]
+qed
+
+// A restriction of a value to a condition holding at exactly one index, chosen, sums to the value
+// over any range containing chosen, and to ZERO over a range below it. Induction on the range k:
+// the entry at k is the value when k is chosen and ZERO otherwise.
+lemma aRestrictionToOneIndexSumsToTheValue(inSupport(Nat)):
+  forall chosen, value: Nat; forall t: NatSeq;
+    inSupport(chosen) ->
+    (forall k: Nat;
+       (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+       (forall i: Nat;
+          lessThan(i, k) ->
+          ((inSupport(i) and at(t, i) = value) or ((not inSupport(i)) and at(t, i) = ZERO))) ->
+       ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+        ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)))
+proof
+  @generalize-chosen |
+    fix chosen: Nat {
+      @generalize-value |
+        fix value: Nat {
+          @generalize-t |
+            fix t: NatSeq {
+              @given-chosen-in-support |
+                assume inSupport(chosen) {
+                  @chosen-in-support |
+                    inSupport(chosen)
+                    [by hypothesis given-chosen-in-support]
+                  // base case: the range is empty, so chosen is not in it and the sum is ZERO.
+                  @base-case-proof |
+                    assume (forall i: Nat; lessThan(i, ZERO) -> inSupport(i) -> i = chosen) {
+                      @given-restricted-below-zero |
+                        assume (forall i: Nat;
+                             lessThan(i, ZERO) ->
+                             ((inSupport(i) and at(t, i) = value) or
+                              ((not inSupport(i)) and at(t, i) = ZERO))) {
+                          @chosen-not-below-zero |
+                            not lessThan(chosen, ZERO)
+                            [using specialize peano.notLessThanZero(chosen)]
+                          @the-empty-sum |
+                            sumUpTo(t, ZERO) = ZERO
+                            [using specialize sum.sumUpToZero(t)]
+                          @conclusion-the-empty-range-sums-to-zero |
+                            ((lessThan(chosen, ZERO) and sumUpTo(t, ZERO) = value) or
+                             ((not lessThan(chosen, ZERO)) and sumUpTo(t, ZERO) = ZERO))
+                            [using tautology chosen-not-below-zero the-empty-sum]
+                        }
+                      @restricted-below-zero-implies-the-sum |
+                        (forall i: Nat;
+                           lessThan(i, ZERO) ->
+                           ((inSupport(i) and at(t, i) = value) or
+                            ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                        ((lessThan(chosen, ZERO) and sumUpTo(t, ZERO) = value) or
+                         ((not lessThan(chosen, ZERO)) and sumUpTo(t, ZERO) = ZERO))
+                        [by discharge given-restricted-below-zero]
+                    }
+                  @base-case |
+                    (forall i: Nat; lessThan(i, ZERO) -> inSupport(i) -> i = chosen) ->
+                    (forall i: Nat;
+                       lessThan(i, ZERO) ->
+                       ((inSupport(i) and at(t, i) = value) or
+                        ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                    ((lessThan(chosen, ZERO) and sumUpTo(t, ZERO) = value) or
+                     ((not lessThan(chosen, ZERO)) and sumUpTo(t, ZERO) = ZERO))
+                    [by discharge base-case-proof]
+                  // inductive step: add the entry at k.
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                          (forall i: Nat;
+                             lessThan(i, k) ->
+                             ((inSupport(i) and at(t, i) = value) or
+                              ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                          ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                           ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)) {
+                          @inductive-hypothesis |
+                            (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                            (forall i: Nat;
+                               lessThan(i, k) ->
+                               ((inSupport(i) and at(t, i) = value) or
+                                ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                            ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                             ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO))
+                            [by hypothesis given-inductive-hypothesis]
+                          @given-only-chosen-below-succ-k |
+                            assume (forall i: Nat;
+                                 lessThan(i, succ(k)) -> inSupport(i) -> i = chosen) {
+                              @only-chosen-below-succ-k |
+                                (forall i: Nat; lessThan(i, succ(k)) -> inSupport(i) -> i = chosen)
+                                [by hypothesis given-only-chosen-below-succ-k]
+                              @given-restricted-below-succ-k |
+                                assume (forall i: Nat;
+                                     lessThan(i, succ(k)) ->
+                                     ((inSupport(i) and at(t, i) = value) or
+                                      ((not inSupport(i)) and at(t, i) = ZERO))) {
+                                  @restricted-below-succ-k |
+                                    (forall i: Nat;
+                                       lessThan(i, succ(k)) ->
+                                       ((inSupport(i) and at(t, i) = value) or
+                                        ((not inSupport(i)) and at(t, i) = ZERO)))
+                                    [by hypothesis given-restricted-below-succ-k]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @given-i-below-k |
+                                        assume lessThan(i, k) {
+                                          @i-below-k |
+                                            lessThan(i, k)
+                                            [by hypothesis given-i-below-k]
+                                          @i-below-succ-k |
+                                            lessThan(i, succ(k))
+                                            [using specialize peano.lessThanSuccRight(i, k) i-below-k]
+                                          @i-in-support-is-chosen |
+                                            inSupport(i) -> i = chosen
+                                            [using specialize only-chosen-below-succ-k(i)
+                                              i-below-succ-k]
+                                          @t-at-i-is-restricted |
+                                            ((inSupport(i) and at(t, i) = value) or
+                                             ((not inSupport(i)) and at(t, i) = ZERO))
+                                            [using specialize restricted-below-succ-k(i) i-below-succ-k]
+                                          @conclusion-both-hold-at-i |
+                                            (inSupport(i) -> i = chosen) and
+                                            ((inSupport(i) and at(t, i) = value) or
+                                             ((not inSupport(i)) and at(t, i) = ZERO))
+                                            [by both i-in-support-is-chosen t-at-i-is-restricted]
+                                        }
+                                      @i-below-k-implies-both |
+                                        lessThan(i, k) ->
+                                        ((inSupport(i) -> i = chosen) and
+                                         ((inSupport(i) and at(t, i) = value) or
+                                          ((not inSupport(i)) and at(t, i) = ZERO)))
+                                        [by discharge given-i-below-k]
+                                    }
+                                  @both-hold-below-k |
+                                    forall i: Nat;
+                                      lessThan(i, k) ->
+                                      ((inSupport(i) -> i = chosen) and
+                                       ((inSupport(i) and at(t, i) = value) or
+                                        ((not inSupport(i)) and at(t, i) = ZERO)))
+                                    [by generalize generalize-i]
+                                  @generalize-i2 |
+                                    fix i2: Nat {
+                                      @both-hold-at-i2 |
+                                        lessThan(i2, k) ->
+                                        ((inSupport(i2) -> i2 = chosen) and
+                                         ((inSupport(i2) and at(t, i2) = value) or
+                                          ((not inSupport(i2)) and at(t, i2) = ZERO)))
+                                        [using specialize both-hold-below-k(i2)]
+                                      @conclusion-only-chosen-at-i2 |
+                                        lessThan(i2, k) -> inSupport(i2) -> i2 = chosen
+                                        [using tautology both-hold-at-i2]
+                                    }
+                                  @only-chosen-below-k |
+                                    (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen)
+                                    [by generalize generalize-i2]
+                                  @generalize-i3 |
+                                    fix i3: Nat {
+                                      @both-hold-at-i3 |
+                                        lessThan(i3, k) ->
+                                        ((inSupport(i3) -> i3 = chosen) and
+                                         ((inSupport(i3) and at(t, i3) = value) or
+                                          ((not inSupport(i3)) and at(t, i3) = ZERO)))
+                                        [using specialize both-hold-below-k(i3)]
+                                      @conclusion-restricted-at-i3 |
+                                        lessThan(i3, k) ->
+                                        ((inSupport(i3) and at(t, i3) = value) or
+                                         ((not inSupport(i3)) and at(t, i3) = ZERO))
+                                        [using tautology both-hold-at-i3]
+                                    }
+                                  @restricted-below-k |
+                                    (forall i: Nat;
+                                       lessThan(i, k) ->
+                                       ((inSupport(i) and at(t, i) = value) or
+                                        ((not inSupport(i)) and at(t, i) = ZERO)))
+                                    [by generalize generalize-i3]
+                                  @the-sum-up-to-k |
+                                    ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                                     ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO))
+                                    [using specialize inductive-hypothesis only-chosen-below-k
+                                      restricted-below-k]
+                                  @k-below-succ-k |
+                                    lessThan(k, succ(k))
+                                    [using specialize peano.lessThanSelf(k)]
+                                  @t-at-k-is-restricted |
+                                    ((inSupport(k) and at(t, k) = value) or
+                                     ((not inSupport(k)) and at(t, k) = ZERO))
+                                    [using specialize restricted-below-succ-k(k) k-below-succ-k]
+                                  @k-in-support-is-chosen |
+                                    inSupport(k) -> k = chosen
+                                    [using specialize only-chosen-below-succ-k(k) k-below-succ-k]
+                                  @the-sum-peels |
+                                    sumUpTo(t, succ(k)) = add(sumUpTo(t, k), at(t, k))
+                                    [using specialize sum.sumUpToSucc(t, k)]
+                                  @chosen-is-not-below-itself |
+                                    not lessThan(chosen, chosen)
+                                    [using specialize peano.lessThanIrreflexive(chosen)]
+                                  @conclusion-the-sum-up-to-succ-k |
+                                    ((lessThan(chosen, succ(k)) and sumUpTo(t, succ(k)) = value) or
+                                     ((not lessThan(chosen, succ(k))) and
+                                      sumUpTo(t, succ(k)) = ZERO))
+                                    [by common_conclusion the-sum-up-to-k when-chosen-is-below-k
+                                      when-chosen-is-not-below-k]
+                                  @when-chosen-is-below-k |
+                                    assume lessThan(chosen, k) and sumUpTo(t, k) = value {
+                                      @chosen-below-k-and-the-sum |
+                                        lessThan(chosen, k) and sumUpTo(t, k) = value
+                                        [by hypothesis when-chosen-is-below-k]
+                                      @chosen-below-k |
+                                        lessThan(chosen, k)
+                                        [by and_lhs chosen-below-k-and-the-sum]
+                                      @the-sum-up-to-k-is-the-value |
+                                        sumUpTo(t, k) = value
+                                        [by and_rhs chosen-below-k-and-the-sum]
+                                      @k-is-not-in-support |
+                                        not inSupport(k)
+                                        [by contradiction given-k-in-support chosen-below-chosen
+                                          chosen-is-not-below-itself]
+                                      @given-k-in-support |
+                                        assume inSupport(k) {
+                                          @k-in-support |
+                                            inSupport(k)
+                                            [by hypothesis given-k-in-support]
+                                          @k-is-chosen |
+                                            k = chosen
+                                            [by modus_ponens k-in-support-is-chosen k-in-support]
+                                          @chosen-below-chosen |
+                                            lessThan(chosen, chosen)
+                                            [by rewrite k-is-chosen chosen-below-k]
+                                        }
+                                      @t-at-k-is-zero |
+                                        at(t, k) = ZERO
+                                        [using tautology t-at-k-is-restricted k-is-not-in-support]
+                                      @value-plus-zero |
+                                        add(value, ZERO) = value
+                                        [using specialize peano.addZeroRight(value)]
+                                      @the-sum-up-to-succ-k-is-the-value |
+                                        sumUpTo(t, succ(k)) = value
+                                        [using chain the-sum-peels the-sum-up-to-k-is-the-value
+                                          t-at-k-is-zero value-plus-zero]
+                                      @chosen-below-succ-k |
+                                        lessThan(chosen, succ(k))
+                                        [using specialize peano.lessThanSuccRight(chosen, k)
+                                          chosen-below-k]
+                                      @conclusion-chosen-stays-counted |
+                                        ((lessThan(chosen, succ(k)) and
+                                          sumUpTo(t, succ(k)) = value) or
+                                         ((not lessThan(chosen, succ(k))) and
+                                          sumUpTo(t, succ(k)) = ZERO))
+                                        [using tautology chosen-below-succ-k
+                                          the-sum-up-to-succ-k-is-the-value]
+                                    }
+                                  @when-chosen-is-not-below-k |
+                                    assume (not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO {
+                                      @chosen-not-below-k-and-the-sum |
+                                        (not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO
+                                        [by hypothesis when-chosen-is-not-below-k]
+                                      @chosen-not-below-k |
+                                        not lessThan(chosen, k)
+                                        [by and_lhs chosen-not-below-k-and-the-sum]
+                                      @the-sum-up-to-k-is-zero |
+                                        sumUpTo(t, k) = ZERO
+                                        [by and_rhs chosen-not-below-k-and-the-sum]
+                                      @k-in-support-or-not |
+                                        inSupport(k) or (not inSupport(k))
+                                        [using tautology]
+                                      @conclusion-the-sum-at-succ-k-without-chosen-below-k |
+                                        ((lessThan(chosen, succ(k)) and
+                                          sumUpTo(t, succ(k)) = value) or
+                                         ((not lessThan(chosen, succ(k))) and
+                                          sumUpTo(t, succ(k)) = ZERO))
+                                        [by common_conclusion k-in-support-or-not
+                                          when-k-is-in-support when-k-is-not-in-support]
+                                      @when-k-is-in-support |
+                                        assume inSupport(k) {
+                                          @k-in-support |
+                                            inSupport(k)
+                                            [by hypothesis when-k-is-in-support]
+                                          @k-is-chosen |
+                                            k = chosen
+                                            [by modus_ponens k-in-support-is-chosen k-in-support]
+                                          @t-at-k-is-the-value |
+                                            at(t, k) = value
+                                            [using tautology t-at-k-is-restricted k-in-support]
+                                          @zero-plus-value |
+                                            add(ZERO, value) = value
+                                            [using specialize peano.addZeroLeft(value)]
+                                          @the-sum-up-to-succ-k-is-the-value |
+                                            sumUpTo(t, succ(k)) = value
+                                            [using chain the-sum-peels the-sum-up-to-k-is-zero
+                                              t-at-k-is-the-value zero-plus-value]
+                                          @chosen-below-succ-k |
+                                            lessThan(chosen, succ(k))
+                                            [by rewrite k-is-chosen k-below-succ-k]
+                                          @conclusion-chosen-enters-the-range |
+                                            ((lessThan(chosen, succ(k)) and
+                                              sumUpTo(t, succ(k)) = value) or
+                                             ((not lessThan(chosen, succ(k))) and
+                                              sumUpTo(t, succ(k)) = ZERO))
+                                            [using tautology chosen-below-succ-k
+                                              the-sum-up-to-succ-k-is-the-value]
+                                        }
+                                      @when-k-is-not-in-support |
+                                        assume not inSupport(k) {
+                                          @k-not-in-support |
+                                            not inSupport(k)
+                                            [by hypothesis when-k-is-not-in-support]
+                                          @t-at-k-is-zero |
+                                            at(t, k) = ZERO
+                                            [using tautology t-at-k-is-restricted k-not-in-support]
+                                          @zero-plus-zero |
+                                            add(ZERO, ZERO) = ZERO
+                                            [using specialize peano.addZeroLeft(ZERO)]
+                                          @the-sum-up-to-succ-k-is-zero |
+                                            sumUpTo(t, succ(k)) = ZERO
+                                            [using chain the-sum-peels the-sum-up-to-k-is-zero
+                                              t-at-k-is-zero zero-plus-zero]
+                                          @chosen-not-below-succ-k |
+                                            not lessThan(chosen, succ(k))
+                                            [by contradiction given-chosen-below-succ-k
+                                              k-in-support-after-all k-not-in-support]
+                                          @given-chosen-below-succ-k |
+                                            assume lessThan(chosen, succ(k)) {
+                                              @chosen-below-succ-k |
+                                                lessThan(chosen, succ(k))
+                                                [by hypothesis given-chosen-below-succ-k]
+                                              @chosen-below-k-or-is-k |
+                                                lessThan(chosen, k) or chosen = k
+                                                [using specialize peano.lessThanSuccSplit(chosen, k)
+                                                  chosen-below-succ-k]
+                                              @chosen-is-k |
+                                                chosen = k
+                                                [using tautology chosen-below-k-or-is-k chosen-not-below-k]
+                                              @k-in-support-after-all |
+                                                inSupport(k)
+                                                [by rewrite chosen-is-k chosen-in-support]
+                                            }
+                                          @conclusion-chosen-stays-out |
+                                            ((lessThan(chosen, succ(k)) and
+                                              sumUpTo(t, succ(k)) = value) or
+                                             ((not lessThan(chosen, succ(k))) and
+                                              sumUpTo(t, succ(k)) = ZERO))
+                                            [using tautology chosen-not-below-succ-k
+                                              the-sum-up-to-succ-k-is-zero]
+                                        }
+                                    }
+                                }
+                              @restricted-implies-the-sum |
+                                (forall i: Nat;
+                                   lessThan(i, succ(k)) ->
+                                   ((inSupport(i) and at(t, i) = value) or
+                                    ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                                ((lessThan(chosen, succ(k)) and sumUpTo(t, succ(k)) = value) or
+                                 ((not lessThan(chosen, succ(k))) and sumUpTo(t, succ(k)) = ZERO))
+                                [by discharge given-restricted-below-succ-k]
+                            }
+                          @conclusion-the-step |
+                            (forall i: Nat; lessThan(i, succ(k)) -> inSupport(i) -> i = chosen) ->
+                            (forall i: Nat;
+                               lessThan(i, succ(k)) ->
+                               ((inSupport(i) and at(t, i) = value) or
+                                ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                            ((lessThan(chosen, succ(k)) and sumUpTo(t, succ(k)) = value) or
+                             ((not lessThan(chosen, succ(k))) and sumUpTo(t, succ(k)) = ZERO))
+                            [by discharge given-only-chosen-below-succ-k]
+                        }
+                      @induction-step-at-k |
+                        ((forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                         (forall i: Nat;
+                            lessThan(i, k) ->
+                            ((inSupport(i) and at(t, i) = value) or
+                             ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                         ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                          ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO))) ->
+                        ((forall i: Nat; lessThan(i, succ(k)) -> inSupport(i) -> i = chosen) ->
+                         (forall i: Nat;
+                            lessThan(i, succ(k)) ->
+                            ((inSupport(i) and at(t, i) = value) or
+                             ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                         ((lessThan(chosen, succ(k)) and sumUpTo(t, succ(k)) = value) or
+                          ((not lessThan(chosen, succ(k))) and sumUpTo(t, succ(k)) = ZERO)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      ((forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                       (forall i: Nat;
+                          lessThan(i, k) ->
+                          ((inSupport(i) and at(t, i) = value) or
+                           ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                       ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                        ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO))) ->
+                      ((forall i: Nat; lessThan(i, succ(k)) -> inSupport(i) -> i = chosen) ->
+                       (forall i: Nat;
+                          lessThan(i, succ(k)) ->
+                          ((inSupport(i) and at(t, i) = value) or
+                           ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                       ((lessThan(chosen, succ(k)) and sumUpTo(t, succ(k)) = value) or
+                        ((not lessThan(chosen, succ(k))) and sumUpTo(t, succ(k)) = ZERO)))
+                    [by generalize induction-step]
+                  @conclusion-for-every-k |
+                    forall k: Nat;
+                      (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                      (forall i: Nat;
+                         lessThan(i, k) ->
+                         ((inSupport(i) and at(t, i) = value) or
+                          ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                      ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                       ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO))
+                    [using instantiation induction(
+                      (fun k: Nat =>
+                         (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                         (forall i: Nat;
+                            lessThan(i, k) ->
+                            ((inSupport(i) and at(t, i) = value) or
+                             ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                         ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                          ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)))) base-case
+                      induction-step-for-all-k]
+                }
+              @chosen-in-support-implies-the-sums |
+                inSupport(chosen) ->
+                (forall k: Nat;
+                   (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                   (forall i: Nat;
+                      lessThan(i, k) ->
+                      ((inSupport(i) and at(t, i) = value) or
+                       ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                   ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                    ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)))
+                [by discharge given-chosen-in-support]
+            }
+          @discharge-t |
+            forall t: NatSeq;
+              inSupport(chosen) ->
+              (forall k: Nat;
+                 (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+                 (forall i: Nat;
+                    lessThan(i, k) ->
+                    ((inSupport(i) and at(t, i) = value) or
+                     ((not inSupport(i)) and at(t, i) = ZERO))) ->
+                 ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+                  ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)))
+            [by generalize generalize-t]
+        }
+      @discharge-value |
+        forall value: Nat; forall t: NatSeq;
+          inSupport(chosen) ->
+          (forall k: Nat;
+             (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+             (forall i: Nat;
+                lessThan(i, k) ->
+                ((inSupport(i) and at(t, i) = value) or
+                 ((not inSupport(i)) and at(t, i) = ZERO))) ->
+             ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+              ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)))
+        [by generalize generalize-value]
+    }
+  @conclusion |
+    forall chosen, value: Nat; forall t: NatSeq;
+      inSupport(chosen) ->
+      (forall k: Nat;
+         (forall i: Nat; lessThan(i, k) -> inSupport(i) -> i = chosen) ->
+         (forall i: Nat;
+            lessThan(i, k) ->
+            ((inSupport(i) and at(t, i) = value) or ((not inSupport(i)) and at(t, i) = ZERO))) ->
+         ((lessThan(chosen, k) and sumUpTo(t, k) = value) or
+          ((not lessThan(chosen, k)) and sumUpTo(t, k) = ZERO)))
+    [by generalize generalize-chosen]
+qed
+
+// Summing over a partition: when each index below n lies in exactly one of k blocks, the weights
+// below n sum to the total of the block sums. The array whose entry at (block, j) is the weight of
+// j restricted to inBlock(block, j) has the block sums as its row sums, and its column j holds the
+// weight of j exactly once, so its column sums are the weights themselves.
+theorem aSumSplitsOverAPartitionOfItsIndices(inBlock(Nat, Nat)):
+  forall weights, block_sums: NatSeq; forall n, k: Nat;
+    (forall j: Nat;
+       lessThan(j, n) -> (exists block: Nat; lessThan(block, k) and inBlock(block, j))) ->
+    (forall j: Nat;
+       lessThan(j, n) ->
+       (forall block, block2: Nat;
+          lessThan(block, k) ->
+          lessThan(block2, k) ->
+          inBlock(block, j) ->
+          inBlock(block2, j) ->
+          block = block2)) ->
+    (forall i: Nat;
+       lessThan(i, k) ->
+       (exists t: NatSeq;
+          (forall j: Nat;
+             lessThan(j, n) ->
+             ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+              ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+          at(block_sums, i) = sumUpTo(t, n))) ->
+    sumUpTo(weights, n) = sumUpTo(block_sums, k)
+proof
+  @the-totals-agree |
+    forall weights: NatSeq; forall n: Nat; forall k: Nat; forall row_sums, column_sums: NatSeq;
+      (forall i: Nat;
+         lessThan(i, k) ->
+         (exists t: NatSeq;
+            (forall j: Nat;
+               lessThan(j, n) ->
+               ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+            at(row_sums, i) = sumUpTo(t, n))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         (exists t: NatSeq;
+            (forall i: Nat;
+               lessThan(i, k) ->
+               ((inBlock(i, j) and at(t, i) = at(weights, j)) or
+                ((not inBlock(i, j)) and at(t, i) = ZERO))) and
+            at(column_sums, j) = sumUpTo(t, k))) ->
+      sumUpTo(row_sums, k) = sumUpTo(column_sums, n)
+    [using instantiation theRowAndColumnSumsHaveEqualTotals((fun i: Nat, j: Nat => inBlock(i, j)))]
+  @generalize-weights |
+    fix weights: NatSeq {
+      @generalize-block-sums |
+        fix block_sums: NatSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @given-the-blocks-cover |
+                    assume (forall j: Nat;
+                         lessThan(j, n) ->
+                         (exists block: Nat; lessThan(block, k) and inBlock(block, j))) {
+                      @the-blocks-cover |
+                        (forall j: Nat;
+                           lessThan(j, n) ->
+                           (exists block: Nat; lessThan(block, k) and inBlock(block, j)))
+                        [by hypothesis given-the-blocks-cover]
+                      @given-one-block-each |
+                        assume (forall j: Nat;
+                             lessThan(j, n) ->
+                             (forall block, block2: Nat;
+                                lessThan(block, k) ->
+                                lessThan(block2, k) ->
+                                inBlock(block, j) ->
+                                inBlock(block2, j) ->
+                                block = block2)) {
+                          @one-block-each |
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               (forall block, block2: Nat;
+                                  lessThan(block, k) ->
+                                  lessThan(block2, k) ->
+                                  inBlock(block, j) ->
+                                  inBlock(block2, j) ->
+                                  block = block2))
+                            [by hypothesis given-one-block-each]
+                          @given-the-block-sums |
+                            assume (forall i: Nat;
+                                 lessThan(i, k) ->
+                                 (exists t: NatSeq;
+                                    (forall j: Nat;
+                                       lessThan(j, n) ->
+                                       ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                                        ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                                    at(block_sums, i) = sumUpTo(t, n))) {
+                              @the-block-sums |
+                                (forall i: Nat;
+                                   lessThan(i, k) ->
+                                   (exists t: NatSeq;
+                                      (forall j: Nat;
+                                         lessThan(j, n) ->
+                                         ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                                          ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                                      at(block_sums, i) = sumUpTo(t, n)))
+                                [by hypothesis given-the-block-sums]
+                              // each weight is its own column sum.
+                              @generalize-column |
+                                fix column: Nat {
+                                  @given-column-below-n |
+                                    assume lessThan(column, n) {
+                                      @column-below-n |
+                                        lessThan(column, n)
+                                        [by hypothesis given-column-below-n]
+                                      @restrictions-of-constants-exist |
+                                        forall value: Nat; exists t: NatSeq; forall i: Nat;
+                                          ((inBlock(i, column) and at(t, i) = value) or
+                                           ((not inBlock(i, column)) and at(t, i) = ZERO))
+                                        [using instantiation aRestrictionOfAConstantExists(
+                                          (fun i: Nat => inBlock(i, column)))]
+                                      @a-column-restriction-exists |
+                                        exists t: NatSeq; forall i: Nat;
+                                          ((inBlock(i, column) and at(t, i) = at(weights, column)) or
+                                           ((not inBlock(i, column)) and at(t, i) = ZERO))
+                                        [using specialize restrictions-of-constants-exist(
+                                          at(weights, column))]
+                                      @one-index-sums |
+                                        forall chosen, value: Nat; forall t: NatSeq;
+                                          inBlock(chosen, column) ->
+                                          (forall k2: Nat;
+                                             (forall i: Nat;
+                                                lessThan(i, k2) -> inBlock(i, column) -> i = chosen) ->
+                                             (forall i: Nat;
+                                                lessThan(i, k2) ->
+                                                ((inBlock(i, column) and at(t, i) = value) or
+                                                 ((not inBlock(i, column)) and at(t, i) = ZERO))) ->
+                                             ((lessThan(chosen, k2) and sumUpTo(t, k2) = value) or
+                                              ((not lessThan(chosen, k2)) and sumUpTo(t, k2) = ZERO)))
+                                        [using instantiation aRestrictionToOneIndexSumsToTheValue(
+                                          (fun i: Nat => inBlock(i, column)))]
+                                      @a-block-holds-the-column |
+                                        exists block: Nat;
+                                          lessThan(block, k) and inBlock(block, column)
+                                        [using specialize the-blocks-cover(column) column-below-n]
+                                      @only-one-block-holds-the-column |
+                                        forall block, block2: Nat;
+                                          lessThan(block, k) ->
+                                          lessThan(block2, k) ->
+                                          inBlock(block, column) ->
+                                          inBlock(block2, column) ->
+                                          block = block2
+                                        [using specialize one-block-each(column) column-below-n]
+                                      @with-holding-block |
+                                        unpack holding: Nat from a-block-holds-the-column {
+                                          @holding-is-a-block-of-the-column |
+                                            lessThan(holding, k) and inBlock(holding, column)
+                                            [by hypothesis with-holding-block]
+                                          @holding-below-k |
+                                            lessThan(holding, k)
+                                            [by and_lhs holding-is-a-block-of-the-column]
+                                          @holding-holds-the-column |
+                                            inBlock(holding, column)
+                                            [by and_rhs holding-is-a-block-of-the-column]
+                                          @generalize-block3 |
+                                            fix block3: Nat {
+                                              @given-block3-below-k |
+                                                assume lessThan(block3, k) {
+                                                  @block3-below-k |
+                                                    lessThan(block3, k)
+                                                    [by hypothesis given-block3-below-k]
+                                                  @conclusion-block3-holding-is-holding |
+                                                    inBlock(block3, column) -> block3 = holding
+                                                    [using specialize only-one-block-holds-the-column(block3,
+                                                      holding) block3-below-k holding-below-k]
+                                                }
+                                              @block3-below-k-implies-it-is-holding |
+                                                lessThan(block3, k) ->
+                                                inBlock(block3, column) ->
+                                                block3 = holding
+                                                [by discharge given-block3-below-k]
+                                            }
+                                          @only-holding-holds-the-column |
+                                            forall block3: Nat;
+                                              lessThan(block3, k) ->
+                                              inBlock(block3, column) ->
+                                              block3 = holding
+                                            [by generalize generalize-block3]
+                                          @with-column-restriction |
+                                            unpack column_restriction: NatSeq from a-column-restriction-exists {
+                                              @restricted-everywhere |
+                                                forall i: Nat;
+                                                  ((inBlock(i, column) and
+                                                    at(column_restriction, i) = at(weights, column)) or
+                                                   ((not inBlock(i, column)) and
+                                                    at(column_restriction, i) = ZERO))
+                                                [by hypothesis with-column-restriction]
+                                              @generalize-block4 |
+                                                fix block4: Nat {
+                                                  @given-block4-below-k |
+                                                    assume lessThan(block4, k) {
+                                                      @conclusion-restricted-at-block4 |
+                                                        ((inBlock(block4, column) and
+                                                          at(column_restriction, block4) = at(weights, column)) or
+                                                         ((not inBlock(block4, column)) and
+                                                          at(column_restriction, block4) = ZERO))
+                                                        [using specialize restricted-everywhere(block4)]
+                                                    }
+                                                  @block4-below-k-implies-restricted |
+                                                    lessThan(block4, k) ->
+                                                    ((inBlock(block4, column) and
+                                                      at(column_restriction, block4) = at(weights, column)) or
+                                                     ((not inBlock(block4, column)) and
+                                                      at(column_restriction, block4) = ZERO))
+                                                    [by discharge given-block4-below-k]
+                                                }
+                                              @restricted-below-k |
+                                                (forall i: Nat;
+                                                   lessThan(i, k) ->
+                                                   ((inBlock(i, column) and
+                                                     at(column_restriction, i) = at(weights, column)) or
+                                                    ((not inBlock(i, column)) and
+                                                     at(column_restriction, i) = ZERO)))
+                                                [by generalize generalize-block4]
+                                              @the-restriction-sums-to-the-weight-or-zero |
+                                                (lessThan(holding, k) and
+                                                 sumUpTo(column_restriction, k) = at(weights, column)) or
+                                                ((not lessThan(holding, k)) and
+                                                 sumUpTo(column_restriction, k) = ZERO)
+                                                [using specialize one-index-sums(holding,
+                                                  at(weights, column), column_restriction, k)
+                                                  holding-holds-the-column only-holding-holds-the-column
+                                                  restricted-below-k]
+                                              @the-restriction-sums-to-the-weight |
+                                                sumUpTo(column_restriction, k) = at(weights, column)
+                                                [using tautology the-restriction-sums-to-the-weight-or-zero
+                                                  holding-below-k]
+                                              @the-weight-is-the-sum |
+                                                at(weights, column) = sumUpTo(column_restriction, k)
+                                                [by symmetry the-restriction-sums-to-the-weight]
+                                              @the-restriction-realizes-the-weight |
+                                                (forall i: Nat;
+                                                   lessThan(i, k) ->
+                                                   ((inBlock(i, column) and
+                                                     at(column_restriction, i) = at(weights, column)) or
+                                                    ((not inBlock(i, column)) and
+                                                     at(column_restriction, i) = ZERO))) and
+                                                at(weights, column) = sumUpTo(column_restriction, k)
+                                                [by both restricted-below-k the-weight-is-the-sum]
+                                              @conclusion-the-weight-is-a-column-sum |
+                                                exists t: NatSeq;
+                                                  (forall i: Nat;
+                                                     lessThan(i, k) ->
+                                                     ((inBlock(i, column) and at(t, i) = at(weights, column)) or
+                                                      ((not inBlock(i, column)) and at(t, i) = ZERO))) and
+                                                  at(weights, column) = sumUpTo(t, k)
+                                                [by witness(column_restriction)
+                                                  the-restriction-realizes-the-weight]
+                                            }
+                                          @conclusion-the-weight-is-a-column-sum-of-holding |
+                                            exists t: NatSeq;
+                                              (forall i: Nat;
+                                                 lessThan(i, k) ->
+                                                 ((inBlock(i, column) and at(t, i) = at(weights, column)) or
+                                                  ((not inBlock(i, column)) and at(t, i) = ZERO))) and
+                                              at(weights, column) = sumUpTo(t, k)
+                                            [by unpacked with-column-restriction]
+                                        }
+                                      @conclusion-the-weight-at-column-is-a-column-sum |
+                                        exists t: NatSeq;
+                                          (forall i: Nat;
+                                             lessThan(i, k) ->
+                                             ((inBlock(i, column) and at(t, i) = at(weights, column)) or
+                                              ((not inBlock(i, column)) and at(t, i) = ZERO))) and
+                                          at(weights, column) = sumUpTo(t, k)
+                                        [by unpacked with-holding-block]
+                                    }
+                                  @column-below-n-implies-a-column-sum |
+                                    lessThan(column, n) ->
+                                    (exists t: NatSeq;
+                                       (forall i: Nat;
+                                          lessThan(i, k) ->
+                                          ((inBlock(i, column) and at(t, i) = at(weights, column)) or
+                                           ((not inBlock(i, column)) and at(t, i) = ZERO))) and
+                                       at(weights, column) = sumUpTo(t, k))
+                                    [by discharge given-column-below-n]
+                                }
+                              @the-weights-are-the-column-sums |
+                                forall column: Nat;
+                                  lessThan(column, n) ->
+                                  (exists t: NatSeq;
+                                     (forall i: Nat;
+                                        lessThan(i, k) ->
+                                        ((inBlock(i, column) and at(t, i) = at(weights, column)) or
+                                         ((not inBlock(i, column)) and at(t, i) = ZERO))) and
+                                     at(weights, column) = sumUpTo(t, k))
+                                [by generalize generalize-column]
+                              @the-block-total-is-the-weight-total |
+                                sumUpTo(block_sums, k) = sumUpTo(weights, n)
+                                [using specialize the-totals-agree(weights, n, k, block_sums,
+                                  weights) the-block-sums the-weights-are-the-column-sums]
+                              @conclusion-the-sum-splits |
+                                sumUpTo(weights, n) = sumUpTo(block_sums, k)
+                                [by symmetry the-block-total-is-the-weight-total]
+                            }
+                          @the-block-sums-imply-the-split |
+                            (forall i: Nat;
+                               lessThan(i, k) ->
+                               (exists t: NatSeq;
+                                  (forall j: Nat;
+                                     lessThan(j, n) ->
+                                     ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                                      ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                                  at(block_sums, i) = sumUpTo(t, n))) ->
+                            sumUpTo(weights, n) = sumUpTo(block_sums, k)
+                            [by discharge given-the-block-sums]
+                        }
+                      @one-block-each-implies-the-split |
+                        (forall j: Nat;
+                           lessThan(j, n) ->
+                           (forall block, block2: Nat;
+                              lessThan(block, k) ->
+                              lessThan(block2, k) ->
+                              inBlock(block, j) ->
+                              inBlock(block2, j) ->
+                              block = block2)) ->
+                        (forall i: Nat;
+                           lessThan(i, k) ->
+                           (exists t: NatSeq;
+                              (forall j: Nat;
+                                 lessThan(j, n) ->
+                                 ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                                  ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                              at(block_sums, i) = sumUpTo(t, n))) ->
+                        sumUpTo(weights, n) = sumUpTo(block_sums, k)
+                        [by discharge given-one-block-each]
+                    }
+                  @covering-blocks-imply-the-split |
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       (exists block: Nat; lessThan(block, k) and inBlock(block, j))) ->
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       (forall block, block2: Nat;
+                          lessThan(block, k) ->
+                          lessThan(block2, k) ->
+                          inBlock(block, j) ->
+                          inBlock(block2, j) ->
+                          block = block2)) ->
+                    (forall i: Nat;
+                       lessThan(i, k) ->
+                       (exists t: NatSeq;
+                          (forall j: Nat;
+                             lessThan(j, n) ->
+                             ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                              ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                          at(block_sums, i) = sumUpTo(t, n))) ->
+                    sumUpTo(weights, n) = sumUpTo(block_sums, k)
+                    [by discharge given-the-blocks-cover]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  (forall j: Nat;
+                     lessThan(j, n) ->
+                     (exists block: Nat; lessThan(block, k) and inBlock(block, j))) ->
+                  (forall j: Nat;
+                     lessThan(j, n) ->
+                     (forall block, block2: Nat;
+                        lessThan(block, k) ->
+                        lessThan(block2, k) ->
+                        inBlock(block, j) ->
+                        inBlock(block2, j) ->
+                        block = block2)) ->
+                  (forall i: Nat;
+                     lessThan(i, k) ->
+                     (exists t: NatSeq;
+                        (forall j: Nat;
+                           lessThan(j, n) ->
+                           ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                            ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                        at(block_sums, i) = sumUpTo(t, n))) ->
+                  sumUpTo(weights, n) = sumUpTo(block_sums, k)
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n, k: Nat;
+              (forall j: Nat;
+                 lessThan(j, n) -> (exists block: Nat; lessThan(block, k) and inBlock(block, j))) ->
+              (forall j: Nat;
+                 lessThan(j, n) ->
+                 (forall block, block2: Nat;
+                    lessThan(block, k) ->
+                    lessThan(block2, k) ->
+                    inBlock(block, j) ->
+                    inBlock(block2, j) ->
+                    block = block2)) ->
+              (forall i: Nat;
+                 lessThan(i, k) ->
+                 (exists t: NatSeq;
+                    (forall j: Nat;
+                       lessThan(j, n) ->
+                       ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                        ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                    at(block_sums, i) = sumUpTo(t, n))) ->
+              sumUpTo(weights, n) = sumUpTo(block_sums, k)
+            [by generalize generalize-n]
+        }
+      @discharge-block-sums |
+        forall block_sums: NatSeq; forall n, k: Nat;
+          (forall j: Nat;
+             lessThan(j, n) -> (exists block: Nat; lessThan(block, k) and inBlock(block, j))) ->
+          (forall j: Nat;
+             lessThan(j, n) ->
+             (forall block, block2: Nat;
+                lessThan(block, k) ->
+                lessThan(block2, k) ->
+                inBlock(block, j) ->
+                inBlock(block2, j) ->
+                block = block2)) ->
+          (forall i: Nat;
+             lessThan(i, k) ->
+             (exists t: NatSeq;
+                (forall j: Nat;
+                   lessThan(j, n) ->
+                   ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                    ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+                at(block_sums, i) = sumUpTo(t, n))) ->
+          sumUpTo(weights, n) = sumUpTo(block_sums, k)
+        [by generalize generalize-block-sums]
+    }
+  @conclusion |
+    forall weights, block_sums: NatSeq; forall n, k: Nat;
+      (forall j: Nat;
+         lessThan(j, n) -> (exists block: Nat; lessThan(block, k) and inBlock(block, j))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         (forall block, block2: Nat;
+            lessThan(block, k) ->
+            lessThan(block2, k) ->
+            inBlock(block, j) ->
+            inBlock(block2, j) ->
+            block = block2)) ->
+      (forall i: Nat;
+         lessThan(i, k) ->
+         (exists t: NatSeq;
+            (forall j: Nat;
+               lessThan(j, n) ->
+               ((inBlock(i, j) and at(t, j) = at(weights, j)) or
+                ((not inBlock(i, j)) and at(t, j) = ZERO))) and
+            at(block_sums, i) = sumUpTo(t, n))) ->
+      sumUpTo(weights, n) = sumUpTo(block_sums, k)
+    [by generalize generalize-weights]
+qed
