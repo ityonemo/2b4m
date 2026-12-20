@@ -5,11 +5,14 @@
 // read each off, and two models show the action at work: the group acting on itself by left
 // multiplication, whose two axioms are the group's left identity and associativity, and the
 // stabilizer of one point entered as a subgroup of std/group/subgroup.b4m, so that subgroup
-// theory holds of it.
+// theory holds of it. Lagrange's theorem for a subgroup predicate is read off at the stabilizer
+// of every point at once, which no single subgroup model can give.
 
 theory action <<< "std/group/action.b4m"
 theory group <<< "std/group.b4m"
 theory subgroup <<< "std/group/subgroup.b4m"
+theory lagrange <<< "std/group/lagrange.b4m"
+theory peano <<< "std/peano.b4m"
 
 sort Group = action.Group
 sort Point = action.Point
@@ -22,11 +25,20 @@ oper op = action.op
 oper inverse = action.inverse
 oper act = action.act
 oper at = action.at
+oper mul = peano.mul
 
 pred equivalent = action.equivalent
 pred fixes = action.fixes
 pred lessThan = action.lessThan
 
+// n distinct elements of G_x, covering it
+
+macro listsTheStabilizer(x, s, n) =
+  (forall i: Nat; lessThan(i, n) -> fixes(at(s, i), x)) and
+  (forall i, j: Nat; lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+  (forall h: Group; fixes(h, x) -> exists i: Nat; lessThan(i, n) and at(s, i) = h)
+macro listsTheGroup(s, n) = lagrange.listsTheGroup(s, n)
+macro divides(d, n) = peano.divides(d, n)
 macro listsStabilizerCosets(x, representatives, k) =
   action.listsStabilizerCosets(x, representatives, k)
 
@@ -278,5 +290,195 @@ proof
       listsStabilizerCosets(x, representatives, k) ->
       forall y: Point;
         equivalent(x, y) -> (exists i: Nat; lessThan(i, k) and act(at(representatives, i), x) = y)
+    [by generalize generalize-x]
+qed
+
+// -- Lagrange at a stabilizer ------------------------------------------------------------------
+
+// The stabilizer of each point is a subgroup, so Lagrange's theorem for a subgroup predicate holds
+// at G_x for every x at once: k coset representatives and an m-entry listing of G_x list G with
+// k·m entries.
+exercise theStabilizerCosetsListTheGroup:
+  forall x: Point; forall representatives: Seq; forall k: Nat; forall stabilizer: Seq;
+  forall m: Nat;
+    listsStabilizerCosets(x, representatives, k) ->
+    listsTheStabilizer(x, stabilizer, m) ->
+    exists s: Seq; listsTheGroup(s, mul(k, m))
+proof
+  @generalize-x |
+    fix x: Point {
+      @the-identity-fixes-x |
+        fixes(E, x)
+        [using specialize action.theStabilizerHasTheIdentity(x)]
+      @the-stabilizer-is-closed-under-op |
+        forall a, b: Group; fixes(a, x) -> fixes(b, x) -> fixes(op(a, b), x)
+        [using specialize action.theStabilizerIsClosedUnderOp(x)]
+      @the-stabilizer-is-closed-under-inverse |
+        forall a: Group; fixes(a, x) -> fixes(inverse(a), x)
+        [using specialize action.theStabilizerIsClosedUnderInverse(x)]
+      @conclusion-lagrange-at-the-stabilizer-of-x |
+        forall representatives: Seq; forall k: Nat; forall stabilizer: Seq; forall m: Nat;
+          listsStabilizerCosets(x, representatives, k) ->
+          listsTheStabilizer(x, stabilizer, m) ->
+          exists s: Seq; listsTheGroup(s, mul(k, m))
+        [using instantiation lagrange.lagrangesTheoremForAnySubgroup((fun g: Group => fixes(g, x)))
+          the-identity-fixes-x the-stabilizer-is-closed-under-op
+          the-stabilizer-is-closed-under-inverse]
+    }
+  @conclusion |
+    forall x: Point; forall representatives: Seq; forall k: Nat; forall stabilizer: Seq;
+    forall m: Nat;
+      listsStabilizerCosets(x, representatives, k) ->
+      listsTheStabilizer(x, stabilizer, m) ->
+      exists s: Seq; listsTheGroup(s, mul(k, m))
+    [by generalize generalize-x]
+qed
+
+// |G_x| divides |G|: any listing of G has k·m entries, so m divides its length.
+exercise theStabilizerCountDividesTheGroupCount:
+  forall x: Point; forall representatives: Seq; forall k: Nat; forall stabilizer: Seq;
+  forall m: Nat; forall group_listing: Seq; forall n: Nat;
+    listsStabilizerCosets(x, representatives, k) ->
+    listsTheStabilizer(x, stabilizer, m) ->
+    listsTheGroup(group_listing, n) ->
+    divides(m, n)
+proof
+  @generalize-x |
+    fix x: Point {
+      @the-identity-fixes-x |
+        fixes(E, x)
+        [using specialize action.theStabilizerHasTheIdentity(x)]
+      @the-stabilizer-is-closed-under-op |
+        forall a, b: Group; fixes(a, x) -> fixes(b, x) -> fixes(op(a, b), x)
+        [using specialize action.theStabilizerIsClosedUnderOp(x)]
+      @the-stabilizer-is-closed-under-inverse |
+        forall a: Group; fixes(a, x) -> fixes(inverse(a), x)
+        [using specialize action.theStabilizerIsClosedUnderInverse(x)]
+      @the-group-count-at-the-stabilizer-of-x |
+        forall representatives: Seq; forall k: Nat; forall stabilizer: Seq; forall m: Nat;
+        forall group_listing: Seq; forall n: Nat;
+          listsStabilizerCosets(x, representatives, k) ->
+          listsTheStabilizer(x, stabilizer, m) ->
+          listsTheGroup(group_listing, n) ->
+          n = mul(k, m)
+        [using instantiation lagrange.theGroupCountIsTheIndexTimesTheSubgroupCount(
+          (fun g: Group => fixes(g, x))) the-identity-fixes-x the-stabilizer-is-closed-under-op
+          the-stabilizer-is-closed-under-inverse]
+      @generalize-representatives |
+        fix representatives: Seq {
+          @generalize-k |
+            fix k: Nat {
+              @generalize-stabilizer |
+                fix stabilizer: Seq {
+                  @generalize-m |
+                    fix m: Nat {
+                      @generalize-group-listing |
+                        fix group_listing: Seq {
+                          @generalize-n |
+                            fix n: Nat {
+                              @given-the-coset-listing |
+                                assume listsStabilizerCosets(x, representatives, k) {
+                                  @given-the-stabilizer-listing |
+                                    assume listsTheStabilizer(x, stabilizer, m) {
+                                      @given-the-group-listing |
+                                        assume listsTheGroup(group_listing, n) {
+                                          @the-coset-listing |
+                                            listsStabilizerCosets(x, representatives, k)
+                                            [by hypothesis given-the-coset-listing]
+                                          @the-stabilizer-listing |
+                                            listsTheStabilizer(x, stabilizer, m)
+                                            [by hypothesis given-the-stabilizer-listing]
+                                          @the-group-listing |
+                                            listsTheGroup(group_listing, n)
+                                            [by hypothesis given-the-group-listing]
+                                          @n-is-k-times-m |
+                                            n = mul(k, m)
+                                            [using specialize the-group-count-at-the-stabilizer-of-x(
+                                              representatives, k, stabilizer, m, group_listing, n)
+                                              the-coset-listing the-stabilizer-listing the-group-listing]
+                                          @k-times-m-is-m-times-k |
+                                            mul(k, m) = mul(m, k)
+                                            [using specialize peano.mulIsCommutative(k, m)]
+                                          @n-is-m-times-k |
+                                            n = mul(m, k)
+                                            [by rewrite k-times-m-is-m-times-k n-is-k-times-m]
+                                          @conclusion-m-divides-n |
+                                            divides(m, n)
+                                            [by witness(k) n-is-m-times-k]
+                                        }
+                                      @the-group-listing-implies-m-divides-n |
+                                        listsTheGroup(group_listing, n) -> divides(m, n)
+                                        [by discharge given-the-group-listing]
+                                    }
+                                  @the-stabilizer-listing-implies-m-divides-n |
+                                    listsTheStabilizer(x, stabilizer, m) ->
+                                    listsTheGroup(group_listing, n) ->
+                                    divides(m, n)
+                                    [by discharge given-the-stabilizer-listing]
+                                }
+                              @the-coset-listing-implies-m-divides-n |
+                                listsStabilizerCosets(x, representatives, k) ->
+                                listsTheStabilizer(x, stabilizer, m) ->
+                                listsTheGroup(group_listing, n) ->
+                                divides(m, n)
+                                [by discharge given-the-coset-listing]
+                            }
+                          @discharge-n |
+                            forall n: Nat;
+                              listsStabilizerCosets(x, representatives, k) ->
+                              listsTheStabilizer(x, stabilizer, m) ->
+                              listsTheGroup(group_listing, n) ->
+                              divides(m, n)
+                            [by generalize generalize-n]
+                        }
+                      @discharge-group-listing |
+                        forall group_listing: Seq; forall n: Nat;
+                          listsStabilizerCosets(x, representatives, k) ->
+                          listsTheStabilizer(x, stabilizer, m) ->
+                          listsTheGroup(group_listing, n) ->
+                          divides(m, n)
+                        [by generalize generalize-group-listing]
+                    }
+                  @discharge-m |
+                    forall m: Nat; forall group_listing: Seq; forall n: Nat;
+                      listsStabilizerCosets(x, representatives, k) ->
+                      listsTheStabilizer(x, stabilizer, m) ->
+                      listsTheGroup(group_listing, n) ->
+                      divides(m, n)
+                    [by generalize generalize-m]
+                }
+              @discharge-stabilizer |
+                forall stabilizer: Seq; forall m: Nat; forall group_listing: Seq; forall n: Nat;
+                  listsStabilizerCosets(x, representatives, k) ->
+                  listsTheStabilizer(x, stabilizer, m) ->
+                  listsTheGroup(group_listing, n) ->
+                  divides(m, n)
+                [by generalize generalize-stabilizer]
+            }
+          @discharge-k |
+            forall k: Nat; forall stabilizer: Seq; forall m: Nat; forall group_listing: Seq;
+            forall n: Nat;
+              listsStabilizerCosets(x, representatives, k) ->
+              listsTheStabilizer(x, stabilizer, m) ->
+              listsTheGroup(group_listing, n) ->
+              divides(m, n)
+            [by generalize generalize-k]
+        }
+      @conclusion-the-stabilizer-count-divides-at-x |
+        forall representatives: Seq; forall k: Nat; forall stabilizer: Seq; forall m: Nat;
+        forall group_listing: Seq; forall n: Nat;
+          listsStabilizerCosets(x, representatives, k) ->
+          listsTheStabilizer(x, stabilizer, m) ->
+          listsTheGroup(group_listing, n) ->
+          divides(m, n)
+        [by generalize generalize-representatives]
+    }
+  @conclusion |
+    forall x: Point; forall representatives: Seq; forall k: Nat; forall stabilizer: Seq;
+    forall m: Nat; forall group_listing: Seq; forall n: Nat;
+      listsStabilizerCosets(x, representatives, k) ->
+      listsTheStabilizer(x, stabilizer, m) ->
+      listsTheGroup(group_listing, n) ->
+      divides(m, n)
     [by generalize generalize-x]
 qed
