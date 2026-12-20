@@ -85,6 +85,7 @@ axiom indexedRemove:
 intheory mappedListExists
 intheory skippingAnEntry
 intheory splittingAListing
+intheory aListChosenEntrywiseExists
 
 // -- what the container PROVES ----------------------------------------------------------------
 // The payoff of naming the pattern: a generic fact proved ONCE here, rather than per carrier.
@@ -278,6 +279,256 @@ proof
   @conclusion |
     forall s: Sort; forall m: Nat; exists t: Sort; forall i: Nat;
       lessThan(i, m) -> at(t, i) = f(at(s, i))
+    [by generalize generalize-s]
+qed
+
+// A LIST CHOSEN ENTRY BY ENTRY: if each index below m has some admissible entry, one list holds
+// an admissible entry at every index below m. Finite choice, by induction on m, extending the
+// list by concatenating a singleton. The list `s` is any list, which the container needs to
+// start from: it postulates no empty list.
+theorem aListChosenEntrywiseExists(spec(Nat, Item)):
+  forall s: Sort; forall m: Nat;
+    (forall i: Nat; lessThan(i, m) -> (exists a: Item; spec(i, a))) ->
+    (exists t: Sort; forall i: Nat; lessThan(i, m) -> spec(i, at(t, i)))
+proof
+  @generalize-s |
+    fix s: Sort {
+      // base: nothing is below ZERO, so s itself serves.
+      @generalize-i-below-zero |
+        fix i: Nat {
+          @given-below-zero |
+            assume lessThan(i, ZERO) {
+              @below-zero |
+                lessThan(i, ZERO)
+                [by hypothesis given-below-zero]
+              @not-below-zero |
+                not lessThan(i, ZERO)
+                [using specialize peano.notLessThanZero(i)]
+              @conclusion-vacuous |
+                spec(i, at(s, i))
+                [using tautology below-zero not-below-zero]
+            }
+          @below-zero-implies |
+            lessThan(i, ZERO) -> spec(i, at(s, i))
+            [by discharge given-below-zero]
+        }
+      @s-is-vacuously-chosen |
+        forall i: Nat; lessThan(i, ZERO) -> spec(i, at(s, i))
+        [by generalize generalize-i-below-zero]
+      @s-serves-below-zero |
+        exists t: Sort; forall i: Nat; lessThan(i, ZERO) -> spec(i, at(t, i))
+        [by witness(s) s-is-vacuously-chosen]
+      @base-case |
+        (forall i: Nat; lessThan(i, ZERO) -> (exists a: Item; spec(i, a))) ->
+        (exists t: Sort; forall i: Nat; lessThan(i, ZERO) -> spec(i, at(t, i)))
+        [using tautology s-serves-below-zero]
+      // step: choose an entry for index k and concatenate it after the first k entries.
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (forall i: Nat; lessThan(i, k) -> (exists a: Item; spec(i, a))) ->
+              (exists t: Sort; forall i: Nat; lessThan(i, k) -> spec(i, at(t, i))) {
+              @inductive-hypothesis |
+                (forall i: Nat; lessThan(i, k) -> (exists a: Item; spec(i, a))) ->
+                (exists t: Sort; forall i: Nat; lessThan(i, k) -> spec(i, at(t, i)))
+                [by hypothesis given-inductive-hypothesis]
+              @given-choices-below-succ-k |
+                assume forall i: Nat; lessThan(i, succ(k)) -> (exists a: Item; spec(i, a)) {
+                  @choices-below-succ-k |
+                    forall i: Nat; lessThan(i, succ(k)) -> (exists a: Item; spec(i, a))
+                    [by hypothesis given-choices-below-succ-k]
+                  @choices-below-k |
+                    forall i: Nat; lessThan(i, k) -> (exists a: Item; spec(i, a))
+                    [by generalize generalize-i]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-below-k |
+                        assume lessThan(i, k) {
+                          @i-below-k |
+                            lessThan(i, k)
+                            [by hypothesis given-i-below-k]
+                          @i-below-succ-k |
+                            lessThan(i, succ(k))
+                            [using specialize peano.lessThanSuccRight(i, k) i-below-k]
+                          @conclusion-a-choice-at-i |
+                            exists a: Item; spec(i, a)
+                            [using specialize choices-below-succ-k(i) i-below-succ-k]
+                        }
+                      @i-below-k-implies-a-choice |
+                        lessThan(i, k) -> (exists a: Item; spec(i, a))
+                        [by discharge given-i-below-k]
+                    }
+                  @prefix-exists |
+                    exists t: Sort; forall i: Nat; lessThan(i, k) -> spec(i, at(t, i))
+                    [by modus_ponens inductive-hypothesis choices-below-k]
+                  @k-below-succ-k |
+                    lessThan(k, succ(k))
+                    [using specialize peano.lessThanSelf(k)]
+                  @choice-at-k-exists |
+                    exists a: Item; spec(k, a)
+                    [using specialize choices-below-succ-k(k) k-below-succ-k]
+                  @with-prefix |
+                    unpack t: Sort from prefix-exists {
+                      @prefix-is-chosen |
+                        forall i: Nat; lessThan(i, k) -> spec(i, at(t, i))
+                        [by hypothesis with-prefix]
+                      @with-choice-a |
+                        unpack a: Item from choice-at-k-exists {
+                          @a-is-admissible-at-k |
+                            spec(k, a)
+                            [by hypothesis with-choice-a]
+                          @singleton-exists |
+                            exists last_list: Sort; at(last_list, ZERO) = a
+                            [using specialize indexedSingleton(a)]
+                          @with-singleton |
+                            unpack last_list: Sort from singleton-exists {
+                              @singleton-head |
+                                at(last_list, ZERO) = a
+                                [by hypothesis with-singleton]
+                              @joined-exists |
+                                exists joined: Sort;
+                                  (forall i: Nat; lessThan(i, k) -> at(joined, i) = at(t, i)) and
+                                  (forall i: Nat;
+                                     lessThan(i, succ(ZERO)) ->
+                                     at(joined, add(k, i)) = at(last_list, i))
+                                [using specialize indexedConcat(t, last_list, k, succ(ZERO))]
+                              @with-joined |
+                                unpack joined: Sort from joined-exists {
+                                  @joined-facts |
+                                    (forall i: Nat; lessThan(i, k) -> at(joined, i) = at(t, i)) and
+                                    (forall i: Nat;
+                                       lessThan(i, succ(ZERO)) ->
+                                       at(joined, add(k, i)) = at(last_list, i))
+                                    [by hypothesis with-joined]
+                                  @joined-below |
+                                    forall i: Nat; lessThan(i, k) -> at(joined, i) = at(t, i)
+                                    [by and_lhs joined-facts]
+                                  @joined-above |
+                                    forall i: Nat;
+                                      lessThan(i, succ(ZERO)) ->
+                                      at(joined, add(k, i)) = at(last_list, i)
+                                    [by and_rhs joined-facts]
+                                  @zero-below-one |
+                                    lessThan(ZERO, succ(ZERO))
+                                    [using specialize peano.lessThanSelf(ZERO)]
+                                  @joined-at-k-plus-zero |
+                                    at(joined, add(k, ZERO)) = at(last_list, ZERO)
+                                    [using specialize joined-above(ZERO) zero-below-one]
+                                  @k-plus-zero |
+                                    add(k, ZERO) = k
+                                    [using specialize peano.addZeroRight(k)]
+                                  @joined-at-k |
+                                    at(joined, k) = at(last_list, ZERO)
+                                    [by rewrite k-plus-zero joined-at-k-plus-zero]
+                                  @joined-at-k-is-a |
+                                    at(joined, k) = a
+                                    [using chain joined-at-k singleton-head]
+                                  @joined-at-k-is-admissible |
+                                    spec(k, at(joined, k))
+                                    [by rewrite joined-at-k-is-a a-is-admissible-at-k]
+                                  @joined-is-chosen-below-succ-k |
+                                    forall i: Nat; lessThan(i, succ(k)) -> spec(i, at(joined, i))
+                                    [by generalize generalize-i-below-succ-k]
+                                  @generalize-i-below-succ-k |
+                                    fix i: Nat {
+                                      @given-i-below-succ-k |
+                                        assume lessThan(i, succ(k)) {
+                                          @i-below-succ-k-again |
+                                            lessThan(i, succ(k))
+                                            [by hypothesis given-i-below-succ-k]
+                                          @i-splits |
+                                            lessThan(i, k) or i = k
+                                            [using specialize peano.lessThanSuccSplit(i, k)
+                                              i-below-succ-k-again]
+                                          @conclusion-chosen-at-i |
+                                            spec(i, at(joined, i))
+                                            case i-splits {
+                                              @when-i-is-in-the-prefix |
+                                                assume lessThan(i, k) {
+                                                  @i-below-k-again |
+                                                    lessThan(i, k)
+                                                    [by hypothesis when-i-is-in-the-prefix]
+                                                  @joined-agrees-with-prefix |
+                                                    at(joined, i) = at(t, i)
+                                                    [using specialize joined-below(i) i-below-k-again]
+                                                  @prefix-at-i |
+                                                    spec(i, at(t, i))
+                                                    [using specialize prefix-is-chosen(i) i-below-k-again]
+                                                  @conclusion-prefix-case |
+                                                    spec(i, at(joined, i))
+                                                    [by rewrite joined-agrees-with-prefix prefix-at-i]
+                                                }
+                                              @when-i-is-the-new-entry |
+                                                assume i = k {
+                                                  @i-is-k |
+                                                    i = k
+                                                    [by hypothesis when-i-is-the-new-entry]
+                                                  @conclusion-new-entry-case |
+                                                    spec(i, at(joined, i))
+                                                    [by rewrite i-is-k joined-at-k-is-admissible]
+                                                }
+                                            }
+                                        }
+                                      @i-below-succ-k-implies-chosen |
+                                        lessThan(i, succ(k)) -> spec(i, at(joined, i))
+                                        [by discharge given-i-below-succ-k]
+                                    }
+                                  @conclusion-joined-serves |
+                                    exists t2: Sort; forall i: Nat;
+                                      lessThan(i, succ(k)) -> spec(i, at(t2, i))
+                                    [by witness(joined) joined-is-chosen-below-succ-k]
+                                }
+                              @conclusion-with-joined |
+                                exists t2: Sort; forall i: Nat;
+                                  lessThan(i, succ(k)) -> spec(i, at(t2, i))
+                                [by unpacked with-joined]
+                            }
+                          @conclusion-with-singleton |
+                            exists t2: Sort; forall i: Nat;
+                              lessThan(i, succ(k)) -> spec(i, at(t2, i))
+                            [by unpacked with-singleton]
+                        }
+                      @conclusion-with-choice |
+                        exists t2: Sort; forall i: Nat; lessThan(i, succ(k)) -> spec(i, at(t2, i))
+                        [by unpacked with-choice-a]
+                    }
+                  @conclusion-extended |
+                    exists t2: Sort; forall i: Nat; lessThan(i, succ(k)) -> spec(i, at(t2, i))
+                    [by unpacked with-prefix]
+                }
+              @choices-below-succ-k-implies-a-list |
+                (forall i: Nat; lessThan(i, succ(k)) -> (exists a: Item; spec(i, a))) ->
+                (exists t: Sort; forall i: Nat; lessThan(i, succ(k)) -> spec(i, at(t, i)))
+                [by discharge given-choices-below-succ-k]
+            }
+          @induction-step-at-k |
+            ((forall i: Nat; lessThan(i, k) -> (exists a: Item; spec(i, a))) ->
+             (exists t: Sort; forall i: Nat; lessThan(i, k) -> spec(i, at(t, i)))) ->
+            ((forall i: Nat; lessThan(i, succ(k)) -> (exists a: Item; spec(i, a))) ->
+             (exists t: Sort; forall i: Nat; lessThan(i, succ(k)) -> spec(i, at(t, i))))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          ((forall i: Nat; lessThan(i, k) -> (exists a: Item; spec(i, a))) ->
+           (exists t: Sort; forall i: Nat; lessThan(i, k) -> spec(i, at(t, i)))) ->
+          ((forall i: Nat; lessThan(i, succ(k)) -> (exists a: Item; spec(i, a))) ->
+           (exists t: Sort; forall i: Nat; lessThan(i, succ(k)) -> spec(i, at(t, i))))
+        [by generalize induction-step]
+      @conclusion-for-all-m |
+        forall m: Nat;
+          (forall i: Nat; lessThan(i, m) -> (exists a: Item; spec(i, a))) ->
+          (exists t: Sort; forall i: Nat; lessThan(i, m) -> spec(i, at(t, i)))
+        [using instantiation peano.induction(
+          (fun m: Nat =>
+             (forall i: Nat; lessThan(i, m) -> (exists a: Item; spec(i, a))) ->
+             (exists t: Sort; forall i: Nat; lessThan(i, m) -> spec(i, at(t, i))))) base-case
+          induction-step-for-all-k]
+    }
+  @conclusion |
+    forall s: Sort; forall m: Nat;
+      (forall i: Nat; lessThan(i, m) -> (exists a: Item; spec(i, a))) ->
+      (exists t: Sort; forall i: Nat; lessThan(i, m) -> spec(i, at(t, i)))
     [by generalize generalize-s]
 qed
 

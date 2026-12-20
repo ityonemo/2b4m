@@ -1,0 +1,1705 @@
+// std/permutation/coloring.b4m — COLORINGS, and the colorings a map leaves fixed.
+//
+// A coloring assigns a color to every point: a function Element -> Color. A map sigma of the
+// points moves a coloring f to f ∘ sigma, `precompose(f, sigma)`, the coloring that gives x
+// the color f gives sigma(x). Precomposition is a RIGHT action: f ∘ (sigma ∘ tau) is
+// (f ∘ sigma) ∘ tau (precomposeByACompose). The left action of a permutation group on
+// colorings is f ↦ f ∘ sigma⁻¹; this file states the right action, which needs no inverse.
+//
+// - Precomposing with a permutation is one-to-one (precomposeByAPermutationIsInjective).
+// - f ∘ sigma = f exactly when f is constant along every orbit of sigma
+//   (aColoringIsFixedByAMapIffConstantOnItsOrbits).
+// - If the orbits of sigma are listed by orbit_count representatives, and the colors by
+//   value_count entries, the colorings fixed by sigma number value_count^orbit_count
+//   (theColoringsFixedByAMapNumberAPower). A fixed point is an orbit of one point and
+//   counts as one orbit. The orbits are forward orbits, {x, sigma(x), sigma(sigma(x)), …};
+//   for a permutation of a finite set they are its cycles.
+//
+// The count is read off std/function/counting.b4m through `ColoringsAreFunctions`, which
+// models both std/function.b4m and that file onto colorings; a list of values is never empty,
+// so the colors are at least one.
+
+theory counting <<< "std/function/counting.b4m"
+theory function <<< "std/function.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory permutation <<< "std/permutation.b4m"
+theory permutation_orbit <<< "std/permutation/orbit.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = element.Element
+sort Fn = homogeneous.Fn
+sort Perm = permutation.Perm
+sort Nat = peano.Nat
+
+// the colors, the colorings, and lists of each
+
+sort Color
+sort Coloring
+sort ColoringSeq
+sort ColorSeq
+sort ElementSeq
+
+const IDENTITY_FN = homogeneous.IDENTITY_FN
+const ZERO_NAT = peano.ZERO
+
+oper applyFn = homogeneous.apply
+oper compose = homogeneous.compose
+oper inverse = homogeneous.inverse
+oper orbit = permutation_orbit.orbit
+oper iterate = function.iterate
+oper succNat = peano.succ
+oper addNat = peano.add
+oper powerNat = peano.power
+
+// a coloring's color at a point
+
+oper apply(f: Coloring, x: Element) => Color
+oper at(s: ColoringSeq, i: Nat) => Coloring
+oper atColorSeq(s: ColorSeq, i: Nat) => Color
+oper atElementSeq(s: ElementSeq, i: Nat) => Element
+
+// f ∘ sigma
+
+oper precompose(f: Coloring, sigma: Fn) => Coloring:
+  apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x)).
+  existence: precomposeExists,
+  uniqueness: precomposeIsDeterminedByItsValues
+
+pred member = set.member
+pred lessThanNat = peano.lessThan
+
+fact composeApply = permutation.composeApply
+fact identityApply = permutation.identityApply
+fact inverseRight = permutation.inverseRight
+fact orbitMember = permutation_orbit.orbitMember
+fact pointIsInItsOrbit = permutation_orbit.pointIsInItsOrbit
+fact iterateZero = function.iterateZero
+fact iterateSucc = function.iterateSucc
+
+// A COLORING IS ITS COLORS.
+axiom coloringExtensionality:
+  forall f, g: Coloring; (forall x: Element; apply(f, x) = apply(g, x)) -> f = g
+
+// A spec choosing exactly one color per point is a coloring.
+axiom coloringFromSpec(spec(Element, Color)):
+  (forall x: Element; exists b: Color; spec(x, b) and (forall b2: Color; spec(x, b2) -> b = b2)) ->
+  (exists f: Coloring; forall x: Element; spec(x, apply(f, x)))
+
+// Lists of colorings are built from one coloring, and by joining two lists.
+axiom coloringSeqSingleton: forall f: Coloring; exists s: ColoringSeq; at(s, ZERO_NAT) = f
+
+axiom coloringSeqConcat:
+  forall s: ColoringSeq; forall t: ColoringSeq; forall j: Nat; forall k: Nat;
+  exists concatenation: ColoringSeq;
+    (forall i: Nat; lessThanNat(i, j) -> at(concatenation, i) = at(s, i)) and
+    (forall i: Nat; lessThanNat(i, k) -> at(concatenation, addNat(j, i)) = at(t, i))
+
+// the first n entries of a list of colorings are pairwise distinct
+
+macro listsWithoutRepetition(s, n) =
+  forall i, j: Nat; lessThanNat(i, n) -> lessThanNat(j, n) -> at(s, i) = at(s, j) -> i = j
+
+// n distinct colors, among which is every color
+
+macro listsTheColors(values, n) =
+  (forall i, j: Nat;
+     lessThanNat(i, n) ->
+     lessThanNat(j, n) ->
+     atColorSeq(values, i) = atColorSeq(values, j) ->
+     i = j) and
+  (forall value: Color; exists i: Nat; lessThanNat(i, n) and atColorSeq(values, i) = value)
+
+// What this file proves:
+
+intheory precomposeByTheIdentity
+intheory precomposeByACompose
+intheory precomposeByAPermutationIsInjective
+intheory aColoringIsFixedByAMapIffConstantOnItsOrbits
+intheory theColoringsFixedByAMapNumberAPower
+
+// Colorings are functions Element -> Color, and lists of colorings are lists of functions.
+model ColoringsAreFunctions {
+  function.Left: Element
+  function.Right: Color
+  function.Fn: Coloring
+  function.apply: apply
+  function.functionExtensionality <- coloringExtensionality
+  function.functionFromSpec <- coloringFromSpec
+  counting.FnSeq: ColoringSeq
+  counting.RightSeq: ColorSeq
+  counting.at: at
+  counting.atRightSeq: atColorSeq
+  counting.fnSeqSingleton <- coloringSeqSingleton
+  counting.fnSeqConcat <- coloringSeqConcat
+}
+
+// -- f ∘ sigma ---------------------------------------------------------------------------------
+
+// The colors "f's color at sigma(x)" make a coloring.
+lemma precomposeExists:
+  forall f: Coloring; forall sigma: Fn; exists g: Coloring; forall x: Element;
+    (apply(g, x) = apply(f, applyFn(sigma, x)))
+proof
+  @generalize-f |
+    fix f: Coloring {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @conclusion-the-precomposite-exists |
+            exists g: Coloring; forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))
+            [using model(ColoringsAreFunctions)
+              function.aFunctionWithPrescribedValuesExists(
+                (fun x: Element => apply(f, applyFn(sigma, x))))]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; exists g: Coloring; forall x: Element;
+          apply(g, x) = apply(f, applyFn(sigma, x))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall f: Coloring; forall sigma: Fn; exists g: Coloring; forall x: Element;
+      (apply(g, x) = apply(f, applyFn(sigma, x)))
+    [by generalize generalize-f]
+qed
+
+// Two colorings with the same colors are one.
+lemma precomposeIsDeterminedByItsValues:
+  forall f: Coloring; forall sigma: Fn; forall g, h: Coloring;
+    (forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))) ->
+    (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) ->
+    g = h
+proof
+  @generalize-f |
+    fix f: Coloring {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-g |
+            fix g: Coloring {
+              @generalize-h |
+                fix h: Coloring {
+                  @given-g-is-f-after-sigma |
+                    assume forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x)) {
+                      @g-is-f-after-sigma |
+                        forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))
+                        [by hypothesis given-g-is-f-after-sigma]
+                      @given-h-is-f-after-sigma |
+                        assume forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x)) {
+                          @h-is-f-after-sigma |
+                            forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))
+                            [by hypothesis given-h-is-f-after-sigma]
+                          @generalize-x |
+                            fix x: Element {
+                              @g-at-x |
+                                apply(g, x) = apply(f, applyFn(sigma, x))
+                                [using specialize g-is-f-after-sigma(x)]
+                              @h-at-x |
+                                apply(h, x) = apply(f, applyFn(sigma, x))
+                                [using specialize h-is-f-after-sigma(x)]
+                              @h-at-x-flipped |
+                                apply(f, applyFn(sigma, x)) = apply(h, x)
+                                [by symmetry h-at-x]
+                              @conclusion-g-and-h-agree-at-x |
+                                apply(g, x) = apply(h, x)
+                                [using chain g-at-x h-at-x-flipped]
+                            }
+                          @discharge-x |
+                            forall x: Element; apply(g, x) = apply(h, x)
+                            [by generalize generalize-x]
+                          @conclusion-g-is-h |
+                            g = h
+                            [using specialize coloringExtensionality(g, h) discharge-x]
+                        }
+                      @h-is-f-after-sigma-implies-g-is-h |
+                        (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) -> g = h
+                        [by discharge given-h-is-f-after-sigma]
+                    }
+                  @g-is-f-after-sigma-implies-the-rest |
+                    (forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))) ->
+                    (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) ->
+                    g = h
+                    [by discharge given-g-is-f-after-sigma]
+                }
+              @discharge-h |
+                forall h: Coloring;
+                  (forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))) ->
+                  (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) ->
+                  g = h
+                [by generalize generalize-h]
+            }
+          @discharge-g |
+            forall g, h: Coloring;
+              (forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))) ->
+              (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) ->
+              g = h
+            [by generalize generalize-g]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall g, h: Coloring;
+          (forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))) ->
+          (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) ->
+          g = h
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall f: Coloring; forall sigma: Fn; forall g, h: Coloring;
+      (forall x: Element; apply(g, x) = apply(f, applyFn(sigma, x))) ->
+      (forall x: Element; apply(h, x) = apply(f, applyFn(sigma, x))) ->
+      g = h
+    [by generalize generalize-f]
+qed
+
+// f ∘ id is f: they agree at every point.
+theorem precomposeByTheIdentity: forall f: Coloring; precompose(f, IDENTITY_FN) = f
+proof
+  @precompose-applies |
+    forall f: Coloring; forall sigma: Fn; forall x: Element;
+      apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+    [by definition precompose]
+  @generalize-f |
+    fix f: Coloring {
+      @generalize-x |
+        fix x: Element {
+          @precompose-by-the-identity-at-x |
+            apply(precompose(f, IDENTITY_FN), x) = apply(f, applyFn(IDENTITY_FN, x))
+            [using specialize precompose-applies(f, IDENTITY_FN, x)]
+          @the-identity-at-x |
+            applyFn(IDENTITY_FN, x) = x
+            [using specialize identityApply(x)]
+          @conclusion-f-after-the-identity-at-x |
+            apply(precompose(f, IDENTITY_FN), x) = apply(f, x)
+            [by rewrite the-identity-at-x precompose-by-the-identity-at-x]
+        }
+      @discharge-x |
+        forall x: Element; apply(precompose(f, IDENTITY_FN), x) = apply(f, x)
+        [by generalize generalize-x]
+      @conclusion-f-after-the-identity-is-f |
+        precompose(f, IDENTITY_FN) = f
+        [using specialize coloringExtensionality(precompose(f, IDENTITY_FN), f) discharge-x]
+    }
+  @conclusion |
+    forall f: Coloring; precompose(f, IDENTITY_FN) = f
+    [by generalize generalize-f]
+qed
+
+// f ∘ (sigma ∘ tau) and (f ∘ sigma) ∘ tau both give x the color f gives sigma(tau(x)).
+theorem precomposeByACompose:
+  forall f: Coloring; forall sigma, tau: Fn;
+    precompose(f, compose(sigma, tau)) = precompose(precompose(f, sigma), tau)
+proof
+  @precompose-applies |
+    forall f: Coloring; forall sigma: Fn; forall x: Element;
+      apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+    [by definition precompose]
+  @generalize-f |
+    fix f: Coloring {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-tau |
+            fix tau: Fn {
+              @generalize-x |
+                fix x: Element {
+                  @by-the-composite-at-x |
+                    apply(precompose(f, compose(sigma, tau)), x) =
+                      apply(f, applyFn(compose(sigma, tau), x))
+                    [using specialize precompose-applies(f, compose(sigma, tau), x)]
+                  @the-composite-at-x |
+                    applyFn(compose(sigma, tau), x) = applyFn(sigma, applyFn(tau, x))
+                    [using specialize composeApply(sigma, tau, x)]
+                  @by-the-composite-in-turn |
+                    apply(precompose(f, compose(sigma, tau)), x) =
+                      apply(f, applyFn(sigma, applyFn(tau, x)))
+                    [by rewrite the-composite-at-x by-the-composite-at-x]
+                  @by-tau-after-sigma-at-x |
+                    apply(precompose(precompose(f, sigma), tau), x) =
+                      apply(precompose(f, sigma), applyFn(tau, x))
+                    [using specialize precompose-applies(precompose(f, sigma), tau, x)]
+                  @by-sigma-at-tau-x |
+                    apply(precompose(f, sigma), applyFn(tau, x)) =
+                      apply(f, applyFn(sigma, applyFn(tau, x)))
+                    [using specialize precompose-applies(f, sigma, applyFn(tau, x))]
+                  @by-sigma-at-tau-x-flipped |
+                    apply(f, applyFn(sigma, applyFn(tau, x))) =
+                      apply(precompose(f, sigma), applyFn(tau, x))
+                    [by symmetry by-sigma-at-tau-x]
+                  @by-tau-after-sigma-at-x-flipped |
+                    apply(precompose(f, sigma), applyFn(tau, x)) =
+                      apply(precompose(precompose(f, sigma), tau), x)
+                    [by symmetry by-tau-after-sigma-at-x]
+                  @conclusion-the-two-agree-at-x |
+                    apply(precompose(f, compose(sigma, tau)), x) =
+                      apply(precompose(precompose(f, sigma), tau), x)
+                    [using chain by-the-composite-in-turn by-sigma-at-tau-x-flipped
+                      by-tau-after-sigma-at-x-flipped]
+                }
+              @discharge-x |
+                forall x: Element;
+                  apply(precompose(f, compose(sigma, tau)), x) =
+                    apply(precompose(precompose(f, sigma), tau), x)
+                [by generalize generalize-x]
+              @conclusion-the-two-are-equal |
+                precompose(f, compose(sigma, tau)) = precompose(precompose(f, sigma), tau)
+                [using specialize coloringExtensionality(precompose(f, compose(sigma, tau)),
+                  precompose(precompose(f, sigma), tau)) discharge-x]
+            }
+          @discharge-tau |
+            forall tau: Fn;
+              precompose(f, compose(sigma, tau)) = precompose(precompose(f, sigma), tau)
+            [by generalize generalize-tau]
+        }
+      @discharge-sigma |
+        forall sigma, tau: Fn;
+          precompose(f, compose(sigma, tau)) = precompose(precompose(f, sigma), tau)
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall f: Coloring; forall sigma, tau: Fn;
+      precompose(f, compose(sigma, tau)) = precompose(precompose(f, sigma), tau)
+    [by generalize generalize-f]
+qed
+
+// A permutation is onto: sigma(sigma⁻¹(y)) = y. Colorings agreeing after an onto map are equal.
+theorem precomposeByAPermutationIsInjective:
+  forall sigma: Perm; forall f, g: Coloring; precompose(f, sigma) = precompose(g, sigma) -> f = g
+proof
+  @precompose-applies |
+    forall f: Coloring; forall sigma: Fn; forall x: Element;
+      apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+    [by definition precompose]
+  @generalize-sigma |
+    fix sigma: Perm {
+      @sigma-is-invertible |
+        homogeneous.invertible(sigma)
+        [by predicate generalize-sigma]
+      @sigma-undoes-its-inverse |
+        compose(sigma, inverse(sigma)) = IDENTITY_FN
+        [using specialize inverseRight(sigma) sigma-is-invertible]
+      @generalize-y |
+        fix y: Element {
+          @the-composite-at-y |
+            applyFn(compose(sigma, inverse(sigma)), y) = applyFn(sigma, applyFn(inverse(sigma), y))
+            [using specialize composeApply(sigma, inverse(sigma), y)]
+          @the-identity-at-y |
+            applyFn(IDENTITY_FN, y) = y
+            [using specialize identityApply(y)]
+          @the-composite-is-the-identity-at-y |
+            applyFn(IDENTITY_FN, y) = applyFn(sigma, applyFn(inverse(sigma), y))
+            [by rewrite sigma-undoes-its-inverse the-composite-at-y]
+          @sigma-reaches-y |
+            applyFn(sigma, applyFn(inverse(sigma), y)) = y
+            [using chain the-composite-is-the-identity-at-y the-identity-at-y]
+          @conclusion-y-has-a-preimage |
+            exists x: Element; applyFn(sigma, x) = y
+            [by witness(applyFn(inverse(sigma), y)) sigma-reaches-y]
+        }
+      @discharge-y |
+        forall y: Element; exists x: Element; applyFn(sigma, x) = y
+        [by generalize generalize-y]
+      @agreement-after-sigma-is-equality |
+        (forall y: Element; exists x: Element; applyFn(sigma, x) = y) ->
+        (forall f, g: Coloring;
+           (forall x: Element; apply(f, applyFn(sigma, x)) = apply(g, applyFn(sigma, x))) -> f = g)
+        [using model(ColoringsAreFunctions)
+          function.functionsAgreeingAfterAnOntoMapAreEqual((fun x: Element => applyFn(sigma, x)))]
+      @colorings-agreeing-after-sigma-are-equal |
+        forall f, g: Coloring;
+          (forall x: Element; apply(f, applyFn(sigma, x)) = apply(g, applyFn(sigma, x))) -> f = g
+        [by modus_ponens agreement-after-sigma-is-equality discharge-y]
+      @generalize-f |
+        fix f: Coloring {
+          @generalize-g |
+            fix g: Coloring {
+              @given-equal-precomposites |
+                assume precompose(f, sigma) = precompose(g, sigma) {
+                  @the-precomposites-are-equal |
+                    precompose(f, sigma) = precompose(g, sigma)
+                    [by hypothesis given-equal-precomposites]
+                  @generalize-x |
+                    fix x: Element {
+                      @f-after-sigma-at-x |
+                        apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+                        [using specialize precompose-applies(f, sigma, x)]
+                      @g-after-sigma-at-x |
+                        apply(precompose(g, sigma), x) = apply(g, applyFn(sigma, x))
+                        [using specialize precompose-applies(g, sigma, x)]
+                      @g-after-sigma-at-x-as-f |
+                        apply(precompose(f, sigma), x) = apply(g, applyFn(sigma, x))
+                        [by rewrite the-precomposites-are-equal g-after-sigma-at-x]
+                      @f-after-sigma-at-x-flipped |
+                        apply(f, applyFn(sigma, x)) = apply(precompose(f, sigma), x)
+                        [by symmetry f-after-sigma-at-x]
+                      @conclusion-f-and-g-agree-at-sigma-x |
+                        apply(f, applyFn(sigma, x)) = apply(g, applyFn(sigma, x))
+                        [using chain f-after-sigma-at-x-flipped g-after-sigma-at-x-as-f]
+                    }
+                  @discharge-x |
+                    forall x: Element; apply(f, applyFn(sigma, x)) = apply(g, applyFn(sigma, x))
+                    [by generalize generalize-x]
+                  @conclusion-f-is-g |
+                    f = g
+                    [using specialize colorings-agreeing-after-sigma-are-equal(f, g) discharge-x]
+                }
+              @equal-precomposites-implies-f-is-g |
+                precompose(f, sigma) = precompose(g, sigma) -> f = g
+                [by discharge given-equal-precomposites]
+            }
+          @discharge-g |
+            forall g: Coloring; precompose(f, sigma) = precompose(g, sigma) -> f = g
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f, g: Coloring; precompose(f, sigma) = precompose(g, sigma) -> f = g
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall sigma: Perm; forall f, g: Coloring; precompose(f, sigma) = precompose(g, sigma) -> f = g
+    [by generalize generalize-sigma]
+qed
+
+// -- the colorings a map fixes -----------------------------------------------------------------
+
+// f ∘ sigma = f says, point by point, that f gives sigma(x) the color of x.
+lemma aColoringIsFixedByAMapIffItKeepsEachColor:
+  forall sigma: Fn; forall f: Coloring;
+    precompose(f, sigma) = f iff (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+proof
+  @precompose-applies |
+    forall f: Coloring; forall sigma: Fn; forall x: Element;
+      apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+    [by definition precompose]
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-f |
+        fix f: Coloring {
+          @given-f-is-fixed |
+            assume precompose(f, sigma) = f {
+              @f-is-fixed |
+                precompose(f, sigma) = f
+                [by hypothesis given-f-is-fixed]
+              @generalize-x |
+                fix x: Element {
+                  @f-after-sigma-at-x |
+                    apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+                    [using specialize precompose-applies(f, sigma, x)]
+                  @f-at-x-is-f-at-sigma-x |
+                    apply(f, x) = apply(f, applyFn(sigma, x))
+                    [by rewrite f-is-fixed f-after-sigma-at-x]
+                  @conclusion-f-keeps-the-color-of-x |
+                    apply(f, applyFn(sigma, x)) = apply(f, x)
+                    [by symmetry f-at-x-is-f-at-sigma-x]
+                }
+              @discharge-x |
+                forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)
+                [by generalize generalize-x]
+            }
+          @fixed-implies-each-color-kept |
+            precompose(f, sigma) = f ->
+            (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+            [by discharge given-f-is-fixed]
+          @given-f-keeps-each-color |
+            assume forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x) {
+              @f-keeps-each-color |
+                forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)
+                [by hypothesis given-f-keeps-each-color]
+              @generalize-x-kept |
+                fix x: Element {
+                  @f-after-sigma-at-x-kept |
+                    apply(precompose(f, sigma), x) = apply(f, applyFn(sigma, x))
+                    [using specialize precompose-applies(f, sigma, x)]
+                  @f-keeps-the-color-of-x |
+                    apply(f, applyFn(sigma, x)) = apply(f, x)
+                    [using specialize f-keeps-each-color(x)]
+                  @conclusion-f-after-sigma-agrees-at-x |
+                    apply(precompose(f, sigma), x) = apply(f, x)
+                    [using chain f-after-sigma-at-x-kept f-keeps-the-color-of-x]
+                }
+              @discharge-x-kept |
+                forall x: Element; apply(precompose(f, sigma), x) = apply(f, x)
+                [by generalize generalize-x-kept]
+              @conclusion-f-is-fixed |
+                precompose(f, sigma) = f
+                [using specialize coloringExtensionality(precompose(f, sigma), f) discharge-x-kept]
+            }
+          @each-color-kept-implies-fixed |
+            (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)) ->
+            precompose(f, sigma) = f
+            [by discharge given-f-keeps-each-color]
+          @conclusion-fixed-iff-each-color-kept |
+            precompose(f, sigma) = f iff
+            (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+            [by make_equivalence fixed-implies-each-color-kept each-color-kept-implies-fixed]
+        }
+      @discharge-f |
+        forall f: Coloring;
+          precompose(f, sigma) = f iff
+          (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall sigma: Fn; forall f: Coloring;
+      precompose(f, sigma) = f iff (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+    [by generalize generalize-sigma]
+qed
+
+// Induction on k: the color of the k-th iterate of x is the color of x.
+lemma aColoringKeepingEachColorKeepsItAlongIterates:
+  forall sigma: Fn; forall f: Coloring;
+    (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)) ->
+    (forall k: Nat; forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-f |
+        fix f: Coloring {
+          @given-f-keeps-each-color |
+            assume forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x) {
+              @f-keeps-each-color |
+                forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)
+                [by hypothesis given-f-keeps-each-color]
+              // base case: the zeroth iterate is the point
+              @generalize-x |
+                fix x: Element {
+                  @zeroth-iterate-is-the-point |
+                    iterate(sigma, ZERO_NAT, x) = x
+                    [using specialize iterateZero(sigma, x)]
+                  @conclusion-the-zeroth-iterate-keeps-the-color |
+                    apply(f, iterate(sigma, ZERO_NAT, x)) = apply(f, x)
+                    [using simplify zeroth-iterate-is-the-point]
+                }
+              @base-case |
+                forall x: Element; apply(f, iterate(sigma, ZERO_NAT, x)) = apply(f, x)
+                [by generalize generalize-x]
+              // inductive step: one more application of sigma keeps the color
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x) {
+                      @inductive-hypothesis |
+                        forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x)
+                        [by hypothesis given-inductive-hypothesis]
+                      @generalize-x-at-succ-k |
+                        fix x: Element {
+                          @the-next-iterate |
+                            iterate(sigma, succNat(k), x) = applyFn(sigma, iterate(sigma, k, x))
+                            [using specialize iterateSucc(sigma, k, x)]
+                          @the-next-iterate-colored |
+                            apply(f, iterate(sigma, succNat(k), x)) =
+                              apply(f, applyFn(sigma, iterate(sigma, k, x)))
+                            [using simplify the-next-iterate]
+                          @sigma-keeps-the-color-of-the-k-th-iterate |
+                            apply(f, applyFn(sigma, iterate(sigma, k, x))) =
+                              apply(f, iterate(sigma, k, x))
+                            [using specialize f-keeps-each-color(iterate(sigma, k, x))]
+                          @the-k-th-iterate-keeps-the-color |
+                            apply(f, iterate(sigma, k, x)) = apply(f, x)
+                            [using specialize inductive-hypothesis(x)]
+                          @conclusion-the-next-iterate-keeps-the-color |
+                            apply(f, iterate(sigma, succNat(k), x)) = apply(f, x)
+                            [using chain the-next-iterate-colored
+                              sigma-keeps-the-color-of-the-k-th-iterate
+                              the-k-th-iterate-keeps-the-color]
+                        }
+                      @discharge-x-at-succ-k |
+                        forall x: Element; apply(f, iterate(sigma, succNat(k), x)) = apply(f, x)
+                        [by generalize generalize-x-at-succ-k]
+                    }
+                  @induction-step-at-k |
+                    (forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x)) ->
+                    (forall x: Element; apply(f, iterate(sigma, succNat(k), x)) = apply(f, x))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x)) ->
+                  (forall x: Element; apply(f, iterate(sigma, succNat(k), x)) = apply(f, x))
+                [by generalize induction-step]
+              @conclusion-every-iterate-keeps-the-color |
+                forall k: Nat; forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x)
+                [using instantiation peano.induction(
+                  (fun k: Nat => forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x)))
+                  base-case induction-step-for-all-k]
+            }
+          @each-color-kept-implies-kept-along-iterates |
+            (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)) ->
+            (forall k: Nat; forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x))
+            [by discharge given-f-keeps-each-color]
+        }
+      @discharge-f |
+        forall f: Coloring;
+          (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)) ->
+          (forall k: Nat; forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall sigma: Fn; forall f: Coloring;
+      (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)) ->
+      (forall k: Nat; forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x))
+    [by generalize generalize-sigma]
+qed
+
+// Fixed: every point of the orbit of x is an iterate of x, which keeps the color of x.
+// Constant on orbits: sigma(x) is in the orbit of x, so it has the color of x.
+theorem aColoringIsFixedByAMapIffConstantOnItsOrbits:
+  forall sigma: Fn; forall f: Coloring;
+    precompose(f, sigma) = f iff
+    (forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-f |
+        fix f: Coloring {
+          @fixed-iff-each-color-kept |
+            precompose(f, sigma) = f iff
+            (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+            [using specialize aColoringIsFixedByAMapIffItKeepsEachColor(sigma, f)]
+          @given-f-is-fixed |
+            assume precompose(f, sigma) = f {
+              @f-is-fixed |
+                precompose(f, sigma) = f
+                [by hypothesis given-f-is-fixed]
+              @f-keeps-each-color |
+                forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)
+                [using tautology fixed-iff-each-color-kept f-is-fixed]
+              @f-keeps-each-color-along-iterates |
+                forall k: Nat; forall x: Element; apply(f, iterate(sigma, k, x)) = apply(f, x)
+                [using specialize aColoringKeepingEachColorKeepsItAlongIterates(sigma, f)
+                  f-keeps-each-color]
+              @generalize-x |
+                fix x: Element {
+                  @generalize-y |
+                    fix y: Element {
+                      @given-y-in-the-orbit |
+                        assume member(y, orbit(sigma, x)) {
+                          @y-is-in-the-orbit |
+                            member(y, orbit(sigma, x))
+                            [by hypothesis given-y-in-the-orbit]
+                          @orbit-membership-at-y |
+                            member(y, orbit(sigma, x)) iff (exists n: Nat; y = iterate(sigma, n, x))
+                            [using specialize orbitMember(sigma, x, y)]
+                          @y-is-an-iterate-exists |
+                            exists n: Nat; y = iterate(sigma, n, x)
+                            [using tautology orbit-membership-at-y y-is-in-the-orbit]
+                          @with-iterate-count-k |
+                            unpack k: Nat from y-is-an-iterate-exists {
+                              @y-is-the-k-th-iterate |
+                                y = iterate(sigma, k, x)
+                                [by hypothesis with-iterate-count-k]
+                              @the-k-th-iterate-keeps-the-color |
+                                apply(f, iterate(sigma, k, x)) = apply(f, x)
+                                [using specialize f-keeps-each-color-along-iterates(k, x)]
+                              @conclusion-y-has-the-color-of-x |
+                                apply(f, y) = apply(f, x)
+                                [by rewrite y-is-the-k-th-iterate the-k-th-iterate-keeps-the-color]
+                            }
+                          @conclusion-y-in-the-orbit-has-the-color-of-x |
+                            apply(f, y) = apply(f, x)
+                            [by unpacked with-iterate-count-k]
+                        }
+                      @in-the-orbit-implies-the-same-color |
+                        member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x)
+                        [by discharge given-y-in-the-orbit]
+                    }
+                  @discharge-y |
+                    forall y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x)
+                    [by generalize generalize-y]
+                }
+              @discharge-x |
+                forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x)
+                [by generalize generalize-x]
+            }
+          @fixed-implies-constant-on-orbits |
+            precompose(f, sigma) = f ->
+            (forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x))
+            [by discharge given-f-is-fixed]
+          @given-f-is-constant-on-orbits |
+            assume forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x) {
+              @f-is-constant-on-orbits |
+                forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x)
+                [by hypothesis given-f-is-constant-on-orbits]
+              @generalize-x-constant |
+                fix x: Element {
+                  @the-first-iterate |
+                    iterate(sigma, succNat(ZERO_NAT), x) =
+                      applyFn(sigma, iterate(sigma, ZERO_NAT, x))
+                    [using specialize iterateSucc(sigma, ZERO_NAT, x)]
+                  @zeroth-iterate-is-the-point |
+                    iterate(sigma, ZERO_NAT, x) = x
+                    [using specialize iterateZero(sigma, x)]
+                  @the-first-iterate-is-sigma-x |
+                    iterate(sigma, succNat(ZERO_NAT), x) = applyFn(sigma, x)
+                    [by rewrite zeroth-iterate-is-the-point the-first-iterate]
+                  @the-first-iterate-is-sigma-x-flipped |
+                    applyFn(sigma, x) = iterate(sigma, succNat(ZERO_NAT), x)
+                    [by symmetry the-first-iterate-is-sigma-x]
+                  @sigma-x-is-an-iterate |
+                    exists n: Nat; applyFn(sigma, x) = iterate(sigma, n, x)
+                    [by witness(succNat(ZERO_NAT)) the-first-iterate-is-sigma-x-flipped]
+                  @orbit-membership-at-sigma-x |
+                    member(applyFn(sigma, x), orbit(sigma, x)) iff
+                    (exists n: Nat; applyFn(sigma, x) = iterate(sigma, n, x))
+                    [using specialize orbitMember(sigma, x, applyFn(sigma, x))]
+                  @sigma-x-is-in-the-orbit |
+                    member(applyFn(sigma, x), orbit(sigma, x))
+                    [using tautology orbit-membership-at-sigma-x sigma-x-is-an-iterate]
+                  @conclusion-sigma-keeps-the-color-of-x |
+                    apply(f, applyFn(sigma, x)) = apply(f, x)
+                    [using specialize f-is-constant-on-orbits(x, applyFn(sigma, x))
+                      sigma-x-is-in-the-orbit]
+                }
+              @discharge-x-constant |
+                forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)
+                [by generalize generalize-x-constant]
+              @conclusion-f-is-fixed |
+                precompose(f, sigma) = f
+                [using tautology fixed-iff-each-color-kept discharge-x-constant]
+            }
+          @constant-on-orbits-implies-fixed |
+            (forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x)) ->
+            precompose(f, sigma) = f
+            [by discharge given-f-is-constant-on-orbits]
+          @conclusion-fixed-iff-constant-on-orbits |
+            precompose(f, sigma) = f iff
+            (forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x))
+            [by make_equivalence fixed-implies-constant-on-orbits constant-on-orbits-implies-fixed]
+        }
+      @discharge-f |
+        forall f: Coloring;
+          precompose(f, sigma) = f iff
+          (forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall sigma: Fn; forall f: Coloring;
+      precompose(f, sigma) = f iff
+      (forall x, y: Element; member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x))
+    [by generalize generalize-sigma]
+qed
+
+// -- counting the fixed colorings --------------------------------------------------------------
+
+// With the orbits listed by representatives, f is constant on each listed orbit exactly when f
+// is fixed: two points of one orbit have its representative's color, and sigma(x) lies in the
+// listed orbit of x.
+lemma aColoringIsFixedIffConstantOnTheListedOrbits:
+  forall sigma: Fn; forall reps: ElementSeq; forall orbit_count: Nat;
+    (forall x: Element; exists block: Nat;
+       lessThanNat(block, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+    (forall f: Coloring;
+       precompose(f, sigma) = f iff
+       (forall block: Nat; forall x, y: Element;
+          (lessThanNat(block, orbit_count) and
+           member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+          (lessThanNat(block, orbit_count) and
+           member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+          apply(f, x) = apply(f, y)))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-reps |
+        fix reps: ElementSeq {
+          @generalize-orbit-count |
+            fix orbit_count: Nat {
+              @given-the-orbits-cover |
+                assume (forall x: Element; exists block: Nat;
+                     lessThanNat(block, orbit_count) and
+                     member(x, orbit(sigma, atElementSeq(reps, block)))) {
+                  @the-orbits-cover |
+                    (forall x: Element; exists block: Nat;
+                       lessThanNat(block, orbit_count) and
+                       member(x, orbit(sigma, atElementSeq(reps, block))))
+                    [by hypothesis given-the-orbits-cover]
+                  @generalize-f |
+                    fix f: Coloring {
+                      @fixed-iff-constant-on-orbits |
+                        precompose(f, sigma) = f iff
+                        (forall x, y: Element;
+                           member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x))
+                        [using specialize aColoringIsFixedByAMapIffConstantOnItsOrbits(sigma, f)]
+                      @fixed-iff-each-color-kept |
+                        precompose(f, sigma) = f iff
+                        (forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x))
+                        [using specialize aColoringIsFixedByAMapIffItKeepsEachColor(sigma, f)]
+                      @given-f-is-fixed |
+                        assume precompose(f, sigma) = f {
+                          @f-is-fixed |
+                            precompose(f, sigma) = f
+                            [by hypothesis given-f-is-fixed]
+                          @f-is-constant-on-orbits |
+                            forall x, y: Element;
+                              member(y, orbit(sigma, x)) -> apply(f, y) = apply(f, x)
+                            [using tautology fixed-iff-constant-on-orbits f-is-fixed]
+                          @generalize-block |
+                            fix block: Nat {
+                              @generalize-x |
+                                fix x: Element {
+                                  @generalize-y |
+                                    fix y: Element {
+                                      @given-x-in-the-block |
+                                        assume (lessThanNat(block, orbit_count) and
+                                           member(x, orbit(sigma, atElementSeq(reps, block)))) {
+                                          @x-is-in-the-block |
+                                            (lessThanNat(block, orbit_count) and
+                                             member(x, orbit(sigma, atElementSeq(reps, block))))
+                                            [by hypothesis given-x-in-the-block]
+                                          @given-y-in-the-block |
+                                            assume (lessThanNat(block, orbit_count) and
+                                               member(y, orbit(sigma, atElementSeq(reps, block)))) {
+                                              @y-is-in-the-block |
+                                                (lessThanNat(block, orbit_count) and
+                                                 member(y, orbit(sigma, atElementSeq(reps, block))))
+                                                [by hypothesis given-y-in-the-block]
+                                              @x-is-in-the-orbit |
+                                                member(x, orbit(sigma, atElementSeq(reps, block)))
+                                                [by and_rhs x-is-in-the-block]
+                                              @y-is-in-the-orbit |
+                                                member(y, orbit(sigma, atElementSeq(reps, block)))
+                                                [by and_rhs y-is-in-the-block]
+                                              @x-has-the-representative-color |
+                                                apply(f, x) = apply(f, atElementSeq(reps, block))
+                                                [using specialize f-is-constant-on-orbits(
+                                                  atElementSeq(reps, block), x) x-is-in-the-orbit]
+                                              @y-has-the-representative-color |
+                                                apply(f, y) = apply(f, atElementSeq(reps, block))
+                                                [using specialize f-is-constant-on-orbits(
+                                                  atElementSeq(reps, block), y) y-is-in-the-orbit]
+                                              @y-has-the-representative-color-flipped |
+                                                apply(f, atElementSeq(reps, block)) = apply(f, y)
+                                                [by symmetry y-has-the-representative-color]
+                                              @conclusion-x-and-y-share-a-color |
+                                                apply(f, x) = apply(f, y)
+                                                [using chain x-has-the-representative-color
+                                                  y-has-the-representative-color-flipped]
+                                            }
+                                          @y-in-the-block-implies-the-same-color |
+                                            (lessThanNat(block, orbit_count) and
+                                             member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                            apply(f, x) = apply(f, y)
+                                            [by discharge given-y-in-the-block]
+                                        }
+                                      @x-in-the-block-implies-the-rest |
+                                        (lessThanNat(block, orbit_count) and
+                                         member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                        (lessThanNat(block, orbit_count) and
+                                         member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                        apply(f, x) = apply(f, y)
+                                        [by discharge given-x-in-the-block]
+                                    }
+                                  @discharge-y |
+                                    forall y: Element;
+                                      (lessThanNat(block, orbit_count) and
+                                       member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                      (lessThanNat(block, orbit_count) and
+                                       member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                      apply(f, x) = apply(f, y)
+                                    [by generalize generalize-y]
+                                }
+                              @discharge-x |
+                                forall x, y: Element;
+                                  (lessThanNat(block, orbit_count) and
+                                   member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                  (lessThanNat(block, orbit_count) and
+                                   member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                  apply(f, x) = apply(f, y)
+                                [by generalize generalize-x]
+                            }
+                          @discharge-block |
+                            (forall block: Nat; forall x, y: Element;
+                               (lessThanNat(block, orbit_count) and
+                                member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                               (lessThanNat(block, orbit_count) and
+                                member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                               apply(f, x) = apply(f, y))
+                            [by generalize generalize-block]
+                        }
+                      @fixed-implies-constant-on-the-listed-orbits |
+                        precompose(f, sigma) = f ->
+                        (forall block: Nat; forall x, y: Element;
+                           (lessThanNat(block, orbit_count) and
+                            member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                           (lessThanNat(block, orbit_count) and
+                            member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                           apply(f, x) = apply(f, y))
+                        [by discharge given-f-is-fixed]
+                      @given-f-is-constant-on-the-listed-orbits |
+                        assume (forall block: Nat; forall x, y: Element;
+                             (lessThanNat(block, orbit_count) and
+                              member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                             (lessThanNat(block, orbit_count) and
+                              member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                             apply(f, x) = apply(f, y)) {
+                          @f-is-constant-on-the-listed-orbits |
+                            (forall block: Nat; forall x, y: Element;
+                               (lessThanNat(block, orbit_count) and
+                                member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                               (lessThanNat(block, orbit_count) and
+                                member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                               apply(f, x) = apply(f, y))
+                            [by hypothesis given-f-is-constant-on-the-listed-orbits]
+                          @generalize-x-kept |
+                            fix x: Element {
+                              @x-has-a-listed-orbit-exists |
+                                exists block: Nat;
+                                  lessThanNat(block, orbit_count) and
+                                  member(x, orbit(sigma, atElementSeq(reps, block)))
+                                [using specialize the-orbits-cover(x)]
+                              @with-orbit-number-own-block |
+                                unpack own_block: Nat from x-has-a-listed-orbit-exists {
+                                  @x-is-in-its-listed-orbit |
+                                    (lessThanNat(own_block, orbit_count) and
+                                     member(x, orbit(sigma, atElementSeq(reps, own_block))))
+                                    [by hypothesis with-orbit-number-own-block]
+                                  @the-own-block-is-listed |
+                                    lessThanNat(own_block, orbit_count)
+                                    [by and_lhs x-is-in-its-listed-orbit]
+                                  @x-is-in-the-orbit |
+                                    member(x, orbit(sigma, atElementSeq(reps, own_block)))
+                                    [by and_rhs x-is-in-its-listed-orbit]
+                                  @orbit-membership-at-x |
+                                    member(x, orbit(sigma, atElementSeq(reps, own_block))) iff
+                                    (exists n: Nat;
+                                       x = iterate(sigma, n, atElementSeq(reps, own_block)))
+                                    [using specialize orbitMember(sigma,
+                                      atElementSeq(reps, own_block), x)]
+                                  @x-is-an-iterate-exists |
+                                    exists n: Nat;
+                                      x = iterate(sigma, n, atElementSeq(reps, own_block))
+                                    [using tautology orbit-membership-at-x x-is-in-the-orbit]
+                                  @with-iterate-count-k |
+                                    unpack k: Nat from x-is-an-iterate-exists {
+                                      @x-is-the-k-th-iterate |
+                                        x = iterate(sigma, k, atElementSeq(reps, own_block))
+                                        [by hypothesis with-iterate-count-k]
+                                      @the-next-iterate |
+                                        iterate(sigma, succNat(k), atElementSeq(reps, own_block)) =
+                                          applyFn(sigma,
+                                            iterate(sigma, k, atElementSeq(reps, own_block)))
+                                        [using specialize iterateSucc(sigma, k,
+                                          atElementSeq(reps, own_block))]
+                                      @the-next-iterate-is-sigma-x |
+                                        iterate(sigma, succNat(k), atElementSeq(reps, own_block)) =
+                                          applyFn(sigma, x)
+                                        [by rewrite x-is-the-k-th-iterate the-next-iterate]
+                                      @the-next-iterate-is-sigma-x-flipped |
+                                        applyFn(sigma, x) =
+                                          iterate(sigma, succNat(k), atElementSeq(reps, own_block))
+                                        [by symmetry the-next-iterate-is-sigma-x]
+                                      @conclusion-sigma-x-is-an-iterate |
+                                        exists n: Nat;
+                                          applyFn(sigma, x) =
+                                            iterate(sigma, n, atElementSeq(reps, own_block))
+                                        [by witness(succNat(k)) the-next-iterate-is-sigma-x-flipped]
+                                    }
+                                  @sigma-x-is-an-iterate |
+                                    exists n: Nat;
+                                      applyFn(sigma, x) =
+                                        iterate(sigma, n, atElementSeq(reps, own_block))
+                                    [by unpacked with-iterate-count-k]
+                                  @orbit-membership-at-sigma-x |
+                                    member(applyFn(sigma, x),
+                                      orbit(sigma, atElementSeq(reps, own_block))) iff
+                                    (exists n: Nat;
+                                       applyFn(sigma, x) =
+                                         iterate(sigma, n, atElementSeq(reps, own_block)))
+                                    [using specialize orbitMember(sigma,
+                                      atElementSeq(reps, own_block), applyFn(sigma, x))]
+                                  @sigma-x-is-in-the-orbit |
+                                    member(applyFn(sigma, x),
+                                      orbit(sigma, atElementSeq(reps, own_block)))
+                                    [using tautology orbit-membership-at-sigma-x
+                                      sigma-x-is-an-iterate]
+                                  @sigma-x-is-in-the-listed-orbit |
+                                    (lessThanNat(own_block, orbit_count) and
+                                     member(applyFn(sigma, x),
+                                       orbit(sigma, atElementSeq(reps, own_block))))
+                                    [by both the-own-block-is-listed sigma-x-is-in-the-orbit]
+                                  @conclusion-sigma-keeps-the-color-of-x-in-its-orbit |
+                                    apply(f, applyFn(sigma, x)) = apply(f, x)
+                                    [using specialize f-is-constant-on-the-listed-orbits(own_block,
+                                      applyFn(sigma, x), x) sigma-x-is-in-the-listed-orbit
+                                      x-is-in-its-listed-orbit]
+                                }
+                              @conclusion-sigma-keeps-the-color-of-x |
+                                apply(f, applyFn(sigma, x)) = apply(f, x)
+                                [by unpacked with-orbit-number-own-block]
+                            }
+                          @discharge-x-kept |
+                            forall x: Element; apply(f, applyFn(sigma, x)) = apply(f, x)
+                            [by generalize generalize-x-kept]
+                          @conclusion-f-is-fixed |
+                            precompose(f, sigma) = f
+                            [using tautology fixed-iff-each-color-kept discharge-x-kept]
+                        }
+                      @constant-on-the-listed-orbits-implies-fixed |
+                        (forall block: Nat; forall x, y: Element;
+                           (lessThanNat(block, orbit_count) and
+                            member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                           (lessThanNat(block, orbit_count) and
+                            member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                           apply(f, x) = apply(f, y)) ->
+                        precompose(f, sigma) = f
+                        [by discharge given-f-is-constant-on-the-listed-orbits]
+                      @conclusion-fixed-iff-constant-on-the-listed-orbits |
+                        precompose(f, sigma) = f iff
+                        (forall block: Nat; forall x, y: Element;
+                           (lessThanNat(block, orbit_count) and
+                            member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                           (lessThanNat(block, orbit_count) and
+                            member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                           apply(f, x) = apply(f, y))
+                        [by make_equivalence fixed-implies-constant-on-the-listed-orbits
+                          constant-on-the-listed-orbits-implies-fixed]
+                    }
+                  @discharge-f |
+                    forall f: Coloring;
+                      precompose(f, sigma) = f iff
+                      (forall block: Nat; forall x, y: Element;
+                         (lessThanNat(block, orbit_count) and
+                          member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                         (lessThanNat(block, orbit_count) and
+                          member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                         apply(f, x) = apply(f, y))
+                    [by generalize generalize-f]
+                }
+              @covering-orbits-implies-fixed-iff-constant |
+                (forall x: Element; exists block: Nat;
+                   lessThanNat(block, orbit_count) and
+                   member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                (forall f: Coloring;
+                   precompose(f, sigma) = f iff
+                   (forall block: Nat; forall x, y: Element;
+                      (lessThanNat(block, orbit_count) and
+                       member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                      (lessThanNat(block, orbit_count) and
+                       member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                      apply(f, x) = apply(f, y)))
+                [by discharge given-the-orbits-cover]
+            }
+          @discharge-orbit-count |
+            forall orbit_count: Nat;
+              (forall x: Element; exists block: Nat;
+                 lessThanNat(block, orbit_count) and
+                 member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+              (forall f: Coloring;
+                 precompose(f, sigma) = f iff
+                 (forall block: Nat; forall x, y: Element;
+                    (lessThanNat(block, orbit_count) and
+                     member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                    (lessThanNat(block, orbit_count) and
+                     member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                    apply(f, x) = apply(f, y)))
+            [by generalize generalize-orbit-count]
+        }
+      @discharge-reps |
+        forall reps: ElementSeq; forall orbit_count: Nat;
+          (forall x: Element; exists block: Nat;
+             lessThanNat(block, orbit_count) and
+             member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+          (forall f: Coloring;
+             precompose(f, sigma) = f iff
+             (forall block: Nat; forall x, y: Element;
+                (lessThanNat(block, orbit_count) and
+                 member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                (lessThanNat(block, orbit_count) and
+                 member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                apply(f, x) = apply(f, y)))
+        [by generalize generalize-reps]
+    }
+  @conclusion |
+    forall sigma: Fn; forall reps: ElementSeq; forall orbit_count: Nat;
+      (forall x: Element; exists block: Nat;
+         lessThanNat(block, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+      (forall f: Coloring;
+         precompose(f, sigma) = f iff
+         (forall block: Nat; forall x, y: Element;
+            (lessThanNat(block, orbit_count) and
+             member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+            (lessThanNat(block, orbit_count) and
+             member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+            apply(f, x) = apply(f, y)))
+    [by generalize generalize-sigma]
+qed
+
+// The fixed colorings are those constant on each listed orbit, and those number
+// value_count^orbit_count (std/function/counting.b4m, through ColoringsAreFunctions). Each
+// listed orbit holds its representative, so none is empty.
+theorem theColoringsFixedByAMapNumberAPower:
+  forall sigma: Fn; forall reps: ElementSeq; forall orbit_count: Nat; forall values: ColorSeq;
+  forall value_count: Nat;
+    listsTheColors(values, value_count) ->
+    (forall x: Element; exists block: Nat;
+       lessThanNat(block, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+    (forall block, block2: Nat; forall x: Element;
+       (lessThanNat(block, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+       (lessThanNat(block2, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+       block = block2) ->
+    (exists t: ColoringSeq;
+       ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+         (forall j: Nat;
+            lessThanNat(j, powerNat(value_count, orbit_count)) ->
+            precompose(at(t, j), sigma) = at(t, j))) and
+        (forall f: Coloring;
+           precompose(f, sigma) = f ->
+           (exists j: Nat; lessThanNat(j, powerNat(value_count, orbit_count)) and at(t, j) = f))))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-reps |
+        fix reps: ElementSeq {
+          @generalize-orbit-count |
+            fix orbit_count: Nat {
+              @the-colorings-constant-on-the-listed-orbits-are-counted |
+                forall values: ColorSeq; forall value_count, n: Nat;
+                  listsTheColors(values, value_count) ->
+                  (forall x: Element; exists block: Nat;
+                     lessThanNat(block, n) and
+                     (lessThanNat(block, orbit_count) and
+                      member(x, orbit(sigma, atElementSeq(reps, block))))) ->
+                  (forall block, block2: Nat; forall x: Element;
+                     (lessThanNat(block, orbit_count) and
+                      member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                     (lessThanNat(block2, orbit_count) and
+                      member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                     block = block2) ->
+                  (forall block: Nat;
+                     lessThanNat(block, n) ->
+                     (exists x: Element;
+                        (lessThanNat(block, orbit_count) and
+                         member(x, orbit(sigma, atElementSeq(reps, block)))))) ->
+                  (exists t: ColoringSeq;
+                     ((listsWithoutRepetition(t, powerNat(value_count, n)) and
+                       (forall j: Nat;
+                          lessThanNat(j, powerNat(value_count, n)) ->
+                          (forall block: Nat; forall x, y: Element;
+                             (lessThanNat(block, orbit_count) and
+                              member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                             (lessThanNat(block, orbit_count) and
+                              member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                             apply(at(t, j), x) = apply(at(t, j), y)))) and
+                      (forall h: Coloring;
+                         (forall block: Nat; forall x, y: Element;
+                            (lessThanNat(block, orbit_count) and
+                             member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                            (lessThanNat(block, orbit_count) and
+                             member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                            apply(h, x) = apply(h, y)) ->
+                         (exists j: Nat;
+                            lessThanNat(j, powerNat(value_count, n)) and at(t, j) = h))))
+                [using model(ColoringsAreFunctions)
+                  counting.theFunctionsConstantOnEachBlockNumberAPower(
+                    (fun i: Nat, x: Element =>
+                       (lessThanNat(i, orbit_count) and
+                        member(x, orbit(sigma, atElementSeq(reps, i))))))]
+              @fixed-iff-constant-on-the-listed-orbits |
+                (forall x: Element; exists block: Nat;
+                   lessThanNat(block, orbit_count) and
+                   member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                (forall f: Coloring;
+                   precompose(f, sigma) = f iff
+                   (forall block: Nat; forall x, y: Element;
+                      (lessThanNat(block, orbit_count) and
+                       member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                      (lessThanNat(block, orbit_count) and
+                       member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                      apply(f, x) = apply(f, y)))
+                [using specialize aColoringIsFixedIffConstantOnTheListedOrbits(sigma, reps,
+                  orbit_count)]
+              @generalize-block |
+                fix block: Nat {
+                  @given-the-block-is-listed |
+                    assume lessThanNat(block, orbit_count) {
+                      @the-block-is-listed |
+                        lessThanNat(block, orbit_count)
+                        [by hypothesis given-the-block-is-listed]
+                      @the-representative-is-in-its-orbit |
+                        member(atElementSeq(reps, block), orbit(sigma, atElementSeq(reps, block)))
+                        [using specialize pointIsInItsOrbit(sigma, atElementSeq(reps, block))]
+                      @the-representative-is-in-its-listed-orbit |
+                        (lessThanNat(block, orbit_count) and
+                         member(atElementSeq(reps, block), orbit(sigma, atElementSeq(reps, block))))
+                        [by both the-block-is-listed the-representative-is-in-its-orbit]
+                      @conclusion-the-listed-orbit-is-inhabited |
+                        exists x: Element;
+                          (lessThanNat(block, orbit_count) and
+                           member(x, orbit(sigma, atElementSeq(reps, block))))
+                        [by witness(atElementSeq(reps, block))
+                          the-representative-is-in-its-listed-orbit]
+                    }
+                  @listed-implies-inhabited |
+                    lessThanNat(block, orbit_count) ->
+                    (exists x: Element;
+                       (lessThanNat(block, orbit_count) and
+                        member(x, orbit(sigma, atElementSeq(reps, block)))))
+                    [by discharge given-the-block-is-listed]
+                }
+              @discharge-block |
+                (forall block: Nat;
+                   lessThanNat(block, orbit_count) ->
+                   (exists x: Element;
+                      (lessThanNat(block, orbit_count) and
+                       member(x, orbit(sigma, atElementSeq(reps, block))))))
+                [by generalize generalize-block]
+              @generalize-values |
+                fix values: ColorSeq {
+                  @generalize-value-count |
+                    fix value_count: Nat {
+                      @given-the-colors-are-listed |
+                        assume listsTheColors(values, value_count) {
+                          @the-colors-are-listed |
+                            listsTheColors(values, value_count)
+                            [by hypothesis given-the-colors-are-listed]
+                          @given-the-orbits-cover |
+                            assume (forall x: Element; exists block: Nat;
+                                 lessThanNat(block, orbit_count) and
+                                 member(x, orbit(sigma, atElementSeq(reps, block)))) {
+                              @the-orbits-cover |
+                                (forall x: Element; exists block: Nat;
+                                   lessThanNat(block, orbit_count) and
+                                   member(x, orbit(sigma, atElementSeq(reps, block))))
+                                [by hypothesis given-the-orbits-cover]
+                              @given-the-listed-orbits-are-disjoint |
+                                assume (forall block, block2: Nat; forall x: Element;
+                                     (lessThanNat(block, orbit_count) and
+                                      member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                     (lessThanNat(block2, orbit_count) and
+                                      member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                                     block = block2) {
+                                  @the-listed-orbits-are-disjoint |
+                                    (forall block, block2: Nat; forall x: Element;
+                                       (lessThanNat(block, orbit_count) and
+                                        member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                       (lessThanNat(block2, orbit_count) and
+                                        member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                                       block = block2)
+                                    [by hypothesis given-the-listed-orbits-are-disjoint]
+                                  @generalize-x |
+                                    fix x: Element {
+                                      @x-has-a-listed-orbit-exists |
+                                        exists block: Nat;
+                                          lessThanNat(block, orbit_count) and
+                                          member(x, orbit(sigma, atElementSeq(reps, block)))
+                                        [using specialize the-orbits-cover(x)]
+                                      @with-orbit-number-own-block |
+                                        unpack own_block: Nat from x-has-a-listed-orbit-exists {
+                                          @x-is-in-its-listed-orbit |
+                                            (lessThanNat(own_block, orbit_count) and
+                                             member(x, orbit(sigma, atElementSeq(reps, own_block))))
+                                            [by hypothesis with-orbit-number-own-block]
+                                          @the-own-block-is-listed |
+                                            lessThanNat(own_block, orbit_count)
+                                            [by and_lhs x-is-in-its-listed-orbit]
+                                          @the-own-block-holds-x |
+                                            lessThanNat(own_block, orbit_count) and
+                                            (lessThanNat(own_block, orbit_count) and
+                                             member(x, orbit(sigma, atElementSeq(reps, own_block))))
+                                            [by both the-own-block-is-listed x-is-in-its-listed-orbit]
+                                          @conclusion-x-is-in-a-block |
+                                            exists block: Nat;
+                                              lessThanNat(block, orbit_count) and
+                                              (lessThanNat(block, orbit_count) and
+                                               member(x, orbit(sigma, atElementSeq(reps, block))))
+                                            [by witness(own_block) the-own-block-holds-x]
+                                        }
+                                      @conclusion-x-is-in-some-block |
+                                        exists block: Nat;
+                                          lessThanNat(block, orbit_count) and
+                                          (lessThanNat(block, orbit_count) and
+                                           member(x, orbit(sigma, atElementSeq(reps, block))))
+                                        [by unpacked with-orbit-number-own-block]
+                                    }
+                                  @discharge-x |
+                                    (forall x: Element; exists block: Nat;
+                                       lessThanNat(block, orbit_count) and
+                                       (lessThanNat(block, orbit_count) and
+                                        member(x, orbit(sigma, atElementSeq(reps, block)))))
+                                    [by generalize generalize-x]
+                                  @the-constant-colorings-are-listed-exists |
+                                    exists t: ColoringSeq;
+                                      ((listsWithoutRepetition(t,
+                                          powerNat(value_count, orbit_count)) and
+                                        (forall j: Nat;
+                                           lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                           (forall block: Nat; forall x, y: Element;
+                                              (lessThanNat(block, orbit_count) and
+                                               member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                              (lessThanNat(block, orbit_count) and
+                                               member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                              apply(at(t, j), x) = apply(at(t, j), y)))) and
+                                       (forall h: Coloring;
+                                          (forall block: Nat; forall x, y: Element;
+                                             (lessThanNat(block, orbit_count) and
+                                              member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                             (lessThanNat(block, orbit_count) and
+                                              member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                             apply(h, x) = apply(h, y)) ->
+                                          (exists j: Nat;
+                                             lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                             at(t, j) = h)))
+                                    [using specialize the-colorings-constant-on-the-listed-orbits-are-counted(
+                                      values, value_count, orbit_count) the-colors-are-listed
+                                      discharge-x the-listed-orbits-are-disjoint discharge-block]
+                                  @fixed-iff-constant |
+                                    forall f: Coloring;
+                                      precompose(f, sigma) = f iff
+                                      (forall block: Nat; forall x, y: Element;
+                                         (lessThanNat(block, orbit_count) and
+                                          member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                         (lessThanNat(block, orbit_count) and
+                                          member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                         apply(f, x) = apply(f, y))
+                                    [by modus_ponens fixed-iff-constant-on-the-listed-orbits
+                                      the-orbits-cover]
+                                  @with-listing-t |
+                                    unpack t: ColoringSeq from the-constant-colorings-are-listed-exists {
+                                      @t-lists-the-constant-colorings |
+                                        ((listsWithoutRepetition(t,
+                                            powerNat(value_count, orbit_count)) and
+                                          (forall j: Nat;
+                                             lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                             (forall block: Nat; forall x, y: Element;
+                                                (lessThanNat(block, orbit_count) and
+                                                 member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                (lessThanNat(block, orbit_count) and
+                                                 member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                apply(at(t, j), x) = apply(at(t, j), y)))) and
+                                         (forall h: Coloring;
+                                            (forall block: Nat; forall x, y: Element;
+                                               (lessThanNat(block, orbit_count) and
+                                                member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                               (lessThanNat(block, orbit_count) and
+                                                member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                               apply(h, x) = apply(h, y)) ->
+                                            (exists j: Nat;
+                                               lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                               at(t, j) = h)))
+                                        [by hypothesis with-listing-t]
+                                      @t-is-distinct |
+                                        listsWithoutRepetition(t,
+                                          powerNat(value_count, orbit_count))
+                                        [using tautology t-lists-the-constant-colorings]
+                                      @t-entries-are-constant |
+                                        forall j: Nat;
+                                          lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                          (forall block: Nat; forall x, y: Element;
+                                             (lessThanNat(block, orbit_count) and
+                                              member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                             (lessThanNat(block, orbit_count) and
+                                              member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                             apply(at(t, j), x) = apply(at(t, j), y))
+                                        [using tautology t-lists-the-constant-colorings]
+                                      @t-covers-the-constant-colorings |
+                                        forall h: Coloring;
+                                          (forall block: Nat; forall x, y: Element;
+                                             (lessThanNat(block, orbit_count) and
+                                              member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                             (lessThanNat(block, orbit_count) and
+                                              member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                             apply(h, x) = apply(h, y)) ->
+                                          (exists j: Nat;
+                                             lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                             at(t, j) = h)
+                                        [using tautology t-lists-the-constant-colorings]
+                                      @generalize-j |
+                                        fix j: Nat {
+                                          @given-j-is-below-the-power |
+                                            assume lessThanNat(j, powerNat(value_count, orbit_count)) {
+                                              @j-is-below-the-power |
+                                                lessThanNat(j, powerNat(value_count, orbit_count))
+                                                [by hypothesis given-j-is-below-the-power]
+                                              @entry-j-is-constant |
+                                                (forall block: Nat; forall x, y: Element;
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   apply(at(t, j), x) = apply(at(t, j), y))
+                                                [using specialize t-entries-are-constant(j)
+                                                  j-is-below-the-power]
+                                              @entry-j-fixed-iff-constant |
+                                                precompose(at(t, j), sigma) = at(t, j) iff
+                                                (forall block: Nat; forall x, y: Element;
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   apply(at(t, j), x) = apply(at(t, j), y))
+                                                [using specialize fixed-iff-constant(at(t, j))]
+                                              @conclusion-entry-j-is-fixed |
+                                                precompose(at(t, j), sigma) = at(t, j)
+                                                [using tautology entry-j-fixed-iff-constant
+                                                  entry-j-is-constant]
+                                            }
+                                          @below-the-power-implies-fixed |
+                                            lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                            precompose(at(t, j), sigma) = at(t, j)
+                                            [by discharge given-j-is-below-the-power]
+                                        }
+                                      @discharge-j |
+                                        forall j: Nat;
+                                          lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                          precompose(at(t, j), sigma) = at(t, j)
+                                        [by generalize generalize-j]
+                                      @generalize-f |
+                                        fix f: Coloring {
+                                          @given-f-is-fixed |
+                                            assume precompose(f, sigma) = f {
+                                              @f-is-fixed |
+                                                precompose(f, sigma) = f
+                                                [by hypothesis given-f-is-fixed]
+                                              @f-fixed-iff-constant |
+                                                precompose(f, sigma) = f iff
+                                                (forall block: Nat; forall x, y: Element;
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   apply(f, x) = apply(f, y))
+                                                [using specialize fixed-iff-constant(f)]
+                                              @f-is-constant |
+                                                (forall block: Nat; forall x, y: Element;
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   (lessThanNat(block, orbit_count) and
+                                                    member(y, orbit(sigma, atElementSeq(reps, block)))) ->
+                                                   apply(f, x) = apply(f, y))
+                                                [using tautology f-fixed-iff-constant f-is-fixed]
+                                              @conclusion-f-is-an-entry |
+                                                exists j: Nat;
+                                                  lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                                  at(t, j) = f
+                                                [using specialize t-covers-the-constant-colorings(f)
+                                                  f-is-constant]
+                                            }
+                                          @fixed-implies-an-entry |
+                                            precompose(f, sigma) = f ->
+                                            (exists j: Nat;
+                                               lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                               at(t, j) = f)
+                                            [by discharge given-f-is-fixed]
+                                        }
+                                      @discharge-f |
+                                        forall f: Coloring;
+                                          precompose(f, sigma) = f ->
+                                          (exists j: Nat;
+                                             lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                             at(t, j) = f)
+                                        [by generalize generalize-f]
+                                      @t-lists-the-fixed-colorings |
+                                        ((listsWithoutRepetition(t,
+                                            powerNat(value_count, orbit_count)) and
+                                          (forall j: Nat;
+                                             lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                             precompose(at(t, j), sigma) = at(t, j))) and
+                                         (forall f: Coloring;
+                                            precompose(f, sigma) = f ->
+                                            (exists j: Nat;
+                                               lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                               at(t, j) = f)))
+                                        [using tautology t-is-distinct discharge-j discharge-f]
+                                      @conclusion-t-serves |
+                                        exists t2: ColoringSeq;
+                                          ((listsWithoutRepetition(t2,
+                                              powerNat(value_count, orbit_count)) and
+                                            (forall j: Nat;
+                                               lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                               precompose(at(t2, j), sigma) = at(t2, j))) and
+                                           (forall f: Coloring;
+                                              precompose(f, sigma) = f ->
+                                              (exists j: Nat;
+                                                 lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                                 at(t2, j) = f)))
+                                        [by witness(t) t-lists-the-fixed-colorings]
+                                    }
+                                  @conclusion-the-fixed-colorings-are-listed |
+                                    (exists t: ColoringSeq;
+                                       ((listsWithoutRepetition(t,
+                                           powerNat(value_count, orbit_count)) and
+                                         (forall j: Nat;
+                                            lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                            precompose(at(t, j), sigma) = at(t, j))) and
+                                        (forall f: Coloring;
+                                           precompose(f, sigma) = f ->
+                                           (exists j: Nat;
+                                              lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                              at(t, j) = f))))
+                                    [by unpacked with-listing-t]
+                                }
+                              @disjoint-implies-listed |
+                                (forall block, block2: Nat; forall x: Element;
+                                   (lessThanNat(block, orbit_count) and
+                                    member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                                   (lessThanNat(block2, orbit_count) and
+                                    member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                                   block = block2) ->
+                                (exists t: ColoringSeq;
+                                   ((listsWithoutRepetition(t,
+                                       powerNat(value_count, orbit_count)) and
+                                     (forall j: Nat;
+                                        lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                        precompose(at(t, j), sigma) = at(t, j))) and
+                                    (forall f: Coloring;
+                                       precompose(f, sigma) = f ->
+                                       (exists j: Nat;
+                                          lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                          at(t, j) = f))))
+                                [by discharge given-the-listed-orbits-are-disjoint]
+                            }
+                          @covering-implies-the-rest |
+                            (forall x: Element; exists block: Nat;
+                               lessThanNat(block, orbit_count) and
+                               member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                            (forall block, block2: Nat; forall x: Element;
+                               (lessThanNat(block, orbit_count) and
+                                member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                               (lessThanNat(block2, orbit_count) and
+                                member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                               block = block2) ->
+                            (exists t: ColoringSeq;
+                               ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+                                 (forall j: Nat;
+                                    lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                    precompose(at(t, j), sigma) = at(t, j))) and
+                                (forall f: Coloring;
+                                   precompose(f, sigma) = f ->
+                                   (exists j: Nat;
+                                      lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                      at(t, j) = f))))
+                            [by discharge given-the-orbits-cover]
+                        }
+                      @listed-colors-implies-the-rest |
+                        listsTheColors(values, value_count) ->
+                        (forall x: Element; exists block: Nat;
+                           lessThanNat(block, orbit_count) and
+                           member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                        (forall block, block2: Nat; forall x: Element;
+                           (lessThanNat(block, orbit_count) and
+                            member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                           (lessThanNat(block2, orbit_count) and
+                            member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                           block = block2) ->
+                        (exists t: ColoringSeq;
+                           ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+                             (forall j: Nat;
+                                lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                                precompose(at(t, j), sigma) = at(t, j))) and
+                            (forall f: Coloring;
+                               precompose(f, sigma) = f ->
+                               (exists j: Nat;
+                                  lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                  at(t, j) = f))))
+                        [by discharge given-the-colors-are-listed]
+                    }
+                  @discharge-value-count |
+                    forall value_count: Nat;
+                      listsTheColors(values, value_count) ->
+                      (forall x: Element; exists block: Nat;
+                         lessThanNat(block, orbit_count) and
+                         member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                      (forall block, block2: Nat; forall x: Element;
+                         (lessThanNat(block, orbit_count) and
+                          member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                         (lessThanNat(block2, orbit_count) and
+                          member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                         block = block2) ->
+                      (exists t: ColoringSeq;
+                         ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+                           (forall j: Nat;
+                              lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                              precompose(at(t, j), sigma) = at(t, j))) and
+                          (forall f: Coloring;
+                             precompose(f, sigma) = f ->
+                             (exists j: Nat;
+                                lessThanNat(j, powerNat(value_count, orbit_count)) and
+                                at(t, j) = f))))
+                    [by generalize generalize-value-count]
+                }
+              @discharge-values |
+                forall values: ColorSeq; forall value_count: Nat;
+                  listsTheColors(values, value_count) ->
+                  (forall x: Element; exists block: Nat;
+                     lessThanNat(block, orbit_count) and
+                     member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                  (forall block, block2: Nat; forall x: Element;
+                     (lessThanNat(block, orbit_count) and
+                      member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                     (lessThanNat(block2, orbit_count) and
+                      member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                     block = block2) ->
+                  (exists t: ColoringSeq;
+                     ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+                       (forall j: Nat;
+                          lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                          precompose(at(t, j), sigma) = at(t, j))) and
+                      (forall f: Coloring;
+                         precompose(f, sigma) = f ->
+                         (exists j: Nat;
+                            lessThanNat(j, powerNat(value_count, orbit_count)) and at(t, j) = f))))
+                [by generalize generalize-values]
+            }
+          @discharge-orbit-count |
+            forall orbit_count: Nat; forall values: ColorSeq; forall value_count: Nat;
+              listsTheColors(values, value_count) ->
+              (forall x: Element; exists block: Nat;
+                 lessThanNat(block, orbit_count) and
+                 member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+              (forall block, block2: Nat; forall x: Element;
+                 (lessThanNat(block, orbit_count) and
+                  member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+                 (lessThanNat(block2, orbit_count) and
+                  member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+                 block = block2) ->
+              (exists t: ColoringSeq;
+                 ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+                   (forall j: Nat;
+                      lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                      precompose(at(t, j), sigma) = at(t, j))) and
+                  (forall f: Coloring;
+                     precompose(f, sigma) = f ->
+                     (exists j: Nat;
+                        lessThanNat(j, powerNat(value_count, orbit_count)) and at(t, j) = f))))
+            [by generalize generalize-orbit-count]
+        }
+      @discharge-reps |
+        forall reps: ElementSeq; forall orbit_count: Nat; forall values: ColorSeq;
+        forall value_count: Nat;
+          listsTheColors(values, value_count) ->
+          (forall x: Element; exists block: Nat;
+             lessThanNat(block, orbit_count) and
+             member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+          (forall block, block2: Nat; forall x: Element;
+             (lessThanNat(block, orbit_count) and
+              member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+             (lessThanNat(block2, orbit_count) and
+              member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+             block = block2) ->
+          (exists t: ColoringSeq;
+             ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+               (forall j: Nat;
+                  lessThanNat(j, powerNat(value_count, orbit_count)) ->
+                  precompose(at(t, j), sigma) = at(t, j))) and
+              (forall f: Coloring;
+                 precompose(f, sigma) = f ->
+                 (exists j: Nat;
+                    lessThanNat(j, powerNat(value_count, orbit_count)) and at(t, j) = f))))
+        [by generalize generalize-reps]
+    }
+  @conclusion |
+    forall sigma: Fn; forall reps: ElementSeq; forall orbit_count: Nat; forall values: ColorSeq;
+    forall value_count: Nat;
+      listsTheColors(values, value_count) ->
+      (forall x: Element; exists block: Nat;
+         lessThanNat(block, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+      (forall block, block2: Nat; forall x: Element;
+         (lessThanNat(block, orbit_count) and member(x, orbit(sigma, atElementSeq(reps, block)))) ->
+         (lessThanNat(block2, orbit_count) and
+          member(x, orbit(sigma, atElementSeq(reps, block2)))) ->
+         block = block2) ->
+      (exists t: ColoringSeq;
+         ((listsWithoutRepetition(t, powerNat(value_count, orbit_count)) and
+           (forall j: Nat;
+              lessThanNat(j, powerNat(value_count, orbit_count)) ->
+              precompose(at(t, j), sigma) = at(t, j))) and
+          (forall f: Coloring;
+             precompose(f, sigma) = f ->
+             (exists j: Nat; lessThanNat(j, powerNat(value_count, orbit_count)) and at(t, j) = f))))
+    [by generalize generalize-sigma]
+qed
