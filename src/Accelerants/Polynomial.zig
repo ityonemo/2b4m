@@ -71,6 +71,14 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
         }
     }
     const fid = site.ctx.fileOf(tfile) orelse return null;
+    // A resolved selector names a DISCOVERED file, not necessarily a parsed one, and `declOf`
+    // finds nothing in an unparsed file: every name would be skipped, leaving `decide` to rack
+    // the fetches itself and park. Wait for the parse.
+    switch (try site.ctx.demandParse(site.h, tfile)) {
+        .parsed => {},
+        .parsing => |t| return t,
+        .unparsed => return null,
+    }
     const tns = try site.ctx.interner.namespace(.universe, tfile);
     var refs: std.ArrayList(RefScan.Ref) = .empty;
     for (names) |nm| {
