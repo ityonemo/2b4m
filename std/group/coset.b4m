@@ -76,6 +76,7 @@ intheory translationIsInjective
 intheory everyCosetIsListedByTheSubgroupsLength
 intheory quotientSplits
 intheory quotientsCombine
+intheory aTranslateIsListedByTheSameLength
 
 // -- every element lies in its own coset ------------------------------------------------------
 // g = g·e and e is in H, so g ∈ gH. This is what makes the cosets COVER the group.
@@ -664,9 +665,23 @@ macro listsTheCoset(g, s, n) =
      lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
   (forall a: Group; inCoset(g, a) -> exists i: Nat; lessThan(i, n) and at(s, i) = a)
 
-theorem everyCosetIsListedByTheSubgroupsLength:
+// The same count for ANY class of group elements, given as a predicate: a listing of the class with
+// n entries translates by g to a listing of its translate gC = { g·c : c in C } with the same n
+// entries, by `translatedSequenceExists` and left cancellation. Nothing about C is used, so a
+// subgroup that varies with a parameter (a stabilizer of each point) is listed the same way.
+theorem aTranslateIsListedByTheSameLength(inClass(Group)):
   forall g: Group; forall s: Seq; forall n: Nat;
-    listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+    ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+     (forall i: Nat; forall j: Nat;
+        lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+     (forall c: Group; inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) ->
+    exists t: Seq;
+      ((forall i: Nat; lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+       (forall i: Nat; forall j: Nat;
+          lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+       (forall a: Group;
+          (exists c: Group; inClass(c) and a = op(g, c)) ->
+          (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
 proof
   @generalize-g |
     fix g: Group {
@@ -675,19 +690,27 @@ proof
           @generalize-n |
             fix n: Nat {
               @given-lists |
-                assume listsTheSubgroup(s, n) {
+                assume ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+                   (forall i: Nat; forall j: Nat;
+                      lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+                   (forall c: Group;
+                      inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) {
                   @lists |
-                    listsTheSubgroup(s, n)
+                    ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+                     (forall i: Nat; forall j: Nat;
+                        lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+                     (forall c: Group;
+                        inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c)))
                     [by hypothesis given-lists]
                   @entries-in |
-                    forall i: Nat; lessThan(i, n) -> inSubgroup(at(s, i))
+                    forall i: Nat; lessThan(i, n) -> inClass(at(s, i))
                     [using tautology lists]
                   @injective |
                     forall i: Nat; forall j: Nat;
                       lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j
                     [using tautology lists]
                   @covers |
-                    forall h: Group; inSubgroup(h) -> exists i: Nat; lessThan(i, n) and at(s, i) = h
+                    forall c: Group; inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c)
                     [using tautology lists]
                   @translate-exists |
                     exists t: Seq; forall j: Nat; lessThan(j, n) -> at(t, j) = op(g, at(s, j))
@@ -698,10 +721,11 @@ proof
                         forall j: Nat; lessThan(j, n) -> at(t, j) = op(g, at(s, j))
                         [by hypothesis with-translate]
                       // every entry of t lies in gH
-                      @entries-in-coset |
-                        forall i: Nat; lessThan(i, n) -> inCoset(g, at(t, i))
-                        [by generalize entry-in-coset]
-                      @entry-in-coset |
+                      @entries-in-the-translate |
+                        forall i: Nat;
+                          lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))
+                        [by generalize entry-in-the-translate]
+                      @entry-in-the-translate |
                         fix i: Nat {
                           @given-below |
                             assume lessThan(i, n) {
@@ -711,19 +735,25 @@ proof
                               @entry-is-translated |
                                 at(t, i) = op(g, at(s, i))
                                 [using specialize translate(i) below]
-                              @subgroup-entry |
-                                inSubgroup(at(s, i))
+                              @class-entry |
+                                inClass(at(s, i))
                                 [using specialize entries-in(i) below]
-                              @translated-in-coset |
-                                inCoset(g, op(g, at(s, i)))
-                                [using specialize translationLandsInTheCoset(g, at(s, i))
-                                  subgroup-entry]
-                              @conclusion-entry-in |
-                                inCoset(g, at(t, i))
-                                [by rewrite entry-is-translated translated-in-coset]
+                              @translate-of-the-entry |
+                                op(g, at(s, i)) = op(g, at(s, i))
+                                [by reflexivity]
+                              @the-entry-witnesses-the-translate |
+                                inClass(at(s, i)) and op(g, at(s, i)) = op(g, at(s, i))
+                                [by both class-entry translate-of-the-entry]
+                              @the-translate-is-in-the-translated-class |
+                                (exists c: Group; inClass(c) and op(g, at(s, i)) = op(g, c))
+                                [by witness(at(s, i)) the-entry-witnesses-the-translate]
+                              @conclusion-the-entry-is-in-the-translated-class |
+                                (exists c: Group; inClass(c) and at(t, i) = op(g, c))
+                                [by rewrite entry-is-translated
+                                  the-translate-is-in-the-translated-class]
                             }
                           @below-implies |
-                            lessThan(i, n) -> inCoset(g, at(t, i))
+                            lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))
                             [by discharge given-below]
                         }
                       // t is injective: g·s_i = g·s_j cancels to s_i = s_j
@@ -764,8 +794,8 @@ proof
                                             [by symmetry t-at-i]
                                           @originals-equal |
                                             at(s, i) = at(s, j)
-                                            [using specialize translationIsInjective(g, at(s, i),
-                                              at(s, j)) translates-equal]
+                                            [using specialize cancelLeft(g, at(s, i), at(s, j))
+                                              translates-equal]
                                           @conclusion-indices-equal |
                                             i = j
                                             [using specialize injective(i, j) i-below j-below
@@ -789,27 +819,25 @@ proof
                             [by generalize injective-inner]
                         }
                       // t covers gH: a in gH is g·h, h is s_i, so a is t_i
-                      @covers-the-coset |
+                      @covers-the-translate |
                         forall a: Group;
-                          inCoset(g, a) -> exists i: Nat; lessThan(i, n) and at(t, i) = a
+                          (exists c: Group; inClass(c) and a = op(g, c)) ->
+                          exists i: Nat; lessThan(i, n) and at(t, i) = a
                         [by generalize covers-a]
                       @covers-a |
                         fix a: Group {
-                          @given-in-coset |
-                            assume inCoset(g, a) {
-                              @in-coset |
-                                inCoset(g, a)
-                                [by hypothesis given-in-coset]
-                              @h-exists |
-                                exists h: Group; inSubgroup(h) and a = op(g, h)
-                                [using specialize everyCosetMemberIsATranslation(g, a) in-coset]
+                          @given-a-in-the-translate |
+                            assume (exists c: Group; inClass(c) and a = op(g, c)) {
+                              @a-in-the-translate |
+                                (exists c: Group; inClass(c) and a = op(g, c))
+                                [by hypothesis given-a-in-the-translate]
                               @with-h |
-                                unpack h: Group from h-exists {
+                                unpack h: Group from a-in-the-translate {
                                   @h-facts |
-                                    inSubgroup(h) and a = op(g, h)
+                                    inClass(h) and a = op(g, h)
                                     [by hypothesis with-h]
                                   @h-in |
-                                    inSubgroup(h)
+                                    inClass(h)
                                     [by and_lhs h-facts]
                                   @a-is-translated |
                                     a = op(g, h)
@@ -855,36 +883,121 @@ proof
                                 exists i: Nat; lessThan(i, n) and at(t, i) = a
                                 [by unpacked with-h]
                             }
-                          @in-coset-implies |
-                            inCoset(g, a) -> exists i: Nat; lessThan(i, n) and at(t, i) = a
-                            [by discharge given-in-coset]
+                          @a-in-the-translate-implies-an-index |
+                            (exists c: Group; inClass(c) and a = op(g, c)) ->
+                            exists i: Nat; lessThan(i, n) and at(t, i) = a
+                            [by discharge given-a-in-the-translate]
                         }
                       @all-three |
-                        listsTheCoset(g, t, n)
-                        [using tautology entries-in-coset translate-injective covers-the-coset]
-                      @conclusion-coset-listed-inner |
-                        exists t2: Seq; listsTheCoset(g, t2, n)
+                        ((forall i: Nat;
+                            lessThan(i, n) ->
+                            (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+                         (forall i: Nat; forall j: Nat;
+                            lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+                         (forall a: Group;
+                            (exists c: Group; inClass(c) and a = op(g, c)) ->
+                            (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
+                        [using tautology entries-in-the-translate translate-injective
+                          covers-the-translate]
+                      @conclusion-the-translate-is-listed-inner |
+                        exists t2: Seq;
+                          ((forall i: Nat;
+                              lessThan(i, n) ->
+                              (exists c: Group; inClass(c) and at(t2, i) = op(g, c))) and
+                           (forall i: Nat; forall j: Nat;
+                              lessThan(i, n) ->
+                              lessThan(j, n) ->
+                              at(t2, i) = at(t2, j) ->
+                              i = j) and
+                           (forall a: Group;
+                              (exists c: Group; inClass(c) and a = op(g, c)) ->
+                              (exists i: Nat; lessThan(i, n) and at(t2, i) = a)))
                         [by witness(t) all-three]
                     }
-                  @conclusion-coset-listed |
-                    exists t: Seq; listsTheCoset(g, t, n)
+                  @conclusion-the-translate-is-listed |
+                    exists t: Seq;
+                      ((forall i: Nat;
+                          lessThan(i, n) ->
+                          (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+                       (forall i: Nat; forall j: Nat;
+                          lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+                       (forall a: Group;
+                          (exists c: Group; inClass(c) and a = op(g, c)) ->
+                          (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
                     [by unpacked with-translate]
                 }
               @lists-implies |
-                listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+                ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+                 (forall i: Nat; forall j: Nat;
+                    lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+                 (forall c: Group;
+                    inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) ->
+                exists t: Seq;
+                  ((forall i: Nat;
+                      lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+                   (forall i: Nat; forall j: Nat;
+                      lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+                   (forall a: Group;
+                      (exists c: Group; inClass(c) and a = op(g, c)) ->
+                      (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
                 [by discharge given-lists]
             }
           @discharge-n |
-            forall n: Nat; listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+            forall n: Nat;
+              ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+               (forall i: Nat; forall j: Nat;
+                  lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+               (forall c: Group; inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) ->
+              exists t: Seq;
+                ((forall i: Nat;
+                    lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+                 (forall i: Nat; forall j: Nat;
+                    lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+                 (forall a: Group;
+                    (exists c: Group; inClass(c) and a = op(g, c)) ->
+                    (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
             [by generalize generalize-n]
         }
       @discharge-s |
         forall s: Seq; forall n: Nat;
-          listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+          ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+           (forall i: Nat; forall j: Nat;
+              lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+           (forall c: Group; inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) ->
+          exists t: Seq;
+            ((forall i: Nat;
+                lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+             (forall i: Nat; forall j: Nat;
+                lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+             (forall a: Group;
+                (exists c: Group; inClass(c) and a = op(g, c)) ->
+                (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
         [by generalize generalize-s]
     }
   @conclusion |
     forall g: Group; forall s: Seq; forall n: Nat;
-      listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+      ((forall i: Nat; lessThan(i, n) -> inClass(at(s, i))) and
+       (forall i: Nat; forall j: Nat;
+          lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j) and
+       (forall c: Group; inClass(c) -> (exists i: Nat; lessThan(i, n) and at(s, i) = c))) ->
+      exists t: Seq;
+        ((forall i: Nat;
+            lessThan(i, n) -> (exists c: Group; inClass(c) and at(t, i) = op(g, c))) and
+         (forall i: Nat; forall j: Nat;
+            lessThan(i, n) -> lessThan(j, n) -> at(t, i) = at(t, j) -> i = j) and
+         (forall a: Group;
+            (exists c: Group; inClass(c) and a = op(g, c)) ->
+            (exists i: Nat; lessThan(i, n) and at(t, i) = a)))
     [by generalize generalize-g]
+qed
+
+// A coset is the translate of the subgroup, so this is `aTranslateIsListedByTheSameLength` at H.
+theorem everyCosetIsListedByTheSubgroupsLength:
+  forall g: Group; forall s: Seq; forall n: Nat;
+    listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+proof
+  @conclusion |
+    forall g: Group; forall s: Seq; forall n: Nat;
+      listsTheSubgroup(s, n) -> exists t: Seq; listsTheCoset(g, t, n)
+    [using instantiation aTranslateIsListedByTheSameLength((fun h: Group => inSubgroup(h)))]
 qed
