@@ -19,9 +19,11 @@ sort Item = peano.Item
 sort NatSeq = peano.NatSeq
 
 const ZERO = peano.ZERO
+const ONE = peano.ONE
 
 oper succ = peano.succ
 oper add = peano.add
+oper mul = peano.mul
 oper at = peano.at
 oper atNatSeq = peano.atNatSeq
 oper sumUpTo = peano.sumUpTo
@@ -42,6 +44,8 @@ fact sumUpToSucc = peano.sumUpToSucc
 intheory disjointListingsConcatenate
 intheory aPartitionCountsTheWhole
 intheory aPartitionIsListed
+intheory aClassCountIsTheSumOfItsIndicator
+intheory aConstantOnAClassSumsToCountTimesIt
 
 // Two disjoint listed classes concatenate into a listing of their union, with l1 + l2 entries:
 // the container's concatenation of the two lists, whose entries do not repeat because a first
@@ -2813,5 +2817,1321 @@ proof
          inWhole(a) iff
          (inBase(a) or (exists block: Nat; lessThan(block, k) and inBlock(block, a)))) ->
       n = add(m, sumUpTo(c, k))
+    [by generalize generalize-s]
+qed
+
+// Below ONE is only ZERO.
+lemma belowOneIsZero: forall i: Nat; lessThan(i, ONE) -> i = ZERO
+proof
+  @one-is-succ-zero |
+    ONE = succ(ZERO)
+    [using theory(peano) oneIsSuccZero]
+  @generalize-i |
+    fix i: Nat {
+      @given-i-below-one |
+        assume lessThan(i, ONE) {
+          @i-below-one |
+            lessThan(i, ONE)
+            [by hypothesis given-i-below-one]
+          @i-below-succ-zero |
+            lessThan(i, succ(ZERO))
+            [by rewrite one-is-succ-zero i-below-one]
+          @conclusion-i-is-zero |
+            i = ZERO
+            [using specialize peano.belowOneMeansZero(i) i-below-succ-zero]
+        }
+      @i-below-one-implies-zero |
+        lessThan(i, ONE) -> i = ZERO
+        [by discharge given-i-below-one]
+    }
+  @conclusion |
+    forall i: Nat; lessThan(i, ONE) -> i = ZERO
+    [by generalize generalize-i]
+qed
+
+// A listed class within a listing's entries has as many members as the indicator of the class
+// along the listing sums to: each entry is a block holding itself if it is in the class and
+// nothing otherwise, so the partition count reads the class count off the indicator.
+theorem aClassCountIsTheSumOfItsIndicator(inClass(Item)):
+  forall s: Sort; forall n: Nat; forall t: Sort; forall count: Nat; forall indicator: NatSeq;
+    listsWithoutRepetition(s, n) ->
+    (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+    (listsWithoutRepetition(t, count) and
+     (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+     (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+    (forall j: Nat;
+       lessThan(j, n) ->
+       ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+        ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+    count = sumUpTo(indicator, n)
+proof
+  @one-is-succ-zero |
+    ONE = succ(ZERO)
+    [using theory(peano) oneIsSuccZero]
+  @zero-below-succ-zero |
+    lessThan(ZERO, succ(ZERO))
+    [using specialize peano.lessThanSelf(ZERO)]
+  @zero-below-one |
+    lessThan(ZERO, ONE)
+    [by rewrite one-is-succ-zero zero-below-succ-zero]
+  @below-one-is-zero |
+    forall i: Nat; lessThan(i, ONE) -> i = ZERO
+    [by cite belowOneIsZero]
+  @generalize-s |
+    fix s: Sort {
+      @the-partition-count |
+        forall whole: Sort; forall whole_count: Nat; forall base: Sort; forall base_count: Nat;
+        forall counts: NatSeq; forall block_count: Nat;
+          (listsWithoutRepetition(whole, whole_count) and
+           (forall j: Nat; lessThan(j, whole_count) -> inClass(at(whole, j))) and
+           (forall a: Item;
+              inClass(a) -> (exists j: Nat; lessThan(j, whole_count) and at(whole, j) = a))) ->
+          (listsWithoutRepetition(base, base_count) and
+           (forall j: Nat; lessThan(j, base_count) -> (not (at(base, j) = at(base, j)))) and
+           (forall a: Item;
+              (not (a = a)) -> (exists j: Nat; lessThan(j, base_count) and at(base, j) = a))) ->
+          (forall i: Nat;
+             lessThan(i, block_count) ->
+             (exists block_listing: Sort;
+                listsWithoutRepetition(block_listing, atNatSeq(counts, i)) and
+                (forall j: Nat;
+                   lessThan(j, atNatSeq(counts, i)) ->
+                   (inClass(at(block_listing, j)) and at(block_listing, j) = at(s, i))) and
+                (forall a: Item;
+                   (inClass(a) and a = at(s, i)) ->
+                   (exists j: Nat;
+                      lessThan(j, atNatSeq(counts, i)) and at(block_listing, j) = a)))) ->
+          (forall i: Nat;
+             lessThan(i, block_count) ->
+             (forall a: Item; (not (a = a)) -> (not (inClass(a) and a = at(s, i))))) ->
+          (forall i, i2: Nat;
+             lessThan(i, block_count) ->
+             lessThan(i2, block_count) ->
+             (forall a: Item;
+                (inClass(a) and a = at(s, i)) -> (inClass(a) and a = at(s, i2)) -> i = i2)) ->
+          (forall a: Item;
+             inClass(a) iff
+             ((not (a = a)) or
+              (exists block: Nat;
+                 lessThan(block, block_count) and (inClass(a) and a = at(s, block))))) ->
+          whole_count = add(base_count, sumUpTo(counts, block_count))
+        [using instantiation aPartitionCountsTheWhole((fun a: Item => inClass(a)),
+          (fun a: Item => not (a = a)), (fun i: Nat, a: Item => inClass(a) and a = at(s, i)))]
+      @generalize-n |
+        fix n: Nat {
+          @generalize-t |
+            fix t: Sort {
+              @generalize-count |
+                fix count: Nat {
+                  @generalize-indicator |
+                    fix indicator: NatSeq {
+                      @given-s-distinct |
+                        assume listsWithoutRepetition(s, n) {
+                          @s-distinct |
+                            listsWithoutRepetition(s, n)
+                            [by hypothesis given-s-distinct]
+                          @given-the-class-inside |
+                            assume (forall a: Item;
+                                 inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) {
+                              @the-class-inside |
+                                (forall a: Item;
+                                   inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a))
+                                [by hypothesis given-the-class-inside]
+                              @given-the-class-listing |
+                                assume (listsWithoutRepetition(t, count) and
+                                   (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                   (forall a: Item;
+                                      inClass(a) ->
+                                      (exists j: Nat; lessThan(j, count) and at(t, j) = a))) {
+                                  @the-class-listing |
+                                    (listsWithoutRepetition(t, count) and
+                                     (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                     (forall a: Item;
+                                        inClass(a) ->
+                                        (exists j: Nat; lessThan(j, count) and at(t, j) = a)))
+                                    [by hypothesis given-the-class-listing]
+                                  @given-the-indicator |
+                                    assume (forall j: Nat;
+                                         lessThan(j, n) ->
+                                         ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                                          ((not inClass(at(s, j))) and
+                                           atNatSeq(indicator, j) = ZERO))) {
+                                      @the-indicator |
+                                        (forall j: Nat;
+                                           lessThan(j, n) ->
+                                           ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                                            ((not inClass(at(s, j))) and
+                                             atNatSeq(indicator, j) = ZERO)))
+                                        [by hypothesis given-the-indicator]
+                                      // the empty base: t read for no entries lists nothing.
+                                      @generalize-index |
+                                        fix index: Nat {
+                                          @index-not-below-zero |
+                                            not lessThan(index, ZERO)
+                                            [using specialize peano.notLessThanZero(index)]
+                                          @generalize-index2 |
+                                            fix index2: Nat {
+                                              @conclusion-no-repetition-below-zero |
+                                                lessThan(index, ZERO) ->
+                                                lessThan(index2, ZERO) ->
+                                                at(t, index) = at(t, index2) ->
+                                                index = index2
+                                                [using tautology index-not-below-zero]
+                                            }
+                                          @conclusion-no-repetition-from-index |
+                                            forall index2: Nat;
+                                              lessThan(index, ZERO) ->
+                                              lessThan(index2, ZERO) ->
+                                              at(t, index) = at(t, index2) ->
+                                              index = index2
+                                            [by generalize generalize-index2]
+                                        }
+                                      @t-lists-nothing-twice-below-zero |
+                                        listsWithoutRepetition(t, ZERO)
+                                        [by generalize generalize-index]
+                                      @generalize-index3 |
+                                        fix index3: Nat {
+                                          @index3-not-below-zero |
+                                            not lessThan(index3, ZERO)
+                                            [using specialize peano.notLessThanZero(index3)]
+                                          @conclusion-no-entry-at-index3 |
+                                            lessThan(index3, ZERO) ->
+                                            (not (at(t, index3) = at(t, index3)))
+                                            [using tautology index3-not-below-zero]
+                                        }
+                                      @no-base-entries |
+                                        forall j: Nat;
+                                          lessThan(j, ZERO) -> (not (at(t, j) = at(t, j)))
+                                        [by generalize generalize-index3]
+                                      @generalize-item |
+                                        fix item: Item {
+                                          @item-is-itself |
+                                            item = item
+                                            [by reflexivity]
+                                          @conclusion-item-is-not-in-the-base |
+                                            (not (item = item)) ->
+                                            (exists j: Nat; lessThan(j, ZERO) and at(t, j) = item)
+                                            [using tautology item-is-itself]
+                                        }
+                                      @the-base-covers-nothing |
+                                        forall a: Item;
+                                          (not (a = a)) ->
+                                          (exists j: Nat; lessThan(j, ZERO) and at(t, j) = a)
+                                        [by generalize generalize-item]
+                                      @the-empty-base |
+                                        (listsWithoutRepetition(t, ZERO) and
+                                         (forall j: Nat;
+                                            lessThan(j, ZERO) -> (not (at(t, j) = at(t, j)))) and
+                                         (forall a: Item;
+                                            (not (a = a)) ->
+                                            (exists j: Nat; lessThan(j, ZERO) and at(t, j) = a)))
+                                        [using tautology t-lists-nothing-twice-below-zero
+                                          no-base-entries the-base-covers-nothing]
+                                      // each entry's block: itself when it is in the class, else empty.
+                                      @generalize-index7 |
+                                        fix index7: Nat {
+                                          @given-index7-below-n |
+                                            assume lessThan(index7, n) {
+                                              @index7-below-n |
+                                                lessThan(index7, n)
+                                                [by hypothesis given-index7-below-n]
+                                              @the-indicator-at-index7 |
+                                                ((inClass(at(s, index7)) and
+                                                  atNatSeq(indicator, index7) = ONE) or
+                                                 ((not inClass(at(s, index7))) and
+                                                  atNatSeq(indicator, index7) = ZERO))
+                                                [using specialize the-indicator(index7) index7-below-n]
+                                              @in-the-class-or-not |
+                                                inClass(at(s, index7)) or (not inClass(at(s, index7)))
+                                                [using tautology]
+                                              @conclusion-the-block-of-index7-is-listed |
+                                                (exists block_listing: Sort;
+                                                   listsWithoutRepetition(block_listing,
+                                                     atNatSeq(indicator, index7)) and
+                                                   (forall j: Nat;
+                                                      lessThan(j, atNatSeq(indicator, index7)) ->
+                                                      (inClass(at(block_listing, j)) and
+                                                       at(block_listing, j) = at(s, index7))) and
+                                                   (forall a: Item;
+                                                      (inClass(a) and a = at(s, index7)) ->
+                                                      (exists j: Nat;
+                                                         lessThan(j, atNatSeq(indicator, index7)) and
+                                                         at(block_listing, j) = a)))
+                                                [by common_conclusion in-the-class-or-not when-in-the-class
+                                                  when-not-in-the-class]
+                                              @when-in-the-class |
+                                                assume inClass(at(s, index7)) {
+                                                  @the-entry-is-in-the-class |
+                                                    inClass(at(s, index7))
+                                                    [by hypothesis when-in-the-class]
+                                                  @the-indicator-is-one |
+                                                    atNatSeq(indicator, index7) = ONE
+                                                    [using tautology the-indicator-at-index7
+                                                      the-entry-is-in-the-class]
+                                                  @a-singleton-exists |
+                                                    exists block_listing: Sort;
+                                                      at(block_listing, ZERO) = at(s, index7)
+                                                    [using specialize peano.indexedSingleton(at(s, index7))]
+                                                  @with-singleton-listing |
+                                                    unpack singleton: Sort from a-singleton-exists {
+                                                      @the-singleton-holds-the-entry |
+                                                        at(singleton, ZERO) = at(s, index7)
+                                                        [by hypothesis with-singleton-listing]
+                                                      @generalize-index8 |
+                                                        fix index8: Nat {
+                                                          @generalize-index9 |
+                                                            fix index9: Nat {
+                                                              @given-index8-below-one |
+                                                                assume lessThan(index8, ONE) {
+                                                                  @index8-below-one |
+                                                                    lessThan(index8, ONE)
+                                                                    [by hypothesis given-index8-below-one]
+                                                                  @given-index9-below-one |
+                                                                    assume lessThan(index9, ONE) {
+                                                                      @index9-below-one |
+                                                                        lessThan(index9, ONE)
+                                                                        [by hypothesis given-index9-below-one]
+                                                                      @index8-is-zero |
+                                                                        index8 = ZERO
+                                                                        [using specialize below-one-is-zero(index8)
+                                                                          index8-below-one]
+                                                                      @index9-is-zero |
+                                                                        index9 = ZERO
+                                                                        [using specialize below-one-is-zero(index9)
+                                                                          index9-below-one]
+                                                                      @index8-is-index9 |
+                                                                        index8 = index9
+                                                                        [using chain index8-is-zero index9-is-zero]
+                                                                      @conclusion-the-singleton-repeats-nothing |
+                                                                        at(singleton, index8) = at(singleton, index9) ->
+                                                                        index8 = index9
+                                                                        [using tautology index8-is-index9]
+                                                                    }
+                                                                  @index9-below-one-implies-no-repetition |
+                                                                    lessThan(index9, ONE) ->
+                                                                    at(singleton, index8) = at(singleton, index9) ->
+                                                                    index8 = index9
+                                                                    [by discharge given-index9-below-one]
+                                                                }
+                                                              @below-one-implies-no-repetition |
+                                                                lessThan(index8, ONE) ->
+                                                                lessThan(index9, ONE) ->
+                                                                at(singleton, index8) = at(singleton, index9) ->
+                                                                index8 = index9
+                                                                [by discharge given-index8-below-one]
+                                                            }
+                                                          @discharge-index9 |
+                                                            forall index9: Nat;
+                                                              lessThan(index8, ONE) ->
+                                                              lessThan(index9, ONE) ->
+                                                              at(singleton, index8) = at(singleton, index9) ->
+                                                              index8 = index9
+                                                            [by generalize generalize-index9]
+                                                        }
+                                                      @the-singleton-repeats-nothing |
+                                                        listsWithoutRepetition(singleton, ONE)
+                                                        [by generalize generalize-index8]
+                                                      @generalize-index10 |
+                                                        fix index10: Nat {
+                                                          @given-index10-below-one |
+                                                            assume lessThan(index10, ONE) {
+                                                              @index10-below-one |
+                                                                lessThan(index10, ONE)
+                                                                [by hypothesis given-index10-below-one]
+                                                              @index10-is-zero |
+                                                                index10 = ZERO
+                                                                [using specialize below-one-is-zero(index10)
+                                                                  index10-below-one]
+                                                              @the-singleton-entry-is-the-entry |
+                                                                at(singleton, index10) = at(s, index7)
+                                                                [using chain index10-is-zero the-singleton-holds-the-entry]
+                                                              @the-singleton-entry-is-in-the-class |
+                                                                inClass(at(singleton, index10))
+                                                                [by rewrite the-singleton-entry-is-the-entry
+                                                                  the-entry-is-in-the-class]
+                                                              @conclusion-the-singleton-entry-is-in-the-block |
+                                                                inClass(at(singleton, index10)) and
+                                                                at(singleton, index10) = at(s, index7)
+                                                                [by both the-singleton-entry-is-in-the-class
+                                                                  the-singleton-entry-is-the-entry]
+                                                            }
+                                                          @index10-below-one-implies-in-the-block |
+                                                            lessThan(index10, ONE) ->
+                                                            (inClass(at(singleton, index10)) and
+                                                             at(singleton, index10) = at(s, index7))
+                                                            [by discharge given-index10-below-one]
+                                                        }
+                                                      @the-singleton-lies-in-the-block |
+                                                        forall j: Nat;
+                                                          lessThan(j, ONE) ->
+                                                          (inClass(at(singleton, j)) and
+                                                           at(singleton, j) = at(s, index7))
+                                                        [by generalize generalize-index10]
+                                                      @generalize-item5 |
+                                                        fix item5: Item {
+                                                          @given-item5-in-the-block |
+                                                            assume inClass(item5) and item5 = at(s, index7) {
+                                                              @item5-in-the-block |
+                                                                inClass(item5) and item5 = at(s, index7)
+                                                                [by hypothesis given-item5-in-the-block]
+                                                              @item5-is-the-entry |
+                                                                item5 = at(s, index7)
+                                                                [by and_rhs item5-in-the-block]
+                                                              @the-singleton-holds-item5 |
+                                                                at(singleton, ZERO) = item5
+                                                                [using chain the-singleton-holds-the-entry
+                                                                  item5-is-the-entry]
+                                                              @zero-locates-item5 |
+                                                                lessThan(ZERO, ONE) and at(singleton, ZERO) = item5
+                                                                [by both zero-below-one the-singleton-holds-item5]
+                                                              @conclusion-item5-is-listed |
+                                                                exists j: Nat; lessThan(j, ONE) and at(singleton, j) = item5
+                                                                [by witness(ZERO) zero-locates-item5]
+                                                            }
+                                                          @item5-in-the-block-implies-listed |
+                                                            (inClass(item5) and item5 = at(s, index7)) ->
+                                                            (exists j: Nat;
+                                                               lessThan(j, ONE) and at(singleton, j) = item5)
+                                                            [by discharge given-item5-in-the-block]
+                                                        }
+                                                      @the-singleton-covers-the-block |
+                                                        forall a: Item;
+                                                          (inClass(a) and a = at(s, index7)) ->
+                                                          (exists j: Nat; lessThan(j, ONE) and at(singleton, j) = a)
+                                                        [by generalize generalize-item5]
+                                                      @the-singleton-lists-the-block-once |
+                                                        listsWithoutRepetition(singleton, ONE) and
+                                                        (forall j: Nat;
+                                                           lessThan(j, ONE) ->
+                                                           (inClass(at(singleton, j)) and
+                                                            at(singleton, j) = at(s, index7))) and
+                                                        (forall a: Item;
+                                                           (inClass(a) and a = at(s, index7)) ->
+                                                           (exists j: Nat; lessThan(j, ONE) and at(singleton, j) = a))
+                                                        [using tautology the-singleton-repeats-nothing
+                                                          the-singleton-lies-in-the-block
+                                                          the-singleton-covers-the-block]
+                                                      @the-singleton-lists-the-block |
+                                                        listsWithoutRepetition(singleton,
+                                                          atNatSeq(indicator, index7)) and
+                                                        (forall j: Nat;
+                                                           lessThan(j, atNatSeq(indicator, index7)) ->
+                                                           (inClass(at(singleton, j)) and
+                                                            at(singleton, j) = at(s, index7))) and
+                                                        (forall a: Item;
+                                                           (inClass(a) and a = at(s, index7)) ->
+                                                           (exists j: Nat;
+                                                              lessThan(j, atNatSeq(indicator, index7)) and
+                                                              at(singleton, j) = a))
+                                                        [by rewrite the-indicator-is-one
+                                                          the-singleton-lists-the-block-once]
+                                                      @conclusion-the-block-is-the-singleton |
+                                                        (exists block_listing: Sort;
+                                                           listsWithoutRepetition(block_listing,
+                                                             atNatSeq(indicator, index7)) and
+                                                           (forall j: Nat;
+                                                              lessThan(j, atNatSeq(indicator, index7)) ->
+                                                              (inClass(at(block_listing, j)) and
+                                                               at(block_listing, j) = at(s, index7))) and
+                                                           (forall a: Item;
+                                                              (inClass(a) and a = at(s, index7)) ->
+                                                              (exists j: Nat;
+                                                                 lessThan(j, atNatSeq(indicator, index7)) and
+                                                                 at(block_listing, j) = a)))
+                                                        [by witness(singleton) the-singleton-lists-the-block]
+                                                    }
+                                                  @conclusion-the-block-of-a-class-entry-is-listed |
+                                                    (exists block_listing: Sort;
+                                                       listsWithoutRepetition(block_listing,
+                                                         atNatSeq(indicator, index7)) and
+                                                       (forall j: Nat;
+                                                          lessThan(j, atNatSeq(indicator, index7)) ->
+                                                          (inClass(at(block_listing, j)) and
+                                                           at(block_listing, j) = at(s, index7))) and
+                                                       (forall a: Item;
+                                                          (inClass(a) and a = at(s, index7)) ->
+                                                          (exists j: Nat;
+                                                             lessThan(j, atNatSeq(indicator, index7)) and
+                                                             at(block_listing, j) = a)))
+                                                    [by unpacked with-singleton-listing]
+                                                }
+                                              @when-not-in-the-class |
+                                                assume not inClass(at(s, index7)) {
+                                                  @the-entry-is-not-in-the-class |
+                                                    not inClass(at(s, index7))
+                                                    [by hypothesis when-not-in-the-class]
+                                                  @the-indicator-is-zero |
+                                                    atNatSeq(indicator, index7) = ZERO
+                                                    [using tautology the-indicator-at-index7
+                                                      the-entry-is-not-in-the-class]
+                                                  @generalize-index11 |
+                                                    fix index11: Nat {
+                                                      @index11-not-below-zero |
+                                                        not lessThan(index11, ZERO)
+                                                        [using specialize peano.notLessThanZero(index11)]
+                                                      @conclusion-no-entry-at-index11 |
+                                                        lessThan(index11, ZERO) ->
+                                                        (inClass(at(t, index11)) and at(t, index11) = at(s, index7))
+                                                        [using tautology index11-not-below-zero]
+                                                    }
+                                                  @no-entries-in-the-empty-block |
+                                                    forall j: Nat;
+                                                      lessThan(j, ZERO) ->
+                                                      (inClass(at(t, j)) and at(t, j) = at(s, index7))
+                                                    [by generalize generalize-index11]
+                                                  @generalize-item6 |
+                                                    fix item6: Item {
+                                                      @given-item6-in-the-block |
+                                                        assume inClass(item6) and item6 = at(s, index7) {
+                                                          @item6-in-the-block |
+                                                            inClass(item6) and item6 = at(s, index7)
+                                                            [by hypothesis given-item6-in-the-block]
+                                                          @item6-in-the-class |
+                                                            inClass(item6)
+                                                            [by and_lhs item6-in-the-block]
+                                                          @item6-is-the-entry |
+                                                            item6 = at(s, index7)
+                                                            [by and_rhs item6-in-the-block]
+                                                          @the-entry-is-in-the-class-after-all |
+                                                            inClass(at(s, index7))
+                                                            [by rewrite item6-is-the-entry item6-in-the-class]
+                                                          @conclusion-item6-is-listed-vacuously |
+                                                            exists j: Nat; lessThan(j, ZERO) and at(t, j) = item6
+                                                            [by ex_falso the-entry-is-in-the-class-after-all
+                                                              the-entry-is-not-in-the-class]
+                                                        }
+                                                      @item6-in-the-block-implies-listed |
+                                                        (inClass(item6) and item6 = at(s, index7)) ->
+                                                        (exists j: Nat; lessThan(j, ZERO) and at(t, j) = item6)
+                                                        [by discharge given-item6-in-the-block]
+                                                    }
+                                                  @the-empty-block-has-no-members |
+                                                    forall a: Item;
+                                                      (inClass(a) and a = at(s, index7)) ->
+                                                      (exists j: Nat; lessThan(j, ZERO) and at(t, j) = a)
+                                                    [by generalize generalize-item6]
+                                                  @t-lists-the-empty-block |
+                                                    listsWithoutRepetition(t, ZERO) and
+                                                    (forall j: Nat;
+                                                       lessThan(j, ZERO) ->
+                                                       (inClass(at(t, j)) and at(t, j) = at(s, index7))) and
+                                                    (forall a: Item;
+                                                       (inClass(a) and a = at(s, index7)) ->
+                                                       (exists j: Nat; lessThan(j, ZERO) and at(t, j) = a))
+                                                    [using tautology t-lists-nothing-twice-below-zero
+                                                      no-entries-in-the-empty-block
+                                                      the-empty-block-has-no-members]
+                                                  @t-lists-the-block |
+                                                    listsWithoutRepetition(t, atNatSeq(indicator, index7)) and
+                                                    (forall j: Nat;
+                                                       lessThan(j, atNatSeq(indicator, index7)) ->
+                                                       (inClass(at(t, j)) and at(t, j) = at(s, index7))) and
+                                                    (forall a: Item;
+                                                       (inClass(a) and a = at(s, index7)) ->
+                                                       (exists j: Nat;
+                                                          lessThan(j, atNatSeq(indicator, index7)) and at(t, j) = a))
+                                                    [by rewrite the-indicator-is-zero t-lists-the-empty-block]
+                                                  @conclusion-the-block-is-empty |
+                                                    (exists block_listing: Sort;
+                                                       listsWithoutRepetition(block_listing,
+                                                         atNatSeq(indicator, index7)) and
+                                                       (forall j: Nat;
+                                                          lessThan(j, atNatSeq(indicator, index7)) ->
+                                                          (inClass(at(block_listing, j)) and
+                                                           at(block_listing, j) = at(s, index7))) and
+                                                       (forall a: Item;
+                                                          (inClass(a) and a = at(s, index7)) ->
+                                                          (exists j: Nat;
+                                                             lessThan(j, atNatSeq(indicator, index7)) and
+                                                             at(block_listing, j) = a)))
+                                                    [by witness(t) t-lists-the-block]
+                                                }
+                                            }
+                                          @index7-below-n-implies-a-listed-block |
+                                            lessThan(index7, n) ->
+                                            (exists block_listing: Sort;
+                                               listsWithoutRepetition(block_listing,
+                                                 atNatSeq(indicator, index7)) and
+                                               (forall j: Nat;
+                                                  lessThan(j, atNatSeq(indicator, index7)) ->
+                                                  (inClass(at(block_listing, j)) and
+                                                   at(block_listing, j) = at(s, index7))) and
+                                               (forall a: Item;
+                                                  (inClass(a) and a = at(s, index7)) ->
+                                                  (exists j: Nat;
+                                                     lessThan(j, atNatSeq(indicator, index7)) and
+                                                     at(block_listing, j) = a)))
+                                            [by discharge given-index7-below-n]
+                                        }
+                                      @every-block-is-listed |
+                                        (forall i: Nat;
+                                           lessThan(i, n) ->
+                                           (exists block_listing: Sort;
+                                              listsWithoutRepetition(block_listing,
+                                                atNatSeq(indicator, i)) and
+                                              (forall j: Nat;
+                                                 lessThan(j, atNatSeq(indicator, i)) ->
+                                                 (inClass(at(block_listing, j)) and
+                                                  at(block_listing, j) = at(s, i))) and
+                                              (forall a: Item;
+                                                 (inClass(a) and a = at(s, i)) ->
+                                                 (exists j: Nat;
+                                                    lessThan(j, atNatSeq(indicator, i)) and
+                                                    at(block_listing, j) = a))))
+                                        [by generalize generalize-index7]
+                                      // the base meets no block.
+                                      @generalize-index4 |
+                                        fix index4: Nat {
+                                          @generalize-item2 |
+                                            fix item2: Item {
+                                              @item2-is-itself |
+                                                item2 = item2
+                                                [by reflexivity]
+                                              @conclusion-item2-is-not-in-the-base |
+                                                (not (item2 = item2)) ->
+                                                (not (inClass(item2) and item2 = at(s, index4)))
+                                                [using tautology item2-is-itself]
+                                            }
+                                          @the-base-misses-block-index4 |
+                                            forall a: Item;
+                                              (not (a = a)) -> (not (inClass(a) and a = at(s, index4)))
+                                            [by generalize generalize-item2]
+                                          @conclusion-the-base-misses-the-block |
+                                            lessThan(index4, n) ->
+                                            (forall a: Item;
+                                               (not (a = a)) -> (not (inClass(a) and a = at(s, index4))))
+                                            [using tautology the-base-misses-block-index4]
+                                        }
+                                      @the-base-misses-every-block |
+                                        (forall i: Nat;
+                                           lessThan(i, n) ->
+                                           (forall a: Item;
+                                              (not (a = a)) -> (not (inClass(a) and a = at(s, i)))))
+                                        [by generalize generalize-index4]
+                                      // two blocks sharing an item hold the same entry, so they are one block.
+                                      @generalize-index5 |
+                                        fix index5: Nat {
+                                          @generalize-index6 |
+                                            fix index6: Nat {
+                                              @given-index5-below-n |
+                                                assume lessThan(index5, n) {
+                                                  @index5-below-n |
+                                                    lessThan(index5, n)
+                                                    [by hypothesis given-index5-below-n]
+                                                  @given-index6-below-n |
+                                                    assume lessThan(index6, n) {
+                                                      @index6-below-n |
+                                                        lessThan(index6, n)
+                                                        [by hypothesis given-index6-below-n]
+                                                      @generalize-item3 |
+                                                        fix item3: Item {
+                                                          @given-item3-in-block-index5 |
+                                                            assume inClass(item3) and item3 = at(s, index5) {
+                                                              @item3-in-block-index5 |
+                                                                inClass(item3) and item3 = at(s, index5)
+                                                                [by hypothesis given-item3-in-block-index5]
+                                                              @given-item3-in-block-index6 |
+                                                                assume inClass(item3) and item3 = at(s, index6) {
+                                                                  @item3-in-block-index6 |
+                                                                    inClass(item3) and item3 = at(s, index6)
+                                                                    [by hypothesis given-item3-in-block-index6]
+                                                                  @item3-is-entry-index5 |
+                                                                    item3 = at(s, index5)
+                                                                    [by and_rhs item3-in-block-index5]
+                                                                  @item3-is-entry-index6 |
+                                                                    item3 = at(s, index6)
+                                                                    [by and_rhs item3-in-block-index6]
+                                                                  @the-entries-agree |
+                                                                    at(s, index5) = at(s, index6)
+                                                                    [using chain item3-is-entry-index5 item3-is-entry-index6]
+                                                                  @conclusion-the-blocks-are-one |
+                                                                    index5 = index6
+                                                                    [using specialize s-distinct(index5, index6) index5-below-n
+                                                                      index6-below-n the-entries-agree]
+                                                                }
+                                                              @item3-in-block-index6-implies-one-block |
+                                                                (inClass(item3) and item3 = at(s, index6)) ->
+                                                                index5 = index6
+                                                                [by discharge given-item3-in-block-index6]
+                                                            }
+                                                          @item3-in-both-blocks-implies-one-block |
+                                                            (inClass(item3) and item3 = at(s, index5)) ->
+                                                            (inClass(item3) and item3 = at(s, index6)) ->
+                                                            index5 = index6
+                                                            [by discharge given-item3-in-block-index5]
+                                                        }
+                                                      @conclusion-blocks-index5-and-index6-share-only-if-one |
+                                                        forall a: Item;
+                                                          (inClass(a) and a = at(s, index5)) ->
+                                                          (inClass(a) and a = at(s, index6)) ->
+                                                          index5 = index6
+                                                        [by generalize generalize-item3]
+                                                    }
+                                                  @index6-below-n-implies-disjoint |
+                                                    lessThan(index6, n) ->
+                                                    (forall a: Item;
+                                                       (inClass(a) and a = at(s, index5)) ->
+                                                       (inClass(a) and a = at(s, index6)) ->
+                                                       index5 = index6)
+                                                    [by discharge given-index6-below-n]
+                                                }
+                                              @below-n-implies-disjoint |
+                                                lessThan(index5, n) ->
+                                                lessThan(index6, n) ->
+                                                (forall a: Item;
+                                                   (inClass(a) and a = at(s, index5)) ->
+                                                   (inClass(a) and a = at(s, index6)) ->
+                                                   index5 = index6)
+                                                [by discharge given-index5-below-n]
+                                            }
+                                          @discharge-index6 |
+                                            forall index6: Nat;
+                                              lessThan(index5, n) ->
+                                              lessThan(index6, n) ->
+                                              (forall a: Item;
+                                                 (inClass(a) and a = at(s, index5)) ->
+                                                 (inClass(a) and a = at(s, index6)) ->
+                                                 index5 = index6)
+                                            [by generalize generalize-index6]
+                                        }
+                                      @the-blocks-are-disjoint |
+                                        (forall i, i2: Nat;
+                                           lessThan(i, n) ->
+                                           lessThan(i2, n) ->
+                                           (forall a: Item;
+                                              (inClass(a) and a = at(s, i)) ->
+                                              (inClass(a) and a = at(s, i2)) ->
+                                              i = i2))
+                                        [by generalize generalize-index5]
+                                      // the class is the union of the blocks: each member is an entry.
+                                      @generalize-item4 |
+                                        fix item4: Item {
+                                          @item4-is-itself |
+                                            item4 = item4
+                                            [by reflexivity]
+                                          @given-item4-in-the-class |
+                                            assume inClass(item4) {
+                                              @item4-in-the-class |
+                                                inClass(item4)
+                                                [by hypothesis given-item4-in-the-class]
+                                              @item4-is-an-entry |
+                                                exists j: Nat; lessThan(j, n) and at(s, j) = item4
+                                                [using specialize the-class-inside(item4)
+                                                  item4-in-the-class]
+                                              @with-position |
+                                                unpack position: Nat from item4-is-an-entry {
+                                                  @position-holds-item4 |
+                                                    lessThan(position, n) and at(s, position) = item4
+                                                    [by hypothesis with-position]
+                                                  @position-below-n |
+                                                    lessThan(position, n)
+                                                    [by and_lhs position-holds-item4]
+                                                  @the-entry-is-item4 |
+                                                    at(s, position) = item4
+                                                    [by and_rhs position-holds-item4]
+                                                  @item4-is-the-entry |
+                                                    item4 = at(s, position)
+                                                    [by symmetry the-entry-is-item4]
+                                                  @item4-in-block-position |
+                                                    lessThan(position, n) and
+                                                    (inClass(item4) and item4 = at(s, position))
+                                                    [using tautology position-below-n item4-in-the-class
+                                                      item4-is-the-entry]
+                                                  @a-block-holds-item4 |
+                                                    exists block: Nat;
+                                                      lessThan(block, n) and
+                                                      (inClass(item4) and item4 = at(s, block))
+                                                    [by witness(position) item4-in-block-position]
+                                                  @conclusion-item4-is-in-the-union |
+                                                    (not (item4 = item4)) or
+                                                    (exists block: Nat;
+                                                       lessThan(block, n) and
+                                                       (inClass(item4) and item4 = at(s, block)))
+                                                    [using tautology a-block-holds-item4]
+                                                }
+                                              @conclusion-item4-is-in-some-block |
+                                                (not (item4 = item4)) or
+                                                (exists block: Nat;
+                                                   lessThan(block, n) and
+                                                   (inClass(item4) and item4 = at(s, block)))
+                                                [by unpacked with-position]
+                                            }
+                                          @the-class-lies-in-the-union |
+                                            inClass(item4) ->
+                                            ((not (item4 = item4)) or
+                                             (exists block: Nat;
+                                                lessThan(block, n) and
+                                                (inClass(item4) and item4 = at(s, block))))
+                                            [by discharge given-item4-in-the-class]
+                                          @given-item4-in-the-union |
+                                            assume (not (item4 = item4)) or
+                                              (exists block: Nat;
+                                                 lessThan(block, n) and
+                                                 (inClass(item4) and item4 = at(s, block))) {
+                                              @item4-in-the-union |
+                                                (not (item4 = item4)) or
+                                                (exists block: Nat;
+                                                   lessThan(block, n) and
+                                                   (inClass(item4) and item4 = at(s, block)))
+                                                [by hypothesis given-item4-in-the-union]
+                                              @a-block-holds-item4-given |
+                                                exists block: Nat;
+                                                  lessThan(block, n) and
+                                                  (inClass(item4) and item4 = at(s, block))
+                                                [using tautology item4-in-the-union item4-is-itself]
+                                              @with-holding-block |
+                                                unpack holding: Nat from a-block-holds-item4-given {
+                                                  @holding-holds-item4 |
+                                                    lessThan(holding, n) and
+                                                    (inClass(item4) and item4 = at(s, holding))
+                                                    [by hypothesis with-holding-block]
+                                                  @conclusion-item4-is-in-the-class |
+                                                    inClass(item4)
+                                                    [using tautology holding-holds-item4]
+                                                }
+                                              @conclusion-a-union-member-is-in-the-class |
+                                                inClass(item4)
+                                                [by unpacked with-holding-block]
+                                            }
+                                          @the-union-lies-in-the-class |
+                                            ((not (item4 = item4)) or
+                                             (exists block: Nat;
+                                                lessThan(block, n) and
+                                                (inClass(item4) and item4 = at(s, block)))) ->
+                                            inClass(item4)
+                                            [by discharge given-item4-in-the-union]
+                                          @conclusion-the-class-is-the-union-at-item4 |
+                                            inClass(item4) iff
+                                            ((not (item4 = item4)) or
+                                             (exists block: Nat;
+                                                lessThan(block, n) and
+                                                (inClass(item4) and item4 = at(s, block))))
+                                            [by make_equivalence the-class-lies-in-the-union
+                                              the-union-lies-in-the-class]
+                                        }
+                                      @the-class-is-the-union |
+                                        (forall a: Item;
+                                           inClass(a) iff
+                                           ((not (a = a)) or
+                                            (exists block: Nat;
+                                               lessThan(block, n) and (inClass(a) and a = at(s, block)))))
+                                        [by generalize generalize-item4]
+                                      @the-count-is-zero-plus-the-sum |
+                                        count = add(ZERO, sumUpTo(indicator, n))
+                                        [using specialize the-partition-count(t, count, t, ZERO,
+                                          indicator, n) the-class-listing the-empty-base
+                                          every-block-is-listed the-base-misses-every-block
+                                          the-blocks-are-disjoint the-class-is-the-union]
+                                      @zero-plus-the-sum |
+                                        add(ZERO, sumUpTo(indicator, n)) = sumUpTo(indicator, n)
+                                        [using specialize peano.addZeroLeft(sumUpTo(indicator, n))]
+                                      @conclusion-the-count-is-the-sum |
+                                        count = sumUpTo(indicator, n)
+                                        [using chain the-count-is-zero-plus-the-sum
+                                          zero-plus-the-sum]
+                                    }
+                                  @the-indicator-implies-the-count |
+                                    (forall j: Nat;
+                                       lessThan(j, n) ->
+                                       ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                                        ((not inClass(at(s, j))) and
+                                         atNatSeq(indicator, j) = ZERO))) ->
+                                    count = sumUpTo(indicator, n)
+                                    [by discharge given-the-indicator]
+                                }
+                              @the-class-listing-implies-the-count |
+                                (listsWithoutRepetition(t, count) and
+                                 (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                 (forall a: Item;
+                                    inClass(a) ->
+                                    (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                                (forall j: Nat;
+                                   lessThan(j, n) ->
+                                   ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                                    ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+                                count = sumUpTo(indicator, n)
+                                [by discharge given-the-class-listing]
+                            }
+                          @the-class-inside-implies-the-count |
+                            (forall a: Item;
+                               inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                            (listsWithoutRepetition(t, count) and
+                             (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                             (forall a: Item;
+                                inClass(a) ->
+                                (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                                ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+                            count = sumUpTo(indicator, n)
+                            [by discharge given-the-class-inside]
+                        }
+                      @s-distinct-implies-the-count |
+                        listsWithoutRepetition(s, n) ->
+                        (forall a: Item;
+                           inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                        (listsWithoutRepetition(t, count) and
+                         (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                         (forall a: Item;
+                            inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                        (forall j: Nat;
+                           lessThan(j, n) ->
+                           ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                            ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+                        count = sumUpTo(indicator, n)
+                        [by discharge given-s-distinct]
+                    }
+                  @discharge-indicator |
+                    forall indicator: NatSeq;
+                      listsWithoutRepetition(s, n) ->
+                      (forall a: Item;
+                         inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                      (listsWithoutRepetition(t, count) and
+                       (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                       (forall a: Item;
+                          inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                      (forall j: Nat;
+                         lessThan(j, n) ->
+                         ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                          ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+                      count = sumUpTo(indicator, n)
+                    [by generalize generalize-indicator]
+                }
+              @discharge-count |
+                forall count: Nat; forall indicator: NatSeq;
+                  listsWithoutRepetition(s, n) ->
+                  (forall a: Item;
+                     inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                  (listsWithoutRepetition(t, count) and
+                   (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                   (forall a: Item;
+                      inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                  (forall j: Nat;
+                     lessThan(j, n) ->
+                     ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                      ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+                  count = sumUpTo(indicator, n)
+                [by generalize generalize-count]
+            }
+          @discharge-t |
+            forall t: Sort; forall count: Nat; forall indicator: NatSeq;
+              listsWithoutRepetition(s, n) ->
+              (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+              (listsWithoutRepetition(t, count) and
+               (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+               (forall a: Item;
+                  inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+              (forall j: Nat;
+                 lessThan(j, n) ->
+                 ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                  ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+              count = sumUpTo(indicator, n)
+            [by generalize generalize-t]
+        }
+      @discharge-n |
+        forall n: Nat; forall t: Sort; forall count: Nat; forall indicator: NatSeq;
+          listsWithoutRepetition(s, n) ->
+          (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+          (listsWithoutRepetition(t, count) and
+           (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+           (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+          (forall j: Nat;
+             lessThan(j, n) ->
+             ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+              ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+          count = sumUpTo(indicator, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Sort; forall n: Nat; forall t: Sort; forall count: Nat; forall indicator: NatSeq;
+      listsWithoutRepetition(s, n) ->
+      (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+      (listsWithoutRepetition(t, count) and
+       (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+       (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+          ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+      count = sumUpTo(indicator, n)
+    [by generalize generalize-s]
+qed
+
+// A value restricted to a listed class, summed along a listing whose entries hold the class, is the
+// class count times the value: the restriction is the value times the class indicator, whose sum
+// is the count.
+theorem aConstantOnAClassSumsToCountTimesIt(inClass(Item)):
+  forall s: Sort; forall n: Nat; forall t: Sort; forall count: Nat; forall value: Nat;
+  forall weights: NatSeq;
+    listsWithoutRepetition(s, n) ->
+    (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+    (listsWithoutRepetition(t, count) and
+     (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+     (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+    (forall j: Nat;
+       lessThan(j, n) ->
+       ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+        ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+    sumUpTo(weights, n) = mul(count, value)
+proof
+  @the-count-is-the-indicator-sum |
+    forall s: Sort; forall n: Nat; forall t: Sort; forall count: Nat; forall indicator: NatSeq;
+      listsWithoutRepetition(s, n) ->
+      (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+      (listsWithoutRepetition(t, count) and
+       (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+       (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+          ((not inClass(at(s, j))) and atNatSeq(indicator, j) = ZERO))) ->
+      count = sumUpTo(indicator, n)
+    [using instantiation aClassCountIsTheSumOfItsIndicator((fun a: Item => inClass(a)))]
+  @generalize-s |
+    fix s: Sort {
+      @indicators-exist |
+        forall value: Nat; exists t: NatSeq; forall i: Nat;
+          ((inClass(at(s, i)) and atNatSeq(t, i) = value) or
+           ((not inClass(at(s, i))) and atNatSeq(t, i) = ZERO))
+        [using instantiation peano.aRestrictionOfAConstantExists((fun i: Nat => inClass(at(s, i))))]
+      @an-indicator-exists |
+        exists t: NatSeq; forall i: Nat;
+          ((inClass(at(s, i)) and atNatSeq(t, i) = ONE) or
+           ((not inClass(at(s, i))) and atNatSeq(t, i) = ZERO))
+        [using specialize indicators-exist(ONE)]
+      @generalize-n |
+        fix n: Nat {
+          @generalize-t |
+            fix t: Sort {
+              @generalize-count |
+                fix count: Nat {
+                  @generalize-value |
+                    fix value: Nat {
+                      @generalize-weights |
+                        fix weights: NatSeq {
+                          @given-s-distinct |
+                            assume listsWithoutRepetition(s, n) {
+                              @s-distinct |
+                                listsWithoutRepetition(s, n)
+                                [by hypothesis given-s-distinct]
+                              @given-the-class-inside |
+                                assume (forall a: Item;
+                                     inClass(a) ->
+                                     (exists j: Nat; lessThan(j, n) and at(s, j) = a)) {
+                                  @the-class-inside |
+                                    (forall a: Item;
+                                       inClass(a) ->
+                                       (exists j: Nat; lessThan(j, n) and at(s, j) = a))
+                                    [by hypothesis given-the-class-inside]
+                                  @given-the-class-listing |
+                                    assume (listsWithoutRepetition(t, count) and
+                                       (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                       (forall a: Item;
+                                          inClass(a) ->
+                                          (exists j: Nat; lessThan(j, count) and at(t, j) = a))) {
+                                      @the-class-listing |
+                                        (listsWithoutRepetition(t, count) and
+                                         (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                         (forall a: Item;
+                                            inClass(a) ->
+                                            (exists j: Nat; lessThan(j, count) and at(t, j) = a)))
+                                        [by hypothesis given-the-class-listing]
+                                      @given-the-weights |
+                                        assume (forall j: Nat;
+                                             lessThan(j, n) ->
+                                             ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                                              ((not inClass(at(s, j))) and
+                                               atNatSeq(weights, j) = ZERO))) {
+                                          @the-weights |
+                                            (forall j: Nat;
+                                               lessThan(j, n) ->
+                                               ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                                                ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO)))
+                                            [by hypothesis given-the-weights]
+                                          @with-indicator |
+                                            unpack indicator: NatSeq from an-indicator-exists {
+                                              @the-indicator-everywhere |
+                                                forall i: Nat;
+                                                  ((inClass(at(s, i)) and atNatSeq(indicator, i) = ONE) or
+                                                   ((not inClass(at(s, i))) and atNatSeq(indicator, i) = ZERO))
+                                                [by hypothesis with-indicator]
+                                              @generalize-index |
+                                                fix index: Nat {
+                                                  @given-index-below-n |
+                                                    assume lessThan(index, n) {
+                                                      @conclusion-the-indicator-at-index |
+                                                        ((inClass(at(s, index)) and
+                                                          atNatSeq(indicator, index) = ONE) or
+                                                         ((not inClass(at(s, index))) and
+                                                          atNatSeq(indicator, index) = ZERO))
+                                                        [using specialize the-indicator-everywhere(index)]
+                                                    }
+                                                  @index-below-n-implies-the-indicator |
+                                                    lessThan(index, n) ->
+                                                    ((inClass(at(s, index)) and
+                                                      atNatSeq(indicator, index) = ONE) or
+                                                     ((not inClass(at(s, index))) and
+                                                      atNatSeq(indicator, index) = ZERO))
+                                                    [by discharge given-index-below-n]
+                                                }
+                                              @the-indicator-below-n |
+                                                (forall j: Nat;
+                                                   lessThan(j, n) ->
+                                                   ((inClass(at(s, j)) and atNatSeq(indicator, j) = ONE) or
+                                                    ((not inClass(at(s, j))) and
+                                                     atNatSeq(indicator, j) = ZERO)))
+                                                [by generalize generalize-index]
+                                              @the-count-is-the-sum |
+                                                count = sumUpTo(indicator, n)
+                                                [using specialize the-count-is-the-indicator-sum(s, n, t,
+                                                  count, indicator) s-distinct the-class-inside
+                                                  the-class-listing the-indicator-below-n]
+                                              @generalize-index2 |
+                                                fix index2: Nat {
+                                                  @given-index2-below-n |
+                                                    assume lessThan(index2, n) {
+                                                      @index2-below-n |
+                                                        lessThan(index2, n)
+                                                        [by hypothesis given-index2-below-n]
+                                                      @the-weight-at-index2 |
+                                                        ((inClass(at(s, index2)) and
+                                                          atNatSeq(weights, index2) = value) or
+                                                         ((not inClass(at(s, index2))) and
+                                                          atNatSeq(weights, index2) = ZERO))
+                                                        [using specialize the-weights(index2) index2-below-n]
+                                                      @the-indicator-at-index2 |
+                                                        ((inClass(at(s, index2)) and
+                                                          atNatSeq(indicator, index2) = ONE) or
+                                                         ((not inClass(at(s, index2))) and
+                                                          atNatSeq(indicator, index2) = ZERO))
+                                                        [using specialize the-indicator-everywhere(index2)]
+                                                      @one-times-value |
+                                                        mul(ONE, value) = value
+                                                        [using specialize peano.mulOneLeft(value)]
+                                                      @zero-times-value |
+                                                        mul(ZERO, value) = ZERO
+                                                        [using specialize peano.mulZeroLeft(value)]
+                                                      @both-are-one-and-value-or-both-zero |
+                                                        (atNatSeq(weights, index2) = value and
+                                                         atNatSeq(indicator, index2) = ONE) or
+                                                        (atNatSeq(weights, index2) = ZERO and
+                                                         atNatSeq(indicator, index2) = ZERO)
+                                                        [using tautology the-weight-at-index2
+                                                          the-indicator-at-index2]
+                                                      @conclusion-the-weight-is-a-multiple |
+                                                        atNatSeq(weights, index2) =
+                                                          mul(atNatSeq(indicator, index2), value)
+                                                        [by common_conclusion both-are-one-and-value-or-both-zero
+                                                          when-in-the-class when-not-in-the-class]
+                                                      @when-in-the-class |
+                                                        assume atNatSeq(weights, index2) = value and
+                                                          atNatSeq(indicator, index2) = ONE {
+                                                          @the-value-and-one |
+                                                            atNatSeq(weights, index2) = value and
+                                                            atNatSeq(indicator, index2) = ONE
+                                                            [by hypothesis when-in-the-class]
+                                                          @the-weight-is-the-value |
+                                                            atNatSeq(weights, index2) = value
+                                                            [by and_lhs the-value-and-one]
+                                                          @the-indicator-is-one |
+                                                            atNatSeq(indicator, index2) = ONE
+                                                            [by and_rhs the-value-and-one]
+                                                          @conclusion-the-value-is-one-times-it |
+                                                            atNatSeq(weights, index2) =
+                                                              mul(atNatSeq(indicator, index2), value)
+                                                            [using chain the-weight-is-the-value the-indicator-is-one
+                                                              one-times-value]
+                                                        }
+                                                      @when-not-in-the-class |
+                                                        assume atNatSeq(weights, index2) = ZERO and
+                                                          atNatSeq(indicator, index2) = ZERO {
+                                                          @both-zero |
+                                                            atNatSeq(weights, index2) = ZERO and
+                                                            atNatSeq(indicator, index2) = ZERO
+                                                            [by hypothesis when-not-in-the-class]
+                                                          @the-weight-is-zero |
+                                                            atNatSeq(weights, index2) = ZERO
+                                                            [by and_lhs both-zero]
+                                                          @the-indicator-is-zero |
+                                                            atNatSeq(indicator, index2) = ZERO
+                                                            [by and_rhs both-zero]
+                                                          @conclusion-zero-is-zero-times-the-value |
+                                                            atNatSeq(weights, index2) =
+                                                              mul(atNatSeq(indicator, index2), value)
+                                                            [using chain the-weight-is-zero the-indicator-is-zero
+                                                              zero-times-value]
+                                                        }
+                                                    }
+                                                  @index2-below-n-implies-a-multiple |
+                                                    lessThan(index2, n) ->
+                                                    atNatSeq(weights, index2) =
+                                                      mul(atNatSeq(indicator, index2), value)
+                                                    [by discharge given-index2-below-n]
+                                                }
+                                              @the-weights-are-multiples |
+                                                forall index2: Nat;
+                                                  lessThan(index2, n) ->
+                                                  atNatSeq(weights, index2) =
+                                                    mul(atNatSeq(indicator, index2), value)
+                                                [by generalize generalize-index2]
+                                              @the-sum-is-a-multiple |
+                                                sumUpTo(weights, n) = mul(sumUpTo(indicator, n), value)
+                                                [using specialize peano.aSumOfMultiplesIsAMultiple(
+                                                  indicator, weights, value, n) the-weights-are-multiples]
+                                              @conclusion-the-sum-is-the-count-times-the-value |
+                                                sumUpTo(weights, n) = mul(count, value)
+                                                [using chain the-sum-is-a-multiple the-count-is-the-sum]
+                                            }
+                                          @conclusion-the-weighted-sum |
+                                            sumUpTo(weights, n) = mul(count, value)
+                                            [by unpacked with-indicator]
+                                        }
+                                      @the-weights-imply-the-sum |
+                                        (forall j: Nat;
+                                           lessThan(j, n) ->
+                                           ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                                            ((not inClass(at(s, j))) and
+                                             atNatSeq(weights, j) = ZERO))) ->
+                                        sumUpTo(weights, n) = mul(count, value)
+                                        [by discharge given-the-weights]
+                                    }
+                                  @the-class-listing-implies-the-sum |
+                                    (listsWithoutRepetition(t, count) and
+                                     (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                     (forall a: Item;
+                                        inClass(a) ->
+                                        (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                                    (forall j: Nat;
+                                       lessThan(j, n) ->
+                                       ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                                        ((not inClass(at(s, j))) and
+                                         atNatSeq(weights, j) = ZERO))) ->
+                                    sumUpTo(weights, n) = mul(count, value)
+                                    [by discharge given-the-class-listing]
+                                }
+                              @the-class-inside-implies-the-sum |
+                                (forall a: Item;
+                                   inClass(a) ->
+                                   (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                                (listsWithoutRepetition(t, count) and
+                                 (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                                 (forall a: Item;
+                                    inClass(a) ->
+                                    (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                                (forall j: Nat;
+                                   lessThan(j, n) ->
+                                   ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                                    ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+                                sumUpTo(weights, n) = mul(count, value)
+                                [by discharge given-the-class-inside]
+                            }
+                          @s-distinct-implies-the-sum |
+                            listsWithoutRepetition(s, n) ->
+                            (forall a: Item;
+                               inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                            (listsWithoutRepetition(t, count) and
+                             (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                             (forall a: Item;
+                                inClass(a) ->
+                                (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                                ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+                            sumUpTo(weights, n) = mul(count, value)
+                            [by discharge given-s-distinct]
+                        }
+                      @discharge-weights |
+                        forall weights: NatSeq;
+                          listsWithoutRepetition(s, n) ->
+                          (forall a: Item;
+                             inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                          (listsWithoutRepetition(t, count) and
+                           (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                           (forall a: Item;
+                              inClass(a) ->
+                              (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                          (forall j: Nat;
+                             lessThan(j, n) ->
+                             ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                              ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+                          sumUpTo(weights, n) = mul(count, value)
+                        [by generalize generalize-weights]
+                    }
+                  @discharge-value |
+                    forall value: Nat; forall weights: NatSeq;
+                      listsWithoutRepetition(s, n) ->
+                      (forall a: Item;
+                         inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                      (listsWithoutRepetition(t, count) and
+                       (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                       (forall a: Item;
+                          inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                      (forall j: Nat;
+                         lessThan(j, n) ->
+                         ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                          ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+                      sumUpTo(weights, n) = mul(count, value)
+                    [by generalize generalize-value]
+                }
+              @discharge-count |
+                forall count: Nat; forall value: Nat; forall weights: NatSeq;
+                  listsWithoutRepetition(s, n) ->
+                  (forall a: Item;
+                     inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+                  (listsWithoutRepetition(t, count) and
+                   (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+                   (forall a: Item;
+                      inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+                  (forall j: Nat;
+                     lessThan(j, n) ->
+                     ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                      ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+                  sumUpTo(weights, n) = mul(count, value)
+                [by generalize generalize-count]
+            }
+          @discharge-t |
+            forall t: Sort; forall count: Nat; forall value: Nat; forall weights: NatSeq;
+              listsWithoutRepetition(s, n) ->
+              (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+              (listsWithoutRepetition(t, count) and
+               (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+               (forall a: Item;
+                  inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+              (forall j: Nat;
+                 lessThan(j, n) ->
+                 ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+                  ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+              sumUpTo(weights, n) = mul(count, value)
+            [by generalize generalize-t]
+        }
+      @discharge-n |
+        forall n: Nat; forall t: Sort; forall count: Nat; forall value: Nat; forall weights: NatSeq;
+          listsWithoutRepetition(s, n) ->
+          (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+          (listsWithoutRepetition(t, count) and
+           (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+           (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+          (forall j: Nat;
+             lessThan(j, n) ->
+             ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+              ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+          sumUpTo(weights, n) = mul(count, value)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Sort; forall n: Nat; forall t: Sort; forall count: Nat; forall value: Nat;
+    forall weights: NatSeq;
+      listsWithoutRepetition(s, n) ->
+      (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, n) and at(s, j) = a)) ->
+      (listsWithoutRepetition(t, count) and
+       (forall j: Nat; lessThan(j, count) -> inClass(at(t, j))) and
+       (forall a: Item; inClass(a) -> (exists j: Nat; lessThan(j, count) and at(t, j) = a))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         ((inClass(at(s, j)) and atNatSeq(weights, j) = value) or
+          ((not inClass(at(s, j))) and atNatSeq(weights, j) = ZERO))) ->
+      sumUpTo(weights, n) = mul(count, value)
     [by generalize generalize-s]
 qed

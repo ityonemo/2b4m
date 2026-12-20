@@ -1,0 +1,1196 @@
+// std/peano/indexed/double-count.b4m — COUNTING A RELATION BY ROWS AND BY COLUMNS.
+//
+// A relation `related(a, b)` between two kinds of item, rows `Row` and columns `Column`, each kind
+// listed in full. Counting, for each row, the columns related to it, and for each column, the rows
+// related to it, gives two sequences of counts with the same total
+// (`aRelationHasEqualRowAndColumnTotals`): both total the related pairs.
+//
+// Each kind of item has its own list sort, `RowSeq` and `ColumnSeq`, a model of
+// std/peano/indexed.b4m's container, so a count is a listing (std/peano/indexed/counting.b4m) on
+// either side. A carrier with two item sorts maps both kinds and both list sorts in one model and
+// discharges the six building postulates with its own.
+//
+// The proof reads each count as the sum of an indicator along the full listing
+// (`aClassCountIsTheSumOfItsIndicator`, on each side through its model) and exchanges the resulting
+// double sum of ones (std/peano/sum/exchange.b4m).
+
+theory indexed <<< "std/peano/indexed.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort NatSeq = peano.NatSeq
+
+const ZERO = peano.ZERO
+const ONE = peano.ONE
+
+oper succ = peano.succ
+oper add = peano.add
+oper atNatSeq = peano.atNatSeq
+oper sumUpTo = peano.sumUpTo
+
+pred lessThan = peano.lessThan
+
+macro lessOrEqual(m, n) = peano.lessOrEqual(m, n)
+
+// -- the two kinds of item and their lists ----------------------------------------------------
+
+sort Row
+sort RowSeq
+sort Column
+sort ColumnSeq
+
+oper atRowSeq(s: RowSeq, i: Nat) => Row
+oper atColumnSeq(s: ColumnSeq, i: Nat) => Column
+
+// the first n entries of a list are pairwise distinct
+
+macro listsWithoutRepetitionRowSeq(s, n) =
+  forall i, j: Nat; lessThan(i, n) -> lessThan(j, n) -> atRowSeq(s, i) = atRowSeq(s, j) -> i = j
+macro listsWithoutRepetitionColumnSeq(s, n) =
+  forall i, j: Nat;
+    lessThan(i, n) -> lessThan(j, n) -> atColumnSeq(s, i) = atColumnSeq(s, j) -> i = j
+
+axiom rowSeqSingleton: forall a: Row; exists s: RowSeq; atRowSeq(s, ZERO) = a
+
+axiom rowSeqConcat:
+  forall s: RowSeq; forall t: RowSeq; forall j: Nat; forall k: Nat; exists concatenation: RowSeq;
+    (forall i: Nat; lessThan(i, j) -> atRowSeq(concatenation, i) = atRowSeq(s, i)) and
+    (forall i: Nat; lessThan(i, k) -> atRowSeq(concatenation, add(j, i)) = atRowSeq(t, i))
+
+axiom rowSeqRemove:
+  forall s: RowSeq; forall k: Nat; forall m: Nat;
+    lessThan(m, succ(k)) ->
+    exists t: RowSeq;
+      (forall i: Nat; lessThan(i, m) -> atRowSeq(t, i) = atRowSeq(s, i)) and
+      (forall i: Nat; lessOrEqual(m, i) -> lessThan(i, k) -> atRowSeq(t, i) = atRowSeq(s, succ(i)))
+
+axiom columnSeqSingleton: forall b: Column; exists s: ColumnSeq; atColumnSeq(s, ZERO) = b
+
+axiom columnSeqConcat:
+  forall s: ColumnSeq; forall t: ColumnSeq; forall j: Nat; forall k: Nat;
+  exists concatenation: ColumnSeq;
+    (forall i: Nat; lessThan(i, j) -> atColumnSeq(concatenation, i) = atColumnSeq(s, i)) and
+    (forall i: Nat; lessThan(i, k) -> atColumnSeq(concatenation, add(j, i)) = atColumnSeq(t, i))
+
+axiom columnSeqRemove:
+  forall s: ColumnSeq; forall k: Nat; forall m: Nat;
+    lessThan(m, succ(k)) ->
+    exists t: ColumnSeq;
+      (forall i: Nat; lessThan(i, m) -> atColumnSeq(t, i) = atColumnSeq(s, i)) and
+      (forall i: Nat;
+         lessOrEqual(m, i) -> lessThan(i, k) -> atColumnSeq(t, i) = atColumnSeq(s, succ(i)))
+
+// What this file proves:
+
+intheory aRelationHasEqualRowAndColumnTotals
+
+model RowSeqIsIndexed {
+  indexed.Sort: RowSeq
+  indexed.Item: Row
+  indexed.at: atRowSeq
+  indexed.indexedSingleton <- rowSeqSingleton
+  indexed.indexedConcat <- rowSeqConcat
+  indexed.indexedRemove <- rowSeqRemove
+}
+
+model ColumnSeqIsIndexed {
+  indexed.Sort: ColumnSeq
+  indexed.Item: Column
+  indexed.at: atColumnSeq
+  indexed.indexedSingleton <- columnSeqSingleton
+  indexed.indexedConcat <- columnSeqConcat
+  indexed.indexedRemove <- columnSeqRemove
+}
+
+// Row i's count is the sum over the columns of the indicator of relation with row i, and column
+// j's count the sum over the rows of the indicator of relation with column j; these are the row
+// sums and the column sums of one array of ones, which have the same total.
+theorem aRelationHasEqualRowAndColumnTotals(related(Row, Column)):
+  forall rows: RowSeq; forall columns: ColumnSeq; forall m: Nat; forall n: Nat;
+  forall row_counts, column_counts: NatSeq;
+    (listsWithoutRepetitionRowSeq(rows, m) and
+     (forall a: Row; exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+    (listsWithoutRepetitionColumnSeq(columns, n) and
+     (forall b: Column; exists j: Nat; lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+    (forall i: Nat;
+       lessThan(i, m) ->
+       (exists t: ColumnSeq;
+          listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+          (forall j: Nat;
+             lessThan(j, atNatSeq(row_counts, i)) ->
+             related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+          (forall b: Column;
+             related(atRowSeq(rows, i), b) ->
+             (exists j: Nat; lessThan(j, atNatSeq(row_counts, i)) and atColumnSeq(t, j) = b)))) ->
+    (forall j: Nat;
+       lessThan(j, n) ->
+       (exists t: RowSeq;
+          listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+          (forall i: Nat;
+             lessThan(i, atNatSeq(column_counts, j)) ->
+             related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+          (forall a: Row;
+             related(a, atColumnSeq(columns, j)) ->
+             (exists i: Nat; lessThan(i, atNatSeq(column_counts, j)) and atRowSeq(t, i) = a)))) ->
+    sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+proof
+  @a-sequence-of-ones-exists |
+    exists s: NatSeq; forall i: Nat; atNatSeq(s, i) = ONE
+    [using specialize peano.aConstantNatSeqExists(ONE)]
+  @generalize-rows |
+    fix rows: RowSeq {
+      @generalize-columns |
+        fix columns: ColumnSeq {
+          @the-totals-agree |
+            forall weights: NatSeq; forall width: Nat; forall height: Nat;
+            forall row_sums, column_sums: NatSeq;
+              (forall i: Nat;
+                 lessThan(i, height) ->
+                 (exists t: NatSeq;
+                    (forall j: Nat;
+                       lessThan(j, width) ->
+                       ((related(atRowSeq(rows, i), atColumnSeq(columns, j)) and
+                         atNatSeq(t, j) = atNatSeq(weights, j)) or
+                        ((not related(atRowSeq(rows, i), atColumnSeq(columns, j))) and
+                         atNatSeq(t, j) = ZERO))) and
+                    atNatSeq(row_sums, i) = sumUpTo(t, width))) ->
+              (forall j: Nat;
+                 lessThan(j, width) ->
+                 (exists t: NatSeq;
+                    (forall i: Nat;
+                       lessThan(i, height) ->
+                       ((related(atRowSeq(rows, i), atColumnSeq(columns, j)) and
+                         atNatSeq(t, i) = atNatSeq(weights, j)) or
+                        ((not related(atRowSeq(rows, i), atColumnSeq(columns, j))) and
+                         atNatSeq(t, i) = ZERO))) and
+                    atNatSeq(column_sums, j) = sumUpTo(t, height))) ->
+              sumUpTo(row_sums, height) = sumUpTo(column_sums, width)
+            [using instantiation peano.theRowAndColumnSumsHaveEqualTotals(
+              (fun i: Nat, j: Nat => related(atRowSeq(rows, i), atColumnSeq(columns, j))))]
+          @generalize-m |
+            fix m: Nat {
+              @generalize-n |
+                fix n: Nat {
+                  @generalize-row-counts |
+                    fix row_counts: NatSeq {
+                      @generalize-column-counts |
+                        fix column_counts: NatSeq {
+                          @given-the-rows |
+                            assume (listsWithoutRepetitionRowSeq(rows, m) and
+                               (forall a: Row; exists i: Nat;
+                                  lessThan(i, m) and atRowSeq(rows, i) = a)) {
+                              @the-rows |
+                                (listsWithoutRepetitionRowSeq(rows, m) and
+                                 (forall a: Row; exists i: Nat;
+                                    lessThan(i, m) and atRowSeq(rows, i) = a))
+                                [by hypothesis given-the-rows]
+                              @rows-distinct |
+                                listsWithoutRepetitionRowSeq(rows, m)
+                                [by and_lhs the-rows]
+                              @rows-cover |
+                                forall a: Row; exists i: Nat;
+                                  lessThan(i, m) and atRowSeq(rows, i) = a
+                                [by and_rhs the-rows]
+                              @given-the-columns |
+                                assume (listsWithoutRepetitionColumnSeq(columns, n) and
+                                   (forall b: Column; exists j: Nat;
+                                      lessThan(j, n) and atColumnSeq(columns, j) = b)) {
+                                  @the-columns |
+                                    (listsWithoutRepetitionColumnSeq(columns, n) and
+                                     (forall b: Column; exists j: Nat;
+                                        lessThan(j, n) and atColumnSeq(columns, j) = b))
+                                    [by hypothesis given-the-columns]
+                                  @columns-distinct |
+                                    listsWithoutRepetitionColumnSeq(columns, n)
+                                    [by and_lhs the-columns]
+                                  @columns-cover |
+                                    forall b: Column; exists j: Nat;
+                                      lessThan(j, n) and atColumnSeq(columns, j) = b
+                                    [by and_rhs the-columns]
+                                  @given-the-row-counts |
+                                    assume (forall i: Nat;
+                                         lessThan(i, m) ->
+                                         (exists t: ColumnSeq;
+                                            listsWithoutRepetitionColumnSeq(t,
+                                              atNatSeq(row_counts, i)) and
+                                            (forall j: Nat;
+                                               lessThan(j, atNatSeq(row_counts, i)) ->
+                                               related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                                            (forall b: Column;
+                                               related(atRowSeq(rows, i), b) ->
+                                               (exists j: Nat;
+                                                  lessThan(j, atNatSeq(row_counts, i)) and
+                                                  atColumnSeq(t, j) = b)))) {
+                                      @the-row-counts |
+                                        (forall i: Nat;
+                                           lessThan(i, m) ->
+                                           (exists t: ColumnSeq;
+                                              listsWithoutRepetitionColumnSeq(t,
+                                                atNatSeq(row_counts, i)) and
+                                              (forall j: Nat;
+                                                 lessThan(j, atNatSeq(row_counts, i)) ->
+                                                 related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                                              (forall b: Column;
+                                                 related(atRowSeq(rows, i), b) ->
+                                                 (exists j: Nat;
+                                                    lessThan(j, atNatSeq(row_counts, i)) and
+                                                    atColumnSeq(t, j) = b))))
+                                        [by hypothesis given-the-row-counts]
+                                      @given-the-column-counts |
+                                        assume (forall j: Nat;
+                                             lessThan(j, n) ->
+                                             (exists t: RowSeq;
+                                                listsWithoutRepetitionRowSeq(t,
+                                                  atNatSeq(column_counts, j)) and
+                                                (forall i: Nat;
+                                                   lessThan(i, atNatSeq(column_counts, j)) ->
+                                                   related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                                (forall a: Row;
+                                                   related(a, atColumnSeq(columns, j)) ->
+                                                   (exists i: Nat;
+                                                      lessThan(i, atNatSeq(column_counts, j)) and
+                                                      atRowSeq(t, i) = a)))) {
+                                          @the-column-counts |
+                                            (forall j: Nat;
+                                               lessThan(j, n) ->
+                                               (exists t: RowSeq;
+                                                  listsWithoutRepetitionRowSeq(t,
+                                                    atNatSeq(column_counts, j)) and
+                                                  (forall i: Nat;
+                                                     lessThan(i, atNatSeq(column_counts, j)) ->
+                                                     related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                                  (forall a: Row;
+                                                     related(a, atColumnSeq(columns, j)) ->
+                                                     (exists i: Nat;
+                                                        lessThan(i, atNatSeq(column_counts, j)) and
+                                                        atRowSeq(t, i) = a))))
+                                            [by hypothesis given-the-column-counts]
+                                          @with-ones |
+                                            unpack ones: NatSeq from a-sequence-of-ones-exists {
+                                              @every-entry-is-one |
+                                                forall i: Nat; atNatSeq(ones, i) = ONE
+                                                [by hypothesis with-ones]
+                                              // each row count is the sum of its indicator along the columns.
+                                              @generalize-row |
+                                                fix row: Nat {
+                                                  @given-row-below-m |
+                                                    assume lessThan(row, m) {
+                                                      @row-below-m |
+                                                        lessThan(row, m)
+                                                        [by hypothesis given-row-below-m]
+                                                      @the-row-class-count |
+                                                        forall listing: ColumnSeq; forall length: Nat;
+                                                        forall class_listing: ColumnSeq; forall count: Nat;
+                                                        forall indicator: NatSeq;
+                                                          listsWithoutRepetitionColumnSeq(listing, length) ->
+                                                          (forall b: Column;
+                                                             related(atRowSeq(rows, row), b) ->
+                                                             (exists j: Nat;
+                                                                lessThan(j, length) and atColumnSeq(listing, j) = b)) ->
+                                                          (listsWithoutRepetitionColumnSeq(class_listing, count) and
+                                                           (forall j: Nat;
+                                                              lessThan(j, count) ->
+                                                              related(atRowSeq(rows, row),
+                                                                atColumnSeq(class_listing, j))) and
+                                                           (forall b: Column;
+                                                              related(atRowSeq(rows, row), b) ->
+                                                              (exists j: Nat;
+                                                                 lessThan(j, count) and
+                                                                 atColumnSeq(class_listing, j) = b))) ->
+                                                          (forall j: Nat;
+                                                             lessThan(j, length) ->
+                                                             ((related(atRowSeq(rows, row), atColumnSeq(listing, j)) and
+                                                               atNatSeq(indicator, j) = ONE) or
+                                                              ((not related(atRowSeq(rows, row),
+                                                                  atColumnSeq(listing, j))) and
+                                                               atNatSeq(indicator, j) = ZERO))) ->
+                                                          count = sumUpTo(indicator, length)
+                                                        [using model(ColumnSeqIsIndexed)
+                                                          peano.aClassCountIsTheSumOfItsIndicator(
+                                                            (fun b: Column => related(atRowSeq(rows, row), b)))]
+                                                      @row-indicators-exist |
+                                                        forall value: Nat; exists t: NatSeq; forall j: Nat;
+                                                          ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                            atNatSeq(t, j) = value) or
+                                                           ((not related(atRowSeq(rows, row),
+                                                               atColumnSeq(columns, j))) and
+                                                            atNatSeq(t, j) = ZERO))
+                                                        [using instantiation peano.aRestrictionOfAConstantExists(
+                                                          (fun j: Nat =>
+                                                             related(atRowSeq(rows, row), atColumnSeq(columns, j))))]
+                                                      @a-row-indicator-exists |
+                                                        exists t: NatSeq; forall j: Nat;
+                                                          ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                            atNatSeq(t, j) = ONE) or
+                                                           ((not related(atRowSeq(rows, row),
+                                                               atColumnSeq(columns, j))) and
+                                                            atNatSeq(t, j) = ZERO))
+                                                        [using specialize row-indicators-exist(ONE)]
+                                                      @the-row-is-listed |
+                                                        exists t: ColumnSeq;
+                                                          listsWithoutRepetitionColumnSeq(t,
+                                                            atNatSeq(row_counts, row)) and
+                                                          (forall j: Nat;
+                                                             lessThan(j, atNatSeq(row_counts, row)) ->
+                                                             related(atRowSeq(rows, row), atColumnSeq(t, j))) and
+                                                          (forall b: Column;
+                                                             related(atRowSeq(rows, row), b) ->
+                                                             (exists j: Nat;
+                                                                lessThan(j, atNatSeq(row_counts, row)) and
+                                                                atColumnSeq(t, j) = b))
+                                                        [using specialize the-row-counts(row) row-below-m]
+                                                      @generalize-item |
+                                                        fix item: Column {
+                                                          @item-is-a-column |
+                                                            exists j: Nat;
+                                                              lessThan(j, n) and atColumnSeq(columns, j) = item
+                                                            [using specialize columns-cover(item)]
+                                                          @conclusion-a-related-item-is-a-column |
+                                                            related(atRowSeq(rows, row), item) ->
+                                                            (exists j: Nat;
+                                                               lessThan(j, n) and atColumnSeq(columns, j) = item)
+                                                            [using tautology item-is-a-column]
+                                                        }
+                                                      @the-row-class-is-among-the-columns |
+                                                        forall b: Column;
+                                                          related(atRowSeq(rows, row), b) ->
+                                                          (exists j: Nat;
+                                                             lessThan(j, n) and atColumnSeq(columns, j) = b)
+                                                        [by generalize generalize-item]
+                                                      @with-row-listing |
+                                                        unpack row_listing: ColumnSeq from the-row-is-listed {
+                                                          @row-listing-lists-the-class |
+                                                            listsWithoutRepetitionColumnSeq(row_listing,
+                                                              atNatSeq(row_counts, row)) and
+                                                            (forall j: Nat;
+                                                               lessThan(j, atNatSeq(row_counts, row)) ->
+                                                               related(atRowSeq(rows, row),
+                                                                 atColumnSeq(row_listing, j))) and
+                                                            (forall b: Column;
+                                                               related(atRowSeq(rows, row), b) ->
+                                                               (exists j: Nat;
+                                                                  lessThan(j, atNatSeq(row_counts, row)) and
+                                                                  atColumnSeq(row_listing, j) = b))
+                                                            [by hypothesis with-row-listing]
+                                                          @with-row-indicator |
+                                                            unpack row_indicator: NatSeq from a-row-indicator-exists {
+                                                              @row-indicator-everywhere |
+                                                                forall j: Nat;
+                                                                  ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                                    atNatSeq(row_indicator, j) = ONE) or
+                                                                   ((not related(atRowSeq(rows, row),
+                                                                       atColumnSeq(columns, j))) and
+                                                                    atNatSeq(row_indicator, j) = ZERO))
+                                                                [by hypothesis with-row-indicator]
+                                                              @generalize-column |
+                                                                fix column: Nat {
+                                                                  @row-indicator-at-column |
+                                                                    ((related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, column)) and
+                                                                      atNatSeq(row_indicator, column) = ONE) or
+                                                                     ((not related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column))) and
+                                                                      atNatSeq(row_indicator, column) = ZERO))
+                                                                    [using specialize row-indicator-everywhere(column)]
+                                                                  @one-at-column |
+                                                                    atNatSeq(ones, column) = ONE
+                                                                    [using specialize every-entry-is-one(column)]
+                                                                  @row-indicator-weighted-at-column |
+                                                                    ((related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, column)) and
+                                                                      atNatSeq(row_indicator, column) = atNatSeq(ones, column)) or
+                                                                     ((not related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column))) and
+                                                                      atNatSeq(row_indicator, column) = ZERO))
+                                                                    [by rewrite one-at-column row-indicator-at-column]
+                                                                  @conclusion-row-indicator-at-column |
+                                                                    (lessThan(column, n) ->
+                                                                     ((related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column)) and
+                                                                       atNatSeq(row_indicator, column) = ONE) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, column))) and
+                                                                       atNatSeq(row_indicator, column) = ZERO))) and
+                                                                    (lessThan(column, n) ->
+                                                                     ((related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column)) and
+                                                                       atNatSeq(row_indicator, column) = atNatSeq(ones, column)) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, column))) and
+                                                                       atNatSeq(row_indicator, column) = ZERO)))
+                                                                    [using tautology row-indicator-at-column
+                                                                      row-indicator-weighted-at-column]
+                                                                }
+                                                              @row-indicator-below-n |
+                                                                forall column: Nat;
+                                                                  (lessThan(column, n) ->
+                                                                   ((related(atRowSeq(rows, row),
+                                                                       atColumnSeq(columns, column)) and
+                                                                     atNatSeq(row_indicator, column) = ONE) or
+                                                                    ((not related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, column))) and
+                                                                     atNatSeq(row_indicator, column) = ZERO))) and
+                                                                  (lessThan(column, n) ->
+                                                                   ((related(atRowSeq(rows, row),
+                                                                       atColumnSeq(columns, column)) and
+                                                                     atNatSeq(row_indicator, column) = atNatSeq(ones, column)) or
+                                                                    ((not related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, column))) and
+                                                                     atNatSeq(row_indicator, column) = ZERO)))
+                                                                [by generalize generalize-column]
+                                                              @generalize-column2 |
+                                                                fix column2: Nat {
+                                                                  @both-at-column2 |
+                                                                    (lessThan(column2, n) ->
+                                                                     ((related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column2)) and
+                                                                       atNatSeq(row_indicator, column2) = ONE) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, column2))) and
+                                                                       atNatSeq(row_indicator, column2) = ZERO))) and
+                                                                    (lessThan(column2, n) ->
+                                                                     ((related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column2)) and
+                                                                       atNatSeq(row_indicator, column2) =
+                                                                         atNatSeq(ones, column2)) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, column2))) and
+                                                                       atNatSeq(row_indicator, column2) = ZERO)))
+                                                                    [using specialize row-indicator-below-n(column2)]
+                                                                  @conclusion-indicator-at-column2 |
+                                                                    lessThan(column2, n) ->
+                                                                    ((related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, column2)) and
+                                                                      atNatSeq(row_indicator, column2) = ONE) or
+                                                                     ((not related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column2))) and
+                                                                      atNatSeq(row_indicator, column2) = ZERO))
+                                                                    [by and_lhs both-at-column2]
+                                                                }
+                                                              @row-indicator-counts |
+                                                                forall j: Nat;
+                                                                  lessThan(j, n) ->
+                                                                  ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                                    atNatSeq(row_indicator, j) = ONE) or
+                                                                   ((not related(atRowSeq(rows, row),
+                                                                       atColumnSeq(columns, j))) and
+                                                                    atNatSeq(row_indicator, j) = ZERO))
+                                                                [by generalize generalize-column2]
+                                                              @generalize-column3 |
+                                                                fix column3: Nat {
+                                                                  @both-at-column3 |
+                                                                    (lessThan(column3, n) ->
+                                                                     ((related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column3)) and
+                                                                       atNatSeq(row_indicator, column3) = ONE) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, column3))) and
+                                                                       atNatSeq(row_indicator, column3) = ZERO))) and
+                                                                    (lessThan(column3, n) ->
+                                                                     ((related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column3)) and
+                                                                       atNatSeq(row_indicator, column3) =
+                                                                         atNatSeq(ones, column3)) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, column3))) and
+                                                                       atNatSeq(row_indicator, column3) = ZERO)))
+                                                                    [using specialize row-indicator-below-n(column3)]
+                                                                  @conclusion-weighted-at-column3 |
+                                                                    lessThan(column3, n) ->
+                                                                    ((related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, column3)) and
+                                                                      atNatSeq(row_indicator, column3) =
+                                                                        atNatSeq(ones, column3)) or
+                                                                     ((not related(atRowSeq(rows, row),
+                                                                         atColumnSeq(columns, column3))) and
+                                                                      atNatSeq(row_indicator, column3) = ZERO))
+                                                                    [by and_rhs both-at-column3]
+                                                                }
+                                                              @row-indicator-restricts-the-ones |
+                                                                forall j: Nat;
+                                                                  lessThan(j, n) ->
+                                                                  ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                                    atNatSeq(row_indicator, j) = atNatSeq(ones, j)) or
+                                                                   ((not related(atRowSeq(rows, row),
+                                                                       atColumnSeq(columns, j))) and
+                                                                    atNatSeq(row_indicator, j) = ZERO))
+                                                                [by generalize generalize-column3]
+                                                              @the-row-count-is-the-indicator-sum |
+                                                                atNatSeq(row_counts, row) = sumUpTo(row_indicator, n)
+                                                                [using specialize the-row-class-count(columns, n,
+                                                                  row_listing, atNatSeq(row_counts, row), row_indicator)
+                                                                  columns-distinct the-row-class-is-among-the-columns
+                                                                  row-listing-lists-the-class row-indicator-counts]
+                                                              @the-row-indicator-realizes-the-count |
+                                                                (forall j: Nat;
+                                                                   lessThan(j, n) ->
+                                                                   ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                                     atNatSeq(row_indicator, j) = atNatSeq(ones, j)) or
+                                                                    ((not related(atRowSeq(rows, row),
+                                                                        atColumnSeq(columns, j))) and
+                                                                     atNatSeq(row_indicator, j) = ZERO))) and
+                                                                atNatSeq(row_counts, row) = sumUpTo(row_indicator, n)
+                                                                [by both row-indicator-restricts-the-ones
+                                                                  the-row-count-is-the-indicator-sum]
+                                                              @conclusion-the-row-count-is-a-row-sum |
+                                                                exists t: NatSeq;
+                                                                  (forall j: Nat;
+                                                                     lessThan(j, n) ->
+                                                                     ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                                       atNatSeq(t, j) = atNatSeq(ones, j)) or
+                                                                      ((not related(atRowSeq(rows, row),
+                                                                          atColumnSeq(columns, j))) and
+                                                                       atNatSeq(t, j) = ZERO))) and
+                                                                  atNatSeq(row_counts, row) = sumUpTo(t, n)
+                                                                [by witness(row_indicator)
+                                                                  the-row-indicator-realizes-the-count]
+                                                            }
+                                                          @conclusion-the-row-count-is-a-row-sum-of-the-listing |
+                                                            exists t: NatSeq;
+                                                              (forall j: Nat;
+                                                                 lessThan(j, n) ->
+                                                                 ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                                   atNatSeq(t, j) = atNatSeq(ones, j)) or
+                                                                  ((not related(atRowSeq(rows, row),
+                                                                      atColumnSeq(columns, j))) and
+                                                                   atNatSeq(t, j) = ZERO))) and
+                                                              atNatSeq(row_counts, row) = sumUpTo(t, n)
+                                                            [by unpacked with-row-indicator]
+                                                        }
+                                                      @conclusion-the-row-count-at-row-is-a-row-sum |
+                                                        exists t: NatSeq;
+                                                          (forall j: Nat;
+                                                             lessThan(j, n) ->
+                                                             ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                               atNatSeq(t, j) = atNatSeq(ones, j)) or
+                                                              ((not related(atRowSeq(rows, row),
+                                                                  atColumnSeq(columns, j))) and
+                                                               atNatSeq(t, j) = ZERO))) and
+                                                          atNatSeq(row_counts, row) = sumUpTo(t, n)
+                                                        [by unpacked with-row-listing]
+                                                    }
+                                                  @row-below-m-implies-a-row-sum |
+                                                    lessThan(row, m) ->
+                                                    (exists t: NatSeq;
+                                                       (forall j: Nat;
+                                                          lessThan(j, n) ->
+                                                          ((related(atRowSeq(rows, row), atColumnSeq(columns, j)) and
+                                                            atNatSeq(t, j) = atNatSeq(ones, j)) or
+                                                           ((not related(atRowSeq(rows, row),
+                                                               atColumnSeq(columns, j))) and
+                                                            atNatSeq(t, j) = ZERO))) and
+                                                       atNatSeq(row_counts, row) = sumUpTo(t, n))
+                                                    [by discharge given-row-below-m]
+                                                }
+                                              @the-row-counts-are-row-sums |
+                                                (forall i: Nat;
+                                                   lessThan(i, m) ->
+                                                   (exists t: NatSeq;
+                                                      (forall j: Nat;
+                                                         lessThan(j, n) ->
+                                                         ((related(atRowSeq(rows, i), atColumnSeq(columns, j)) and
+                                                           atNatSeq(t, j) = atNatSeq(ones, j)) or
+                                                          ((not related(atRowSeq(rows, i),
+                                                              atColumnSeq(columns, j))) and
+                                                           atNatSeq(t, j) = ZERO))) and
+                                                      atNatSeq(row_counts, i) = sumUpTo(t, n)))
+                                                [by generalize generalize-row]
+                                              // each column count is the sum of its indicator along the rows.
+                                              @generalize-column4 |
+                                                fix column4: Nat {
+                                                  @given-column4-below-n |
+                                                    assume lessThan(column4, n) {
+                                                      @column4-below-n |
+                                                        lessThan(column4, n)
+                                                        [by hypothesis given-column4-below-n]
+                                                      @the-column-class-count |
+                                                        forall listing: RowSeq; forall length: Nat;
+                                                        forall class_listing: RowSeq; forall count: Nat;
+                                                        forall indicator: NatSeq;
+                                                          listsWithoutRepetitionRowSeq(listing, length) ->
+                                                          (forall a: Row;
+                                                             related(a, atColumnSeq(columns, column4)) ->
+                                                             (exists j: Nat;
+                                                                lessThan(j, length) and atRowSeq(listing, j) = a)) ->
+                                                          (listsWithoutRepetitionRowSeq(class_listing, count) and
+                                                           (forall j: Nat;
+                                                              lessThan(j, count) ->
+                                                              related(atRowSeq(class_listing, j),
+                                                                atColumnSeq(columns, column4))) and
+                                                           (forall a: Row;
+                                                              related(a, atColumnSeq(columns, column4)) ->
+                                                              (exists j: Nat;
+                                                                 lessThan(j, count) and atRowSeq(class_listing, j) = a))) ->
+                                                          (forall j: Nat;
+                                                             lessThan(j, length) ->
+                                                             ((related(atRowSeq(listing, j),
+                                                                 atColumnSeq(columns, column4)) and
+                                                               atNatSeq(indicator, j) = ONE) or
+                                                              ((not related(atRowSeq(listing, j),
+                                                                  atColumnSeq(columns, column4))) and
+                                                               atNatSeq(indicator, j) = ZERO))) ->
+                                                          count = sumUpTo(indicator, length)
+                                                        [using model(RowSeqIsIndexed)
+                                                          peano.aClassCountIsTheSumOfItsIndicator(
+                                                            (fun a: Row => related(a, atColumnSeq(columns, column4))))]
+                                                      @column-indicators-exist |
+                                                        forall value: Nat; exists t: NatSeq; forall i: Nat;
+                                                          ((related(atRowSeq(rows, i),
+                                                              atColumnSeq(columns, column4)) and
+                                                            atNatSeq(t, i) = value) or
+                                                           ((not related(atRowSeq(rows, i),
+                                                               atColumnSeq(columns, column4))) and
+                                                            atNatSeq(t, i) = ZERO))
+                                                        [using instantiation peano.aRestrictionOfAConstantExists(
+                                                          (fun i: Nat =>
+                                                             related(atRowSeq(rows, i), atColumnSeq(columns, column4))))]
+                                                      @a-column-indicator-exists |
+                                                        exists t: NatSeq; forall i: Nat;
+                                                          ((related(atRowSeq(rows, i),
+                                                              atColumnSeq(columns, column4)) and
+                                                            atNatSeq(t, i) = ONE) or
+                                                           ((not related(atRowSeq(rows, i),
+                                                               atColumnSeq(columns, column4))) and
+                                                            atNatSeq(t, i) = ZERO))
+                                                        [using specialize column-indicators-exist(ONE)]
+                                                      @the-column-is-listed |
+                                                        exists t: RowSeq;
+                                                          listsWithoutRepetitionRowSeq(t,
+                                                            atNatSeq(column_counts, column4)) and
+                                                          (forall i: Nat;
+                                                             lessThan(i, atNatSeq(column_counts, column4)) ->
+                                                             related(atRowSeq(t, i), atColumnSeq(columns, column4))) and
+                                                          (forall a: Row;
+                                                             related(a, atColumnSeq(columns, column4)) ->
+                                                             (exists i: Nat;
+                                                                lessThan(i, atNatSeq(column_counts, column4)) and
+                                                                atRowSeq(t, i) = a))
+                                                        [using specialize the-column-counts(column4)
+                                                          column4-below-n]
+                                                      @generalize-item2 |
+                                                        fix item2: Row {
+                                                          @item2-is-a-row |
+                                                            exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = item2
+                                                            [using specialize rows-cover(item2)]
+                                                          @conclusion-a-related-item-is-a-row |
+                                                            related(item2, atColumnSeq(columns, column4)) ->
+                                                            (exists i: Nat;
+                                                               lessThan(i, m) and atRowSeq(rows, i) = item2)
+                                                            [using tautology item2-is-a-row]
+                                                        }
+                                                      @the-column-class-is-among-the-rows |
+                                                        forall a: Row;
+                                                          related(a, atColumnSeq(columns, column4)) ->
+                                                          (exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)
+                                                        [by generalize generalize-item2]
+                                                      @one-at-column4 |
+                                                        atNatSeq(ones, column4) = ONE
+                                                        [using specialize every-entry-is-one(column4)]
+                                                      @with-column-listing |
+                                                        unpack column_listing: RowSeq from the-column-is-listed {
+                                                          @column-listing-lists-the-class |
+                                                            listsWithoutRepetitionRowSeq(column_listing,
+                                                              atNatSeq(column_counts, column4)) and
+                                                            (forall i: Nat;
+                                                               lessThan(i, atNatSeq(column_counts, column4)) ->
+                                                               related(atRowSeq(column_listing, i),
+                                                                 atColumnSeq(columns, column4))) and
+                                                            (forall a: Row;
+                                                               related(a, atColumnSeq(columns, column4)) ->
+                                                               (exists i: Nat;
+                                                                  lessThan(i, atNatSeq(column_counts, column4)) and
+                                                                  atRowSeq(column_listing, i) = a))
+                                                            [by hypothesis with-column-listing]
+                                                          @with-column-indicator |
+                                                            unpack column_indicator: NatSeq from a-column-indicator-exists {
+                                                              @column-indicator-everywhere |
+                                                                forall i: Nat;
+                                                                  ((related(atRowSeq(rows, i),
+                                                                      atColumnSeq(columns, column4)) and
+                                                                    atNatSeq(column_indicator, i) = ONE) or
+                                                                   ((not related(atRowSeq(rows, i),
+                                                                       atColumnSeq(columns, column4))) and
+                                                                    atNatSeq(column_indicator, i) = ZERO))
+                                                                [by hypothesis with-column-indicator]
+                                                              @generalize-row2 |
+                                                                fix row2: Nat {
+                                                                  @given-row2-below-m |
+                                                                    assume lessThan(row2, m) {
+                                                                      @conclusion-indicator-at-row2 |
+                                                                        ((related(atRowSeq(rows, row2),
+                                                                            atColumnSeq(columns, column4)) and
+                                                                          atNatSeq(column_indicator, row2) = ONE) or
+                                                                         ((not related(atRowSeq(rows, row2),
+                                                                             atColumnSeq(columns, column4))) and
+                                                                          atNatSeq(column_indicator, row2) = ZERO))
+                                                                        [using specialize column-indicator-everywhere(row2)]
+                                                                    }
+                                                                  @row2-below-m-implies-the-indicator |
+                                                                    lessThan(row2, m) ->
+                                                                    ((related(atRowSeq(rows, row2),
+                                                                        atColumnSeq(columns, column4)) and
+                                                                      atNatSeq(column_indicator, row2) = ONE) or
+                                                                     ((not related(atRowSeq(rows, row2),
+                                                                         atColumnSeq(columns, column4))) and
+                                                                      atNatSeq(column_indicator, row2) = ZERO))
+                                                                    [by discharge given-row2-below-m]
+                                                                }
+                                                              @column-indicator-counts |
+                                                                forall i: Nat;
+                                                                  lessThan(i, m) ->
+                                                                  ((related(atRowSeq(rows, i),
+                                                                      atColumnSeq(columns, column4)) and
+                                                                    atNatSeq(column_indicator, i) = ONE) or
+                                                                   ((not related(atRowSeq(rows, i),
+                                                                       atColumnSeq(columns, column4))) and
+                                                                    atNatSeq(column_indicator, i) = ZERO))
+                                                                [by generalize generalize-row2]
+                                                              @generalize-row3 |
+                                                                fix row3: Nat {
+                                                                  @given-row3-below-m |
+                                                                    assume lessThan(row3, m) {
+                                                                      @indicator-at-row3 |
+                                                                        ((related(atRowSeq(rows, row3),
+                                                                            atColumnSeq(columns, column4)) and
+                                                                          atNatSeq(column_indicator, row3) = ONE) or
+                                                                         ((not related(atRowSeq(rows, row3),
+                                                                             atColumnSeq(columns, column4))) and
+                                                                          atNatSeq(column_indicator, row3) = ZERO))
+                                                                        [using specialize column-indicator-everywhere(row3)]
+                                                                      @conclusion-weighted-at-row3 |
+                                                                        ((related(atRowSeq(rows, row3),
+                                                                            atColumnSeq(columns, column4)) and
+                                                                          atNatSeq(column_indicator, row3) =
+                                                                            atNatSeq(ones, column4)) or
+                                                                         ((not related(atRowSeq(rows, row3),
+                                                                             atColumnSeq(columns, column4))) and
+                                                                          atNatSeq(column_indicator, row3) = ZERO))
+                                                                        [by rewrite one-at-column4 indicator-at-row3]
+                                                                    }
+                                                                  @row3-below-m-implies-weighted |
+                                                                    lessThan(row3, m) ->
+                                                                    ((related(atRowSeq(rows, row3),
+                                                                        atColumnSeq(columns, column4)) and
+                                                                      atNatSeq(column_indicator, row3) =
+                                                                        atNatSeq(ones, column4)) or
+                                                                     ((not related(atRowSeq(rows, row3),
+                                                                         atColumnSeq(columns, column4))) and
+                                                                      atNatSeq(column_indicator, row3) = ZERO))
+                                                                    [by discharge given-row3-below-m]
+                                                                }
+                                                              @column-indicator-restricts-the-one |
+                                                                forall i: Nat;
+                                                                  lessThan(i, m) ->
+                                                                  ((related(atRowSeq(rows, i),
+                                                                      atColumnSeq(columns, column4)) and
+                                                                    atNatSeq(column_indicator, i) = atNatSeq(ones, column4)) or
+                                                                   ((not related(atRowSeq(rows, i),
+                                                                       atColumnSeq(columns, column4))) and
+                                                                    atNatSeq(column_indicator, i) = ZERO))
+                                                                [by generalize generalize-row3]
+                                                              @the-column-count-is-the-indicator-sum |
+                                                                atNatSeq(column_counts, column4) =
+                                                                  sumUpTo(column_indicator, m)
+                                                                [using specialize the-column-class-count(rows, m,
+                                                                  column_listing, atNatSeq(column_counts, column4),
+                                                                  column_indicator) rows-distinct
+                                                                  the-column-class-is-among-the-rows
+                                                                  column-listing-lists-the-class column-indicator-counts]
+                                                              @the-column-indicator-realizes-the-count |
+                                                                (forall i: Nat;
+                                                                   lessThan(i, m) ->
+                                                                   ((related(atRowSeq(rows, i),
+                                                                       atColumnSeq(columns, column4)) and
+                                                                     atNatSeq(column_indicator, i) = atNatSeq(ones, column4)) or
+                                                                    ((not related(atRowSeq(rows, i),
+                                                                        atColumnSeq(columns, column4))) and
+                                                                     atNatSeq(column_indicator, i) = ZERO))) and
+                                                                atNatSeq(column_counts, column4) =
+                                                                  sumUpTo(column_indicator, m)
+                                                                [by both column-indicator-restricts-the-one
+                                                                  the-column-count-is-the-indicator-sum]
+                                                              @conclusion-the-column-count-is-a-column-sum |
+                                                                exists t: NatSeq;
+                                                                  (forall i: Nat;
+                                                                     lessThan(i, m) ->
+                                                                     ((related(atRowSeq(rows, i),
+                                                                         atColumnSeq(columns, column4)) and
+                                                                       atNatSeq(t, i) = atNatSeq(ones, column4)) or
+                                                                      ((not related(atRowSeq(rows, i),
+                                                                          atColumnSeq(columns, column4))) and
+                                                                       atNatSeq(t, i) = ZERO))) and
+                                                                  atNatSeq(column_counts, column4) = sumUpTo(t, m)
+                                                                [by witness(column_indicator)
+                                                                  the-column-indicator-realizes-the-count]
+                                                            }
+                                                          @conclusion-the-column-count-is-a-column-sum-of-the-listing |
+                                                            exists t: NatSeq;
+                                                              (forall i: Nat;
+                                                                 lessThan(i, m) ->
+                                                                 ((related(atRowSeq(rows, i),
+                                                                     atColumnSeq(columns, column4)) and
+                                                                   atNatSeq(t, i) = atNatSeq(ones, column4)) or
+                                                                  ((not related(atRowSeq(rows, i),
+                                                                      atColumnSeq(columns, column4))) and
+                                                                   atNatSeq(t, i) = ZERO))) and
+                                                              atNatSeq(column_counts, column4) = sumUpTo(t, m)
+                                                            [by unpacked with-column-indicator]
+                                                        }
+                                                      @conclusion-the-column-count-at-column4-is-a-column-sum |
+                                                        exists t: NatSeq;
+                                                          (forall i: Nat;
+                                                             lessThan(i, m) ->
+                                                             ((related(atRowSeq(rows, i),
+                                                                 atColumnSeq(columns, column4)) and
+                                                               atNatSeq(t, i) = atNatSeq(ones, column4)) or
+                                                              ((not related(atRowSeq(rows, i),
+                                                                  atColumnSeq(columns, column4))) and
+                                                               atNatSeq(t, i) = ZERO))) and
+                                                          atNatSeq(column_counts, column4) = sumUpTo(t, m)
+                                                        [by unpacked with-column-listing]
+                                                    }
+                                                  @column4-below-n-implies-a-column-sum |
+                                                    lessThan(column4, n) ->
+                                                    (exists t: NatSeq;
+                                                       (forall i: Nat;
+                                                          lessThan(i, m) ->
+                                                          ((related(atRowSeq(rows, i),
+                                                              atColumnSeq(columns, column4)) and
+                                                            atNatSeq(t, i) = atNatSeq(ones, column4)) or
+                                                           ((not related(atRowSeq(rows, i),
+                                                               atColumnSeq(columns, column4))) and
+                                                            atNatSeq(t, i) = ZERO))) and
+                                                       atNatSeq(column_counts, column4) = sumUpTo(t, m))
+                                                    [by discharge given-column4-below-n]
+                                                }
+                                              @the-column-counts-are-column-sums |
+                                                (forall j: Nat;
+                                                   lessThan(j, n) ->
+                                                   (exists t: NatSeq;
+                                                      (forall i: Nat;
+                                                         lessThan(i, m) ->
+                                                         ((related(atRowSeq(rows, i), atColumnSeq(columns, j)) and
+                                                           atNatSeq(t, i) = atNatSeq(ones, j)) or
+                                                          ((not related(atRowSeq(rows, i),
+                                                              atColumnSeq(columns, j))) and
+                                                           atNatSeq(t, i) = ZERO))) and
+                                                      atNatSeq(column_counts, j) = sumUpTo(t, m)))
+                                                [by generalize generalize-column4]
+                                              @conclusion-the-counts-have-equal-totals |
+                                                sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                                                [using specialize the-totals-agree(ones, n, m, row_counts,
+                                                  column_counts) the-row-counts-are-row-sums
+                                                  the-column-counts-are-column-sums]
+                                            }
+                                          @conclusion-the-totals-agree |
+                                            sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                                            [by unpacked with-ones]
+                                        }
+                                      @the-column-counts-imply-equal-totals |
+                                        (forall j: Nat;
+                                           lessThan(j, n) ->
+                                           (exists t: RowSeq;
+                                              listsWithoutRepetitionRowSeq(t,
+                                                atNatSeq(column_counts, j)) and
+                                              (forall i: Nat;
+                                                 lessThan(i, atNatSeq(column_counts, j)) ->
+                                                 related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                              (forall a: Row;
+                                                 related(a, atColumnSeq(columns, j)) ->
+                                                 (exists i: Nat;
+                                                    lessThan(i, atNatSeq(column_counts, j)) and
+                                                    atRowSeq(t, i) = a)))) ->
+                                        sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                                        [by discharge given-the-column-counts]
+                                    }
+                                  @the-row-counts-imply-equal-totals |
+                                    (forall i: Nat;
+                                       lessThan(i, m) ->
+                                       (exists t: ColumnSeq;
+                                          listsWithoutRepetitionColumnSeq(t,
+                                            atNatSeq(row_counts, i)) and
+                                          (forall j: Nat;
+                                             lessThan(j, atNatSeq(row_counts, i)) ->
+                                             related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                                          (forall b: Column;
+                                             related(atRowSeq(rows, i), b) ->
+                                             (exists j: Nat;
+                                                lessThan(j, atNatSeq(row_counts, i)) and
+                                                atColumnSeq(t, j) = b)))) ->
+                                    (forall j: Nat;
+                                       lessThan(j, n) ->
+                                       (exists t: RowSeq;
+                                          listsWithoutRepetitionRowSeq(t,
+                                            atNatSeq(column_counts, j)) and
+                                          (forall i: Nat;
+                                             lessThan(i, atNatSeq(column_counts, j)) ->
+                                             related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                          (forall a: Row;
+                                             related(a, atColumnSeq(columns, j)) ->
+                                             (exists i: Nat;
+                                                lessThan(i, atNatSeq(column_counts, j)) and
+                                                atRowSeq(t, i) = a)))) ->
+                                    sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                                    [by discharge given-the-row-counts]
+                                }
+                              @the-columns-imply-equal-totals |
+                                (listsWithoutRepetitionColumnSeq(columns, n) and
+                                 (forall b: Column; exists j: Nat;
+                                    lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+                                (forall i: Nat;
+                                   lessThan(i, m) ->
+                                   (exists t: ColumnSeq;
+                                      listsWithoutRepetitionColumnSeq(t,
+                                        atNatSeq(row_counts, i)) and
+                                      (forall j: Nat;
+                                         lessThan(j, atNatSeq(row_counts, i)) ->
+                                         related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                                      (forall b: Column;
+                                         related(atRowSeq(rows, i), b) ->
+                                         (exists j: Nat;
+                                            lessThan(j, atNatSeq(row_counts, i)) and
+                                            atColumnSeq(t, j) = b)))) ->
+                                (forall j: Nat;
+                                   lessThan(j, n) ->
+                                   (exists t: RowSeq;
+                                      listsWithoutRepetitionRowSeq(t,
+                                        atNatSeq(column_counts, j)) and
+                                      (forall i: Nat;
+                                         lessThan(i, atNatSeq(column_counts, j)) ->
+                                         related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                      (forall a: Row;
+                                         related(a, atColumnSeq(columns, j)) ->
+                                         (exists i: Nat;
+                                            lessThan(i, atNatSeq(column_counts, j)) and
+                                            atRowSeq(t, i) = a)))) ->
+                                sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                                [by discharge given-the-columns]
+                            }
+                          @the-rows-imply-equal-totals |
+                            (listsWithoutRepetitionRowSeq(rows, m) and
+                             (forall a: Row; exists i: Nat;
+                                lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+                            (listsWithoutRepetitionColumnSeq(columns, n) and
+                             (forall b: Column; exists j: Nat;
+                                lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+                            (forall i: Nat;
+                               lessThan(i, m) ->
+                               (exists t: ColumnSeq;
+                                  listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+                                  (forall j: Nat;
+                                     lessThan(j, atNatSeq(row_counts, i)) ->
+                                     related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                                  (forall b: Column;
+                                     related(atRowSeq(rows, i), b) ->
+                                     (exists j: Nat;
+                                        lessThan(j, atNatSeq(row_counts, i)) and
+                                        atColumnSeq(t, j) = b)))) ->
+                            (forall j: Nat;
+                               lessThan(j, n) ->
+                               (exists t: RowSeq;
+                                  listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+                                  (forall i: Nat;
+                                     lessThan(i, atNatSeq(column_counts, j)) ->
+                                     related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                  (forall a: Row;
+                                     related(a, atColumnSeq(columns, j)) ->
+                                     (exists i: Nat;
+                                        lessThan(i, atNatSeq(column_counts, j)) and
+                                        atRowSeq(t, i) = a)))) ->
+                            sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                            [by discharge given-the-rows]
+                        }
+                      @discharge-column-counts |
+                        forall column_counts: NatSeq;
+                          (listsWithoutRepetitionRowSeq(rows, m) and
+                           (forall a: Row; exists i: Nat;
+                              lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+                          (listsWithoutRepetitionColumnSeq(columns, n) and
+                           (forall b: Column; exists j: Nat;
+                              lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+                          (forall i: Nat;
+                             lessThan(i, m) ->
+                             (exists t: ColumnSeq;
+                                listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+                                (forall j: Nat;
+                                   lessThan(j, atNatSeq(row_counts, i)) ->
+                                   related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                                (forall b: Column;
+                                   related(atRowSeq(rows, i), b) ->
+                                   (exists j: Nat;
+                                      lessThan(j, atNatSeq(row_counts, i)) and
+                                      atColumnSeq(t, j) = b)))) ->
+                          (forall j: Nat;
+                             lessThan(j, n) ->
+                             (exists t: RowSeq;
+                                listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+                                (forall i: Nat;
+                                   lessThan(i, atNatSeq(column_counts, j)) ->
+                                   related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                                (forall a: Row;
+                                   related(a, atColumnSeq(columns, j)) ->
+                                   (exists i: Nat;
+                                      lessThan(i, atNatSeq(column_counts, j)) and
+                                      atRowSeq(t, i) = a)))) ->
+                          sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                        [by generalize generalize-column-counts]
+                    }
+                  @discharge-row-counts |
+                    forall row_counts, column_counts: NatSeq;
+                      (listsWithoutRepetitionRowSeq(rows, m) and
+                       (forall a: Row; exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+                      (listsWithoutRepetitionColumnSeq(columns, n) and
+                       (forall b: Column; exists j: Nat;
+                          lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+                      (forall i: Nat;
+                         lessThan(i, m) ->
+                         (exists t: ColumnSeq;
+                            listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+                            (forall j: Nat;
+                               lessThan(j, atNatSeq(row_counts, i)) ->
+                               related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                            (forall b: Column;
+                               related(atRowSeq(rows, i), b) ->
+                               (exists j: Nat;
+                                  lessThan(j, atNatSeq(row_counts, i)) and
+                                  atColumnSeq(t, j) = b)))) ->
+                      (forall j: Nat;
+                         lessThan(j, n) ->
+                         (exists t: RowSeq;
+                            listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+                            (forall i: Nat;
+                               lessThan(i, atNatSeq(column_counts, j)) ->
+                               related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                            (forall a: Row;
+                               related(a, atColumnSeq(columns, j)) ->
+                               (exists i: Nat;
+                                  lessThan(i, atNatSeq(column_counts, j)) and
+                                  atRowSeq(t, i) = a)))) ->
+                      sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                    [by generalize generalize-row-counts]
+                }
+              @discharge-n |
+                forall n: Nat; forall row_counts, column_counts: NatSeq;
+                  (listsWithoutRepetitionRowSeq(rows, m) and
+                   (forall a: Row; exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+                  (listsWithoutRepetitionColumnSeq(columns, n) and
+                   (forall b: Column; exists j: Nat;
+                      lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+                  (forall i: Nat;
+                     lessThan(i, m) ->
+                     (exists t: ColumnSeq;
+                        listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+                        (forall j: Nat;
+                           lessThan(j, atNatSeq(row_counts, i)) ->
+                           related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                        (forall b: Column;
+                           related(atRowSeq(rows, i), b) ->
+                           (exists j: Nat;
+                              lessThan(j, atNatSeq(row_counts, i)) and atColumnSeq(t, j) = b)))) ->
+                  (forall j: Nat;
+                     lessThan(j, n) ->
+                     (exists t: RowSeq;
+                        listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+                        (forall i: Nat;
+                           lessThan(i, atNatSeq(column_counts, j)) ->
+                           related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                        (forall a: Row;
+                           related(a, atColumnSeq(columns, j)) ->
+                           (exists i: Nat;
+                              lessThan(i, atNatSeq(column_counts, j)) and atRowSeq(t, i) = a)))) ->
+                  sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+                [by generalize generalize-n]
+            }
+          @discharge-m |
+            forall m: Nat; forall n: Nat; forall row_counts, column_counts: NatSeq;
+              (listsWithoutRepetitionRowSeq(rows, m) and
+               (forall a: Row; exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+              (listsWithoutRepetitionColumnSeq(columns, n) and
+               (forall b: Column; exists j: Nat; lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+              (forall i: Nat;
+                 lessThan(i, m) ->
+                 (exists t: ColumnSeq;
+                    listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+                    (forall j: Nat;
+                       lessThan(j, atNatSeq(row_counts, i)) ->
+                       related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                    (forall b: Column;
+                       related(atRowSeq(rows, i), b) ->
+                       (exists j: Nat;
+                          lessThan(j, atNatSeq(row_counts, i)) and atColumnSeq(t, j) = b)))) ->
+              (forall j: Nat;
+                 lessThan(j, n) ->
+                 (exists t: RowSeq;
+                    listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+                    (forall i: Nat;
+                       lessThan(i, atNatSeq(column_counts, j)) ->
+                       related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                    (forall a: Row;
+                       related(a, atColumnSeq(columns, j)) ->
+                       (exists i: Nat;
+                          lessThan(i, atNatSeq(column_counts, j)) and atRowSeq(t, i) = a)))) ->
+              sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+            [by generalize generalize-m]
+        }
+      @discharge-columns |
+        forall columns: ColumnSeq; forall m: Nat; forall n: Nat;
+        forall row_counts, column_counts: NatSeq;
+          (listsWithoutRepetitionRowSeq(rows, m) and
+           (forall a: Row; exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+          (listsWithoutRepetitionColumnSeq(columns, n) and
+           (forall b: Column; exists j: Nat; lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+          (forall i: Nat;
+             lessThan(i, m) ->
+             (exists t: ColumnSeq;
+                listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+                (forall j: Nat;
+                   lessThan(j, atNatSeq(row_counts, i)) ->
+                   related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+                (forall b: Column;
+                   related(atRowSeq(rows, i), b) ->
+                   (exists j: Nat;
+                      lessThan(j, atNatSeq(row_counts, i)) and atColumnSeq(t, j) = b)))) ->
+          (forall j: Nat;
+             lessThan(j, n) ->
+             (exists t: RowSeq;
+                listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+                (forall i: Nat;
+                   lessThan(i, atNatSeq(column_counts, j)) ->
+                   related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+                (forall a: Row;
+                   related(a, atColumnSeq(columns, j)) ->
+                   (exists i: Nat;
+                      lessThan(i, atNatSeq(column_counts, j)) and atRowSeq(t, i) = a)))) ->
+          sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+        [by generalize generalize-columns]
+    }
+  @conclusion |
+    forall rows: RowSeq; forall columns: ColumnSeq; forall m: Nat; forall n: Nat;
+    forall row_counts, column_counts: NatSeq;
+      (listsWithoutRepetitionRowSeq(rows, m) and
+       (forall a: Row; exists i: Nat; lessThan(i, m) and atRowSeq(rows, i) = a)) ->
+      (listsWithoutRepetitionColumnSeq(columns, n) and
+       (forall b: Column; exists j: Nat; lessThan(j, n) and atColumnSeq(columns, j) = b)) ->
+      (forall i: Nat;
+         lessThan(i, m) ->
+         (exists t: ColumnSeq;
+            listsWithoutRepetitionColumnSeq(t, atNatSeq(row_counts, i)) and
+            (forall j: Nat;
+               lessThan(j, atNatSeq(row_counts, i)) ->
+               related(atRowSeq(rows, i), atColumnSeq(t, j))) and
+            (forall b: Column;
+               related(atRowSeq(rows, i), b) ->
+               (exists j: Nat; lessThan(j, atNatSeq(row_counts, i)) and atColumnSeq(t, j) = b)))) ->
+      (forall j: Nat;
+         lessThan(j, n) ->
+         (exists t: RowSeq;
+            listsWithoutRepetitionRowSeq(t, atNatSeq(column_counts, j)) and
+            (forall i: Nat;
+               lessThan(i, atNatSeq(column_counts, j)) ->
+               related(atRowSeq(t, i), atColumnSeq(columns, j))) and
+            (forall a: Row;
+               related(a, atColumnSeq(columns, j)) ->
+               (exists i: Nat; lessThan(i, atNatSeq(column_counts, j)) and atRowSeq(t, i) = a)))) ->
+      sumUpTo(row_counts, m) = sumUpTo(column_counts, n)
+    [by generalize generalize-rows]
+qed
