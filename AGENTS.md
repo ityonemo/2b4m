@@ -10,8 +10,10 @@ transliterations of Judson's *Abstract Algebra*) and `examples/`, and a Zig 0.16
   is a Debug binary; `2b4m --help` prints the build.
 - Check the file you changed: `2b4m check <file>` (strict) or `--fast` while iterating.
 - The gates: `2b4m check std --library`, `2b4m check aata`, `zig build test`.
-- The pre-commit hook runs the strict std sweep, strict `check` on changed `aata/` files, and a
-  conventions review of the std proof text a commit adds. Do not bypass it.
+- The pre-commit hook runs the strict std sweep, strict `check` on changed `aata/` files, a
+  conventions review of the std proof text a commit adds, and a transliteration review of the
+  `aata/` text it adds or removes, against the Judson source each file names, under
+  `.claude/rules/aata-guide.md`. Do not bypass it.
 
 ## Where the instructions are
 
