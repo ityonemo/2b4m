@@ -246,19 +246,35 @@ the closure fact for its function argument, written after the argument list:
 - **Open:** whether the fact is checked against the guard's shape up front, or only where the
   instance needs it, as a model's `-|` is.
 
-## 19. `arithmetic` order certificates that need an equation premise or a variable offset
+## 19. `arithmetic` order certificates for the premise shapes `farkas` does not take
 
-Strict `arithmetic` certifies order goals over ℕ and ℤ by composing and refuting order edges
-(`design/acceleration.md`, the Farkas certifier). These shapes are still decided and not
-certified ("'arithmetic' is valid but no certifier could prove it here"); `--fast` admits them:
+Strict `arithmetic` certifies order goals over ℕ, ℤ and ℝ by composing and refuting order edges
+(`design/acceleration.md`, the Farkas certifier). Only a `lessThan` atom becomes an edge, so
+these shapes are still decided and not certified ("'arithmetic' is valid but no certifier could
+prove it here"); `--fast` admits them:
 
-- an equation premise or antecedent feeding an order: `M = succ(ZERO) ⊢ lessThan(ZERO, M)`,
+- **a `<=` premise**, which is the disjunction `lessThan(a, b) or a = b`:
+  `lessOrEqual(c, m) ⊢ not lessThan(m, c)`;
+- **a negated order premise**: `not lessThan(i, succ(k)) ⊢ not lessThan(i, k)`;
+- **an equation premise or antecedent feeding an order**: `M = succ(ZERO) ⊢ lessThan(ZERO, M)`,
   `forall n, m: Nat; n = m -> (not lessThan(n, m))`;
-- an edge translated by a variable addend: `lessThan(ZERO, M) ⊢
+- **an edge translated by a variable addend**: `lessThan(ZERO, M) ⊢
   lessThan(succ(ZERO), add(M, succ(ZERO)))`.
 
-**The likely route:** rewrite each order edge across a cited or antecedent equation, as a
-negated conclusion's equation already does, and give `farkas` weighted edges (`x + c ≤ y`), so
-an edge and a constant gap compose without first being proved as a separate `lessThan`.
+**Sites written by hand that these would shorten:**
 
-Build it when a std or aata proof needs one of these shapes and the hand workaround is long.
+| site | shape |
+|---|---|
+| `std/group/order.b4m`, `@conclusion-not-m-less` (a case split over `m-le-m`) | `<=` premise |
+| `aata/4.1-cyclic-subgroups.md`, the case splits over `m-le-r` and `m0-le-m` | `<=` premise |
+| `std/rational/integer-product.b4m`, `@i-not-below-k` and `@i-is-not-k` (beside `@given-i-not-below-succ-k`) | negated order premise |
+
+**The likely route:**
+- a `<=` premise splits into its two arms, each certified (an order edge, or an equation that
+  rewrites the edges as a negated conclusion's already does), joined by `common_conclusion`;
+- `not lessThan(a, b)` becomes `b <= a` through `lessOrEqualIsNotGreater`, and then splits the
+  same way. ℕ and ℝ state the law at their roots; ℤ proves it in `std/integer/ordering.b4m`,
+  and `std/integer.b4m` would need to export it for `arithmetic(integer)` to cite it;
+- equation premises rewrite the edges likewise;
+- weighted edges (`x + c ≤ y`) let an edge and a constant gap compose without first being proved
+  as a separate `lessThan`.
