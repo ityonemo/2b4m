@@ -14,16 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: a group action theory, ahead of the vector work
-
-A group G acting on a set X (Judson ch. 14, `vendor/aata/src/actions.xml`): `act(g, x)` with
-`act(E, x) = x` and `act(op(g, h), x) = act(g, act(h, x))`, X a sort of its own that a concrete
-action models. From §14.1: each g acts invertibly, G-equivalence is an equivalence relation
-(the orbits), the stabilizer G_x is a subgroup, and gx = hx exactly when h⁻¹g ∈ G_x, the
-correspondence the orbit-stabilizer count reads off. The group acting on itself by left
-multiplication is the first model: its axioms are the left identity and associativity.
-
-## Then: an abstract linearity layer for continuity and differentiability
+## Next: an abstract linearity layer for continuity and differentiability
 
 **Scheduled ahead of the matrix design** (user, 2026-12-18). The earlier finding still governs
 HOW: linearity is a vector-space notion, so the work starts from the vector space
