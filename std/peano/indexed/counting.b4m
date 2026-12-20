@@ -1,0 +1,734 @@
+// std/peano/indexed/counting.b4m — COUNTING BY LISTINGS over the abstract indexed container.
+//
+// A list `s` LISTS a class with `n` entries when its first `n` entries are pairwise distinct
+// (`listsWithoutRepetition`) and every member of the class is one of them. Two facts make that a
+// count:
+//   * pigeonhole (`sublistingIsNoLongerThanTheListing`): distinct entries s-drawn-from-t from a list of
+//     length n number at most n;
+//   * so two listings of one class have the same length (`listingsOfTheSameClassHaveEqualLength`).
+//
+// Stated over std/peano/indexed.b4m's `Sort` and `Item`, so a carrier that models the container
+// (a list of group elements, of points of a G-set) reads them off. They use the container's
+// REMOVAL postulate, which such a model discharges.
+
+theory indexed <<< "std/peano/indexed.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Sort = indexed.Sort
+sort Item = indexed.Item
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper at = indexed.at
+
+pred lessThan = peano.lessThan
+
+macro lessOrEqual(m, n) = peano.lessOrEqual(m, n)
+
+fact induction = peano.induction
+fact addZeroLeft = peano.addZeroLeft
+fact addSuccRight = peano.addSuccRight
+fact zeroOrSucc = peano.zeroOrSucc
+fact aGapShowsLessThan = peano.aGapShowsLessThan
+fact lessThanHasAGap = peano.lessThanHasAGap
+fact notLessThanZero = peano.notLessThanZero
+fact lessThanSelf = peano.lessThanSelf
+fact lessThanSuccSplit = peano.lessThanSuccSplit
+fact lessThanIrreflexive = peano.lessThanIrreflexive
+fact lessThanTransitive = peano.lessThanTransitive
+fact succReflectsOrder = peano.succReflectsOrder
+fact succPreservesOrder = peano.succPreservesOrder
+fact trichotomy = peano.trichotomy
+fact indexedRemove = indexed.indexedRemove
+
+// the first n entries of s are pairwise distinct
+macro listsWithoutRepetition(s, n) =
+  forall i, j: Nat; lessThan(i, n) -> lessThan(j, n) -> at(s, i) = at(s, j) -> i = j
+
+// each of the first m entries of s is one of the first n entries of t
+macro drawnFrom(s, m, t, n) =
+  forall j: Nat; lessThan(j, m) -> exists i: Nat; lessThan(i, n) and at(s, j) = at(t, i)
+
+// What this file proves:
+
+intheory sublistingIsNoLongerThanTheListing
+intheory listingsOfTheSameClassHaveEqualLength
+
+// -- pigeonhole: distinct entries drawn from a listing of length n number at most n ----------
+// Induction on the sub-listing's length m. For m + 1 entries: the last entry at(s, m) is some
+// at(t, match); deleting index match from t (indexedRemove) leaves a list `shortened`, one entry
+// shorter than t, holding every other entry of t. The first m entries of s avoid at(s, m), so
+// they are drawn from `shortened`, and the inductive hypothesis bounds m by its length.
+theorem sublistingIsNoLongerThanTheListing:
+  forall m: Nat; forall s: Sort;
+    listsWithoutRepetition(s, m) ->
+    forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n)
+proof
+  // base case: 0 ≤ n.
+  @base-case-proof |
+    fix s: Sort {
+      @given-s-injective |
+        assume listsWithoutRepetition(s, ZERO) {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-t |
+                fix t: Sort {
+                  @given-drawn |
+                    assume drawnFrom(s, ZERO, t, n) {
+                      @n-zero-or-succ |
+                        n = ZERO or (exists k: Nat; n = succ(k))
+                        [using specialize zeroOrSucc(n)]
+                      @conclusion-zero-at-most |
+                        lessOrEqual(ZERO, n)
+                        case n-zero-or-succ {
+                          @when-zero |
+                            assume n = ZERO {
+                              @n-zero |
+                                n = ZERO
+                                [by hypothesis when-zero]
+                              @zero-is-n |
+                                ZERO = n
+                                [by symmetry n-zero]
+                              @conclusion-zero-at-most-zero |
+                                lessOrEqual(ZERO, n)
+                                [using tautology zero-is-n]
+                            }
+                          @when-succ |
+                            assume exists k: Nat; n = succ(k) {
+                              @successor-exists |
+                                exists k: Nat; n = succ(k)
+                                [by hypothesis when-succ]
+                              @with-predecessor-k |
+                                unpack k: Nat from successor-exists {
+                                  @n-is-succ |
+                                    n = succ(k)
+                                    [by hypothesis with-predecessor-k]
+                                  @zero-plus-succ |
+                                    add(ZERO, succ(k)) = succ(k)
+                                    [using specialize addZeroLeft(succ(k))]
+                                  @zero-below-succ |
+                                    lessThan(ZERO, succ(k))
+                                    [using specialize aGapShowsLessThan(ZERO, k, succ(k))
+                                      zero-plus-succ]
+                                  @zero-below-n |
+                                    lessThan(ZERO, n)
+                                    [by rewrite n-is-succ zero-below-succ]
+                                  @conclusion-zero-at-most-a-successor |
+                                    lessOrEqual(ZERO, n)
+                                    [using tautology zero-below-n]
+                                }
+                              @conclusion-zero-at-most-a-successor-n |
+                                lessOrEqual(ZERO, n)
+                                [by unpacked with-predecessor-k]
+                            }
+                        }
+                    }
+                  @drawn-at-zero-implies-zero-at-most-n |
+                    drawnFrom(s, ZERO, t, n) -> lessOrEqual(ZERO, n)
+                    [by discharge given-drawn]
+                }
+              @discharge-t |
+                forall t: Sort; drawnFrom(s, ZERO, t, n) -> lessOrEqual(ZERO, n)
+                [by generalize generalize-t]
+            }
+          @discharge-n |
+            forall n: Nat; forall t: Sort; drawnFrom(s, ZERO, t, n) -> lessOrEqual(ZERO, n)
+            [by generalize generalize-n]
+        }
+      @injective-at-zero-implies-the-bound |
+        listsWithoutRepetition(s, ZERO) ->
+        forall n: Nat; forall t: Sort; drawnFrom(s, ZERO, t, n) -> lessOrEqual(ZERO, n)
+        [by discharge given-s-injective]
+    }
+  @base-case |
+    forall s: Sort;
+      listsWithoutRepetition(s, ZERO) ->
+      forall n: Nat; forall t: Sort; drawnFrom(s, ZERO, t, n) -> lessOrEqual(ZERO, n)
+    [by generalize base-case-proof]
+  // inductive step.
+  @induction-step |
+    fix m: Nat {
+      @given-inductive-hypothesis |
+        assume forall s: Sort;
+            listsWithoutRepetition(s, m) ->
+            forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n) {
+          @inductive-hypothesis |
+            forall s: Sort;
+              listsWithoutRepetition(s, m) ->
+              forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n)
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-s |
+            fix s: Sort {
+              @given-s-injective |
+                assume listsWithoutRepetition(s, succ(m)) {
+                  @s-injective |
+                    forall i: Nat; forall j: Nat;
+                      lessThan(i, succ(m)) -> lessThan(j, succ(m)) -> at(s, i) = at(s, j) -> i = j
+                    [by hypothesis given-s-injective]
+                  @m-below-succ |
+                    lessThan(m, succ(m))
+                    [using specialize lessThanSelf(m)]
+                  // the first m entries of s still do not repeat.
+                  @generalize-i-prefix |
+                    fix i: Nat {
+                      @generalize-j-prefix |
+                        fix j: Nat {
+                          @given-i-below |
+                            assume lessThan(i, m) {
+                              @given-j-below |
+                                assume lessThan(j, m) {
+                                  @i-is-below-m |
+                                    lessThan(i, m)
+                                    [by hypothesis given-i-below]
+                                  @j-is-below-m |
+                                    lessThan(j, m)
+                                    [by hypothesis given-j-below]
+                                  @i-below-succ |
+                                    lessThan(i, succ(m))
+                                    [using specialize lessThanTransitive(i, m, succ(m)) i-is-below-m
+                                      m-below-succ]
+                                  @j-below-succ |
+                                    lessThan(j, succ(m))
+                                    [using specialize lessThanTransitive(j, m, succ(m)) j-is-below-m
+                                      m-below-succ]
+                                  @conclusion-prefix-injective |
+                                    at(s, i) = at(s, j) -> i = j
+                                    [using specialize s-injective(i, j) i-below-succ j-below-succ]
+                                }
+                              @j-below-m-implies-injective-at-i-and-j |
+                                lessThan(j, m) -> at(s, i) = at(s, j) -> i = j
+                                [by discharge given-j-below]
+                            }
+                          @i-below-m-implies-injective-at-i |
+                            lessThan(i, m) -> lessThan(j, m) -> at(s, i) = at(s, j) -> i = j
+                            [by discharge given-i-below]
+                        }
+                      @discharge-j-prefix |
+                        forall j: Nat;
+                          lessThan(i, m) -> lessThan(j, m) -> at(s, i) = at(s, j) -> i = j
+                        [by generalize generalize-j-prefix]
+                    }
+                  @prefix-injective |
+                    listsWithoutRepetition(s, m)
+                    [by generalize generalize-i-prefix]
+                  @prefix-bound |
+                    forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n)
+                    [using specialize inductive-hypothesis(s) prefix-injective]
+                  @generalize-n |
+                    fix n: Nat {
+                      @generalize-t |
+                        fix t: Sort {
+                          @given-drawn |
+                            assume drawnFrom(s, succ(m), t, n) {
+                              @s-drawn-from-t |
+                                forall j: Nat;
+                                  lessThan(j, succ(m)) ->
+                                  exists i: Nat; lessThan(i, n) and at(s, j) = at(t, i)
+                                [by hypothesis given-drawn]
+                              // the last entry of s is some at(t, match), so n is a successor.
+                              @last-entry-drawn |
+                                exists i: Nat; lessThan(i, n) and at(s, m) = at(t, i)
+                                [using specialize s-drawn-from-t(m) m-below-succ]
+                              @with-match-match |
+                                unpack match: Nat from last-entry-drawn {
+                                  @match-lists-the-last-entry |
+                                    lessThan(match, n) and at(s, m) = at(t, match)
+                                    [by hypothesis with-match-match]
+                                  @match-below-n |
+                                    lessThan(match, n)
+                                    [by and_lhs match-lists-the-last-entry]
+                                  @last-is-t-at-match |
+                                    at(s, m) = at(t, match)
+                                    [by and_rhs match-lists-the-last-entry]
+                                  @n-zero-or-succ |
+                                    n = ZERO or (exists k: Nat; n = succ(k))
+                                    [using specialize zeroOrSucc(n)]
+                                  @conclusion-succ-m-at-most-n |
+                                    lessOrEqual(succ(m), n)
+                                    case n-zero-or-succ {
+                                      @when-n-zero |
+                                        assume n = ZERO {
+                                          @n-zero |
+                                            n = ZERO
+                                            [by hypothesis when-n-zero]
+                                          @match-below-zero |
+                                            lessThan(match, ZERO)
+                                            [by rewrite n-zero match-below-n]
+                                          @nothing-below-zero |
+                                            not lessThan(match, ZERO)
+                                            [using specialize notLessThanZero(match)]
+                                          @conclusion-j-drawn-vacuously |
+                                            lessOrEqual(succ(m), n)
+                                            [by ex_falso match-below-zero nothing-below-zero]
+                                        }
+                                      @when-n-succ |
+                                        assume exists k: Nat; n = succ(k) {
+                                          @predecessor-exists |
+                                            exists k: Nat; n = succ(k)
+                                            [by hypothesis when-n-succ]
+                                          @with-the-predecessor |
+                                            unpack predecessor: Nat from predecessor-exists {
+                                              @n-is-succ-predecessor |
+                                                n = succ(predecessor)
+                                                [by hypothesis with-the-predecessor]
+                                              @match-below-succ-predecessor |
+                                                lessThan(match, succ(predecessor))
+                                                [by rewrite n-is-succ-predecessor match-below-n]
+                                              // delete index match from t.
+                                              @removal-exists |
+                                                exists shortened: Sort;
+                                                  (forall i: Nat;
+                                                     lessThan(i, match) -> at(shortened, i) = at(t, i)) and
+                                                  (forall i: Nat;
+                                                     lessOrEqual(match, i) ->
+                                                     lessThan(i, predecessor) ->
+                                                     at(shortened, i) = at(t, succ(i)))
+                                                [using specialize indexedRemove(t, predecessor, match)
+                                                  match-below-succ-predecessor]
+                                              @with-removal-shortened |
+                                                unpack shortened: Sort from removal-exists {
+                                                  @shortened-skips-the-match |
+                                                    (forall i: Nat;
+                                                       lessThan(i, match) -> at(shortened, i) = at(t, i)) and
+                                                    (forall i: Nat;
+                                                       lessOrEqual(match, i) ->
+                                                       lessThan(i, predecessor) ->
+                                                       at(shortened, i) = at(t, succ(i)))
+                                                    [by hypothesis with-removal-shortened]
+                                                  @below-match-kept |
+                                                    forall i: Nat;
+                                                      lessThan(i, match) -> at(shortened, i) = at(t, i)
+                                                    [using tautology shortened-skips-the-match]
+                                                  @above-match-shifted |
+                                                    forall i: Nat;
+                                                      lessOrEqual(match, i) ->
+                                                      lessThan(i, predecessor) ->
+                                                      at(shortened, i) = at(t, succ(i))
+                                                    [using tautology shortened-skips-the-match]
+                                                  // the first m entries of s are drawn from shortened (they avoid at(t, match)).
+                                                  @generalize-j |
+                                                    fix j: Nat {
+                                                      @given-j-below-m |
+                                                        assume lessThan(j, m) {
+                                                          @j-below-m |
+                                                            lessThan(j, m)
+                                                            [by hypothesis given-j-below-m]
+                                                          @j-below-succ-m |
+                                                            lessThan(j, succ(m))
+                                                            [using specialize lessThanTransitive(j, m, succ(m))
+                                                              j-below-m m-below-succ]
+                                                          @j-drawn |
+                                                            exists i: Nat; lessThan(i, n) and at(s, j) = at(t, i)
+                                                            [using specialize s-drawn-from-t(j) j-below-succ-m]
+                                                          @with-match-i |
+                                                            unpack i: Nat from j-drawn {
+                                                              @i-facts |
+                                                                lessThan(i, n) and at(s, j) = at(t, i)
+                                                                [by hypothesis with-match-i]
+                                                              @i-below-n |
+                                                                lessThan(i, n)
+                                                                [by and_lhs i-facts]
+                                                              @s-j-is-t-i |
+                                                                at(s, j) = at(t, i)
+                                                                [by and_rhs i-facts]
+                                                              @i-below-succ-predecessor |
+                                                                lessThan(i, succ(predecessor))
+                                                                [by rewrite n-is-succ-predecessor i-below-n]
+                                                              @match-at-most-predecessor |
+                                                                lessThan(match, predecessor) or match = predecessor
+                                                                [using specialize lessThanSuccSplit(match, predecessor)
+                                                                  match-below-succ-predecessor]
+                                                              // i ≠ match, else at(s, j) = at(s, m) forces j = m.
+                                                              @given-i-is-match |
+                                                                assume i = match {
+                                                                  @i-is-match |
+                                                                    i = match
+                                                                    [by hypothesis given-i-is-match]
+                                                                  @s-j-is-t-match |
+                                                                    at(s, j) = at(t, match)
+                                                                    [by rewrite i-is-match s-j-is-t-i]
+                                                                  @t-match-is-s-m |
+                                                                    at(t, match) = at(s, m)
+                                                                    [by symmetry last-is-t-at-match]
+                                                                  @s-j-is-s-m |
+                                                                    at(s, j) = at(s, m)
+                                                                    [using chain s-j-is-t-match t-match-is-s-m]
+                                                                  @j-is-m |
+                                                                    j = m
+                                                                    [using specialize s-injective(j, m) j-below-succ-m
+                                                                      m-below-succ s-j-is-s-m]
+                                                                  @j-below-itself |
+                                                                    lessThan(j, j)
+                                                                    [by rewrite j-is-m j-below-m]
+                                                                  @j-not-below-itself |
+                                                                    not lessThan(j, j)
+                                                                    [using specialize lessThanIrreflexive(j)]
+                                                                  @conclusion-j-drawn-vacuously-when-i-is-match |
+                                                                    exists i2: Nat;
+                                                                      lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                    [by ex_falso j-below-itself j-not-below-itself]
+                                                                }
+                                                              @i-is-match-implies-j-drawn |
+                                                                i = match ->
+                                                                exists i2: Nat;
+                                                                  lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                [by discharge given-i-is-match]
+                                                              @i-versus-match |
+                                                                lessThan(i, match) or i = match or lessThan(match, i)
+                                                                [using specialize trichotomy(i, match)]
+                                                              @conclusion-j-drawn-from-shortened |
+                                                                exists i2: Nat;
+                                                                  lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                case i-versus-match {
+                                                                  @when-i-below-match |
+                                                                    assume lessThan(i, match) {
+                                                                      @i-below-match |
+                                                                        lessThan(i, match)
+                                                                        [by hypothesis when-i-below-match]
+                                                                      @shortened-i-is-t-i |
+                                                                        at(shortened, i) = at(t, i)
+                                                                        [using specialize below-match-kept(i) i-below-match]
+                                                                      @t-i-is-shortened-i |
+                                                                        at(t, i) = at(shortened, i)
+                                                                        [by symmetry shortened-i-is-t-i]
+                                                                      @s-j-is-shortened-i |
+                                                                        at(s, j) = at(shortened, i)
+                                                                        [using chain s-j-is-t-i t-i-is-shortened-i]
+                                                                      @i-below-predecessor |
+                                                                        lessThan(i, predecessor)
+                                                                        case match-at-most-predecessor {
+                                                                          @when-match-below-predecessor |
+                                                                            assume lessThan(match, predecessor) {
+                                                                              @match-below-predecessor |
+                                                                                lessThan(match, predecessor)
+                                                                                [by hypothesis when-match-below-predecessor]
+                                                                              @conclusion-i-below-predecessor-transitive |
+                                                                                lessThan(i, predecessor)
+                                                                                [using specialize lessThanTransitive(i, match, predecessor)
+                                                                                  i-below-match match-below-predecessor]
+                                                                            }
+                                                                          @when-match-is-predecessor |
+                                                                            assume match = predecessor {
+                                                                              @match-is-predecessor |
+                                                                                match = predecessor
+                                                                                [by hypothesis when-match-is-predecessor]
+                                                                              @conclusion-i-below-predecessor-directly |
+                                                                                lessThan(i, predecessor)
+                                                                                [by rewrite match-is-predecessor i-below-match]
+                                                                            }
+                                                                        }
+                                                                      @i-places-j-in-shortened |
+                                                                        lessThan(i, predecessor) and at(s, j) = at(shortened, i)
+                                                                        [by both i-below-predecessor s-j-is-shortened-i]
+                                                                      @conclusion-when-i-below-match |
+                                                                        exists i2: Nat;
+                                                                          lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                        [by witness(i) i-places-j-in-shortened]
+                                                                    }
+                                                                  @when-i-is-match |
+                                                                    assume i = match {
+                                                                      @i-is-the-match |
+                                                                        i = match
+                                                                        [by hypothesis when-i-is-match]
+                                                                      @conclusion-when-i-is-match |
+                                                                        exists i2: Nat;
+                                                                          lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                        [using specialize i-is-match-implies-j-drawn i-is-the-match]
+                                                                    }
+                                                                  @when-match-below-i |
+                                                                    assume lessThan(match, i) {
+                                                                      @match-below-i |
+                                                                        lessThan(match, i)
+                                                                        [by hypothesis when-match-below-i]
+                                                                      @gap-exists |
+                                                                        exists d: Nat; add(match, succ(d)) = i
+                                                                        [using specialize lessThanHasAGap(match, i) match-below-i]
+                                                                      @with-gap-d |
+                                                                        unpack d: Nat from gap-exists {
+                                                                          @i-is-past-the-match-by-succ-d |
+                                                                            add(match, succ(d)) = i
+                                                                            [by hypothesis with-gap-d]
+                                                                          @gap-unfolds |
+                                                                            add(match, succ(d)) = succ(add(match, d))
+                                                                            [using specialize addSuccRight(match, d)]
+                                                                          @i-is-gap |
+                                                                            i = add(match, succ(d))
+                                                                            [by symmetry i-is-past-the-match-by-succ-d]
+                                                                          @i-is-succ |
+                                                                            i = succ(add(match, d))
+                                                                            [using chain i-is-gap gap-unfolds]
+                                                                          @match-at-most-the-index-before-i |
+                                                                            lessOrEqual(match, add(match, d))
+                                                                            [using arithmetic(peano)]
+                                                                          @index-before-i-plus-one-below-n |
+                                                                            lessThan(succ(add(match, d)), succ(predecessor))
+                                                                            [by rewrite i-is-succ i-below-succ-predecessor]
+                                                                          @index-before-i-below-predecessor |
+                                                                            lessThan(add(match, d), predecessor)
+                                                                            [using specialize succReflectsOrder(add(match, d),
+                                                                              predecessor) index-before-i-plus-one-below-n]
+                                                                          @shortened-before-i-is-t-at-i |
+                                                                            at(shortened, add(match, d)) = at(t, succ(add(match, d)))
+                                                                            [using specialize above-match-shifted(add(match, d))
+                                                                              match-at-most-the-index-before-i index-before-i-below-predecessor]
+                                                                          @t-at-i-is-t-after-the-index-before-i |
+                                                                            at(t, i) = at(t, succ(add(match, d)))
+                                                                            [by rewrite i-is-succ]
+                                                                          @t-at-i-is-shortened-before-i |
+                                                                            at(t, succ(add(match, d))) = at(shortened, add(match, d))
+                                                                            [by symmetry shortened-before-i-is-t-at-i]
+                                                                          @s-j-is-shortened-before-i |
+                                                                            at(s, j) = at(shortened, add(match, d))
+                                                                            [using chain s-j-is-t-i t-at-i-is-t-after-the-index-before-i
+                                                                              t-at-i-is-shortened-before-i]
+                                                                          @the-index-before-i-places-j-in-shortened |
+                                                                            lessThan(add(match, d), predecessor) and
+                                                                            at(s, j) = at(shortened, add(match, d))
+                                                                            [by both index-before-i-below-predecessor s-j-is-shortened-before-i]
+                                                                          @conclusion-j-drawn-past-the-match |
+                                                                            exists i2: Nat;
+                                                                              lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                            [by witness(add(match, d)) the-index-before-i-places-j-in-shortened]
+                                                                        }
+                                                                      @conclusion-when-match-below-i |
+                                                                        exists i2: Nat;
+                                                                          lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                                        [by unpacked with-gap-d]
+                                                                    }
+                                                                }
+                                                            }
+                                                          @conclusion-j-drawn-through-i |
+                                                            exists i2: Nat;
+                                                              lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                            [by unpacked with-match-i]
+                                                        }
+                                                      @j-below-m-implies-j-drawn-from-shortened |
+                                                        lessThan(j, m) ->
+                                                        exists i2: Nat;
+                                                          lessThan(i2, predecessor) and at(s, j) = at(shortened, i2)
+                                                        [by discharge given-j-below-m]
+                                                    }
+                                                  @prefix-drawn-from-shortened |
+                                                    drawnFrom(s, m, shortened, predecessor)
+                                                    [by generalize generalize-j]
+                                                  @m-at-most-predecessor |
+                                                    lessOrEqual(m, predecessor)
+                                                    [using specialize prefix-bound(predecessor, shortened)
+                                                      prefix-drawn-from-shortened]
+                                                  @m-below-or-equal-predecessor |
+                                                    lessThan(m, predecessor) or m = predecessor
+                                                    [using tautology m-at-most-predecessor]
+                                                  @succ-m-at-most-succ-predecessor |
+                                                    lessOrEqual(succ(m), succ(predecessor))
+                                                    case m-below-or-equal-predecessor {
+                                                      @when-m-below-predecessor |
+                                                        assume lessThan(m, predecessor) {
+                                                          @m-below-predecessor |
+                                                            lessThan(m, predecessor)
+                                                            [by hypothesis when-m-below-predecessor]
+                                                          @succ-m-below-succ-predecessor |
+                                                            lessThan(succ(m), succ(predecessor))
+                                                            [using specialize succPreservesOrder(m, predecessor)
+                                                              m-below-predecessor]
+                                                          @conclusion-when-m-below-predecessor |
+                                                            lessOrEqual(succ(m), succ(predecessor))
+                                                            [using tautology succ-m-below-succ-predecessor]
+                                                        }
+                                                      @when-m-is-predecessor |
+                                                        assume m = predecessor {
+                                                          @m-is-predecessor |
+                                                            m = predecessor
+                                                            [by hypothesis when-m-is-predecessor]
+                                                          @succ-m-is-succ-predecessor |
+                                                            succ(m) = succ(predecessor)
+                                                            [by rewrite m-is-predecessor]
+                                                          @conclusion-when-m-is-predecessor |
+                                                            lessOrEqual(succ(m), succ(predecessor))
+                                                            [using tautology succ-m-is-succ-predecessor]
+                                                        }
+                                                    }
+                                                  @conclusion-succ-m-at-most-n-by-the-shortened-list |
+                                                    lessOrEqual(succ(m), n)
+                                                    [by rewrite n-is-succ-predecessor
+                                                      succ-m-at-most-succ-predecessor]
+                                                }
+                                              @conclusion-succ-m-at-most-n-by-the-removal |
+                                                lessOrEqual(succ(m), n)
+                                                [by unpacked with-removal-shortened]
+                                            }
+                                          @conclusion-succ-m-at-most-a-successor-n |
+                                            lessOrEqual(succ(m), n)
+                                            [by unpacked with-the-predecessor]
+                                        }
+                                    }
+                                }
+                              @conclusion-succ-m-at-most-n-by-the-match |
+                                lessOrEqual(succ(m), n)
+                                [by unpacked with-match-match]
+                            }
+                          @drawn-at-zero-implies-zero-at-most-n |
+                            drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n)
+                            [by discharge given-drawn]
+                        }
+                      @discharge-t |
+                        forall t: Sort; drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n)
+                        [by generalize generalize-t]
+                    }
+                  @discharge-n |
+                    forall n: Nat; forall t: Sort;
+                      drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n)
+                    [by generalize generalize-n]
+                }
+              @injective-at-zero-implies-the-bound |
+                listsWithoutRepetition(s, succ(m)) ->
+                forall n: Nat; forall t: Sort; drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n)
+                [by discharge given-s-injective]
+            }
+          @conclusion-the-bound-holds-at-succ-m |
+            forall s: Sort;
+              listsWithoutRepetition(s, succ(m)) ->
+              forall n: Nat; forall t: Sort; drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n)
+            [by generalize generalize-s]
+        }
+      @induction-step-at-m |
+        (forall s: Sort;
+           listsWithoutRepetition(s, m) ->
+           forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n)) ->
+        (forall s: Sort;
+           listsWithoutRepetition(s, succ(m)) ->
+           forall n: Nat; forall t: Sort; drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-m |
+    forall m: Nat;
+      (forall s: Sort;
+         listsWithoutRepetition(s, m) ->
+         forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n)) ->
+      (forall s: Sort;
+         listsWithoutRepetition(s, succ(m)) ->
+         forall n: Nat; forall t: Sort; drawnFrom(s, succ(m), t, n) -> lessOrEqual(succ(m), n))
+    [by generalize induction-step]
+  @conclusion |
+    forall m: Nat; forall s: Sort;
+      listsWithoutRepetition(s, m) ->
+      forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n)
+    [using instantiation induction(
+      (fun m: Nat => forall s: Sort;
+         listsWithoutRepetition(s, m) ->
+         forall n: Nat; forall t: Sort; drawnFrom(s, m, t, n) -> lessOrEqual(m, n))) base-case
+      induction-step-for-all-m]
+qed
+
+// -- two injective listings of the same class have the same length --------------------------
+// Each is drawn from the other, so pigeonhole bounds each length by the other.
+theorem listingsOfTheSameClassHaveEqualLength:
+  forall m: Nat; forall s: Sort; forall n: Nat; forall t: Sort;
+    listsWithoutRepetition(s, m) ->
+    listsWithoutRepetition(t, n) ->
+    drawnFrom(s, m, t, n) ->
+    drawnFrom(t, n, s, m) ->
+    m = n
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-s |
+        fix s: Sort {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-t |
+                fix t: Sort {
+                  @given-s-injective |
+                    assume listsWithoutRepetition(s, m) {
+                      @given-t-injective |
+                        assume listsWithoutRepetition(t, n) {
+                          @given-s-drawn |
+                            assume drawnFrom(s, m, t, n) {
+                              @given-t-drawn |
+                                assume drawnFrom(t, n, s, m) {
+                                  @s-injective |
+                                    listsWithoutRepetition(s, m)
+                                    [by hypothesis given-s-injective]
+                                  @t-injective |
+                                    listsWithoutRepetition(t, n)
+                                    [by hypothesis given-t-injective]
+                                  @s-drawn |
+                                    drawnFrom(s, m, t, n)
+                                    [by hypothesis given-s-drawn]
+                                  @t-drawn |
+                                    drawnFrom(t, n, s, m)
+                                    [by hypothesis given-t-drawn]
+                                  @m-at-most-n |
+                                    lessOrEqual(m, n)
+                                    [using specialize sublistingIsNoLongerThanTheListing(m, s, n, t)
+                                      s-injective s-drawn]
+                                  @n-at-most-m |
+                                    lessOrEqual(n, m)
+                                    [using specialize sublistingIsNoLongerThanTheListing(n, t, m, s)
+                                      t-injective t-drawn]
+                                  @conclusion-the-lengths-are-equal |
+                                    m = n
+                                    [using specialize peano.lessOrEqualAntisymmetric(m, n)
+                                      m-at-most-n n-at-most-m]
+                                }
+                              @t-drawn-from-s-implies-equal-lengths |
+                                drawnFrom(t, n, s, m) -> m = n
+                                [by discharge given-t-drawn]
+                            }
+                          @s-drawn-from-t-implies-equal-lengths |
+                            drawnFrom(s, m, t, n) -> drawnFrom(t, n, s, m) -> m = n
+                            [by discharge given-s-drawn]
+                        }
+                      @t-injective-implies-equal-lengths |
+                        listsWithoutRepetition(t, n) ->
+                        drawnFrom(s, m, t, n) ->
+                        drawnFrom(t, n, s, m) ->
+                        m = n
+                        [by discharge given-t-injective]
+                    }
+                  @s-injective-implies-equal-lengths |
+                    listsWithoutRepetition(s, m) ->
+                    listsWithoutRepetition(t, n) ->
+                    drawnFrom(s, m, t, n) ->
+                    drawnFrom(t, n, s, m) ->
+                    m = n
+                    [by discharge given-s-injective]
+                }
+              @discharge-t |
+                forall t: Sort;
+                  listsWithoutRepetition(s, m) ->
+                  listsWithoutRepetition(t, n) ->
+                  drawnFrom(s, m, t, n) ->
+                  drawnFrom(t, n, s, m) ->
+                  m = n
+                [by generalize generalize-t]
+            }
+          @discharge-n |
+            forall n: Nat; forall t: Sort;
+              listsWithoutRepetition(s, m) ->
+              listsWithoutRepetition(t, n) ->
+              drawnFrom(s, m, t, n) ->
+              drawnFrom(t, n, s, m) ->
+              m = n
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: Sort; forall n: Nat; forall t: Sort;
+          listsWithoutRepetition(s, m) ->
+          listsWithoutRepetition(t, n) ->
+          drawnFrom(s, m, t, n) ->
+          drawnFrom(t, n, s, m) ->
+          m = n
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall m: Nat; forall s: Sort; forall n: Nat; forall t: Sort;
+      listsWithoutRepetition(s, m) ->
+      listsWithoutRepetition(t, n) ->
+      drawnFrom(s, m, t, n) ->
+      drawnFrom(t, n, s, m) ->
+      m = n
+    [by generalize generalize-m]
+qed
