@@ -14,7 +14,81 @@ reader actually needs.
 
 ---
 
-## Next: an abstract linearity layer for continuity and differentiability
+## Next: `std/group/abelian.b4m`, the abelian group
+
+An abelian group is a theory of its own, as the commutative ring is (`std/ring/commutative.b4m`):
+`std/group/abelian.b4m` holds `opIsCommutative`, and every group theorem that needs
+commutativity moves there. `std/group.b4m` then states no commutativity at all, and a group
+theorem is one that holds in every group.
+
+What moves today: `opIsCommutative` itself (`std/group.b4m:78`, an opt-in axiom there now), the
+results that cite it (`squareIdImpliesAbelian`, `opLeftSwap`, the abelian-only theorems in
+`std/group/klein.b4m`, `std/group/order.b4m`, `std/group/power.b4m`, `std/group/ordering.b4m`
+and the other citers `2b4m query uses` finds), and the `assoc_commut` laws for `op`.
+
+A carrier models both theories in ONE block, since a model maps names from several theories,
+each at its own root:
+
+```
+theory group <<< "std/group.b4m"
+theory abelian <<< "std/group/abelian.b4m"
+
+model RingIsAnAdditiveGroup {
+  group.Group: Ring
+  group.op: add
+  …
+  group.opIsAssociative <- addIsAssociative
+  …
+  abelian.opIsCommutative <- addIsCommutative
+}
+```
+
+So each carrier that now discharges `group.opIsCommutative` (`RingIsAnAdditiveGroup`, ℤ, the
+power files) keeps its one model and changes only that line's root, and its transfers reach the
+group theorems and the abelian ones alike.
+
+## Then: the commutative ring and the field, layered the same way
+
+`std/ring/commutative.b4m`, `std/ring/integral-domain.b4m` and `std/field.b4m` each declare a
+sort of their own (`Ring`, `IntegralDomain`, `Field`), restate every ring axiom over it, add
+`mulIsCommutative`, and model `ring` to get its theorems back. Layer them as the abelian group
+is layered on the group:
+
+- `std/ring/commutative.b4m` aliases `ring`'s sort and operations and holds only
+  `mulIsCommutative` and the theorems that need it (the `mulLeftSwap` that sorts a product, the
+  right unit read off the left, the laws `polynomial(ring_commutative)` resolves there).
+- `std/field.b4m` adds `recip` and its axioms over the ring's sort and states no commutativity,
+  so a theorem there holds without it. `std/field/commutative.b4m` holds the field theorems
+  that need commutativity, citing `ring_commutative.mulIsCommutative`; it declares no
+  commutativity axiom of its own. ℚ, ℝ and ℂ take `field/commutative`.
+- Every layer sits on the ring's sort, so commutativity is ONE axiom,
+  `ring_commutative.mulIsCommutative`, and a carrier discharges it once, directly in the one
+  block that models every layer it has, each name at the theory that declares it:
+  ℤ, ℤ_n and a polynomial ring model `ring` and `ring_commutative`; ℚ, ℝ and ℂ add `field`.
+  Its transfers reach all of them.
+- No carrier models the integral domain; the field theory does, and keeps doing so in
+  `std/field.b4m`. `FieldIsAnIntegralDomain` proves the domain's `noZeroDivisors` from
+  reciprocals, and multiplicative cancellation (`cancelMulLeft`) transfers back. A field need
+  not be commutative, so neither is the domain: `std/ring/integral-domain.b4m` states only
+  `noZeroDivisors` and `oneNotZero` over the ring's sort, and no commutativity. It needs none:
+  of its theorems, `mulOneRight`, `mulZero*`, `negZero` and `mulNegLeft` are the ring's own once
+  the sort is shared, and `aProductOfNonzerosIsNonzero` and `cancelMulLeft`/`Right` hold in any
+  ring without zero divisors (`cancelMulRight` cites commutativity today and is re-proved from
+  right distributivity). Nothing combines a domain with commutativity, so there is no
+  `domain/commutative.b4m`: a commutative field takes commutativity from `ring_commutative`
+  and cancellation from the domain, through the field. The ring root's
+  `integralDomainMulIsCommutative` forward goes.
+
+## Then: a group action theory, ahead of the vector work
+
+A group G acting on a set X (Judson ch. 14, `vendor/aata/src/actions.xml`): `act(g, x)` with
+`act(E, x) = x` and `act(op(g, h), x) = act(g, act(h, x))`, X a sort of its own that a concrete
+action models. From §14.1: each g acts invertibly, G-equivalence is an equivalence relation
+(the orbits), the stabilizer G_x is a subgroup, and gx = hx exactly when h⁻¹g ∈ G_x, the
+correspondence the orbit-stabilizer count reads off. The group acting on itself by left
+multiplication is the first model: its axioms are the left identity and associativity.
+
+## Then: an abstract linearity layer for continuity and differentiability
 
 **Scheduled ahead of the matrix design** (user, 2026-12-18). The earlier finding still governs
 HOW: linearity is a vector-space notion, so the work starts from the vector space
