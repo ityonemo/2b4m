@@ -14,86 +14,18 @@ reader actually needs.
 
 ---
 
-## Next: an abstract linearity layer for continuity and differentiability
+## Next: linearity and vector spaces
 
-**Scheduled ahead of the matrix design** (user, 2026-12-18). The earlier finding still governs
-HOW: linearity is a vector-space notion, so the work starts from the vector space
-(`std/real/vector.b4m`, and `Fn` given genuine additive structure), not from an abstraction
-invented over a bare `Fn` and reconciled with the real thing later. The observation behind it:
-`tendsTo`, `continuousAt` and `isDerivativeAt` are all linear, so they share arithmetic
-parameters and their sum/scaling theorems have a common shape. What follows is the measurement
-of what abstracting that shape would and would not save.
+Linearity sits on a module and vector-space layer. ℝ-valued limits, derivatives and integrals
+are guarded linear maps on it, built in the layering below. Each is a `model` of
+`std/ring/module/linear.b4m`, so its sum and scaling rules are read off once rather than
+restated per operation. The ε–δ arguments underneath (`std/real/continuity/arithmetic.b4m`'s
+`theSumTendsToTheSum`, `theScalingTendsToTheScaling`) stay separate proofs: the sum splits ε in
+half and the scaling divides by |λ|, so no lemma is shared.
 
-**The duplication is shallower than the statements suggest.** In
-`std/real/continuity/arithmetic.b4m`:
-
-| theorem | proof lines |
-|---|---|
-| `theSumTendsToTheSum` | 475 |
-| `theScalingTendsToTheScaling` | 310 |
-| `theSumIsContinuousWhereBothAre` | 123 |
-| `theScalingIsContinuousWhereTheFunctionIs` | 96 |
-
-The `continuousAt` pair is ALREADY thin, because each one unfolds `continuousAt` into `tendsTo`
-and defers to the limit theorem above it — that duplication is factored out by ordinary
-citation, not by an abstraction. The `tendsTo` pair is the bulk and is **not** a shared proof:
-the sum splits ε as `ε/2 + ε/2` and fuses two deltas by `min`; the scaling divides by `|m|` and
-must dodge `m = 0`. They share a skeleton (pick δ, bound, triangle-inequality) but no reusable
-lemma. So a linearity layer would unify the STATEMENTS and leave both ε–δ arguments standing,
-which is the expensive part.
-
-**Two structural obstacles, either of which must be paid first.**
-
-1. **`Fn` carries no algebraic structure.** `std/real/function.b4m` declares a bare `sort Fn`
-   with `apply`; pointwise sum and scaling exist only as BUILDER theorems
-   (`aPointwiseSumExists`, `aPointwiseScalingExists`) returning existentials, not as operations.
-   There is no `add: Fn × Fn -> Fn` term to state a homomorphism law about, so `Fn` would have
-   to become a genuine additive structure first — touching every existing builder-and-unpack
-   proof.
-2. **The predicates carry a value parameter.** The law is not "P is closed under +" but
-   "P(f, L) and P(h, M) -> P(f+h, add(L, M))" — predicate and value move together, a GRAPH
-   condition. That is the shape memory `normed-group-limit-transfer` already settled for
-   convergence, and it went to an abstract METRIC layer with guarded transfer, NOT a linearity
-   layer. The corpus has already abstracted limits once, along the axis where the ε–δ proofs
-   actually live; linearity is a different axis.
-
-The module and linear-map layers exist (below), but there is no abstraction over FUNCTION
-carriers, so an `Fn`-based linearity layer is still greenfield. But the ℝ-vector-space seed exists:
-**`std/real/vector.b4m`** axiomatizes an abstract normed real vector space at its `Value`
-carrier — `ZERO`, `add`, `scale(Real, Value)`, `sub`, `abs`, with `addingIsAssociative`,
-`addingIsCommutative`, `addingZeroChangesNothing`, `aScalingDistributesOverASum` and the norm
-laws — discharged twice, by ℝ with `mul` and by ℂ with `mul(fromReal(r), z)`. So the
-abstract-ℝ-vector-space shape works.
-
-**THE VECTOR SPACE IS PARTIAL, and these are the exact gaps.** It states only what a Riemann
-argument reads (each axiom's comment names its consumer). Missing:
-
-| absent law | why it matters |
-|---|---|
-| additive inverses | `sub` is a primitive `oper`, NOT `add(a, neg(b))` — there is no `neg` and no `add(a, neg(a)) = ZERO` |
-| `scale(ONE, v) = v` | any "the derivative of `1·f` is `f'`" step |
-| `scale(r, scale(s, v)) = scale(mul(r, s), v)` | composing two scalings |
-| distribution over a SCALAR sum | `scale(add(r, s), v) = add(scale(r, v), scale(s, v))` |
-| ungated norm-scaling | `aNonnegativeScalingMultipliesTheNorm` is guarded `0 <= r`, because subinterval widths are nonnegative; a scaling rule with a NEGATIVE constant needs `abs(scale(r, v)) = mul(abs(r), abs(v))` |
-
-Those are what a derivative-linearity consumer needs, and they are recorded in `vector.b4m`'s
-header too. They are absent ON PURPOSE: an axiom no theorem reads trips the unused-axiom gate,
-so each arrives with its first consumer rather than up front.
-
-**What `vector.b4m` does NOT have, and this item needs, is `Fn` as a carrier.** `Fn` is a bare
-sort whose pointwise sum/scaling exist only as builder theorems (see obstacle 1 above), so
-modelling the vector space onto it means giving `Fn` genuine additive structure first. That is
-the real cost, and it is why the gate is vectors rather than a quick abstraction here.
-
-**WHERE THE PATTERN STANDS.** `std/real/differentiable/arithmetic.b4m` has the sum and
-scaling rules (`theSumsDerivativeIsTheSumOfTheDerivatives`,
-`theScalingsDerivativeIsTheScaledDerivative`) beside the constant, identity, product and power
-rules. So the sum/scale pattern exists in TRIPLICATE — limits, continuity, derivatives — plus
-series' own (`pointwiseSumOfSeriesExists` / `aScaledSeriesExists`). That is where abstraction
-normally starts to earn its cost, but it is the earliest sensible moment, not the trigger:
-**the gate is vectors** (above). Abstracting now means paying for `Fn`'s restructuring to get
-back mostly statement-shuffling, and paying again if a vector or module layer later wants
-`Fn` shaped its own way.
+**A model is module-level, so each map sits at a DECLARED point or interval**
+(`POINT`, `LEFT`/`RIGHT`). "For every p, the derivative at p is linear" is not a theorem in std;
+a consumer that varies the point restates the closure facts with the point as a variable.
 
 **THE LAYERING (user, 2026-12-20): modules, then linearity, then vector spaces, then the
 carriers as models.** `Vector` names the abstract vector space's sort; concrete
@@ -130,6 +62,26 @@ vectors are under the matrix design.
    exercises. Results Judson leaves to the exercises (Proposition 20.11, Theorem 20.15) are
    proved in the running text of `aata/20.3-linear-independence.md`, with no import of
    `std/field/vector/`; std supplies only the module laws, finite choice and ℕ.
+
+**OPEN, in this order:**
+
+6. **The functions continuous at a point form a subspace.** Same shape as
+   `std/real/function/vector/derivative.b4m`'s differentiable functions: a refined sort of `Fn`
+   holding the zero function, closed under sum, negation and scaling, by
+   `std/real/continuity/arithmetic.b4m`'s rules. Continuity is a property rather than a value,
+   so this is a subspace, not a linear map. File: `std/real/function/vector/continuity.b4m`.
+7. **Functions ℂ→ℂ form a vector space over ℂ.** `std/complex/continuity.b4m` declares its own
+   `sort Fn` with `apply` (modeled onto `std/function.b4m` by `AComplexFunctionIsAFunction`),
+   and gives it no vector structure. Mirror `std/real/function/vector.b4m`: pointwise
+   operations by builders and extensionality, then a model of `std/ring/module.b4m` and
+   `std/field/vector.b4m` with the scalars sent to ℂ. Then the complex derivative at a point,
+   as `std/real/function/vector/derivative.b4m`.
+8. **Linear functions as a subspace of the function spaces, ℝ→ℝ and ℂ→ℂ.** The functions
+   f with f(x) = a·x for some scalar a form a subspace, of dimension 1 (basis: the identity).
+   Settle first whether the affine functions a·x + b (dimension 2, basis: identity and a
+   constant) are wanted beside or instead of them. "Linear function" means the first in linear
+   algebra and often the second in analysis. State it once per carrier, or once for any field
+   acting on its own functions if a field-level function space is worth building.
 
 ## Then: the Chinese Remainder Theorem, ring/ideal form with Judson's ℤ instance
 
