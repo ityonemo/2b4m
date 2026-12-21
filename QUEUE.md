@@ -110,18 +110,22 @@ vectors are under the matrix design.
    module theorem applies; αv = 0 ⇒ α = 0 or v = 0, independence, bases, unique coordinates) and
    `std/field/vector/dimension.b4m` (more vectors than a span has are dependent, an independent
    listing is no longer than a spanning one, all bases have one length).
-3. **Linear maps of vector spaces.** Lifts of `std/ring/module/linear.b4m`, plus what needs a
-   field (rank and nullity once dimension exists).
-4. **The carriers as models.** BUILT: F[x] over F (`std/field/polynomial/vector.b4m`), functions
-   ℝ→ℝ (`std/real/function/vector.b4m`) and real sequences (`std/real/sequence/vector.b4m`),
-   each a `model` of the module layer that also sends the scalars where they live. OPEN:
-   - `std/real/vector.b4m`'s carrier becomes a vector space by model instead of a partial theory
-     of its own. Its `Value` gains `neg` and the full module axioms, `sub` becomes the module's
-     definition, and `std/complex/integral.b4m`'s `ComplexIsIntegrable` discharges the new
-     axioms (scaling by `fromReal(r)`).
-   - A limit, a series sum, a derivative or an integral as a linear map. Each is guarded (only a
-     convergent sequence has a limit), so the source is a refined sort such as the convergent
-     sequences, and the map is a guarded model of `std/ring/module/linear.b4m`.
+3. **Linear maps of vector spaces — BUILT.** `std/field/vector/linear.b4m`: a map of the
+   abstract `Vector` modeled onto `std/ring/module/linear.b4m`, so its laws transfer, and
+   rank–nullity (a kernel basis of k vectors and m vectors mapping to an image basis give
+   k + m = n).
+4. **The carriers as models — BUILT.** F[x] over F (`std/field/polynomial/vector.b4m`),
+   functions ℝ→ℝ (`std/real/function/vector.b4m`), real sequences
+   (`std/real/sequence/vector.b4m`) and the integrand values (`std/real/vector.b4m`, which
+   `std/complex/integral.b4m` discharges at ℂ), each a `model` of the module layer that also
+   sends the scalars where they live. The analytic operations are guarded linear maps, each a
+   model of `std/ring/module/linear.b4m` whose source is a refined sort:
+   - the limit, on the convergent sequences (`std/real/sequence/vector/limit.b4m`);
+   - the sum of a series, on the summable sequences (`std/real/sequence/vector/series.b4m`);
+   - the derivative at a declared point, on the functions differentiable there
+     (`std/real/function/vector/derivative.b4m`);
+   - the integral over a declared nondegenerate interval, on the integrable integrands
+     (`std/real/vector/integral.b4m`), with the scaling rule for integrals proved there.
 5. **aata §20.1–§20.3 — BUILT** (`vendor/aata/src/vect.xml`), without the Chapter 20
    exercises. Results Judson leaves to the exercises (Proposition 20.11, Theorem 20.15) are
    proved in the running text of `aata/20.3-linear-independence.md`, with no import of
