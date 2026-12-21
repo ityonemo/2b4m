@@ -1,0 +1,710 @@
+// std/real/function/vector/derivative.b4m — THE DERIVATIVE AT A POINT IS A LINEAR MAP from the
+// functions differentiable there to ℝ.
+//
+// The point is the declared constant `POINT`, and nothing is assumed about it, so every result
+// here holds at any point; a consumer reaches its own point by a model that sends `POINT` there.
+// It is a constant because a model is module-level and transfers only at fixed constants.
+//
+// The derivative is guarded: only a function differentiable at `POINT` has one there. So the
+// map's source is the refined sort `DifferentiableFns`, and the model `TheDerivativeIsLinear` is
+// a GUARDED model of std/ring/module/linear.b4m. The functions differentiable at `POINT` hold the
+// zero function and are closed under the pointwise operations of std/real/function/vector.b4m,
+// by the sum and scaling rules of std/real/differentiable/arithmetic.b4m; ℝ is the target, a
+// vector space over itself with scaling as multiplication. Every theorem transferred through the
+// model carries a `differentiable` guard on each function it quantifies over.
+//
+// std/real/continuity.b4m and std/real/differentiable/arithmetic.b4m are the parallel theories of
+// the derivative, imported directly, and std/ring/module/linear.b4m is a MODEL SOURCE, imported
+// where its names are declared.
+
+theory ring <<< "std/ring.b4m"
+theory real <<< "std/real.b4m"
+theory vector <<< "std/real/function/vector.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+theory arithmetic <<< "std/real/differentiable/arithmetic.b4m"
+theory linear <<< "std/ring/module/linear.b4m"
+
+sort Real = real.Real
+sort Fn = vector.Fn
+
+const ZERO_REAL = real.ZERO
+const ONE = real.ONE
+
+oper addReal = real.add
+oper mul = real.mul
+oper negReal = real.neg
+oper subReal = real.sub
+
+const ZERO = vector.ZERO
+
+oper apply = vector.apply
+oper add = vector.add
+oper neg = vector.neg
+oper scale = vector.scale
+oper sub = vector.sub
+
+pred isDerivativeAt = continuity.isDerivativeAt
+pred isDifferentiableAt = continuity.isDifferentiableAt
+
+oper derivativeAt = continuity.derivativeAt
+
+fact addIsAssociative = vector.addIsAssociative
+fact addZeroLeft = vector.addZeroLeft
+fact addNegLeft = vector.addNegLeft
+fact addIsCommutative = vector.addIsCommutative
+fact scaleByOne = vector.scaleByOne
+fact scaleByAProduct = vector.scaleByAProduct
+fact scaleDistributesOverAdd = vector.scaleDistributesOverAdd
+fact aSumOfScalarsDistributes = vector.aSumOfScalarsDistributes
+
+// The functions differentiable at the point.
+
+sort DifferentiableFns = Fn where differentiable
+
+// The point, the derivative there, and differentiability there.
+
+const POINT: Real
+
+oper derivative(f: Fn) => Real requires differentiable(f):
+  derivative(f) = derivativeAt(f, POINT) when differentiable(f).
+
+pred differentiable(f: Fn) iff isDifferentiableAt(f, POINT)
+
+// What this file proves:
+
+intheory theZeroFunctionIsDifferentiable
+intheory aSumOfDifferentiableFunctionsIsDifferentiable
+intheory aNegatedDifferentiableFunctionIsDifferentiable
+intheory aScaledDifferentiableFunctionIsDifferentiable
+intheory theDerivativeOfASumIsTheSumOfTheDerivatives
+intheory theDerivativeOfAScalingIsTheScaledDerivative
+intheory theDerivativeOfADifferenceIsTheDifferenceOfTheDerivatives
+
+model TheDerivativeIsLinear {
+  // the scalars are ℝ
+  ring.Ring: Real
+  ring.ZERO: ZERO_REAL
+  ring.ONE: ONE
+  ring.add: addReal
+  ring.mul: mul
+  ring.neg: negReal
+  ring.sub <- real.sub
+  ring.nonzero <- real.nonzero
+  ring.addIsAssociative <- real.addIsAssociative
+  ring.addZeroLeft <- real.addZeroLeft
+  ring.addNegLeft <- real.addNegLeft
+  ring.addIsCommutative <- real.addIsCommutative
+  ring.mulIsAssociative <- real.mulIsAssociative
+  ring.mulOneLeft <- real.mulOneLeft
+  ring.mulOneRight <- real.mulOneRight
+  ring.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  // the source is the functions differentiable at the point
+  linear.M: DifferentiableFns
+  linear.ZERO_M: ZERO(theZeroFunctionIsDifferentiable)
+  linear.addM: add -| aSumOfDifferentiableFunctionsIsDifferentiable
+  linear.negM: neg -| aNegatedDifferentiableFunctionIsDifferentiable
+  linear.scaleM: scale -| aScaledDifferentiableFunctionIsDifferentiable
+  linear.subM: sub -| aDifferenceOfDifferentiableFunctionsIsDifferentiable
+  linear.subM <- sub
+  linear.addMIsAssociative <- addIsAssociative
+  linear.addMZeroLeft <- addZeroLeft
+  linear.addMNegLeft <- addNegLeft
+  linear.addMIsCommutative <- addIsCommutative
+  linear.scaleMByOne <- scaleByOne
+  linear.scaleMByAProduct <- scaleByAProduct
+  linear.scaleMDistributesOverAdd <- scaleDistributesOverAdd
+  linear.scaleMDistributesOverAScalarSum <- aSumOfScalarsDistributes
+  // the target is ℝ, scaled by multiplication
+  linear.N: Real
+  linear.ZERO_N: ZERO_REAL
+  linear.addN: addReal
+  linear.negN: negReal
+  linear.scaleN: mul
+  linear.subN <- real.sub
+  linear.addNIsAssociative <- real.addIsAssociative
+  linear.addNZeroLeft <- real.addZeroLeft
+  linear.addNNegLeft <- real.addNegLeft
+  linear.addNIsCommutative <- real.addIsCommutative
+  linear.scaleNByOne <- real.mulOneLeft
+  linear.scaleNByAProduct <- real.mulIsAssociative
+  linear.scaleNDistributesOverAdd <- real.mulDistributesOverAddLeft
+  linear.scaleNDistributesOverAScalarSum <- real.mulDistributesOverAddRight
+  // the map is the derivative at the point
+  linear.phi: derivative
+  linear.phiPreservesAdd <- theDerivativeOfASumIsTheSumOfTheDerivatives
+  linear.phiPreservesScale <- theDerivativeOfAScalingIsTheScaledDerivative
+}
+
+// -- the derivative at the point ------------------------------------------------------------------
+
+// A function differentiable at the point has its derivative there.
+lemma aDifferentiableFunctionHasItsDerivative:
+  forall f: Fn; differentiable(f) -> isDerivativeAt(f, POINT, derivative(f))
+proof
+  @differentiable-unfolds |
+    forall g: Fn; differentiable(g) iff isDifferentiableAt(g, POINT)
+    [by definition differentiable]
+  @the-derivative-at-a-point-is-a-derivative |
+    forall g: Fn; forall p: Real;
+      isDifferentiableAt(g, p) -> isDerivativeAt(g, p, derivativeAt(g, p))
+    [by definition derivativeAt]
+  @derivative-unfolds |
+    forall g: Fn; differentiable(g) -> derivative(g) = derivativeAt(g, POINT)
+    [by definition derivative]
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-differentiable |
+        assume differentiable(f) {
+          @f-is-differentiable |
+            differentiable(f)
+            [by hypothesis given-f-is-differentiable]
+          @differentiable-unfolds-at-f |
+            differentiable(f) iff isDifferentiableAt(f, POINT)
+            [using specialize differentiable-unfolds(f)]
+          @f-is-differentiable-at-the-point |
+            isDifferentiableAt(f, POINT)
+            [using tautology differentiable-unfolds-at-f f-is-differentiable]
+          @f-has-its-derivative-at-the-point |
+            isDerivativeAt(f, POINT, derivativeAt(f, POINT))
+            [using specialize the-derivative-at-a-point-is-a-derivative(f, POINT)
+              f-is-differentiable-at-the-point]
+          @the-derivative-is-the-derivative-at-the-point |
+            derivative(f) = derivativeAt(f, POINT)
+            [using specialize derivative-unfolds(f) f-is-differentiable]
+          @conclusion-f-has-its-derivative |
+            isDerivativeAt(f, POINT, derivative(f))
+            [by rewrite the-derivative-is-the-derivative-at-the-point
+              f-has-its-derivative-at-the-point]
+        }
+      @differentiable-implies-it-has-its-derivative |
+        differentiable(f) -> isDerivativeAt(f, POINT, derivative(f))
+        [by discharge given-f-is-differentiable]
+    }
+  @conclusion |
+    forall f: Fn; differentiable(f) -> isDerivativeAt(f, POINT, derivative(f))
+    [by generalize generalize-f]
+qed
+
+// A function with a derivative at the point is differentiable there.
+lemma aFunctionWithADerivativeIsDifferentiable:
+  forall f: Fn; forall slope: Real; isDerivativeAt(f, POINT, slope) -> differentiable(f)
+proof
+  @differentiable-unfolds |
+    forall g: Fn; differentiable(g) iff isDifferentiableAt(g, POINT)
+    [by definition differentiable]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-slope |
+        fix slope: Real {
+          @given-a-derivative |
+            assume isDerivativeAt(f, POINT, slope) {
+              @f-has-the-derivative |
+                isDerivativeAt(f, POINT, slope)
+                [by hypothesis given-a-derivative]
+              @f-is-differentiable-at-the-point |
+                isDifferentiableAt(f, POINT)
+                [using specialize continuity.aRealFunctionWithADerivativeHasOne(f, POINT, slope)
+                  f-has-the-derivative]
+              @differentiable-unfolds-at-f |
+                differentiable(f) iff isDifferentiableAt(f, POINT)
+                [using specialize differentiable-unfolds(f)]
+              @conclusion-f-is-differentiable |
+                differentiable(f)
+                [using tautology differentiable-unfolds-at-f f-is-differentiable-at-the-point]
+            }
+          @a-derivative-implies-differentiable |
+            isDerivativeAt(f, POINT, slope) -> differentiable(f)
+            [by discharge given-a-derivative]
+        }
+      @discharge-slope |
+        forall slope: Real; isDerivativeAt(f, POINT, slope) -> differentiable(f)
+        [by generalize generalize-slope]
+    }
+  @conclusion |
+    forall f: Fn; forall slope: Real; isDerivativeAt(f, POINT, slope) -> differentiable(f)
+    [by generalize generalize-f]
+qed
+
+// The derivative at the point is any derivative there, since a derivative is unique.
+lemma theDerivativeIsAnyDerivative:
+  forall f: Fn; forall slope: Real; isDerivativeAt(f, POINT, slope) -> derivative(f) = slope
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-slope |
+        fix slope: Real {
+          @given-a-derivative |
+            assume isDerivativeAt(f, POINT, slope) {
+              @f-has-the-derivative |
+                isDerivativeAt(f, POINT, slope)
+                [by hypothesis given-a-derivative]
+              @f-is-differentiable |
+                differentiable(f)
+                [using specialize aFunctionWithADerivativeIsDifferentiable(f, slope)
+                  f-has-the-derivative]
+              @f-has-its-derivative |
+                isDerivativeAt(f, POINT, derivative(f))
+                [using specialize aDifferentiableFunctionHasItsDerivative(f) f-is-differentiable]
+              @conclusion-the-derivatives-agree |
+                derivative(f) = slope
+                [using specialize continuity.theDerivativeOfARealFunctionIsUnique(f, POINT,
+                  derivative(f), slope) f-has-its-derivative f-has-the-derivative]
+            }
+          @a-derivative-implies-it-is-the-derivative |
+            isDerivativeAt(f, POINT, slope) -> derivative(f) = slope
+            [by discharge given-a-derivative]
+        }
+      @discharge-slope |
+        forall slope: Real; isDerivativeAt(f, POINT, slope) -> derivative(f) = slope
+        [by generalize generalize-slope]
+    }
+  @conclusion |
+    forall f: Fn; forall slope: Real; isDerivativeAt(f, POINT, slope) -> derivative(f) = slope
+    [by generalize generalize-f]
+qed
+
+// -- the differentiable functions are a subspace --------------------------------------------------
+
+// The zero function is constant, so its derivative vanishes.
+theorem theZeroFunctionIsDifferentiable: differentiable(ZERO)
+proof
+  @the-values-are-zero |
+    forall x: Real; apply(ZERO, x) = ZERO_REAL
+    [by definition ZERO]
+  @the-zero-function-has-derivative-zero |
+    isDerivativeAt(ZERO, POINT, ZERO_REAL)
+    [using specialize arithmetic.aConstantHasAVanishingDerivative(ZERO, POINT, ZERO_REAL)
+      the-values-are-zero]
+  @conclusion |
+    differentiable(ZERO)
+    [using specialize aFunctionWithADerivativeIsDifferentiable(ZERO, ZERO_REAL)
+      the-zero-function-has-derivative-zero]
+qed
+
+// The sum rule, at the pointwise sum: its values are the sums of the values.
+lemma aSumHasTheSumOfTheDerivatives:
+  forall f, g: Fn;
+    differentiable(f) ->
+    differentiable(g) ->
+    isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+proof
+  @values-of-a-sum |
+    forall f1, f2: Fn; forall x: Real; apply(add(f1, f2), x) = addReal(apply(f1, x), apply(f2, x))
+    [by definition add]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @given-g-is-differentiable |
+                assume differentiable(g) {
+                  @f-is-differentiable |
+                    differentiable(f)
+                    [by hypothesis given-f-is-differentiable]
+                  @g-is-differentiable |
+                    differentiable(g)
+                    [by hypothesis given-g-is-differentiable]
+                  @f-has-its-derivative |
+                    isDerivativeAt(f, POINT, derivative(f))
+                    [using specialize aDifferentiableFunctionHasItsDerivative(f)
+                      f-is-differentiable]
+                  @g-has-its-derivative |
+                    isDerivativeAt(g, POINT, derivative(g))
+                    [using specialize aDifferentiableFunctionHasItsDerivative(g)
+                      g-is-differentiable]
+                  @values-of-f-plus-g |
+                    forall z: Real; apply(add(f, g), z) = addReal(apply(f, z), apply(g, z))
+                    [using specialize values-of-a-sum(f, g)]
+                  @the-premises-of-the-sum-rule |
+                    (forall z: Real; apply(add(f, g), z) = addReal(apply(f, z), apply(g, z))) and
+                    isDerivativeAt(f, POINT, derivative(f)) and
+                    isDerivativeAt(g, POINT, derivative(g))
+                    [using tautology values-of-f-plus-g f-has-its-derivative g-has-its-derivative]
+                  @conclusion-the-sum-has-the-sum-of-the-derivatives |
+                    isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+                    [using specialize arithmetic.theSumsDerivativeIsTheSumOfTheDerivatives(f, g,
+                      add(f, g), POINT, derivative(f), derivative(g)) the-premises-of-the-sum-rule]
+                }
+              @g-differentiable-implies-the-sum-rule |
+                differentiable(g) ->
+                isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+                [by discharge given-g-is-differentiable]
+            }
+          @f-differentiable-implies-the-sum-rule |
+            differentiable(f) ->
+            differentiable(g) ->
+            isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-g |
+        forall g: Fn;
+          differentiable(f) ->
+          differentiable(g) ->
+          isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn;
+      differentiable(f) ->
+      differentiable(g) ->
+      isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+    [by generalize generalize-f]
+qed
+
+// A sum of differentiable functions is differentiable, with the sum of the derivatives.
+theorem aSumOfDifferentiableFunctionsIsDifferentiable:
+  forall f, g: Fn; differentiable(f) -> differentiable(g) -> differentiable(add(f, g))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @given-g-is-differentiable |
+                assume differentiable(g) {
+                  @f-is-differentiable |
+                    differentiable(f)
+                    [by hypothesis given-f-is-differentiable]
+                  @g-is-differentiable |
+                    differentiable(g)
+                    [by hypothesis given-g-is-differentiable]
+                  @the-sum-has-the-sum-of-the-derivatives |
+                    isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+                    [using specialize aSumHasTheSumOfTheDerivatives(f, g) f-is-differentiable
+                      g-is-differentiable]
+                  @conclusion-the-sum-is-differentiable |
+                    differentiable(add(f, g))
+                    [using specialize aFunctionWithADerivativeIsDifferentiable(add(f, g),
+                      addReal(derivative(f), derivative(g))) the-sum-has-the-sum-of-the-derivatives]
+                }
+              @g-differentiable-implies-the-sum-is |
+                differentiable(g) -> differentiable(add(f, g))
+                [by discharge given-g-is-differentiable]
+            }
+          @f-differentiable-implies-the-sum-is |
+            differentiable(f) -> differentiable(g) -> differentiable(add(f, g))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-g |
+        forall g: Fn; differentiable(f) -> differentiable(g) -> differentiable(add(f, g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; differentiable(f) -> differentiable(g) -> differentiable(add(f, g))
+    [by generalize generalize-f]
+qed
+
+// The scaling rule, at the pointwise scaling: its values are the scaled values.
+lemma aScalingHasTheScaledDerivative:
+  forall lambda: Real; forall f: Fn;
+    differentiable(f) -> isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+proof
+  @values-of-a-scaling |
+    forall factor: Real; forall f1: Fn; forall x: Real;
+      apply(scale(factor, f1), x) = mul(factor, apply(f1, x))
+    [by definition scale]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @f-is-differentiable |
+                differentiable(f)
+                [by hypothesis given-f-is-differentiable]
+              @f-has-its-derivative |
+                isDerivativeAt(f, POINT, derivative(f))
+                [using specialize aDifferentiableFunctionHasItsDerivative(f) f-is-differentiable]
+              @values-of-the-scaled-f |
+                forall z: Real; apply(scale(lambda, f), z) = mul(lambda, apply(f, z))
+                [using specialize values-of-a-scaling(lambda, f)]
+              @the-premises-of-the-scaling-rule |
+                (forall z: Real; apply(scale(lambda, f), z) = mul(lambda, apply(f, z))) and
+                isDerivativeAt(f, POINT, derivative(f))
+                [using tautology values-of-the-scaled-f f-has-its-derivative]
+              @conclusion-the-scaling-has-the-scaled-derivative |
+                isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+                [using specialize arithmetic.theScalingsDerivativeIsTheScaledDerivative(f,
+                  scale(lambda, f), POINT, derivative(f), lambda) the-premises-of-the-scaling-rule]
+            }
+          @f-differentiable-implies-the-scaling-rule |
+            differentiable(f) -> isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-f |
+        forall f: Fn;
+          differentiable(f) -> isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Fn;
+      differentiable(f) -> isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+    [by generalize generalize-lambda]
+qed
+
+// A scaled differentiable function is differentiable, with the scaled derivative.
+theorem aScaledDifferentiableFunctionIsDifferentiable:
+  forall lambda: Real; forall f: Fn; differentiable(f) -> differentiable(scale(lambda, f))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @f-is-differentiable |
+                differentiable(f)
+                [by hypothesis given-f-is-differentiable]
+              @the-scaling-has-the-scaled-derivative |
+                isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+                [using specialize aScalingHasTheScaledDerivative(lambda, f) f-is-differentiable]
+              @conclusion-the-scaling-is-differentiable |
+                differentiable(scale(lambda, f))
+                [using specialize aFunctionWithADerivativeIsDifferentiable(scale(lambda, f),
+                  mul(lambda, derivative(f))) the-scaling-has-the-scaled-derivative]
+            }
+          @f-differentiable-implies-the-scaling-is |
+            differentiable(f) -> differentiable(scale(lambda, f))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-f |
+        forall f: Fn; differentiable(f) -> differentiable(scale(lambda, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Fn; differentiable(f) -> differentiable(scale(lambda, f))
+    [by generalize generalize-lambda]
+qed
+
+// A negation is the scaling by −1, so a negated differentiable function is differentiable.
+theorem aNegatedDifferentiableFunctionIsDifferentiable:
+  forall f: Fn; differentiable(f) -> differentiable(neg(f))
+proof
+  @values-of-a-negation |
+    forall f1: Fn; forall x: Real; apply(neg(f1), x) = negReal(apply(f1, x))
+    [by definition neg]
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-differentiable |
+        assume differentiable(f) {
+          @f-is-differentiable |
+            differentiable(f)
+            [by hypothesis given-f-is-differentiable]
+          @generalize-z |
+            fix z: Real {
+              @the-value-is-negated |
+                apply(neg(f), z) = negReal(apply(f, z))
+                [using specialize values-of-a-negation(f, z)]
+              @minus-one-times-the-value |
+                mul(negReal(ONE), apply(f, z)) = negReal(mul(ONE, apply(f, z)))
+                [using specialize real.mulNegLeft(ONE, apply(f, z))]
+              @one-times-the-value |
+                mul(ONE, apply(f, z)) = apply(f, z)
+                [using specialize real.mulOneLeft(apply(f, z))]
+              @minus-one-times-the-value-is-its-negation |
+                mul(negReal(ONE), apply(f, z)) = negReal(apply(f, z))
+                [by rewrite one-times-the-value minus-one-times-the-value]
+              @conclusion-the-value-is-scaled-by-minus-one |
+                apply(neg(f), z) = mul(negReal(ONE), apply(f, z))
+                [by rewrite minus-one-times-the-value-is-its-negation the-value-is-negated]
+            }
+          @values-of-the-negation |
+            forall z: Real; apply(neg(f), z) = mul(negReal(ONE), apply(f, z))
+            [by generalize generalize-z]
+          @f-has-its-derivative |
+            isDerivativeAt(f, POINT, derivative(f))
+            [using specialize aDifferentiableFunctionHasItsDerivative(f) f-is-differentiable]
+          @the-premises-of-the-scaling-rule |
+            (forall z: Real; apply(neg(f), z) = mul(negReal(ONE), apply(f, z))) and
+            isDerivativeAt(f, POINT, derivative(f))
+            [using tautology values-of-the-negation f-has-its-derivative]
+          @the-negation-has-a-derivative |
+            isDerivativeAt(neg(f), POINT, mul(negReal(ONE), derivative(f)))
+            [using specialize arithmetic.theScalingsDerivativeIsTheScaledDerivative(f, neg(f),
+              POINT, derivative(f), negReal(ONE)) the-premises-of-the-scaling-rule]
+          @conclusion-the-negation-is-differentiable |
+            differentiable(neg(f))
+            [using specialize aFunctionWithADerivativeIsDifferentiable(neg(f),
+              mul(negReal(ONE), derivative(f))) the-negation-has-a-derivative]
+        }
+      @f-differentiable-implies-the-negation-is |
+        differentiable(f) -> differentiable(neg(f))
+        [by discharge given-f-is-differentiable]
+    }
+  @conclusion |
+    forall f: Fn; differentiable(f) -> differentiable(neg(f))
+    [by generalize generalize-f]
+qed
+
+// -- the derivative is linear ---------------------------------------------------------------------
+
+// A difference of differentiable functions is differentiable: it is the sum with a negation.
+lemma aDifferenceOfDifferentiableFunctionsIsDifferentiable:
+  forall f, g: Fn; differentiable(f) -> differentiable(g) -> differentiable(sub(f, g))
+proof
+  @sub-is-adding-the-negation |
+    forall f1, f2: Fn; sub(f1, f2) = add(f1, neg(f2))
+    [by definition sub]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @given-g-is-differentiable |
+                assume differentiable(g) {
+                  @f-is-differentiable |
+                    differentiable(f)
+                    [by hypothesis given-f-is-differentiable]
+                  @g-is-differentiable |
+                    differentiable(g)
+                    [by hypothesis given-g-is-differentiable]
+                  @the-negation-of-g-is-differentiable |
+                    differentiable(neg(g))
+                    [using specialize aNegatedDifferentiableFunctionIsDifferentiable(g)
+                      g-is-differentiable]
+                  @the-sum-with-the-negation-is-differentiable |
+                    differentiable(add(f, neg(g)))
+                    [using specialize aSumOfDifferentiableFunctionsIsDifferentiable(f, neg(g))
+                      f-is-differentiable the-negation-of-g-is-differentiable]
+                  @the-difference-unfolds |
+                    sub(f, g) = add(f, neg(g))
+                    [using specialize sub-is-adding-the-negation(f, g)]
+                  @conclusion-the-difference-is-differentiable |
+                    differentiable(sub(f, g))
+                    [by rewrite the-difference-unfolds the-sum-with-the-negation-is-differentiable]
+                }
+              @g-differentiable-implies-the-difference-is |
+                differentiable(g) -> differentiable(sub(f, g))
+                [by discharge given-g-is-differentiable]
+            }
+          @f-differentiable-implies-the-difference-is |
+            differentiable(f) -> differentiable(g) -> differentiable(sub(f, g))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-g |
+        forall g: Fn; differentiable(f) -> differentiable(g) -> differentiable(sub(f, g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; differentiable(f) -> differentiable(g) -> differentiable(sub(f, g))
+    [by generalize generalize-f]
+qed
+
+// The sum has the sum of the derivatives, which is therefore its derivative.
+theorem theDerivativeOfASumIsTheSumOfTheDerivatives:
+  forall f, g: Fn;
+    differentiable(f) ->
+    differentiable(g) ->
+    derivative(add(f, g)) = addReal(derivative(f), derivative(g))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @given-g-is-differentiable |
+                assume differentiable(g) {
+                  @f-is-differentiable |
+                    differentiable(f)
+                    [by hypothesis given-f-is-differentiable]
+                  @g-is-differentiable |
+                    differentiable(g)
+                    [by hypothesis given-g-is-differentiable]
+                  @the-sum-is-differentiable |
+                    differentiable(add(f, g))
+                    [using specialize aSumOfDifferentiableFunctionsIsDifferentiable(f, g)
+                      f-is-differentiable g-is-differentiable]
+                  @the-sum-has-the-sum-of-the-derivatives |
+                    isDerivativeAt(add(f, g), POINT, addReal(derivative(f), derivative(g)))
+                    [using specialize aSumHasTheSumOfTheDerivatives(f, g) f-is-differentiable
+                      g-is-differentiable]
+                  @conclusion-the-derivative-adds |
+                    derivative(add(f, g)) = addReal(derivative(f), derivative(g))
+                    [using specialize theDerivativeIsAnyDerivative(add(f, g),
+                      addReal(derivative(f), derivative(g))) the-sum-has-the-sum-of-the-derivatives]
+                }
+              @g-differentiable-implies-the-derivative-adds |
+                differentiable(g) -> derivative(add(f, g)) = addReal(derivative(f), derivative(g))
+                [by discharge given-g-is-differentiable]
+            }
+          @f-differentiable-implies-the-derivative-adds |
+            differentiable(f) ->
+            differentiable(g) ->
+            derivative(add(f, g)) = addReal(derivative(f), derivative(g))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-g |
+        forall g: Fn;
+          differentiable(f) ->
+          differentiable(g) ->
+          derivative(add(f, g)) = addReal(derivative(f), derivative(g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn;
+      differentiable(f) ->
+      differentiable(g) ->
+      derivative(add(f, g)) = addReal(derivative(f), derivative(g))
+    [by generalize generalize-f]
+qed
+
+// The scaling has the scaled derivative, which is therefore its derivative.
+theorem theDerivativeOfAScalingIsTheScaledDerivative:
+  forall lambda: Real; forall f: Fn;
+    differentiable(f) -> derivative(scale(lambda, f)) = mul(lambda, derivative(f))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Fn {
+          @given-f-is-differentiable |
+            assume differentiable(f) {
+              @f-is-differentiable |
+                differentiable(f)
+                [by hypothesis given-f-is-differentiable]
+              @the-scaling-is-differentiable |
+                differentiable(scale(lambda, f))
+                [using specialize aScaledDifferentiableFunctionIsDifferentiable(lambda, f)
+                  f-is-differentiable]
+              @the-scaling-has-the-scaled-derivative |
+                isDerivativeAt(scale(lambda, f), POINT, mul(lambda, derivative(f)))
+                [using specialize aScalingHasTheScaledDerivative(lambda, f) f-is-differentiable]
+              @conclusion-the-derivative-scales |
+                derivative(scale(lambda, f)) = mul(lambda, derivative(f))
+                [using specialize theDerivativeIsAnyDerivative(scale(lambda, f),
+                  mul(lambda, derivative(f))) the-scaling-has-the-scaled-derivative]
+            }
+          @f-differentiable-implies-the-derivative-scales |
+            differentiable(f) -> derivative(scale(lambda, f)) = mul(lambda, derivative(f))
+            [by discharge given-f-is-differentiable]
+        }
+      @discharge-f |
+        forall f: Fn; differentiable(f) -> derivative(scale(lambda, f)) = mul(lambda, derivative(f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Fn;
+      differentiable(f) -> derivative(scale(lambda, f)) = mul(lambda, derivative(f))
+    [by generalize generalize-lambda]
+qed
+
+// -- what linearity gives -------------------------------------------------------------------------
+
+// The derivative of a difference is the difference of the derivatives, a law of every linear map.
+theorem theDerivativeOfADifferenceIsTheDifferenceOfTheDerivatives:
+  forall f: Fn;
+    differentiable(f) ->
+    forall g: Fn; differentiable(g) -> derivative(sub(f, g)) = subReal(derivative(f), derivative(g))
+proof
+  @conclusion |
+    forall f: Fn;
+      differentiable(f) ->
+      forall g: Fn;
+        differentiable(g) -> derivative(sub(f, g)) = subReal(derivative(f), derivative(g))
+    [using model(TheDerivativeIsLinear) linear.phiPreservesSub]
+qed
