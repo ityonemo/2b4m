@@ -1,0 +1,514 @@
+// std/real/sequence/vector/limit.b4m — THE LIMIT IS A LINEAR MAP from the convergent sequences
+// to ℝ.
+//
+// The limit is guarded: only a convergent sequence has one. So the map's source is the refined
+// sort `ConvergentSeqs`, the sequences that converge, and the model `LimIsLinear` is a GUARDED
+// model of std/ring/module/linear.b4m. The convergent sequences hold the zero sequence and are
+// closed under the entrywise operations of std/real/sequence/vector.b4m, which the model
+// nominates as its membership dischargers; ℝ is the target, a vector space over itself with
+// scaling as multiplication. Every theorem transferred through the model carries a `converges`
+// guard on each sequence it quantifies over.
+//
+// std/real/sequence/limit.b4m is the parallel sub-theory, imported directly, and
+// std/ring/module/linear.b4m is a MODEL SOURCE, imported where its names are declared.
+
+theory ring <<< "std/ring.b4m"
+theory real <<< "std/real.b4m"
+theory vector <<< "std/real/sequence/vector.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+theory linear <<< "std/ring/module/linear.b4m"
+
+sort Nat = vector.Nat
+sort Real = real.Real
+sort Seq = vector.Seq
+
+const ZERO_REAL = real.ZERO
+const ONE = real.ONE
+
+oper addReal = real.add
+oper mul = real.mul
+oper negReal = real.neg
+oper subReal = real.sub
+
+const ZERO = vector.ZERO
+
+oper at = vector.at
+oper add = vector.add
+oper neg = vector.neg
+oper scale = vector.scale
+oper sub = vector.sub
+oper lim = limit.lim
+
+pred converges = limit.converges
+pred convergesTo = limit.convergesTo
+
+fact addIsAssociative = vector.addIsAssociative
+fact addZeroLeft = vector.addZeroLeft
+fact addNegLeft = vector.addNegLeft
+fact addIsCommutative = vector.addIsCommutative
+fact scaleByOne = vector.scaleByOne
+fact scaleByAProduct = vector.scaleByAProduct
+fact scaleDistributesOverAdd = vector.scaleDistributesOverAdd
+fact aSumOfScalarsDistributes = vector.aSumOfScalarsDistributes
+
+// The convergent sequences.
+
+sort ConvergentSeqs = Seq where converges
+
+// What this file proves:
+
+intheory theZeroSequenceConverges
+intheory aSumOfConvergentSequencesConverges
+intheory aNegatedConvergentSequenceConverges
+intheory aScaledConvergentSequenceConverges
+intheory theLimitOfASumIsTheSumOfTheLimits
+intheory theLimitOfAScaledSequenceIsTheScaledLimit
+intheory theLimitOfADifferenceIsTheDifferenceOfTheLimits
+
+model LimIsLinear {
+  // the scalars are ℝ
+  ring.Ring: Real
+  ring.ZERO: ZERO_REAL
+  ring.ONE: ONE
+  ring.add: addReal
+  ring.mul: mul
+  ring.neg: negReal
+  ring.sub <- real.sub
+  ring.nonzero <- real.nonzero
+  ring.addIsAssociative <- real.addIsAssociative
+  ring.addZeroLeft <- real.addZeroLeft
+  ring.addNegLeft <- real.addNegLeft
+  ring.addIsCommutative <- real.addIsCommutative
+  ring.mulIsAssociative <- real.mulIsAssociative
+  ring.mulOneLeft <- real.mulOneLeft
+  ring.mulOneRight <- real.mulOneRight
+  ring.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  // the source is the convergent sequences
+  linear.M: ConvergentSeqs
+  linear.ZERO_M: ZERO(theZeroSequenceConverges)
+  linear.addM: add -| aSumOfConvergentSequencesConverges
+  linear.negM: neg -| aNegatedConvergentSequenceConverges
+  linear.scaleM: scale -| aScaledConvergentSequenceConverges
+  linear.subM: sub -| aDifferenceOfConvergentSequencesConverges
+  linear.subM <- sub
+  linear.addMIsAssociative <- addIsAssociative
+  linear.addMZeroLeft <- addZeroLeft
+  linear.addMNegLeft <- addNegLeft
+  linear.addMIsCommutative <- addIsCommutative
+  linear.scaleMByOne <- scaleByOne
+  linear.scaleMByAProduct <- scaleByAProduct
+  linear.scaleMDistributesOverAdd <- scaleDistributesOverAdd
+  linear.scaleMDistributesOverAScalarSum <- aSumOfScalarsDistributes
+  // the target is ℝ, scaled by multiplication
+  linear.N: Real
+  linear.ZERO_N: ZERO_REAL
+  linear.addN: addReal
+  linear.negN: negReal
+  linear.scaleN: mul
+  linear.subN <- real.sub
+  linear.addNIsAssociative <- real.addIsAssociative
+  linear.addNZeroLeft <- real.addZeroLeft
+  linear.addNNegLeft <- real.addNegLeft
+  linear.addNIsCommutative <- real.addIsCommutative
+  linear.scaleNByOne <- real.mulOneLeft
+  linear.scaleNByAProduct <- real.mulIsAssociative
+  linear.scaleNDistributesOverAdd <- real.mulDistributesOverAddLeft
+  linear.scaleNDistributesOverAScalarSum <- real.mulDistributesOverAddRight
+  // the map is the limit
+  linear.phi: lim
+  linear.phiPreservesAdd <- theLimitOfASumIsTheSumOfTheLimits
+  linear.phiPreservesScale <- theLimitOfAScaledSequenceIsTheScaledLimit
+}
+
+// -- the convergent sequences are a subspace ------------------------------------------------------
+
+// The zero sequence is constant at zero, so it converges to zero.
+lemma theZeroSequenceConvergesToZero: convergesTo(ZERO, ZERO_REAL)
+proof
+  @the-entries-are-zero |
+    forall i: Nat; at(ZERO, i) = ZERO_REAL
+    [by definition ZERO]
+  @conclusion |
+    convergesTo(ZERO, ZERO_REAL)
+    [using specialize limit.aConstantSequenceConvergesToItsValue(ZERO, ZERO_REAL)
+      the-entries-are-zero]
+qed
+
+// A sequence converging to zero converges.
+theorem theZeroSequenceConverges: converges(ZERO)
+proof
+  @zero-is-the-limit |
+    convergesTo(ZERO, ZERO_REAL)
+    [by cite theZeroSequenceConvergesToZero]
+  @conclusion |
+    converges(ZERO)
+    [using specialize limit.aSequenceWithALimitConverges(ZERO, ZERO_REAL) zero-is-the-limit]
+qed
+
+// The sum rule, at the entrywise sum: its entries are the sums of the entries.
+lemma aSumConvergesToTheSumOfTheLimits:
+  forall s, t: Seq; converges(s) -> converges(t) -> convergesTo(add(s, t), addReal(lim(s), lim(t)))
+proof
+  @entries-of-a-sum |
+    forall s1, s2: Seq; forall i: Nat; at(add(s1, s2), i) = addReal(at(s1, i), at(s2, i))
+    [by definition add]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @given-t-converges |
+                assume converges(t) {
+                  @s-converges |
+                    converges(s)
+                    [by hypothesis given-s-converges]
+                  @t-converges |
+                    converges(t)
+                    [by hypothesis given-t-converges]
+                  @s-converges-to-its-limit |
+                    convergesTo(s, lim(s))
+                    [using specialize limit.limConvergesTo(s) s-converges]
+                  @t-converges-to-its-limit |
+                    convergesTo(t, lim(t))
+                    [using specialize limit.limConvergesTo(t) t-converges]
+                  @entries-of-s-plus-t |
+                    forall i: Nat; at(add(s, t), i) = addReal(at(s, i), at(t, i))
+                    [using specialize entries-of-a-sum(s, t)]
+                  @conclusion-the-sum-converges-to-the-sum-of-the-limits |
+                    convergesTo(add(s, t), addReal(lim(s), lim(t)))
+                    [using specialize limit.aPointwiseSumConvergesToTheSum(s, t, add(s, t), lim(s),
+                      lim(t)) entries-of-s-plus-t s-converges-to-its-limit t-converges-to-its-limit]
+                }
+              @t-converging-implies-the-sum-converges-to-the-sum |
+                converges(t) -> convergesTo(add(s, t), addReal(lim(s), lim(t)))
+                [by discharge given-t-converges]
+            }
+          @s-converging-implies-the-sum-converges-to-the-sum |
+            converges(s) -> converges(t) -> convergesTo(add(s, t), addReal(lim(s), lim(t)))
+            [by discharge given-s-converges]
+        }
+      @discharge-t |
+        forall t: Seq;
+          converges(s) -> converges(t) -> convergesTo(add(s, t), addReal(lim(s), lim(t)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq;
+      converges(s) -> converges(t) -> convergesTo(add(s, t), addReal(lim(s), lim(t)))
+    [by generalize generalize-s]
+qed
+
+// A sum of convergent sequences converges, to the sum of the limits.
+theorem aSumOfConvergentSequencesConverges:
+  forall s, t: Seq; converges(s) -> converges(t) -> converges(add(s, t))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @given-t-converges |
+                assume converges(t) {
+                  @s-converges |
+                    converges(s)
+                    [by hypothesis given-s-converges]
+                  @t-converges |
+                    converges(t)
+                    [by hypothesis given-t-converges]
+                  @the-sum-converges-to-the-sum-of-the-limits |
+                    convergesTo(add(s, t), addReal(lim(s), lim(t)))
+                    [using specialize aSumConvergesToTheSumOfTheLimits(s, t) s-converges
+                      t-converges]
+                  @conclusion-the-sum-converges |
+                    converges(add(s, t))
+                    [using specialize limit.aSequenceWithALimitConverges(add(s, t),
+                      addReal(lim(s), lim(t))) the-sum-converges-to-the-sum-of-the-limits]
+                }
+              @t-converging-implies-the-sum-converges |
+                converges(t) -> converges(add(s, t))
+                [by discharge given-t-converges]
+            }
+          @s-converging-implies-the-sum-converges |
+            converges(s) -> converges(t) -> converges(add(s, t))
+            [by discharge given-s-converges]
+        }
+      @discharge-t |
+        forall t: Seq; converges(s) -> converges(t) -> converges(add(s, t))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; converges(s) -> converges(t) -> converges(add(s, t))
+    [by generalize generalize-s]
+qed
+
+// A negated convergent sequence converges, to the negated limit.
+theorem aNegatedConvergentSequenceConverges: forall s: Seq; converges(s) -> converges(neg(s))
+proof
+  @entries-of-a-negation |
+    forall s1: Seq; forall i: Nat; at(neg(s1), i) = negReal(at(s1, i))
+    [by definition neg]
+  @generalize-s |
+    fix s: Seq {
+      @given-s-converges |
+        assume converges(s) {
+          @s-converges |
+            converges(s)
+            [by hypothesis given-s-converges]
+          @s-converges-to-its-limit |
+            convergesTo(s, lim(s))
+            [using specialize limit.limConvergesTo(s) s-converges]
+          @entries-of-the-negation-of-s |
+            forall i: Nat; at(neg(s), i) = negReal(at(s, i))
+            [using specialize entries-of-a-negation(s)]
+          @the-negation-converges-to-the-negated-limit |
+            convergesTo(neg(s), negReal(lim(s)))
+            [using specialize limit.aPointwiseNegationConvergesToTheNegation(s, neg(s), lim(s))
+              entries-of-the-negation-of-s s-converges-to-its-limit]
+          @conclusion-the-negation-converges |
+            converges(neg(s))
+            [using specialize limit.aSequenceWithALimitConverges(neg(s), negReal(lim(s)))
+              the-negation-converges-to-the-negated-limit]
+        }
+      @s-converging-implies-the-negation-converges |
+        converges(s) -> converges(neg(s))
+        [by discharge given-s-converges]
+    }
+  @conclusion |
+    forall s: Seq; converges(s) -> converges(neg(s))
+    [by generalize generalize-s]
+qed
+
+// The multiple rule, at the entrywise scaling: its entries are the scaled entries.
+lemma aScaledSequenceConvergesToTheScaledLimit:
+  forall lambda: Real; forall s: Seq;
+    converges(s) -> convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+proof
+  @entries-of-a-scaling |
+    forall factor: Real; forall s1: Seq; forall i: Nat;
+      at(scale(factor, s1), i) = mul(factor, at(s1, i))
+    [by definition scale]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-s |
+        fix s: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @s-converges |
+                converges(s)
+                [by hypothesis given-s-converges]
+              @s-converges-to-its-limit |
+                convergesTo(s, lim(s))
+                [using specialize limit.limConvergesTo(s) s-converges]
+              @entries-of-the-scaled-s |
+                forall i: Nat; at(scale(lambda, s), i) = mul(lambda, at(s, i))
+                [using specialize entries-of-a-scaling(lambda, s)]
+              @conclusion-the-scaling-converges-to-the-scaled-limit |
+                convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+                [using specialize limit.aPointwiseMultipleConvergesToTheMultiple(s,
+                  scale(lambda, s), lambda, lim(s)) entries-of-the-scaled-s
+                  s-converges-to-its-limit]
+            }
+          @s-converging-implies-the-scaling-converges-to-the-scaled-limit |
+            converges(s) -> convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+            [by discharge given-s-converges]
+        }
+      @discharge-s |
+        forall s: Seq; converges(s) -> convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall lambda: Real; forall s: Seq;
+      converges(s) -> convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+    [by generalize generalize-lambda]
+qed
+
+// A scaled convergent sequence converges, to the scaled limit.
+theorem aScaledConvergentSequenceConverges:
+  forall lambda: Real; forall s: Seq; converges(s) -> converges(scale(lambda, s))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-s |
+        fix s: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @s-converges |
+                converges(s)
+                [by hypothesis given-s-converges]
+              @the-scaling-converges-to-the-scaled-limit |
+                convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+                [using specialize aScaledSequenceConvergesToTheScaledLimit(lambda, s) s-converges]
+              @conclusion-the-scaling-converges |
+                converges(scale(lambda, s))
+                [using specialize limit.aSequenceWithALimitConverges(scale(lambda, s),
+                  mul(lambda, lim(s))) the-scaling-converges-to-the-scaled-limit]
+            }
+          @s-converging-implies-the-scaling-converges |
+            converges(s) -> converges(scale(lambda, s))
+            [by discharge given-s-converges]
+        }
+      @discharge-s |
+        forall s: Seq; converges(s) -> converges(scale(lambda, s))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall lambda: Real; forall s: Seq; converges(s) -> converges(scale(lambda, s))
+    [by generalize generalize-lambda]
+qed
+
+// -- the limit is linear ----------------------------------------------------------------------------
+
+// A difference of convergent sequences converges: it is the sum with a negation.
+lemma aDifferenceOfConvergentSequencesConverges:
+  forall s, t: Seq; converges(s) -> converges(t) -> converges(sub(s, t))
+proof
+  @sub-is-adding-the-negation |
+    forall s1, s2: Seq; sub(s1, s2) = add(s1, neg(s2))
+    [by definition sub]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @given-t-converges |
+                assume converges(t) {
+                  @s-converges |
+                    converges(s)
+                    [by hypothesis given-s-converges]
+                  @t-converges |
+                    converges(t)
+                    [by hypothesis given-t-converges]
+                  @the-negation-of-t-converges |
+                    converges(neg(t))
+                    [using specialize aNegatedConvergentSequenceConverges(t) t-converges]
+                  @the-sum-with-the-negation-converges |
+                    converges(add(s, neg(t)))
+                    [using specialize aSumOfConvergentSequencesConverges(s, neg(t)) s-converges
+                      the-negation-of-t-converges]
+                  @the-difference-unfolds |
+                    sub(s, t) = add(s, neg(t))
+                    [using specialize sub-is-adding-the-negation(s, t)]
+                  @conclusion-the-difference-converges |
+                    converges(sub(s, t))
+                    [by rewrite the-difference-unfolds the-sum-with-the-negation-converges]
+                }
+              @t-converging-implies-the-difference-converges |
+                converges(t) -> converges(sub(s, t))
+                [by discharge given-t-converges]
+            }
+          @s-converging-implies-the-difference-converges |
+            converges(s) -> converges(t) -> converges(sub(s, t))
+            [by discharge given-s-converges]
+        }
+      @discharge-t |
+        forall t: Seq; converges(s) -> converges(t) -> converges(sub(s, t))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; converges(s) -> converges(t) -> converges(sub(s, t))
+    [by generalize generalize-s]
+qed
+
+// The sum converges to the sum of the limits, and a convergent sequence's limit is what it converges to.
+theorem theLimitOfASumIsTheSumOfTheLimits:
+  forall s, t: Seq; converges(s) -> converges(t) -> lim(add(s, t)) = addReal(lim(s), lim(t))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @given-t-converges |
+                assume converges(t) {
+                  @s-converges |
+                    converges(s)
+                    [by hypothesis given-s-converges]
+                  @t-converges |
+                    converges(t)
+                    [by hypothesis given-t-converges]
+                  @the-sum-converges |
+                    converges(add(s, t))
+                    [using specialize aSumOfConvergentSequencesConverges(s, t) s-converges
+                      t-converges]
+                  @the-sum-converges-to-the-sum-of-the-limits |
+                    convergesTo(add(s, t), addReal(lim(s), lim(t)))
+                    [using specialize aSumConvergesToTheSumOfTheLimits(s, t) s-converges
+                      t-converges]
+                  @conclusion-the-limit-adds |
+                    lim(add(s, t)) = addReal(lim(s), lim(t))
+                    [using specialize limit.theLimitIsTheValueConvergedTo(add(s, t),
+                      addReal(lim(s), lim(t))) the-sum-converges
+                      the-sum-converges-to-the-sum-of-the-limits]
+                }
+              @t-converging-implies-the-limit-adds |
+                converges(t) -> lim(add(s, t)) = addReal(lim(s), lim(t))
+                [by discharge given-t-converges]
+            }
+          @s-converging-implies-the-limit-adds |
+            converges(s) -> converges(t) -> lim(add(s, t)) = addReal(lim(s), lim(t))
+            [by discharge given-s-converges]
+        }
+      @discharge-t |
+        forall t: Seq; converges(s) -> converges(t) -> lim(add(s, t)) = addReal(lim(s), lim(t))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; converges(s) -> converges(t) -> lim(add(s, t)) = addReal(lim(s), lim(t))
+    [by generalize generalize-s]
+qed
+
+// The scaling converges to the scaled limit, which is therefore its limit.
+theorem theLimitOfAScaledSequenceIsTheScaledLimit:
+  forall lambda: Real; forall s: Seq; converges(s) -> lim(scale(lambda, s)) = mul(lambda, lim(s))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-s |
+        fix s: Seq {
+          @given-s-converges |
+            assume converges(s) {
+              @s-converges |
+                converges(s)
+                [by hypothesis given-s-converges]
+              @the-scaling-converges |
+                converges(scale(lambda, s))
+                [using specialize aScaledConvergentSequenceConverges(lambda, s) s-converges]
+              @the-scaling-converges-to-the-scaled-limit |
+                convergesTo(scale(lambda, s), mul(lambda, lim(s)))
+                [using specialize aScaledSequenceConvergesToTheScaledLimit(lambda, s) s-converges]
+              @conclusion-the-limit-scales |
+                lim(scale(lambda, s)) = mul(lambda, lim(s))
+                [using specialize limit.theLimitIsTheValueConvergedTo(scale(lambda, s),
+                  mul(lambda, lim(s))) the-scaling-converges
+                  the-scaling-converges-to-the-scaled-limit]
+            }
+          @s-converging-implies-the-limit-scales |
+            converges(s) -> lim(scale(lambda, s)) = mul(lambda, lim(s))
+            [by discharge given-s-converges]
+        }
+      @discharge-s |
+        forall s: Seq; converges(s) -> lim(scale(lambda, s)) = mul(lambda, lim(s))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall lambda: Real; forall s: Seq; converges(s) -> lim(scale(lambda, s)) = mul(lambda, lim(s))
+    [by generalize generalize-lambda]
+qed
+
+// -- what linearity gives -------------------------------------------------------------------------
+
+// The limit of a difference is the difference of the limits, a law of every linear map.
+theorem theLimitOfADifferenceIsTheDifferenceOfTheLimits:
+  forall s: Seq;
+    converges(s) -> forall t: Seq; converges(t) -> lim(sub(s, t)) = subReal(lim(s), lim(t))
+proof
+  @conclusion |
+    forall s: Seq;
+      converges(s) -> forall t: Seq; converges(t) -> lim(sub(s, t)) = subReal(lim(s), lim(t))
+    [using model(LimIsLinear) linear.phiPreservesSub]
+qed
