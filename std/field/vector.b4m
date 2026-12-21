@@ -1,0 +1,596 @@
+// std/field/vector.b4m — a VECTOR SPACE: a module over a field.
+//
+// A vector space is std/ring/module.b4m's module whose scalars are std/field.b4m's field. The
+// field's sort IS the ring's, so the module's scalars already are the field's elements, and the
+// vector space is the module itself: `Vector` aliases `Module` the way `Field` aliases `Ring`.
+// Every module theorem is therefore a vector-space theorem as it stands, cited from
+// std/ring/module.b4m; this file adds what needs a reciprocal.
+//
+// A nonzero scalar can be divided out: av = 0 only when a = 0 or v = 0, and a nonzero scalar
+// cancels from av = aw.
+//
+// A listing s_0, …, s_{k−1} is LINEARLY INDEPENDENT when the only combination of it that is zero
+// has every coefficient below k zero; it SPANS when every vector is a combination of it; and it
+// is a BASIS when it does both. An independent listing gives each combination unique
+// coefficients, so a basis gives each vector unique coordinates.
+
+theory field <<< "std/field.b4m"
+theory ring <<< "std/ring.b4m"
+theory module <<< "std/ring/module.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+pred lessThan = peano.lessThan
+
+sort Scalar = field.Field
+
+const ZERO_SCALAR = field.ZERO
+const ONE_SCALAR = field.ONE
+
+oper mulScalar = field.mul
+oper subScalar = ring.sub
+oper recip = field.recip
+
+pred nonzero = field.nonzero
+
+sort Vector = module.Module
+sort ScalarSeq = module.ScalarSeq
+sort VectorSeq = module.ModuleSeq
+
+const ZERO = module.ZERO
+
+oper add = module.add
+oper neg = module.neg
+oper sub = module.sub
+oper scale = module.scale
+oper atScalarSeq = module.atScalarSeq
+oper atVectorSeq = module.atModuleSeq
+oper combination = module.combination
+
+pred inSpan = module.inSpan
+
+// -- independence, spanning, bases ----------------------------------------------------------------
+
+// The only combination of the first k entries that is zero has every coefficient below k zero.
+
+pred linearlyIndependent(s: VectorSeq, k: Nat) iff
+  forall c: ScalarSeq;
+    combination(c, s, k) = ZERO ->
+    (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = ZERO_SCALAR)
+
+// Every vector is a combination of the first k entries.
+
+pred spans(s: VectorSeq, k: Nat) iff forall v: Vector; inSpan(v, s, k)
+pred isABasis(s: VectorSeq, k: Nat) iff linearlyIndependent(s, k) and spans(s, k)
+
+// What this file proves:
+
+intheory scaleIsZeroOnlyWithAZeroFactor
+intheory scaleByANonzeroCancels
+intheory theEmptyListingIsLinearlyIndependent
+intheory linearlyIndependentCoefficientsAreUnique
+intheory aBasisGivesUniqueCoordinates
+
+// -- dividing out a scalar ------------------------------------------------------------------------
+
+// av = 0 with a ≠ 0 gives v = 1v = (a⁻¹a)v = a⁻¹(av) = a⁻¹0 = 0.
+theorem scaleIsZeroOnlyWithAZeroFactor:
+  forall a: Scalar; forall v: Vector; scale(a, v) = ZERO -> (a = ZERO_SCALAR or v = ZERO)
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @a-is-zero-or-nonzero |
+        nonzero(a) iff (not (a = ZERO_SCALAR))
+        [using specialize definition(nonzero)(a)]
+      @generalize-v |
+        fix v: Vector {
+          @given-the-scaling-is-zero |
+            assume scale(a, v) = ZERO {
+              @the-scaling-is-zero |
+                scale(a, v) = ZERO
+                [by hypothesis given-the-scaling-is-zero]
+              @given-a-is-nonzero |
+                assume nonzero(a) {
+                  @a-is-nonzero |
+                    nonzero(a)
+                    [by hypothesis given-a-is-nonzero]
+                  @the-reciprocal-cancels-a |
+                    mulScalar(recip(a), a) = ONE_SCALAR
+                    [using specialize field.recipMulLeft(a) a-is-nonzero]
+                  @scaling-by-the-product |
+                    scale(mulScalar(recip(a), a), v) = scale(recip(a), scale(a, v))
+                    [using specialize module.scaleByAProduct(recip(a), a, v)]
+                  @one-scales-to-v |
+                    scale(ONE_SCALAR, v) = v
+                    [using specialize module.scaleByOne(v)]
+                  @the-reciprocal-scales-zero-to-zero |
+                    scale(recip(a), ZERO) = ZERO
+                    [using specialize module.scaleZero(recip(a))]
+                  @one-undoes-a |
+                    scale(ONE_SCALAR, v) = scale(recip(a), scale(a, v))
+                    [by rewrite the-reciprocal-cancels-a scaling-by-the-product]
+                  @v-is-a-undone |
+                    v = scale(recip(a), scale(a, v))
+                    [by rewrite one-scales-to-v one-undoes-a]
+                  @v-is-the-reciprocal-scaling-of-zero |
+                    v = scale(recip(a), ZERO)
+                    [by rewrite the-scaling-is-zero v-is-a-undone]
+                  @conclusion-v-is-zero |
+                    v = ZERO
+                    [by rewrite the-reciprocal-scales-zero-to-zero
+                      v-is-the-reciprocal-scaling-of-zero]
+                }
+              @a-nonzero-implies-v-zero |
+                nonzero(a) -> v = ZERO
+                [by discharge given-a-is-nonzero]
+              @conclusion-a-factor-is-zero |
+                a = ZERO_SCALAR or v = ZERO
+                [using tautology a-is-zero-or-nonzero a-nonzero-implies-v-zero]
+            }
+          @a-zero-scaling-has-a-zero-factor |
+            scale(a, v) = ZERO -> (a = ZERO_SCALAR or v = ZERO)
+            [by discharge given-the-scaling-is-zero]
+        }
+      @discharge-v |
+        forall v: Vector; scale(a, v) = ZERO -> (a = ZERO_SCALAR or v = ZERO)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Vector; scale(a, v) = ZERO -> (a = ZERO_SCALAR or v = ZERO)
+    [by generalize generalize-a]
+qed
+
+// au = av gives a(u − v) = au − av = 0, so u − v = 0 since a ≠ 0, and u = (u − v) + v = v.
+theorem scaleByANonzeroCancels:
+  forall a: Scalar; nonzero(a) -> (forall u, v: Vector; scale(a, u) = scale(a, v) -> u = v)
+proof
+  @the-difference-unfolds |
+    forall u, v: Vector; sub(u, v) = add(u, neg(v))
+    [using theory(module) definition(sub)]
+  @generalize-a |
+    fix a: Scalar {
+      @a-is-zero-or-nonzero |
+        nonzero(a) iff (not (a = ZERO_SCALAR))
+        [using specialize definition(nonzero)(a)]
+      @given-a-is-nonzero |
+        assume nonzero(a) {
+          @a-is-nonzero |
+            nonzero(a)
+            [by hypothesis given-a-is-nonzero]
+          @generalize-u |
+            fix u: Vector {
+              @generalize-v |
+                fix v: Vector {
+                  @given-the-scalings-agree |
+                    assume scale(a, u) = scale(a, v) {
+                      @the-scalings-agree |
+                        scale(a, u) = scale(a, v)
+                        [by hypothesis given-the-scalings-agree]
+                      @the-scaling-distributes |
+                        scale(a, sub(u, v)) = sub(scale(a, u), scale(a, v))
+                        [using specialize module.scaleDistributesOverSub(a, u, v)]
+                      @the-scaled-difference-unfolds |
+                        sub(scale(a, v), scale(a, v)) = add(scale(a, v), neg(scale(a, v)))
+                        [by apply_at(scale(a, v), scale(a, v)) the-difference-unfolds]
+                      @a-scaling-cancels-its-negation |
+                        add(scale(a, v), neg(scale(a, v))) = ZERO
+                        [using specialize module.addNegRight(scale(a, v))]
+                      @the-scaled-difference-is-zero |
+                        scale(a, sub(u, v)) = ZERO
+                        [using simplify the-scaling-distributes the-scalings-agree
+                          the-scaled-difference-unfolds a-scaling-cancels-its-negation]
+                      @a-factor-is-zero |
+                        a = ZERO_SCALAR or sub(u, v) = ZERO
+                        [using specialize scaleIsZeroOnlyWithAZeroFactor(a, sub(u, v))
+                          the-scaled-difference-is-zero]
+                      @the-difference-is-zero |
+                        sub(u, v) = ZERO
+                        [using tautology a-factor-is-zero a-is-zero-or-nonzero a-is-nonzero]
+                      @the-difference-of-u-and-v-unfolds |
+                        sub(u, v) = add(u, neg(v))
+                        [by apply_at(u, v) the-difference-unfolds]
+                      @regrouped |
+                        add(add(u, neg(v)), v) = add(u, add(neg(v), v))
+                        [using specialize module.addIsAssociative(u, neg(v), v)]
+                      @v-cancels-its-negation |
+                        add(neg(v), v) = ZERO
+                        [using specialize module.addNegLeft(v)]
+                      @u-plus-zero |
+                        add(u, ZERO) = u
+                        [using specialize module.addZeroRight(u)]
+                      @zero-plus-v |
+                        add(ZERO, v) = v
+                        [using specialize module.addZeroLeft(v)]
+                      @the-regrouped-sum-cancels |
+                        add(add(u, neg(v)), v) = add(u, ZERO)
+                        [by rewrite v-cancels-its-negation regrouped]
+                      @the-regrouped-sum-is-u |
+                        add(add(u, neg(v)), v) = u
+                        [by rewrite u-plus-zero the-regrouped-sum-cancels]
+                      @the-difference-plus-v-is-u |
+                        add(sub(u, v), v) = u
+                        [by rewrite the-difference-of-u-and-v-unfolds the-regrouped-sum-is-u]
+                      @zero-plus-v-is-u |
+                        add(ZERO, v) = u
+                        [by rewrite the-difference-is-zero the-difference-plus-v-is-u]
+                      @v-is-u |
+                        v = u
+                        [by rewrite zero-plus-v zero-plus-v-is-u]
+                      @conclusion-u-is-v |
+                        u = v
+                        [by symmetry v-is-u]
+                    }
+                  @agreeing-scalings-imply-equal |
+                    scale(a, u) = scale(a, v) -> u = v
+                    [by discharge given-the-scalings-agree]
+                }
+              @discharge-v |
+                forall v: Vector; scale(a, u) = scale(a, v) -> u = v
+                [by generalize generalize-v]
+            }
+          @conclusion-a-cancels |
+            forall u, v: Vector; scale(a, u) = scale(a, v) -> u = v
+            [by generalize generalize-u]
+        }
+      @nonzero-implies-cancelling |
+        nonzero(a) -> (forall u, v: Vector; scale(a, u) = scale(a, v) -> u = v)
+        [by discharge given-a-is-nonzero]
+    }
+  @conclusion |
+    forall a: Scalar; nonzero(a) -> (forall u, v: Vector; scale(a, u) = scale(a, v) -> u = v)
+    [by generalize generalize-a]
+qed
+
+// -- independence ---------------------------------------------------------------------------------
+
+// The empty listing is independent: no index lies below zero.
+theorem theEmptyListingIsLinearlyIndependent: forall s: VectorSeq; linearlyIndependent(s, ZERO_NAT)
+proof
+  @generalize-s |
+    fix s: VectorSeq {
+      @independence-at-the-empty-listing |
+        linearlyIndependent(s, ZERO_NAT) iff
+        (forall c: ScalarSeq;
+           combination(c, s, ZERO_NAT) = ZERO ->
+           (forall i: Nat; lessThan(i, ZERO_NAT) -> atScalarSeq(c, i) = ZERO_SCALAR))
+        [using specialize definition(linearlyIndependent)(s, ZERO_NAT)]
+      @generalize-c |
+        fix c: ScalarSeq {
+          @generalize-i |
+            fix i: Nat {
+              @nothing-below-zero |
+                not lessThan(i, ZERO_NAT)
+                [using specialize peano.notLessThanZero(i)]
+              @conclusion-the-coefficient-is-unconstrained |
+                lessThan(i, ZERO_NAT) -> atScalarSeq(c, i) = ZERO_SCALAR
+                [using tautology nothing-below-zero]
+            }
+          @every-coefficient-below-zero-is-zero |
+            forall i: Nat; lessThan(i, ZERO_NAT) -> atScalarSeq(c, i) = ZERO_SCALAR
+            [by generalize generalize-i]
+          @conclusion-a-zero-combination-has-zero-coefficients |
+            combination(c, s, ZERO_NAT) = ZERO ->
+            (forall i: Nat; lessThan(i, ZERO_NAT) -> atScalarSeq(c, i) = ZERO_SCALAR)
+            [using tautology every-coefficient-below-zero-is-zero]
+        }
+      @every-zero-combination-has-zero-coefficients |
+        forall c: ScalarSeq;
+          combination(c, s, ZERO_NAT) = ZERO ->
+          (forall i: Nat; lessThan(i, ZERO_NAT) -> atScalarSeq(c, i) = ZERO_SCALAR)
+        [by generalize generalize-c]
+      @conclusion-the-empty-listing-is-independent |
+        linearlyIndependent(s, ZERO_NAT)
+        [using tautology independence-at-the-empty-listing
+          every-zero-combination-has-zero-coefficients]
+    }
+  @conclusion |
+    forall s: VectorSeq; linearlyIndependent(s, ZERO_NAT)
+    [by generalize generalize-s]
+qed
+
+// Two combinations of an independent listing that agree have the same coefficients: their
+// difference is the combination of the coefficient differences, which is zero, so each
+// difference is zero.
+theorem linearlyIndependentCoefficientsAreUnique:
+  forall s: VectorSeq; forall k: Nat;
+    linearlyIndependent(s, k) ->
+    (forall c, d: ScalarSeq;
+       combination(c, s, k) = combination(d, s, k) ->
+       (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)))
+proof
+  @the-difference-unfolds |
+    forall u, v: Vector; sub(u, v) = add(u, neg(v))
+    [using theory(module) definition(sub)]
+  @generalize-s |
+    fix s: VectorSeq {
+      @generalize-k |
+        fix k: Nat {
+          @independence-at-s |
+            linearlyIndependent(s, k) iff
+            (forall c: ScalarSeq;
+               combination(c, s, k) = ZERO ->
+               (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = ZERO_SCALAR))
+            [using specialize definition(linearlyIndependent)(s, k)]
+          @given-s-is-independent |
+            assume linearlyIndependent(s, k) {
+              @s-is-independent |
+                linearlyIndependent(s, k)
+                [by hypothesis given-s-is-independent]
+              @only-zero-coefficients-combine-to-zero |
+                forall c: ScalarSeq;
+                  combination(c, s, k) = ZERO ->
+                  (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = ZERO_SCALAR)
+                [using tautology independence-at-s s-is-independent]
+              @generalize-c |
+                fix c: ScalarSeq {
+                  @generalize-d |
+                    fix d: ScalarSeq {
+                      @given-the-combinations-agree |
+                        assume combination(c, s, k) = combination(d, s, k) {
+                          @the-combinations-agree |
+                            combination(c, s, k) = combination(d, s, k)
+                            [by hypothesis given-the-combinations-agree]
+                          @the-differences-exist |
+                            exists e: ScalarSeq; forall i: Nat;
+                              atScalarSeq(e, i) = subScalar(atScalarSeq(c, i), atScalarSeq(d, i))
+                            [using instantiation module.coefficientsWithPrescribedEntriesExist(
+                              (fun i: Nat => subScalar(atScalarSeq(c, i), atScalarSeq(d, i))))]
+                          @with-differences-e |
+                            unpack e: ScalarSeq from the-differences-exist {
+                              @e-is-c-minus-d |
+                                forall i: Nat;
+                                  atScalarSeq(e, i) =
+                                    subScalar(atScalarSeq(c, i), atScalarSeq(d, i))
+                                [by hypothesis with-differences-e]
+                              @e-combines-to-the-differences |
+                                forall length: Nat;
+                                  combination(e, s, length) =
+                                    sub(combination(c, s, length), combination(d, s, length))
+                                [using specialize module.combinationsSubtractCoefficientwise(c, d,
+                                  e, s) e-is-c-minus-d]
+                              @e-combines-to-the-difference-at-k |
+                                combination(e, s, k) =
+                                  sub(combination(c, s, k), combination(d, s, k))
+                                [by apply_at(k) e-combines-to-the-differences]
+                              @the-difference-of-equals |
+                                combination(e, s, k) =
+                                  sub(combination(d, s, k), combination(d, s, k))
+                                [by rewrite the-combinations-agree
+                                  e-combines-to-the-difference-at-k]
+                              @the-self-difference-unfolds |
+                                sub(combination(d, s, k), combination(d, s, k)) =
+                                  add(combination(d, s, k), neg(combination(d, s, k)))
+                                [by apply_at(combination(d, s, k), combination(d, s, k))
+                                  the-difference-unfolds]
+                              @a-combination-cancels-its-negation |
+                                add(combination(d, s, k), neg(combination(d, s, k))) = ZERO
+                                [using specialize module.addNegRight(combination(d, s, k))]
+                              @e-combines-to-zero |
+                                combination(e, s, k) = ZERO
+                                [using chain the-difference-of-equals the-self-difference-unfolds
+                                  a-combination-cancels-its-negation]
+                              @e-is-zero-below-k |
+                                forall i: Nat; lessThan(i, k) -> atScalarSeq(e, i) = ZERO_SCALAR
+                                [using specialize only-zero-coefficients-combine-to-zero(e)
+                                  e-combines-to-zero]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @given-i-is-below-k |
+                                    assume lessThan(i, k) {
+                                      @i-is-below-k |
+                                        lessThan(i, k)
+                                        [by hypothesis given-i-is-below-k]
+                                      @e-at-i-is-zero |
+                                        atScalarSeq(e, i) = ZERO_SCALAR
+                                        [using specialize e-is-zero-below-k(i) i-is-below-k]
+                                      @e-at-i |
+                                        atScalarSeq(e, i) =
+                                          subScalar(atScalarSeq(c, i), atScalarSeq(d, i))
+                                        [by apply_at(i) e-is-c-minus-d]
+                                      @the-coefficients-differ-by-zero |
+                                        subScalar(atScalarSeq(c, i), atScalarSeq(d, i)) =
+                                          ZERO_SCALAR
+                                        [by rewrite e-at-i e-at-i-is-zero]
+                                      @conclusion-the-coefficients-agree |
+                                        atScalarSeq(c, i) = atScalarSeq(d, i)
+                                        [using specialize ring.zeroDifferenceMeansEqual(
+                                          atScalarSeq(c, i), atScalarSeq(d, i))
+                                          the-coefficients-differ-by-zero]
+                                    }
+                                  @below-k-implies-agreement |
+                                    lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)
+                                    [by discharge given-i-is-below-k]
+                                }
+                              @conclusion-the-coefficients-agree-below-k |
+                                forall i: Nat;
+                                  lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)
+                                [by generalize generalize-i]
+                            }
+                          @conclusion-agreement-below-k |
+                            forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)
+                            [by unpacked with-differences-e]
+                        }
+                      @agreeing-combinations-have-agreeing-coefficients |
+                        combination(c, s, k) = combination(d, s, k) ->
+                        (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i))
+                        [by discharge given-the-combinations-agree]
+                    }
+                  @discharge-d |
+                    forall d: ScalarSeq;
+                      combination(c, s, k) = combination(d, s, k) ->
+                      (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i))
+                    [by generalize generalize-d]
+                }
+              @conclusion-the-coefficients-are-unique |
+                forall c, d: ScalarSeq;
+                  combination(c, s, k) = combination(d, s, k) ->
+                  (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i))
+                [by generalize generalize-c]
+            }
+          @independence-implies-uniqueness |
+            linearlyIndependent(s, k) ->
+            (forall c, d: ScalarSeq;
+               combination(c, s, k) = combination(d, s, k) ->
+               (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)))
+            [by discharge given-s-is-independent]
+        }
+      @discharge-k |
+        forall k: Nat;
+          linearlyIndependent(s, k) ->
+          (forall c, d: ScalarSeq;
+             combination(c, s, k) = combination(d, s, k) ->
+             (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: VectorSeq; forall k: Nat;
+      linearlyIndependent(s, k) ->
+      (forall c, d: ScalarSeq;
+         combination(c, s, k) = combination(d, s, k) ->
+         (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i)))
+    [by generalize generalize-s]
+qed
+
+// -- bases ----------------------------------------------------------------------------------------
+
+// A basis spans, so each vector has coordinates, and is independent, so they are unique.
+theorem aBasisGivesUniqueCoordinates:
+  forall s: VectorSeq; forall k: Nat;
+    isABasis(s, k) ->
+    (forall v: Vector; exists c: ScalarSeq;
+       v = combination(c, s, k) and
+       (forall d: ScalarSeq;
+          v = combination(d, s, k) ->
+          (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i))))
+proof
+  @generalize-s |
+    fix s: VectorSeq {
+      @generalize-k |
+        fix k: Nat {
+          @basis-at-s |
+            isABasis(s, k) iff (linearlyIndependent(s, k) and spans(s, k))
+            [using specialize definition(isABasis)(s, k)]
+          @spanning-at-s |
+            spans(s, k) iff (forall v: Vector; inSpan(v, s, k))
+            [using specialize definition(spans)(s, k)]
+          @given-s-is-a-basis |
+            assume isABasis(s, k) {
+              @s-is-a-basis |
+                isABasis(s, k)
+                [by hypothesis given-s-is-a-basis]
+              @s-is-independent |
+                linearlyIndependent(s, k)
+                [using tautology basis-at-s s-is-a-basis]
+              @every-vector-is-in-the-span |
+                forall v: Vector; inSpan(v, s, k)
+                [using tautology basis-at-s s-is-a-basis spanning-at-s]
+              @agreeing-combinations-have-agreeing-coefficients |
+                forall c, d: ScalarSeq;
+                  combination(c, s, k) = combination(d, s, k) ->
+                  (forall i: Nat; lessThan(i, k) -> atScalarSeq(c, i) = atScalarSeq(d, i))
+                [using specialize linearlyIndependentCoefficientsAreUnique(s, k) s-is-independent]
+              @generalize-v |
+                fix v: Vector {
+                  @v-is-in-the-span |
+                    inSpan(v, s, k)
+                    [by apply_at(v) every-vector-is-in-the-span]
+                  @span-at-v |
+                    inSpan(v, s, k) iff (exists c: ScalarSeq; v = combination(c, s, k))
+                    [using specialize definition(inSpan)(v, s, k)]
+                  @some-coefficients-give-v |
+                    exists c: ScalarSeq; v = combination(c, s, k)
+                    [using tautology span-at-v v-is-in-the-span]
+                  @with-coordinates-c |
+                    unpack c: ScalarSeq from some-coefficients-give-v {
+                      @v-is-the-combination |
+                        v = combination(c, s, k)
+                        [by hypothesis with-coordinates-c]
+                      @generalize-d |
+                        fix d: ScalarSeq {
+                          @given-d-also-gives-v |
+                            assume v = combination(d, s, k) {
+                              @d-also-gives-v |
+                                v = combination(d, s, k)
+                                [by hypothesis given-d-also-gives-v]
+                              @the-combinations-agree |
+                                combination(d, s, k) = combination(c, s, k)
+                                [by rewrite d-also-gives-v v-is-the-combination]
+                              @conclusion-d-is-c-below-k |
+                                forall i: Nat;
+                                  lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i)
+                                [using specialize agreeing-combinations-have-agreeing-coefficients(
+                                  d, c) the-combinations-agree]
+                            }
+                          @giving-v-implies-the-same-coordinates |
+                            v = combination(d, s, k) ->
+                            (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i))
+                            [by discharge given-d-also-gives-v]
+                        }
+                      @the-coordinates-are-unique |
+                        forall d: ScalarSeq;
+                          v = combination(d, s, k) ->
+                          (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i))
+                        [by generalize generalize-d]
+                      @c-gives-v-uniquely |
+                        v = combination(c, s, k) and
+                        (forall d: ScalarSeq;
+                           v = combination(d, s, k) ->
+                           (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i)))
+                        [by both v-is-the-combination the-coordinates-are-unique]
+                      @conclusion-unique-coordinates-exist |
+                        exists c2: ScalarSeq;
+                          v = combination(c2, s, k) and
+                          (forall d: ScalarSeq;
+                             v = combination(d, s, k) ->
+                             (forall i: Nat;
+                                lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c2, i)))
+                        [by witness(c) c-gives-v-uniquely]
+                    }
+                  @conclusion-v-has-unique-coordinates |
+                    exists c2: ScalarSeq;
+                      v = combination(c2, s, k) and
+                      (forall d: ScalarSeq;
+                         v = combination(d, s, k) ->
+                         (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c2, i)))
+                    [by unpacked with-coordinates-c]
+                }
+              @conclusion-every-vector-has-unique-coordinates |
+                forall v: Vector; exists c: ScalarSeq;
+                  v = combination(c, s, k) and
+                  (forall d: ScalarSeq;
+                     v = combination(d, s, k) ->
+                     (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i)))
+                [by generalize generalize-v]
+            }
+          @a-basis-implies-unique-coordinates |
+            isABasis(s, k) ->
+            (forall v: Vector; exists c: ScalarSeq;
+               v = combination(c, s, k) and
+               (forall d: ScalarSeq;
+                  v = combination(d, s, k) ->
+                  (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i))))
+            [by discharge given-s-is-a-basis]
+        }
+      @discharge-k |
+        forall k: Nat;
+          isABasis(s, k) ->
+          (forall v: Vector; exists c: ScalarSeq;
+             v = combination(c, s, k) and
+             (forall d: ScalarSeq;
+                v = combination(d, s, k) ->
+                (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i))))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: VectorSeq; forall k: Nat;
+      isABasis(s, k) ->
+      (forall v: Vector; exists c: ScalarSeq;
+         v = combination(c, s, k) and
+         (forall d: ScalarSeq;
+            v = combination(d, s, k) ->
+            (forall i: Nat; lessThan(i, k) -> atScalarSeq(d, i) = atScalarSeq(c, i))))
+    [by generalize generalize-s]
+qed
