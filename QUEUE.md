@@ -91,37 +91,12 @@ vectors are under the matrix design.
 - `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form now
   covers it.
 
-## Then, together: nonlinear real decision, and `polynomial(model(M))`
-
-Two questions about what `polynomial`'s neighbourhood should decide, taken up at the same time.
-
-### Nonlinear real decision beyond `polynomial`
+## Then: nonlinear real decision beyond `polynomial`
 
 `arithmetic` decides linear facts and `polynomial` ring identities; nothing certifies a
 nonlinear INEQUALITY (an SOS / Positivstellensatz certificate) or entailment from polynomial
 hypotheses (a Gröbner basis). Decide whether either is wanted, and find the first proof on the
 way to GRH that would use it.
-
-### Assess `polynomial(model(M))` across the corpus
-
-- The idea: let `polynomial` read the ring structure through a model's own `:` map, so it runs
-  over a polynomial carrier whose operations are `addP`/`mulP`. Today it binds
-  `add`/`mul`/`ZERO`/`succ` by well-known name and reports `the goal has no add/mul structure`
-  there.
-- A misbound operator then becomes a model error, caught where models are checked, rather than
-  a tactic normalizing nonsense.
-- Before building, measure how much it would collapse:
-  - the hand-written ring-algebra steps over polynomial carriers (each polynomial layer states
-    its own distributivity, identity and negation lemmas because no tactic supplies them);
-  - the explicit steps written where a proof moved down a layer and lost its scalar-layer
-    `polynomial` step. For example, porting `theNegationIsTheMinusOneScaling` from ℚ[x] to the
-    ring layer turned one `[using polynomial(rational)]` into `ring.mulNegLeft` plus
-    `mulOneLeftR`.
-- Open design questions:
-  - can the canonical expansion run in the source theory and transfer, or must it run in the
-    target?
-  - how does it sit with the `--fast` boundary, where `model` already drops the per-axiom
-    coverage check?
 
 ## Then: GRH phase 1 — break the proof into parallel files
 

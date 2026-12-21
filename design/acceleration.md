@@ -402,8 +402,9 @@ than a false countermodel. **`succ` is kept opaque**, a deliberate non-privilegi
 except as a `mul` factor, where it expands through `add` to fold a numeral coefficient
 (`mul(succ(a), b)`).
 
-It is a **scalar-layer** tactic: it binds `add`/`mul`/`ZERO`/`succ` by well-known name, so
-over a carrier whose operations are `addP`/`mulP` it reports "the goal has no add/mul
-structure". Polynomial-ring identities are therefore written by hand — budget for stating
-distributivity, identity, associativity and negation lemmas yourself.
+It binds `add`/`mul`/`ZERO`/`succ` and the ring laws by well-known name in the theory its
+selector names, so it runs over any carrier whose theory states them, a polynomial ring
+included: `polynomial(field_poly)` proves distributivity over F[x], whatever the citing file
+calls the operations. A law that theory does not state under its well-known name is a located
+error naming the missing law.
 
