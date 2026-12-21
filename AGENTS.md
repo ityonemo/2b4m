@@ -51,4 +51,5 @@ editing any proof, and the std or aata guide for those directories.
 - `design/` holds only docs describing what is built; plans live at the root or in `QUEUE.md`.
 - `drafts/` is a git-ignored scratch space; committed text never points into it.
 - Do not modify the submodules `examples/grh-lean`, `examples/music-of-primes`,
-  `examples/openai-wiles` or `vendor/aata`.
+  `examples/openai-wiles` or `vendor/aata`. The one exception is `examples/grh-lean/2b4m/`, where
+  the GRH work lives (`QUEUE.md`): commit there in the submodule, then commit the pointer bump.

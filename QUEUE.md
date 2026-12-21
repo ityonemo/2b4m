@@ -80,26 +80,10 @@ Those are what a derivative-linearity consumer needs, and they are recorded in `
 header too. They are absent ON PURPOSE: an axiom no theorem reads trips the unused-axiom gate,
 so each arrives with its first consumer rather than up front.
 
-**ℝⁿ GOES AT `std/real/vector/r_n.b4m`** (user's naming, 2026-12-10) — the CONCRETE instance
-beside the ABSTRACT one, which is why `vector.b4m` is the parent of a `vector/` directory in the
-usual corpus shape (`real/trig.b4m` + `real/trig/`). NOT STARTED, and nothing depends on it yet.
-When it is built it should MODEL `vector.b4m`'s carrier rather than restate the laws, the way
-ℂ's integral already does; expect the partial-axiom gaps above to be the first thing it wants,
-since an ℝⁿ consumer has no reason to stay inside the nonnegative-scaling guard.
-
 **What `vector.b4m` does NOT have, and this item needs, is `Fn` as a carrier.** `Fn` is a bare
 sort whose pointwise sum/scaling exist only as builder theorems (see obstacle 1 above), so
 modelling the vector space onto it means giving `Fn` genuine additive structure first. That is
 the real cost, and it is why the gate is vectors rather than a quick abstraction here.
-
-**ONE SPLIT DEFERRED.** `vector.b4m` is 3224 lines, of which only the first ~45 are the vector
-space; the rest is partitions, Riemann sums, the ML bound and integral linearity. Extracting the
-carrier into its own file, so `r_n.b4m` could import the axioms without 3000 lines of
-integration, is deferred (user's call 2026-12-10). Worth revisiting when
-`r_n.b4m` is actually built — the open risk is that `std/complex/integral.b4m`'s model block
-would then have to map across two source namespaces instead of one. Memory
-`model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
-but it is UNMEASURED.
 
 **WHERE THE PATTERN STANDS.** `std/real/differentiable/arithmetic.b4m` has the sum and
 scaling rules (`theSumsDerivativeIsTheSumOfTheDerivatives`,
@@ -112,8 +96,8 @@ back mostly statement-shuffling, and paying again if a vector or module layer la
 `Fn` shaped its own way.
 
 **THE LAYERING (user, 2026-12-20): modules, then linearity, then vector spaces, then the
-carriers as models.** `Vector` names the abstract vector space's sort; `Vec(sort, n)` names a
-concrete one.
+carriers as models.** `Vector` names the abstract vector space's sort; concrete
+vectors are under the matrix design.
 
 1. **Modules — BUILT.** `std/ring/module.b4m` (a ring acting on an abelian group, its
    elementary laws, combinations by recursion, the span and its closure),
@@ -137,49 +121,6 @@ concrete one.
    its own.
 5. **aata §20.1–§20.3** (`vendor/aata/src/vect.xml`) on those layers, without the Chapter 20
    exercises.
-
-## Then: design a matrix theory
-
-§7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
-and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
-sites are recorded as prose meanwhile. The work is the DESIGN: matrices were deferred during
-Chapter 4 because no good shape had been worked out (user, 2026-11-20), and settling that shape
-comes before any file is written.
-
-**It is NOT blocked on a missing mechanism.** Parameterization is done THROUGH `model`
-(`[[sort-parameterization-via-model]]`, user ruling 2026-10-21: "models are already
-parametrized"), and both patterns a matrix theory needs already exist:
-  - a sort over a SORT is a model with the theory's axioms restated — `std/collection.b4m`
-    (`set.Element: Set`, `set.Set: Collection`) IS `Set(Set)`;
-  - a sort over a VALUE is `const n` + a reading `pred` + `sort … where …`, then a GUARDED
-    model runs any theory inside it (the balloon's test 3).
-
-So `Matrix(n, m, R)` is expressible: fix the dimensions as consts, refine a sort by a
-reading predicate, and let a guarded model carry the ring axioms into it. What is missing is
-the DESIGN — which of those two shapes matrix entries want, how `det`/`GL` are stated so one
-theory serves several dimensions, and whether the entries live in the one-universe
-`Element` style std already half-uses or in a many-sorted style. That is a modelling
-decision, not a kernel feature.
-
-The one genuinely new ground in that memory is a parameter that is a BOUND variable (no
-model targets a `fix`-block eigenvariable). A matrix theory over FIXED dimension consts does
-not need it; a theorem quantifying "for all n" over dimensions would.
-
-**The motivating consumer will probably not be aata.** Formalizing Masullo's GRH manuscript
-(`examples/music-of-primes/`) would need linear algebra at a different altitude: its 21 uses
-of "matrix" all mean the **matrix trace of a continuous operator with respect to a Schauder
-basis** — the trace of an infinite-dimensional operator as a convergent sum of diagonal
-entries — not finite arrays. It uses "basis"/"bases" 474 times and "vector space" 607, with
-Schauder bases (Def 4.1.1.1: a bi-orthogonal sequence in `E × E*` whose coefficient
-functionals are continuous) as the central object.
-
-So two distinct needs, and the cheap one does NOT subsume the hard one:
-  - aata: finite matrices over a ring, `det`, `GL_2` — small, self-contained.
-  - a manuscript-scale formalization: topological vector spaces, bi-orthogonal systems,
-    convergence of operator traces. That is Mathlib-scale and would want its own plan.
-
-Whichever is taken up first, do it because a consumer needs it, which is the standing rule
-for std additions.
 
 ## Then: the Chinese Remainder Theorem, ring/ideal form with Judson's ℤ instance
 
@@ -225,18 +166,123 @@ way to GRH that would use it.
   - how does it sit with the `--fast` boundary, where `model` already drops the per-axiom
     coverage check?
 
-## Then: GRH
+## Then: GRH phase 1 — break the proof into parallel files
 
-**Blocked by:** clearing out `PAINPOINTS.md`, this file and part of `PINNED.md` first.
+GRH runs in three phases. This one makes the proof parallel. Phase 2 fills std with what Phase 1
+borrows from Mathlib, and phase 3 proves the internals.
 
-The target is the five statements of `examples/grh-lean/grh/src/Statements.lean`. Steps 1-4 of
-`examples/grh-lean/2b4m/README.md` are built: series and convergence, functions between two
-sorts, Dirichlet characters, and the L-series converging for Re(s) > 1
-(`std/theories/dirichlet/lseries.b4m`). Step 5, the analytic continuation that Mathlib's
-`LFunction` is, is not. `examples/grh-lean/2b4m/GAPS.md` lists the open design questions, and
+**The target** is the five statements of `examples/grh-lean/grh/src/Statements.lean`.
+
+**Steps 1-4 of `examples/grh-lean/2b4m/README.md` are already built:**
+- series and convergence;
+- functions between two sorts;
+- Dirichlet characters;
+- the L-series converging for Re(s) > 1 (`std/theories/dirichlet/lseries.b4m`).
+
+**What the phase produces.** The argument is broken into many files under
+`examples/grh-lean/2b4m/`, largely paralleling `examples/grh-lean/grh-compact/` (796 Lean files)
+but not bound to it.
+
+That directory is inside the `examples/grh-lean` submodule. The user has authorized editing it
+for this work: each change commits in the submodule, and 2b4m commits the pointer bump.
+
+**The shape of each file:**
+- Its headline result is a `theorem`, proved by citing `<headline>Internals`.
+- `<headline>Internals` is a bare `hole` stating the argument's skeleton,
+  `prerequisite1 -> prerequisite2 -> prerequisite3 -> headline`.
+- Each prerequisite is a `theorem` in that file, proved
+  `[using theory(other_file) prerequisiteTheorem]` from the file that owns it.
+
+**Mathlib results std lacks.** Each one becomes `hole someTheorem cites "std/…:someTheorem"`, where
+the locator is the std file and name the theorem should eventually have. Each also gets its own
+phase-2 entry in this file, placed where its consumers make it reasonable. Those entries will
+naturally fall on either side of the matrix design.
+
+**The purpose is sharding.** Phase 3's agents each take a file and work alone, without merge
+conflicts, and every commit still checks through the whole stack.
+
+**Done when** `2b4m check --draft` of the top statement file is green and lists every
+intermediate hole. It must be the strict `--draft` run, not `--fast`. The bare internals holes
+fail a plain strict check by design, while the `cites` holes pass it.
+
+## Then: design a matrix theory
+
+§7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
+and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
+sites are recorded as prose meanwhile. The work is the DESIGN: matrices were deferred during
+Chapter 4 because no good shape had been worked out (user, 2026-11-20), and settling that shape
+comes before any file is written.
+
+**It is NOT blocked on a missing mechanism.** Parameterization is done THROUGH `model`
+(`[[sort-parameterization-via-model]]`, user ruling 2026-10-21: "models are already
+parametrized"), and both patterns a matrix theory needs already exist:
+  - a sort over a SORT is a model with the theory's axioms restated — `std/collection.b4m`
+    (`set.Element: Set`, `set.Set: Collection`) IS `Set(Set)`;
+  - a sort over a VALUE is `const n` + a reading `pred` + `sort … where …`, then a GUARDED
+    model runs any theory inside it (the balloon's test 3).
+
+So `Matrix(n, m, R)` is expressible: fix the dimensions as consts, refine a sort by a
+reading predicate, and let a guarded model carry the ring axioms into it. What is missing is
+the DESIGN — which of those two shapes matrix entries want, how `det`/`GL` are stated so one
+theory serves several dimensions, and whether the entries live in the one-universe
+`Element` style std already half-uses or in a many-sorted style. That is a modelling
+decision, not a kernel feature.
+
+The one genuinely new ground in that memory is a parameter that is a BOUND variable (no
+model targets a `fix`-block eigenvariable). A matrix theory over FIXED dimension consts does
+not need it; a theorem quantifying "for all n" over dimensions would.
+
+**The motivating consumer will probably not be aata.** Formalizing Masullo's GRH manuscript
+(`examples/music-of-primes/`) would need linear algebra at a different altitude: its 21 uses
+of "matrix" all mean the **matrix trace of a continuous operator with respect to a Schauder
+basis** — the trace of an infinite-dimensional operator as a convergent sum of diagonal
+entries — not finite arrays. It uses "basis"/"bases" 474 times and "vector space" 607, with
+Schauder bases (Def 4.1.1.1: a bi-orthogonal sequence in `E × E*` whose coefficient
+functionals are continuous) as the central object.
+
+So two distinct needs, and the cheap one does NOT subsume the hard one:
+  - aata: finite matrices over a ring, `det`, `GL_2` — small, self-contained.
+  - a manuscript-scale formalization: topological vector spaces, bi-orthogonal systems,
+    convergence of operator traces. That is Mathlib-scale and would want its own plan.
+
+Whichever is taken up first, do it because a consumer needs it, which is the standing rule
+for std additions.
+
+**Concrete vectors, `Vec(sort, n)`.** `Vector` is the abstract vector space's sort (the
+linearity entry above); `Vec(sort, n)` names a concrete one, and its shape is part of this
+design, since a matrix acts on those vectors.
+
+**ℝⁿ GOES AT `std/real/vector/r_n.b4m`** (user's naming, 2026-12-10) — the CONCRETE instance
+beside the ABSTRACT one, which is why `vector.b4m` is the parent of a `vector/` directory in the
+usual corpus shape (`real/trig.b4m` + `real/trig/`). NOT STARTED, and nothing depends on it yet.
+When it is built it should MODEL `vector.b4m`'s carrier rather than restate the laws, the way
+ℂ's integral already does; expect the partial-axiom gaps listed in the linearity entry to be the first thing it wants,
+since an ℝⁿ consumer has no reason to stay inside the nonnegative-scaling guard.
+
+The `Vec(sort, n)` naming puts that path in question: settle whether ℝⁿ is `Vec(Real, n)` at the
+field-level vector layer or stays at `r_n.b4m` as part of this design.
+
+**ONE SPLIT DEFERRED.** `vector.b4m` is 3224 lines, of which only the first ~45 are the vector
+space; the rest is partitions, Riemann sums, the ML bound and integral linearity. Extracting the
+carrier into its own file, so `r_n.b4m` could import the axioms without 3000 lines of
+integration, is deferred (user's call 2026-12-10). Worth revisiting when
+`r_n.b4m` is actually built — the open risk is that `std/complex/integral.b4m`'s model block
+would then have to map across two source namespaces instead of one. Memory
+`model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
+but it is UNMEASURED.
+
+## Then: GRH phase 3 — prove the internals, in parallel
+
+Agents take the files phase 1 laid out, one each, and replace each `<headline>Internals` hole
+with a proof. The phase-1 layout keeps agents out of each other's files, and every commit still
+checks through the stack.
+
+The phase-2 std entries replace the `cites` holes as they land. Phase 3 ends when a plain strict
+`check` of the top statement file is fully verified.
+
+Step 5 of `examples/grh-lean/2b4m/README.md` lands here: the analytic continuation that
+Mathlib's `LFunction` is. `examples/grh-lean/2b4m/GAPS.md` lists the open design questions, and
 `ABSTRACT-INTEGRAL-PLAN.md` is scheduled within this work.
-
-The user has a specific strategy for this; it is to be written here when the work starts.
 
 ## Then: a `//-` pretty-printed restatement of each formula, from `2b4m fmt`
 
