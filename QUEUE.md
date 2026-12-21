@@ -112,11 +112,16 @@ vectors are under the matrix design.
    listing is no longer than a spanning one, all bases have one length).
 3. **Linear maps of vector spaces.** Lifts of `std/ring/module/linear.b4m`, plus what needs a
    field (rank and nullity once dimension exists).
-4. **The carriers as models.** Sequences in R and functions X → R are vector spaces under
-   pointwise sum and scaling, each a `model` of the vector layer, so the abstract theorems and
-   linearity transfer to them: a limit, a series sum, a derivative or an integral is then a
-   linear map. `std/real/vector.b4m`'s carrier becomes a model instead of a partial theory of
-   its own.
+4. **The carriers as models.** BUILT: F[x] over F (`std/field/polynomial/vector.b4m`), functions
+   ℝ→ℝ (`std/real/function/vector.b4m`) and real sequences (`std/real/sequence/vector.b4m`),
+   each a `model` of the module layer that also sends the scalars where they live. OPEN:
+   - `std/real/vector.b4m`'s carrier becomes a vector space by model instead of a partial theory
+     of its own. Its `Value` gains `neg` and the full module axioms, `sub` becomes the module's
+     definition, and `std/complex/integral.b4m`'s `ComplexIsIntegrable` discharges the new
+     axioms (scaling by `fromReal(r)`).
+   - A limit, a series sum, a derivative or an integral as a linear map. Each is guarded (only a
+     convergent sequence has a limit), so the source is a refined sort such as the convergent
+     sequences, and the map is a guarded model of `std/ring/module/linear.b4m`.
 5. **aata §20.1–§20.3** (`vendor/aata/src/vect.xml`) on those layers, without the Chapter 20
    exercises.
 
