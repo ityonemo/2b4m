@@ -103,12 +103,9 @@ vectors are under the matrix design.
    elementary laws, combinations by recursion, the span and its closure),
    `std/ring/module/submodule.b4m` (closure, combinations, a submodule holds the span of its
    elements) and `std/ring/module/linear.b4m` (a linear map M → N: homomorphism transfers,
-   kernel and image as submodules, the kernel criterion for injectivity). Still to add there:
-   - each listed element lies in its span (needs indicator coefficients, built from
-     `scalarSeqFromSpec` with a single-valuedness proof);
-   - a linear map preserves combinations, so the image of a span is the span of the images
-     (needs a module-sequence sort on each side and an existence axiom for the image sequence);
-   - a composite of linear maps is linear (a third module, or a sibling file).
+   kernel and image as submodules, the kernel criterion for injectivity), with
+   `linear/span.b4m` (a linear map carries combinations, and the image of a span is the span of
+   the image listing) and `linear/composite.b4m` (a composite of linear maps is linear).
 2. **Vector spaces.** `std/field/vector.b4m`, sort `Vector`, over `std/field.b4m`: mostly lifts of
    the module layer through a model. Proved there only what needs a field: αv = 0 ⇒ α = 0 or
    v = 0, independence, bases, dimension.
