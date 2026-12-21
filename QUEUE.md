@@ -106,9 +106,10 @@ vectors are under the matrix design.
    kernel and image as submodules, the kernel criterion for injectivity), with
    `linear/span.b4m` (a linear map carries combinations, and the image of a span is the span of
    the image listing) and `linear/composite.b4m` (a composite of linear maps is linear).
-2. **Vector spaces.** `std/field/vector.b4m`, sort `Vector`, over `std/field.b4m`: mostly lifts of
-   the module layer through a model. Proved there only what needs a field: αv = 0 ⇒ α = 0 or
-   v = 0, independence, bases, dimension.
+2. **Vector spaces — BUILT.** `std/field/vector.b4m` (sort `Vector` is the module's own, so every
+   module theorem applies; αv = 0 ⇒ α = 0 or v = 0, independence, bases, unique coordinates) and
+   `std/field/vector/dimension.b4m` (more vectors than a span has are dependent, an independent
+   listing is no longer than a spanning one, all bases have one length).
 3. **Linear maps of vector spaces.** Lifts of `std/ring/module/linear.b4m`, plus what needs a
    field (rank and nullity once dimension exists).
 4. **The carriers as models.** Sequences in R and functions X → R are vector spaces under
