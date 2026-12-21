@@ -1,0 +1,709 @@
+// std/integer/chinese-remainder.b4m — THE CHINESE REMAINDER THEOREM over ℤ: for coprime nonzero m
+// and n, the congruences x ≡ a (mod m) and x ≡ b (mod n) have a common solution, unique modulo mn.
+
+// The existence and the agreement modulo both moduli are std/ring/commutative/chinese-remainder.b4m's
+// theorems, instantiated at the ideals mℤ and nℤ through the model `IntIsACommutativeRing`; Bézout
+// supplies the comaximality, ms + nt = 1. Agreement modulo m and modulo n becomes agreement
+// modulo mn because coprime divisors of a number divide it together.
+
+// std/ring.b4m and std/ring/commutative.b4m are MODEL SOURCES, imported where their names are
+// declared.
+
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory chinese_remainder <<< "std/ring/commutative/chinese-remainder.b4m"
+theory integer <<< "std/integer.b4m"
+
+sort Int = integer.Int
+
+const ZERO = integer.ZERO
+const ONE = integer.ONE
+
+oper add = integer.add
+oper mul = integer.mul
+oper sub = integer.sub
+oper gcd = integer.gcd
+
+macro divides(d, n) = integer.divides(d, n)
+
+// What this file proves:
+
+intheory theProductOfCoprimeDivisorsDivides
+intheory congruencesModuloCoprimeIntegersHaveACommonSolution
+intheory aSolutionIsUniqueModuloTheProduct
+
+model IntIsACommutativeRing {
+  ring.Ring: Int
+  ring.ZERO: ZERO
+  ring.ONE: ONE
+  ring.add: add
+  ring.mul: mul
+  ring.neg: integer.neg
+  ring.sub <- sub
+  ring.addIsAssociative <- integer.addIsAssociative
+  ring.addZeroLeft <- integer.addZeroLeft
+  ring.addNegLeft <- integer.addNegLeft
+  ring.addIsCommutative <- integer.addIsCommutative
+  ring.mulIsAssociative <- integer.mulIsAssociative
+  ring.mulOneLeft <- integer.mulOneLeft
+  ring.mulOneRight <- integer.mulOneRight
+  ring.mulDistributesOverAddLeft <- integer.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- integer.mulDistributesOverAddRight
+  commutative.mulIsCommutative <- integer.mulIsCommutative
+}
+
+// -- Bézout and divisibility ----------------------------------------------------------------------
+
+// Coprime nonzero integers have a Bézout combination equal to one.
+lemma coprimeIntegersCombineToOne:
+  forall m, n: Int;
+    m != ZERO ->
+    n != ZERO ->
+    gcd(m, n) = ONE ->
+    exists m_coefficient: Int; exists n_coefficient: Int;
+      add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+proof
+  @generalize-m |
+    fix m: Int {
+      @generalize-n |
+        fix n: Int {
+          @given-m-nonzero |
+            assume m != ZERO {
+              @m-nonzero |
+                m != ZERO
+                [by hypothesis given-m-nonzero]
+              @given-n-nonzero |
+                assume n != ZERO {
+                  @n-nonzero |
+                    n != ZERO
+                    [by hypothesis given-n-nonzero]
+                  @given-the-gcd-is-one |
+                    assume gcd(m, n) = ONE {
+                      @the-gcd-is-one |
+                        gcd(m, n) = ONE
+                        [by hypothesis given-the-gcd-is-one]
+                      @the-common-divisors-are-units |
+                        forall e: Int;
+                          divides(e, m) -> divides(e, n) -> (e = ONE or e = integer.neg(ONE))
+                        [using specialize integer.gcdOneImpliesUnitDivisors(m, n)
+                          the-gcd-is-one]
+                      @conclusion-a-combination-exists |
+                        exists m_coefficient: Int; exists n_coefficient: Int;
+                          add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                        [using specialize integer.coprimeBezout(m, n) m-nonzero n-nonzero
+                          the-common-divisors-are-units]
+                    }
+                  @the-gcd-being-one-implies-a-combination |
+                    gcd(m, n) = ONE ->
+                    exists m_coefficient: Int; exists n_coefficient: Int;
+                      add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                    [by discharge given-the-gcd-is-one]
+                }
+              @n-nonzero-implies-a-combination |
+                n != ZERO ->
+                gcd(m, n) = ONE ->
+                exists m_coefficient: Int; exists n_coefficient: Int;
+                  add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                [by discharge given-n-nonzero]
+            }
+          @m-nonzero-implies-a-combination |
+            m != ZERO ->
+            n != ZERO ->
+            gcd(m, n) = ONE ->
+            exists m_coefficient: Int; exists n_coefficient: Int;
+              add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+            [by discharge given-m-nonzero]
+        }
+      @discharge-n |
+        forall n: Int;
+          m != ZERO ->
+          n != ZERO ->
+          gcd(m, n) = ONE ->
+          exists m_coefficient: Int; exists n_coefficient: Int;
+            add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Int;
+      m != ZERO ->
+      n != ZERO ->
+      gcd(m, n) = ONE ->
+      exists m_coefficient: Int; exists n_coefficient: Int;
+        add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+    [by generalize generalize-m]
+qed
+
+// A divisor of a number divides each of its multiples.
+lemma aDivisorDividesEveryMultiple:
+  forall d, multiplier, member: Int; divides(d, member) -> divides(d, mul(multiplier, member))
+proof
+  @generalize-d |
+    fix d: Int {
+      @generalize-multiplier |
+        fix multiplier: Int {
+          @generalize-member |
+            fix member: Int {
+              @given-d-divides-member |
+                assume divides(d, member) {
+                  @d-divides-member |
+                    divides(d, member)
+                    [by hypothesis given-d-divides-member]
+                  @d-divides-the-multiple-on-the-right |
+                    divides(d, mul(member, multiplier))
+                    [using specialize integer.dividesMul(d, member, multiplier)
+                      d-divides-member]
+                  @the-factors-commute |
+                    mul(member, multiplier) = mul(multiplier, member)
+                    [using specialize integer.mulIsCommutative(member, multiplier)]
+                  @conclusion-d-divides-the-multiple |
+                    divides(d, mul(multiplier, member))
+                    [by rewrite the-factors-commute d-divides-the-multiple-on-the-right]
+                }
+              @d-divides-member-implies-the-multiple |
+                divides(d, member) -> divides(d, mul(multiplier, member))
+                [by discharge given-d-divides-member]
+            }
+          @discharge-member |
+            forall member: Int; divides(d, member) -> divides(d, mul(multiplier, member))
+            [by generalize generalize-member]
+        }
+      @discharge-multiplier |
+        forall multiplier, member: Int; divides(d, member) -> divides(d, mul(multiplier, member))
+        [by generalize generalize-multiplier]
+    }
+  @conclusion |
+    forall d, multiplier, member: Int; divides(d, member) -> divides(d, mul(multiplier, member))
+    [by generalize generalize-d]
+qed
+
+// Write the number as m·k; n divides m·k and is coprime to m, so n divides k, and mn divides m·k.
+theorem theProductOfCoprimeDivisorsDivides:
+  forall m, n, c: Int;
+    m != ZERO ->
+    n != ZERO ->
+    gcd(m, n) = ONE ->
+    divides(m, c) ->
+    divides(n, c) ->
+    divides(mul(m, n), c)
+proof
+  @generalize-m |
+    fix m: Int {
+      @generalize-n |
+        fix n: Int {
+          @generalize-c |
+            fix c: Int {
+              @given-m-nonzero |
+                assume m != ZERO {
+                  @m-nonzero |
+                    m != ZERO
+                    [by hypothesis given-m-nonzero]
+                  @given-n-nonzero |
+                    assume n != ZERO {
+                      @n-nonzero |
+                        n != ZERO
+                        [by hypothesis given-n-nonzero]
+                      @given-the-gcd-is-one |
+                        assume gcd(m, n) = ONE {
+                          @the-gcd-is-one |
+                            gcd(m, n) = ONE
+                            [by hypothesis given-the-gcd-is-one]
+                          @given-m-divides-c |
+                            assume divides(m, c) {
+                              @m-divides-c |
+                                divides(m, c)
+                                [by hypothesis given-m-divides-c]
+                              @given-n-divides-c |
+                                assume divides(n, c) {
+                                  @n-divides-c |
+                                    divides(n, c)
+                                    [by hypothesis given-n-divides-c]
+                                  @a-combination-exists |
+                                    exists m_coefficient: Int; exists n_coefficient: Int;
+                                      add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                                    [using specialize coprimeIntegersCombineToOne(m, n) m-nonzero
+                                      n-nonzero the-gcd-is-one]
+                                  @with-bezout-m-coefficient |
+                                    unpack m_coefficient: Int from a-combination-exists {
+                                      @a-coefficient-of-n-exists |
+                                        exists n_coefficient: Int;
+                                          add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                                        [by hypothesis with-bezout-m-coefficient]
+                                      @with-bezout-n-coefficient |
+                                        unpack n_coefficient: Int from a-coefficient-of-n-exists {
+                                          @the-combination |
+                                            add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                                            [by hypothesis with-bezout-n-coefficient]
+                                          @the-summands-commute |
+                                            add(mul(m, m_coefficient), mul(n, n_coefficient)) =
+                                              add(mul(n, n_coefficient), mul(m, m_coefficient))
+                                            [using specialize integer.addIsCommutative(
+                                              mul(m, m_coefficient), mul(n, n_coefficient))]
+                                          @the-combination-from-n |
+                                            add(mul(n, n_coefficient), mul(m, m_coefficient)) = ONE
+                                            [by rewrite the-summands-commute the-combination]
+                                          @with-c-over-m-cofactor |
+                                            unpack cofactor: Int from m-divides-c {
+                                              @c-is-m-times-the-cofactor |
+                                                c = mul(m, cofactor)
+                                                [by hypothesis with-c-over-m-cofactor]
+                                              @n-divides-m-times-the-cofactor |
+                                                divides(n, mul(m, cofactor))
+                                                [by rewrite c-is-m-times-the-cofactor n-divides-c]
+                                              @n-divides-the-cofactor |
+                                                divides(n, cofactor)
+                                                [using specialize integer.euclidFromBezout(n, m,
+                                                  cofactor, n_coefficient, m_coefficient)
+                                                  the-combination-from-n n-divides-m-times-the-cofactor]
+                                              @with-cofactor-over-n-quotient |
+                                                unpack quotient: Int from n-divides-the-cofactor {
+                                                  @the-cofactor-is-n-times-the-quotient |
+                                                    cofactor = mul(n, quotient)
+                                                    [by hypothesis with-cofactor-over-n-quotient]
+                                                  @c-is-m-times-n-times-the-quotient |
+                                                    c = mul(m, mul(n, quotient))
+                                                    [by rewrite the-cofactor-is-n-times-the-quotient
+                                                      c-is-m-times-the-cofactor]
+                                                  @the-product-regroups |
+                                                    mul(m, mul(n, quotient)) = mul(mul(m, n), quotient)
+                                                    [using polynomial(integer)]
+                                                  @c-is-the-product-times-the-quotient |
+                                                    c = mul(mul(m, n), quotient)
+                                                    [using chain c-is-m-times-n-times-the-quotient
+                                                      the-product-regroups]
+                                                  @conclusion-with-cofactor-over-n-quotient |
+                                                    divides(mul(m, n), c)
+                                                    [by witness(quotient) c-is-the-product-times-the-quotient]
+                                                }
+                                              @conclusion-with-c-over-m-cofactor |
+                                                divides(mul(m, n), c)
+                                                [by unpacked with-cofactor-over-n-quotient]
+                                            }
+                                          @conclusion-with-bezout-n-coefficient |
+                                            divides(mul(m, n), c)
+                                            [by unpacked with-c-over-m-cofactor]
+                                        }
+                                      @conclusion-with-bezout-m-coefficient |
+                                        divides(mul(m, n), c)
+                                        [by unpacked with-bezout-n-coefficient]
+                                    }
+                                  @conclusion-the-product-divides-c |
+                                    divides(mul(m, n), c)
+                                    [by unpacked with-bezout-m-coefficient]
+                                }
+                              @n-dividing-c-implies-the-product-does |
+                                divides(n, c) -> divides(mul(m, n), c)
+                                [by discharge given-n-divides-c]
+                            }
+                          @m-dividing-c-implies-the-product-does |
+                            divides(m, c) -> divides(n, c) -> divides(mul(m, n), c)
+                            [by discharge given-m-divides-c]
+                        }
+                      @the-gcd-being-one-implies-the-product-divides |
+                        gcd(m, n) = ONE -> divides(m, c) -> divides(n, c) -> divides(mul(m, n), c)
+                        [by discharge given-the-gcd-is-one]
+                    }
+                  @n-nonzero-implies-the-product-divides |
+                    n != ZERO ->
+                    gcd(m, n) = ONE ->
+                    divides(m, c) ->
+                    divides(n, c) ->
+                    divides(mul(m, n), c)
+                    [by discharge given-n-nonzero]
+                }
+              @m-nonzero-implies-the-product-divides |
+                m != ZERO ->
+                n != ZERO ->
+                gcd(m, n) = ONE ->
+                divides(m, c) ->
+                divides(n, c) ->
+                divides(mul(m, n), c)
+                [by discharge given-m-nonzero]
+            }
+          @discharge-c |
+            forall c: Int;
+              m != ZERO ->
+              n != ZERO ->
+              gcd(m, n) = ONE ->
+              divides(m, c) ->
+              divides(n, c) ->
+              divides(mul(m, n), c)
+            [by generalize generalize-c]
+        }
+      @discharge-n |
+        forall n, c: Int;
+          m != ZERO ->
+          n != ZERO ->
+          gcd(m, n) = ONE ->
+          divides(m, c) ->
+          divides(n, c) ->
+          divides(mul(m, n), c)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n, c: Int;
+      m != ZERO ->
+      n != ZERO ->
+      gcd(m, n) = ONE ->
+      divides(m, c) ->
+      divides(n, c) ->
+      divides(mul(m, n), c)
+    [by generalize generalize-m]
+qed
+
+// -- the theorem ----------------------------------------------------------------------------------
+
+// The ring theorem at the ideals mℤ and nℤ, whose comaximality is Bézout's ms + nt = 1.
+theorem congruencesModuloCoprimeIntegersHaveACommonSolution:
+  forall m, n: Int;
+    m != ZERO ->
+    n != ZERO ->
+    gcd(m, n) = ONE ->
+    forall a, b: Int; exists solution: Int;
+      divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+proof
+  @multiples-of-a-divisor |
+    forall d, multiplier, member: Int; divides(d, member) -> divides(d, mul(multiplier, member))
+    [by cite aDivisorDividesEveryMultiple]
+  @generalize-m |
+    fix m: Int {
+      @generalize-n |
+        fix n: Int {
+          @given-m-nonzero |
+            assume m != ZERO {
+              @m-nonzero |
+                m != ZERO
+                [by hypothesis given-m-nonzero]
+              @given-n-nonzero |
+                assume n != ZERO {
+                  @n-nonzero |
+                    n != ZERO
+                    [by hypothesis given-n-nonzero]
+                  @given-the-gcd-is-one |
+                    assume gcd(m, n) = ONE {
+                      @the-gcd-is-one |
+                        gcd(m, n) = ONE
+                        [by hypothesis given-the-gcd-is-one]
+                      @multiples-of-a-divisor-at-m |
+                        forall multiplier, member: Int;
+                          divides(m, member) -> divides(m, mul(multiplier, member))
+                        [by apply_at(m) multiples-of-a-divisor]
+                      @multiples-of-a-divisor-at-n |
+                        forall multiplier, member: Int;
+                          divides(n, member) -> divides(n, mul(multiplier, member))
+                        [by apply_at(n) multiples-of-a-divisor]
+                      @the-ring-theorem-at-m-and-n |
+                        (forall multiplier, member: Int;
+                           divides(m, member) -> divides(m, mul(multiplier, member))) ->
+                        (forall multiplier, member: Int;
+                           divides(n, member) -> divides(n, mul(multiplier, member))) ->
+                        forall first_summand, second_summand: Int;
+                          divides(m, first_summand) ->
+                          divides(n, second_summand) ->
+                          add(first_summand, second_summand) = ONE ->
+                          forall a, b: Int; exists solution: Int;
+                            divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                        [using model(IntIsACommutativeRing)
+                          chinese_remainder.congruencesModuloComaximalIdealsHaveACommonSolution((fun c: Int => divides(m, c)),
+                            (fun c: Int => divides(n, c)))]
+                      @comaximal-m-and-n-have-solutions |
+                        forall first_summand, second_summand: Int;
+                          divides(m, first_summand) ->
+                          divides(n, second_summand) ->
+                          add(first_summand, second_summand) = ONE ->
+                          forall a, b: Int; exists solution: Int;
+                            divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                        [using tautology the-ring-theorem-at-m-and-n multiples-of-a-divisor-at-m
+                          multiples-of-a-divisor-at-n]
+                      @a-combination-exists |
+                        exists m_coefficient: Int; exists n_coefficient: Int;
+                          add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                        [using specialize coprimeIntegersCombineToOne(m, n) m-nonzero n-nonzero
+                          the-gcd-is-one]
+                      @with-bezout-m-coefficient |
+                        unpack m_coefficient: Int from a-combination-exists {
+                          @a-coefficient-of-n-exists |
+                            exists n_coefficient: Int;
+                              add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                            [by hypothesis with-bezout-m-coefficient]
+                          @with-bezout-n-coefficient |
+                            unpack n_coefficient: Int from a-coefficient-of-n-exists {
+                              @the-combination |
+                                add(mul(m, m_coefficient), mul(n, n_coefficient)) = ONE
+                                [by hypothesis with-bezout-n-coefficient]
+                              @the-multiple-of-m-is-itself |
+                                mul(m, m_coefficient) = mul(m, m_coefficient)
+                                [by reflexivity]
+                              @the-multiple-of-n-is-itself |
+                                mul(n, n_coefficient) = mul(n, n_coefficient)
+                                [by reflexivity]
+                              @m-divides-its-multiple |
+                                divides(m, mul(m, m_coefficient))
+                                [using specialize integer.aCofactorShowsDivisibility(
+                                  mul(m, m_coefficient), m, m_coefficient)
+                                  the-multiple-of-m-is-itself]
+                              @n-divides-its-multiple |
+                                divides(n, mul(n, n_coefficient))
+                                [using specialize integer.aCofactorShowsDivisibility(
+                                  mul(n, n_coefficient), n, n_coefficient)
+                                  the-multiple-of-n-is-itself]
+                              @conclusion-with-bezout-n-coefficient |
+                                forall a, b: Int; exists solution: Int;
+                                  divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                                [using specialize comaximal-m-and-n-have-solutions(
+                                  mul(m, m_coefficient), mul(n, n_coefficient))
+                                  m-divides-its-multiple n-divides-its-multiple the-combination]
+                            }
+                          @conclusion-with-bezout-m-coefficient |
+                            forall a, b: Int; exists solution: Int;
+                              divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                            [by unpacked with-bezout-n-coefficient]
+                        }
+                      @conclusion-solutions-exist |
+                        forall a, b: Int; exists solution: Int;
+                          divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                        [by unpacked with-bezout-m-coefficient]
+                    }
+                  @the-gcd-being-one-implies-solutions |
+                    gcd(m, n) = ONE ->
+                    forall a, b: Int; exists solution: Int;
+                      divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                    [by discharge given-the-gcd-is-one]
+                }
+              @n-nonzero-implies-solutions |
+                n != ZERO ->
+                gcd(m, n) = ONE ->
+                forall a, b: Int; exists solution: Int;
+                  divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+                [by discharge given-n-nonzero]
+            }
+          @m-nonzero-implies-solutions |
+            m != ZERO ->
+            n != ZERO ->
+            gcd(m, n) = ONE ->
+            forall a, b: Int; exists solution: Int;
+              divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+            [by discharge given-m-nonzero]
+        }
+      @discharge-n |
+        forall n: Int;
+          m != ZERO ->
+          n != ZERO ->
+          gcd(m, n) = ONE ->
+          forall a, b: Int; exists solution: Int;
+            divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Int;
+      m != ZERO ->
+      n != ZERO ->
+      gcd(m, n) = ONE ->
+      forall a, b: Int; exists solution: Int;
+        divides(m, sub(solution, a)) and divides(n, sub(solution, b))
+    [by generalize generalize-m]
+qed
+
+// Two solutions agree modulo m and modulo n by the ring theorem, so modulo mn.
+theorem aSolutionIsUniqueModuloTheProduct:
+  forall m, n: Int;
+    m != ZERO ->
+    n != ZERO ->
+    gcd(m, n) = ONE ->
+    forall a, b, solution, other_solution: Int;
+      divides(m, sub(solution, a)) ->
+      divides(n, sub(solution, b)) ->
+      divides(m, sub(other_solution, a)) ->
+      divides(n, sub(other_solution, b)) ->
+      divides(mul(m, n), sub(solution, other_solution))
+proof
+  @differences-of-multiples |
+    forall d, a, b: Int; divides(d, a) -> divides(d, b) -> divides(d, sub(a, b))
+    [using theory(integer) dividesSubtracts]
+  @generalize-m |
+    fix m: Int {
+      @generalize-n |
+        fix n: Int {
+          @given-m-nonzero |
+            assume m != ZERO {
+              @m-nonzero |
+                m != ZERO
+                [by hypothesis given-m-nonzero]
+              @given-n-nonzero |
+                assume n != ZERO {
+                  @n-nonzero |
+                    n != ZERO
+                    [by hypothesis given-n-nonzero]
+                  @given-the-gcd-is-one |
+                    assume gcd(m, n) = ONE {
+                      @the-gcd-is-one |
+                        gcd(m, n) = ONE
+                        [by hypothesis given-the-gcd-is-one]
+                      @differences-of-multiples-at-m |
+                        forall member, other_member: Int;
+                          divides(m, member) ->
+                          divides(m, other_member) ->
+                          divides(m, sub(member, other_member))
+                        [by apply_at(m) differences-of-multiples]
+                      @differences-of-multiples-at-n |
+                        forall member, other_member: Int;
+                          divides(n, member) ->
+                          divides(n, other_member) ->
+                          divides(n, sub(member, other_member))
+                        [by apply_at(n) differences-of-multiples]
+                      @the-ring-theorem-at-m-and-n |
+                        (forall member, other_member: Int;
+                           divides(m, member) ->
+                           divides(m, other_member) ->
+                           divides(m, sub(member, other_member))) ->
+                        (forall member, other_member: Int;
+                           divides(n, member) ->
+                           divides(n, other_member) ->
+                           divides(n, sub(member, other_member))) ->
+                        forall a, b, solution, other_solution: Int;
+                          divides(m, sub(solution, a)) ->
+                          divides(n, sub(solution, b)) ->
+                          divides(m, sub(other_solution, a)) ->
+                          divides(n, sub(other_solution, b)) ->
+                          (divides(m, sub(solution, other_solution)) and
+                           divides(n, sub(solution, other_solution)))
+                        [using model(IntIsACommutativeRing)
+                          chinese_remainder.aSolutionIsUniqueModuloBothIdeals(
+                            (fun c: Int => divides(m, c)), (fun c: Int => divides(n, c)))]
+                      @solutions-agree-modulo-m-and-n |
+                        forall a, b, solution, other_solution: Int;
+                          divides(m, sub(solution, a)) ->
+                          divides(n, sub(solution, b)) ->
+                          divides(m, sub(other_solution, a)) ->
+                          divides(n, sub(other_solution, b)) ->
+                          (divides(m, sub(solution, other_solution)) and
+                           divides(n, sub(solution, other_solution)))
+                        [using tautology the-ring-theorem-at-m-and-n differences-of-multiples-at-m
+                          differences-of-multiples-at-n]
+                      @generalize-a |
+                        fix a: Int {
+                          @generalize-b |
+                            fix b: Int {
+                              @generalize-solution |
+                                fix solution: Int {
+                                  @generalize-other-solution |
+                                    fix other_solution: Int {
+                                      @the-agreement-at-these-solutions |
+                                        divides(m, sub(solution, a)) ->
+                                        divides(n, sub(solution, b)) ->
+                                        divides(m, sub(other_solution, a)) ->
+                                        divides(n, sub(other_solution, b)) ->
+                                        (divides(m, sub(solution, other_solution)) and
+                                         divides(n, sub(solution, other_solution)))
+                                        [by apply_at(a, b, solution, other_solution)
+                                          solutions-agree-modulo-m-and-n]
+                                      @the-product-at-the-difference |
+                                        divides(m, sub(solution, other_solution)) ->
+                                        divides(n, sub(solution, other_solution)) ->
+                                        divides(mul(m, n), sub(solution, other_solution))
+                                        [using specialize theProductOfCoprimeDivisorsDivides(m, n,
+                                          sub(solution, other_solution)) m-nonzero n-nonzero
+                                          the-gcd-is-one]
+                                      @conclusion-the-solutions-agree-modulo-the-product |
+                                        divides(m, sub(solution, a)) ->
+                                        divides(n, sub(solution, b)) ->
+                                        divides(m, sub(other_solution, a)) ->
+                                        divides(n, sub(other_solution, b)) ->
+                                        divides(mul(m, n), sub(solution, other_solution))
+                                        [using tautology the-agreement-at-these-solutions
+                                          the-product-at-the-difference]
+                                    }
+                                  @discharge-other-solution |
+                                    forall other_solution: Int;
+                                      divides(m, sub(solution, a)) ->
+                                      divides(n, sub(solution, b)) ->
+                                      divides(m, sub(other_solution, a)) ->
+                                      divides(n, sub(other_solution, b)) ->
+                                      divides(mul(m, n), sub(solution, other_solution))
+                                    [by generalize generalize-other-solution]
+                                }
+                              @discharge-solution |
+                                forall solution, other_solution: Int;
+                                  divides(m, sub(solution, a)) ->
+                                  divides(n, sub(solution, b)) ->
+                                  divides(m, sub(other_solution, a)) ->
+                                  divides(n, sub(other_solution, b)) ->
+                                  divides(mul(m, n), sub(solution, other_solution))
+                                [by generalize generalize-solution]
+                            }
+                          @discharge-b |
+                            forall b, solution, other_solution: Int;
+                              divides(m, sub(solution, a)) ->
+                              divides(n, sub(solution, b)) ->
+                              divides(m, sub(other_solution, a)) ->
+                              divides(n, sub(other_solution, b)) ->
+                              divides(mul(m, n), sub(solution, other_solution))
+                            [by generalize generalize-b]
+                        }
+                      @conclusion-solutions-agree-modulo-the-product |
+                        forall a, b, solution, other_solution: Int;
+                          divides(m, sub(solution, a)) ->
+                          divides(n, sub(solution, b)) ->
+                          divides(m, sub(other_solution, a)) ->
+                          divides(n, sub(other_solution, b)) ->
+                          divides(mul(m, n), sub(solution, other_solution))
+                        [by generalize generalize-a]
+                    }
+                  @the-gcd-being-one-implies-uniqueness |
+                    gcd(m, n) = ONE ->
+                    forall a, b, solution, other_solution: Int;
+                      divides(m, sub(solution, a)) ->
+                      divides(n, sub(solution, b)) ->
+                      divides(m, sub(other_solution, a)) ->
+                      divides(n, sub(other_solution, b)) ->
+                      divides(mul(m, n), sub(solution, other_solution))
+                    [by discharge given-the-gcd-is-one]
+                }
+              @n-nonzero-implies-uniqueness |
+                n != ZERO ->
+                gcd(m, n) = ONE ->
+                forall a, b, solution, other_solution: Int;
+                  divides(m, sub(solution, a)) ->
+                  divides(n, sub(solution, b)) ->
+                  divides(m, sub(other_solution, a)) ->
+                  divides(n, sub(other_solution, b)) ->
+                  divides(mul(m, n), sub(solution, other_solution))
+                [by discharge given-n-nonzero]
+            }
+          @m-nonzero-implies-uniqueness |
+            m != ZERO ->
+            n != ZERO ->
+            gcd(m, n) = ONE ->
+            forall a, b, solution, other_solution: Int;
+              divides(m, sub(solution, a)) ->
+              divides(n, sub(solution, b)) ->
+              divides(m, sub(other_solution, a)) ->
+              divides(n, sub(other_solution, b)) ->
+              divides(mul(m, n), sub(solution, other_solution))
+            [by discharge given-m-nonzero]
+        }
+      @discharge-n |
+        forall n: Int;
+          m != ZERO ->
+          n != ZERO ->
+          gcd(m, n) = ONE ->
+          forall a, b, solution, other_solution: Int;
+            divides(m, sub(solution, a)) ->
+            divides(n, sub(solution, b)) ->
+            divides(m, sub(other_solution, a)) ->
+            divides(n, sub(other_solution, b)) ->
+            divides(mul(m, n), sub(solution, other_solution))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Int;
+      m != ZERO ->
+      n != ZERO ->
+      gcd(m, n) = ONE ->
+      forall a, b, solution, other_solution: Int;
+        divides(m, sub(solution, a)) ->
+        divides(n, sub(solution, b)) ->
+        divides(m, sub(other_solution, a)) ->
+        divides(n, sub(other_solution, b)) ->
+        divides(mul(m, n), sub(solution, other_solution))
+    [by generalize generalize-m]
+qed
