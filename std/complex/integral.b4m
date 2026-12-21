@@ -20,10 +20,12 @@ sort Nat = peano.Nat
 sort Real = real.Real
 
 const ZERO_REAL = real.ZERO
+const ONE = real.ONE
 
 pred lessThanReal = real.lessThan
 pred lessOrEqualReal = real.lessOrEqual
 
+oper addReal = real.add
 oper mulReal = real.mul
 oper subReal = real.sub
 
@@ -32,6 +34,7 @@ sort Complex = complex.Complex
 const ZERO = complex.ZERO
 
 oper add = complex.add
+oper neg = complex.neg
 oper sub = complex.sub
 oper mul = complex.mul
 oper fromReal = complex.fromReal
@@ -127,6 +130,9 @@ intheory aComplexScalingDistributesOverASum
 intheory aComplexDifferenceOfSumsSplits
 intheory aPointwiseComplexSumIntegratesToTheSum
 intheory aConstantMultipleIntegratesToTheMultiple
+intheory aComplexScalingByOneIsTheIdentity
+intheory aComplexScalingByAProductScalesTwice
+intheory aComplexScalingByASumOfScalarsDistributes
 
 // -- the carrier obligation ℂ's limit layer does not already export -----------------------------
 
@@ -198,7 +204,8 @@ model ComplexIsIntegrable {
   element.Element: Complex
   vector.ZERO: ZERO
   vector.add: add
-  vector.sub: sub
+  vector.neg: neg
+  vector.sub <- sub
   vector.scale: scale
   vector.abs: abs
   vector.Integrand: Integrand
@@ -228,9 +235,12 @@ model ComplexIsIntegrable {
   vector.aNonnegativeScalingMultipliesTheNorm <- aNonnegativeComplexScalingMultipliesTheModulus
   vector.addIsAssociative <- complex.addIsAssociative
   vector.addIsCommutative <- complex.addIsCommutative
-  vector.addZeroRight <- complex.addZeroRight
-  vector.aScalingDistributesOverASum <- aComplexScalingDistributesOverASum
-  vector.aDifferenceOfSumsSplits <- aComplexDifferenceOfSumsSplits
+  vector.addZeroLeft <- complex.addZeroLeft
+  vector.addNegLeft <- complex.addNegLeft
+  vector.scaleByOne <- aComplexScalingByOneIsTheIdentity
+  vector.scaleByAProduct <- aComplexScalingByAProductScalesTwice
+  vector.scaleDistributesOverAdd <- aComplexScalingDistributesOverASum
+  vector.aSumOfScalarsDistributes <- aComplexScalingByASumOfScalarsDistributes
 }
 
 // `integral`'s UNIQUENESS obligation: integrating at all places `a` below `b`, the hypothesis
@@ -618,6 +628,87 @@ proof
     forall lambda: Real; forall z, w: Complex;
       scale(lambda, add(z, w)) = add(scale(lambda, z), scale(lambda, w))
     [using polynomial_quantified(complex)]
+qed
+
+// SCALING BY ONE IS THE IDENTITY: the embedding sends one to one.
+theorem aComplexScalingByOneIsTheIdentity: forall z: Complex; scale(ONE, z) = z
+proof
+  @the-embedding-keeps-one |
+    fromReal(ONE) = complex.ONE
+    [using theory(complex) fromRealOne]
+  @one-is-a-left-identity |
+    forall z: Complex; mul(complex.ONE, z) = z
+    [using theory(complex) mulOneLeft]
+  @conclusion |
+    forall z: Complex; scale(ONE, z) = z
+    [by rewrite the-embedding-keeps-one one-is-a-left-identity]
+qed
+
+// SCALING BY A PRODUCT IS SCALING TWICE: the embedding preserves products, which then reassociate.
+theorem aComplexScalingByAProductScalesTwice:
+  forall x, y: Real; forall z: Complex; scale(mulReal(x, y), z) = scale(x, scale(y, z))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-z |
+            fix z: Complex {
+              @the-embedding-keeps-the-product |
+                fromReal(mulReal(x, y)) = mul(fromReal(x), fromReal(y))
+                [using specialize complex.fromRealMul(x, y)]
+              @the-product-reassociates |
+                mul(mul(fromReal(x), fromReal(y)), z) = mul(fromReal(x), mul(fromReal(y), z))
+                [using polynomial(complex)]
+              @conclusion-at-x-y-z |
+                scale(mulReal(x, y), z) = scale(x, scale(y, z))
+                [by rewrite the-embedding-keeps-the-product the-product-reassociates]
+            }
+          @discharge-z |
+            forall z: Complex; scale(mulReal(x, y), z) = scale(x, scale(y, z))
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y: Real; forall z: Complex; scale(mulReal(x, y), z) = scale(x, scale(y, z))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; forall z: Complex; scale(mulReal(x, y), z) = scale(x, scale(y, z))
+    [by generalize generalize-x]
+qed
+
+// A SUM OF SCALARS DISTRIBUTES: the embedding preserves sums, and the product distributes.
+theorem aComplexScalingByASumOfScalarsDistributes:
+  forall x, y: Real; forall z: Complex; scale(addReal(x, y), z) = add(scale(x, z), scale(y, z))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-z |
+            fix z: Complex {
+              @the-embedding-keeps-the-sum |
+                fromReal(addReal(x, y)) = add(fromReal(x), fromReal(y))
+                [using specialize complex.fromRealAdd(x, y)]
+              @the-product-distributes |
+                mul(add(fromReal(x), fromReal(y)), z) =
+                  add(mul(fromReal(x), z), mul(fromReal(y), z))
+                [using polynomial(complex)]
+              @conclusion-at-x-y-z |
+                scale(addReal(x, y), z) = add(scale(x, z), scale(y, z))
+                [by rewrite the-embedding-keeps-the-sum the-product-distributes]
+            }
+          @discharge-z |
+            forall z: Complex; scale(addReal(x, y), z) = add(scale(x, z), scale(y, z))
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y: Real; forall z: Complex; scale(addReal(x, y), z) = add(scale(x, z), scale(y, z))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; forall z: Complex; scale(addReal(x, y), z) = add(scale(x, z), scale(y, z))
+    [by generalize generalize-x]
 qed
 
 // A DIFFERENCE OF SUMS SPLITS — a ring identity on ℂ.

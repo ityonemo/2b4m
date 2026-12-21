@@ -7,22 +7,19 @@
 // integral built on it. ℝⁿ is intended as `std/real/vector/r_n.b4m` — the CONCRETE instance
 // beside this ABSTRACT one.
 //
-// THE VECTOR SPACE IS DELIBERATELY PARTIAL: it states exactly the laws a Riemann argument reads,
-// and each axiom's comment names the consumer. ABSENT, and listed here so nobody assumes
-// otherwise — additive inverses (`sub` is a primitive `oper`, not `add(a, neg(b))`),
-// `scale(ONE, v) = v`, `scale(r, scale(s, v)) = scale(mul(r, s), v)`, distribution over a
-// SCALAR sum, and an ungated norm-scaling law (`aNonnegativeScalingMultipliesTheNorm` is guarded
-// `0 <= r`, since subinterval widths are nonnegative). A consumer wanting LINEARITY OF A
-// DERIVATIVE needs those; see the QUEUE entry on an abstract linearity layer. Adding them
-// before a theorem reads them would trip the unused-axiom gate, so they arrive with their first
-// consumer.
+// THE CARRIER IS A VECTOR SPACE OVER ℝ: its axioms are the module axioms, `sub` is adding the
+// negation, and the model `ValueIsAVectorSpace` sends std/ring/module.b4m and std/field/vector.b4m
+// to it, with the scalars sent to ℝ; std/ring/module.b4m is the parallel sub-theory, imported
+// directly. The norm is not part of that structure; its laws are stated here as a Riemann
+// argument reads them, and the norm-scaling law is guarded `0 <= r`, since subinterval widths are
+// nonnegative.
 //
 // THE PARAMETER IS REAL AND THE INTEGRAND IS NOT. That asymmetry is the whole shape of the file:
 // partitions, subinterval widths and the mesh are real; the summands and the integral are
 // `Value`s. A width scales a value, which is what `scale` is for.
 //
-// WHAT THE CARRIER SUPPLIES: a zero, addition, scaling by a real, and a norm — a normed real
-// vector space, stated as four operations with the laws a Riemann argument reads. ℝ discharges
+// WHAT THE CARRIER SUPPLIES: a zero, addition, negation, scaling by a real, and a norm — a normed
+// real vector space. ℝ discharges
 // `scale` as multiplication; ℂ as `mul(fromReal(r), z)`. One theory, both carriers.
 //
 // INTEGRABILITY IS RELATIONAL AND THE INTEGRAL IS GUARDED, the pairing `convergesTo`/`lim` and
@@ -39,6 +36,9 @@ theory real <<< "std/real.b4m"
 theory element <<< "std/element.b4m"
 theory approximation <<< "std/real/approximation.b4m"
 theory sequence <<< "std/real/sequence.b4m"
+theory ring <<< "std/ring.b4m"
+theory field <<< "std/field.b4m"
+theory module <<< "std/ring/module.b4m"
 
 sort Nat = peano.Nat
 
@@ -52,9 +52,11 @@ pred lessOrEqualNat = peano.lessOrEqual
 sort Real = real.Real
 
 const ZERO_REAL = real.ZERO
+const ONE = real.ONE
 
 oper addReal = real.add
 oper mulReal = real.mul
+oper negReal = real.neg
 oper subReal = real.sub
 
 pred lessThanReal = real.lessThan
@@ -71,8 +73,12 @@ sort Value = element.Element
 const ZERO: Value
 
 oper add(v: Value, w: Value) => Value
+oper neg(v: Value) => Value
 oper scale(factor: Real, v: Value) => Value
-oper sub(v: Value, w: Value) => Value
+
+// The difference is adding the negation, as the module layer defines it.
+
+oper sub(v: Value, w: Value) => Value = add(v, neg(w))
 oper abs(v: Value) => Real
 
 // scaling by zero kills the value, and the norm scales by the magnitude of a NONNEGATIVE factor
@@ -103,23 +109,27 @@ axiom aNonnegativeScalingMultipliesTheNorm:
   forall factor: Real; forall v: Value;
     lessOrEqualReal(ZERO_REAL, factor) -> abs(scale(factor, v)) = mulReal(factor, abs(v))
 
-// THE ADDITIVE LAWS, which LINEARITY of the integral reads: the summands regroup and reorder
-// freely, the zero is an identity, and a scaling distributes over a sum. A Riemann sum of a
-// pointwise sum is rearranged into the two sums by exactly these.
+// THE VECTOR SPACE: the values are an abelian group under `add`, acted on by the reals through
+// `scale`. These are std/ring/module.b4m's axioms, discharged by `ValueIsAVectorSpace`.
 axiom addIsAssociative: forall v, w, u: Value; add(add(v, w), u) = add(v, add(w, u))
+
+axiom addZeroLeft: forall v: Value; add(ZERO, v) = v
+
+axiom addNegLeft: forall v: Value; add(neg(v), v) = ZERO
 
 axiom addIsCommutative: forall v, w: Value; add(v, w) = add(w, v)
 
-axiom addZeroRight: forall v: Value; add(v, ZERO) = v
+axiom scaleByOne: forall v: Value; scale(ONE, v) = v
 
-axiom aScalingDistributesOverASum:
+axiom scaleByAProduct:
+  forall x, y: Real; forall v: Value; scale(mulReal(x, y), v) = scale(x, scale(y, v))
+
+axiom scaleDistributesOverAdd:
   forall factor: Real; forall v, w: Value;
     scale(factor, add(v, w)) = add(scale(factor, v), scale(factor, w))
 
-// THE DIFFERENCE OF TWO SUMS SPLITS, which is how an ε/2 argument reaches a sum: the two
-// errors are the two differences, and the triangle inequality adds them.
-axiom aDifferenceOfSumsSplits:
-  forall v1, v2, w1, w2: Value; sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+axiom aSumOfScalarsDistributes:
+  forall x, y: Real; forall v: Value; scale(addReal(x, y), v) = add(scale(x, v), scale(y, v))
 
 // -- functions on the parameter -----------------------------------------------------------------
 //
@@ -209,6 +219,46 @@ intheory theIntegralIsUnique
 intheory aFunctionWithAnIntegralIsIntegrable
 intheory theIntegralIsBoundedByTheBoundTimesTheWidth
 intheory aPointwiseSumIntegratesToTheSum
+
+model ValueIsAVectorSpace {
+  // the scalars are ℝ
+  ring.Ring: Real
+  ring.ZERO: ZERO_REAL
+  ring.ONE: ONE
+  ring.add: addReal
+  ring.mul: mulReal
+  ring.neg: negReal
+  ring.sub <- real.sub
+  ring.nonzero <- real.nonzero
+  ring.addIsAssociative <- real.addIsAssociative
+  ring.addZeroLeft <- real.addZeroLeft
+  ring.addNegLeft <- real.addNegLeft
+  ring.addIsCommutative <- real.addIsCommutative
+  ring.mulIsAssociative <- real.mulIsAssociative
+  ring.mulOneLeft <- real.mulOneLeft
+  ring.mulOneRight <- real.mulOneRight
+  ring.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  field.recip: real.recip
+  field.div <- real.div
+  field.recipMulLeft <- real.recipMulLeft
+  field.oneNotZero <- real.oneNotZero
+  // the vectors are the values
+  module.Module: Value
+  module.ZERO: ZERO
+  module.add: add
+  module.neg: neg
+  module.scale: scale
+  module.sub <- sub
+  module.addIsAssociative <- addIsAssociative
+  module.addZeroLeft <- addZeroLeft
+  module.addNegLeft <- addNegLeft
+  module.addIsCommutative <- addIsCommutative
+  module.scaleByOne <- scaleByOne
+  module.scaleByAProduct <- scaleByAProduct
+  module.scaleDistributesOverAdd <- scaleDistributesOverAdd
+  module.aSumOfScalarsDistributes <- aSumOfScalarsDistributes
+}
 
 // -- what a consumer needs ----------------------------------------------------------------------
 
@@ -2326,6 +2376,91 @@ qed
 // `int (f + g) = int f + int g`. The Riemann sums split first, by induction; the ε argument then
 // carries the split to the integrals.
 
+// THE DIFFERENCE OF TWO SUMS SPLITS, which is how an ε/2 argument reaches a sum: negating a sum
+// is scaling it by -1, which distributes, and the four summands then regroup.
+lemma aDifferenceOfSumsSplits:
+  forall v1, v2, w1, w2: Value; sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+proof
+  @negation-is-scaling-by-minus-one |
+    forall v: Value; scale(negReal(ONE), v) = neg(v)
+    [using model(ValueIsAVectorSpace) module.scaleByMinusOne]
+  @sub-is-adding-the-negation |
+    forall v, w: Value; sub(v, w) = add(v, neg(w))
+    [by definition sub]
+  @generalize-v1 |
+    fix v1: Value {
+      @generalize-v2 |
+        fix v2: Value {
+          @generalize-w1 |
+            fix w1: Value {
+              @generalize-w2 |
+                fix w2: Value {
+                  @minus-one-distributes-over-the-sum |
+                    scale(negReal(ONE), add(w1, w2)) =
+                      add(scale(negReal(ONE), w1), scale(negReal(ONE), w2))
+                    [using specialize scaleDistributesOverAdd(negReal(ONE), w1, w2)]
+                  @the-sum-negated |
+                    scale(negReal(ONE), add(w1, w2)) = neg(add(w1, w2))
+                    [using specialize negation-is-scaling-by-minus-one(add(w1, w2))]
+                  @w1-negated |
+                    scale(negReal(ONE), w1) = neg(w1)
+                    [using specialize negation-is-scaling-by-minus-one(w1)]
+                  @w2-negated |
+                    scale(negReal(ONE), w2) = neg(w2)
+                    [using specialize negation-is-scaling-by-minus-one(w2)]
+                  @negating-the-sum-in-scaled-form |
+                    neg(add(w1, w2)) = add(scale(negReal(ONE), w1), scale(negReal(ONE), w2))
+                    [by rewrite the-sum-negated minus-one-distributes-over-the-sum]
+                  @negating-with-w1-negated |
+                    neg(add(w1, w2)) = add(neg(w1), scale(negReal(ONE), w2))
+                    [by rewrite w1-negated negating-the-sum-in-scaled-form]
+                  @a-negated-sum-is-the-sum-of-negations |
+                    neg(add(w1, w2)) = add(neg(w1), neg(w2))
+                    [by rewrite w2-negated negating-with-w1-negated]
+                  @the-difference-of-sums-unfolds |
+                    sub(add(v1, v2), add(w1, w2)) = add(add(v1, v2), neg(add(w1, w2)))
+                    [using specialize sub-is-adding-the-negation(add(v1, v2), add(w1, w2))]
+                  @the-first-difference-unfolds |
+                    sub(v1, w1) = add(v1, neg(w1))
+                    [using specialize sub-is-adding-the-negation(v1, w1)]
+                  @the-second-difference-unfolds |
+                    sub(v2, w2) = add(v2, neg(w2))
+                    [using specialize sub-is-adding-the-negation(v2, w2)]
+                  @the-summands-regroup |
+                    add(add(v1, v2), add(neg(w1), neg(w2))) =
+                      add(add(v1, neg(w1)), add(v2, neg(w2)))
+                    [using assoc_commut]
+                  @the-difference-of-sums-separates-the-negations |
+                    sub(add(v1, v2), add(w1, w2)) = add(add(v1, v2), add(neg(w1), neg(w2)))
+                    [by rewrite a-negated-sum-is-the-sum-of-negations
+                      the-difference-of-sums-unfolds]
+                  @the-difference-of-sums-regrouped |
+                    sub(add(v1, v2), add(w1, w2)) = add(add(v1, neg(w1)), add(v2, neg(w2)))
+                    [by rewrite the-summands-regroup the-difference-of-sums-separates-the-negations]
+                  @the-first-difference-refolded |
+                    sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), add(v2, neg(w2)))
+                    [by rewrite the-first-difference-unfolds the-difference-of-sums-regrouped]
+                  @conclusion-the-difference-splits |
+                    sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+                    [by rewrite the-second-difference-unfolds the-first-difference-refolded]
+                }
+              @discharge-w2 |
+                forall w2: Value; sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+                [by generalize generalize-w2]
+            }
+          @discharge-w1 |
+            forall w1, w2: Value; sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+            [by generalize generalize-w1]
+        }
+      @discharge-v2 |
+        forall v2, w1, w2: Value; sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+        [by generalize generalize-v2]
+    }
+  @conclusion |
+    forall v1, v2, w1, w2: Value; sub(add(v1, v2), add(w1, w2)) = add(sub(v1, w1), sub(v2, w2))
+    [by generalize generalize-v1]
+qed
+
 // THE ERROR OF A SUM IS AT MOST THE SUM OF ERRORS — the triangle inequality applied to the split
 // difference. What lets an ε/2 argument reach a sum.
 lemma theErrorOfASumIsAtMostTheSumOfErrors:
@@ -2444,6 +2579,14 @@ proof
     [using assoc_commut_quantified]
 qed
 
+// The zero is an identity on the right too, as in any module.
+lemma addZeroRight: forall v: Value; add(v, ZERO) = v
+proof
+  @conclusion |
+    forall v: Value; add(v, ZERO) = v
+    [using model(ValueIsAVectorSpace) module.addZeroRight]
+qed
+
 // A RIEMANN SUM OF A POINTWISE SUM SPLITS. By induction on the cell count: the appended cell of
 // the sum is the sum of the two appended cells, by `scale` distributing, and the four summands
 // regroup by associativity and commutativity.
@@ -2468,7 +2611,7 @@ proof
   @scalingDistributes |
     forall factor: Real; forall v, w: Value;
       scale(factor, add(v, w)) = add(scale(factor, v), scale(factor, w))
-    [by cite aScalingDistributesOverASum]
+    [by cite scaleDistributesOverAdd]
   // THE FOUR-SUMMAND REGROUPING, which is all the associativity and commutativity this proof
   // needs: `(A + v) + (B + w) = (A + B) + (v + w)`.
   @fourSummandsRegroup |

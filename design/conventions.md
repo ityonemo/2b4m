@@ -26,8 +26,11 @@ reasoning about the theory reaches for; a `lemma` is not exported, so it is neve
 outside it and between its own sub-theories:
 
 - **From outside a domain, import its root:** `std/peano.b4m`, not `std/peano/ordering.b4m`.
-- **Exception — a PARALLEL sub-theory.** A sub-theory may import the same-named sub-theory
-  of another domain directly: `std/real/power.b4m` imports `std/peano/power.b4m`.
+- **Exception — a PARALLEL sub-theory.** A sub-theory may import the corresponding sub-theory
+  of another domain directly, whether or not the two share a name: `std/real/power.b4m` imports
+  `std/peano/power.b4m`; a vector space is a module over a field, so `std/real/vector.b4m`
+  imports `std/ring/module.b4m`; and a module is a ring acting as a group acts, so
+  `std/group/action.b4m` and `std/ring/module.b4m` correspond.
 - **Exception — a COMMUTATIVE layer.** Commutativity is a layer of its own over its
   structure (`std/monoid/commutative.b4m`, `std/group/abelian.b4m`, `std/ring/commutative.b4m`), and the root states
   none of it, so that a theorem of the root holds without it. Import the layer directly,
