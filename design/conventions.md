@@ -40,12 +40,17 @@ outside it and between its own sub-theories:
   A sub-theory's theorem that needs commutativity as well stays in the sub-theory, which
   imports the layer: an order (`std/monoid/ordering.b4m`'s `lessThanCancelRight`), a power, an
   element's order, a Klein four-group. The layer holds what needs commutativity alone.
+- **Exception — a DETAILED CORNER.** A sub-theory about one specific result or construction,
+  which someone reasoning about the theory in general would not reach for, is imported
+  directly, from inside the domain or outside it: `std/integer/chinese-remainder.b4m`, not
+  `std/integer.b4m`. The root does not forward it. The order, divisibility and gcd are not
+  corners: they are the theory's everyday vocabulary, and the root forwards them.
 - **Within a domain, cross between sub-theories through the root.** If
   `std/real/polynomial.b4m` needs a result from `std/real/units.b4m`, it imports
   `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
   files may import each other cyclically; only proofs may not cycle.)
-- **If the root does not forward what you need, add the export to the root** rather than
-  importing the sub-theory around it.
+- **If the root does not forward what you need, and it is not in a detailed corner, add the
+  export to the root** rather than importing the sub-theory around it.
 
 ## Writing `std`
 
