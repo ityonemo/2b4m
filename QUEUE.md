@@ -122,8 +122,10 @@ vectors are under the matrix design.
    - A limit, a series sum, a derivative or an integral as a linear map. Each is guarded (only a
      convergent sequence has a limit), so the source is a refined sort such as the convergent
      sequences, and the map is a guarded model of `std/ring/module/linear.b4m`.
-5. **aata §20.1–§20.3** (`vendor/aata/src/vect.xml`) on those layers, without the Chapter 20
-   exercises.
+5. **aata §20.1–§20.3 — BUILT** (`vendor/aata/src/vect.xml`), without the Chapter 20
+   exercises. Results Judson leaves to the exercises (Proposition 20.11, Theorem 20.15) are
+   proved in the running text of `aata/20.3-linear-independence.md`, with no import of
+   `std/field/vector/`; std supplies only the module laws, finite choice and ℕ.
 
 ## Then: the Chinese Remainder Theorem, ring/ideal form with Judson's ℤ instance
 
