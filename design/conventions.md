@@ -40,16 +40,20 @@ outside it and between its own sub-theories:
   A sub-theory's theorem that needs commutativity as well stays in the sub-theory, which
   imports the layer: an order (`std/monoid/ordering.b4m`'s `lessThanCancelRight`), a power, an
   element's order, a Klein four-group. The layer holds what needs commutativity alone.
-- **Exception — a DETAILED CORNER.** A sub-theory about one specific result or construction,
-  which someone reasoning about the theory in general would not reach for, is imported
-  directly, from inside the domain or outside it: `std/integer/chinese-remainder.b4m`, not
-  `std/integer.b4m`. The root does not forward it. The order, divisibility and gcd are not
-  corners: they are the theory's everyday vocabulary, and the root forwards them.
+- **Exception — what is not the root's EVERYDAY VOCABULARY.** A root speaks for one sort, and
+  forwards what anyone reasoning about that sort reaches for: for ℤ, the order, divisibility
+  and gcd. Two kinds of sub-theory fall outside that. The root need not forward them, and a
+  consumer imports them directly, from inside the domain or outside it:
+  - **A derived structure**, which creates a new sort: ℤ[x] (`std/integer/polynomial.b4m`), ℤ_n
+    (`std/integer/mod-n.b4m`), sequences, functions, a factor group. It is a root in its own
+    right, and its own sub-theories are reached through it by these same rules.
+  - **A detailed corner**, which stays on the root's sort but is about one specific result or
+    construction: the Chinese Remainder Theorem (`std/integer/chinese-remainder.b4m`).
 - **Within a domain, cross between sub-theories through the root.** If
   `std/real/polynomial.b4m` needs a result from `std/real/units.b4m`, it imports
   `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
   files may import each other cyclically; only proofs may not cycle.)
-- **If the root does not forward what you need, and it is not in a detailed corner, add the
+- **If the root does not forward what you need, and it is everyday vocabulary, add the
   export to the root** rather than importing the sub-theory around it.
 
 ## Writing `std`
