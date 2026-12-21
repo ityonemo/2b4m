@@ -1,0 +1,245 @@
+// std/real/function/vector/continuity.b4m — THE FUNCTIONS CONTINUOUS AT A POINT ARE A SUBSPACE of
+// the functions ℝ→ℝ.
+//
+// The point is the declared constant `POINT`, and nothing is assumed about it, so every result
+// here holds at any point; a consumer reaches its own point by a model that sends `POINT` there.
+// It is a constant because a model is module-level and transfers only at fixed constants.
+//
+// Continuity is a property, not a value, so this is a subspace rather than a linear map. The
+// functions continuous at `POINT` hold the zero function and are closed under the pointwise sum
+// and scaling of std/real/function/vector.b4m, by the rules of std/real/continuity/arithmetic.b4m.
+// The model `TheContinuousFunctionsAreASubspace` makes them a submodule of
+// std/ring/module/submodule.b4m, which supplies closure under negation and difference.
+//
+// std/real/continuity.b4m and std/real/continuity/arithmetic.b4m are the parallel theories of
+// continuity, imported directly, and std/ring.b4m, std/ring/module.b4m and
+// std/ring/module/submodule.b4m are MODEL SOURCES, imported where their names are declared.
+
+theory ring <<< "std/ring.b4m"
+theory module <<< "std/ring/module.b4m"
+theory submodule <<< "std/ring/module/submodule.b4m"
+theory real <<< "std/real.b4m"
+theory vector <<< "std/real/function/vector.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+theory arithmetic <<< "std/real/continuity/arithmetic.b4m"
+
+sort Real = real.Real
+sort Fn = vector.Fn
+
+const ZERO_REAL = real.ZERO
+const ONE = real.ONE
+
+oper addReal = real.add
+oper mul = real.mul
+oper negReal = real.neg
+
+const ZERO = vector.ZERO
+
+oper apply = vector.apply
+oper add = vector.add
+oper neg = vector.neg
+oper scale = vector.scale
+oper sub = vector.sub
+
+pred tendsTo = continuity.tendsTo
+pred isContinuousAt = continuity.isContinuousAt
+
+fact addIsAssociative = vector.addIsAssociative
+fact addZeroLeft = vector.addZeroLeft
+fact addNegLeft = vector.addNegLeft
+fact addIsCommutative = vector.addIsCommutative
+fact scaleByOne = vector.scaleByOne
+fact scaleByAProduct = vector.scaleByAProduct
+fact scaleDistributesOverAdd = vector.scaleDistributesOverAdd
+fact aSumOfScalarsDistributes = vector.aSumOfScalarsDistributes
+
+// The point, and continuity there.
+
+const POINT: Real
+
+pred continuous(f: Fn) iff isContinuousAt(f, POINT)
+
+// What this file proves:
+
+intheory theZeroFunctionIsContinuous
+intheory aSumOfContinuousFunctionsIsContinuous
+intheory aScaledContinuousFunctionIsContinuous
+intheory aNegatedContinuousFunctionIsContinuous
+intheory aDifferenceOfContinuousFunctionsIsContinuous
+
+model TheContinuousFunctionsAreASubspace {
+  // the scalars are ℝ
+  ring.Ring: Real
+  ring.ZERO: ZERO_REAL
+  ring.ONE: ONE
+  ring.add: addReal
+  ring.mul: mul
+  ring.neg: negReal
+  ring.sub <- real.sub
+  ring.nonzero <- real.nonzero
+  ring.addIsAssociative <- real.addIsAssociative
+  ring.addZeroLeft <- real.addZeroLeft
+  ring.addNegLeft <- real.addNegLeft
+  ring.addIsCommutative <- real.addIsCommutative
+  ring.mulIsAssociative <- real.mulIsAssociative
+  ring.mulOneLeft <- real.mulOneLeft
+  ring.mulOneRight <- real.mulOneRight
+  ring.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  // the vectors are the functions
+  module.Module: Fn
+  module.ZERO: ZERO
+  module.add: add
+  module.neg: neg
+  module.scale: scale
+  module.sub <- sub
+  module.addIsAssociative <- addIsAssociative
+  module.addZeroLeft <- addZeroLeft
+  module.addNegLeft <- addNegLeft
+  module.addIsCommutative <- addIsCommutative
+  module.scaleByOne <- scaleByOne
+  module.scaleByAProduct <- scaleByAProduct
+  module.scaleDistributesOverAdd <- scaleDistributesOverAdd
+  module.aSumOfScalarsDistributes <- aSumOfScalarsDistributes
+  // the submodule is the functions continuous at the point
+  submodule.inSubmodule: continuous
+  submodule.submoduleHasZero <- theZeroFunctionIsContinuous
+  submodule.submoduleClosedAdd <- aSumOfContinuousFunctionsIsContinuous
+  submodule.submoduleClosedScale <- aScaledContinuousFunctionIsContinuous
+}
+
+// -- closure from the continuity rules ------------------------------------------------------------
+
+// The zero function is constant, so it tends to its value everywhere.
+theorem theZeroFunctionIsContinuous: continuous(ZERO)
+proof
+  @the-values-are-zero |
+    forall x: Real; apply(ZERO, x) = ZERO_REAL
+    [by definition ZERO]
+  @the-value-at-the-point-is-zero |
+    apply(ZERO, POINT) = ZERO_REAL
+    [by apply_at(POINT) the-values-are-zero]
+  @the-zero-function-tends-to-zero |
+    tendsTo(ZERO, POINT, ZERO_REAL)
+    [using specialize arithmetic.aConstantTendsToItsValue(ZERO, POINT, ZERO_REAL)
+      the-values-are-zero]
+  @the-zero-function-tends-to-its-value |
+    tendsTo(ZERO, POINT, apply(ZERO, POINT))
+    [by rewrite the-value-at-the-point-is-zero the-zero-function-tends-to-zero]
+  @continuity-unfolds |
+    isContinuousAt(ZERO, POINT) iff tendsTo(ZERO, POINT, apply(ZERO, POINT))
+    [using specialize definition(continuity.isContinuousAt)(ZERO, POINT)]
+  @continuous-unfolds |
+    continuous(ZERO) iff isContinuousAt(ZERO, POINT)
+    [using specialize definition(continuous)(ZERO)]
+  @conclusion |
+    continuous(ZERO)
+    [using tautology continuity-unfolds continuous-unfolds the-zero-function-tends-to-its-value]
+qed
+
+// The sum rule, at the pointwise sum: its values are the sums of the values.
+theorem aSumOfContinuousFunctionsIsContinuous:
+  forall f, g: Fn; continuous(f) -> continuous(g) -> continuous(add(f, g))
+proof
+  @values-of-a-sum |
+    forall f1, f2: Fn; forall x: Real; apply(add(f1, f2), x) = addReal(apply(f1, x), apply(f2, x))
+    [by definition add]
+  @continuous-unfolds |
+    forall h: Fn; continuous(h) iff isContinuousAt(h, POINT)
+    [by definition continuous]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @values-of-f-plus-g |
+            forall z: Real; apply(add(f, g), z) = addReal(apply(f, z), apply(g, z))
+            [using specialize values-of-a-sum(f, g)]
+          @the-sum-rule |
+            ((forall z: Real; apply(add(f, g), z) = addReal(apply(f, z), apply(g, z))) and
+             isContinuousAt(f, POINT) and
+             isContinuousAt(g, POINT)) ->
+            isContinuousAt(add(f, g), POINT)
+            [using specialize arithmetic.theSumIsContinuousWhereBothAre(f, g, add(f, g), POINT)]
+          @f-unfolds |
+            continuous(f) iff isContinuousAt(f, POINT)
+            [using specialize continuous-unfolds(f)]
+          @g-unfolds |
+            continuous(g) iff isContinuousAt(g, POINT)
+            [using specialize continuous-unfolds(g)]
+          @the-sum-unfolds |
+            continuous(add(f, g)) iff isContinuousAt(add(f, g), POINT)
+            [using specialize continuous-unfolds(add(f, g))]
+          @conclusion-the-sum-is-continuous |
+            continuous(f) -> continuous(g) -> continuous(add(f, g))
+            [using tautology values-of-f-plus-g the-sum-rule f-unfolds g-unfolds the-sum-unfolds]
+        }
+      @discharge-g |
+        forall g: Fn; continuous(f) -> continuous(g) -> continuous(add(f, g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; continuous(f) -> continuous(g) -> continuous(add(f, g))
+    [by generalize generalize-f]
+qed
+
+// The scaling rule, at the pointwise scaling: its values are the scaled values.
+theorem aScaledContinuousFunctionIsContinuous:
+  forall lambda: Real; forall f: Fn; continuous(f) -> continuous(scale(lambda, f))
+proof
+  @values-of-a-scaling |
+    forall factor: Real; forall f1: Fn; forall x: Real;
+      apply(scale(factor, f1), x) = mul(factor, apply(f1, x))
+    [by definition scale]
+  @continuous-unfolds |
+    forall h: Fn; continuous(h) iff isContinuousAt(h, POINT)
+    [by definition continuous]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Fn {
+          @values-of-the-scaling |
+            forall z: Real; apply(scale(lambda, f), z) = mul(lambda, apply(f, z))
+            [using specialize values-of-a-scaling(lambda, f)]
+          @the-scaling-rule |
+            ((forall z: Real; apply(scale(lambda, f), z) = mul(lambda, apply(f, z))) and
+             isContinuousAt(f, POINT)) ->
+            isContinuousAt(scale(lambda, f), POINT)
+            [using specialize arithmetic.theScalingIsContinuousWhereTheFunctionIs(f,
+              scale(lambda, f), POINT, lambda)]
+          @f-unfolds |
+            continuous(f) iff isContinuousAt(f, POINT)
+            [using specialize continuous-unfolds(f)]
+          @the-scaling-unfolds |
+            continuous(scale(lambda, f)) iff isContinuousAt(scale(lambda, f), POINT)
+            [using specialize continuous-unfolds(scale(lambda, f))]
+          @conclusion-the-scaling-is-continuous |
+            continuous(f) -> continuous(scale(lambda, f))
+            [using tautology values-of-the-scaling the-scaling-rule f-unfolds the-scaling-unfolds]
+        }
+      @discharge-f |
+        forall f: Fn; continuous(f) -> continuous(scale(lambda, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Fn; continuous(f) -> continuous(scale(lambda, f))
+    [by generalize generalize-lambda]
+qed
+
+// -- closure read off the submodule ---------------------------------------------------------------
+
+// The negation is the scaling by −1.
+theorem aNegatedContinuousFunctionIsContinuous: forall f: Fn; continuous(f) -> continuous(neg(f))
+proof
+  @conclusion |
+    forall f: Fn; continuous(f) -> continuous(neg(f))
+    [using model(TheContinuousFunctionsAreASubspace) submodule.submoduleClosedNeg]
+qed
+
+// The difference is a sum with a negation.
+theorem aDifferenceOfContinuousFunctionsIsContinuous:
+  forall f, g: Fn; continuous(f) -> continuous(g) -> continuous(sub(f, g))
+proof
+  @conclusion |
+    forall f, g: Fn; continuous(f) -> continuous(g) -> continuous(sub(f, g))
+    [using model(TheContinuousFunctionsAreASubspace) submodule.submoduleClosedSub]
+qed
