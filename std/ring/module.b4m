@@ -36,6 +36,7 @@ const ZERO_NAT = peano.ZERO
 
 oper succNat = peano.succ
 oper prevNat = peano.prev
+oper addNat = peano.add
 
 pred lessThan = peano.lessThan
 
@@ -147,6 +148,7 @@ intheory combinationAtASuccessor
 intheory combinationOfNothingIsZero
 intheory eachListedElementLiesInItsSpan
 intheory combinationsSubtractCoefficientwise
+intheory aCombinationSplitsAfterItsFirstEntries
 
 model ModuleIsAnAdditiveGroup {
   group.Group: Module
@@ -1111,6 +1113,181 @@ proof
 qed
 
 // -- the span ---------------------------------------------------------------------------------------
+
+// A combination of k + r entries is the combination of the first k, plus the combination of the
+// next r read from the sequences shifted by k. By induction on r.
+theorem aCombinationSplitsAfterItsFirstEntries:
+  forall c, d: ScalarSeq; forall s, t: ModuleSeq; forall k: Nat;
+    (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+    (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+    (forall r: Nat;
+       combination(c, s, addNat(k, r)) = add(combination(c, s, k), combination(d, t, r)))
+proof
+  @generalize-c |
+    fix c: ScalarSeq {
+      @generalize-d |
+        fix d: ScalarSeq {
+          @generalize-s |
+            fix s: ModuleSeq {
+              @generalize-t |
+                fix t: ModuleSeq {
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-d-shifts-c |
+                        assume forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j)) {
+                          @given-t-shifts-s |
+                            assume forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j)) {
+                              @d-shifts-c |
+                                forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))
+                                [by hypothesis given-d-shifts-c]
+                              @t-shifts-s |
+                                forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))
+                                [by hypothesis given-t-shifts-s]
+                              @k-plus-nothing |
+                                addNat(k, ZERO_NAT) = k
+                                [using specialize peano.addZeroRight(k)]
+                              @the-shifted-combination-of-nothing |
+                                combination(d, t, ZERO_NAT) = ZERO
+                                [using specialize combinationOfNothingIsZero(d, t)]
+                              @adding-nothing |
+                                add(combination(c, s, k), ZERO) = combination(c, s, k)
+                                [using specialize addZeroRight(combination(c, s, k))]
+                              @base-case |
+                                combination(c, s, addNat(k, ZERO_NAT)) =
+                                  add(combination(c, s, k), combination(d, t, ZERO_NAT))
+                                [using simplify k-plus-nothing the-shifted-combination-of-nothing
+                                  adding-nothing]
+                              @induction-step |
+                                fix r: Nat {
+                                  @given-inductive-hypothesis |
+                                    assume combination(c, s, addNat(k, r)) =
+                                        add(combination(c, s, k), combination(d, t, r)) {
+                                      @inductive-hypothesis |
+                                        combination(c, s, addNat(k, r)) =
+                                          add(combination(c, s, k), combination(d, t, r))
+                                        [by hypothesis given-inductive-hypothesis]
+                                      @k-plus-the-next |
+                                        addNat(k, succNat(r)) = succNat(addNat(k, r))
+                                        [using specialize peano.addSuccRight(k, r)]
+                                      @the-long-combination-gains-a-term |
+                                        combination(c, s, succNat(addNat(k, r))) =
+                                          add(combination(c, s, addNat(k, r)),
+                                            scale(atScalarSeq(c, addNat(k, r)),
+                                              atModuleSeq(s, addNat(k, r))))
+                                        [using specialize combinationAtASuccessor(c, s,
+                                          addNat(k, r))]
+                                      @the-shifted-combination-gains-a-term |
+                                        combination(d, t, succNat(r)) =
+                                          add(combination(d, t, r),
+                                            scale(atScalarSeq(d, r), atModuleSeq(t, r)))
+                                        [using specialize combinationAtASuccessor(d, t, r)]
+                                      @d-at-r |
+                                        atScalarSeq(d, r) = atScalarSeq(c, addNat(k, r))
+                                        [using specialize d-shifts-c(r)]
+                                      @t-at-r |
+                                        atModuleSeq(t, r) = atModuleSeq(s, addNat(k, r))
+                                        [using specialize t-shifts-s(r)]
+                                      @the-sum-regroups |
+                                        add(add(combination(c, s, k), combination(d, t, r)),
+                                          scale(atScalarSeq(c, addNat(k, r)),
+                                            atModuleSeq(s, addNat(k, r)))) =
+                                          add(combination(c, s, k),
+                                            add(combination(d, t, r),
+                                              scale(atScalarSeq(c, addNat(k, r)),
+                                                atModuleSeq(s, addNat(k, r)))))
+                                        [using specialize addIsAssociative(combination(c, s, k),
+                                          combination(d, t, r),
+                                          scale(atScalarSeq(c, addNat(k, r)),
+                                            atModuleSeq(s, addNat(k, r))))]
+                                      @conclusion-the-split-holds-one-further |
+                                        combination(c, s, addNat(k, succNat(r))) =
+                                          add(combination(c, s, k), combination(d, t, succNat(r)))
+                                        [using simplify k-plus-the-next
+                                          the-long-combination-gains-a-term inductive-hypothesis
+                                          the-sum-regroups the-shifted-combination-gains-a-term d-at-r
+                                          t-at-r]
+                                    }
+                                  @the-hypothesis-implies-the-step |
+                                    combination(c, s, addNat(k, r)) =
+                                      add(combination(c, s, k), combination(d, t, r)) ->
+                                    combination(c, s, addNat(k, succNat(r))) =
+                                      add(combination(c, s, k), combination(d, t, succNat(r)))
+                                    [by discharge given-inductive-hypothesis]
+                                }
+                              @induction-step-for-all-k |
+                                forall r: Nat;
+                                  combination(c, s, addNat(k, r)) =
+                                    add(combination(c, s, k), combination(d, t, r)) ->
+                                  combination(c, s, addNat(k, succNat(r))) =
+                                    add(combination(c, s, k), combination(d, t, succNat(r)))
+                                [by generalize induction-step]
+                              @conclusion-every-length-splits |
+                                forall r: Nat;
+                                  combination(c, s, addNat(k, r)) =
+                                    add(combination(c, s, k), combination(d, t, r))
+                                [using instantiation peano.induction(
+                                  (fun r: Nat =>
+                                     combination(c, s, addNat(k, r)) =
+                                       add(combination(c, s, k), combination(d, t, r)))) base-case
+                                  induction-step-for-all-k]
+                            }
+                          @t-shifting-s-implies-the-split |
+                            (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+                            (forall r: Nat;
+                               combination(c, s, addNat(k, r)) =
+                                 add(combination(c, s, k), combination(d, t, r)))
+                            [by discharge given-t-shifts-s]
+                        }
+                      @d-shifting-c-implies-the-split |
+                        (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+                        (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+                        (forall r: Nat;
+                           combination(c, s, addNat(k, r)) =
+                             add(combination(c, s, k), combination(d, t, r)))
+                        [by discharge given-d-shifts-c]
+                    }
+                  @discharge-k |
+                    forall k: Nat;
+                      (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+                      (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+                      (forall r: Nat;
+                         combination(c, s, addNat(k, r)) =
+                           add(combination(c, s, k), combination(d, t, r)))
+                    [by generalize generalize-k]
+                }
+              @discharge-t |
+                forall t: ModuleSeq; forall k: Nat;
+                  (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+                  (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+                  (forall r: Nat;
+                     combination(c, s, addNat(k, r)) =
+                       add(combination(c, s, k), combination(d, t, r)))
+                [by generalize generalize-t]
+            }
+          @discharge-s |
+            forall s, t: ModuleSeq; forall k: Nat;
+              (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+              (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+              (forall r: Nat;
+                 combination(c, s, addNat(k, r)) = add(combination(c, s, k), combination(d, t, r)))
+            [by generalize generalize-s]
+        }
+      @discharge-d |
+        forall d: ScalarSeq; forall s, t: ModuleSeq; forall k: Nat;
+          (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+          (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+          (forall r: Nat;
+             combination(c, s, addNat(k, r)) = add(combination(c, s, k), combination(d, t, r)))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall c, d: ScalarSeq; forall s, t: ModuleSeq; forall k: Nat;
+      (forall j: Nat; atScalarSeq(d, j) = atScalarSeq(c, addNat(k, j))) ->
+      (forall j: Nat; atModuleSeq(t, j) = atModuleSeq(s, addNat(k, j))) ->
+      (forall r: Nat;
+         combination(c, s, addNat(k, r)) = add(combination(c, s, k), combination(d, t, r)))
+    [by generalize generalize-c]
+qed
 
 // Zero lies in every span: all-zero coefficients combine to it.
 theorem theSpanContainsZero: forall s: ModuleSeq; forall k: Nat; inSpan(ZERO, s, k)
