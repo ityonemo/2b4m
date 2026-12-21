@@ -63,25 +63,17 @@ vectors are under the matrix design.
    proved in the running text of `aata/20.3-linear-independence.md`, with no import of
    `std/field/vector/`; std supplies only the module laws, finite choice and ℕ.
 
-**OPEN, in this order:**
-
-6. **The functions continuous at a point form a subspace.** Same shape as
-   `std/real/function/vector/derivative.b4m`'s differentiable functions: a refined sort of `Fn`
-   holding the zero function, closed under sum, negation and scaling, by
-   `std/real/continuity/arithmetic.b4m`'s rules. Continuity is a property rather than a value,
-   so this is a subspace, not a linear map. File: `std/real/function/vector/continuity.b4m`.
-7. **Functions ℂ→ℂ form a vector space over ℂ.** `std/complex/continuity.b4m` declares its own
-   `sort Fn` with `apply` (modeled onto `std/function.b4m` by `AComplexFunctionIsAFunction`),
-   and gives it no vector structure. Mirror `std/real/function/vector.b4m`: pointwise
-   operations by builders and extensionality, then a model of `std/ring/module.b4m` and
-   `std/field/vector.b4m` with the scalars sent to ℂ. Then the complex derivative at a point,
-   as `std/real/function/vector/derivative.b4m`.
-8. **Linear functions as a subspace of the function spaces, ℝ→ℝ and ℂ→ℂ.** The functions
-   f with f(x) = a·x for some scalar a form a subspace, of dimension 1 (basis: the identity).
-   Settle first whether the affine functions a·x + b (dimension 2, basis: identity and a
-   constant) are wanted beside or instead of them. "Linear function" means the first in linear
-   algebra and often the second in analysis. State it once per carrier, or once for any field
-   acting on its own functions if a field-level function space is worth building.
+6. **The functions continuous at a point are a subspace — BUILT**
+   (`std/real/function/vector/continuity.b4m`): a submodule model, so negation and difference
+   transfer.
+7. **Functions ℂ→ℂ are a vector space over ℂ — BUILT** (`std/complex/function/vector.b4m`), and
+   the complex derivative at a point is a guarded linear map on it
+   (`std/complex/function/vector/derivative.b4m`), by the rules of
+   `std/complex/continuity/derivative-rules.b4m`.
+8. **The linear functions x ↦ slope·x are a subspace — BUILT**, for ℝ→ℝ
+   (`std/real/function/vector/linear.b4m`) and ℂ→ℂ (`std/complex/function/vector/linear.b4m`):
+   every one is a multiple of the identity, which is not the zero function. The affine functions
+   slope·x + offset, the subspace spanned by the identity and a constant, are not built.
 
 ## Then: the Chinese Remainder Theorem, ring/ideal form with Judson's ℤ instance
 
