@@ -75,17 +75,21 @@ vectors are under the matrix design.
    every one is a multiple of the identity, which is not the zero function. The affine functions
    slope·x + offset, the subspace spanned by the identity and a constant, are not built.
 
-## Then: the Chinese Remainder Theorem, ring/ideal form with Judson's ℤ instance
+## Next: the rest of the Chinese Remainder Theorem
 
-- Judson proves it over the integers as simultaneous congruences in §16.5
+- **BUILT:** the two-ideal form, `std/ring/commutative/chinese-remainder.b4m`. It consists of
+  theorem schemas over the two ideals' membership predicates: existence, and agreement modulo
+  both ideals. Its ℤ instance is `std/integer/chinese-remainder.b4m`, for coprime nonzero m and
+  n with uniqueness modulo mn.
+- **OPEN, when a consumer asks:**
+  - the ℕ form GRH's call sites cite (`Nat.chineseRemainder`, a natural solution), by reducing
+    the ℤ solution modulo mn;
+  - finitely many pairwise-coprime moduli, by induction;
+  - R/(I∩J) ≅ R/I × R/J, which needs a product-ring theory first.
+- **OPEN, when aata reaches it:** `aata/16.5-…` transcribes Judson's integer statement
   (`vendor/aata/src/rings.xml`, "Chinese Remainder Theorem").
-- aata stops at §16.4, and `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as
-  prose because CRT is unavailable.
-- Scheduled before GRH, which needs it: the GRH Lean reference (`examples/grh-lean`) uses CRT
-  in 17 files, mostly in the ideal/ring form (comaximal ideals, places, adeles, polynomial
-  jets).
-- So a std version should be the ring/ideal CRT, with Judson's integer statement as its ℤ
-  instance, transcribed into `aata/16.5-…` when the chapter is reached.
+- `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form now
+  covers it.
 
 ## Then, together: nonlinear real decision, and `polynomial(model(M))`
 
