@@ -1,0 +1,2630 @@
+// std/real/vector/integral.b4m — THE INTEGRAL OVER AN INTERVAL IS A LINEAR MAP from the
+// integrands integrable there to the values.
+//
+// THE INTEGRANDS ARE A VECTOR SPACE OVER ℝ under the pointwise operations, each built by
+// std/real/vector.b4m's `integrandFromSpec` and unique by `integrandExtensionality`; the model
+// `AnIntegrandIsAFunction` carries the builder and the uniqueness from std/function.b4m. Every
+// module law holds pointwise because the matching law of the values does.
+//
+// THE SCALING RULE is proved here beside std/real/vector.b4m's sum rule: a scaled integrand's
+// Riemann sum is the scaled Riemann sum, and the norm of a scaling is the magnitude of the factor
+// times the norm, so an error below ε/(|λ| + 1) scales to an error below ε. The zero integrand is
+// the zero scaling of itself, so its Riemann sums all vanish.
+//
+// THE INTERVAL is the declared pair `LEFT` < `RIGHT`, and nothing else is assumed about it, so
+// every result here holds over any nondegenerate interval; a consumer reaches its own by a model
+// that sends `LEFT` and `RIGHT` there. They are constants because a model is module-level and
+// transfers only at fixed constants.
+//
+// The integral is guarded: only an integrable integrand has one. So the map's source is the
+// refined sort `IntegrableIntegrands`, and the model `TheIntegralIsLinear` is a GUARDED model of
+// std/ring/module/linear.b4m; the target is the values, the vector space of std/real/vector.b4m.
+// Every theorem transferred through the model carries an `integrable` guard on each integrand it
+// quantifies over.
+//
+// std/ring/module/linear.b4m and std/function.b4m are MODEL SOURCES, imported where their names
+// are declared, and std/ring/module.b4m is the parallel sub-theory std/real/vector.b4m models,
+// cited here through `ValueIsAVectorSpace`.
+
+theory ring <<< "std/ring.b4m"
+theory peano <<< "std/peano.b4m"
+theory pair <<< "std/pair.b4m"
+theory function <<< "std/function.b4m"
+theory real <<< "std/real.b4m"
+theory module <<< "std/ring/module.b4m"
+theory vector <<< "std/real/vector.b4m"
+theory linear <<< "std/ring/module/linear.b4m"
+
+sort Nat = vector.Nat
+sort Real = real.Real
+sort RealSeq = vector.RealSeq
+sort Value = vector.Value
+sort Integrand = vector.Integrand
+
+const ZERO_NAT = peano.ZERO
+const ZERO_REAL = real.ZERO
+const ONE = real.ONE
+const ZERO = vector.ZERO
+
+oper succ = peano.succ
+oper addReal = real.add
+oper mul = real.mul
+oper negReal = real.neg
+oper subReal = real.sub
+oper div = real.div
+oper absReal = real.abs
+oper add = vector.add
+oper neg = vector.neg
+oper scale = vector.scale
+oper sub = vector.sub
+oper abs = vector.abs
+oper at = vector.at
+oper valueAt = vector.valueAt
+oper riemannSum = vector.riemannSum
+oper integralBetween = vector.integral
+
+pred lessThan = real.lessThan
+pred lessOrEqual = real.lessOrEqual
+pred isPartitionOf = vector.isPartitionOf
+pred hasMeshBelow = vector.hasMeshBelow
+pred integratesTo = vector.integratesTo
+pred isIntegrableOn = vector.isIntegrableOn
+
+// The integrable integrands.
+
+sort IntegrableIntegrands = Integrand where integrable
+
+// The interval.
+
+const LEFT: Real
+const RIGHT: Real
+
+// The zero integrand.
+
+const ZERO_INTEGRAND: Integrand:
+  valueAt(ZERO_INTEGRAND, t) = ZERO.
+  existence: theZeroIntegrandExists,
+  uniqueness: theZeroIntegrandIsDeterminedByItsValues
+
+// The pointwise sum.
+
+oper addIntegrand(f: Integrand, g: Integrand) => Integrand:
+  valueAt(addIntegrand(f, g), t) = add(valueAt(f, t), valueAt(g, t)).
+  existence: aPointwiseSumExists,
+  uniqueness: theSumIsDeterminedByItsValues
+
+// The pointwise negation.
+
+oper negIntegrand(f: Integrand) => Integrand:
+  valueAt(negIntegrand(f), t) = neg(valueAt(f, t)).
+  existence: aPointwiseNegationExists,
+  uniqueness: theNegationIsDeterminedByItsValues
+
+// The pointwise scaling.
+
+oper scaleIntegrand(lambda: Real, f: Integrand) => Integrand:
+  valueAt(scaleIntegrand(lambda, f), t) = scale(lambda, valueAt(f, t)).
+  existence: aPointwiseScalingExists,
+  uniqueness: theScalingIsDeterminedByItsValues
+
+// The difference, as the module layer defines it.
+
+oper subIntegrand(f: Integrand, g: Integrand) => Integrand = addIntegrand(f, negIntegrand(g))
+
+// The integral over the interval.
+
+oper integral(f: Integrand) => Value requires integrable(f):
+  integral(f) = integralBetween(f, LEFT, RIGHT) when integrable(f).
+
+pred integrable(f: Integrand) iff isIntegrableOn(f, LEFT, RIGHT)
+
+// The interval is nondegenerate.
+axiom theIntervalIsNondegenerate: lessThan(LEFT, RIGHT)
+
+// What this file proves:
+
+intheory aScaledIntegrandIntegratesToTheScaledValue
+intheory theZeroIntegrandIsIntegrable
+intheory aSumOfIntegrableIntegrandsIsIntegrable
+intheory aNegatedIntegrableIntegrandIsIntegrable
+intheory aScaledIntegrableIntegrandIsIntegrable
+intheory theIntegralOfASumIsTheSumOfTheIntegrals
+intheory theIntegralOfAScalingIsTheScaledIntegral
+intheory theIntegralOfADifferenceIsTheDifferenceOfTheIntegrals
+
+model TheIntegralIsLinear {
+  // the scalars are ℝ
+  ring.Ring: Real
+  ring.ZERO: ZERO_REAL
+  ring.ONE: ONE
+  ring.add: addReal
+  ring.mul: mul
+  ring.neg: negReal
+  ring.sub <- real.sub
+  ring.nonzero <- real.nonzero
+  ring.addIsAssociative <- real.addIsAssociative
+  ring.addZeroLeft <- real.addZeroLeft
+  ring.addNegLeft <- real.addNegLeft
+  ring.addIsCommutative <- real.addIsCommutative
+  ring.mulIsAssociative <- real.mulIsAssociative
+  ring.mulOneLeft <- real.mulOneLeft
+  ring.mulOneRight <- real.mulOneRight
+  ring.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  // the source is the integrands integrable over the interval
+  linear.M: IntegrableIntegrands
+  linear.ZERO_M: ZERO_INTEGRAND(theZeroIntegrandIsIntegrable)
+  linear.addM: addIntegrand -| aSumOfIntegrableIntegrandsIsIntegrable
+  linear.negM: negIntegrand -| aNegatedIntegrableIntegrandIsIntegrable
+  linear.scaleM: scaleIntegrand -| aScaledIntegrableIntegrandIsIntegrable
+  linear.subM: subIntegrand -| aDifferenceOfIntegrableIntegrandsIsIntegrable
+  linear.subM <- subIntegrand
+  linear.addMIsAssociative <- addIntegrandIsAssociative
+  linear.addMZeroLeft <- addIntegrandZeroLeft
+  linear.addMNegLeft <- addIntegrandNegLeft
+  linear.addMIsCommutative <- addIntegrandIsCommutative
+  linear.scaleMByOne <- scaleIntegrandByOne
+  linear.scaleMByAProduct <- scaleIntegrandByAProduct
+  linear.scaleMDistributesOverAdd <- scaleIntegrandDistributesOverAdd
+  linear.scaleMDistributesOverAScalarSum <- aSumOfScalarsDistributesOverAnIntegrand
+  // the target is the values
+  linear.N: Value
+  linear.ZERO_N: ZERO
+  linear.addN: add
+  linear.negN: neg
+  linear.scaleN: scale
+  linear.subN <- sub
+  linear.addNIsAssociative <- vector.addIsAssociative
+  linear.addNZeroLeft <- vector.addZeroLeft
+  linear.addNNegLeft <- vector.addNegLeft
+  linear.addNIsCommutative <- vector.addIsCommutative
+  linear.scaleNByOne <- vector.scaleByOne
+  linear.scaleNByAProduct <- vector.scaleByAProduct
+  linear.scaleNDistributesOverAdd <- vector.scaleDistributesOverAdd
+  linear.scaleNDistributesOverAScalarSum <- vector.aSumOfScalarsDistributes
+  // the map is the integral over the interval
+  linear.phi: integral
+  linear.phiPreservesAdd <- theIntegralOfASumIsTheSumOfTheIntegrals
+  linear.phiPreservesScale <- theIntegralOfAScalingIsTheScaledIntegral
+}
+
+model AnIntegrandIsAFunction {
+  function.Fn: Integrand
+  pair.Left: Real
+  pair.Right: Value
+  function.apply: valueAt
+  function.functionExtensionality <- vector.integrandExtensionality
+  function.functionFromSpec <- vector.integrandFromSpec
+}
+
+// -- the pointwise operations ---------------------------------------------------------------------
+
+// Two integrands with the same prescribed values are equal.
+lemma anIntegrandIsDeterminedByItsValues(values(Real) => Value):
+  forall h1, h2: Integrand;
+    (forall t: Real; valueAt(h1, t) = values(t)) ->
+    (forall t: Real; valueAt(h2, t) = values(t)) ->
+    h1 = h2
+proof
+  @generalize-h1 |
+    fix h1: Integrand {
+      @generalize-h2 |
+        fix h2: Integrand {
+          @given-h1-takes-the-values |
+            assume forall t: Real; valueAt(h1, t) = values(t) {
+              @h1-takes-the-values |
+                forall t: Real; valueAt(h1, t) = values(t)
+                [by hypothesis given-h1-takes-the-values]
+              @given-h2-takes-the-values |
+                assume forall t: Real; valueAt(h2, t) = values(t) {
+                  @h2-takes-the-values |
+                    forall t: Real; valueAt(h2, t) = values(t)
+                    [by hypothesis given-h2-takes-the-values]
+                  @generalize-t |
+                    fix t: Real {
+                      @h1-at-t |
+                        valueAt(h1, t) = values(t)
+                        [by apply_at(t) h1-takes-the-values]
+                      @h2-at-t |
+                        valueAt(h2, t) = values(t)
+                        [by apply_at(t) h2-takes-the-values]
+                      @conclusion-the-values-at-t-agree |
+                        valueAt(h1, t) = valueAt(h2, t)
+                        [using simplify h1-at-t h2-at-t]
+                    }
+                  @the-values-agree |
+                    forall t: Real; valueAt(h1, t) = valueAt(h2, t)
+                    [by generalize generalize-t]
+                  @conclusion-h1-is-h2 |
+                    h1 = h2
+                    [using specialize vector.integrandExtensionality(h1, h2) the-values-agree]
+                }
+              @h2-taking-the-values-implies-equality |
+                (forall t: Real; valueAt(h2, t) = values(t)) -> h1 = h2
+                [by discharge given-h2-takes-the-values]
+            }
+          @both-taking-the-values-implies-equality |
+            (forall t: Real; valueAt(h1, t) = values(t)) ->
+            (forall t: Real; valueAt(h2, t) = values(t)) ->
+            h1 = h2
+            [by discharge given-h1-takes-the-values]
+        }
+      @discharge-h2 |
+        forall h2: Integrand;
+          (forall t: Real; valueAt(h1, t) = values(t)) ->
+          (forall t: Real; valueAt(h2, t) = values(t)) ->
+          h1 = h2
+        [by generalize generalize-h2]
+    }
+  @conclusion |
+    forall h1, h2: Integrand;
+      (forall t: Real; valueAt(h1, t) = values(t)) ->
+      (forall t: Real; valueAt(h2, t) = values(t)) ->
+      h1 = h2
+    [by generalize generalize-h1]
+qed
+
+lemma theZeroIntegrandExists: exists h: Integrand; forall t: Real; valueAt(h, t) = ZERO
+proof
+  @conclusion |
+    exists h: Integrand; forall t: Real; valueAt(h, t) = ZERO
+    [using model(AnIntegrandIsAFunction)
+      function.aFunctionWithPrescribedValuesExists((fun t: Real => ZERO))]
+qed
+
+lemma theZeroIntegrandIsDeterminedByItsValues:
+  forall h1, h2: Integrand;
+    (forall t: Real; valueAt(h1, t) = ZERO) -> (forall t: Real; valueAt(h2, t) = ZERO) -> h1 = h2
+proof
+  @conclusion |
+    forall h1, h2: Integrand;
+      (forall t: Real; valueAt(h1, t) = ZERO) -> (forall t: Real; valueAt(h2, t) = ZERO) -> h1 = h2
+    [using instantiation anIntegrandIsDeterminedByItsValues((fun t: Real => ZERO))]
+qed
+
+lemma aPointwiseSumExists:
+  forall f, g: Integrand; exists h: Integrand; forall t: Real;
+    valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @conclusion-the-sum-of-f-and-g-exists |
+            exists h: Integrand; forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))
+            [using model(AnIntegrandIsAFunction)
+              function.aFunctionWithPrescribedValuesExists(
+                (fun t: Real => add(valueAt(f, t), valueAt(g, t))))]
+        }
+      @discharge-g |
+        forall g: Integrand; exists h: Integrand; forall t: Real;
+          valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; exists h: Integrand; forall t: Real;
+      valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))
+    [by generalize generalize-f]
+qed
+
+lemma theSumIsDeterminedByItsValues:
+  forall f, g: Integrand; forall h1, h2: Integrand;
+    (forall t: Real; valueAt(h1, t) = add(valueAt(f, t), valueAt(g, t))) ->
+    (forall t: Real; valueAt(h2, t) = add(valueAt(f, t), valueAt(g, t))) ->
+    h1 = h2
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @conclusion-the-sum-is-determined |
+            forall h1, h2: Integrand;
+              (forall t: Real; valueAt(h1, t) = add(valueAt(f, t), valueAt(g, t))) ->
+              (forall t: Real; valueAt(h2, t) = add(valueAt(f, t), valueAt(g, t))) ->
+              h1 = h2
+            [using instantiation anIntegrandIsDeterminedByItsValues(
+              (fun t: Real => add(valueAt(f, t), valueAt(g, t))))]
+        }
+      @discharge-g |
+        forall g: Integrand; forall h1, h2: Integrand;
+          (forall t: Real; valueAt(h1, t) = add(valueAt(f, t), valueAt(g, t))) ->
+          (forall t: Real; valueAt(h2, t) = add(valueAt(f, t), valueAt(g, t))) ->
+          h1 = h2
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; forall h1, h2: Integrand;
+      (forall t: Real; valueAt(h1, t) = add(valueAt(f, t), valueAt(g, t))) ->
+      (forall t: Real; valueAt(h2, t) = add(valueAt(f, t), valueAt(g, t))) ->
+      h1 = h2
+    [by generalize generalize-f]
+qed
+
+lemma aPointwiseNegationExists:
+  forall f: Integrand; exists h: Integrand; forall t: Real; valueAt(h, t) = neg(valueAt(f, t))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @conclusion-the-negation-of-f-exists |
+        exists h: Integrand; forall t: Real; valueAt(h, t) = neg(valueAt(f, t))
+        [using model(AnIntegrandIsAFunction)
+          function.aFunctionWithPrescribedValuesExists((fun t: Real => neg(valueAt(f, t))))]
+    }
+  @conclusion |
+    forall f: Integrand; exists h: Integrand; forall t: Real; valueAt(h, t) = neg(valueAt(f, t))
+    [by generalize generalize-f]
+qed
+
+lemma theNegationIsDeterminedByItsValues:
+  forall f: Integrand; forall h1, h2: Integrand;
+    (forall t: Real; valueAt(h1, t) = neg(valueAt(f, t))) ->
+    (forall t: Real; valueAt(h2, t) = neg(valueAt(f, t))) ->
+    h1 = h2
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @conclusion-the-negation-is-determined |
+        forall h1, h2: Integrand;
+          (forall t: Real; valueAt(h1, t) = neg(valueAt(f, t))) ->
+          (forall t: Real; valueAt(h2, t) = neg(valueAt(f, t))) ->
+          h1 = h2
+        [using instantiation anIntegrandIsDeterminedByItsValues(
+          (fun t: Real => neg(valueAt(f, t))))]
+    }
+  @conclusion |
+    forall f: Integrand; forall h1, h2: Integrand;
+      (forall t: Real; valueAt(h1, t) = neg(valueAt(f, t))) ->
+      (forall t: Real; valueAt(h2, t) = neg(valueAt(f, t))) ->
+      h1 = h2
+    [by generalize generalize-f]
+qed
+
+lemma aPointwiseScalingExists:
+  forall lambda: Real; forall f: Integrand; exists h: Integrand; forall t: Real;
+    valueAt(h, t) = scale(lambda, valueAt(f, t))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @conclusion-the-scaling-of-f-exists |
+            exists h: Integrand; forall t: Real; valueAt(h, t) = scale(lambda, valueAt(f, t))
+            [using model(AnIntegrandIsAFunction)
+              function.aFunctionWithPrescribedValuesExists(
+                (fun t: Real => scale(lambda, valueAt(f, t))))]
+        }
+      @discharge-f |
+        forall f: Integrand; exists h: Integrand; forall t: Real;
+          valueAt(h, t) = scale(lambda, valueAt(f, t))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; exists h: Integrand; forall t: Real;
+      valueAt(h, t) = scale(lambda, valueAt(f, t))
+    [by generalize generalize-lambda]
+qed
+
+lemma theScalingIsDeterminedByItsValues:
+  forall lambda: Real; forall f: Integrand; forall h1, h2: Integrand;
+    (forall t: Real; valueAt(h1, t) = scale(lambda, valueAt(f, t))) ->
+    (forall t: Real; valueAt(h2, t) = scale(lambda, valueAt(f, t))) ->
+    h1 = h2
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @conclusion-the-scaling-is-determined |
+            forall h1, h2: Integrand;
+              (forall t: Real; valueAt(h1, t) = scale(lambda, valueAt(f, t))) ->
+              (forall t: Real; valueAt(h2, t) = scale(lambda, valueAt(f, t))) ->
+              h1 = h2
+            [using instantiation anIntegrandIsDeterminedByItsValues(
+              (fun t: Real => scale(lambda, valueAt(f, t))))]
+        }
+      @discharge-f |
+        forall f: Integrand; forall h1, h2: Integrand;
+          (forall t: Real; valueAt(h1, t) = scale(lambda, valueAt(f, t))) ->
+          (forall t: Real; valueAt(h2, t) = scale(lambda, valueAt(f, t))) ->
+          h1 = h2
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; forall h1, h2: Integrand;
+      (forall t: Real; valueAt(h1, t) = scale(lambda, valueAt(f, t))) ->
+      (forall t: Real; valueAt(h2, t) = scale(lambda, valueAt(f, t))) ->
+      h1 = h2
+    [by generalize generalize-lambda]
+qed
+
+// -- the values of the operations -----------------------------------------------------------------
+lemma valueAtZero: forall t: Real; valueAt(ZERO_INTEGRAND, t) = ZERO
+proof
+  @conclusion |
+    forall t: Real; valueAt(ZERO_INTEGRAND, t) = ZERO
+    [by definition ZERO_INTEGRAND]
+qed
+
+lemma valueAtAdd:
+  forall f, g: Integrand; forall t: Real;
+    valueAt(addIntegrand(f, g), t) = add(valueAt(f, t), valueAt(g, t))
+proof
+  @conclusion |
+    forall f, g: Integrand; forall t: Real;
+      valueAt(addIntegrand(f, g), t) = add(valueAt(f, t), valueAt(g, t))
+    [by definition addIntegrand]
+qed
+
+lemma valueAtNeg:
+  forall f: Integrand; forall t: Real; valueAt(negIntegrand(f), t) = neg(valueAt(f, t))
+proof
+  @conclusion |
+    forall f: Integrand; forall t: Real; valueAt(negIntegrand(f), t) = neg(valueAt(f, t))
+    [by definition negIntegrand]
+qed
+
+lemma valueAtScale:
+  forall lambda: Real; forall f: Integrand; forall t: Real;
+    valueAt(scaleIntegrand(lambda, f), t) = scale(lambda, valueAt(f, t))
+proof
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; forall t: Real;
+      valueAt(scaleIntegrand(lambda, f), t) = scale(lambda, valueAt(f, t))
+    [by definition scaleIntegrand]
+qed
+
+// -- the integrands are a vector space ------------------------------------------------------------
+
+// The two sums agree at every point by the values' associativity; extensionality finishes.
+lemma addIntegrandIsAssociative:
+  forall f, g, h: Integrand;
+    addIntegrand(addIntegrand(f, g), h) = addIntegrand(f, addIntegrand(g, h))
+proof
+  @the-values-agree |
+    forall f, g, h: Integrand; forall t: Real;
+      valueAt(addIntegrand(addIntegrand(f, g), h), t) =
+        valueAt(addIntegrand(f, addIntegrand(g, h)), t)
+    [using simplify_quantified valueAtAdd vector.addIsAssociative]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @generalize-h |
+            fix h: Integrand {
+              @the-values-agree-at-f-g-h |
+                forall t: Real;
+                  valueAt(addIntegrand(addIntegrand(f, g), h), t) =
+                    valueAt(addIntegrand(f, addIntegrand(g, h)), t)
+                [by apply_at(f, g, h) the-values-agree]
+              @conclusion-the-integrands-agree |
+                addIntegrand(addIntegrand(f, g), h) = addIntegrand(f, addIntegrand(g, h))
+                [using specialize vector.integrandExtensionality(
+                  addIntegrand(addIntegrand(f, g), h), addIntegrand(f, addIntegrand(g, h)))
+                  the-values-agree-at-f-g-h]
+            }
+          @discharge-h |
+            forall h: Integrand;
+              addIntegrand(addIntegrand(f, g), h) = addIntegrand(f, addIntegrand(g, h))
+            [by generalize generalize-h]
+        }
+      @discharge-g |
+        forall g, h: Integrand;
+          addIntegrand(addIntegrand(f, g), h) = addIntegrand(f, addIntegrand(g, h))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g, h: Integrand;
+      addIntegrand(addIntegrand(f, g), h) = addIntegrand(f, addIntegrand(g, h))
+    [by generalize generalize-f]
+qed
+
+// At every point the zero integrand contributes the zero value, a left identity.
+lemma addIntegrandZeroLeft: forall f: Integrand; addIntegrand(ZERO_INTEGRAND, f) = f
+proof
+  @the-values-agree |
+    forall f: Integrand; forall t: Real; valueAt(addIntegrand(ZERO_INTEGRAND, f), t) = valueAt(f, t)
+    [using simplify_quantified valueAtAdd valueAtZero vector.addZeroLeft]
+  @generalize-f |
+    fix f: Integrand {
+      @the-values-agree-at-f |
+        forall t: Real; valueAt(addIntegrand(ZERO_INTEGRAND, f), t) = valueAt(f, t)
+        [by apply_at(f) the-values-agree]
+      @conclusion-the-integrands-agree |
+        addIntegrand(ZERO_INTEGRAND, f) = f
+        [using specialize vector.integrandExtensionality(addIntegrand(ZERO_INTEGRAND, f), f)
+          the-values-agree-at-f]
+    }
+  @conclusion |
+    forall f: Integrand; addIntegrand(ZERO_INTEGRAND, f) = f
+    [by generalize generalize-f]
+qed
+
+// At every point the value meets its negation in the zero value.
+lemma addIntegrandNegLeft: forall f: Integrand; addIntegrand(negIntegrand(f), f) = ZERO_INTEGRAND
+proof
+  @the-values-agree |
+    forall f: Integrand; forall t: Real;
+      valueAt(addIntegrand(negIntegrand(f), f), t) = valueAt(ZERO_INTEGRAND, t)
+    [using simplify_quantified valueAtAdd valueAtNeg vector.addNegLeft valueAtZero]
+  @generalize-f |
+    fix f: Integrand {
+      @the-values-agree-at-f |
+        forall t: Real; valueAt(addIntegrand(negIntegrand(f), f), t) = valueAt(ZERO_INTEGRAND, t)
+        [by apply_at(f) the-values-agree]
+      @conclusion-the-integrands-agree |
+        addIntegrand(negIntegrand(f), f) = ZERO_INTEGRAND
+        [using specialize vector.integrandExtensionality(addIntegrand(negIntegrand(f), f),
+          ZERO_INTEGRAND) the-values-agree-at-f]
+    }
+  @conclusion |
+    forall f: Integrand; addIntegrand(negIntegrand(f), f) = ZERO_INTEGRAND
+    [by generalize generalize-f]
+qed
+
+// The values of f + g and g + f agree, as the values' sum commutes.
+lemma valueAtAddCommutes:
+  forall f, g: Integrand; forall t: Real;
+    valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @generalize-t |
+            fix t: Real {
+              @f-then-g |
+                valueAt(addIntegrand(f, g), t) = add(valueAt(f, t), valueAt(g, t))
+                [using specialize valueAtAdd(f, g, t)]
+              @g-then-f |
+                valueAt(addIntegrand(g, f), t) = add(valueAt(g, t), valueAt(f, t))
+                [using specialize valueAtAdd(g, f, t)]
+              @g-then-f-flipped |
+                add(valueAt(g, t), valueAt(f, t)) = valueAt(addIntegrand(g, f), t)
+                [by symmetry g-then-f]
+              @the-values-commute |
+                add(valueAt(f, t), valueAt(g, t)) = add(valueAt(g, t), valueAt(f, t))
+                [using specialize vector.addIsCommutative(valueAt(f, t), valueAt(g, t))]
+              @conclusion-the-sums-agree |
+                valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+                [using chain f-then-g the-values-commute g-then-f-flipped]
+            }
+          @discharge-t |
+            forall t: Real; valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+            [by generalize generalize-t]
+        }
+      @discharge-g |
+        forall g: Integrand; forall t: Real;
+          valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; forall t: Real;
+      valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+    [by generalize generalize-f]
+qed
+
+// The two sums agree at every point by the values' commutativity.
+lemma addIntegrandIsCommutative: forall f, g: Integrand; addIntegrand(f, g) = addIntegrand(g, f)
+proof
+  @the-values-agree |
+    forall f, g: Integrand; forall t: Real;
+      valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+    [by cite valueAtAddCommutes]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @the-values-agree-at-f-g |
+            forall t: Real; valueAt(addIntegrand(f, g), t) = valueAt(addIntegrand(g, f), t)
+            [by apply_at(f, g) the-values-agree]
+          @conclusion-the-integrands-agree |
+            addIntegrand(f, g) = addIntegrand(g, f)
+            [using specialize vector.integrandExtensionality(addIntegrand(f, g), addIntegrand(g, f))
+              the-values-agree-at-f-g]
+        }
+      @discharge-g |
+        forall g: Integrand; addIntegrand(f, g) = addIntegrand(g, f)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; addIntegrand(f, g) = addIntegrand(g, f)
+    [by generalize generalize-f]
+qed
+
+// Scaling by one scales every value by one, the identity.
+lemma scaleIntegrandByOne: forall f: Integrand; scaleIntegrand(ONE, f) = f
+proof
+  @the-values-agree |
+    forall f: Integrand; forall t: Real; valueAt(scaleIntegrand(ONE, f), t) = valueAt(f, t)
+    [using simplify_quantified valueAtScale vector.scaleByOne]
+  @generalize-f |
+    fix f: Integrand {
+      @the-values-agree-at-f |
+        forall t: Real; valueAt(scaleIntegrand(ONE, f), t) = valueAt(f, t)
+        [by apply_at(f) the-values-agree]
+      @conclusion-the-integrands-agree |
+        scaleIntegrand(ONE, f) = f
+        [using specialize vector.integrandExtensionality(scaleIntegrand(ONE, f), f)
+          the-values-agree-at-f]
+    }
+  @conclusion |
+    forall f: Integrand; scaleIntegrand(ONE, f) = f
+    [by generalize generalize-f]
+qed
+
+// Both sides scale each value by the two factors in turn.
+lemma scaleIntegrandByAProduct:
+  forall lambda1, lambda2: Real; forall f: Integrand;
+    scaleIntegrand(mul(lambda1, lambda2), f) = scaleIntegrand(lambda1, scaleIntegrand(lambda2, f))
+proof
+  @the-values-agree |
+    forall lambda1, lambda2: Real; forall f: Integrand; forall t: Real;
+      valueAt(scaleIntegrand(mul(lambda1, lambda2), f), t) =
+        valueAt(scaleIntegrand(lambda1, scaleIntegrand(lambda2, f)), t)
+    [using simplify_quantified valueAtScale vector.scaleByAProduct]
+  @generalize-lambda1 |
+    fix lambda1: Real {
+      @generalize-lambda2 |
+        fix lambda2: Real {
+          @generalize-f |
+            fix f: Integrand {
+              @the-values-agree-at-lambda1-lambda2-f |
+                forall t: Real;
+                  valueAt(scaleIntegrand(mul(lambda1, lambda2), f), t) =
+                    valueAt(scaleIntegrand(lambda1, scaleIntegrand(lambda2, f)), t)
+                [by apply_at(lambda1, lambda2, f) the-values-agree]
+              @conclusion-the-integrands-agree |
+                scaleIntegrand(mul(lambda1, lambda2), f) =
+                  scaleIntegrand(lambda1, scaleIntegrand(lambda2, f))
+                [using specialize vector.integrandExtensionality(
+                  scaleIntegrand(mul(lambda1, lambda2), f),
+                  scaleIntegrand(lambda1, scaleIntegrand(lambda2, f)))
+                  the-values-agree-at-lambda1-lambda2-f]
+            }
+          @discharge-f |
+            forall f: Integrand;
+              scaleIntegrand(mul(lambda1, lambda2), f) =
+                scaleIntegrand(lambda1, scaleIntegrand(lambda2, f))
+            [by generalize generalize-f]
+        }
+      @discharge-lambda2 |
+        forall lambda2: Real; forall f: Integrand;
+          scaleIntegrand(mul(lambda1, lambda2), f) =
+            scaleIntegrand(lambda1, scaleIntegrand(lambda2, f))
+        [by generalize generalize-lambda2]
+    }
+  @conclusion |
+    forall lambda1, lambda2: Real; forall f: Integrand;
+      scaleIntegrand(mul(lambda1, lambda2), f) = scaleIntegrand(lambda1, scaleIntegrand(lambda2, f))
+    [by generalize generalize-lambda1]
+qed
+
+// At every point the factor distributes over the summed values.
+lemma scaleIntegrandDistributesOverAdd:
+  forall lambda: Real; forall f, g: Integrand;
+    scaleIntegrand(lambda, addIntegrand(f, g)) =
+      addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g))
+proof
+  @the-values-agree |
+    forall lambda: Real; forall f, g: Integrand; forall t: Real;
+      valueAt(scaleIntegrand(lambda, addIntegrand(f, g)), t) =
+        valueAt(addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g)), t)
+    [using simplify_quantified valueAtScale valueAtAdd vector.scaleDistributesOverAdd]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @generalize-g |
+            fix g: Integrand {
+              @the-values-agree-at-lambda-f-g |
+                forall t: Real;
+                  valueAt(scaleIntegrand(lambda, addIntegrand(f, g)), t) =
+                    valueAt(addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g)), t)
+                [by apply_at(lambda, f, g) the-values-agree]
+              @conclusion-the-integrands-agree |
+                scaleIntegrand(lambda, addIntegrand(f, g)) =
+                  addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g))
+                [using specialize vector.integrandExtensionality(
+                  scaleIntegrand(lambda, addIntegrand(f, g)),
+                  addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g)))
+                  the-values-agree-at-lambda-f-g]
+            }
+          @discharge-g |
+            forall g: Integrand;
+              scaleIntegrand(lambda, addIntegrand(f, g)) =
+                addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g))
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f, g: Integrand;
+          scaleIntegrand(lambda, addIntegrand(f, g)) =
+            addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f, g: Integrand;
+      scaleIntegrand(lambda, addIntegrand(f, g)) =
+        addIntegrand(scaleIntegrand(lambda, f), scaleIntegrand(lambda, g))
+    [by generalize generalize-lambda]
+qed
+
+// At every point a sum of factors distributes over the value.
+lemma aSumOfScalarsDistributesOverAnIntegrand:
+  forall lambda1, lambda2: Real; forall f: Integrand;
+    scaleIntegrand(addReal(lambda1, lambda2), f) =
+      addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f))
+proof
+  @the-values-agree |
+    forall lambda1, lambda2: Real; forall f: Integrand; forall t: Real;
+      valueAt(scaleIntegrand(addReal(lambda1, lambda2), f), t) =
+        valueAt(addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f)), t)
+    [using simplify_quantified valueAtScale valueAtAdd vector.aSumOfScalarsDistributes]
+  @generalize-lambda1 |
+    fix lambda1: Real {
+      @generalize-lambda2 |
+        fix lambda2: Real {
+          @generalize-f |
+            fix f: Integrand {
+              @the-values-agree-at-lambda1-lambda2-f |
+                forall t: Real;
+                  valueAt(scaleIntegrand(addReal(lambda1, lambda2), f), t) =
+                    valueAt(addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f)), t)
+                [by apply_at(lambda1, lambda2, f) the-values-agree]
+              @conclusion-the-integrands-agree |
+                scaleIntegrand(addReal(lambda1, lambda2), f) =
+                  addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f))
+                [using specialize vector.integrandExtensionality(
+                  scaleIntegrand(addReal(lambda1, lambda2), f),
+                  addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f)))
+                  the-values-agree-at-lambda1-lambda2-f]
+            }
+          @discharge-f |
+            forall f: Integrand;
+              scaleIntegrand(addReal(lambda1, lambda2), f) =
+                addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f))
+            [by generalize generalize-f]
+        }
+      @discharge-lambda2 |
+        forall lambda2: Real; forall f: Integrand;
+          scaleIntegrand(addReal(lambda1, lambda2), f) =
+            addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f))
+        [by generalize generalize-lambda2]
+    }
+  @conclusion |
+    forall lambda1, lambda2: Real; forall f: Integrand;
+      scaleIntegrand(addReal(lambda1, lambda2), f) =
+        addIntegrand(scaleIntegrand(lambda1, f), scaleIntegrand(lambda2, f))
+    [by generalize generalize-lambda1]
+qed
+
+// -- the norm of a scaling ------------------------------------------------------------------------
+
+// The zero value has norm zero, and any other value positive norm.
+lemma aNormIsNonnegative: forall v: Value; lessOrEqual(ZERO_REAL, abs(v))
+proof
+  @generalize-v |
+    fix v: Value {
+      @zero-or-not |
+        v = ZERO or v != ZERO
+        [using tautology]
+      @when-zero |
+        assume v = ZERO {
+          @v-is-zero |
+            v = ZERO
+            [by hypothesis when-zero]
+          @the-zero-has-no-size |
+            abs(ZERO) = ZERO_REAL
+            [using theory(vector) theZeroHasNoSize]
+          @zero-is-at-most-zero |
+            lessOrEqual(ZERO_REAL, ZERO_REAL)
+            [using specialize real.lessOrEqualIsReflexive(ZERO_REAL)]
+          @zero-is-at-most-the-norm-of-zero |
+            lessOrEqual(ZERO_REAL, abs(ZERO))
+            [by rewrite the-zero-has-no-size zero-is-at-most-zero]
+          @conclusion-the-zero-case |
+            lessOrEqual(ZERO_REAL, abs(v))
+            [by rewrite v-is-zero zero-is-at-most-the-norm-of-zero]
+        }
+      @when-not-zero |
+        assume v != ZERO {
+          @v-is-not-zero |
+            v != ZERO
+            [by hypothesis when-not-zero]
+          @the-distance-from-zero-is-positive |
+            lessThan(ZERO_REAL, abs(sub(v, ZERO)))
+            [using specialize vector.aNonzeroDifferenceHasPositiveNorm(v, ZERO) v-is-not-zero]
+          @the-norm-is-the-distance |
+            abs(v) = abs(sub(v, ZERO))
+            [using specialize vector.theNormIsTheDistanceFromZero(v)]
+          @the-norm-is-positive |
+            lessThan(ZERO_REAL, abs(v))
+            [by rewrite the-norm-is-the-distance the-distance-from-zero-is-positive]
+          @conclusion-the-nonzero-case |
+            lessOrEqual(ZERO_REAL, abs(v))
+            [using specialize real.lessThanToLessOrEqual(ZERO_REAL, abs(v)) the-norm-is-positive]
+        }
+      @conclusion-at-v |
+        lessOrEqual(ZERO_REAL, abs(v))
+        [by common_conclusion zero-or-not when-zero when-not-zero]
+    }
+  @conclusion |
+    forall v: Value; lessOrEqual(ZERO_REAL, abs(v))
+    [by generalize generalize-v]
+qed
+
+// A negation is the difference from zero, whose norm is the distance to zero either way.
+lemma theNormOfANegationIsTheNorm: forall v: Value; abs(neg(v)) = abs(v)
+proof
+  @sub-is-adding-the-negation |
+    forall v1, v2: Value; sub(v1, v2) = add(v1, neg(v2))
+    [by definition sub]
+  @generalize-v |
+    fix v: Value {
+      @the-difference-from-zero-unfolds |
+        sub(ZERO, v) = add(ZERO, neg(v))
+        [using specialize sub-is-adding-the-negation(ZERO, v)]
+      @zero-plus-the-negation |
+        add(ZERO, neg(v)) = neg(v)
+        [using specialize vector.addZeroLeft(neg(v))]
+      @the-difference-from-zero-is-the-negation |
+        sub(ZERO, v) = neg(v)
+        [using chain the-difference-from-zero-unfolds zero-plus-the-negation]
+      @the-difference-is-symmetric |
+        abs(sub(ZERO, v)) = abs(sub(v, ZERO))
+        [using specialize vector.aDifferenceIsSymmetric(ZERO, v)]
+      @the-norm-is-the-distance |
+        abs(v) = abs(sub(v, ZERO))
+        [using specialize vector.theNormIsTheDistanceFromZero(v)]
+      @the-negation-is-the-distance |
+        abs(neg(v)) = abs(sub(v, ZERO))
+        [by rewrite the-difference-from-zero-is-the-negation the-difference-is-symmetric]
+      @the-norm-is-the-distance-flipped |
+        abs(sub(v, ZERO)) = abs(v)
+        [by symmetry the-norm-is-the-distance]
+      @conclusion-the-norms-agree |
+        abs(neg(v)) = abs(v)
+        [using chain the-negation-is-the-distance the-norm-is-the-distance-flipped]
+    }
+  @conclusion |
+    forall v: Value; abs(neg(v)) = abs(v)
+    [by generalize generalize-v]
+qed
+
+// A nonnegative factor scales the norm by the axiom; a negative one is the negation of the scaling
+// by its opposite, which has the same norm.
+lemma theNormOfAScalingIsTheMagnitudeTimesTheNorm:
+  forall lambda: Real; forall v: Value; abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+proof
+  @a-scaling-by-a-negation |
+    forall lambda1: Real; forall w: Value; scale(negReal(lambda1), w) = neg(scale(lambda1, w))
+    [using model(vector.ValueIsAVectorSpace) module.scaleByANegation]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-v |
+        fix v: Value {
+          @negative-or-not |
+            lessThan(lambda, ZERO_REAL) or (not lessThan(lambda, ZERO_REAL))
+            [using tautology]
+          @when-negative |
+            assume lessThan(lambda, ZERO_REAL) {
+              @lambda-is-negative |
+                lessThan(lambda, ZERO_REAL)
+                [by hypothesis when-negative]
+              @the-magnitude-is-the-opposite |
+                absReal(lambda) = negReal(lambda)
+                [using specialize real.absOfANegativeIsItsNegation(lambda) lambda-is-negative]
+              @the-opposite-is-positive |
+                lessThan(ZERO_REAL, negReal(lambda))
+                [using specialize real.negOfNegativeIsPositive(lambda) lambda-is-negative]
+              @the-opposite-is-nonnegative |
+                lessOrEqual(ZERO_REAL, negReal(lambda))
+                [using specialize real.lessThanToLessOrEqual(ZERO_REAL, negReal(lambda))
+                  the-opposite-is-positive]
+              @the-opposite-scales-the-norm |
+                abs(scale(negReal(lambda), v)) = mul(negReal(lambda), abs(v))
+                [using specialize vector.aNonnegativeScalingMultipliesTheNorm(negReal(lambda), v)
+                  the-opposite-is-nonnegative]
+              @the-double-opposite |
+                negReal(negReal(lambda)) = lambda
+                [using specialize real.negNeg(lambda)]
+              @scaling-by-the-double-opposite |
+                scale(negReal(negReal(lambda)), v) = neg(scale(negReal(lambda), v))
+                [using specialize a-scaling-by-a-negation(negReal(lambda), v)]
+              @the-scaling-is-a-negation |
+                scale(lambda, v) = neg(scale(negReal(lambda), v))
+                [by rewrite the-double-opposite scaling-by-the-double-opposite]
+              @a-negation-keeps-the-norm |
+                abs(neg(scale(negReal(lambda), v))) = abs(scale(negReal(lambda), v))
+                [using specialize theNormOfANegationIsTheNorm(scale(negReal(lambda), v))]
+              @conclusion-the-negative-case |
+                abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+                [using simplify the-scaling-is-a-negation a-negation-keeps-the-norm
+                  the-opposite-scales-the-norm the-magnitude-is-the-opposite]
+            }
+          @when-not-negative |
+            assume not lessThan(lambda, ZERO_REAL) {
+              @lambda-is-not-negative |
+                not lessThan(lambda, ZERO_REAL)
+                [by hypothesis when-not-negative]
+              @the-magnitude-is-lambda |
+                absReal(lambda) = lambda
+                [using specialize real.absOfANonnegativeIsItself(lambda) lambda-is-not-negative]
+              @lambda-is-nonnegative |
+                lessOrEqual(ZERO_REAL, lambda)
+                [using specialize real.notLessThanImpliesLessOrEqual(lambda, ZERO_REAL)
+                  lambda-is-not-negative]
+              @lambda-scales-the-norm |
+                abs(scale(lambda, v)) = mul(lambda, abs(v))
+                [using specialize vector.aNonnegativeScalingMultipliesTheNorm(lambda, v)
+                  lambda-is-nonnegative]
+              @conclusion-the-nonnegative-case |
+                abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+                [using simplify lambda-scales-the-norm the-magnitude-is-lambda]
+            }
+          @conclusion-at-lambda-v |
+            abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+            [by common_conclusion negative-or-not when-negative when-not-negative]
+        }
+      @discharge-v |
+        forall v: Value; abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall lambda: Real; forall v: Value; abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+    [by generalize generalize-lambda]
+qed
+
+// The magnitude plus one bounds the magnitude, and is positive.
+lemma theBoundIsPositive: forall lambda: Real; lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @the-magnitude-is-nonnegative |
+        lessOrEqual(ZERO_REAL, absReal(lambda))
+        [using specialize real.absIsAtLeastZero(lambda)]
+      @the-magnitude-is-below-the-bound |
+        lessThan(absReal(lambda), addReal(absReal(lambda), ONE))
+        [using specialize real.aValueIsBelowItsSuccessorValue(absReal(lambda))]
+      @conclusion-the-bound-is-positive |
+        lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+        [using specialize real.lessOrEqualThenLessThan(ZERO_REAL, absReal(lambda),
+          addReal(absReal(lambda), ONE)) the-magnitude-is-nonnegative
+          the-magnitude-is-below-the-bound]
+    }
+  @conclusion |
+    forall lambda: Real; lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+    [by generalize generalize-lambda]
+qed
+
+// The tolerance ε/(|λ| + 1) is positive.
+lemma theToleranceIsPositive:
+  forall lambda, epsilon: Real;
+    lessThan(ZERO_REAL, epsilon) -> lessThan(ZERO_REAL, div(epsilon, addReal(absReal(lambda), ONE)))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-epsilon |
+        fix epsilon: Real {
+          @given-epsilon-positive |
+            assume lessThan(ZERO_REAL, epsilon) {
+              @epsilon-is-positive |
+                lessThan(ZERO_REAL, epsilon)
+                [by hypothesis given-epsilon-positive]
+              @the-bound-is-positive |
+                lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+                [using specialize theBoundIsPositive(lambda)]
+              @the-bound-is-nonzero |
+                real.nonzero(addReal(absReal(lambda), ONE))
+                [using specialize real.aPositiveIsNonzero(addReal(absReal(lambda), ONE))
+                  the-bound-is-positive]
+              @conclusion-the-tolerance-is-positive |
+                lessThan(ZERO_REAL, div(epsilon, addReal(absReal(lambda), ONE)))
+                [using specialize real.aPositiveQuotientOfPositivesIsPositive(epsilon,
+                  addReal(absReal(lambda), ONE)) the-bound-is-nonzero epsilon-is-positive
+                  the-bound-is-positive]
+            }
+          @a-positive-epsilon-implies-a-positive-tolerance |
+            lessThan(ZERO_REAL, epsilon) ->
+            lessThan(ZERO_REAL, div(epsilon, addReal(absReal(lambda), ONE)))
+            [by discharge given-epsilon-positive]
+        }
+      @discharge-epsilon |
+        forall epsilon: Real;
+          lessThan(ZERO_REAL, epsilon) ->
+          lessThan(ZERO_REAL, div(epsilon, addReal(absReal(lambda), ONE)))
+        [by generalize generalize-epsilon]
+    }
+  @conclusion |
+    forall lambda, epsilon: Real;
+      lessThan(ZERO_REAL, epsilon) ->
+      lessThan(ZERO_REAL, div(epsilon, addReal(absReal(lambda), ONE)))
+    [by generalize generalize-lambda]
+qed
+
+// A value under the tolerance ε/(|λ| + 1) scales by λ to a value under ε.
+lemma aScaledSmallValueIsSmall:
+  forall lambda, epsilon: Real; forall v: Value;
+    lessThan(ZERO_REAL, epsilon) ->
+    lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) ->
+    lessThan(abs(scale(lambda, v)), epsilon)
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @the-bound-is-positive |
+        lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+        [using specialize theBoundIsPositive(lambda)]
+      @the-bound-is-nonzero |
+        real.nonzero(addReal(absReal(lambda), ONE))
+        [using specialize real.aPositiveIsNonzero(addReal(absReal(lambda), ONE))
+          the-bound-is-positive]
+      @generalize-epsilon |
+        fix epsilon: Real {
+          @generalize-v |
+            fix v: Value {
+              @given-epsilon-positive |
+                assume lessThan(ZERO_REAL, epsilon) {
+                  @given-v-small |
+                    assume lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) {
+                      @epsilon-is-positive |
+                        lessThan(ZERO_REAL, epsilon)
+                        [by hypothesis given-epsilon-positive]
+                      @v-is-small |
+                        lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE)))
+                        [by hypothesis given-v-small]
+                      @the-magnitude-is-not-negative |
+                        not lessThan(absReal(lambda), ZERO_REAL)
+                        [using specialize real.absIsNonnegative(lambda)]
+                      @the-magnitude-is-its-own-magnitude |
+                        absReal(absReal(lambda)) = absReal(lambda)
+                        [using specialize real.absOfANonnegativeIsItself(absReal(lambda))
+                          the-magnitude-is-not-negative]
+                      @the-magnitude-is-below-the-bound |
+                        lessThan(absReal(lambda), addReal(absReal(lambda), ONE))
+                        [using specialize real.aValueIsBelowItsSuccessorValue(absReal(lambda))]
+                      @the-magnitudes-magnitude-is-below-the-bound |
+                        lessThan(absReal(absReal(lambda)), addReal(absReal(lambda), ONE))
+                        [by rewrite the-magnitude-is-its-own-magnitude
+                          the-magnitude-is-below-the-bound]
+                      @the-norm-is-nonnegative |
+                        lessOrEqual(ZERO_REAL, abs(v))
+                        [using specialize aNormIsNonnegative(v)]
+                      @at-least-is-not-below |
+                        lessOrEqual(ZERO_REAL, abs(v)) iff (not lessThan(abs(v), ZERO_REAL))
+                        [using specialize real.lessOrEqualIsNotGreater(ZERO_REAL, abs(v))]
+                      @the-norm-is-not-negative |
+                        not lessThan(abs(v), ZERO_REAL)
+                        [using tautology at-least-is-not-below the-norm-is-nonnegative]
+                      @the-norm-is-its-own-magnitude |
+                        absReal(abs(v)) = abs(v)
+                        [using specialize real.absOfANonnegativeIsItself(abs(v))
+                          the-norm-is-not-negative]
+                      @the-norms-magnitude-is-small |
+                        lessThan(absReal(abs(v)), div(epsilon, addReal(absReal(lambda), ONE)))
+                        [by rewrite the-norm-is-its-own-magnitude v-is-small]
+                      @the-product-has-a-small-magnitude |
+                        lessThan(absReal(mul(absReal(lambda), abs(v))), epsilon)
+                        [using specialize real.aBoundedFactorScalesTheError(absReal(lambda), abs(v),
+                          addReal(absReal(lambda), ONE), epsilon) the-bound-is-nonzero
+                          the-bound-is-positive epsilon-is-positive
+                          the-magnitudes-magnitude-is-below-the-bound the-norms-magnitude-is-small]
+                      @the-product-is-at-most-its-magnitude |
+                        lessOrEqual(mul(absReal(lambda), abs(v)),
+                          absReal(mul(absReal(lambda), abs(v))))
+                        [using specialize real.aValueIsAtMostItsAbsoluteValue(
+                          mul(absReal(lambda), abs(v)))]
+                      @the-product-is-small |
+                        lessThan(mul(absReal(lambda), abs(v)), epsilon)
+                        [using specialize real.lessOrEqualThenLessThan(mul(absReal(lambda), abs(v)),
+                          absReal(mul(absReal(lambda), abs(v))), epsilon)
+                          the-product-is-at-most-its-magnitude the-product-has-a-small-magnitude]
+                      @the-norm-of-the-scaling |
+                        abs(scale(lambda, v)) = mul(absReal(lambda), abs(v))
+                        [using specialize theNormOfAScalingIsTheMagnitudeTimesTheNorm(lambda, v)]
+                      @conclusion-the-scaling-is-small |
+                        lessThan(abs(scale(lambda, v)), epsilon)
+                        [by rewrite the-norm-of-the-scaling the-product-is-small]
+                    }
+                  @small-v-implies-a-small-scaling |
+                    lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) ->
+                    lessThan(abs(scale(lambda, v)), epsilon)
+                    [by discharge given-v-small]
+                }
+              @a-positive-epsilon-implies-the-scaling-bound |
+                lessThan(ZERO_REAL, epsilon) ->
+                lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) ->
+                lessThan(abs(scale(lambda, v)), epsilon)
+                [by discharge given-epsilon-positive]
+            }
+          @discharge-v |
+            forall v: Value;
+              lessThan(ZERO_REAL, epsilon) ->
+              lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) ->
+              lessThan(abs(scale(lambda, v)), epsilon)
+            [by generalize generalize-v]
+        }
+      @discharge-epsilon |
+        forall epsilon: Real; forall v: Value;
+          lessThan(ZERO_REAL, epsilon) ->
+          lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) ->
+          lessThan(abs(scale(lambda, v)), epsilon)
+        [by generalize generalize-epsilon]
+    }
+  @conclusion |
+    forall lambda, epsilon: Real; forall v: Value;
+      lessThan(ZERO_REAL, epsilon) ->
+      lessThan(abs(v), div(epsilon, addReal(absReal(lambda), ONE))) ->
+      lessThan(abs(scale(lambda, v)), epsilon)
+    [by generalize generalize-lambda]
+qed
+
+// -- the scaling rule -----------------------------------------------------------------------------
+
+// A RIEMANN SUM OF A SCALING IS THE SCALED SUM, by induction on the cell count: each appended cell
+// scales its width's multiple of the value, and the two scalings commute.
+lemma aRiemannSumOfAScalingIsTheScaledSum:
+  forall lambda: Real; forall f: Integrand; forall partition: RealSeq; forall k: Nat;
+    riemannSum(scaleIntegrand(lambda, f), partition, k) = scale(lambda, riemannSum(f, partition, k))
+proof
+  @an-empty-sum |
+    forall g: Integrand; forall s: RealSeq; riemannSum(g, s, ZERO_NAT) = ZERO
+    [using theory(vector) theEmptyRiemannSumIsZero]
+  @an-appended-cell |
+    forall g: Integrand; forall s: RealSeq; forall j: Nat;
+      riemannSum(g, s, succ(j)) =
+        add(riemannSum(g, s, j), scale(subReal(at(s, succ(j)), at(s, j)), valueAt(g, at(s, j))))
+    [using theory(vector) aRiemannSumAppendsTheNextCell]
+  @a-scaling-of-zero |
+    forall lambda1: Real; scale(lambda1, ZERO) = ZERO
+    [using model(vector.ValueIsAVectorSpace) module.scaleZero]
+  @commuting-scalings-commute |
+    forall lambda1, lambda2: Real;
+      mul(lambda1, lambda2) = mul(lambda2, lambda1) ->
+      (forall w: Value; scale(lambda1, scale(lambda2, w)) = scale(lambda2, scale(lambda1, w)))
+    [using model(vector.ValueIsAVectorSpace) module.scalingsByCommutingScalarsCommute]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @generalize-partition |
+            fix partition: RealSeq {
+              @the-empty-sum-of-the-scaling |
+                riemannSum(scaleIntegrand(lambda, f), partition, ZERO_NAT) = ZERO
+                [using specialize an-empty-sum(scaleIntegrand(lambda, f), partition)]
+              @the-empty-sum-of-f |
+                riemannSum(f, partition, ZERO_NAT) = ZERO
+                [using specialize an-empty-sum(f, partition)]
+              @the-scaled-zero |
+                scale(lambda, ZERO) = ZERO
+                [using specialize a-scaling-of-zero(lambda)]
+              @base-case |
+                riemannSum(scaleIntegrand(lambda, f), partition, ZERO_NAT) =
+                  scale(lambda, riemannSum(f, partition, ZERO_NAT))
+                [using simplify the-empty-sum-of-the-scaling the-empty-sum-of-f the-scaled-zero]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                        scale(lambda, riemannSum(f, partition, k)) {
+                      @inductive-hypothesis |
+                        riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                          scale(lambda, riemannSum(f, partition, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-scaling-appends |
+                        riemannSum(scaleIntegrand(lambda, f), partition, succ(k)) =
+                          add(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                            scale(subReal(at(partition, succ(k)), at(partition, k)),
+                              valueAt(scaleIntegrand(lambda, f), at(partition, k))))
+                        [using specialize an-appended-cell(scaleIntegrand(lambda, f), partition, k)]
+                      @f-appends |
+                        riemannSum(f, partition, succ(k)) =
+                          add(riemannSum(f, partition, k),
+                            scale(subReal(at(partition, succ(k)), at(partition, k)),
+                              valueAt(f, at(partition, k))))
+                        [using specialize an-appended-cell(f, partition, k)]
+                      @the-scaled-value |
+                        valueAt(scaleIntegrand(lambda, f), at(partition, k)) =
+                          scale(lambda, valueAt(f, at(partition, k)))
+                        [using specialize valueAtScale(lambda, f, at(partition, k))]
+                      @the-width-and-lambda-commute |
+                        mul(subReal(at(partition, succ(k)), at(partition, k)), lambda) =
+                          mul(lambda, subReal(at(partition, succ(k)), at(partition, k)))
+                        [using specialize real.mulIsCommutative(
+                          subReal(at(partition, succ(k)), at(partition, k)), lambda)]
+                      @the-scalings-commute |
+                        scale(subReal(at(partition, succ(k)), at(partition, k)),
+                          scale(lambda, valueAt(f, at(partition, k)))) =
+                          scale(lambda,
+                            scale(subReal(at(partition, succ(k)), at(partition, k)),
+                              valueAt(f, at(partition, k))))
+                        [using specialize commuting-scalings-commute(
+                          subReal(at(partition, succ(k)), at(partition, k)), lambda,
+                          valueAt(f, at(partition, k))) the-width-and-lambda-commute]
+                      @lambda-distributes |
+                        scale(lambda,
+                          add(riemannSum(f, partition, k),
+                            scale(subReal(at(partition, succ(k)), at(partition, k)),
+                              valueAt(f, at(partition, k))))) =
+                          add(scale(lambda, riemannSum(f, partition, k)),
+                            scale(lambda,
+                              scale(subReal(at(partition, succ(k)), at(partition, k)),
+                                valueAt(f, at(partition, k)))))
+                        [using specialize vector.scaleDistributesOverAdd(lambda,
+                          riemannSum(f, partition, k),
+                          scale(subReal(at(partition, succ(k)), at(partition, k)),
+                            valueAt(f, at(partition, k))))]
+                      @conclusion-the-step |
+                        riemannSum(scaleIntegrand(lambda, f), partition, succ(k)) =
+                          scale(lambda, riemannSum(f, partition, succ(k)))
+                        [using simplify the-scaling-appends inductive-hypothesis the-scaled-value
+                          the-scalings-commute f-appends lambda-distributes]
+                    }
+                  @conclusion-step-at-k |
+                    riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                      scale(lambda, riemannSum(f, partition, k)) ->
+                    riemannSum(scaleIntegrand(lambda, f), partition, succ(k)) =
+                      scale(lambda, riemannSum(f, partition, succ(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                    scale(lambda, riemannSum(f, partition, k)) ->
+                  riemannSum(scaleIntegrand(lambda, f), partition, succ(k)) =
+                    scale(lambda, riemannSum(f, partition, succ(k)))
+                [by generalize induction-step]
+              @conclusion-the-sums-scale |
+                forall k: Nat;
+                  riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                    scale(lambda, riemannSum(f, partition, k))
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                       scale(lambda, riemannSum(f, partition, k)))) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-partition |
+            forall partition: RealSeq; forall k: Nat;
+              riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                scale(lambda, riemannSum(f, partition, k))
+            [by generalize generalize-partition]
+        }
+      @discharge-f |
+        forall f: Integrand; forall partition: RealSeq; forall k: Nat;
+          riemannSum(scaleIntegrand(lambda, f), partition, k) =
+            scale(lambda, riemannSum(f, partition, k))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; forall partition: RealSeq; forall k: Nat;
+      riemannSum(scaleIntegrand(lambda, f), partition, k) =
+        scale(lambda, riemannSum(f, partition, k))
+    [by generalize generalize-lambda]
+qed
+
+// The scaled integrand's error against the scaled value is the scaling of the original error.
+lemma theErrorOfAScaledSumIsTheScaledError:
+  forall lambda: Real; forall f: Integrand; forall partition: RealSeq; forall k: Nat;
+  forall v: Value;
+    sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+      scale(lambda, sub(riemannSum(f, partition, k), v))
+proof
+  @scaling-distributes-over-a-difference |
+    forall lambda1: Real; forall u, w: Value;
+      scale(lambda1, sub(u, w)) = sub(scale(lambda1, u), scale(lambda1, w))
+    [using model(vector.ValueIsAVectorSpace) module.scaleDistributesOverSub]
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @generalize-partition |
+            fix partition: RealSeq {
+              @generalize-k |
+                fix k: Nat {
+                  @generalize-v |
+                    fix v: Value {
+                      @the-sum-scales |
+                        riemannSum(scaleIntegrand(lambda, f), partition, k) =
+                          scale(lambda, riemannSum(f, partition, k))
+                        [using specialize aRiemannSumOfAScalingIsTheScaledSum(lambda, f, partition,
+                          k)]
+                      @the-difference-scales |
+                        scale(lambda, sub(riemannSum(f, partition, k), v)) =
+                          sub(scale(lambda, riemannSum(f, partition, k)), scale(lambda, v))
+                        [using specialize scaling-distributes-over-a-difference(lambda,
+                          riemannSum(f, partition, k), v)]
+                      @conclusion-the-error-scales |
+                        sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+                          scale(lambda, sub(riemannSum(f, partition, k), v))
+                        [using simplify the-sum-scales the-difference-scales]
+                    }
+                  @discharge-v |
+                    forall v: Value;
+                      sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+                        scale(lambda, sub(riemannSum(f, partition, k), v))
+                    [by generalize generalize-v]
+                }
+              @discharge-k |
+                forall k: Nat; forall v: Value;
+                  sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+                    scale(lambda, sub(riemannSum(f, partition, k), v))
+                [by generalize generalize-k]
+            }
+          @discharge-partition |
+            forall partition: RealSeq; forall k: Nat; forall v: Value;
+              sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+                scale(lambda, sub(riemannSum(f, partition, k), v))
+            [by generalize generalize-partition]
+        }
+      @discharge-f |
+        forall f: Integrand; forall partition: RealSeq; forall k: Nat; forall v: Value;
+          sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+            scale(lambda, sub(riemannSum(f, partition, k), v))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; forall partition: RealSeq; forall k: Nat;
+    forall v: Value;
+      sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v)) =
+        scale(lambda, sub(riemannSum(f, partition, k), v))
+    [by generalize generalize-lambda]
+qed
+
+// An error under the tolerance ε/(|λ| + 1) scales to a scaled-sum error under ε.
+lemma aSmallErrorScalesToASmallError:
+  forall lambda, epsilon: Real;
+    lessThan(ZERO_REAL, epsilon) ->
+    forall f: Integrand; forall v: Value; forall partition: RealSeq; forall k: Nat;
+      lessThan(abs(sub(riemannSum(f, partition, k), v)),
+        div(epsilon, addReal(absReal(lambda), ONE))) ->
+      lessThan(abs(sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v))),
+        epsilon)
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @the-bound-is-positive |
+        lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+        [using specialize theBoundIsPositive(lambda)]
+      @the-bound-is-nonzero |
+        real.nonzero(addReal(absReal(lambda), ONE))
+        [using specialize real.aPositiveIsNonzero(addReal(absReal(lambda), ONE))
+          the-bound-is-positive]
+      @generalize-epsilon |
+        fix epsilon: Real {
+          @given-epsilon-positive |
+            assume lessThan(ZERO_REAL, epsilon) {
+              @epsilon-is-positive |
+                lessThan(ZERO_REAL, epsilon)
+                [by hypothesis given-epsilon-positive]
+              @generalize-f |
+                fix f: Integrand {
+                  @generalize-v |
+                    fix v: Value {
+                      @generalize-partition |
+                        fix partition: RealSeq {
+                          @generalize-k |
+                            fix k: Nat {
+                              @the-error-scales |
+                                sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                  scale(lambda, v)) =
+                                  scale(lambda, sub(riemannSum(f, partition, k), v))
+                                [using specialize theErrorOfAScaledSumIsTheScaledError(lambda, f,
+                                  partition, k, v)]
+                              @the-scaling-bound |
+                                lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                  div(epsilon, addReal(absReal(lambda), ONE))) ->
+                                lessThan(abs(scale(lambda, sub(riemannSum(f, partition, k), v))),
+                                  epsilon)
+                                [using specialize aScaledSmallValueIsSmall(lambda, epsilon,
+                                  sub(riemannSum(f, partition, k), v)) epsilon-is-positive]
+                              @conclusion-the-error-is-small |
+                                lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                  div(epsilon, addReal(absReal(lambda), ONE))) ->
+                                lessThan(
+                                  abs(
+                                    sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                      scale(lambda, v))), epsilon)
+                                [by rewrite the-error-scales the-scaling-bound]
+                            }
+                          @discharge-k |
+                            forall k: Nat;
+                              lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                div(epsilon, addReal(absReal(lambda), ONE))) ->
+                              lessThan(
+                                abs(
+                                  sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                    scale(lambda, v))), epsilon)
+                            [by generalize generalize-k]
+                        }
+                      @discharge-partition |
+                        forall partition: RealSeq; forall k: Nat;
+                          lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                            div(epsilon, addReal(absReal(lambda), ONE))) ->
+                          lessThan(
+                            abs(
+                              sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                scale(lambda, v))), epsilon)
+                        [by generalize generalize-partition]
+                    }
+                  @discharge-v |
+                    forall v: Value; forall partition: RealSeq; forall k: Nat;
+                      lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                        div(epsilon, addReal(absReal(lambda), ONE))) ->
+                      lessThan(
+                        abs(
+                          sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                            scale(lambda, v))), epsilon)
+                    [by generalize generalize-v]
+                }
+              @discharge-f |
+                forall f: Integrand; forall v: Value; forall partition: RealSeq; forall k: Nat;
+                  lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                    div(epsilon, addReal(absReal(lambda), ONE))) ->
+                  lessThan(
+                    abs(sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v))),
+                    epsilon)
+                [by generalize generalize-f]
+            }
+          @a-positive-epsilon-implies-the-bound |
+            lessThan(ZERO_REAL, epsilon) ->
+            forall f: Integrand; forall v: Value; forall partition: RealSeq; forall k: Nat;
+              lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                div(epsilon, addReal(absReal(lambda), ONE))) ->
+              lessThan(
+                abs(sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v))),
+                epsilon)
+            [by discharge given-epsilon-positive]
+        }
+      @discharge-epsilon |
+        forall epsilon: Real;
+          lessThan(ZERO_REAL, epsilon) ->
+          forall f: Integrand; forall v: Value; forall partition: RealSeq; forall k: Nat;
+            lessThan(abs(sub(riemannSum(f, partition, k), v)),
+              div(epsilon, addReal(absReal(lambda), ONE))) ->
+            lessThan(
+              abs(sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v))),
+              epsilon)
+        [by generalize generalize-epsilon]
+    }
+  @conclusion |
+    forall lambda, epsilon: Real;
+      lessThan(ZERO_REAL, epsilon) ->
+      forall f: Integrand; forall v: Value; forall partition: RealSeq; forall k: Nat;
+        lessThan(abs(sub(riemannSum(f, partition, k), v)),
+          div(epsilon, addReal(absReal(lambda), ONE))) ->
+        lessThan(abs(sub(riemannSum(scaleIntegrand(lambda, f), partition, k), scale(lambda, v))),
+          epsilon)
+    [by generalize generalize-lambda]
+qed
+
+// Two implications compose at every partition and cell count.
+lemma implicationsComposeAtEveryPartition(
+  inside(RealSeq, Nat),
+  fine(RealSeq, Nat),
+  small(RealSeq, Nat),
+  smaller(RealSeq, Nat)):
+  (forall partition: RealSeq; forall k: Nat;
+     inside(partition, k) -> fine(partition, k) -> small(partition, k)) ->
+  (forall partition: RealSeq; forall k: Nat; small(partition, k) -> smaller(partition, k)) ->
+  forall partition: RealSeq; forall k: Nat;
+    inside(partition, k) -> fine(partition, k) -> smaller(partition, k)
+proof
+  @given-the-first |
+    assume forall partition: RealSeq; forall k: Nat;
+        inside(partition, k) -> fine(partition, k) -> small(partition, k) {
+      @the-first-holds |
+        forall partition: RealSeq; forall k: Nat;
+          inside(partition, k) -> fine(partition, k) -> small(partition, k)
+        [by hypothesis given-the-first]
+      @given-the-second |
+        assume forall partition: RealSeq; forall k: Nat;
+            small(partition, k) -> smaller(partition, k) {
+          @the-second-holds |
+            forall partition: RealSeq; forall k: Nat; small(partition, k) -> smaller(partition, k)
+            [by hypothesis given-the-second]
+          @generalize-partition |
+            fix partition: RealSeq {
+              @generalize-k |
+                fix k: Nat {
+                  @the-first-here |
+                    inside(partition, k) -> fine(partition, k) -> small(partition, k)
+                    [by apply_at(partition, k) the-first-holds]
+                  @the-second-here |
+                    small(partition, k) -> smaller(partition, k)
+                    [by apply_at(partition, k) the-second-holds]
+                  @conclusion-they-compose |
+                    inside(partition, k) -> fine(partition, k) -> smaller(partition, k)
+                    [using tautology the-first-here the-second-here]
+                }
+              @discharge-k |
+                forall k: Nat; inside(partition, k) -> fine(partition, k) -> smaller(partition, k)
+                [by generalize generalize-k]
+            }
+          @conclusion-they-compose-everywhere |
+            forall partition: RealSeq; forall k: Nat;
+              inside(partition, k) -> fine(partition, k) -> smaller(partition, k)
+            [by generalize generalize-partition]
+        }
+      @the-second-implies-composition |
+        (forall partition: RealSeq; forall k: Nat; small(partition, k) -> smaller(partition, k)) ->
+        forall partition: RealSeq; forall k: Nat;
+          inside(partition, k) -> fine(partition, k) -> smaller(partition, k)
+        [by discharge given-the-second]
+    }
+  @conclusion |
+    (forall partition: RealSeq; forall k: Nat;
+       inside(partition, k) -> fine(partition, k) -> small(partition, k)) ->
+    (forall partition: RealSeq; forall k: Nat; small(partition, k) -> smaller(partition, k)) ->
+    forall partition: RealSeq; forall k: Nat;
+      inside(partition, k) -> fine(partition, k) -> smaller(partition, k)
+    [by discharge given-the-first]
+qed
+
+// A SCALED INTEGRAND INTEGRATES TO THE SCALED VALUE. At each ε, the mesh the integrand meets at the
+// tolerance ε/(|λ| + 1) serves the scaling at ε.
+theorem aScaledIntegrandIntegratesToTheScaledValue:
+  forall lambda: Real; forall f: Integrand; forall a, b: Real; forall v: Value;
+    integratesTo(f, a, b, v) -> integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+proof
+  @what-integrating-to-means |
+    forall g: Integrand; forall x, y: Real; forall w: Value;
+      integratesTo(g, x, y, w) iff
+      (lessThan(x, y) and
+       (forall epsilon: Real;
+          lessThan(ZERO_REAL, epsilon) ->
+          exists mesh: Real;
+            lessThan(ZERO_REAL, mesh) and
+            (forall partition: RealSeq; forall k: Nat;
+               isPartitionOf(partition, k, x, y) ->
+               hasMeshBelow(partition, k, mesh) ->
+               lessThan(abs(sub(riemannSum(g, partition, k), w)), epsilon))))
+    [by definition integratesTo]
+  @generalize-lambda |
+    fix lambda: Real {
+      @the-bound-is-positive |
+        lessThan(ZERO_REAL, addReal(absReal(lambda), ONE))
+        [using specialize theBoundIsPositive(lambda)]
+      @the-bound-is-nonzero |
+        real.nonzero(addReal(absReal(lambda), ONE))
+        [using specialize real.aPositiveIsNonzero(addReal(absReal(lambda), ONE))
+          the-bound-is-positive]
+      @generalize-f |
+        fix f: Integrand {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-v |
+                    fix v: Value {
+                      @given-f-integrates |
+                        assume integratesTo(f, a, b, v) {
+                          @f-integrates |
+                            integratesTo(f, a, b, v)
+                            [by hypothesis given-f-integrates]
+                          @f-criterion |
+                            integratesTo(f, a, b, v) iff
+                            (lessThan(a, b) and
+                             (forall epsilon: Real;
+                                lessThan(ZERO_REAL, epsilon) ->
+                                exists mesh: Real;
+                                  lessThan(ZERO_REAL, mesh) and
+                                  (forall partition: RealSeq; forall k: Nat;
+                                     isPartitionOf(partition, k, a, b) ->
+                                     hasMeshBelow(partition, k, mesh) ->
+                                     lessThan(abs(sub(riemannSum(f, partition, k), v)), epsilon))))
+                            [using specialize what-integrating-to-means(f, a, b, v)]
+                          @scaling-criterion |
+                            integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v)) iff
+                            (lessThan(a, b) and
+                             (forall epsilon: Real;
+                                lessThan(ZERO_REAL, epsilon) ->
+                                exists mesh: Real;
+                                  lessThan(ZERO_REAL, mesh) and
+                                  (forall partition: RealSeq; forall k: Nat;
+                                     isPartitionOf(partition, k, a, b) ->
+                                     hasMeshBelow(partition, k, mesh) ->
+                                     lessThan(
+                                       abs(
+                                         sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                           scale(lambda, v))), epsilon))))
+                            [using specialize what-integrating-to-means(scaleIntegrand(lambda, f),
+                              a, b, scale(lambda, v))]
+                          @a-is-below-b |
+                            lessThan(a, b)
+                            [using tautology f-criterion f-integrates]
+                          @f-epsilon-condition |
+                            forall epsilon: Real;
+                              lessThan(ZERO_REAL, epsilon) ->
+                              exists mesh: Real;
+                                lessThan(ZERO_REAL, mesh) and
+                                (forall partition: RealSeq; forall k: Nat;
+                                   isPartitionOf(partition, k, a, b) ->
+                                   hasMeshBelow(partition, k, mesh) ->
+                                   lessThan(abs(sub(riemannSum(f, partition, k), v)), epsilon))
+                            [using tautology f-criterion f-integrates]
+                          @at-every-epsilon |
+                            fix epsilon: Real {
+                              @given-epsilon-positive |
+                                assume lessThan(ZERO_REAL, epsilon) {
+                                  @epsilon-is-positive |
+                                    lessThan(ZERO_REAL, epsilon)
+                                    [by hypothesis given-epsilon-positive]
+                                  @the-quotient-is-positive |
+                                    lessThan(ZERO_REAL, div(epsilon, addReal(absReal(lambda), ONE)))
+                                    [using specialize theToleranceIsPositive(lambda, epsilon)
+                                      epsilon-is-positive]
+                                  @the-quotient-is-itself |
+                                    div(epsilon, addReal(absReal(lambda), ONE)) =
+                                      div(epsilon, addReal(absReal(lambda), ONE))
+                                    [by reflexivity]
+                                  @a-tolerance-exists |
+                                    exists tolerance: Real;
+                                      tolerance = div(epsilon, addReal(absReal(lambda), ONE))
+                                    [by witness(div(epsilon, addReal(absReal(lambda), ONE)))
+                                      the-quotient-is-itself]
+                                  @with-the-tolerance |
+                                    unpack tolerance: Real from a-tolerance-exists {
+                                      @the-tolerance-is-the-quotient |
+                                        tolerance = div(epsilon, addReal(absReal(lambda), ONE))
+                                        [by hypothesis with-the-tolerance]
+                                      @the-tolerance-is-positive |
+                                        lessThan(ZERO_REAL, tolerance)
+                                        [by rewrite the-tolerance-is-the-quotient
+                                          the-quotient-is-positive]
+                                      @the-error-scales-down-from-the-quotient |
+                                        forall partition: RealSeq; forall k: Nat;
+                                          lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                            div(epsilon, addReal(absReal(lambda), ONE))) ->
+                                          lessThan(
+                                            abs(
+                                              sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                scale(lambda, v))), epsilon)
+                                        [using specialize aSmallErrorScalesToASmallError(lambda,
+                                          epsilon, f, v) epsilon-is-positive]
+                                      @the-error-scales-down |
+                                        forall partition: RealSeq; forall k: Nat;
+                                          lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                            tolerance) ->
+                                          lessThan(
+                                            abs(
+                                              sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                scale(lambda, v))), epsilon)
+                                        [by rewrite the-tolerance-is-the-quotient
+                                          the-error-scales-down-from-the-quotient]
+                                      @a-mesh-for-f-exists |
+                                        exists mesh: Real;
+                                          lessThan(ZERO_REAL, mesh) and
+                                          (forall partition: RealSeq; forall k: Nat;
+                                             isPartitionOf(partition, k, a, b) ->
+                                             hasMeshBelow(partition, k, mesh) ->
+                                             lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                               tolerance))
+                                        [using specialize f-epsilon-condition(tolerance)
+                                          the-tolerance-is-positive]
+                                      @with-the-mesh |
+                                        unpack mesh: Real from a-mesh-for-f-exists {
+                                          @the-mesh-facts |
+                                            lessThan(ZERO_REAL, mesh) and
+                                            (forall partition: RealSeq; forall k: Nat;
+                                               isPartitionOf(partition, k, a, b) ->
+                                               hasMeshBelow(partition, k, mesh) ->
+                                               lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                                 tolerance))
+                                            [by hypothesis with-the-mesh]
+                                          @the-mesh-is-positive |
+                                            lessThan(ZERO_REAL, mesh)
+                                            [by and_lhs the-mesh-facts]
+                                          @the-mesh-works-for-f |
+                                            forall partition: RealSeq; forall k: Nat;
+                                              isPartitionOf(partition, k, a, b) ->
+                                              hasMeshBelow(partition, k, mesh) ->
+                                              lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                                tolerance)
+                                            [by and_rhs the-mesh-facts]
+                                          @the-mesh-works-for-the-scaling |
+                                            forall partition: RealSeq; forall k: Nat;
+                                              isPartitionOf(partition, k, a, b) ->
+                                              hasMeshBelow(partition, k, mesh) ->
+                                              lessThan(
+                                                abs(
+                                                  sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                    scale(lambda, v))), epsilon)
+                                            [using instantiation implicationsComposeAtEveryPartition(
+                                              (fun partition: RealSeq, k: Nat =>
+                                                 isPartitionOf(partition, k, a, b)),
+                                              (fun partition: RealSeq, k: Nat =>
+                                                 hasMeshBelow(partition, k, mesh)),
+                                              (fun partition: RealSeq, k: Nat =>
+                                                 lessThan(abs(sub(riemannSum(f, partition, k), v)),
+                                                   tolerance)),
+                                              (fun partition: RealSeq, k: Nat =>
+                                                 lessThan(
+                                                   abs(
+                                                     sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                       scale(lambda, v))), epsilon))) the-mesh-works-for-f
+                                              the-error-scales-down]
+                                          @both-halves |
+                                            lessThan(ZERO_REAL, mesh) and
+                                            (forall partition: RealSeq; forall k: Nat;
+                                               isPartitionOf(partition, k, a, b) ->
+                                               hasMeshBelow(partition, k, mesh) ->
+                                               lessThan(
+                                                 abs(
+                                                   sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                     scale(lambda, v))), epsilon))
+                                            [by both the-mesh-is-positive
+                                              the-mesh-works-for-the-scaling]
+                                          @conclusion-with-the-mesh |
+                                            exists mesh2: Real;
+                                              lessThan(ZERO_REAL, mesh2) and
+                                              (forall partition: RealSeq; forall k: Nat;
+                                                 isPartitionOf(partition, k, a, b) ->
+                                                 hasMeshBelow(partition, k, mesh2) ->
+                                                 lessThan(
+                                                   abs(
+                                                     sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                       scale(lambda, v))), epsilon))
+                                            [by witness(mesh) both-halves]
+                                        }
+                                      @conclusion-with-the-tolerance |
+                                        exists mesh2: Real;
+                                          lessThan(ZERO_REAL, mesh2) and
+                                          (forall partition: RealSeq; forall k: Nat;
+                                             isPartitionOf(partition, k, a, b) ->
+                                             hasMeshBelow(partition, k, mesh2) ->
+                                             lessThan(
+                                               abs(
+                                                 sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                                   scale(lambda, v))), epsilon))
+                                        [by unpacked with-the-mesh]
+                                    }
+                                  @conclusion-a-mesh-exists |
+                                    exists mesh2: Real;
+                                      lessThan(ZERO_REAL, mesh2) and
+                                      (forall partition: RealSeq; forall k: Nat;
+                                         isPartitionOf(partition, k, a, b) ->
+                                         hasMeshBelow(partition, k, mesh2) ->
+                                         lessThan(
+                                           abs(
+                                             sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                               scale(lambda, v))), epsilon))
+                                    [by unpacked with-the-tolerance]
+                                }
+                              @conclusion-at-epsilon |
+                                lessThan(ZERO_REAL, epsilon) ->
+                                exists mesh2: Real;
+                                  lessThan(ZERO_REAL, mesh2) and
+                                  (forall partition: RealSeq; forall k: Nat;
+                                     isPartitionOf(partition, k, a, b) ->
+                                     hasMeshBelow(partition, k, mesh2) ->
+                                     lessThan(
+                                       abs(
+                                         sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                           scale(lambda, v))), epsilon))
+                                [by discharge given-epsilon-positive]
+                            }
+                          @the-scaling-meets-every-epsilon |
+                            forall epsilon: Real;
+                              lessThan(ZERO_REAL, epsilon) ->
+                              exists mesh2: Real;
+                                lessThan(ZERO_REAL, mesh2) and
+                                (forall partition: RealSeq; forall k: Nat;
+                                   isPartitionOf(partition, k, a, b) ->
+                                   hasMeshBelow(partition, k, mesh2) ->
+                                   lessThan(
+                                     abs(
+                                       sub(riemannSum(scaleIntegrand(lambda, f), partition, k),
+                                         scale(lambda, v))), epsilon))
+                            [by generalize at-every-epsilon]
+                          @conclusion-the-scaling-integrates |
+                            integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+                            [using tautology scaling-criterion a-is-below-b
+                              the-scaling-meets-every-epsilon]
+                        }
+                      @f-integrating-implies-the-scaling-integrates |
+                        integratesTo(f, a, b, v) ->
+                        integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+                        [by discharge given-f-integrates]
+                    }
+                  @discharge-v |
+                    forall v: Value;
+                      integratesTo(f, a, b, v) ->
+                      integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+                    [by generalize generalize-v]
+                }
+              @discharge-b |
+                forall b: Real; forall v: Value;
+                  integratesTo(f, a, b, v) ->
+                  integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall v: Value;
+              integratesTo(f, a, b, v) ->
+              integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+            [by generalize generalize-a]
+        }
+      @discharge-f |
+        forall f: Integrand; forall a, b: Real; forall v: Value;
+          integratesTo(f, a, b, v) ->
+          integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; forall a, b: Real; forall v: Value;
+      integratesTo(f, a, b, v) -> integratesTo(scaleIntegrand(lambda, f), a, b, scale(lambda, v))
+    [by generalize generalize-lambda]
+qed
+
+// -- the zero integrand integrates to zero --------------------------------------------------------
+
+// Scaling a value by zero gives the zero value.
+lemma aScalingByZeroVanishes: forall w: Value; scale(ZERO_REAL, w) = ZERO
+proof
+  @conclusion |
+    forall w: Value; scale(ZERO_REAL, w) = ZERO
+    [using model(vector.ValueIsAVectorSpace) module.scaleByZero]
+qed
+
+// Scaling the zero integrand by zero leaves it, since every value is the zero value.
+lemma theZeroIntegrandIsItsZeroScaling: scaleIntegrand(ZERO_REAL, ZERO_INTEGRAND) = ZERO_INTEGRAND
+proof
+  @the-values-agree |
+    forall t: Real;
+      valueAt(scaleIntegrand(ZERO_REAL, ZERO_INTEGRAND), t) = valueAt(ZERO_INTEGRAND, t)
+    [using simplify_quantified valueAtScale valueAtZero aScalingByZeroVanishes]
+  @conclusion |
+    scaleIntegrand(ZERO_REAL, ZERO_INTEGRAND) = ZERO_INTEGRAND
+    [using specialize vector.integrandExtensionality(scaleIntegrand(ZERO_REAL, ZERO_INTEGRAND),
+      ZERO_INTEGRAND) the-values-agree]
+qed
+
+// The zero integrand's Riemann sum is its own scaling by zero, which is the zero value.
+lemma theRiemannSumsOfTheZeroIntegrandVanish:
+  forall partition: RealSeq; forall k: Nat; riemannSum(ZERO_INTEGRAND, partition, k) = ZERO
+proof
+  @a-scaling-by-zero |
+    forall w: Value; scale(ZERO_REAL, w) = ZERO
+    [using model(vector.ValueIsAVectorSpace) module.scaleByZero]
+  @the-zero-scaling |
+    scaleIntegrand(ZERO_REAL, ZERO_INTEGRAND) = ZERO_INTEGRAND
+    [by cite theZeroIntegrandIsItsZeroScaling]
+  @generalize-partition |
+    fix partition: RealSeq {
+      @generalize-k |
+        fix k: Nat {
+          @the-sum-scales |
+            riemannSum(scaleIntegrand(ZERO_REAL, ZERO_INTEGRAND), partition, k) =
+              scale(ZERO_REAL, riemannSum(ZERO_INTEGRAND, partition, k))
+            [using specialize aRiemannSumOfAScalingIsTheScaledSum(ZERO_REAL, ZERO_INTEGRAND,
+              partition, k)]
+          @the-scaled-sum-is-zero |
+            scale(ZERO_REAL, riemannSum(ZERO_INTEGRAND, partition, k)) = ZERO
+            [using specialize a-scaling-by-zero(riemannSum(ZERO_INTEGRAND, partition, k))]
+          @the-sum-is-its-own-zero-scaling |
+            riemannSum(ZERO_INTEGRAND, partition, k) =
+              scale(ZERO_REAL, riemannSum(ZERO_INTEGRAND, partition, k))
+            [by rewrite the-zero-scaling the-sum-scales]
+          @conclusion-the-sum-vanishes |
+            riemannSum(ZERO_INTEGRAND, partition, k) = ZERO
+            [using chain the-sum-is-its-own-zero-scaling the-scaled-sum-is-zero]
+        }
+      @discharge-k |
+        forall k: Nat; riemannSum(ZERO_INTEGRAND, partition, k) = ZERO
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall partition: RealSeq; forall k: Nat; riemannSum(ZERO_INTEGRAND, partition, k) = ZERO
+    [by generalize generalize-partition]
+qed
+
+// Every Riemann sum of the zero integrand is the zero value exactly, so any mesh serves.
+lemma theZeroIntegrandIntegratesToZero:
+  forall a, b: Real; lessThan(a, b) -> integratesTo(ZERO_INTEGRAND, a, b, ZERO)
+proof
+  @what-integrating-to-means |
+    forall g: Integrand; forall x, y: Real; forall w: Value;
+      integratesTo(g, x, y, w) iff
+      (lessThan(x, y) and
+       (forall epsilon: Real;
+          lessThan(ZERO_REAL, epsilon) ->
+          exists mesh: Real;
+            lessThan(ZERO_REAL, mesh) and
+            (forall partition: RealSeq; forall k: Nat;
+               isPartitionOf(partition, k, x, y) ->
+               hasMeshBelow(partition, k, mesh) ->
+               lessThan(abs(sub(riemannSum(g, partition, k), w)), epsilon))))
+    [by definition integratesTo]
+  @the-norm-of-zero-is-its-distance |
+    abs(ZERO) = abs(sub(ZERO, ZERO))
+    [using specialize vector.theNormIsTheDistanceFromZero(ZERO)]
+  @the-zero-has-no-size |
+    abs(ZERO) = ZERO_REAL
+    [using theory(vector) theZeroHasNoSize]
+  @the-norm-of-zero-is-its-distance-flipped |
+    abs(sub(ZERO, ZERO)) = abs(ZERO)
+    [by symmetry the-norm-of-zero-is-its-distance]
+  @there-is-no-error |
+    abs(sub(ZERO, ZERO)) = ZERO_REAL
+    [using chain the-norm-of-zero-is-its-distance-flipped the-zero-has-no-size]
+  @one-is-positive |
+    lessThan(ZERO_REAL, ONE)
+    [using theory(real) zeroLessThanOne]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @given-a-below-b |
+            assume lessThan(a, b) {
+              @a-is-below-b |
+                lessThan(a, b)
+                [by hypothesis given-a-below-b]
+              @the-criterion |
+                integratesTo(ZERO_INTEGRAND, a, b, ZERO) iff
+                (lessThan(a, b) and
+                 (forall epsilon: Real;
+                    lessThan(ZERO_REAL, epsilon) ->
+                    exists mesh: Real;
+                      lessThan(ZERO_REAL, mesh) and
+                      (forall partition: RealSeq; forall k: Nat;
+                         isPartitionOf(partition, k, a, b) ->
+                         hasMeshBelow(partition, k, mesh) ->
+                         lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                           epsilon))))
+                [using specialize what-integrating-to-means(ZERO_INTEGRAND, a, b, ZERO)]
+              @at-every-epsilon |
+                fix epsilon: Real {
+                  @given-epsilon-positive |
+                    assume lessThan(ZERO_REAL, epsilon) {
+                      @epsilon-is-positive |
+                        lessThan(ZERO_REAL, epsilon)
+                        [by hypothesis given-epsilon-positive]
+                      @no-error-is-below-epsilon |
+                        lessThan(abs(sub(ZERO, ZERO)), epsilon)
+                        [by rewrite there-is-no-error epsilon-is-positive]
+                      @over-every-partition |
+                        fix partition: RealSeq {
+                          @over-every-count |
+                            fix k: Nat {
+                              @the-sum-vanishes |
+                                riemannSum(ZERO_INTEGRAND, partition, k) = ZERO
+                                [using specialize theRiemannSumsOfTheZeroIntegrandVanish(partition,
+                                  k)]
+                              @the-error-is-below-epsilon |
+                                lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                                  epsilon)
+                                [by rewrite the-sum-vanishes no-error-is-below-epsilon]
+                              @conclusion-at-count |
+                                isPartitionOf(partition, k, a, b) ->
+                                hasMeshBelow(partition, k, ONE) ->
+                                lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                                  epsilon)
+                                [using tautology the-error-is-below-epsilon]
+                            }
+                          @discharge-count |
+                            forall k: Nat;
+                              isPartitionOf(partition, k, a, b) ->
+                              hasMeshBelow(partition, k, ONE) ->
+                              lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                                epsilon)
+                            [by generalize over-every-count]
+                        }
+                      @one-serves |
+                        forall partition: RealSeq; forall k: Nat;
+                          isPartitionOf(partition, k, a, b) ->
+                          hasMeshBelow(partition, k, ONE) ->
+                          lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                            epsilon)
+                        [by generalize over-every-partition]
+                      @both-halves |
+                        lessThan(ZERO_REAL, ONE) and
+                        (forall partition: RealSeq; forall k: Nat;
+                           isPartitionOf(partition, k, a, b) ->
+                           hasMeshBelow(partition, k, ONE) ->
+                           lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                             epsilon))
+                        [by both one-is-positive one-serves]
+                      @conclusion-a-mesh-exists |
+                        exists mesh: Real;
+                          lessThan(ZERO_REAL, mesh) and
+                          (forall partition: RealSeq; forall k: Nat;
+                             isPartitionOf(partition, k, a, b) ->
+                             hasMeshBelow(partition, k, mesh) ->
+                             lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                               epsilon))
+                        [by witness(ONE) both-halves]
+                    }
+                  @conclusion-at-epsilon |
+                    lessThan(ZERO_REAL, epsilon) ->
+                    exists mesh: Real;
+                      lessThan(ZERO_REAL, mesh) and
+                      (forall partition: RealSeq; forall k: Nat;
+                         isPartitionOf(partition, k, a, b) ->
+                         hasMeshBelow(partition, k, mesh) ->
+                         lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)),
+                           epsilon))
+                    [by discharge given-epsilon-positive]
+                }
+              @every-epsilon-is-met |
+                forall epsilon: Real;
+                  lessThan(ZERO_REAL, epsilon) ->
+                  exists mesh: Real;
+                    lessThan(ZERO_REAL, mesh) and
+                    (forall partition: RealSeq; forall k: Nat;
+                       isPartitionOf(partition, k, a, b) ->
+                       hasMeshBelow(partition, k, mesh) ->
+                       lessThan(abs(sub(riemannSum(ZERO_INTEGRAND, partition, k), ZERO)), epsilon))
+                [by generalize at-every-epsilon]
+              @conclusion-the-zero-integrand-integrates |
+                integratesTo(ZERO_INTEGRAND, a, b, ZERO)
+                [using tautology the-criterion a-is-below-b every-epsilon-is-met]
+            }
+          @a-below-b-implies-it-integrates |
+            lessThan(a, b) -> integratesTo(ZERO_INTEGRAND, a, b, ZERO)
+            [by discharge given-a-below-b]
+        }
+      @discharge-b |
+        forall b: Real; lessThan(a, b) -> integratesTo(ZERO_INTEGRAND, a, b, ZERO)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; lessThan(a, b) -> integratesTo(ZERO_INTEGRAND, a, b, ZERO)
+    [by generalize generalize-a]
+qed
+
+// -- the integral over the interval ---------------------------------------------------------------
+
+// An integrable integrand integrates to its integral.
+lemma anIntegrableIntegrandIntegratesToItsIntegral:
+  forall f: Integrand; integrable(f) -> integratesTo(f, LEFT, RIGHT, integral(f))
+proof
+  @integrable-unfolds |
+    forall g: Integrand; integrable(g) iff isIntegrableOn(g, LEFT, RIGHT)
+    [by definition integrable]
+  @the-integral-between-is-integrated-to |
+    forall g: Integrand; forall x, y: Real;
+      isIntegrableOn(g, x, y) -> integratesTo(g, x, y, integralBetween(g, x, y))
+    [by definition integralBetween]
+  @integral-unfolds |
+    forall g: Integrand; integrable(g) -> integral(g) = integralBetween(g, LEFT, RIGHT)
+    [by definition integral]
+  @generalize-f |
+    fix f: Integrand {
+      @given-f-is-integrable |
+        assume integrable(f) {
+          @f-is-integrable |
+            integrable(f)
+            [by hypothesis given-f-is-integrable]
+          @integrable-unfolds-at-f |
+            integrable(f) iff isIntegrableOn(f, LEFT, RIGHT)
+            [using specialize integrable-unfolds(f)]
+          @f-is-integrable-on-the-interval |
+            isIntegrableOn(f, LEFT, RIGHT)
+            [using tautology integrable-unfolds-at-f f-is-integrable]
+          @f-integrates-to-the-integral-between |
+            integratesTo(f, LEFT, RIGHT, integralBetween(f, LEFT, RIGHT))
+            [using specialize the-integral-between-is-integrated-to(f, LEFT, RIGHT)
+              f-is-integrable-on-the-interval]
+          @the-integral-is-the-integral-between |
+            integral(f) = integralBetween(f, LEFT, RIGHT)
+            [using specialize integral-unfolds(f) f-is-integrable]
+          @conclusion-f-integrates-to-its-integral |
+            integratesTo(f, LEFT, RIGHT, integral(f))
+            [by rewrite the-integral-is-the-integral-between f-integrates-to-the-integral-between]
+        }
+      @integrable-implies-it-integrates-to-its-integral |
+        integrable(f) -> integratesTo(f, LEFT, RIGHT, integral(f))
+        [by discharge given-f-is-integrable]
+    }
+  @conclusion |
+    forall f: Integrand; integrable(f) -> integratesTo(f, LEFT, RIGHT, integral(f))
+    [by generalize generalize-f]
+qed
+
+// An integrand integrating to a value over the interval is integrable.
+lemma anIntegrandWithAnIntegralIsIntegrable:
+  forall f: Integrand; forall v: Value; integratesTo(f, LEFT, RIGHT, v) -> integrable(f)
+proof
+  @integrable-unfolds |
+    forall g: Integrand; integrable(g) iff isIntegrableOn(g, LEFT, RIGHT)
+    [by definition integrable]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-v |
+        fix v: Value {
+          @given-f-integrates |
+            assume integratesTo(f, LEFT, RIGHT, v) {
+              @f-integrates |
+                integratesTo(f, LEFT, RIGHT, v)
+                [by hypothesis given-f-integrates]
+              @f-is-integrable-on-the-interval |
+                isIntegrableOn(f, LEFT, RIGHT)
+                [using specialize vector.aFunctionWithAnIntegralIsIntegrable(f, LEFT, RIGHT, v)
+                  f-integrates]
+              @integrable-unfolds-at-f |
+                integrable(f) iff isIntegrableOn(f, LEFT, RIGHT)
+                [using specialize integrable-unfolds(f)]
+              @conclusion-f-is-integrable |
+                integrable(f)
+                [using tautology integrable-unfolds-at-f f-is-integrable-on-the-interval]
+            }
+          @integrating-implies-integrable |
+            integratesTo(f, LEFT, RIGHT, v) -> integrable(f)
+            [by discharge given-f-integrates]
+        }
+      @discharge-v |
+        forall v: Value; integratesTo(f, LEFT, RIGHT, v) -> integrable(f)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall f: Integrand; forall v: Value; integratesTo(f, LEFT, RIGHT, v) -> integrable(f)
+    [by generalize generalize-f]
+qed
+
+// The integral is any value integrated to, since the interval is nondegenerate.
+lemma theIntegralIsAnyValueIntegratedTo:
+  forall f: Integrand; forall v: Value; integratesTo(f, LEFT, RIGHT, v) -> integral(f) = v
+proof
+  @the-interval-is-nondegenerate |
+    lessThan(LEFT, RIGHT)
+    [by cite theIntervalIsNondegenerate]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-v |
+        fix v: Value {
+          @given-f-integrates |
+            assume integratesTo(f, LEFT, RIGHT, v) {
+              @f-integrates |
+                integratesTo(f, LEFT, RIGHT, v)
+                [by hypothesis given-f-integrates]
+              @f-is-integrable |
+                integrable(f)
+                [using specialize anIntegrandWithAnIntegralIsIntegrable(f, v) f-integrates]
+              @f-integrates-to-its-integral |
+                integratesTo(f, LEFT, RIGHT, integral(f))
+                [using specialize anIntegrableIntegrandIntegratesToItsIntegral(f) f-is-integrable]
+              @conclusion-the-integral-is-v |
+                integral(f) = v
+                [using specialize vector.theIntegralIsUnique(f, LEFT, RIGHT, integral(f), v)
+                  the-interval-is-nondegenerate f-integrates-to-its-integral f-integrates]
+            }
+          @integrating-implies-it-is-the-integral |
+            integratesTo(f, LEFT, RIGHT, v) -> integral(f) = v
+            [by discharge given-f-integrates]
+        }
+      @discharge-v |
+        forall v: Value; integratesTo(f, LEFT, RIGHT, v) -> integral(f) = v
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall f: Integrand; forall v: Value; integratesTo(f, LEFT, RIGHT, v) -> integral(f) = v
+    [by generalize generalize-f]
+qed
+
+// -- the integrable integrands are a subspace -----------------------------------------------------
+
+// The zero integrand integrates to zero over the nondegenerate interval.
+theorem theZeroIntegrandIsIntegrable: integrable(ZERO_INTEGRAND)
+proof
+  @the-interval-is-nondegenerate |
+    lessThan(LEFT, RIGHT)
+    [by cite theIntervalIsNondegenerate]
+  @the-zero-integrand-integrates-to-zero |
+    integratesTo(ZERO_INTEGRAND, LEFT, RIGHT, ZERO)
+    [using specialize theZeroIntegrandIntegratesToZero(LEFT, RIGHT) the-interval-is-nondegenerate]
+  @conclusion |
+    integrable(ZERO_INTEGRAND)
+    [using specialize anIntegrandWithAnIntegralIsIntegrable(ZERO_INTEGRAND, ZERO)
+      the-zero-integrand-integrates-to-zero]
+qed
+
+// The sum rule, at the pointwise sum.
+lemma aSumIntegratesToTheSumOfTheIntegrals:
+  forall f, g: Integrand;
+    integrable(f) ->
+    integrable(g) ->
+    integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @given-g-is-integrable |
+                assume integrable(g) {
+                  @f-is-integrable |
+                    integrable(f)
+                    [by hypothesis given-f-is-integrable]
+                  @g-is-integrable |
+                    integrable(g)
+                    [by hypothesis given-g-is-integrable]
+                  @f-integrates |
+                    integratesTo(f, LEFT, RIGHT, integral(f))
+                    [using specialize anIntegrableIntegrandIntegratesToItsIntegral(f)
+                      f-is-integrable]
+                  @g-integrates |
+                    integratesTo(g, LEFT, RIGHT, integral(g))
+                    [using specialize anIntegrableIntegrandIntegratesToItsIntegral(g)
+                      g-is-integrable]
+                  @values-of-the-sum |
+                    forall t: Real;
+                      valueAt(addIntegrand(f, g), t) = add(valueAt(f, t), valueAt(g, t))
+                    [using specialize valueAtAdd(f, g)]
+                  @conclusion-the-sum-integrates |
+                    integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+                    [using specialize vector.aPointwiseSumIntegratesToTheSum(f, g,
+                      addIntegrand(f, g), LEFT, RIGHT, integral(f), integral(g)) values-of-the-sum
+                      f-integrates g-integrates]
+                }
+              @g-integrable-implies-the-sum-rule |
+                integrable(g) ->
+                integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+                [by discharge given-g-is-integrable]
+            }
+          @f-integrable-implies-the-sum-rule |
+            integrable(f) ->
+            integrable(g) ->
+            integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-g |
+        forall g: Integrand;
+          integrable(f) ->
+          integrable(g) ->
+          integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand;
+      integrable(f) ->
+      integrable(g) ->
+      integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+    [by generalize generalize-f]
+qed
+
+// A sum of integrable integrands is integrable, to the sum of the integrals.
+theorem aSumOfIntegrableIntegrandsIsIntegrable:
+  forall f, g: Integrand; integrable(f) -> integrable(g) -> integrable(addIntegrand(f, g))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @given-g-is-integrable |
+                assume integrable(g) {
+                  @f-is-integrable |
+                    integrable(f)
+                    [by hypothesis given-f-is-integrable]
+                  @g-is-integrable |
+                    integrable(g)
+                    [by hypothesis given-g-is-integrable]
+                  @the-sum-integrates |
+                    integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+                    [using specialize aSumIntegratesToTheSumOfTheIntegrals(f, g) f-is-integrable
+                      g-is-integrable]
+                  @conclusion-the-sum-is-integrable |
+                    integrable(addIntegrand(f, g))
+                    [using specialize anIntegrandWithAnIntegralIsIntegrable(addIntegrand(f, g),
+                      add(integral(f), integral(g))) the-sum-integrates]
+                }
+              @g-integrable-implies-the-sum-is |
+                integrable(g) -> integrable(addIntegrand(f, g))
+                [by discharge given-g-is-integrable]
+            }
+          @f-integrable-implies-the-sum-is |
+            integrable(f) -> integrable(g) -> integrable(addIntegrand(f, g))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-g |
+        forall g: Integrand; integrable(f) -> integrable(g) -> integrable(addIntegrand(f, g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; integrable(f) -> integrable(g) -> integrable(addIntegrand(f, g))
+    [by generalize generalize-f]
+qed
+
+// The scaling rule, at the integral.
+lemma aScalingIntegratesToTheScaledIntegral:
+  forall lambda: Real; forall f: Integrand;
+    integrable(f) ->
+    integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @f-is-integrable |
+                integrable(f)
+                [by hypothesis given-f-is-integrable]
+              @f-integrates |
+                integratesTo(f, LEFT, RIGHT, integral(f))
+                [using specialize anIntegrableIntegrandIntegratesToItsIntegral(f) f-is-integrable]
+              @conclusion-the-scaling-integrates |
+                integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+                [using specialize aScaledIntegrandIntegratesToTheScaledValue(lambda, f, LEFT, RIGHT,
+                  integral(f)) f-integrates]
+            }
+          @f-integrable-implies-the-scaling-rule |
+            integrable(f) ->
+            integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-f |
+        forall f: Integrand;
+          integrable(f) ->
+          integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand;
+      integrable(f) ->
+      integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+    [by generalize generalize-lambda]
+qed
+
+// A scaled integrable integrand is integrable, to the scaled integral.
+theorem aScaledIntegrableIntegrandIsIntegrable:
+  forall lambda: Real; forall f: Integrand; integrable(f) -> integrable(scaleIntegrand(lambda, f))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @f-is-integrable |
+                integrable(f)
+                [by hypothesis given-f-is-integrable]
+              @the-scaling-integrates |
+                integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+                [using specialize aScalingIntegratesToTheScaledIntegral(lambda, f) f-is-integrable]
+              @conclusion-the-scaling-is-integrable |
+                integrable(scaleIntegrand(lambda, f))
+                [using specialize anIntegrandWithAnIntegralIsIntegrable(scaleIntegrand(lambda, f),
+                  scale(lambda, integral(f))) the-scaling-integrates]
+            }
+          @f-integrable-implies-the-scaling-is |
+            integrable(f) -> integrable(scaleIntegrand(lambda, f))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-f |
+        forall f: Integrand; integrable(f) -> integrable(scaleIntegrand(lambda, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand; integrable(f) -> integrable(scaleIntegrand(lambda, f))
+    [by generalize generalize-lambda]
+qed
+
+// Scaling a value by −1 negates it.
+lemma aScalingByMinusOneNegates: forall w: Value; scale(negReal(ONE), w) = neg(w)
+proof
+  @conclusion |
+    forall w: Value; scale(negReal(ONE), w) = neg(w)
+    [using model(vector.ValueIsAVectorSpace) module.scaleByMinusOne]
+qed
+
+// A negation is the scaling by −1, at every value.
+lemma aNegationIsTheScalingByMinusOne:
+  forall f: Integrand; negIntegrand(f) = scaleIntegrand(negReal(ONE), f)
+proof
+  @the-values-agree |
+    forall f: Integrand; forall t: Real;
+      valueAt(negIntegrand(f), t) = valueAt(scaleIntegrand(negReal(ONE), f), t)
+    [using simplify_quantified valueAtNeg valueAtScale aScalingByMinusOneNegates]
+  @generalize-f |
+    fix f: Integrand {
+      @the-values-agree-at-f |
+        forall t: Real; valueAt(negIntegrand(f), t) = valueAt(scaleIntegrand(negReal(ONE), f), t)
+        [by apply_at(f) the-values-agree]
+      @conclusion-the-integrands-agree |
+        negIntegrand(f) = scaleIntegrand(negReal(ONE), f)
+        [using specialize vector.integrandExtensionality(negIntegrand(f),
+          scaleIntegrand(negReal(ONE), f)) the-values-agree-at-f]
+    }
+  @conclusion |
+    forall f: Integrand; negIntegrand(f) = scaleIntegrand(negReal(ONE), f)
+    [by generalize generalize-f]
+qed
+
+// A negated integrable integrand is the scaling by −1 of an integrable one.
+theorem aNegatedIntegrableIntegrandIsIntegrable:
+  forall f: Integrand; integrable(f) -> integrable(negIntegrand(f))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @given-f-is-integrable |
+        assume integrable(f) {
+          @f-is-integrable |
+            integrable(f)
+            [by hypothesis given-f-is-integrable]
+          @the-scaling-by-minus-one-is-integrable |
+            integrable(scaleIntegrand(negReal(ONE), f))
+            [using specialize aScaledIntegrableIntegrandIsIntegrable(negReal(ONE), f)
+              f-is-integrable]
+          @the-negation-is-the-scaling |
+            negIntegrand(f) = scaleIntegrand(negReal(ONE), f)
+            [using specialize aNegationIsTheScalingByMinusOne(f)]
+          @conclusion-the-negation-is-integrable |
+            integrable(negIntegrand(f))
+            [by rewrite the-negation-is-the-scaling the-scaling-by-minus-one-is-integrable]
+        }
+      @f-integrable-implies-the-negation-is |
+        integrable(f) -> integrable(negIntegrand(f))
+        [by discharge given-f-is-integrable]
+    }
+  @conclusion |
+    forall f: Integrand; integrable(f) -> integrable(negIntegrand(f))
+    [by generalize generalize-f]
+qed
+
+// -- the integral is linear -----------------------------------------------------------------------
+
+// A difference of integrable integrands is integrable: it is the sum with a negation.
+lemma aDifferenceOfIntegrableIntegrandsIsIntegrable:
+  forall f, g: Integrand; integrable(f) -> integrable(g) -> integrable(subIntegrand(f, g))
+proof
+  @sub-is-adding-the-negation |
+    forall f1, f2: Integrand; subIntegrand(f1, f2) = addIntegrand(f1, negIntegrand(f2))
+    [by definition subIntegrand]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @given-g-is-integrable |
+                assume integrable(g) {
+                  @f-is-integrable |
+                    integrable(f)
+                    [by hypothesis given-f-is-integrable]
+                  @g-is-integrable |
+                    integrable(g)
+                    [by hypothesis given-g-is-integrable]
+                  @the-negation-of-g-is-integrable |
+                    integrable(negIntegrand(g))
+                    [using specialize aNegatedIntegrableIntegrandIsIntegrable(g) g-is-integrable]
+                  @the-sum-with-the-negation-is-integrable |
+                    integrable(addIntegrand(f, negIntegrand(g)))
+                    [using specialize aSumOfIntegrableIntegrandsIsIntegrable(f, negIntegrand(g))
+                      f-is-integrable the-negation-of-g-is-integrable]
+                  @the-difference-unfolds |
+                    subIntegrand(f, g) = addIntegrand(f, negIntegrand(g))
+                    [using specialize sub-is-adding-the-negation(f, g)]
+                  @conclusion-the-difference-is-integrable |
+                    integrable(subIntegrand(f, g))
+                    [by rewrite the-difference-unfolds the-sum-with-the-negation-is-integrable]
+                }
+              @g-integrable-implies-the-difference-is |
+                integrable(g) -> integrable(subIntegrand(f, g))
+                [by discharge given-g-is-integrable]
+            }
+          @f-integrable-implies-the-difference-is |
+            integrable(f) -> integrable(g) -> integrable(subIntegrand(f, g))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-g |
+        forall g: Integrand; integrable(f) -> integrable(g) -> integrable(subIntegrand(f, g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; integrable(f) -> integrable(g) -> integrable(subIntegrand(f, g))
+    [by generalize generalize-f]
+qed
+
+// The sum integrates to the sum of the integrals, which is therefore its integral.
+theorem theIntegralOfASumIsTheSumOfTheIntegrals:
+  forall f, g: Integrand;
+    integrable(f) -> integrable(g) -> integral(addIntegrand(f, g)) = add(integral(f), integral(g))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @given-g-is-integrable |
+                assume integrable(g) {
+                  @f-is-integrable |
+                    integrable(f)
+                    [by hypothesis given-f-is-integrable]
+                  @g-is-integrable |
+                    integrable(g)
+                    [by hypothesis given-g-is-integrable]
+                  @the-sum-is-integrable |
+                    integrable(addIntegrand(f, g))
+                    [using specialize aSumOfIntegrableIntegrandsIsIntegrable(f, g) f-is-integrable
+                      g-is-integrable]
+                  @the-sum-integrates |
+                    integratesTo(addIntegrand(f, g), LEFT, RIGHT, add(integral(f), integral(g)))
+                    [using specialize aSumIntegratesToTheSumOfTheIntegrals(f, g) f-is-integrable
+                      g-is-integrable]
+                  @conclusion-the-integral-adds |
+                    integral(addIntegrand(f, g)) = add(integral(f), integral(g))
+                    [using specialize theIntegralIsAnyValueIntegratedTo(addIntegrand(f, g),
+                      add(integral(f), integral(g))) the-sum-integrates]
+                }
+              @g-integrable-implies-the-integral-adds |
+                integrable(g) -> integral(addIntegrand(f, g)) = add(integral(f), integral(g))
+                [by discharge given-g-is-integrable]
+            }
+          @f-integrable-implies-the-integral-adds |
+            integrable(f) ->
+            integrable(g) ->
+            integral(addIntegrand(f, g)) = add(integral(f), integral(g))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-g |
+        forall g: Integrand;
+          integrable(f) ->
+          integrable(g) ->
+          integral(addIntegrand(f, g)) = add(integral(f), integral(g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand;
+      integrable(f) -> integrable(g) -> integral(addIntegrand(f, g)) = add(integral(f), integral(g))
+    [by generalize generalize-f]
+qed
+
+// The scaling integrates to the scaled integral, which is therefore its integral.
+theorem theIntegralOfAScalingIsTheScaledIntegral:
+  forall lambda: Real; forall f: Integrand;
+    integrable(f) -> integral(scaleIntegrand(lambda, f)) = scale(lambda, integral(f))
+proof
+  @generalize-lambda |
+    fix lambda: Real {
+      @generalize-f |
+        fix f: Integrand {
+          @given-f-is-integrable |
+            assume integrable(f) {
+              @f-is-integrable |
+                integrable(f)
+                [by hypothesis given-f-is-integrable]
+              @the-scaling-is-integrable |
+                integrable(scaleIntegrand(lambda, f))
+                [using specialize aScaledIntegrableIntegrandIsIntegrable(lambda, f) f-is-integrable]
+              @the-scaling-integrates |
+                integratesTo(scaleIntegrand(lambda, f), LEFT, RIGHT, scale(lambda, integral(f)))
+                [using specialize aScalingIntegratesToTheScaledIntegral(lambda, f) f-is-integrable]
+              @conclusion-the-integral-scales |
+                integral(scaleIntegrand(lambda, f)) = scale(lambda, integral(f))
+                [using specialize theIntegralIsAnyValueIntegratedTo(scaleIntegrand(lambda, f),
+                  scale(lambda, integral(f))) the-scaling-integrates]
+            }
+          @f-integrable-implies-the-integral-scales |
+            integrable(f) -> integral(scaleIntegrand(lambda, f)) = scale(lambda, integral(f))
+            [by discharge given-f-is-integrable]
+        }
+      @discharge-f |
+        forall f: Integrand;
+          integrable(f) -> integral(scaleIntegrand(lambda, f)) = scale(lambda, integral(f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall lambda: Real; forall f: Integrand;
+      integrable(f) -> integral(scaleIntegrand(lambda, f)) = scale(lambda, integral(f))
+    [by generalize generalize-lambda]
+qed
+
+// -- what linearity gives -------------------------------------------------------------------------
+
+// The integral of a difference is the difference of the integrals, a law of every linear map.
+theorem theIntegralOfADifferenceIsTheDifferenceOfTheIntegrals:
+  forall f: Integrand;
+    integrable(f) ->
+    forall g: Integrand;
+      integrable(g) -> integral(subIntegrand(f, g)) = sub(integral(f), integral(g))
+proof
+  @conclusion |
+    forall f: Integrand;
+      integrable(f) ->
+      forall g: Integrand;
+        integrable(g) -> integral(subIntegrand(f, g)) = sub(integral(f), integral(g))
+    [using model(TheIntegralIsLinear) linear.phiPreservesSub]
+qed
