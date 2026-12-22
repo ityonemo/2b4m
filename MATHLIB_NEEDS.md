@@ -106,3 +106,14 @@ Undefined symbols, no std target yet. Std target for all of them is a file under
 |---|---|---|
 | `x ∈ w.1` for an integer x | `placeContainsInteger(w, y)` | `std/field/number-field.b4m` |
 | `star w` | `starPlace(w)` | `std/field/number-field.b4m` |
+
+## Rings and p-adic fields (`mathlib-lib.b4m`)
+
+| Mathlib | placeholders | std target |
+|---|---|---|
+| commutative rings and ring maps, ℂ as a ring, `PadicAlgCl p` | `RingStructure`, `RingHomomorphism`, `sourceOfHomomorphism`, `targetOfHomomorphism`, `composeHomomorphisms`, `COMPLEX_RING`, `padicAlgebraicClosure` | `std/ring.b4m`, `std/padic.b4m` |
+| `Injective`, `≃+*`, `Countable`, `IsAlgClosed`, `#ℂ = #L` | `isInjectiveHomomorphism`, `isIsomorphism`, `isCountableRing`, `isAlgebraicallyClosedField`, `hasTheCardinalityOfTheComplexNumbers` | `std/ring.b4m` |
+| `ι : ℂ ≃+* PadicAlgCl p`, its prime, `‖complexToCp ι x‖` | `PadicEmbedding`, `primeOfEmbedding`, `embeddedNorm` | `std/padic.b4m` |
+| `IsAlgebraic ℚ x` | `isAlgebraicOverTheRationals` | `std/field.b4m` |
+| `ℚ_[p]`, its prime and norms | `PadicNumber`, `primeOfPadicNumber`, `padicNumberNorm`, `normInTheAlgebraicClosure` | `std/padic.b4m` |
+| `PadicAlgCl.norm_extends` | hole `theNormOfAPadicNumberIsTheNormOfItsImageInTheAlgebraicClosure` | `std/padic.b4m` |
