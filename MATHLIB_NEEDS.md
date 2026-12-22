@@ -69,3 +69,25 @@ The other files' placeholders (`Place`, `UnitClass`, `totient`, `chowlaSelbergCo
 `logDerivMean`, `weightedLambdaSum`, `bigOmega`, `ComplexFamily`, `Twist`, and the data accessors)
 are not Mathlib items: they are the reference's own definitions, declared undefined in the file that
 mirrors their Lean module.
+
+## Algebraic number theory and theta functions (`mathlib-lib.b4m`)
+
+Undefined symbols, no std target yet. Std target for all of them is a file under `std/field/` or `std/complex/`.
+
+| Mathlib | placeholders |
+|---|---|
+| ideals of `𝓞 F`, different ideal | `IntegerIdeal`, `fieldOfIdeal`, `natInIdealSquare`, `idealDividesDifferent`, `spanDividesDifferent`, `differentIsSpanOf`, `adjoinIsAll`, `generatesOverRationals` |
+| ℤ[X] and `aeval` | `IntPolynomial`, `aevalInteger`, `aevalDerivative`, `zeroInteger` |
+| Gaussian theta series | `gaussianMonomial`, `gaussianTheta`, `gaussianThetaChar`, `gaussianThetaMobius`, `gaussianThetaIsSummable`, `thetaTailIntegral`, `thetaTailIntegralChar` |
+| Mellin transforms, `LSeries` | `gaussianMellin`, `mellinOfGaussianTheta`, `mellinOfGaussianThetaChar`, `mellinTransform`, `lSeries`, and their differentiability and measurability predicates |
+| Gauss sums | `gaussSumNorm`, `partialCharacterSumNorm` |
+| compact sets in ℂ | `ComplexSet`, `isCompactSet`, `inComplexSet` |
+
+## p-adic norms (`mathlib-seesaw.b4m`)
+
+| Mathlib | placeholder | std target |
+|---|---|---|
+| `((q : ℚ) : ℝ)` | `ratToReal` | `std/rational` |
+| `‖(q : ℂ_[l])‖` | `padicAbsOfRat` | none |
+| `‖l‖ ^ g l`, `∑ g l * log l` | `padicAbsOfPrimePower`, `exponentLogSum` | none |
+| finite sets of primes, exponent families | `NatSet`, `ExponentFamily`, `isInNatSet`, `vanishesOutside` | none |
