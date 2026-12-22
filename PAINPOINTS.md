@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 78 or higher** (77 is the highest number ever used); bump this line
+entry. **A new entry takes 80 or higher** (79 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -79,7 +79,7 @@ through their Internals holes fail as a citation cycle. Mechanically expanding e
 use of a hole produces such cycles (for example `lib/weil/dual-pair.b4m` and
 `lib/weil/mixed-model.b4m`); the fix is to drop the back edge by hand. The same basename in two Lean
 namespaces (`norm_finMultiplier_sq`) also collides once the namespace is stripped.
-The mutual imports of `lib/class-field` (`places` imports `hecke-l`, `hecke-l` needs `hecke-character`, which imports `places`) stay encoded as need-holes in `mathlib-d3.b4m` citing `grh-2b4m still needs lib/class-field/...`; only a split of `hecke-l.b4m` along the Lean module boundary removes them.
+The statements of `lib/class-field/hecke-l.b4m` live in the module that owns them (`hecke-character.b4m`, `adelic/unitary.b4m`), which lets `hecke-character` cite `places` directly. The need-holes that remain in `mathlib-d3.b4m` are those whose target mirror imports `mathlib-d3` and whose own Internals hole lists the need as an antecedent (`places`, `global`, `weil/unramified`, `gln/schur-module`, `weil/construction`).
 
 **74. Lemma names with non-ASCII letters or primes have no stable `.b4m` identifier.** Lean names
 such as `ϱ_swap`, `mem_Γ_iff_range` or `det_kronecker'` must be transliterated to a camelCase
@@ -87,3 +87,5 @@ theorem name by hand; a transliteration that drops the non-ASCII letters (`isOpe
 `isOpen_`) silently collides with a different lemma.
 
 **77. A `hole` with a schema parameter list passes strict `check` as "fully verified".** `hole h(measure(Point) => Value): forall p: Point; bounded(p)`, instantiated by `[using instantiation h((fun p: Point => measure(p)))]`, checks strict with no uncited-hole error, and `--axioms` lists it as a plain axiom with no HOLE marker. The same statement without the parameter list is rejected by strict as an uncited hole (`--draft` allows it); the parameter list is the one line that differs. So a bare hole can be hidden from the disclosure that every other bare hole gets. Where it matters: `holes.pl` in `examples/grh-lean/2b4m` reads only the hole's own text, so a schema hole there is invisible to both the checker and `holes.pl`; `TYPECLASSES-GUIDANCE.md` forbids them by convention.
+
+**79. UNCONFIRMED, watch for it: a hole whose antecedent is proved through a theory import from a mirror whose own Internals hole lists that antecedent.** No minimal fixture yet. A hole is an axiom to the kernel, so the loop is a phase-3 ordering problem (each such hole must be filled before its consumer), not a checker unsoundness; what is missing is a tool that walks hole antecedents and reports the loop. Repointing `mathlib-d3.b4m`'s need-hole `theNormOfTheAdeleExtensionAtAnEmbeddingDeterminesTheValuationOfTheIdeleAtTheInducedPlaceStated` to `[using theory(places) …]` passed `check --draft` on every file, although the cited theorem's own `…Internals` hole (in `lib/class-field/places.b4m`) lists that need among its antecedents, so the Internals hole would be assumed to follow from itself. The engine accepts import cycles and reports no proof-graph cycle through holes. Where it matters: the need-holes of `mathlib-d3.b4m` and `mathlib-d7.b4m` that cite a mirror file; only a dependency walk of the hole antecedents (not `check`) shows the cycle.
