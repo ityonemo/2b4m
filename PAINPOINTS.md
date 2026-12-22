@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 69 or higher** (68 is the highest number ever used); bump this line
+entry. **A new entry takes 72 or higher** (71 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -46,3 +46,20 @@ carrier transfers the proof through a model (`ring.nonzero <- nonzero`). Citing 
 its root, `definition(ring.nonzero)`, passes in both; that one spelling is the only difference
 (`std/field.b4m`'s `noZeroDivisors`, transferred by `std/complex.b4m`). `std/field.b4m` and
 `std/field/commutative.b4m` cite it at the root for this reason.
+
+**69. A file-local `pred` and the `hole` or `theorem` that states it cannot share a name.** A file
+that restates a Lean statement as an opaque `pred X()` and also needs a theorem or hole for it
+must name the pred and the theorem apart, so every opaque-predicate mirror carries a second name
+(`…Holds()` for the predicate). Where it matters: `lib/adelic/*`, `lib/weil/*` and
+`new/seesaw/*` in `examples/grh-lean/2b4m`, where one hole per Lean lemma is stated over a
+nullary pred.
+
+**70. `2b4m fmt` breaks a long `[by cite name]` step across two lines.** A script that finds
+proof steps by pattern must allow whitespace, including a newline, between `cite` and the name.
+Where it matters: `holes.pl` in `examples/grh-lean/2b4m`, which classifies a hole by its
+`by cite` or `specialize` step.
+
+**71. The no-Python hook blocks any shell command that names both Python and a `.b4m` path.** The
+block applies even when the file being edited is a helper script rather than a proof file. Where
+it matters: the helper scripts the GRH agents keep in the scratchpad (`gen.pl`, `leaf.pl` and
+others); editing them with perl avoids it.
