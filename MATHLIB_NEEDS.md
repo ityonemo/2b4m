@@ -99,3 +99,10 @@ Undefined symbols, no std target yet. Std target for all of them is a file under
 | complex square matrices, `PosSemidef` | `ComplexMatrix`, `isPositiveSemidefinite` | `std/matrix` |
 | `‖det z‖`, `∏ ‖z i i‖`, block-determinant products, `Θ + Θᴴ − H`, `2ⁿ‖det Θ‖` | `determinantNorm`, `diagonalNormProduct`, `diagonalBlocksNormProduct`, `offDiagonalBlockNormSquared`, `hermitianDefect`, `twoPowerSizeTimesDeterminantNorm` | `std/matrix` |
 | CM fields, `IsCMField`, `rootDiscr` | `CMField`, `numberFieldOf`, `isCMField`, `rootDiscriminant` | `std/field/number-field.b4m` |
+
+## Number-field places, further (`mathlib-dataexist.b4m`)
+
+| Mathlib | placeholder | std target |
+|---|---|---|
+| `x ∈ w.1` for an integer x | `placeContainsInteger(w, y)` | `std/field/number-field.b4m` |
+| `star w` | `starPlace(w)` | `std/field/number-field.b4m` |
