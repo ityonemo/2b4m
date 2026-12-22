@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 77 or higher** (76 is the highest number ever used); bump this line
+entry. **A new entry takes 78 or higher** (77 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -79,26 +79,11 @@ through their Internals holes fail as a citation cycle. Mechanically expanding e
 use of a hole produces such cycles (for example `lib/weil/dual-pair.b4m` and
 `lib/weil/mixed-model.b4m`); the fix is to drop the back edge by hand. The same basename in two Lean
 namespaces (`norm_finMultiplier_sq`) also collides once the namespace is stripped.
+The mutual imports of `lib/class-field` (`places` imports `hecke-l`, `hecke-l` needs `hecke-character`, which imports `places`) stay encoded as need-holes in `mathlib-d3.b4m` citing `grh-2b4m still needs lib/class-field/...`; only a split of `hecke-l.b4m` along the Lean module boundary removes them.
 
 **74. Lemma names with non-ASCII letters or primes have no stable `.b4m` identifier.** Lean names
 such as `ϱ_swap`, `mem_Γ_iff_range` or `det_kronecker'` must be transliterated to a camelCase
 theorem name by hand; a transliteration that drops the non-ASCII letters (`isOpen_Ô` becomes
 `isOpen_`) silently collides with a different lemma.
 
-**75. A nullary opaque predicate cannot carry a Lean instance hypothesis.** A statement mirrored as
-`pred XHolds()` has no binder for `[StablyUnram E]` or `[IsCMField E]`, so the guard can only live in
-the quoting comment. Restoring it means giving the predicate an `E: CMField` parameter and rewriting
-the theorem, its Internals hole and every consumer's hole antecedent and step to
-`forall E: CMField; isStablyUnramified(E) -> XHolds(E)` (for example
-`lib/adelic/space-operations.b4m::theStarOfTheNormMinusOneAdeleTimesItselfIsMinusOne`, whose
-consumers sit in `lib/weil/dual-pair.b4m`). A step must restate the derived statement exactly, so
-each consumer breaks until it is rewritten.
-
-**76. Mutually importing Lean modules in `lib/class-field` stay encoded as need-holes.** Lean's
-`Places/AdeleNorm` imports `HeckeL/EulerProduct`, `HeckeL` imports `HeckeCharacter`, and
-`HeckeCharacter` imports `Places`. With one `.b4m` per directory `places.b4m` imports
-`hecke-l.b4m`, so `hecke-l.b4m` cannot cite `places.b4m` or `hecke-character.b4m`; the uses sit in
-`mathlib-d3.b4m` as holes citing `grh-2b4m still needs lib/class-field/...`
-(`theNormOfTheAdeleExtensionAtAnEmbeddingDeterminesTheValuationOfTheIdeleAtTheInducedPlaceStated`
-among them) even though `places.b4m` states the lemma. Only a split of `hecke-l.b4m` along the Lean
-module boundary removes them.
+**77. A `hole` with a schema parameter list passes strict `check` as "fully verified".** `hole h(measure(Point) => Value): forall p: Point; bounded(p)`, instantiated by `[using instantiation h((fun p: Point => measure(p)))]`, checks strict with no uncited-hole error, and `--axioms` lists it as a plain axiom with no HOLE marker. The same statement without the parameter list is rejected by strict as an uncited hole (`--draft` allows it); the parameter list is the one line that differs. So a bare hole can be hidden from the disclosure that every other bare hole gets. Where it matters: `holes.pl` in `examples/grh-lean/2b4m` reads only the hole's own text, so a schema hole there is invisible to both the checker and `holes.pl`; `TYPECLASSES-GUIDANCE.md` forbids them by convention.
