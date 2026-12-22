@@ -117,3 +117,9 @@ Undefined symbols, no std target yet. Std target for all of them is a file under
 | `IsAlgebraic ℚ x` | `isAlgebraicOverTheRationals` | `std/field.b4m` |
 | `ℚ_[p]`, its prime and norms | `PadicNumber`, `primeOfPadicNumber`, `padicNumberNorm`, `normInTheAlgebraicClosure` | `std/padic.b4m` |
 | `PadicAlgCl.norm_extends` | hole `theNormOfAPadicNumberIsTheNormOfItsImageInTheAlgebraicClosure` | `std/padic.b4m` |
+
+## Number-field place counts (`mathlib-auditA.b4m`)
+
+| Mathlib | placeholder | std target |
+|---|---|---|
+| `numInfPlaces E` | `infinitePlaceCountOfField(E: CMField)` | `std/field/number-field.b4m` |
