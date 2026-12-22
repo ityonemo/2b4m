@@ -118,6 +118,15 @@ but not bound to it.
 That directory is inside the `examples/grh-lean` submodule. The user has authorized editing it
 for this work: each change commits in the submodule, and 2b4m commits the pointer bump.
 
+**Decided (user, 2026-12-21):**
+- Each Lean definition becomes a declared but undefined symbol in the file that owns it, with a
+  comment naming the Lean definition. Its defining facts are bare `hole`s for phase 3.
+- One 2b4m file per `New/` file (219). `Lib/` is collapsed to one file per directory (about
+  25), split later if phase 3 wants it finer. `Lib/` is the reference's own theory, not
+  Mathlib, so its results are internals, not `cites "std/…"` holes.
+- Top-down from the five statements and `New/Main.lean`, breadth-first through the imports,
+  every layer committed `--draft`-green.
+
 **The shape of each file:**
 - Its headline result is a `theorem`, proved by citing `<headline>Internals`.
 - `<headline>Internals` is a bare `hole` stating the argument's skeleton,
