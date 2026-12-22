@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 72 or higher** (71 is the highest number ever used); bump this line
+entry. **A new entry takes 75 or higher** (74 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -63,3 +63,24 @@ Where it matters: `holes.pl` in `examples/grh-lean/2b4m`, which classifies a hol
 block applies even when the file being edited is a helper script rather than a proof file. Where
 it matters: the helper scripts the GRH agents keep in the scratchpad (`gen.pl`, `leaf.pl` and
 others); editing them with perl avoids it.
+
+**72. A `forall` antecedent in an `->` chain takes the rest of the chain into its body.** In
+`hole H: forall x: S; P(x) -> Q() -> R()` the quantifier scopes over everything to its right, so a
+hole whose antecedents include a quantified statement must parenthesise that antecedent:
+`(forall x: S; P(x)) -> Q() -> R()`. Without the parentheses the check fails with "schema instance
+... has no antecedent left for this premise". Where it matters: antecedents that restate a
+quantified mirror theorem, such as `theFieldIsDenseInItsFiniteAdeles`, in `lib/class-field/places.b4m`
+(`theAdeleExtensionOfAPlaceEmbeddingIsContinuous`).
+
+**73. A mirrored Lean module directory with mutual imports forces citation cycles between holes.**
+Mirroring `Lib/<Dir>` as one file per directory puts lemmas that the Lean source orders by module
+into one `.b4m` file, where a theorem must precede its use and two theorems that cite each other
+through their Internals holes fail as a citation cycle. Mechanically expanding every cross-lemma
+use of a hole produces such cycles (for example `lib/weil/dual-pair.b4m` and
+`lib/weil/mixed-model.b4m`); the fix is to drop the back edge by hand. The same basename in two Lean
+namespaces (`norm_finMultiplier_sq`) also collides once the namespace is stripped.
+
+**74. Lemma names with non-ASCII letters or primes have no stable `.b4m` identifier.** Lean names
+such as `ϱ_swap`, `mem_Γ_iff_range` or `det_kronecker'` must be transliterated to a camelCase
+theorem name by hand; a transliteration that drops the non-ASCII letters (`isOpen_Ô` becomes
+`isOpen_`) silently collides with a different lemma.
