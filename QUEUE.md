@@ -137,7 +137,7 @@ for this work: each change commits in the submodule, and 2b4m commits the pointe
 **What std lacks from Mathlib.** A Mathlib definition becomes an undefined symbol, and a Mathlib
 result becomes `hole someTheorem cites "std/…:someTheorem"`, where the locator is the std file
 and name the theorem should eventually have. Both live in `examples/grh-lean/2b4m/mathlib.b4m`,
-and each is recorded in `MATHLIB_NEEDS.md`, the phase-2 worklist. Phase-2 entries in this file
+and each is recorded in `examples/grh-lean/2b4m/GAPS.md` Part 2, the phase-2 worklist. Phase-2 entries in this file
 are drawn from it, placed where their consumers make them reasonable, on either side of the
 matrix design.
 
