@@ -91,3 +91,11 @@ Undefined symbols, no std target yet. Std target for all of them is a file under
 | `‖(q : ℂ_[l])‖` | `padicAbsOfRat` | none |
 | `‖l‖ ^ g l`, `∑ g l * log l` | `padicAbsOfPrimePower`, `exponentLogSum` | none |
 | finite sets of primes, exponent families | `NatSet`, `ExponentFamily`, `isInNatSet`, `vanishesOutside` | none |
+
+## Matrices and CM fields (`mathlib-lib.b4m`)
+
+| Mathlib | placeholder | std target |
+|---|---|---|
+| complex square matrices, `PosSemidef` | `ComplexMatrix`, `isPositiveSemidefinite` | `std/matrix` |
+| `‖det z‖`, `∏ ‖z i i‖`, block-determinant products, `Θ + Θᴴ − H`, `2ⁿ‖det Θ‖` | `determinantNorm`, `diagonalNormProduct`, `diagonalBlocksNormProduct`, `offDiagonalBlockNormSquared`, `hermitianDefect`, `twoPowerSizeTimesDeterminantNorm` | `std/matrix` |
+| CM fields, `IsCMField`, `rootDiscr` | `CMField`, `numberFieldOf`, `isCMField`, `rootDiscriminant` | `std/field/number-field.b4m` |
