@@ -50,3 +50,22 @@ one in std, its placeholder becomes an alias and its entry here is deleted.
 | inverse character's modulus | `theInverseCharacterHasTheSameModulus` | `std/theories/dirichlet/character.b4m` |
 | `DirichletCharacter.LFunction_changeLevel` | `aZeroCarriesToTheInducedCharacter` | `std/theories/dirichlet/lfunction.b4m` |
 | `DirichletCharacter.changeLevel_eq_one_iff` | `anInducedCharacterIsPrincipalExactlyWhenTheOriginalIs` | `std/theories/dirichlet/character.b4m` |
+
+## Number fields and the data of the proof (`mathlib-dataexist.b4m`)
+
+The parallel descent declared these as undefined symbols in `examples/grh-lean/2b4m/mathlib-dataexist.b4m`;
+none has a std target yet. Number fields have no indexed sorts, so a field is a value of one sort
+and every operation takes its field.
+
+| Mathlib | placeholder | std target |
+|---|---|---|
+| `NumberField F`, `FinitePlace F`, `𝓞 F` | opaque sorts `NumberField`, `FinitePlace`, `RingInteger`, with `fieldOfPlace`, `fieldOfInteger` | `std/field/number-field.b4m` |
+| `↑n ∈ w.1`, `w.q`, `(span {y}).absNorm` | `placeContainsNat`, `placeNorm`, `spanNorm` | `std/field/number-field.b4m` |
+| ring operations on `𝓞 F` | `mulInteger`, `starInteger`, `natCastInteger` | `std/field/number-field.b4m` |
+| ideal predicates, class number, families of places | `spanOfNatIsProduct`, `productOfPlacesIsPrincipal`, `classNumber`, `PlaceFamily`, `placeAt` | `std/field/number-field.b4m` |
+| `Nat.ModEq`, `Nat.log`, `Int.natAbs`, `q ^ o ≡ 1 [mod m]`, `IsCoprime`, `(ν : ZMod m)` | `congruentMod`, `natLog`, `natAbs`, `intPowerIsOneMod`, `isCoprimeToNat`, `residueOfInt` | `std/integer`, `std/peano` |
+
+The other files' placeholders (`Place`, `UnitClass`, `totient`, `chowlaSelbergConst`, `lambdaClass`,
+`logDerivMean`, `weightedLambdaSum`, `bigOmega`, `ComplexFamily`, `Twist`, and the data accessors)
+are not Mathlib items: they are the reference's own definitions, declared undefined in the file that
+mirrors their Lean module.
