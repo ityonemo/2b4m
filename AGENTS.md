@@ -44,6 +44,7 @@ editing any proof, and the std or aata guide for those directories.
 - `PINNED.md` — unscheduled items, each independently startable.
 - `PAINPOINTS.md` — known rough edges and bugs; numbers are stable and citable.
 - `examples/grh-lean/2b4m/GAPS.md` — what std needs for the GRH: Part 1 the design gaps, Part 2 the Mathlib phase-2 worklist.
+- `examples/grh-lean/2b4m/WAVES.md` — the GRH breakup: file structure, conventions, and the wave cycle (read before touching `examples/grh-lean/2b4m/`).
 
 ## Rules that are easy to break
 

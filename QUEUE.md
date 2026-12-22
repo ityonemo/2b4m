@@ -100,6 +100,8 @@ way to GRH that would use it.
 
 ## Then: GRH phase 1 — break the proof into parallel files
 
+File structure, conventions and the wave cycle: `examples/grh-lean/2b4m/WAVES.md`.
+
 GRH runs in three phases. This one makes the proof parallel. Phase 2 fills std with what Phase 1
 borrows from Mathlib, and phase 3 proves the internals.
 
