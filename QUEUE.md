@@ -14,6 +14,33 @@ reader actually needs.
 
 ---
 
+## Next: a schema hole is disclosed like any other hole (PAINPOINTS 77)
+
+A `hole` with a parameter list (`hole h(measure(Point) => Value): …`), used by
+`[using instantiation h((fun p: Point => …))]`, passes strict `check` as "fully verified" and
+`--axioms` lists it as a plain axiom with no HOLE marker. The same hole without the parameter list
+is rejected by strict. Make a schema hole behave as a bare hole does: strict rejects it, `--draft`
+allows it, `--axioms` marks it, and `hole h(…) cites "…"` passes as a cited hole. A fixture pair
+(the schema hole, and the same statement without parameters) pins both modes. Delete PAINPOINTS 77
+when it lands.
+
+## Next: `fmt` keeps `[by cite name]` on one line (PAINPOINTS 70)
+
+`2b4m fmt` breaks a long `[by cite name]` step across two lines, so a script that finds steps by
+pattern has to allow a newline between `cite` and the name (`holes.pl` in
+`examples/grh-lean/2b4m` does). Decide whether `fmt` should keep a justification whose only
+argument is one name on one line; if so, change the renderer and re-`fmt` the corpus. Delete
+PAINPOINTS 70 when it lands.
+
+## Next: investigate a definition cited through a `pred` alias in a transferred proof (PAINPOINTS 66)
+
+In a file with `pred nonzero = ring.nonzero`, `[by definition nonzero]` checks in that file but
+fails with `unknown statement 'nonzero'` when a carrier transfers the proof through a model
+(`ring.nonzero <- nonzero`); citing `definition(ring.nonzero)` passes in both. Find out why the
+alias spelling does not resolve in the transfer (`std/field.b4m`'s `noZeroDivisors`, transferred by
+`std/complex.b4m`, is the instance), fix it or record the boundary, and then `std/field.b4m` and
+`std/field/commutative.b4m` may cite at the alias. Delete PAINPOINTS 66 when it lands.
+
 ## Next: linearity and vector spaces
 
 Linearity sits on a module and vector-space layer. ℝ-valued limits, derivatives and integrals
