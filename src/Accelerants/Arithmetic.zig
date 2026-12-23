@@ -161,6 +161,13 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId, c: ast.
         const anchor = s.succ orelse s.add orelse s.zero orelse s.one orelse s.mul orelse s.sub orelse s.neg;
         if (anchor) |sym| s.nat = carrier.ofSymbol(site.ctx.interner, sym, .oper);
     }
+    // A carrier with a `recip` is a field: its order is dense, and the decision reads it over ℚ.
+    // Read over ℤ, `a < b -> b < a + 1 -> false` would hold of ℝ.
+    // Looked up where `read` demanded it: the laws' theory and the selected one.
+    for ([_]?InternPool.Index{ site.laws.ns, selected }) |maybe_ns| {
+        const ns = maybe_ns orelse continue;
+        if (resolveArithSym(site, &s, ns, "recip", .oper) != null) s.dense = true;
+    }
     // A well-known `nonneg` predicate: the theory's request to constrain its variables nonneg,
     // read as x ≥ 0 by the engine and injected per free var below. Resolved by IDENT lookup
     // (best-effort, no fetch/suspend) — it's a top-level alias, resolved in the read pass.
@@ -545,14 +552,14 @@ fn arithCountermodelFail(
     for (cm.values) |a| if (a.term == null) try free_values.append(site.ctx.arena, a);
     if (free_values.items.len == 0 and cm.opaques.len == 0)
         return site.fail(loc, "arithmetic: the statement is false", .{});
-    const Shown = struct { name: []const u8, value: i128 };
+    const Shown = struct { name: []const u8, value: i128, den: i128 };
     const shown = try site.ctx.arena.alloc(Shown, free_values.items.len);
     for (free_values.items, shown) |a, *out| {
         var orig = a.name;
         for (abs.names, abs.origs) |pn, on| if (pn == a.name) {
             orig = on;
         };
-        out.* = .{ .name = site.ctx.interner.stringBytes(try common.displayName(site, orig)), .value = a.value };
+        out.* = .{ .name = site.ctx.interner.stringBytes(try common.displayName(site, orig)), .value = a.value, .den = a.den };
     }
     std.mem.sort(Shown, shown, {}, struct {
         fn lessThan(_: void, x: Shown, y: Shown) bool {
@@ -563,6 +570,7 @@ fn arithCountermodelFail(
     var count: usize = 0;
     for (shown) |a| {
         msg.writer.print("{s}{s} := {d}", .{ if (count > 0) ", " else "", a.name, a.value }) catch return error.OutOfMemory;
+        if (a.den != 1) msg.writer.print("/{d}", .{a.den}) catch return error.OutOfMemory;
         count += 1;
     }
     for (cm.opaques) |lit| {

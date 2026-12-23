@@ -1289,8 +1289,10 @@ pub fn addTests(
     // translation, a doubled sum, a cited local premise. A false goal refuses in both modes.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := 0, b := 1, c := 0\n");
-    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := 0, b := 1, c := 0\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := -1, b := 0, c := 0\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := -1, b := 0, c := 0\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_dense_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_dense_bad.b4m:22:12: error: arithmetic: false at a := -1/2, b := 0\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_dense_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_dense_bad.b4m:22:12: error: arithmetic: false at a := -1/2, b := 0\n");
 
     // A ground numeral order over ℝ, a defined constant read through its clause. A false one
     // is refused in both modes, the clause pinning the constant's value.

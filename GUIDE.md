@@ -2759,7 +2759,9 @@ modes: `--fast` does not accept a goal its decision could not settle.
   [using arithmetic have]
 ```
 
-**Over an ordered field** such as ℝ, the order certifier combines strict hypotheses (the goal's
+**Over an ordered field** such as ℝ (a carrier whose theory declares `recip`), the decision
+reads variables over ℚ, not ℤ: `a < b -> b < add(a, ONE) -> false` is refuted at
+`a := -1/2, b := 0`. The order certifier combines strict hypotheses (the goal's
 antecedents and cited local premises) by transitivity, sums of bounds, and translation by a
 common addend. Every such step holds in any ordered field, so `[using arithmetic(real) h]`
 proves `add(a, c) < add(b, c)` from `h: a < b`, given `lessThanTransitive`,

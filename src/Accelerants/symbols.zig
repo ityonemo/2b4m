@@ -38,6 +38,10 @@ pub const Symbols = struct {
     /// nonneg(x) per bound variable when this is set. Absent → pure ℤ (no
     /// nonnegativity assumed anywhere).
     nonneg: ?SymId = null,
+    /// THE ORDER IS DENSE: the carrier is a field (its theory declares `recip`), so the decision
+    /// reads variables over ℚ, where a strict bound is not `>= 1` and nothing is discrete. Off,
+    /// the decision reads them over ℤ (or ℕ, with `nonneg`).
+    dense: bool = false,
     /// the same `nonneg` where it is a SIGN TEST rather than an assumption (ℤ): never read as
     /// x >= 0 of a variable, only what ℤ's gap lemmas ask of a gap.
     sign_test: ?SymId = null,

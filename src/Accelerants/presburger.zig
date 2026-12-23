@@ -18,6 +18,10 @@
 //! follow, and a bounded search recovers small countermodel values for the
 //! free variables. Arithmetic is checked i128; blowup hits an explicit work
 //! budget. Both failure modes are honest located errors, never verdicts.
+//!
+//! Over a FIELD (`Symbols.dense`) the same formula is read over ℚ: a strict
+//! bound is its own atom `L > 0`, there is no divisibility, and quantifiers are
+//! eliminated by Ferrante–Rackoff instead of Cooper (see `ferranteRackoff`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -51,8 +55,9 @@ pub const Verdict = union(enum) {
 /// A falsifying value for a free variable. `term` is set when the "variable" is
 /// an abstracted opaque subterm (mod(a,b), f(x)) rather than a named variable —
 /// the elaborator uses it to report the subterm as outside the linear fragment
-/// instead of surfacing a misleading atom-valued countermodel.
-pub const Assignment = struct { name: StrId, value: i128, term: ?TermId = null };
+/// instead of surfacing a misleading atom-valued countermodel. Over a dense carrier the value
+/// is the fraction `value / den` (`den > 0`); over ℤ `den` is 1.
+pub const Assignment = struct { name: StrId, value: i128, den: i128 = 1, term: ?TermId = null };
 
 pub const SatResult = union(enum) {
     unsat,
@@ -133,6 +138,8 @@ pub fn trace(arena: Allocator, pool: *Pool, symbols: Symbols, premises: []const 
     // set is out of this scope for now.
     if (premises.len != 0) return .not_applicable;
     if (symbols.nat == null) return .not_applicable;
+    // the replay is Cooper's, over ℤ
+    if (symbols.dense) return .not_applicable;
 
     // the goal must be `exists y: Nat; body`
     const node = pool.get(goal);
@@ -203,6 +210,9 @@ const Formula = union(enum) {
     fls,
     /// linear >= 0
     ge: Linear,
+    /// linear > 0: a DENSE carrier's strict atom. Over ℤ a strict bound is compiled to `>= 1`
+    /// and this never appears.
+    gt: Linear,
     /// modulus divides linear (modulus > 0)
     div: Div,
     ndiv: Div,
@@ -217,6 +227,8 @@ const Formula = union(enum) {
 const work_budget = 200_000;
 const witness_bound = 64;
 const witness_combinations = 200_000;
+/// the most distinct boundary points one dense elimination tests (their midpoints are quadratic)
+const dense_point_limit = 64;
 
 const Ctx = struct {
     arena: Allocator,
@@ -292,6 +304,24 @@ const Ctx = struct {
         const qf = try self.eliminate(f);
         const values = try self.arena.alloc(i128, self.width);
         @memset(values, 0);
+        if (self.symbols.dense) {
+            const dens = try self.arena.alloc(i128, self.width);
+            @memset(dens, 1);
+            const found = self.denseWitness(qf, values, dens) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                // a witness too large to compute: the verdict stands without one
+                error.Fail => {
+                    self.reason = null;
+                    return .sat_no_witness;
+                },
+            };
+            if (!found) return .sat_no_witness;
+            const out = try self.arena.alloc(Assignment, self.free_vars.items.len);
+            for (self.free_vars.items, out) |fv, *x| {
+                x.* = .{ .name = fv.name, .value = values[fv.id], .den = dens[fv.id], .term = fv.term };
+            }
+            return .{ .sat = out };
+        }
         if (try self.witness(qf, values)) {
             const out = try self.arena.alloc(Assignment, self.free_vars.items.len);
             for (self.free_vars.items, out) |fv, *a| {
@@ -756,7 +786,13 @@ const Ctx = struct {
                     if (self.symbols.foreignTerm(self.pool, p.lhs)) return self.fail(.{ .out_of_fragment = t });
                     const l = try self.linearOf(p.lhs);
                     const diff = try self.combine(l, -1, try self.linearOf(p.rhs));
-                    if (neg) {
+                    if (neg and self.symbols.dense) {
+                        // diff != 0 over ℚ: diff > 0 or diff < 0
+                        try results.append(a, try self.node(.{ .disj = .{
+                            .lhs = try self.node(.{ .gt = diff }),
+                            .rhs = try self.node(.{ .gt = try self.negated(diff) }),
+                        } }));
+                    } else if (neg) {
                         // diff != 0: diff >= 1 or diff <= -1
                         try results.append(a, try self.node(.{ .disj = .{
                             .lhs = try self.node(.{ .ge = try self.shifted(diff, -1) }),
@@ -776,12 +812,18 @@ const Ctx = struct {
                         // variables are discovered left to right)
                         const lo = try self.linearOf(args[0]);
                         const hi = try self.linearOf(args[1]);
+                        if (self.symbols.dense) {
+                            // over ℚ: b - a > 0; negated, a - b >= 0
+                            const gap = try self.combine(hi, -1, lo);
+                            try results.append(a, try self.node(if (neg) .{ .ge = try self.negated(gap) } else .{ .gt = gap }));
+                            continue;
+                        }
                         const diff = try self.shifted(try self.combine(hi, -1, lo), -1);
                         try results.append(a, try self.node(.{ .ge = if (neg) try self.shifted(try self.negated(diff), -1) else diff }));
                     } else if (matches(ap.sym, self.symbols.nonneg) and args.len == 1) {
-                        // nonneg(x): x >= 0. Negated: x <= -1, i.e. -x - 1 >= 0.
+                        // nonneg(x): x >= 0. Negated: x <= -1, i.e. -x - 1 >= 0; over ℚ, -x > 0.
                         const x = try self.linearOf(args[0]);
-                        try results.append(a, try self.node(.{ .ge = if (neg) try self.shifted(try self.negated(x), -1) else x }));
+                        try results.append(a, try self.node(if (!neg) .{ .ge = x } else if (self.symbols.dense) .{ .gt = try self.negated(x) } else .{ .ge = try self.shifted(try self.negated(x), -1) }));
                     } else {
                         return self.fail(.{ .out_of_fragment = t });
                     }
@@ -841,7 +883,7 @@ const Ctx = struct {
 
     fn formulaChildren(f: *const Formula) usize {
         return switch (f.*) {
-            .tru, .fls, .ge, .div, .ndiv => 0,
+            .tru, .fls, .ge, .gt, .div, .ndiv => 0,
             .conj, .disj => 2,
             .quant => 1,
         };
@@ -891,7 +933,7 @@ const Ctx = struct {
     const EliminateVisitor = struct {
         fn leaf(_: EliminateVisitor, _: *Ctx, f: *const Formula) Error!?*const Formula {
             return switch (f.*) {
-                .tru, .fls, .ge, .div, .ndiv => f,
+                .tru, .fls, .ge, .gt, .div, .ndiv => f,
                 .conj, .disj, .quant => null,
             };
         }
@@ -901,8 +943,8 @@ const Ctx = struct {
                 .disj => self.node(.{ .disj = .{ .lhs = kids[0], .rhs = kids[1] } }),
                 .quant => |q| switch (q.q) {
                     // kids[0] is the already-eliminated body (post-order guarantees it)
-                    .exists => self.cooper(q.v, kids[0]),
-                    .forall => self.negate(try self.cooper(q.v, try self.negate(kids[0]))),
+                    .exists => self.eliminateOne(q.v, kids[0]),
+                    .forall => self.negate(try self.eliminateOne(q.v, try self.negate(kids[0]))),
                 },
                 else => unreachable,
             };
@@ -918,8 +960,9 @@ const Ctx = struct {
             return switch (f.*) {
                 .tru => try self.node(.fls),
                 .fls => try self.node(.tru),
-                // not(L >= 0) is -L - 1 >= 0
-                .ge => |l| try self.node(.{ .ge = try self.shifted(try self.negated(l), -1) }),
+                // not(L >= 0) is -L - 1 >= 0 over ℤ, -L > 0 over ℚ; not(L > 0) is -L >= 0
+                .ge => |l| try self.node(if (self.symbols.dense) .{ .gt = try self.negated(l) } else .{ .ge = try self.shifted(try self.negated(l), -1) }),
+                .gt => |l| try self.node(.{ .ge = try self.negated(l) }),
                 .div => |d| try self.node(.{ .ndiv = d }),
                 .ndiv => |d| try self.node(.{ .div = d }),
                 .conj, .disj => null,
@@ -959,6 +1002,7 @@ const Ctx = struct {
         try stack.append(a, f);
         while (stack.pop()) |cur| {
             switch (cur.*) {
+                .gt => unreachable, // a strict atom is a dense order's, which Cooper never sees
                 .tru, .fls => {},
                 .ge => |l| if (l.coeffs[v] != 0) {
                     delta.* = try self.lcmC(delta.*, l.coeffs[v]);
@@ -987,6 +1031,7 @@ const Ctx = struct {
         delta: i128,
         fn leaf(vis: NormalizedVisitor, self: *Ctx, f: *const Formula) Error!?*const Formula {
             switch (f.*) {
+                .gt => unreachable, // a strict atom is a dense order's, which Cooper never sees
                 .tru, .fls => return f,
                 .ge => |l| {
                     const a = l.coeffs[vis.v];
@@ -1029,6 +1074,7 @@ const Ctx = struct {
         try stack.append(a, f);
         while (stack.pop()) |cur| {
             switch (cur.*) {
+                .gt => unreachable, // a strict atom is a dense order's, which Cooper never sees
                 .tru, .fls, .ge => {},
                 .div, .ndiv => |x| if (x.linear.coeffs[v] != 0) {
                     d.* = try self.lcmC(d.*, x.modulus);
@@ -1056,6 +1102,7 @@ const Ctx = struct {
         try stack.append(a, f);
         while (stack.pop()) |cur| {
             switch (cur.*) {
+                .gt => unreachable, // a strict atom is a dense order's, which Cooper never sees
                 .tru, .fls, .div, .ndiv => {},
                 .ge => |l| if (l.coeffs[v] == 1) {
                     var b = try self.negated(l);
@@ -1090,6 +1137,7 @@ const Ctx = struct {
         s: Linear,
         fn leaf(vis: SubstVisitor, self: *Ctx, f: *const Formula) Error!?*const Formula {
             switch (f.*) {
+                .gt => unreachable, // a strict atom is a dense order's, which Cooper never sees
                 .tru, .fls => return f,
                 .ge => |l| {
                     const c = l.coeffs[vis.v];
@@ -1132,6 +1180,7 @@ const Ctx = struct {
         j: i128,
         fn leaf(vis: SubstInfVisitor, self: *Ctx, f: *const Formula) Error!?*const Formula {
             switch (f.*) {
+                .gt => unreachable, // a strict atom is a dense order's, which Cooper never sees
                 .tru, .fls => return f,
                 .ge => |l| return switch (l.coeffs[vis.v]) {
                     0 => f,
@@ -1225,6 +1274,252 @@ const Ctx = struct {
         out.disjuncts = disjuncts.items;
     }
 
+    // --- quantifier elimination over a dense order (Ferrante–Rackoff) ---
+    //
+    // Over ℚ a quantifier-free `F(v)` changes truth only at its boundary points `t = -L/c`, one
+    // per atom `c·v + L ⋈ 0`. Between two adjacent boundaries it is constant, so
+    //
+    //   exists v. F  <=>  F(-inf) OR F(+inf) OR  OR_{i <= j} F((t_i + t_j) / 2)
+    //
+    // covers every region: the two rays, each boundary (i = j) and each open interval between two
+    // (its midpoint). A substituted point is a fraction `N / d` with `d > 0`; multiplying an atom
+    // through by `d` keeps it integral and keeps its sense.
+
+    /// Eliminate `exists v` from the quantifier-free `f`, over the carrier's own order.
+    fn eliminateOne(self: *Ctx, v: u32, f: *const Formula) Error!*const Formula {
+        return if (self.symbols.dense) self.ferranteRackoff(v, f) else self.cooper(v, f);
+    }
+
+    /// A rational point `num / den` (`den > 0`); `num` does not mention the variable it replaces.
+    const Point = struct { num: Linear, den: i128 };
+
+    fn ferranteRackoff(self: *Ctx, v: u32, f: *const Formula) Error!*const Formula {
+        const points = try self.densePoints(v, f);
+        var result = try self.orFold(try self.substInfinity(f, v, -1), try self.substInfinity(f, v, 1));
+        for (points, 0..) |p, i| {
+            for (points[i..], i..) |q, j| {
+                if (result.* == .tru) return result;
+                const mid = if (i == j) p else try self.midpoint(p, q);
+                result = try self.orFold(result, try self.substRational(f, v, mid));
+            }
+        }
+        return result;
+    }
+
+    /// The distinct boundary points of `v` in `f`.
+    fn densePoints(self: *Ctx, v: u32, f: *const Formula) Error![]const Point {
+        var out: std.ArrayList(Point) = .empty;
+        var stack: std.ArrayList(*const Formula) = .empty;
+        try stack.append(self.arena, f);
+        while (stack.pop()) |cur| switch (cur.*) {
+            .tru, .fls => {},
+            .ge, .gt => |l| if (l.coeffs[v] != 0) {
+                // c·v + L ⋈ 0 is bounded at v = -L / c
+                const c = l.coeffs[v];
+                var num = if (c > 0) try self.negated(l) else try self.shifted(l, 0);
+                num.coeffs[v] = 0;
+                const p = try self.reducedPoint(.{ .num = num, .den = @intCast(@abs(c)) });
+                for (out.items) |seen| {
+                    if (seen.den == p.den and seen.num.konst == p.num.konst and std.mem.eql(i128, seen.num.coeffs, p.num.coeffs)) break;
+                } else {
+                    if (out.items.len >= dense_point_limit) return self.fail(.too_large);
+                    try out.append(self.arena, p);
+                }
+            },
+            .div, .ndiv => unreachable, // no divisibility atom over a dense order
+            .conj, .disj => |pr| {
+                try stack.append(self.arena, pr.rhs);
+                try stack.append(self.arena, pr.lhs);
+            },
+            .quant => unreachable, // innermost-first elimination
+        };
+        return out.items;
+    }
+
+    /// (p + q) / 2
+    fn midpoint(self: *Ctx, p: Point, q: Point) Error!Point {
+        const left = try self.combine(try self.blank(), q.den, p.num);
+        const num = try self.combine(left, p.den, q.num);
+        return self.reducedPoint(.{ .num = num, .den = try self.mulC(2, try self.mulC(p.den, q.den)) });
+    }
+
+    /// The gcd of every coefficient, the constant and (for a point) the denominator.
+    fn contentOf(l: Linear, extra: i128) u128 {
+        var g: u128 = @abs(extra);
+        for (l.coeffs) |c| g = gcdOrOther(g, @abs(c));
+        return gcdOrOther(g, @abs(l.konst));
+    }
+
+    /// gcd, where a zero contributes nothing (`std.math.gcd` rejects two zeros)
+    fn gcdOrOther(a: u128, b: u128) u128 {
+        if (a == 0) return b;
+        if (b == 0) return a;
+        return std.math.gcd(a, b);
+    }
+
+    fn divided(self: *Ctx, l: Linear, g: u128) Error!Linear {
+        if (g <= 1) return l;
+        const gi: i128 = @intCast(g);
+        const out = try self.blank();
+        for (out.coeffs, l.coeffs) |*o, c| o.* = @divExact(c, gi);
+        return .{ .coeffs = out.coeffs, .konst = @divExact(l.konst, gi) };
+    }
+
+    fn reducedPoint(self: *Ctx, p: Point) Error!Point {
+        const g = contentOf(p.num, p.den);
+        return .{ .num = try self.divided(p.num, g), .den = @divExact(p.den, @as(i128, @intCast(g))) };
+    }
+
+    /// An atom with every coefficient gone is true or false; any other is divided by its content.
+    fn denseAtom(self: *Ctx, strict: bool, l: Linear) Error!*const Formula {
+        if (isConstant(l)) return self.node(if ((strict and l.konst > 0) or (!strict and l.konst >= 0)) .tru else .fls);
+        const r = try self.divided(l, contentOf(l, 0));
+        return self.node(if (strict) .{ .gt = r } else .{ .ge = r });
+    }
+
+    fn orFold(self: *Ctx, a: *const Formula, b: *const Formula) Error!*const Formula {
+        if (a.* == .tru or b.* == .fls) return a;
+        if (b.* == .tru or a.* == .fls) return b;
+        return self.node(.{ .disj = .{ .lhs = a, .rhs = b } });
+    }
+
+    fn andFold(self: *Ctx, a: *const Formula, b: *const Formula) Error!*const Formula {
+        if (a.* == .fls or b.* == .tru) return a;
+        if (b.* == .fls or a.* == .tru) return b;
+        return self.node(.{ .conj = .{ .lhs = a, .rhs = b } });
+    }
+
+    /// v := p.num / p.den through `f`: `c·v + L ⋈ 0` becomes `c·num + den·L ⋈ 0`.
+    fn substRational(self: *Ctx, f: *const Formula, v: u32, p: Point) Error!*const Formula {
+        return self.rebuildFormula(f, SubstRationalVisitor{ .v = v, .p = p });
+    }
+
+    const SubstRationalVisitor = struct {
+        v: u32,
+        p: Point,
+        fn leaf(vis: SubstRationalVisitor, self: *Ctx, f: *const Formula) Error!?*const Formula {
+            switch (f.*) {
+                .tru, .fls => return f,
+                .ge, .gt => |l| {
+                    const c = l.coeffs[vis.v];
+                    if (c == 0) return f;
+                    try self.spend();
+                    var out = try self.combine(try self.combine(try self.blank(), vis.p.den, l), c, vis.p.num);
+                    out.coeffs[vis.v] = 0;
+                    return try self.denseAtom(f.* == .gt, out);
+                },
+                .div, .ndiv => unreachable,
+                .conj, .disj => return null,
+                .quant => unreachable,
+            }
+        }
+        fn rebuild(_: SubstRationalVisitor, self: *Ctx, f: *const Formula, kids: []const *const Formula) Error!*const Formula {
+            return switch (f.*) {
+                .conj => self.andFold(kids[0], kids[1]),
+                .disj => self.orFold(kids[0], kids[1]),
+                else => unreachable,
+            };
+        }
+    };
+
+    /// v at -inf (`sign` -1) or +inf (`sign` 1): an atom in v holds exactly when its v term grows
+    /// toward +inf there.
+    fn substInfinity(self: *Ctx, f: *const Formula, v: u32, sign: i2) Error!*const Formula {
+        return self.rebuildFormula(f, SubstInfinityVisitor{ .v = v, .sign = sign });
+    }
+
+    const SubstInfinityVisitor = struct {
+        v: u32,
+        sign: i2,
+        fn leaf(vis: SubstInfinityVisitor, self: *Ctx, f: *const Formula) Error!?*const Formula {
+            switch (f.*) {
+                .tru, .fls => return f,
+                .ge, .gt => |l| {
+                    const c = l.coeffs[vis.v];
+                    if (c == 0) return f;
+                    return try self.node(if ((c > 0) == (vis.sign > 0)) .tru else .fls);
+                },
+                .div, .ndiv => unreachable,
+                .conj, .disj => return null,
+                .quant => unreachable,
+            }
+        }
+        fn rebuild(_: SubstInfinityVisitor, self: *Ctx, f: *const Formula, kids: []const *const Formula) Error!*const Formula {
+            return switch (f.*) {
+                .conj => self.andFold(kids[0], kids[1]),
+                .disj => self.orFold(kids[0], kids[1]),
+                else => unreachable,
+            };
+        }
+    };
+
+    /// Rational values for the free variables satisfying the quantifier-free `f`, known to be
+    /// satisfiable. Eliminate the variables one by one, keeping each stage; then, from the last
+    /// eliminated back, pick for each a value its stage (with the later values substituted)
+    /// accepts: a small integer when one does, else one of the stage's own test points, one of
+    /// which must.
+    fn denseWitness(self: *Ctx, f: *const Formula, num: []i128, den: []i128) Error!bool {
+        const fvs = self.free_vars.items;
+        const stages = try self.arena.alloc(*const Formula, fvs.len);
+        var cur = f;
+        for (fvs, stages) |fv, *s| {
+            s.* = cur;
+            cur = try self.eliminateOne(fv.id, cur);
+        }
+        if (!try self.evalGround(cur)) return false;
+        var k = fvs.len;
+        while (k > 0) {
+            k -= 1;
+            const v = fvs[k].id;
+            var g = stages[k];
+            for (fvs[k + 1 ..]) |later| g = try self.substRational(g, later.id, try self.constPoint(num[later.id], den[later.id]));
+            const chosen = (try self.denseValue(g, v)) orelse return false;
+            num[v] = chosen.num.konst;
+            den[v] = chosen.den;
+        }
+        return true;
+    }
+
+    fn constPoint(self: *Ctx, n: i128, d: i128) Error!Point {
+        var l = try self.blank();
+        l.konst = n;
+        return .{ .num = l, .den = d };
+    }
+
+    /// A value of `v` satisfying `g`, whose only variable is `v`.
+    fn denseValue(self: *Ctx, g: *const Formula, v: u32) Error!?Point {
+        const small = [_]i128{ 0, 1, 2, 3, 4, -1, -2, -3, -4 };
+        for (small) |n| {
+            const p = try self.constPoint(n, 1);
+            if (try self.evalGround(try self.substRational(g, v, p))) return p;
+        }
+        const points = try self.densePoints(v, g);
+        var candidates: std.ArrayList(Point) = .empty;
+        for (points, 0..) |p, i| for (points[i..], i..) |q, j| {
+            try candidates.append(self.arena, if (i == j) p else try self.midpoint(p, q));
+        };
+        // the two rays: one below the least boundary, one above the greatest
+        if (points.len > 0) {
+            var lo = points[0];
+            var hi = points[0];
+            for (points[1..]) |p| {
+                if (try self.pointLess(p, lo)) lo = p;
+                if (try self.pointLess(hi, p)) hi = p;
+            }
+            try candidates.append(self.arena, try self.reducedPoint(.{ .num = try self.shifted(lo.num, -lo.den), .den = lo.den }));
+            try candidates.append(self.arena, try self.reducedPoint(.{ .num = try self.shifted(hi.num, hi.den), .den = hi.den }));
+        }
+        for (candidates.items) |p| {
+            if (try self.evalGround(try self.substRational(g, v, p))) return p;
+        }
+        return null;
+    }
+
+    /// p < q for two ground points
+    fn pointLess(self: *Ctx, p: Point, q: Point) Error!bool {
+        return try self.mulC(p.num.konst, q.den) < try self.mulC(q.num.konst, p.den);
+    }
+
     // --- ground evaluation and countermodel search ---
 
     /// Evaluate a ground (variable-free) formula. Iterative two-color post-order
@@ -1259,6 +1554,7 @@ const Ctx = struct {
                 .tru => try vals.append(a, true),
                 .fls => try vals.append(a, false),
                 .ge => |l| try vals.append(a, atValue(l, values) >= 0),
+                .gt => |l| try vals.append(a, atValue(l, values) > 0),
                 .div => |d| try vals.append(a, @mod(atValue(d.linear, values), @as(i256, d.modulus)) == 0),
                 .ndiv => |d| try vals.append(a, @mod(atValue(d.linear, values), @as(i256, d.modulus)) != 0),
                 .conj, .disj => |p| {
@@ -1602,4 +1898,67 @@ test "trace: a nonlinear existential is not applicable" {
     const goal = try r.quant(.exists, 11, try r.eq(try r.mul(y, y), x));
     const t = try trace(arena_state.allocator(), &r.pool, r.symbols, &.{}, goal);
     try testing.expect(t == .not_applicable);
+}
+
+// --- a dense order (ℚ semantics) ---
+
+fn denseRig(arena: Allocator) Rig {
+    var r = Rig.init(arena);
+    r.symbols.nonneg = null;
+    r.symbols.dense = true;
+    return r;
+}
+
+test "dense: nothing lies strictly between a and a + 1 is NOT valid, at a fraction" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    var r = denseRig(arena_state.allocator());
+    const a = try r.fvar(10);
+    const b = try r.fvar(11);
+    const premises = [_]TermId{ try r.less(a, b), try r.less(b, try r.succ(a)) };
+    const v = try decide(arena_state.allocator(), &r.pool, r.symbols, &premises, try r.less(a, a));
+    try testing.expect(v == .countermodel);
+    try testing.expectEqual(2, v.countermodel.len);
+    // the values satisfy a < b < a + 1
+    const av = v.countermodel[0];
+    const bv = v.countermodel[1];
+    try testing.expect(av.value * bv.den < bv.value * av.den);
+    try testing.expect(bv.value * av.den < (av.value + av.den) * bv.den);
+}
+
+test "dense: between two values lies a third" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    var r = denseRig(arena_state.allocator());
+    const a = try r.fvar(10);
+    const b = try r.fvar(11);
+    const c = try r.fvar(12);
+    const between = try r.pool.add(.{ .bin = .{ .op = .and_op, .lhs = try r.less(a, c), .rhs = try r.less(c, b) } });
+    const goal = try r.quant(.exists, 12, between);
+    const v = try decide(arena_state.allocator(), &r.pool, r.symbols, &.{try r.less(a, b)}, goal);
+    try testing.expect(v == .valid);
+}
+
+test "dense: some x has x + x = 1, which no integer has" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    var r = denseRig(arena_state.allocator());
+    const x = try r.fvar(10);
+    const goal = try r.quant(.exists, 10, try r.eq(try r.add(x, x), try r.tower(1)));
+    try testing.expect((try decide(arena_state.allocator(), &r.pool, r.symbols, &.{}, goal)) == .valid);
+    var z = Rig.init(arena_state.allocator());
+    z.symbols.nonneg = null;
+    const zx = try z.fvar(10);
+    const zgoal = try z.quant(.exists, 10, try z.eq(try z.add(zx, zx), try z.tower(1)));
+    try testing.expect((try decide(arena_state.allocator(), &z.pool, z.symbols, &.{}, zgoal)) != .valid);
+}
+
+test "dense: a doubled strict bound" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    var r = denseRig(arena_state.allocator());
+    const a = try r.fvar(10);
+    const b = try r.fvar(11);
+    const goal = try r.less(try r.add(a, a), try r.add(b, b));
+    try testing.expect((try decide(arena_state.allocator(), &r.pool, r.symbols, &.{try r.less(a, b)}, goal)) == .valid);
 }

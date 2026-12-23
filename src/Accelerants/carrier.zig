@@ -18,7 +18,7 @@ pub const SymKind = enum { oper, pred, constant };
 
 /// The vocabulary a theory supplies where a step and its file are silent. Not `nonneg`: whether
 /// variables are constrained is the proving file's own request.
-pub const vocabulary = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub", "lessThan" };
+pub const vocabulary = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub", "lessThan", "recip" };
 
 /// The sort a vocabulary symbol is ABOUT: an operation's or constant's result, a relation's
 /// first argument. Null for a nullary relation.

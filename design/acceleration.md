@@ -327,6 +327,15 @@ elimination blowup hits an explicit work budget — both limits are honest locat
 never verdicts. A satisfiable negation reports countermodel values for the fixed variables
 when a small witness exists.
 
+**A field is read over ℚ.** When the theory the step takes its laws from, or the `(theory)`
+selector's, declares a `recip` of the carrier, the carrier is a field and its order is dense:
+the decision reads its variables over ℚ, where `a < b` is `b - a > 0` rather than
+`b - a - 1 >= 0`. Quantifiers are eliminated by Ferrante–Rackoff (each atom's boundary point,
+the midpoint of each pair, and the two rays), and a satisfiable negation reports fractional
+values found by back-substitution through the eliminated stages (`false at a := -1/2, b := 0`).
+Read over ℤ, `a < b -> b < a + 1 -> false` would hold of ℝ. The Cooper certificate replay is
+ℤ's, so it declines over a field.
+
 **`fallback(<thm>)`** names a manually-proven theorem to cite when the chain declines a
 valid goal — instead of the hard error (default) or the accelerated verdict (`--fast`). The
 step stays **kernel-checked**, inheriting any accelerated names `<thm>` itself carries. It
