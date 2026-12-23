@@ -1615,6 +1615,17 @@ precedence-memory footgun: a formula reads one way to everyone, or it doesn't
 parse. (`=` / `!=` are comparisons, not boolean operators, so they never need
 parens against a connective: `x = y and p` is `(x = y) and p`.)
 
+**A quantifier extends as far to the right as it can.** `forall x: S; p(x) -> q()` is one `forall` whose
+body is `p(x) -> q()`, not `(forall x: S; p(x)) -> q()`; the two are different formulas, and a step that
+claims one where the other is derived fails with `step claims … but the axiom derives …`. A quantified
+antecedent, or a quantified conjunct or disjunct, is therefore written in parentheses:
+
+```2b4m
+(forall x: S; p(x)) -> q()          // a universal antecedent
+p() and (exists x: S; q(x))         // a quantified conjunct
+forall x: S; p(x) -> q()            // the quantifier covers the whole implication
+```
+
 ```2b4m
 forall a, b: Nat; add(a, b) = add(b, a)
 exists w: Nat; add(x, succ(w)) = y
