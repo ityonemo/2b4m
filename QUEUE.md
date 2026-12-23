@@ -14,15 +14,6 @@ reader actually needs.
 
 ---
 
-## Next: investigate a definition cited through a `pred` alias in a transferred proof (PAINPOINTS 66)
-
-In a file with `pred nonzero = ring.nonzero`, `[by definition nonzero]` checks in that file but
-fails with `unknown statement 'nonzero'` when a carrier transfers the proof through a model
-(`ring.nonzero <- nonzero`); citing `definition(ring.nonzero)` passes in both. Find out why the
-alias spelling does not resolve in the transfer (`std/field.b4m`'s `noZeroDivisors`, transferred by
-`std/complex.b4m`, is the instance), fix it or record the boundary, and then `std/field.b4m` and
-`std/field/commutative.b4m` may cite at the alias. Delete PAINPOINTS 66 when it lands.
-
 ## Next: linearity and vector spaces
 
 Linearity sits on a module and vector-space layer. ℝ-valued limits, derivatives and integrals

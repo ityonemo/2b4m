@@ -756,6 +756,10 @@ pub fn addTests(
     // source definition, for a target that does NOT overload it (an opaque local oper). The
     // clause is then an assumption this file inherits, and `--axioms` says so.
     ctx.okSilent(&.{ "check", "tests/cases/model/definition/model_definition_cite.b4m" });
+    // A source that cites a definition through an ALIAS of its symbol (`pred nonzero =
+    // base.nonzero`), in the kernel spelling and as an accelerant head, transfers through a model
+    // that discharges the definition at its root.
+    ctx.okSilent(&.{ "check", "tests/cases/model/definition/definition_alias_transfer.b4m" });
 
     // ACCELERANT-THROUGH-GUARDED-MODEL boundary (RED characterization, one per
     // accelerant). Transferring a source theorem whose proof USES an accelerant

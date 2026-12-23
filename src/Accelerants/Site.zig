@@ -182,6 +182,42 @@ pub fn localClause(self: *const Site, symbol: StrId, arm: usize) Error!?StrId {
     return self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(symbol), arm) catch return error.OutOfMemory;
 }
 
+/// When `name` is a definition clause's mangled name (`definition{sym}{arm}`) and `sym` is an
+/// alias in `ns`'s file, the namespace and clause name at the end of the alias chain; else null.
+fn clauseOrigin(self: *const Site, ns0: InternPool.Index, name: StrId) Error!?struct { ns: InternPool.Index, name: StrId } {
+    const parts = InternPool.definitionClauseParts(self.ctx.interner.stringBytes(name)) orelse return null;
+    const arm = std.fmt.parseInt(usize, parts.arm, 10) catch return null;
+    if (self.ctx.interner.keyOf(ns0) != .namespace) return null;
+    var ns = ns0;
+    var symbol = self.ctx.interner.internString(parts.symbol) catch return error.OutOfMemory;
+    var moved = false;
+    var hops: usize = 0;
+    while (hops < 64) : (hops += 1) {
+        const fid = self.ctx.fileOf(self.ctx.interner.keyOf(ns).namespace.file) orelse return null;
+        const decl = self.ctx.declOf(fid, symbol) orelse return null;
+        const alias: ast.Alias = switch (decl.*) {
+            .oper => |o| if (o == .alias) o.alias else break,
+            .pred => |p| if (p == .alias) p.alias else break,
+            .constant => |c| if (c == .alias) c.alias else break,
+            else => return null,
+        };
+        symbol = tokName(alias.target);
+        moved = true;
+        if (alias.target.qualifier == InternPool.Index.none) continue;
+        const universe_ns = self.ctx.interner.namespace(.universe, self.ctx.interner.keyOf(ns).namespace.file) catch return error.OutOfMemory;
+        const st = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = universe_ns, .name = alias.target.qualifier }) orelse return null;
+        const import = switch (st) {
+            .done => |d| self.ctx.interner.keyOf(d.index),
+            .in_flight => return null,
+        };
+        if (import != .import) return null;
+        ns = import.import.namespace;
+    } else return null;
+    if (!moved) return null;
+    const clause = self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(symbol), arm) catch return error.OutOfMemory;
+    return .{ .ns = ns, .name = clause };
+}
+
 /// The formula of a cited local step AS AN ACCELERANT PRODUCER'S INPUT: source space. Under a
 /// model transfer the lowered formula (`low_steps[..].formula`) is relativized to the target;
 /// a producer must not mix that with its source-space goal, so it reads the source-space twin
@@ -335,6 +371,16 @@ fn requireExported(self: *const Site, tok: lexer.Token, ns: InternPool.Index) Er
 pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) Error!InternPool.Index {
     try self.requireExported(tok, ns);
     const state = self.ctx.facts.lookup(self.ctx.io, .{ .namespace = ns, .name = tokName(tok) }) orelse {
+        // A definition CLAUSE cited through an ALIAS of its symbol (`pred nonzero = ring.nonzero`,
+        // then `definition(nonzero)`) names the origin's clause. An ordinary proof binds the
+        // alias's clause when its read pass demands it; a transferred proof resolves under a
+        // model whose `<-` lines name the ORIGIN, and never binds the alias. Resolve at the
+        // origin, where the qualified spelling `definition(ring.nonzero)` already resolves.
+        if (try self.clauseOrigin(ns, tokName(tok))) |origin| {
+            var at_origin = tok;
+            at_origin.name = origin.name;
+            return self.resolveFactIn(at_origin, origin.ns);
+        }
         return self.fail(tok.start, "unknown statement '{s}'", .{self.text(tok)});
     };
     const src = switch (state) {
