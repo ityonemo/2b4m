@@ -2771,7 +2771,10 @@ linear consequence is certified as a Farkas combination: the hypotheses, each a 
 times, plus copies of `ZERO < ONE`, sum to `X < Y`; the cited and assumed equations prove
 `Y = X` as `linear_combination` does; and `X < X` contradicts `lessThanIrreflexive`. So
 `add(a, a) < add(b, b)` gives `a < b`, and a `not lessThan(b, a)` hypothesis is split by
-`lessThanTrichotomy`. A `div` stays outside the fragment over ℝ.
+`lessThanTrichotomy`. Products are read in polynomial normal form, each monomial one opaque
+value: `mul(a, b)` and `mul(b, a)` are the same, and `mul(add(a, ONE), b) < add(b, ONE)` follows
+from `mul(a, b) < ONE`. Nothing is known of a monomial beyond the cited facts about it. A `div`
+stays outside the fragment over ℝ.
 
 **A defined constant is read through its clause.** A `const` with a definition block
 (`const TWO: Real = add(ONE, ONE)`) is otherwise an opaque symbol; `arithmetic` adds its

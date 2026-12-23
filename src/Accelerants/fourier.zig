@@ -1,7 +1,8 @@
-//! Fourier–Motzkin refutation over ℚ, with the multipliers kept: given rows `pᵢ > 0` (strict) and
-//! `pᵢ = 0` (equations), find integers `mᵢ` — nonnegative on the strict rows, of either sign on
-//! the equations, positive on at least one strict row — with `Σ mᵢ·pᵢ ≡ 0`. Such a combination
-//! sums to `0 > 0`, which is the contradiction a certificate replays.
+//! Fourier–Motzkin refutation over ℚ, with the multipliers kept: given rows `pᵢ > 0` (strict),
+//! `pᵢ ≥ 0` (nonstrict) and `pᵢ = 0` (equations), find integers `mᵢ` — nonnegative on the order
+//! rows, of either sign on the equations, positive on at least one strict row — with
+//! `Σ mᵢ·pᵢ ≡ 0`. Such a combination sums to `0 > 0`, which is the contradiction a certificate
+//! replays.
 //!
 //! Each distinct non-constant MONOMIAL of the rows is one variable, so a product `x·y` is as
 //! opaque here as an atom: the procedure is linear in the monomials. The caller includes the
@@ -20,7 +21,7 @@ const Mono = groebner.Mono;
 
 pub const Error = groebner.Error;
 
-pub const Kind = enum { strict, eq };
+pub const Kind = enum { strict, nonstrict, eq };
 pub const Row = struct { poly: Poly, kind: Kind };
 
 /// the most rows one elimination may hold
@@ -102,8 +103,9 @@ pub fn refute(arena: Allocator, rows: []const Row) Error!?[]i128 {
         }
         for (pos.items) |p| for (neg.items) |n| {
             if (next.items.len >= max_rows) return error.TooHard;
-            // (-c_n)·p + c_p·n, both multipliers positive
-            try next.append(arena, try combine(arena, try n.coeffs[v].neg(), p, p.coeffs[v], n, .strict));
+            // (-c_n)·p + c_p·n, both multipliers positive; strict when either row is
+            const kind: Kind = if (p.kind == .strict or n.kind == .strict) .strict else .nonstrict;
+            try next.append(arena, try combine(arena, try n.coeffs[v].neg(), p, p.coeffs[v], n, kind));
         };
         lins = next;
     }
@@ -128,8 +130,8 @@ fn combine(arena: Allocator, a: Q, x: Lin, b: Q, y: Lin, kind: Kind) Error!Lin {
     return out;
 }
 
-/// A row with no variable left that cannot hold — a strict row `k > 0` with `k ≤ 0`, or an
-/// equation `k = 0` with `k ≠ 0` — as integer multipliers summing the rows to exactly `0`, the
+/// A row with no variable left that cannot hold — a strict row `k > 0` with `k ≤ 0`, a nonstrict
+/// `k ≥ 0` with `k < 0`, or an equation `k = 0` with `k ≠ 0` — as integer multipliers summing the rows to exactly `0`, the
 /// constant absorbed by the `1 > 0` row (the first constant strict row).
 fn contradiction(arena: Allocator, lins: []const Lin, rows: []const Row) Error!?[]i128 {
     const one_row = for (rows, 0..) |r, i| {
@@ -141,6 +143,7 @@ fn contradiction(arena: Allocator, lins: []const Lin, rows: []const Row) Error!?
         var konst = l.konst;
         switch (l.kind) {
             .strict => if (konst.n > 0) continue,
+            .nonstrict => if (konst.n >= 0) continue,
             .eq => {
                 if (konst.isZero()) continue;
                 if (konst.n > 0) {
@@ -259,4 +262,31 @@ test "a leftover constant is absorbed by the 1 > 0 row" {
     };
     const m = (try refute(a, &rows)).?;
     try testing.expectEqualSlices(i128, &.{ 1, 1, 2 }, m);
+}
+
+test "a nonstrict row: x >= 0 and -x - 1 >= 0 refute through 1 > 0" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var ctx: groebner.Ctx = .{ .arena = a, .nvars = 1 };
+    const rows = [_]Row{
+        .{ .poly = try linear(a, &ctx, &.{1}, 0), .kind = .nonstrict },
+        .{ .poly = try linear(a, &ctx, &.{-1}, -1), .kind = .nonstrict },
+        .{ .poly = try ctx.constant(Q.one), .kind = .strict },
+    };
+    const m = (try refute(a, &rows)).?;
+    try testing.expectEqualSlices(i128, &.{ 1, 1, 1 }, m);
+}
+
+test "two nonstrict rows x >= 0 and -x >= 0 are satisfiable" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var ctx: groebner.Ctx = .{ .arena = a, .nvars = 1 };
+    const rows = [_]Row{
+        .{ .poly = try linear(a, &ctx, &.{1}, 0), .kind = .nonstrict },
+        .{ .poly = try linear(a, &ctx, &.{-1}, 0), .kind = .nonstrict },
+        .{ .poly = try ctx.constant(Q.one), .kind = .strict },
+    };
+    try testing.expect((try refute(a, &rows)) == null);
 }

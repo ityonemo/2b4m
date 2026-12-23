@@ -334,7 +334,10 @@ the decision reads its variables over ℚ, where `a < b` is `b - a > 0` rather t
 the midpoint of each pair, and the two rays), and a satisfiable negation reports fractional
 values found by back-substitution through the eliminated stages (`false at a := -1/2, b := 0`).
 Read over ℤ, `a < b -> b < a + 1 -> false` would hold of ℝ. The Cooper certificate replay is
-ℤ's, so it declines over a field.
+ℤ's, so it declines over a field. Each carrier term with a product is first put in polynomial
+normal form (`Normalizer`, over `LinearCombination.Convert`): products expanded, like monomials
+gathered, each monomial written in one atom order. A monomial is then one opaque value free to
+take any value, which only strengthens the statement decided.
 
 **`fallback(<thm>)`** names a manually-proven theorem to cite when the chain declines a
 valid goal — instead of the hard error (default) or the accelerated verdict (`--fast`). The
@@ -396,9 +399,10 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   integers summing the rows to 0. The certificate sums each strict row that many times into
   `X < Y` (`additionPreservesOrder`, `addIsCommutative`, `lessThanTransitive`), proves `Y = X`
   from the equations by `LinearCombination.emitCombination`, rewrites to `X < X`, and closes
-  with `lessThanIrreflexive` and `ex_falso`. A false order literal `not (a < b)` is split by
-  `lessThanTrichotomy(a, b)`: one arm contradicts it, the other two add the row `a = b` or
-  `b < a` (at most four splits). The multipliers are never trusted.
+  with `lessThanIrreflexive` and `ex_falso`. A false order literal `not (a < b)` is first a row `a − b ≥ 0`
+  in one search that picks out the literals a certificate uses; each of those (at most four) is
+  split by `lessThanTrichotomy(a, b)`: one arm contradicts it, the other two add the row `a = b`
+  or `b < a`. The multipliers are never trusted.
 - **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
   exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
   and transitivity, then `s` added to both sides and the equation certifier closing the sum. A

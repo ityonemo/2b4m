@@ -649,7 +649,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
             try collectArithNonneg(site, peel.body, &symbols, nat, nn, &seen, &dprems);
             for (prem_formulae) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &dprems);
         };
-        switch (try smt.decideMixed(site.ctx.arena, site.pool, symbols, dprems.items, peel.body)) {
+        switch (try decideArith(site, symbols, dprems.items, peel.body)) {
             .valid => {
                 if (site.admit_mode) {
                     site.admit_ok = true;
@@ -725,7 +725,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
             try collectArithNonneg(site, decide_peel.body, &symbols, nat, nn, &seen, &decide_prems);
             for (prem_formulae) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &decide_prems);
         };
-        const verdict = smt.decideMixed(site.ctx.arena, site.pool, symbols, decide_prems.items, decide_peel.body) catch return error.OutOfMemory;
+        const verdict = decideArith(site, symbols, decide_prems.items, decide_peel.body) catch return error.OutOfMemory;
         switch (verdict) {
             .valid => {
                 // every link declined; name each one's reason (the farkas link needs the order
@@ -1624,7 +1624,7 @@ fn arithMixedCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step), 
         try collectArithNonneg(site, body, &symbols, nat, nn, &seen, &decide_prems);
         for (decide_prems.items[0 .. prems.len + strip_assumes.items.len]) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &decide_prems);
     };
-    const verdict = smt.decideMixed(site.ctx.arena, site.pool, symbols, decide_prems.items, body) catch return error.OutOfMemory;
+    const verdict = decideArith(site, symbols, decide_prems.items, body) catch return error.OutOfMemory;
     if (verdict != .valid) return false;
 
     // the skeleton's atoms (premises + stripped + body); over-cap declines.
@@ -1878,12 +1878,10 @@ const MixedAst = struct {
                 if (v != false) continue;
                 const node = self.pool().get(a);
                 if (node != .pred or !ac.symIs(node.pred.sym, self.symbols.less_than)) continue;
-                if (negs.items.len == DenseRefuter.max_splits) break;
                 const args = self.pool().args(node.pred);
-                const label = try self.emit(&probe, try self.pool().add(.{ .not = a }), "hypothesis", &.{self.litBlock(a)});
-                try negs.append(arena, .{ .lo = args[0], .hi = args[1], .label = label });
+                try negs.append(arena, .{ .lo = args[0], .hi = args[1], .block = self.litBlock(a) });
             }
-            if (try dense.refute(&probe, strict.items, eqs.items, negs.items)) {
+            if (try dense.run(&probe, strict.items, eqs.items, negs.items)) {
                 try block.appendSlice(arena, probe.items);
                 return true;
             }
@@ -3788,8 +3786,8 @@ const DenseRefuter = struct {
 
     const Strict = struct { lo: TermId, hi: TermId, label: StrId };
     const Equation = struct { lhs: TermId, rhs: TermId, label: StrId };
-    /// `label` proves `not lessThan(lo, hi)`
-    const Negated = struct { lo: TermId, hi: TermId, label: StrId };
+    /// `block` is the enclosing assume block whose hypothesis is `not lessThan(lo, hi)`
+    const Negated = struct { lo: TermId, hi: TermId, block: StrId };
 
     /// the most `not (a < b)` literals split by trichotomy (each doubles the work)
     const max_splits = 4;
@@ -3832,11 +3830,50 @@ const DenseRefuter = struct {
     }
 
     /// Prove `self.body` into `block`; false, with `block` untouched, when no certificate is found.
+    /// The `not (a < b)` literals are first weighed as rows `a − b ≥ 0`: only those a certificate
+    /// uses are split by trichotomy.
+    fn run(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated) Error!bool {
+        if (negs.len == 0) return self.refute(block, strict, eqs, negs);
+        const a = self.p.ctx.arena;
+        var conv: LinearCombination.Convert = .{ .site = self.p, .ops = self.ops, .atoms = .empty, .arena = a };
+        for (strict) |r| {
+            try conv.collect(r.lo);
+            try conv.collect(r.hi);
+        }
+        for (eqs) |e| {
+            try conv.collect(e.lhs);
+            try conv.collect(e.rhs);
+        }
+        for (negs) |n| {
+            try conv.collect(n.lo);
+            try conv.collect(n.hi);
+        }
+        var ctx: groebner.Ctx = .{ .arena = a, .nvars = conv.atoms.items.len };
+        const rows = try a.alloc(fourier.Row, strict.len + eqs.len + negs.len + 1);
+        const found = search: {
+            for (strict, rows[0..strict.len]) |r, *row| row.* = .{ .poly = conv.difference(&ctx, r.hi, r.lo) catch |err| break :search err, .kind = .strict };
+            for (eqs, rows[strict.len..][0..eqs.len]) |e, *row| row.* = .{ .poly = conv.difference(&ctx, e.lhs, e.rhs) catch |err| break :search err, .kind = .eq };
+            for (negs, rows[strict.len + eqs.len ..][0..negs.len]) |n, *row| row.* = .{ .poly = conv.difference(&ctx, n.lo, n.hi) catch |err| break :search err, .kind = .nonstrict };
+            rows[rows.len - 1] = .{ .poly = ctx.constant(groebner.Q.one) catch |err| break :search err, .kind = .strict };
+            break :search fourier.refute(a, rows);
+        } catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooHard => return false,
+        };
+        const mult = found orelse return false;
+        var used: std.ArrayList(Negated) = .empty;
+        for (negs, mult[strict.len + eqs.len ..][0..negs.len]) |n, m| if (m != 0) try used.append(a, n);
+        if (used.items.len > max_splits) return false;
+        return self.refute(block, strict, eqs, used.items);
+    }
+
     fn refute(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated) Error!bool {
         if (negs.len == 0) return self.farkas(block, strict, eqs);
         const a = self.p.ctx.arena;
         const n = negs[0];
         var local: std.ArrayList(ast.Step) = .empty;
+        const not_below = try self.p.pool.add(.{ .not = try self.lessThan(n.lo, n.hi) });
+        const n_label = try self.cert.claim(&local, not_below, "hypothesis", &.{}, &.{n.block});
         const tri_stmt = (try arithLemmaFormula(self.p, "lessThanTrichotomy", self.symbols)) orelse return false;
         const tri_label = try self.cert.citeLemma(&local, "lessThanTrichotomy", tri_stmt);
         const tri = try self.cert.elimChain(&local, tri_label, tri_stmt, &.{ n.lo, n.hi });
@@ -3847,7 +3884,7 @@ const DenseRefuter = struct {
 
         // a < b: the literal says otherwise
         var below_blk = try self.open(below);
-        _ = try self.cert.claim(&below_blk.steps, self.body, "ex_falso", &.{}, &.{ below_blk.hyp, n.label });
+        _ = try self.cert.claim(&below_blk.steps, self.body, "ex_falso", &.{}, &.{ below_blk.hyp, n_label });
         // a = b: one more equation
         var same_blk = try self.open(same);
         const with_eq = try std.mem.concat(a, Equation, &.{ eqs, &.{.{ .lhs = n.lo, .rhs = n.hi, .label = same_blk.hyp }} });
@@ -3894,6 +3931,7 @@ const DenseRefuter = struct {
         for (mult, rows) |m, r| switch (r.kind) {
             .strict => copies += m,
             .eq => if (@abs(m) > max_multiplier) return false,
+            .nonstrict => unreachable, // split into strict rows and equations before this
         };
         if (copies > max_multiplier) return false;
 
@@ -3960,5 +3998,80 @@ const DenseRefuter = struct {
         const half = try self.cert.claim(out, self.p.pool.get(tr.formula).bin.rhs, "modus_ponens", &.{}, &.{ tr.label, joined });
         const label = try self.cert.claim(out, try self.lessThan(lo, hi), "modus_ponens", &.{}, &.{ half, right });
         return .{ .lo = lo, .hi = hi, .label = label };
+    }
+};
+
+/// The arithmetic DECISION, over `symbols`'s carrier. Over a field each carrier term is first
+/// put in polynomial normal form (`normalizedForDecision`), so `mul(a, b)` and `mul(b, a)` are
+/// one opaque atom and `mul(add(a, ONE), b)` is `mul(a, b) + b`. Each monomial stays an opaque
+/// variable free to take any value, so this only strengthens the statement decided.
+fn decideArith(site: *Site, symbols: Symbols, premises: []const TermId, goal: TermId) Allocator.Error!smt.MixedVerdict {
+    if (!symbols.dense) return smt.decideMixed(site.ctx.arena, site.pool, symbols, premises, goal);
+    var norm = (Normalizer.init(site, symbols) catch return error.OutOfMemory) orelse return smt.decideMixed(site.ctx.arena, site.pool, symbols, premises, goal);
+    const prems = try site.ctx.arena.alloc(TermId, premises.len);
+    for (premises, prems) |p, *out| out.* = norm.formula(p) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => p,
+    };
+    const g = norm.formula(goal) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => goal,
+    };
+    return smt.decideMixed(site.ctx.arena, site.pool, symbols, prems, g);
+}
+
+/// Rewrites the carrier terms of a quantifier-free formula into polynomial normal form over one
+/// shared atom table: products expanded, like monomials gathered, each monomial written in a
+/// fixed atom order. A term with no product is left as it is (the decision reads it already).
+const Normalizer = struct {
+    site: *Site,
+    symbols: Symbols,
+    conv: LinearCombination.Convert,
+    ctx: groebner.Ctx,
+
+    fn init(site: *Site, symbols: Symbols) Allocator.Error!?Normalizer {
+        const sort = symbols.nat orelse return null;
+        if (symbols.add == null or symbols.mul == null or symbols.neg == null or symbols.one == null) return null;
+        const ops: polycanon.Ops = .{ .add = symbols.add, .mul = symbols.mul, .zero = symbols.zero, .one = symbols.one, .neg = symbols.neg, .sub = symbols.sub, .succ = null, .prev = null, .sort = sort };
+        return .{ .site = site, .symbols = symbols, .conv = .{ .site = site, .ops = ops, .atoms = .empty, .arena = site.ctx.arena }, .ctx = .{ .arena = site.ctx.arena, .nvars = 0 } };
+    }
+
+    const NormError = Error || groebner.Error;
+
+    fn formula(self: *Normalizer, f: TermId) NormError!TermId {
+        const pool = self.site.pool;
+        return switch (pool.get(f)) {
+            .pred => |pr| blk: {
+                if (!ac.symIs(pr.sym, self.symbols.less_than)) break :blk f;
+                const args = pool.args(pr);
+                break :blk try pool.addApp(.pred, pr.sym, &.{ try self.term(args[0]), try self.term(args[1]) });
+            },
+            .eq => |e| if (self.symbols.foreignTerm(pool, e.lhs)) f else try pool.add(.{ .eq = .{ .lhs = try self.term(e.lhs), .rhs = try self.term(e.rhs) } }),
+            .not => |inner| try pool.add(.{ .not = try self.formula(inner) }),
+            .bin => |b| try pool.add(.{ .bin = .{ .op = b.op, .lhs = try self.formula(b.lhs), .rhs = try self.formula(b.rhs) } }),
+            // a binder's body is read as written
+            else => f,
+        };
+    }
+
+    fn term(self: *Normalizer, t: TermId) NormError!TermId {
+        if (!self.hasProduct(t)) return t;
+        try self.conv.collect(t);
+        self.ctx.nvars = self.conv.atoms.items.len;
+        const p = try self.conv.poly(&self.ctx, t);
+        for (p) |tm| if (tm.c.d != 1 or @abs(tm.c.n) > 64) return t;
+        if (p.len == 0) return self.site.pool.addApp(.app, self.symbols.zero orelse return t, &.{});
+        return self.conv.toTerm(p, 0);
+    }
+
+    /// does `t` multiply two terms neither of which is a numeral?
+    fn hasProduct(self: *Normalizer, t: TermId) bool {
+        const pool = self.site.pool;
+        const node = pool.get(t);
+        if (node != .app) return false;
+        const args = pool.args(node.app);
+        if (ac.symIs(node.app.sym, self.symbols.mul) and args.len == 2) return true;
+        for (args) |a| if (self.hasProduct(a)) return true;
+        return false;
     }
 };
