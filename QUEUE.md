@@ -14,14 +14,6 @@ reader actually needs.
 
 ---
 
-## Next: `fmt` keeps `[by cite name]` on one line (PAINPOINTS 70)
-
-`2b4m fmt` breaks a long `[by cite name]` step across two lines, so a script that finds steps by
-pattern has to allow a newline between `cite` and the name (`holes.pl` in
-`examples/grh-lean/2b4m` does). Decide whether `fmt` should keep a justification whose only
-argument is one name on one line; if so, change the renderer and re-`fmt` the corpus. Delete
-PAINPOINTS 70 when it lands.
-
 ## Next: investigate a definition cited through a `pred` alias in a transferred proof (PAINPOINTS 66)
 
 In a file with `pred nonzero = ring.nonzero`, `[by definition nonzero]` checks in that file but

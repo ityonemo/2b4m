@@ -420,6 +420,38 @@ test "a long call or justification fills its lines" {
     );
 }
 
+test "a cited name stays on its rule's line, however long" {
+    try expectFmt(
+        \\theorem t: p()
+        \\proof
+        \\  @c |
+        \\    p()
+        \\    [by cite aVeryLongTheoremNameThatRunsPastTheLineWidthOnItsOwnWithoutAnyOtherWordsBesideIt]
+        \\  @d |
+        \\    p()
+        \\    [using theory(source_theory) aVeryLongTheoremNameThatRunsPastTheLineWidthOnItsOwnWithoutHelp]
+        \\  @conclusion |
+        \\    p()
+        \\    [using tautology c d]
+        \\qed
+        \\
+    ,
+        \\theorem t: p()
+        \\proof
+        \\  @c |
+        \\    p()
+        \\    [by cite aVeryLongTheoremNameThatRunsPastTheLineWidthOnItsOwnWithoutAnyOtherWordsBesideIt]
+        \\  @d |
+        \\    p()
+        \\    [using theory(source_theory) aVeryLongTheoremNameThatRunsPastTheLineWidthOnItsOwnWithoutHelp]
+        \\  @conclusion |
+        \\    p()
+        \\    [using tautology c d]
+        \\qed
+        \\
+    );
+}
+
 test "parentheses are kept where they group, dropped around an atom" {
     try expectFmt(
         \\axiom a: ((p())) and ((a = b)) and (forall x: S; q(x))

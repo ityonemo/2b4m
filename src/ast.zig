@@ -569,12 +569,18 @@ pub const Step = struct {
                 .at = s.tactic.start,
             });
 
+            // A rule's HEAD stays on the rule's line, however long: `[by cite X]`,
+            // `[using theory(m) X]`, `[using model(M) src.X]`, so a grep for the rule and the name
+            // finds every citation. (`specialize X` and `instantiation X` carry their head in the
+            // first word already.) What follows the head still wraps.
+            const head_is_first_ref = self.refs.len != 0 and self.fallback == null and self.definition_arm == null and
+                (std.mem.eql(u8, rule, "cite") or std.mem.eql(u8, rule, "theory") or std.mem.eql(u8, rule, "model"));
             for (words.items, 0..) |word, i| {
                 const tail: usize = if (i + 1 == words.items.len) 1 else 0;
                 const len = word.text.len + Expr.argsWidth(word.args, out) + tail;
                 if (i != 0) {
                     out.space();
-                    if (!out.fits(len)) out.line(indent + 2);
+                    if (!(i == 1 and head_is_first_ref) and !out.fits(len)) out.line(indent + 2);
                 }
                 try out.reach(word.at);
                 const flat = out.fits(len);

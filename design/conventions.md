@@ -206,6 +206,10 @@ not breaks at its outermost operator: a quantifier's body goes to the next line 
 each operand of a `->`/`and`/`or` chain takes a line with the operator at its end, the right side
 of an `=` goes below it, and a call's arguments or a justification's words fill the lines they
 need. A line indented past 40 columns gets 60 columns of its own instead of the 100 limit.
+One break is never taken: between a justification's rule word and its head, so `[by cite X]`,
+`[using theory(m) X]` and `[using model(M) src.X]` keep the cited name on the rule's line however long
+the line runs, and a grep for the rule and the name finds every citation. Arguments and words after the
+head wrap as usual.
 
 **Comments** are `// text`. Their text is never rewrapped. `fmt` also leaves a `///` or `//!`
 marker as it finds it; neither is a form this corpus uses.
