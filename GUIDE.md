@@ -73,6 +73,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `TACTIC: assoc_commut` | associative-commutative reordering of a sum |
 | `TACTIC: assoc` | associativity-only reordering (non-commutative) |
 | `TACTIC: polynomial` | nonlinear `add`/`mul` polynomial identities |
+| `TACTIC: linear_combination` | an equation from polynomial equations, the coefficients searched for |
 | `TACTIC: extensionality` | extensionality-reduction (sets/functions) |
 | `TACTIC: tautology` | propositional consequence |
 | `TACTIC: quantifier_negation` | move a negation across a quantifier (De Morgan), the premise picking the direction |
@@ -1764,8 +1765,8 @@ keywords** — the parser enforces the split:
   engine stands between the step and the kernel. Two flavours, and the difference
   matters for what `--fast` is trusting:
   - **ACCELERANTS GENERATE A PROOF** — `simplify`, `assoc_commut`, `assoc`,
-    `polynomial`, `tautology`, `arithmetic`, `chain`, `extensionality`, `specialize`,
-    and `instantiation` build kernel steps that are then checked.
+    `polynomial`, `linear_combination`, `tautology`, `arithmetic`, `chain`,
+    `extensionality`, `specialize`, and `instantiation` build kernel steps that are then checked.
   - **`model` and `theory` GENERATE NOTHING** — they RELOCATE a fact that is already
     proved elsewhere: `theory` cites across a file boundary, `model` remaps a source
     theory's theorem through a named model. Neither creates a theory or an implicit
@@ -1793,9 +1794,10 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
 - **`using`** (engine proof-generation): `instantiation`, `model`, `theory`, and the
   accelerant tactics — `simplify`, `simplify_quantified`, `assoc_commut`,
   `assoc_commut_quantified`, `assoc`, `assoc_quantified`, `polynomial`,
-  `polynomial_quantified`, `tautology`, `arithmetic`, `arithmetic_quantified`,
-  `specialize`, `chain`, `extensionality`, `extensionality_quantified`,
-  `quantifier_negation`, `disequality_symmetry`, `definition_consistency`.
+  `polynomial_quantified`, `linear_combination`, `tautology`, `arithmetic`,
+  `arithmetic_quantified`, `specialize`, `chain`, `extensionality`,
+  `extensionality_quantified`, `quantifier_negation`, `disequality_symmetry`,
+  `definition_consistency`.
 
 | Rule | Meaning |
 |---|---|
@@ -1832,6 +1834,7 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
 | `assoc_quantified(assocLemma)` | tactic: `assoc` under a `forall` prefix, without a hand `fix` (see Automation) |
 | `polynomial(theory)` | tactic: prove an `add`/`mul` polynomial identity `s = t` by expanding both sides to a canonical sorted sum of sorted monomials (see Automation) |
 | `polynomial_quantified(theory)` | tactic: `polynomial` under a `forall` prefix, without a hand `fix` (see Automation) |
+| `linear_combination(theory) refs...` | tactic: prove `s = t` from cited equations when `s − t` is a combination of theirs with polynomial coefficients, found by search (see Automation) |
 | `tautology refs...` | tactic: propositional consequence (see Automation) |
 | `arithmetic refs...` | tactic: linear arithmetic over Nat (see Automation) |
 | `model(INSTANCE) source.theorem` | transfer an abstract theory's theorem to a sort that models it, remapped through the named model (see `KEYWORD: model` and `TACTIC: model`) |
@@ -2538,6 +2541,50 @@ pure syntactic semiring normal forms — no lemmas consulted — **trusting** th
 laws are never checked is why the result is **accelerated** (`polynomial` is listed in the NOT
 FULLY VERIFIED banner). A false identity is still rejected (the accelerated tactic *decides*); the
 acceleration is for the unproven ring-structure assumption, not for the comparison.
+
+### TACTIC: linear_combination
+
+`[using linear_combination(theory) eq1 eq2 …]` proves an equation `s = t` from cited
+equations `aᵢ = bᵢ` when `s − t` is a combination `Σ cᵢ·(aᵢ − bᵢ)` whose coefficients `cᵢ`
+are polynomials, in a commutative ring. It is how a conclusion follows from polynomial
+HYPOTHESES, where `polynomial` proves only identities.
+
+```2b4m
+@x-times-y |
+  mul(x, y) = ONE
+  [by hypothesis product]
+@x-is-a-square |
+  x = mul(y, y)
+  [by hypothesis square]
+@conclusion |
+  mul(y, mul(y, y)) = ONE
+  [using linear_combination(ring) x-times-y x-is-a-square]
+```
+
+You do not write the coefficients: the tactic searches for them. It reads every
+subterm that is not `add`, `mul`, `neg`, `sub`, `ZERO`, `ONE` or a power at a numeral
+exponent as an atom, and decides ideal membership over ℚ on the atoms with a Gröbner
+basis. The search is never trusted. The certificate is
+
+1. `s = t + Σ cᵢ·(aᵢ − bᵢ)`, a `polynomial` identity;
+2. one kernel `rewrite` per cited equation, at its own slot, giving `s = t + Σ cᵢ·(bᵢ − bᵢ)`;
+3. `t + Σ cᵢ·(bᵢ − bᵢ) = t`, a `polynomial` identity;
+4. `s = t`, a kernel `rewrite`.
+
+So the theory must give `polynomial` its laws (the selector works as `polynomial`'s does),
+and it must declare `neg` and `ONE`, which the certificate writes. A cited equation is a
+local step or a global fact. One the combination does not need takes no part in the
+certificate.
+
+The tactic refuses, in both modes and with the same diagnostic:
+- a goal that is not a combination of the cited equations (`mul(x, x) = mul(y, y)` does
+  not give `x = y`);
+- a combination that needs a fractional coefficient (`x + x = y + y` gives `x = y` only
+  by halving, which a ring cannot do; the diagnostic names the multiple of the goal that
+  IS a combination);
+- a cited premise that is not an equation, or is one in another sort than the goal's.
+
+Inequalities are out of scope: a combination proves an equation.
 
 ### TACTIC: extensionality
 

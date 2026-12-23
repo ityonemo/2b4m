@@ -50,6 +50,11 @@ pub const Word = enum {
     /// this is derived from it, so it is a word rather than a kernel case. The goal must be
     /// the cited premise flipped, refused identically in both modes
     disequality_symmetry,
+    /// proves an equation from cited equations when the difference of its sides is a
+    /// combination of theirs with polynomial coefficients; the coefficients are searched for
+    /// (ideal membership) and the certificate is two `polynomial` identities and the rewrites
+    /// between them, so `--fast` skips only the emission
+    linear_combination,
     /// discharges a definition block's clause-pair consistency obligation by instantiating
     /// the sort's shared vacuity schema; the certificate is a kernel `instantiation` step and
     /// is always producible, so trusting this word buys nothing

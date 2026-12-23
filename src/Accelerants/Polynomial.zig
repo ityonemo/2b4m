@@ -188,28 +188,9 @@ fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops, loc
     const need_neg = ops.neg == null and ops.sub != null;
     const need_add = ops.add == null and (ops.sub != null or (ops.mul != null and (ops.succ != null or ops.prev != null)));
     if (!need_zero and !need_neg and !need_add and ops.power == null) return ops;
-    // the theory namespace + file: the selector's import (demanded if unfetched), else ours.
-    var ns = site.laws.ns;
-    var file = site.laws.file;
-    if (selector) |sel| {
-        const st = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = Site.tokName(sel) }) orelse {
-            site.producer_blocker = try site.h.rackIndexed(try FetchTask.new(site.ctx.arena, .{ .file = site.file, .name = Site.tokName(sel), .loc = sel.start, .loc_file = site.file }));
-            return null;
-        };
-        switch (st) {
-            .in_flight => |owner| {
-                site.producer_blocker = owner;
-                return null;
-            },
-            .done => |d| switch (site.ctx.interner.keyOf(d.index)) {
-                .import => |m| {
-                    ns = m.namespace;
-                    file = site.ctx.interner.keyOf(m.namespace).namespace.file;
-                },
-                else => return site.fail(sel.start, "'{s}' is not a theory (an import)", .{site.text(sel)}),
-            },
-        }
-    }
+    const th = (try theoryOf(site, selector)) orelse return null;
+    const ns = th.ns;
+    const file = th.file;
     // A POWER UNFOLDS ONLY BY LAWS THE THEORY STATES: `powerZero`/`powerSucc`, or the
     // `powerAtNatural…` pair a theory that spells the operation so names them. A theory stating
     // neither leaves every power an opaque factor. Read off the theory file's declarations, so
@@ -240,6 +221,39 @@ fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops, loc
     return ops;
 }
 
+
+/// The theory a selector names (its import, demanded if unfetched), else this proof's laws;
+/// null with `producer_blocker` set while the import is being fetched.
+fn theoryOf(site: *Site, selector: ?lexer.Token) Error!?struct { ns: InternPool.Index, file: InternPool.Index } {
+    const sel = selector orelse return .{ .ns = site.laws.ns, .file = site.laws.file };
+    const st = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = Site.tokName(sel) }) orelse {
+        site.producer_blocker = try site.h.rackIndexed(try FetchTask.new(site.ctx.arena, .{ .file = site.file, .name = Site.tokName(sel), .loc = sel.start, .loc_file = site.file }));
+        return null;
+    };
+    switch (st) {
+        .in_flight => |owner| {
+            site.producer_blocker = owner;
+            return null;
+        },
+        .done => |d| switch (site.ctx.interner.keyOf(d.index)) {
+            .import => |m| return .{ .ns = m.namespace, .file = site.ctx.interner.keyOf(m.namespace).namespace.file },
+            else => return site.fail(sel.start, "'{s}' is not a theory (an import)", .{site.text(sel)}),
+        },
+    }
+}
+
+/// The ring vocabulary a certificate is WRITTEN in, completed from the theory: `add`, `mul`,
+/// `neg` and `ONE`, whether or not the statement mentions them. Null with `producer_blocker` set
+/// while a symbol is being fetched.
+pub fn requireRingOps(site: *Site, selector: ?lexer.Token, ops_in: polycanon.Ops) Error!?polycanon.Ops {
+    var ops = ops_in;
+    const th = (try theoryOf(site, selector)) orelse return null;
+    if (ops.add == null) ops.add = (try demandWellKnown(site, th.ns, th.file, "add", .oper, selector)) orelse return null;
+    if (ops.mul == null) ops.mul = (try demandWellKnown(site, th.ns, th.file, "mul", .oper, selector)) orelse return null;
+    if (ops.neg == null) ops.neg = (try demandWellKnown(site, th.ns, th.file, "neg", .oper, selector)) orelse return null;
+    if (ops.one == null) ops.one = (try demandWellKnown(site, th.ns, th.file, "ONE", .constant, selector)) orelse return null;
+    return ops;
+}
 
 /// A well-known symbol by NAME in the theory namespace `ns` (file `file`): its SymId when
 /// fetched (kind-checked; the ambient model applied), else null with `producer_blocker` set

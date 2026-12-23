@@ -30,12 +30,15 @@ reader actually needs.
 - `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form now
   covers it.
 
-## Then: nonlinear real decision beyond `polynomial`
+## Then: polynomial inequalities beyond `arithmetic`
 
-`arithmetic` decides linear facts and `polynomial` ring identities; nothing certifies a
-nonlinear INEQUALITY (an SOS / Positivstellensatz certificate) or entailment from polynomial
-hypotheses (a Gröbner basis). Decide whether either is wanted, and find the first proof on the
-way to GRH that would use it.
+`arithmetic` decides linear facts, `polynomial` ring identities, and `linear_combination` an
+equation from polynomial equations. Nothing certifies a polynomial INEQUALITY, such as
+`a·a + b·b ≥ 2·a·b` or `0 < x ⇒ 0 < x·x·x + x`. The certificate is a sum of squares plus
+nonnegative multiples of the hypotheses' products (a Positivstellensatz certificate), checked as
+a `polynomial` identity plus "a square is nonnegative" and the order laws. The cheaper route is
+`arithmetic` over products of the hypotheses and squares of the atoms, with each monomial an
+atom: the ordered-field step stays linear.
 
 ## Then: GRH phase 1 — break the proof into parallel files
 

@@ -216,7 +216,7 @@ pub fn addTests(
         .{ "specialize", "12" },       .{ "tautology", "13" }, .{ "quantifier_negation", "13" },
         .{ "chain", "13" },            .{ "simplify", "13" },  .{ "assoc", "13" },
         .{ "extensionality", "14" },   .{ "arithmetic", "15" }, .{ "polynomial", "18" },
-        .{ "disequality_symmetry", "12" },
+        .{ "disequality_symmetry", "12" }, .{ "linear_combination", "17" },
     }) |case| {
         const path = "tests/cases/accel/fast_demands/" ++ case[0] ++ ".b4m";
         const at = path ++ ":" ++ case[1] ++ ":4: error: step claims";
@@ -1128,6 +1128,18 @@ pub fn addTests(
         ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/not_a_disequation_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/not_a_disequation_bad.b4m:14:12: error: disequality_symmetry: the cited premise 'FIRST = SECOND' is not a disequation `x != y`\n");
         ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/wrong_goal_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/wrong_goal_bad.b4m:14:12: error: disequality_symmetry: the premise 'FIRST != SECOND' gives 'SECOND != FIRST', but the step claims 'FIRST != SECOND'\n");
         ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/disequality-symmetry/arity_bad.b4m"}, "tests/cases/tactics/disequality-symmetry/arity_bad.b4m:13:12: error: disequality_symmetry takes exactly one cited premise, the disequation to flip; got 0\n");
+    }
+
+    // `linear_combination`: an equation from cited equations when the difference of its sides is
+    // a combination of theirs with polynomial coefficients. The coefficients are searched for, and
+    // the certificate is two `polynomial` identities and the rewrites between them.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/linear-combination/combinations.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/linear-combination/combinations.b4m" });
+    // THE SEARCH RUNS IN BOTH MODES, so each refusal is identical in both.
+    inline for (.{ &[_][]const u8{"check"}, &[_][]const u8{ "check", "--fast" } }) |mode| {
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/linear-combination/not_a_combination_bad.b4m"}, "tests/cases/tactics/linear-combination/not_a_combination_bad.b4m:20:12: error: linear_combination: 'X = Y' is not a combination of the cited equations\n");
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/linear-combination/fractional_bad.b4m"}, "tests/cases/tactics/linear-combination/fractional_bad.b4m:20:12: error: linear_combination: the goal is a combination of the cited equations only with fractional coefficients (2 times it is one)\n");
+        ctx.fail(mode ++ &[_][]const u8{"tests/cases/tactics/linear-combination/not_an_equation_bad.b4m"}, "tests/cases/tactics/linear-combination/not_an_equation_bad.b4m:18:49: error: linear_combination: 'different' is not an equation\n");
     }
 
     // `iff` surface sugar: `P iff Q` desugars to `(P -> Q) and (Q -> P)` (never

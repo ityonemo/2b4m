@@ -118,8 +118,10 @@ task_alloc: std.mem.Allocator,
 /// PER-TASK, not global: `Synthetic.seen` holds `TermId`s into THIS task's `pool`, meaningful
 /// only here — a cross-task cache handed those to a different pool and segfaulted. One task's
 /// pool is stable across its own resumes, which is exactly the re-drive axis, so a per-task
-/// cache is both safe and sufficient. Lives on `task_arena`, freed with the task.
-synth_cert: std.AutoHashMapUnmanaged(u32, *const SynthCert) = .empty,
+/// cache is both safe and sufficient. Lives on `task_arena`, freed with the task. Keyed by the STEP (its
+/// claim's formula node), not its location: a generated certificate's steps all carry the location
+/// of the step that generated it, and two of them must not share a synthesis.
+synth_cert: std.AutoHashMapUnmanaged(usize, *const SynthCert) = .empty,
 /// the proving file's source (step tokens index into it)
 source: []const u8,
 /// the proving file's pool `.file` Index and universe namespace
@@ -3207,12 +3209,12 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
     // rebuilds its frames identically), so the obligations `syntheticObligations` reads off the
     // live walk are identical across this task's drives. (Caching ACROSS tasks is unsafe —
     // `syn.seen` holds pool-local TermIds and a nested step's scope can differ by caller — which
-    // is why this map is per-task and keyed by loc, not a global `(file,loc,model)` cache.)
+    // is why this map is per-task and keyed by step, not a global `(file,loc,model)` cache.)
     var syn: Accelerants.Synthetic = undefined;
     var syn_name: StrId = undefined;
     // the generated proof cites its laws by name, so it is declared, and proved, where they are.
     var laws: Site.Laws = undefined;
-    if (self.synth_cert.get(c.rule.start)) |cached| {
+    if (self.synth_cert.get(@intFromPtr(c.formula))) |cached| {
         syn = cached.syn;
         syn_name = cached.syn_name;
         laws = cached.laws;
@@ -3290,7 +3292,7 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
         // drives replay it whole instead of re-running the producer AND the obligation wrap.
         const box = self.ta().create(SynthCert) catch return error.OutOfMemory;
         box.* = .{ .syn = syn, .syn_name = syn_name, .laws = laws };
-        self.synth_cert.put(self.ta(), c.rule.start, box) catch return error.OutOfMemory;
+        self.synth_cert.put(self.ta(), @intFromPtr(c.formula), box) catch return error.OutOfMemory;
     }
     // demand the instance via the ordinary schema path, using a synthesized claim that names
     // the synthetic schema + carries the accelerant's args (premises ride c.refs separately).
