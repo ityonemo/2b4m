@@ -2776,8 +2776,11 @@ value: `mul(a, b)` and `mul(b, a)` are the same, and `mul(add(a, ONE), b) < add(
 from `mul(a, b) < ONE`. When the cited facts leave a product free, `arithmetic` adds facts about
 products that hold of every value: `0 < (y − x)·(v − u)` from hypotheses `x < y` and `u < v`
 (`positiveProduct`), and `0 ≤ t·t` for an atom or a sum or difference of two
-(`squareNonneg`). So `0 < a -> a < b -> a·a < b·b` and `2·a·b ≤ a·a + b·b` are proved with no
-citation. A product fact beyond these (a product of three, a square of a longer sum) is cited.
+(`squareNonneg`). A product so added is multiplied again, up to degree four, and an equation is
+multiplied by an atom. So `0 < a -> a < b -> a·a < b·b`, `2·a·b ≤ a·a + b·b`,
+`0 < x -> 0 < x·x·x + x` and `x·x = x -> 0 < x -> x = ONE` are proved with no citation. A fact
+beyond these (a degree past four, a square of a longer sum, a product with a `not (a < b)`
+literal) is cited.
 A `div` stays outside the fragment over ℝ.
 
 **A defined constant is read through its clause.** A `const` with a definition block

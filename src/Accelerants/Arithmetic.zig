@@ -1868,6 +1868,7 @@ const MixedAst = struct {
             var strict: std.ArrayList(DenseRefuter.Strict) = .empty;
             var eqs: std.ArrayList(DenseRefuter.Equation) = .empty;
             var negs: std.ArrayList(DenseRefuter.Negated) = .empty;
+            var unequal: std.ArrayList(DenseRefuter.Negated) = .empty;
             for (tp) |lit| switch (self.pool().get(lit.formula)) {
                 .eq => |e| try eqs.append(arena, .{ .lhs = e.lhs, .rhs = e.rhs, .label = lit.hyp }),
                 .pred => |pr| {
@@ -1878,12 +1879,17 @@ const MixedAst = struct {
             };
             for (self.atoms, self.assignment) |a, v| {
                 if (v != false) continue;
-                const node = self.pool().get(a);
-                if (node != .pred or !ac.symIs(node.pred.sym, self.symbols.less_than)) continue;
-                const args = self.pool().args(node.pred);
-                try negs.append(arena, .{ .lo = args[0], .hi = args[1], .block = self.litBlock(a) });
+                switch (self.pool().get(a)) {
+                    .pred => |pr| {
+                        if (!ac.symIs(pr.sym, self.symbols.less_than)) continue;
+                        const args = self.pool().args(pr);
+                        try negs.append(arena, .{ .lo = args[0], .hi = args[1], .block = self.litBlock(a) });
+                    },
+                    .eq => |e| if (self.isTheory(a)) try unequal.append(arena, .{ .lo = e.lhs, .hi = e.rhs, .block = self.litBlock(a) }),
+                    else => {},
+                }
             }
-            if (try dense.run(&probe, strict.items, eqs.items, negs.items)) {
+            if (unequal.items.len <= DenseRefuter.max_unequal and try dense.splitUnequal(&probe, strict.items, eqs.items, negs.items, unequal.items)) {
                 try block.appendSlice(arena, probe.items);
                 return true;
             }
@@ -3783,6 +3789,17 @@ fn certQualifier(cert: *const ArithCert) StrId {
 /// Whether the theory a certificate cites its laws from (the `arithmetic(T)` selector, else the
 /// step's laws file) states `name`: a route whose certificate needs a law the carrier lacks, such
 /// as a successor gap over a dense order, declines instead of emitting a citation that fails.
+/// the highest total degree of `p`'s monomials
+fn polyDegree(p: groebner.Poly) usize {
+    var degree: usize = 0;
+    for (p) |t| {
+        var d: usize = 0;
+        for (t.m) |e| d += e;
+        degree = @max(degree, d);
+    }
+    return degree;
+}
+
 fn lawStated(site: *Site, cert: *const ArithCert, name: []const u8) Error!bool {
     const file = if (selectedNamespace(site, cert.c)) |ns| site.ctx.interner.keyOf(ns).namespace.file else site.laws.file;
     const fid = site.ctx.fileOf(file) orelse return false;
@@ -3889,6 +3906,7 @@ const DenseRefuter = struct {
         var ctx: groebner.Ctx = .{ .arena = a, .nvars = conv.atoms.items.len };
         var rows: std.ArrayList(fourier.Row) = .empty;
         var cands: std.ArrayList(Candidate) = .empty;
+        var factors: std.ArrayList(Factor) = .empty;
         // the candidates added, in the order their rows follow the base rows
         var cand_order: std.ArrayList(Candidate) = .empty;
         const base_len = strict.len + eqs.len + negs.len + 1;
@@ -3900,10 +3918,11 @@ const DenseRefuter = struct {
             if (fourier.refute(a, rows.items) catch |err| break :search err) |m| break :search m;
             // products: candidates, then the loop
             if (!try lawStated(self.p, self.cert, "positiveProduct") or !try lawStated(self.p, self.cert, "squareNonneg")) break :search null;
-            const ns = @min(strict.len, max_product_literals);
-            for (0..ns) |i| for (i..ns) |j| {
-                try cands.append(a, .{ .what = .{ .product = .{ i, j } }, .row = .{ .poly = ctx.mul(rows.items[i].poly, rows.items[j].poly) catch |err| break :search err, .kind = .strict } });
-            };
+            // the positive factors: the strict literals' gaps, then each product the loop adds
+            for (rows.items[0..@min(strict.len, max_product_literals)], 0..) |r, i| {
+                try factors.append(a, .{ .poly = r.poly, .origin = .{ .literal = i } });
+                for (0..factors.items.len) |j| try self.productCandidate(&ctx, &cands, factors.items, j, factors.items.len - 1);
+            }
             // squares of the atoms, and of each pair's sum and difference
             const atoms = conv.atoms.items[0..@min(conv.atoms.items.len, max_square_atoms)];
             var bases: std.ArrayList(TermId) = .empty;
@@ -3916,22 +3935,38 @@ const DenseRefuter = struct {
                 const x = conv.poly(&ctx, t) catch |err| break :search err;
                 try cands.append(a, .{ .what = .{ .square = t }, .row = .{ .poly = ctx.mul(x, x) catch |err| break :search err, .kind = .nonstrict } });
             }
-            const added = try a.alloc(bool, cands.items.len);
-            @memset(added, false);
+            // each equation times each atom: no fact to prove, only a polynomial multiplier
+            for (rows.items[strict.len..][0..eqs.len]) |e| for (0..atoms.len) |v| {
+                const poly = ctx.mul(e.poly, ctx.variable(v) catch |err| break :search err) catch |err| break :search err;
+                if (polyDegree(poly) <= max_product_degree) try cands.append(a, .{ .what = .scaled_equation, .row = .{ .poly = poly, .kind = .eq } });
+            };
             var total: usize = 0;
             for (0..max_product_rounds) |_| {
                 const point = (fourier.model(a, rows.items) catch |err| break :search err) orelse break;
                 var any = false;
-                for (cands.items, added) |cand, *done| {
-                    if (done.* or total == max_product_facts) continue;
+                // candidates appended this round wait for the next point
+                const now = cands.items.len;
+                for (0..now) |ci| {
+                    const cand = cands.items[ci];
+                    if (cand.added or total == max_product_facts) continue;
                     const v = point.eval(cand.row.poly) catch continue;
-                    const violated = if (cand.row.kind == .strict) v.n <= 0 else v.n < 0;
+                    const violated = switch (cand.row.kind) {
+                        .strict => v.n <= 0,
+                        .nonstrict => v.n < 0,
+                        .eq => !v.isZero(),
+                    };
                     if (!violated) continue;
-                    done.* = true;
+                    cands.items[ci].added = true;
                     total += 1;
                     any = true;
                     try rows.append(a, cand.row);
                     try cand_order.append(a, cand);
+                    // a product added is itself a factor of the next round's candidates
+                    if (cand.what == .product and factors.items.len < max_factors) {
+                        try factors.append(a, .{ .poly = cand.row.poly, .origin = .{ .product = cand.what.product } });
+                        cand_order.items[cand_order.items.len - 1].factor = factors.items.len - 1;
+                        for (0..factors.items.len) |j| try self.productCandidate(&ctx, &cands, factors.items, j, factors.items.len - 1);
+                    }
                 }
                 if (!any) break;
                 if (fourier.refute(a, rows.items) catch |err| break :search err) |m| break :search m;
@@ -3947,17 +3982,24 @@ const DenseRefuter = struct {
         var all_strict: std.ArrayList(Strict) = .empty;
         try all_strict.appendSlice(a, strict);
         var splits: std.ArrayList(Split) = .empty;
-        const gaps = try a.alloc(?Strict, strict.len);
-        @memset(gaps, null);
+        const proved = try a.alloc(?Strict, factors.items.len);
+        @memset(proved, null);
         for (cand_order.items, mult[base_len..]) |cand, m| {
             if (m == 0) continue;
             switch (cand.what) {
                 .product => |ij| {
-                    const di = (try self.positiveGap(&local, strict[ij[0]], &gaps[ij[0]])) orelse return false;
-                    const dj = (try self.positiveGap(&local, strict[ij[1]], &gaps[ij[1]])) orelse return false;
-                    try all_strict.append(a, (try self.product(&local, di, dj)) orelse return false);
+                    const fact = if (cand.factor) |k|
+                        (try self.proveFactor(&local, strict, factors.items, proved, k)) orelse return false
+                    else blk: {
+                        const di = (try self.proveFactor(&local, strict, factors.items, proved, ij[0])) orelse return false;
+                        const dj = (try self.proveFactor(&local, strict, factors.items, proved, ij[1])) orelse return false;
+                        break :blk (try self.product(&local, di, dj)) orelse return false;
+                    };
+                    try all_strict.append(a, fact);
                 },
                 .square => |t| try splits.append(a, (try self.square(&local, t)) orelse return false),
+                // `farkas` finds the equation's polynomial multiplier again
+                .scaled_equation => {},
             }
         }
         var used: std.ArrayList(Negated) = .empty;
@@ -3968,11 +4010,90 @@ const DenseRefuter = struct {
         return true;
     }
 
+    /// the false equations split before the search, each into three arms
+    const max_unequal = 2;
+
+    /// Prove `self.body` into `block` with each false equation `not (a = b)` split by
+    /// `lessThanTrichotomy(a, b)`: its `a = b` arm contradicts it, its `a < b` and `b < a` arms
+    /// are each refuted by `run` with one more strict row.
+    fn splitUnequal(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated, unequal: []const Negated) Error!bool {
+        if (unequal.len == 0) return self.run(block, strict, eqs, negs);
+        const a = self.p.ctx.arena;
+        const u = unequal[0];
+        var local: std.ArrayList(ast.Step) = .empty;
+        const same = try self.p.pool.add(.{ .eq = .{ .lhs = u.lo, .rhs = u.hi } });
+        const u_label = try self.cert.claim(&local, try self.p.pool.add(.{ .not = same }), "hypothesis", &.{}, &.{u.block});
+        const tri_stmt = (try arithLemmaFormula(self.p, "lessThanTrichotomy", self.symbols)) orelse return false;
+        const tri_label = try self.cert.citeLemma(&local, "lessThanTrichotomy", tri_stmt);
+        const tri = try self.cert.elimChain(&local, tri_label, tri_stmt, &.{ u.lo, u.hi });
+        const below = try self.lessThan(u.lo, u.hi);
+        const above = try self.lessThan(u.hi, u.lo);
+        const below_or_same = try self.p.pool.add(.{ .bin = .{ .op = .or_op, .lhs = below, .rhs = same } });
+
+        var below_blk = try self.open(below);
+        const with_below = try std.mem.concat(a, Strict, &.{ strict, &.{.{ .lo = u.lo, .hi = u.hi, .label = below_blk.hyp }} });
+        if (!try self.splitUnequal(&below_blk.steps, with_below, eqs, negs, unequal[1..])) return false;
+        // a = b: the literal says otherwise
+        var same_blk = try self.open(same);
+        _ = try self.cert.claim(&same_blk.steps, self.body, "ex_falso", &.{}, &.{ same_blk.hyp, u_label });
+        var first_blk = try self.open(below_or_same);
+        try self.close(&first_blk.steps, &below_blk);
+        try self.close(&first_blk.steps, &same_blk);
+        _ = try self.cert.claim(&first_blk.steps, self.body, "common_conclusion", &.{}, &.{ first_blk.hyp, below_blk.label, same_blk.label });
+        var above_blk = try self.open(above);
+        const with_above = try std.mem.concat(a, Strict, &.{ strict, &.{.{ .lo = u.hi, .hi = u.lo, .label = above_blk.hyp }} });
+        if (!try self.splitUnequal(&above_blk.steps, with_above, eqs, negs, unequal[1..])) return false;
+        try self.close(&local, &first_blk);
+        try self.close(&local, &above_blk);
+        _ = try self.cert.claim(&local, self.body, "common_conclusion", &.{}, &.{ tri.label, first_blk.label, above_blk.label });
+        try block.appendSlice(a, local.items);
+        return true;
+    }
+
     /// A product or square fact the search may add.
     const Candidate = struct {
-        what: union(enum) { product: [2]usize, square: TermId },
+        /// a product of two factors (indices into the factor list), a square, or an equation
+        /// times an atom
+        what: union(enum) { product: [2]usize, square: TermId, scaled_equation },
         row: fourier.Row,
+        added: bool = false,
+        /// the factor this product became once added, if the factor list had room
+        factor: ?usize = null,
     };
+
+    /// A positive value the search multiplies: a strict literal's gap `hi − lo`, or a product
+    /// of two earlier factors.
+    const Factor = struct {
+        poly: groebner.Poly,
+        origin: union(enum) { literal: usize, product: [2]usize },
+    };
+
+    /// the product of factors `i` and `j` as a candidate, unless its degree passes the bound
+    fn productCandidate(self: *DenseRefuter, ctx: *groebner.Ctx, cands: *std.ArrayList(Candidate), factors: []const Factor, i: usize, j: usize) Error!void {
+        const poly = ctx.mul(factors[i].poly, factors[j].poly) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooHard => return,
+        };
+        if (polyDegree(poly) > max_product_degree) return;
+        try cands.append(self.p.ctx.arena, .{ .what = .{ .product = .{ i, j } }, .row = .{ .poly = poly, .kind = .strict } });
+    }
+
+    /// `0 < f` for factor `k`, proved once
+    fn proveFactor(self: *DenseRefuter, out: *std.ArrayList(ast.Step), strict: []const Strict, factors: []const Factor, proved: []?Strict, k: usize) Error!?Strict {
+        if (proved[k]) |f| return f;
+        proved[k] = switch (factors[k].origin) {
+            .literal => |i| blk: {
+                var memo: ?Strict = null;
+                break :blk (try self.positiveGap(out, strict[i], &memo)) orelse return null;
+            },
+            .product => |ij| blk: {
+                const di = (try self.proveFactor(out, strict, factors, proved, ij[0])) orelse return null;
+                const dj = (try self.proveFactor(out, strict, factors, proved, ij[1])) orelse return null;
+                break :blk (try self.product(out, di, dj)) orelse return null;
+            },
+        };
+        return proved[k];
+    }
 
     /// the strict literals whose pairwise products are candidates, the atoms whose squares (and
     /// whose pairs' sums' and differences' squares) are,
@@ -3981,6 +4102,10 @@ const DenseRefuter = struct {
     const max_square_atoms = 6;
     const max_product_rounds = 6;
     const max_product_facts = 12;
+    /// the factors the search may multiply (literals and the products it adds), and the highest
+    /// degree of a product candidate
+    const max_factors = 10;
+    const max_product_degree = 4;
 
     /// `0 < hi − lo` from `lo < hi`, as `0 < add(neg(lo), hi)` (`hi` itself when `lo` is `ZERO`),
     /// proved once per literal.
@@ -4091,19 +4216,30 @@ const DenseRefuter = struct {
             try conv.collect(e.rhs);
         }
         var ctx: groebner.Ctx = .{ .arena = a, .nvars = conv.atoms.items.len };
-        const rows = try a.alloc(fourier.Row, strict.len + eqs.len + 1);
+        var rows: std.ArrayList(fourier.Row) = .empty;
+        // after the base rows: each equation times each atom, `scaled[k]` the pair of row k
+        var scaled: std.ArrayList([2]usize) = .empty;
+        const one_row = strict.len + eqs.len;
         const found = search: {
-            for (strict, rows[0..strict.len]) |r, *row| row.* = .{ .poly = conv.difference(&ctx, r.hi, r.lo) catch |err| break :search err, .kind = .strict };
-            for (eqs, rows[strict.len..][0..eqs.len]) |e, *row| row.* = .{ .poly = conv.difference(&ctx, e.lhs, e.rhs) catch |err| break :search err, .kind = .eq };
-            rows[rows.len - 1] = .{ .poly = ctx.constant(groebner.Q.one) catch |err| break :search err, .kind = .strict };
-            break :search fourier.refute(a, rows);
+            for (strict) |r| try rows.append(a, .{ .poly = conv.difference(&ctx, r.hi, r.lo) catch |err| break :search err, .kind = .strict });
+            for (eqs) |e| try rows.append(a, .{ .poly = conv.difference(&ctx, e.lhs, e.rhs) catch |err| break :search err, .kind = .eq });
+            try rows.append(a, .{ .poly = ctx.constant(groebner.Q.one) catch |err| break :search err, .kind = .strict });
+            if (fourier.refute(a, rows.items) catch |err| break :search err) |m| break :search m;
+            if (eqs.len == 0) break :search null;
+            for (0..eqs.len) |i| for (0..@min(conv.atoms.items.len, max_square_atoms)) |v| {
+                const poly = ctx.mul(rows.items[strict.len + i].poly, ctx.variable(v) catch |err| break :search err) catch |err| break :search err;
+                if (polyDegree(poly) > max_product_degree) continue;
+                try rows.append(a, .{ .poly = poly, .kind = .eq });
+                try scaled.append(a, .{ i, v });
+            };
+            break :search fourier.refute(a, rows.items);
         } catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.TooHard => return false,
         };
         const mult = found orelse return false;
         var copies: i128 = 0;
-        for (mult, rows) |m, r| switch (r.kind) {
+        for (mult, rows.items) |m, r| switch (r.kind) {
             .strict => copies += m,
             .eq => if (@abs(m) > max_multiplier) return false,
             .nonstrict => unreachable, // split into strict rows and equations before this
@@ -4114,7 +4250,7 @@ const DenseRefuter = struct {
         // the strict facts, each as often as its multiplier says
         var facts: std.ArrayList(Strict) = .empty;
         for (strict, mult[0..strict.len]) |r, m| for (0..@intCast(m)) |_| try facts.append(a, r);
-        const one_copies = mult[mult.len - 1];
+        const one_copies = mult[one_row];
         if (one_copies > 0) {
             const stmt = (try arithLemmaFormula(self.p, "zeroLessThanOne", self.symbols)) orelse return false;
             const label = try self.cert.citeLemma(&local, "zeroLessThanOne", stmt);
@@ -4133,8 +4269,15 @@ const DenseRefuter = struct {
         for (eqs, mult[strict.len..][0..eqs.len], coefficient_terms, labels, sides, 0..) |e, m, *ct, *l, *sd, i| {
             l.* = e.label;
             sd.* = .{ e.lhs, e.rhs };
-            if (m == 0) continue;
-            ct.* = try conv.toTerm(ctx.constant(groebner.Q.int(-m)) catch return false, self.cert.c.rule.start);
+            // the equation's multiplier: its own, plus each atom its scaled rows carry
+            var coefficient = ctx.constant(groebner.Q.int(m)) catch return false;
+            for (scaled.items, mult[one_row + 1 ..]) |iv, mv| {
+                if (iv[0] != i or mv == 0) continue;
+                const scaled_atom = ctx.scale(ctx.variable(iv[1]) catch return false, groebner.Q.int(mv)) catch return false;
+                coefficient = ctx.add(coefficient, scaled_atom) catch return false;
+            }
+            if (coefficient.len == 0) continue;
+            ct.* = try conv.toTerm(ctx.scale(coefficient, groebner.Q.int(-1)) catch return false, self.cert.c.rule.start);
             try used.append(a, i);
         }
         const y_is_x = try LinearCombination.emitCombination(self.p, self.cert.b, self.cert.c.schema, &conv, acc.hi, acc.lo, labels, sides, used.items, coefficient_terms, &local);

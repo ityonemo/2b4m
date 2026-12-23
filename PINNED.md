@@ -290,3 +290,24 @@ it fixes no count. The build is a COMPLETE decomposition, whose cycles' point li
 every point (a sequence of point lists, which does not exist yet), each cycle's points the orbit
 of its first entry, and σ the product of those cycles. aata §14.3's Proposition 14.21 reads
 "σ has n cycles" as n listed orbits until then; aata §5.1 stays as written.
+
+## 21. Product facts `arithmetic` does not yet add over an ordered field
+
+Over a field, `arithmetic` adds product facts when the cited facts leave a product free
+(`design/acceleration.md`, "Products over an ordered field"). It multiplies two STRICT literals'
+gaps, squares an atom or a sum or difference of two, and scales an equation by an atom, up to
+degree four. These true statements still need their product fact cited:
+
+- **a product with a `not (a < b)` literal**, the nonstrict row `a − b ≥ 0`:
+  `mul(a, b) = ONE -> lessThan(ZERO, a) -> lessThan(ZERO, b)` needs `0 ≤ a·(−b)`. ℝ states
+  `mulNonneg` (`0 ≤ x -> 0 ≤ y -> 0 ≤ x·y`), so the certificate could cite it the way it cites
+  `squareNonneg`; or the trichotomy split could turn the literal into its strict and equal arms
+  before the search;
+- **an equation scaled by a monomial of degree two or more**, or by a sum;
+- **a square of a longer sum**, such as `(a + b − c)²`;
+- **degree five and up**.
+
+**The likely route:** each is one more candidate family in `DenseRefuter.run`, chosen by the
+same countermodel loop. The bounds (six literals, six atoms, ten factors, six rounds, twelve
+facts) keep a failing step fast; a wider family should be tried only after the narrower ones
+are exhausted.

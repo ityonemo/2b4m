@@ -408,11 +408,17 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   countermodel (`fourier.model`, a point of the satisfiable rows read back through the
   elimination). The candidates are `0 < dᵢ·dⱼ` for the strict rows `dᵢ > 0`, `dⱼ > 0`
   (`positiveProduct`) and `0 ≤ t·t` for each atom and each sum and difference of two
-  (`squareNonneg`); each round adds the candidates the current point violates, so each round
-  cuts that point off. The search stops at a refutation, at a round that adds nothing, or at its
-  bounds (six literals, six atoms, six rounds, twelve facts). The certificate proves the product
-  facts its multipliers use: a gap `0 < hi − lo` by translation, the product by
-  `positiveProduct`, a square as `0 < t·t or 0 = t·t` split like a false literal. Both modes
+  (`squareNonneg`), and `x·(l − r) = 0` for each equation and atom; a product added is itself a
+  factor of the next round's candidates, up to degree four. Each round adds the candidates the
+  current point violates, so each round cuts that point off. The search stops at a refutation,
+  at a round that adds nothing, or at its bounds (six literals, six atoms, ten factors, six
+  rounds, twelve facts). The certificate proves the product facts its multipliers use: a gap
+  `0 < hi − lo` by translation, the product by `positiveProduct`, a square as
+  `0 < t·t or 0 = t·t` split like a false literal. A scaled
+  equation needs no proof: `farkas` searches again with the same rows, and each equation's
+  multipliers become one polynomial coefficient for `emitCombination`. A false equation
+  `not (a = b)` (at most two) is split by `lessThanTrichotomy` before the search: its `a = b` arm
+  contradicts it, and each strict arm runs the search with one more row. Both modes
   run the search, since the decision abstains on an opaque monomial.
 - **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
   exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
