@@ -132,6 +132,15 @@ pub fn addTests(
     );
     // ...but cyclic FILE IMPORTS stay legal — only the PROOF graph must be acyclic.
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/imports/cycle_a.b4m" });
+    // An ALIAS CYCLE across two files names the aliases, not the theorems parked behind them.
+    ctx.fail(&.{ "check", "tests/cases/namespaces/imports/alias_cycle_a.b4m" },
+        \\tests/cases/namespaces/imports/alias_cycle_a.b4m:5:6: error: 'holds' is part of an alias cycle (holds in tests/cases/namespaces/imports/alias_cycle_a.b4m, holds in tests/cases/namespaces/imports/alias_cycle_b.b4m) — each alias waits on the next, so none reaches a declaration
+        \\tests/cases/namespaces/imports/alias_cycle_b.b4m:5:6: error: 'holds' is part of an alias cycle (holds in tests/cases/namespaces/imports/alias_cycle_a.b4m, holds in tests/cases/namespaces/imports/alias_cycle_b.b4m) — each alias waits on the next, so none reaches a declaration
+        \\
+    );
+    for ([_][]const u8{ "tests/cases/namespaces/imports/alias_cycle_a.b4m", "tests/cases/namespaces/imports/alias_cycle_b.b4m" }) |path| {
+        ctx.okSilent(&.{ "fmt", "--check", path });
+    }
     for ([_][]const u8{ "tests/cases/kernel/cycle_two.b4m", "tests/cases/kernel/cycle_three.b4m" }) |path| {
         ctx.okSilent(&.{ "fmt", "--check", path });
     }

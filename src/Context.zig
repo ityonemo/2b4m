@@ -1269,7 +1269,10 @@ fn reportWedge(self: *Context, eng: *Engine) !void {
         if (self.facts.lookup(self.io, key)) |state| if (state == .proven) continue;
         if (try self.wedgeMember(key)) |m| try members.append(self.arena, m);
     }
-    if (members.items.len == 0) return self.reportSilentWedge(stuck);
+    if (members.items.len == 0) {
+        if (try self.reportAliasCycle(stuck)) return;
+        return self.reportSilentWedge(stuck);
+    }
     const Member = WedgeMember;
     const lessThan = struct {
         fn f(_: void, x: Member, y: Member) bool {
@@ -1288,6 +1291,48 @@ fn reportWedge(self: *Context, eng: *Engine) !void {
     for (members.items) |m| {
         try self.sink.add(@intFromEnum(m.file), m.loc, "{s} is part of a citation cycle ({s}) — each proof waits on the next, so none can be proved", .{ m.subject, names.items });
     }
+}
+
+/// A cycle of IDENTIFIER fetches: aliases whose chain never reaches a declaration
+/// (`pred p = b.p` in one file, `pred p = a.p` in the other). No fact is claimed by a member,
+/// so the proofs parked behind the cycle are consequences; the aliases are named instead.
+/// Silent when the sink already holds an error, as `reportSilentWedge` is.
+/// Returns whether anything was reported.
+fn reportAliasCycle(self: *Context, stuck: []const Engine.Wedged) !bool {
+    // A cycle inside ONE file is diagnosed by the parser; this names the cross-file ones.
+    if (self.sink.list.items.len != 0) return false;
+    var members: std.ArrayList(WedgeMember) = .empty;
+    for (stuck) |w| {
+        if (!w.in_cycle) continue;
+        const key = self.idents.claimOf(self.io, w.task) orelse continue;
+        const home = self.interner.keyOf(key.namespace).namespace.file;
+        const fid = self.fileOf(home) orelse continue;
+        const decl = self.declOf(fid, key.name) orelse continue;
+        const bytes = self.interner.stringBytes(key.name);
+        try members.append(self.arena, .{
+            .file = fid,
+            .loc = ast.declName(decl).start,
+            .name = try std.fmt.allocPrint(self.arena, "{s} in {s}", .{ bytes, self.files.get(@intFromEnum(fid)).path }),
+            .subject = try std.fmt.allocPrint(self.arena, "'{s}'", .{bytes}),
+        });
+    }
+    if (members.items.len == 0) return false;
+    const lessThan = struct {
+        fn f(_: void, x: WedgeMember, y: WedgeMember) bool {
+            if (x.file != y.file) return @intFromEnum(x.file) < @intFromEnum(y.file);
+            return x.loc < y.loc;
+        }
+    }.f;
+    std.mem.sort(WedgeMember, members.items, {}, lessThan);
+    var names: std.ArrayList(u8) = .empty;
+    for (members.items, 0..) |m, i| {
+        if (i > 0) try names.appendSlice(self.arena, ", ");
+        try names.appendSlice(self.arena, m.name);
+    }
+    for (members.items) |m| {
+        try self.sink.add(@intFromEnum(m.file), m.loc, "{s} is part of an alias cycle ({s}) — each alias waits on the next, so none reaches a declaration", .{ m.subject, names.items });
+    }
+    return true;
 }
 
 /// `name` is how the cycle list names it, `subject` how its own diagnostic does.

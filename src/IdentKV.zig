@@ -124,6 +124,19 @@ pub fn importNameFor(self: *IdentKV, io: std.Io, namespace: InternPool.Index, fi
     return null;
 }
 
+/// REVERSE lookup: the identifier `task` claimed and has not published, or null. A scan;
+/// DIAGNOSTIC-only, like `nameOf` (it names the members of an alias cycle).
+pub fn claimOf(self: *IdentKV, io: std.Io, task: Engine.TaskIndex) ?Key {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    var it = self.map.iterator();
+    while (it.next()) |entry| switch (entry.value_ptr.*) {
+        .in_flight => |t| if (t == task) return entry.key_ptr.*,
+        .done => {},
+    };
+    return null;
+}
+
 /// The FetchTask ENTRY PROTOCOL, atomic under the EXCLUSIVE lock (the claim in the absent
 /// case must share the critical section with the lookup, or two fetchers both see "absent"
 /// and both claim). `self_task` is the calling fetch-task's own `TaskIndex`.
