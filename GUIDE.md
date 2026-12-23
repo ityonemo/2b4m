@@ -2773,8 +2773,12 @@ times, plus copies of `ZERO < ONE`, sum to `X < Y`; the cited and assumed equati
 `add(a, a) < add(b, b)` gives `a < b`, and a `not lessThan(b, a)` hypothesis is split by
 `lessThanTrichotomy`. Products are read in polynomial normal form, each monomial one opaque
 value: `mul(a, b)` and `mul(b, a)` are the same, and `mul(add(a, ONE), b) < add(b, ONE)` follows
-from `mul(a, b) < ONE`. Nothing is known of a monomial beyond the cited facts about it. A `div`
-stays outside the fragment over ℝ.
+from `mul(a, b) < ONE`. When the cited facts leave a product free, `arithmetic` adds facts about
+products that hold of every value: `0 < (y − x)·(v − u)` from hypotheses `x < y` and `u < v`
+(`positiveProduct`), and `0 ≤ t·t` for an atom or a sum or difference of two
+(`squareNonneg`). So `0 < a -> a < b -> a·a < b·b` and `2·a·b ≤ a·a + b·b` are proved with no
+citation. A product fact beyond these (a product of three, a square of a longer sum) is cited.
+A `div` stays outside the fragment over ℝ.
 
 **A defined constant is read through its clause.** A `const` with a definition block
 (`const TWO: Real = add(ONE, ONE)`) is otherwise an opaque symbol; `arithmetic` adds its

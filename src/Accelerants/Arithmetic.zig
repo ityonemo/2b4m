@@ -52,7 +52,7 @@ pub const well_known_facts = [_][]const u8{
     "addLeftSwap",          "addNegLeft",                  "addNegRight",          "addPrevLeft",
     "addPrevRight",         "addSuccLeft",                 "addSuccRight",         "addZeroLeft",
     "addZeroRight",         "aGapShowsLessThan",           "lessThanHasAGap",      "lessThanIrreflexive",
-    "lessThanTrichotomy",   "zeroLessThanOne",
+    "lessThanTrichotomy",   "zeroLessThanOne",             "positiveProduct",      "squareNonneg",
     "lessOrEqualIsGapExistential", "lessThanTransitive",   "mulSuccLeft",                 "mulSuccRight",         "multiplicationPreservesOrder",
     "mulZeroLeft",          "mulZeroRight",                "negAdd",               "negNeg",
     "negPrev",              "negSucc",                     "negZero",              "nonnegSucc",
@@ -1625,7 +1625,9 @@ fn arithMixedCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step), 
         for (decide_prems.items[0 .. prems.len + strip_assumes.items.len]) |pf| try collectArithNonneg(site, pf, &symbols, nat, nn, &seen, &decide_prems);
     };
     const verdict = decideArith(site, symbols, decide_prems.items, body) catch return error.OutOfMemory;
-    if (verdict != .valid) return false;
+    // over a field an abstention (a countermodel resting on an opaque monomial) still reaches the
+    // skeleton: its branches are refuted with product facts the decision does not know
+    if (verdict != .valid and !(symbols.dense and verdict == .countermodel)) return false;
 
     // the skeleton's atoms (premises + stripped + body); over-cap declines.
     var atoms: std.ArrayList(TermId) = .empty;
@@ -3588,6 +3590,31 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = ab, .rhs = lifted } });
         return try closeForallChain(site, body, &.{ a, bb, cc }, sort);
     }
+    if (std.mem.eql(u8, name, "positiveProduct")) {
+        // forall a, b; less_than(ZERO, a) -> less_than(ZERO, b) -> less_than(ZERO, mul(a, b))
+        const less_than = symbols.less_than orelse return null;
+        const mul = symbols.mul orelse return null;
+        const zero = try site.pool.addApp(.app, symbols.zero orelse return null, &.{});
+        const a = try mkfv(site, sort, "a");
+        const bb = try mkfv(site, sort, "b");
+        const pa = try site.pool.addApp(.pred, less_than, &.{ zero, a.t });
+        const pb = try site.pool.addApp(.pred, less_than, &.{ zero, bb.t });
+        const pab = try site.pool.addApp(.pred, less_than, &.{ zero, try site.pool.addApp(.app, mul, &.{ a.t, bb.t }) });
+        const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = pa, .rhs = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = pb, .rhs = pab } }) } });
+        return try closeForallChain(site, body, &.{ a, bb }, sort);
+    }
+    if (std.mem.eql(u8, name, "squareNonneg")) {
+        // forall a; less_than(ZERO, mul(a, a)) or ZERO = mul(a, a) — `lessOrEqual` unfolded
+        const less_than = symbols.less_than orelse return null;
+        const mul = symbols.mul orelse return null;
+        const zero = try site.pool.addApp(.app, symbols.zero orelse return null, &.{});
+        const a = try mkfv(site, sort, "a");
+        const aa = try site.pool.addApp(.app, mul, &.{ a.t, a.t });
+        const below = try site.pool.addApp(.pred, less_than, &.{ zero, aa });
+        const same = try site.pool.add(.{ .eq = .{ .lhs = zero, .rhs = aa } });
+        const body = try site.pool.add(.{ .bin = .{ .op = .or_op, .lhs = below, .rhs = same } });
+        return try closeForallChain(site, body, &.{a}, sort);
+    }
     if (std.mem.eql(u8, name, "lessThanTrichotomy")) {
         // forall a, b; (less_than(a, b) or a = b) or less_than(b, a) — `or` groups to the left
         const less_than = symbols.less_than orelse return null;
@@ -3775,7 +3802,10 @@ fn lawStated(site: *Site, cert: *const ArithCert, name: []const u8) Error!bool {
 ///     `addIsCommutative`, `lessThanTransitive`);
 ///   - `Y = X` is proved from the equations as `linear_combination` proves it (`polynomial`
 ///     identities and one kernel `rewrite` per equation), so `X < X`, against
-///     `lessThanIrreflexive`.
+///     `lessThanIrreflexive`;
+///   - when those rows are satisfiable, product facts true of every value join them
+///     (`positiveProduct`, `squareNonneg`), each one a countermodel of the search violates
+///     (`run`).
 const DenseRefuter = struct {
     p: *Site,
     cert: *ArithCert,
@@ -3788,6 +3818,8 @@ const DenseRefuter = struct {
     const Equation = struct { lhs: TermId, rhs: TermId, label: StrId };
     /// `block` is the enclosing assume block whose hypothesis is `not lessThan(lo, hi)`
     const Negated = struct { lo: TermId, hi: TermId, block: StrId };
+    /// `label` proves `lessThan(lo, hi) or lo = hi`
+    const Split = struct { lo: TermId, hi: TermId, label: StrId };
 
     /// the most `not (a < b)` literals split by trichotomy (each doubles the work)
     const max_splits = 4;
@@ -3830,10 +3862,16 @@ const DenseRefuter = struct {
     }
 
     /// Prove `self.body` into `block`; false, with `block` untouched, when no certificate is found.
-    /// The `not (a < b)` literals are first weighed as rows `a − b ≥ 0`: only those a certificate
-    /// uses are split by trichotomy.
+    ///
+    /// One search over every row picks what the certificate needs: the `not (a < b)` literals,
+    /// weighed as rows `a − b ≥ 0` (only those used are split by trichotomy), and — when the
+    /// literals alone do not refute — PRODUCT facts. Those are found by a loop between the
+    /// linear search and its countermodel: while the rows are satisfiable, `fourier.model` gives
+    /// a point, and each candidate the point violates is added — `0 < dᵢ·dⱼ` for two strict
+    /// literals `dᵢ > 0`, `dⱼ > 0` (`positiveProduct`), and `0 ≤ t·t` for an atom `t`
+    /// (`squareNonneg`). Each added fact cuts off the current point. Only the facts the final
+    /// multipliers use are proved.
     fn run(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated) Error!bool {
-        if (negs.len == 0) return self.refute(block, strict, eqs, negs);
         const a = self.p.ctx.arena;
         var conv: LinearCombination.Convert = .{ .site = self.p, .ops = self.ops, .atoms = .empty, .arena = a };
         for (strict) |r| {
@@ -3849,27 +3887,164 @@ const DenseRefuter = struct {
             try conv.collect(n.hi);
         }
         var ctx: groebner.Ctx = .{ .arena = a, .nvars = conv.atoms.items.len };
-        const rows = try a.alloc(fourier.Row, strict.len + eqs.len + negs.len + 1);
+        var rows: std.ArrayList(fourier.Row) = .empty;
+        var cands: std.ArrayList(Candidate) = .empty;
+        // the candidates added, in the order their rows follow the base rows
+        var cand_order: std.ArrayList(Candidate) = .empty;
+        const base_len = strict.len + eqs.len + negs.len + 1;
         const found = search: {
-            for (strict, rows[0..strict.len]) |r, *row| row.* = .{ .poly = conv.difference(&ctx, r.hi, r.lo) catch |err| break :search err, .kind = .strict };
-            for (eqs, rows[strict.len..][0..eqs.len]) |e, *row| row.* = .{ .poly = conv.difference(&ctx, e.lhs, e.rhs) catch |err| break :search err, .kind = .eq };
-            for (negs, rows[strict.len + eqs.len ..][0..negs.len]) |n, *row| row.* = .{ .poly = conv.difference(&ctx, n.lo, n.hi) catch |err| break :search err, .kind = .nonstrict };
-            rows[rows.len - 1] = .{ .poly = ctx.constant(groebner.Q.one) catch |err| break :search err, .kind = .strict };
-            break :search fourier.refute(a, rows);
+            for (strict) |r| try rows.append(a, .{ .poly = conv.difference(&ctx, r.hi, r.lo) catch |err| break :search err, .kind = .strict });
+            for (eqs) |e| try rows.append(a, .{ .poly = conv.difference(&ctx, e.lhs, e.rhs) catch |err| break :search err, .kind = .eq });
+            for (negs) |n| try rows.append(a, .{ .poly = conv.difference(&ctx, n.lo, n.hi) catch |err| break :search err, .kind = .nonstrict });
+            try rows.append(a, .{ .poly = ctx.constant(groebner.Q.one) catch |err| break :search err, .kind = .strict });
+            if (fourier.refute(a, rows.items) catch |err| break :search err) |m| break :search m;
+            // products: candidates, then the loop
+            if (!try lawStated(self.p, self.cert, "positiveProduct") or !try lawStated(self.p, self.cert, "squareNonneg")) break :search null;
+            const ns = @min(strict.len, max_product_literals);
+            for (0..ns) |i| for (i..ns) |j| {
+                try cands.append(a, .{ .what = .{ .product = .{ i, j } }, .row = .{ .poly = ctx.mul(rows.items[i].poly, rows.items[j].poly) catch |err| break :search err, .kind = .strict } });
+            };
+            // squares of the atoms, and of each pair's sum and difference
+            const atoms = conv.atoms.items[0..@min(conv.atoms.items.len, max_square_atoms)];
+            var bases: std.ArrayList(TermId) = .empty;
+            try bases.appendSlice(a, atoms);
+            for (atoms, 0..) |x, i| for (atoms[i + 1 ..]) |y| {
+                try bases.append(a, try self.p.pool.addApp(.app, self.symbols.add.?, &.{ x, try self.p.pool.addApp(.app, self.symbols.neg.?, &.{y}) }));
+                try bases.append(a, try self.p.pool.addApp(.app, self.symbols.add.?, &.{ x, y }));
+            };
+            for (bases.items) |t| {
+                const x = conv.poly(&ctx, t) catch |err| break :search err;
+                try cands.append(a, .{ .what = .{ .square = t }, .row = .{ .poly = ctx.mul(x, x) catch |err| break :search err, .kind = .nonstrict } });
+            }
+            const added = try a.alloc(bool, cands.items.len);
+            @memset(added, false);
+            var total: usize = 0;
+            for (0..max_product_rounds) |_| {
+                const point = (fourier.model(a, rows.items) catch |err| break :search err) orelse break;
+                var any = false;
+                for (cands.items, added) |cand, *done| {
+                    if (done.* or total == max_product_facts) continue;
+                    const v = point.eval(cand.row.poly) catch continue;
+                    const violated = if (cand.row.kind == .strict) v.n <= 0 else v.n < 0;
+                    if (!violated) continue;
+                    done.* = true;
+                    total += 1;
+                    any = true;
+                    try rows.append(a, cand.row);
+                    try cand_order.append(a, cand);
+                }
+                if (!any) break;
+                if (fourier.refute(a, rows.items) catch |err| break :search err) |m| break :search m;
+            }
+            break :search null;
         } catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.TooHard => return false,
         };
         const mult = found orelse return false;
+
+        var local: std.ArrayList(ast.Step) = .empty;
+        var all_strict: std.ArrayList(Strict) = .empty;
+        try all_strict.appendSlice(a, strict);
+        var splits: std.ArrayList(Split) = .empty;
+        const gaps = try a.alloc(?Strict, strict.len);
+        @memset(gaps, null);
+        for (cand_order.items, mult[base_len..]) |cand, m| {
+            if (m == 0) continue;
+            switch (cand.what) {
+                .product => |ij| {
+                    const di = (try self.positiveGap(&local, strict[ij[0]], &gaps[ij[0]])) orelse return false;
+                    const dj = (try self.positiveGap(&local, strict[ij[1]], &gaps[ij[1]])) orelse return false;
+                    try all_strict.append(a, (try self.product(&local, di, dj)) orelse return false);
+                },
+                .square => |t| try splits.append(a, (try self.square(&local, t)) orelse return false),
+            }
+        }
         var used: std.ArrayList(Negated) = .empty;
         for (negs, mult[strict.len + eqs.len ..][0..negs.len]) |n, m| if (m != 0) try used.append(a, n);
-        if (used.items.len > max_splits) return false;
-        return self.refute(block, strict, eqs, used.items);
+        if (used.items.len + splits.items.len > max_splits) return false;
+        if (!try self.refute(&local, all_strict.items, eqs, used.items, splits.items)) return false;
+        try block.appendSlice(a, local.items);
+        return true;
     }
 
-    fn refute(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated) Error!bool {
-        if (negs.len == 0) return self.farkas(block, strict, eqs);
+    /// A product or square fact the search may add.
+    const Candidate = struct {
+        what: union(enum) { product: [2]usize, square: TermId },
+        row: fourier.Row,
+    };
+
+    /// the strict literals whose pairwise products are candidates, the atoms whose squares (and
+    /// whose pairs' sums' and differences' squares) are,
+    /// the rounds of the loop and the product facts it may add in all
+    const max_product_literals = 6;
+    const max_square_atoms = 6;
+    const max_product_rounds = 6;
+    const max_product_facts = 12;
+
+    /// `0 < hi − lo` from `lo < hi`, as `0 < add(neg(lo), hi)` (`hi` itself when `lo` is `ZERO`),
+    /// proved once per literal.
+    fn positiveGap(self: *DenseRefuter, out: *std.ArrayList(ast.Step), s: Strict, memo: *?Strict) Error!?Strict {
+        if (memo.*) |m| return m;
+        const zero = try self.p.pool.addApp(.app, self.symbols.zero.?, &.{});
+        if (self.p.pool.alphaEq(s.lo, zero)) {
+            memo.* = s;
+            return s;
+        }
+        const add = self.symbols.add.?;
+        const minus_lo = try self.p.pool.addApp(.app, self.symbols.neg.?, &.{s.lo});
+        const apo_stmt = (try arithLemmaFormula(self.p, "additionPreservesOrder", self.symbols)) orelse return null;
+        const apo_label = try self.cert.citeLemma(out, "additionPreservesOrder", apo_stmt);
+        const apo = try self.cert.elimChain(out, apo_label, apo_stmt, &.{ s.lo, s.hi, minus_lo });
+        const shifted = try self.cert.claim(out, self.p.pool.get(apo.formula).bin.rhs, "modus_ponens", &.{}, &.{ apo.label, s.label });
+        // neg(lo) + lo = ZERO, a ring identity
+        var conv: LinearCombination.Convert = .{ .site = self.p, .ops = self.ops, .atoms = .empty, .arena = self.p.ctx.arena };
+        const cancel = try LinearCombination.emitCombination(self.p, self.cert.b, self.cert.c.schema, &conv, try self.p.pool.addApp(.app, add, &.{ minus_lo, s.lo }), zero, &.{}, &.{}, &.{}, &.{}, out);
+        const gap = try self.p.pool.addApp(.app, add, &.{ minus_lo, s.hi });
+        const label = try self.cert.claim(out, try self.lessThan(zero, gap), "rewrite", &.{}, &.{ cancel, shifted });
+        memo.* = .{ .lo = zero, .hi = gap, .label = label };
+        return memo.*;
+    }
+
+    /// `0 < x·y` from `0 < x` and `0 < y`
+    fn product(self: *DenseRefuter, out: *std.ArrayList(ast.Step), x: Strict, y: Strict) Error!?Strict {
+        const stmt = (try arithLemmaFormula(self.p, "positiveProduct", self.symbols)) orelse return null;
+        const label = try self.cert.citeLemma(out, "positiveProduct", stmt);
+        const at = try self.cert.elimChain(out, label, stmt, &.{ x.hi, y.hi });
+        const half = try self.cert.claim(out, self.p.pool.get(at.formula).bin.rhs, "modus_ponens", &.{}, &.{ at.label, x.label });
+        const fact = self.p.pool.get(self.p.pool.get(at.formula).bin.rhs).bin.rhs;
+        const done = try self.cert.claim(out, fact, "modus_ponens", &.{}, &.{ half, y.label });
+        return .{ .lo = x.lo, .hi = try self.p.pool.addApp(.app, self.symbols.mul.?, &.{ x.hi, y.hi }), .label = done };
+    }
+
+    /// `0 < t·t or 0 = t·t` (`squareNonneg`, whose `lessOrEqual` is that disjunction)
+    fn square(self: *DenseRefuter, out: *std.ArrayList(ast.Step), t: TermId) Error!?Split {
+        const stmt = (try arithLemmaFormula(self.p, "squareNonneg", self.symbols)) orelse return null;
+        const label = try self.cert.citeLemma(out, "squareNonneg", stmt);
+        const at = try self.cert.elimChain(out, label, stmt, &.{t});
+        const zero = try self.p.pool.addApp(.app, self.symbols.zero.?, &.{});
+        return .{ .lo = zero, .hi = try self.p.pool.addApp(.app, self.symbols.mul.?, &.{ t, t }), .label = at.label };
+    }
+
+    fn refute(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated, splits: []const Split) Error!bool {
+        if (negs.len == 0 and splits.len == 0) return self.farkas(block, strict, eqs);
         const a = self.p.ctx.arena;
+        if (negs.len == 0) {
+            // `lo < hi or lo = hi`: a strict row in one arm, an equation in the other
+            const sp = splits[0];
+            var local: std.ArrayList(ast.Step) = .empty;
+            var below_blk = try self.open(try self.lessThan(sp.lo, sp.hi));
+            const with_strict = try std.mem.concat(a, Strict, &.{ strict, &.{.{ .lo = sp.lo, .hi = sp.hi, .label = below_blk.hyp }} });
+            if (!try self.refute(&below_blk.steps, with_strict, eqs, negs, splits[1..])) return false;
+            var same_blk = try self.open(try self.p.pool.add(.{ .eq = .{ .lhs = sp.lo, .rhs = sp.hi } }));
+            const with_eq = try std.mem.concat(a, Equation, &.{ eqs, &.{.{ .lhs = sp.lo, .rhs = sp.hi, .label = same_blk.hyp }} });
+            if (!try self.refute(&same_blk.steps, strict, with_eq, negs, splits[1..])) return false;
+            try self.close(&local, &below_blk);
+            try self.close(&local, &same_blk);
+            _ = try self.cert.claim(&local, self.body, "common_conclusion", &.{}, &.{ sp.label, below_blk.label, same_blk.label });
+            try block.appendSlice(a, local.items);
+            return true;
+        }
         const n = negs[0];
         var local: std.ArrayList(ast.Step) = .empty;
         const not_below = try self.p.pool.add(.{ .not = try self.lessThan(n.lo, n.hi) });
@@ -3888,7 +4063,7 @@ const DenseRefuter = struct {
         // a = b: one more equation
         var same_blk = try self.open(same);
         const with_eq = try std.mem.concat(a, Equation, &.{ eqs, &.{.{ .lhs = n.lo, .rhs = n.hi, .label = same_blk.hyp }} });
-        if (!try self.refute(&same_blk.steps, strict, with_eq, negs[1..])) return false;
+        if (!try self.refute(&same_blk.steps, strict, with_eq, negs[1..], splits)) return false;
         var first_blk = try self.open(below_or_same);
         try self.close(&first_blk.steps, &below_blk);
         try self.close(&first_blk.steps, &same_blk);
@@ -3896,7 +4071,7 @@ const DenseRefuter = struct {
         // b < a: one more strict row
         var above_blk = try self.open(above);
         const with_strict = try std.mem.concat(a, Strict, &.{ strict, &.{.{ .lo = n.hi, .hi = n.lo, .label = above_blk.hyp }} });
-        if (!try self.refute(&above_blk.steps, with_strict, eqs, negs[1..])) return false;
+        if (!try self.refute(&above_blk.steps, with_strict, eqs, negs[1..], splits)) return false;
         try self.close(&local, &first_blk);
         try self.close(&local, &above_blk);
         _ = try self.cert.claim(&local, self.body, "common_conclusion", &.{}, &.{ tri.label, first_blk.label, above_blk.label });

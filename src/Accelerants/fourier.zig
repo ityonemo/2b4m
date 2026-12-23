@@ -33,6 +33,89 @@ const Lin = struct { coeffs: []Q, konst: Q, mult: []Q, kind: Kind };
 
 /// Multipliers refuting `rows`, or null when they are satisfiable over ℚ.
 pub fn refute(arena: Allocator, rows: []const Row) Error!?[]i128 {
+    return eliminate(arena, rows, null);
+}
+
+/// A point satisfying satisfiable `rows`: a value for each monomial variable. A monomial not
+/// listed is unconstrained, so any value (zero, say) extends the point. Null when the rows are
+/// unsatisfiable.
+pub const Model = struct {
+    monos: []const Mono,
+    values: []const Q,
+
+    /// the value of `p` at this point, an unlisted monomial taken as zero
+    pub fn eval(self: Model, p: Poly) error{TooHard}!Q {
+        var acc = Q.zero;
+        for (p) |t| {
+            if (isConstant(t.m)) {
+                acc = try acc.add(t.c);
+                continue;
+            }
+            for (self.monos, self.values) |m, v| if (std.mem.eql(u16, m, t.m)) {
+                acc = try acc.add(try t.c.mul(v));
+            };
+        }
+        return acc;
+    }
+};
+
+pub fn model(arena: Allocator, rows: []const Row) Error!?Model {
+    var trace: Trace = .{};
+    if (try eliminate(arena, rows, &trace) != null) return null;
+    const nv = trace.monos.len;
+    const values = try arena.alloc(Q, nv);
+    @memset(values, Q.zero);
+    // the eliminated variables, last first: each lies between its stage's bounds
+    var v = trace.stages.items.len;
+    while (v > 0) {
+        v -= 1;
+        var lo: ?Q = null;
+        var hi: ?Q = null;
+        for (trace.stages.items[v]) |l| {
+            const c = l.coeffs[v];
+            if (c.isZero() or l.kind == .eq) continue;
+            var rest = l.konst;
+            for (l.coeffs, values, 0..) |cu, x, u| if (u != v) {
+                rest = try rest.add(try cu.mul(x));
+            };
+            const bound = try (try rest.neg()).div(c);
+            // satisfiable rows leave a nonempty interval, so its midpoint (or its one point,
+            // when a pair of nonstrict bounds meet) satisfies every bound
+            if (c.n > 0) {
+                if (lo == null or less(lo.?, bound)) lo = bound;
+            } else if (hi == null or less(bound, hi.?)) hi = bound;
+        }
+        values[v] = if (lo != null and hi != null)
+            (if (Q.eql(lo.?, hi.?)) lo.? else try (try lo.?.add(hi.?)).div(Q.int(2)))
+        else if (lo) |l| try l.add(Q.one) else if (hi) |h| try h.add(Q.int(-1)) else Q.zero;
+    }
+    // the pivoted variables, last pivot first, from their equations
+    var k = trace.pivots.items.len;
+    while (k > 0) {
+        k -= 1;
+        const pv = trace.pivots.items[k];
+        var rest = pv.row.konst;
+        for (pv.row.coeffs, values, 0..) |cu, x, u| if (u != pv.v) {
+            rest = try rest.add(try cu.mul(x));
+        };
+        values[pv.v] = try (try rest.neg()).div(pv.row.coeffs[pv.v]);
+    }
+    return .{ .monos = trace.monos, .values = values };
+}
+
+fn less(a: Q, b: Q) bool {
+    return @as(i256, a.n) * b.d < @as(i256, b.n) * a.d;
+}
+
+/// What an elimination did, for `model` to retrace: the variables, each equation pivot, and the
+/// rows standing before each variable's Fourier–Motzkin step.
+const Trace = struct {
+    monos: []const Mono = &.{},
+    pivots: std.ArrayList(struct { v: usize, row: Lin }) = .empty,
+    stages: std.ArrayList([]const Lin) = .empty,
+};
+
+fn eliminate(arena: Allocator, rows: []const Row, trace: ?*Trace) Error!?[]i128 {
     // the variables: the distinct non-constant monomials
     var monos: std.ArrayList(Mono) = .empty;
     for (rows) |r| for (r.poly) |t| {
@@ -42,6 +125,7 @@ pub fn refute(arena: Allocator, rows: []const Row) Error!?[]i128 {
         } else try monos.append(arena, t.m);
     };
     const nv = monos.items.len;
+    if (trace) |tr| tr.monos = monos.items;
 
     var lins: std.ArrayList(Lin) = .empty;
     for (rows, 0..) |r, i| {
@@ -71,6 +155,7 @@ pub fn refute(arena: Allocator, rows: []const Row) Error!?[]i128 {
             if (l.kind == .eq) if (firstVar(l)) |v| break .{ i, v };
         } else break;
         const p = lins.items[pivot[0]];
+        if (trace) |tr| try tr.pivots.append(arena, .{ .v = pivot[1], .row = p });
         var next: std.ArrayList(Lin) = .empty;
         for (lins.items, 0..) |l, i| {
             if (i == pivot[0]) continue;
@@ -88,6 +173,7 @@ pub fn refute(arena: Allocator, rows: []const Row) Error!?[]i128 {
     // then the strict rows, one variable at a time
     for (0..nv) |v| {
         if (try contradiction(arena, lins.items, rows)) |m| return m;
+        if (trace) |tr| try tr.stages.append(arena, lins.items);
         var next: std.ArrayList(Lin) = .empty;
         var pos: std.ArrayList(Lin) = .empty;
         var neg: std.ArrayList(Lin) = .empty;
@@ -289,4 +375,27 @@ test "two nonstrict rows x >= 0 and -x >= 0 are satisfiable" {
         .{ .poly = try ctx.constant(Q.one), .kind = .strict },
     };
     try testing.expect((try refute(a, &rows)) == null);
+}
+
+test "a model of x > 0, 1 - x > 0 lies strictly between" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var ctx: groebner.Ctx = .{ .arena = a, .nvars = 2 };
+    const rows = [_]Row{
+        .{ .poly = try linear(a, &ctx, &.{ 1, 0 }, 0), .kind = .strict },
+        .{ .poly = try linear(a, &ctx, &.{ -1, 0 }, 1), .kind = .strict },
+        // y = x + x
+        .{ .poly = try linear(a, &ctx, &.{ 2, -1 }, 0), .kind = .eq },
+        .{ .poly = try ctx.constant(Q.one), .kind = .strict },
+    };
+    const m = (try model(a, &rows)).?;
+    for (rows) |r| {
+        const v = try m.eval(r.poly);
+        switch (r.kind) {
+            .strict => try testing.expect(v.n > 0),
+            .nonstrict => try testing.expect(v.n >= 0),
+            .eq => try testing.expect(v.isZero()),
+        }
+    }
 }

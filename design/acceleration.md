@@ -403,6 +403,17 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   in one search that picks out the literals a certificate uses; each of those (at most four) is
   split by `lessThanTrichotomy(a, b)`: one arm contradicts it, the other two add the row `a = b`
   or `b < a`. The multipliers are never trusted.
+- **Products over an ordered field** — when the rows above are satisfiable, the same search runs
+  again with facts about products added, chosen by a loop between the search and its
+  countermodel (`fourier.model`, a point of the satisfiable rows read back through the
+  elimination). The candidates are `0 < dᵢ·dⱼ` for the strict rows `dᵢ > 0`, `dⱼ > 0`
+  (`positiveProduct`) and `0 ≤ t·t` for each atom and each sum and difference of two
+  (`squareNonneg`); each round adds the candidates the current point violates, so each round
+  cuts that point off. The search stops at a refutation, at a round that adds nothing, or at its
+  bounds (six literals, six atoms, six rounds, twelve facts). The certificate proves the product
+  facts its multipliers use: a gap `0 < hi − lo` by translation, the product by
+  `positiveProduct`, a square as `0 < t·t or 0 = t·t` split like a false literal. Both modes
+  run the search, since the decision abstains on an opaque monomial.
 - **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
   exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
   and transitivity, then `s` added to both sides and the equation certifier closing the sum. A
