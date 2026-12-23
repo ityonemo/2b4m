@@ -89,6 +89,19 @@ conflicts, and every commit still checks through the whole stack.
 intermediate hole. It must be the strict `--draft` run, not `--fast`. The bare internals holes
 fail a plain strict check by design, while the `cites` holes pass it.
 
+## Then: GRH — no `Holds()` predicates left
+
+Phase 2 does not start while the GRH tree has an opaque `…Holds(…)` predicate. Each one stands
+for a whole Lean or Mathlib statement, and about a third of them hide an implication: Lean's
+`Space.eq_zero_of_realVec (h : ∀ y, f (realVec y) = 0) : f = 0` is
+`leanEqZeroOfRealVecHolds()` in `lib/weil/entire-theta.b4m`, so no consumer ever establishes
+the hypothesis. Restate each statement in its own shape:
+`forall <objects>; <hypothesis> -> … -> <conclusion>`, an equation stated as an equation. Reuse
+a predicate the tree already declares for a hypothesis or conclusion before minting one, and
+make every consumer produce each hypothesis at its call site. `holes.pl` still finds 0
+violations afterwards, and `grep -rn 'Holds(' examples/grh-lean/2b4m` finds nothing. The work
+runs as a wave (`examples/grh-lean/2b4m/WAVES.md`).
+
 ## Then: organize the list of std facts the GRH needs
 
 The GRH tree cites about 2500 std facts it does not have yet (`hole X cites "std/<file>:<name>"`), listed in
