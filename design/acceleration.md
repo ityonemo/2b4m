@@ -389,6 +389,16 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   own, proved by the gap route above. That route needs a successor gap, so it applies only
   where the selected theory states `aGapShowsLessThan` (ℕ, ℤ); over ℤ the gap's
   `nonneg` comes from `nonnegZero` and `nonnegSucc`.
+- **Farkas over an ordered field** — inside the mixed skeleton, a fully decided branch over a
+  dense carrier is refuted as a whole. Its true order literals are rows `y − x > 0`, its true
+  equations rows `l − r = 0`, and `ZERO < ONE` one more strict row; each distinct monomial is
+  one opaque variable. `fourier.refute` (Fourier–Motzkin over ℚ, multipliers tracked) finds
+  integers summing the rows to 0. The certificate sums each strict row that many times into
+  `X < Y` (`additionPreservesOrder`, `addIsCommutative`, `lessThanTransitive`), proves `Y = X`
+  from the equations by `LinearCombination.emitCombination`, rewrites to `X < X`, and closes
+  with `lessThanIrreflexive` and `ex_falso`. A false order literal `not (a < b)` is split by
+  `lessThanTrichotomy(a, b)`: one arm contradicts it, the other two add the row `a = b` or
+  `b < a` (at most four splits). The multipliers are never trusted.
 - **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
   exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
   and transitivity, then `s` added to both sides and the equation certifier closing the sum. A

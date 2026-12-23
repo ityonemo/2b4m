@@ -1289,6 +1289,9 @@ pub fn addTests(
     // translation, a doubled sum, a cited local premise. A false goal refuses in both modes.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field.b4m" });
+    // general combinations: a halved bound, a negation, a constant, a trichotomy split, an equation
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_combination.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_combination.b4m" });
     ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := -1, b := 0, c := 0\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := -1, b := 0, c := 0\n");
     ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_dense_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_dense_bad.b4m:22:12: error: arithmetic: false at a := -1/2, b := 0\n");

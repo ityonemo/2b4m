@@ -158,41 +158,10 @@ fn produce(site: *Site, w: *const Walk, goal: TermId, c: ast.Step.Claim) Error!?
         try body_steps.append(site.ctx.arena, try b.citeStep(hyps[i].label, try b.termExpr(eq), hyps[i].head));
     };
 
-    const polynomial_word = try site.internStr("polynomial");
+    const labels = try site.ctx.arena.alloc(StrId, hyps.len);
+    for (hyps, labels) |h, *l| l.* = h.label;
     const eq_prop = ag.goal_p;
-    if (used.items.len == 0) {
-        var step = try b.claimStep(try site.freshNamed("linear-combination"), try b.termExpr(eq_prop), .using, polynomial_word, &.{}, &.{});
-        step.body.claim.schema = c.schema;
-        try body_steps.append(site.ctx.arena, step);
-    } else {
-        // the left sides still unrewritten from `first` on; rewrite them one at a time
-        const current = try site.ctx.arena.alloc(TermId, used.items.len);
-        for (used.items, current) |i, *cur| cur.* = sides[i][0];
-        const identity = try site.pool.add(.{ .eq = .{ .lhs = s, .rhs = try conv.withCombination(t, used.items, coefficient_terms, current, sides) } });
-        var label = try site.freshNamed("linear-combination");
-        var step = try b.claimStep(label, try b.termExpr(identity), .using, polynomial_word, &.{}, &.{});
-        step.body.claim.schema = c.schema;
-        try body_steps.append(site.ctx.arena, step);
-        for (used.items, 0..) |i, k| {
-            current[k] = sides[i][1];
-            const next = try site.pool.add(.{ .eq = .{ .lhs = s, .rhs = try conv.withCombination(t, used.items, coefficient_terms, current, sides) } });
-            const refs = try site.ctx.arena.alloc(lexer.Token, 2);
-            refs[0] = b.tok(hyps[i].label);
-            refs[1] = b.tok(label);
-            label = try site.freshNamed("linear-combination");
-            try body_steps.append(site.ctx.arena, try b.claimStep(label, try b.termExpr(next), .by, try site.internStr("rewrite"), &.{}, refs));
-        }
-        const vanished = try conv.withCombination(t, used.items, coefficient_terms, current, sides);
-        const vanishes = try site.pool.add(.{ .eq = .{ .lhs = vanished, .rhs = t } });
-        const vanishes_label = try site.freshNamed("linear-combination");
-        var vstep = try b.claimStep(vanishes_label, try b.termExpr(vanishes), .using, polynomial_word, &.{}, &.{});
-        vstep.body.claim.schema = c.schema;
-        try body_steps.append(site.ctx.arena, vstep);
-        const refs = try site.ctx.arena.alloc(lexer.Token, 2);
-        refs[0] = b.tok(vanishes_label);
-        refs[1] = b.tok(label);
-        try body_steps.append(site.ctx.arena, try b.claimStep(try site.freshNamed("linear-combination"), try b.termExpr(eq_prop), .by, try site.internStr("rewrite"), &.{}, refs));
-    }
+    _ = try emitCombination(site, &b, c.schema, &conv, s, t, labels, sides, used.items, coefficient_terms, &body_steps);
 
     // local equations become the schema's antecedents, discharged at the call site
     var local_cites: std.ArrayList(EqCert.RuleCite) = .empty;
@@ -223,6 +192,51 @@ fn produce(site: *Site, w: *const Walk, goal: TermId, c: ast.Step.Claim) Error!?
     };
 }
 
+/// Emit a proof of `s = t` into `out` from equations `sides[i]` (each proved at `labels[i]`):
+/// `s = t + Σ cᵢ·(aᵢ − bᵢ)` over the `used` ones, rewritten one equation at a time and closed
+/// by the vanishing identity. With nothing used it is one `polynomial` step. The coefficients are
+/// TERMS; a wrong one fails the first `polynomial` step. Returns the label proving `s = t`.
+pub fn emitCombination(site: *Site, b: *Accelerants.Builder, schema: ?lexer.Token, conv: *Convert, s: TermId, t: TermId, labels: []const StrId, sides: []const [2]TermId, used: []const usize, coefficient_terms: []const TermId, out: *std.ArrayList(ast.Step)) Error!StrId {
+    const polynomial_word = try site.internStr("polynomial");
+    const eq_prop = try site.pool.add(.{ .eq = .{ .lhs = s, .rhs = t } });
+    if (used.len == 0) {
+        const label = try site.freshNamed("linear-combination");
+        var step = try b.claimStep(label, try b.termExpr(eq_prop), .using, polynomial_word, &.{}, &.{});
+        step.body.claim.schema = schema;
+        try out.append(site.ctx.arena, step);
+        return label;
+    }
+    // the left sides still unrewritten from `first` on; rewrite them one at a time
+    const current = try site.ctx.arena.alloc(TermId, used.len);
+    for (used, current) |i, *cur| cur.* = sides[i][0];
+    const identity = try site.pool.add(.{ .eq = .{ .lhs = s, .rhs = try conv.withCombination(t, used, coefficient_terms, current, sides) } });
+    var label = try site.freshNamed("linear-combination");
+    var step = try b.claimStep(label, try b.termExpr(identity), .using, polynomial_word, &.{}, &.{});
+    step.body.claim.schema = schema;
+    try out.append(site.ctx.arena, step);
+    for (used, 0..) |i, k| {
+        current[k] = sides[i][1];
+        const next = try site.pool.add(.{ .eq = .{ .lhs = s, .rhs = try conv.withCombination(t, used, coefficient_terms, current, sides) } });
+        const refs = try site.ctx.arena.alloc(lexer.Token, 2);
+        refs[0] = b.tok(labels[i]);
+        refs[1] = b.tok(label);
+        label = try site.freshNamed("linear-combination");
+        try out.append(site.ctx.arena, try b.claimStep(label, try b.termExpr(next), .by, try site.internStr("rewrite"), &.{}, refs));
+    }
+    const vanished = try conv.withCombination(t, used, coefficient_terms, current, sides);
+    const vanishes = try site.pool.add(.{ .eq = .{ .lhs = vanished, .rhs = t } });
+    const vanishes_label = try site.freshNamed("linear-combination");
+    var vstep = try b.claimStep(vanishes_label, try b.termExpr(vanishes), .using, polynomial_word, &.{}, &.{});
+    vstep.body.claim.schema = schema;
+    try out.append(site.ctx.arena, vstep);
+    const refs = try site.ctx.arena.alloc(lexer.Token, 2);
+    refs[0] = b.tok(vanishes_label);
+    refs[1] = b.tok(label);
+    const done = try site.freshNamed("linear-combination");
+    try out.append(site.ctx.arena, try b.claimStep(done, try b.termExpr(eq_prop), .by, try site.internStr("rewrite"), &.{}, refs));
+    return done;
+}
+
 fn gcdI(a: i128, b: i128) i128 {
     var x: i128 = if (a < 0) -a else a;
     var y: i128 = if (b < 0) -b else b;
@@ -236,7 +250,7 @@ fn gcdI(a: i128, b: i128) i128 {
 
 /// Between kernel terms and `groebner` polynomials: the ring operations are read by symbol, and
 /// every other subterm is an ATOM, a variable of the search (alpha-equal subterms are one atom).
-const Convert = struct {
+pub const Convert = struct {
     site: *Site,
     ops: polycanon.Ops,
     atoms: std.ArrayList(TermId),
@@ -262,12 +276,12 @@ const Convert = struct {
         return null;
     }
 
-    fn atomIndex(self: *Convert, id: TermId) ?usize {
+    pub fn atomIndex(self: *Convert, id: TermId) ?usize {
         for (self.atoms.items, 0..) |a, i| if (self.site.pool.alphaEq(a, id)) return i;
         return null;
     }
 
-    fn collect(self: *Convert, id: TermId) Error!void {
+    pub fn collect(self: *Convert, id: TermId) Error!void {
         const node = self.site.pool.get(id);
         if (node == .app) {
             const a = node.app;
@@ -283,7 +297,7 @@ const Convert = struct {
         if (self.atomIndex(id) == null) try self.atoms.append(self.arena, id);
     }
 
-    fn poly(self: *Convert, ctx: *groebner.Ctx, id: TermId) groebner.Error!groebner.Poly {
+    pub fn poly(self: *Convert, ctx: *groebner.Ctx, id: TermId) groebner.Error!groebner.Poly {
         const node = self.site.pool.get(id);
         if (node == .app) {
             const a = node.app;
@@ -304,7 +318,7 @@ const Convert = struct {
         return ctx.variable(self.atomIndex(id).?);
     }
 
-    fn difference(self: *Convert, ctx: *groebner.Ctx, lhs: TermId, rhs: TermId) groebner.Error!groebner.Poly {
+    pub fn difference(self: *Convert, ctx: *groebner.Ctx, lhs: TermId, rhs: TermId) groebner.Error!groebner.Poly {
         return ctx.sub(try self.poly(ctx, lhs), try self.poly(ctx, rhs));
     }
 
@@ -314,7 +328,7 @@ const Convert = struct {
 
     /// An integer-coefficient polynomial as a ring term: each monomial a product of its atoms
     /// (`ONE` when constant), written |k| times and negated when k < 0.
-    fn toTerm(self: *Convert, p: groebner.Poly, loc: u32) Error!TermId {
+    pub fn toTerm(self: *Convert, p: groebner.Poly, loc: u32) Error!TermId {
         var sum: ?TermId = null;
         var i = p.len;
         while (i > 0) {
@@ -341,13 +355,13 @@ const Convert = struct {
     }
 
     /// `a − b`, as `sub` when the theory spells it, else `a + neg(b)`.
-    fn minus(self: *Convert, a: TermId, b: TermId) Error!TermId {
+    pub fn minus(self: *Convert, a: TermId, b: TermId) Error!TermId {
         if (self.ops.sub != null) return self.app(self.ops.sub, &.{ a, b });
         return self.app(self.ops.add, &.{ a, try self.app(self.ops.neg, &.{b}) });
     }
 
     /// `t + Σ cᵢ·(currentᵢ − bᵢ)` over the used hypotheses.
-    fn withCombination(self: *Convert, t: TermId, used: []const usize, coefficients: []const TermId, current: []const TermId, sides: []const [2]TermId) Error!TermId {
+    pub fn withCombination(self: *Convert, t: TermId, used: []const usize, coefficients: []const TermId, current: []const TermId, sides: []const [2]TermId) Error!TermId {
         var sum: ?TermId = null;
         var k = used.len;
         while (k > 0) {

@@ -2766,9 +2766,12 @@ antecedents and cited local premises) by transitivity, sums of bounds, and trans
 common addend. Every such step holds in any ordered field, so `[using arithmetic(real) h]`
 proves `add(a, c) < add(b, c)` from `h: a < b`, given `lessThanTransitive`,
 `additionPreservesOrder` and `addIsCommutative` in the selected theory. A ground order between
-numerals (`lessThan(ONE, TWO)`) is built from `zeroLessThanOne` with `addZeroRight`. A `div` stays
-outside the fragment over ℝ, and a goal of another shape (a `sub` translation, a scaled bound) is
-decided but not certified.
+numerals (`lessThan(ONE, TWO)`) is built from `zeroLessThanOne` with `addZeroRight`. Any other
+linear consequence is certified as a Farkas combination: the hypotheses, each a whole number of
+times, plus copies of `ZERO < ONE`, sum to `X < Y`; the cited and assumed equations prove
+`Y = X` as `linear_combination` does; and `X < X` contradicts `lessThanIrreflexive`. So
+`add(a, a) < add(b, b)` gives `a < b`, and a `not lessThan(b, a)` hypothesis is split by
+`lessThanTrichotomy`. A `div` stays outside the fragment over ℝ.
 
 **A defined constant is read through its clause.** A `const` with a definition block
 (`const TWO: Real = add(ONE, ONE)`) is otherwise an opaque symbol; `arithmetic` adds its

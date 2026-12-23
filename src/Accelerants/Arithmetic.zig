@@ -20,6 +20,9 @@ const Schema = @import("../Engine/ProveTask/Schema.zig");
 const Accelerants = @import("../Accelerants.zig");
 const EqCert = @import("EqCert.zig");
 const polycanon = @import("polycanon.zig");
+const groebner = @import("groebner.zig");
+const fourier = @import("fourier.zig");
+const LinearCombination = @import("LinearCombination.zig");
 const rewrite = @import("rewrite.zig");
 const presburger = @import("presburger.zig");
 const smt = @import("smt.zig");
@@ -49,6 +52,7 @@ pub const well_known_facts = [_][]const u8{
     "addLeftSwap",          "addNegLeft",                  "addNegRight",          "addPrevLeft",
     "addPrevRight",         "addSuccLeft",                 "addSuccRight",         "addZeroLeft",
     "addZeroRight",         "aGapShowsLessThan",           "lessThanHasAGap",      "lessThanIrreflexive",
+    "lessThanTrichotomy",   "zeroLessThanOne",
     "lessOrEqualIsGapExistential", "lessThanTransitive",   "mulSuccLeft",                 "mulSuccRight",         "multiplicationPreservesOrder",
     "mulZeroLeft",          "mulZeroRight",                "negAdd",               "negNeg",
     "negPrev",              "negSucc",                     "negZero",              "nonnegSucc",
@@ -1729,6 +1733,14 @@ const MixedAst = struct {
         };
     }
 
+    /// Is `f` an atom this branch assumed true?
+    pub fn assumedTrue(self: *const MixedAst, f: TermId) bool {
+        for (self.atoms, self.assignment, self.lit_blocks) |a, v, blk| {
+            if (v == true and blk != null and self.pool().alphaEq(a, f)) return true;
+        }
+        return false;
+    }
+
     /// The assume-block label whose hypothesis is the literal for a propositional atom `f`.
     pub fn litBlock(self: *const MixedAst, f: TermId) StrId {
         for (self.atoms, self.lit_blocks) |a, blk| {
@@ -1845,6 +1857,37 @@ const MixedAst = struct {
     /// `ex_falso` the proof against the atom's assumed-false hypothesis, closing the branch to any
     /// goal. Returns false if no such contradiction can be built.
     pub fn deriveTheoryContradiction(self: *MixedAst, block: *std.ArrayList(ast.Step)) Error!bool {
+        // over a dense order, refute the branch's literals as a whole (a Farkas certificate)
+        if (DenseRefuter.init(self.p, self.cert, self.symbols, self.body)) |dense_init| {
+            var dense = dense_init;
+            const arena = self.p.ctx.arena;
+            var probe: std.ArrayList(ast.Step) = .empty;
+            const tp = try self.theoryPremises(&probe);
+            var strict: std.ArrayList(DenseRefuter.Strict) = .empty;
+            var eqs: std.ArrayList(DenseRefuter.Equation) = .empty;
+            var negs: std.ArrayList(DenseRefuter.Negated) = .empty;
+            for (tp) |lit| switch (self.pool().get(lit.formula)) {
+                .eq => |e| try eqs.append(arena, .{ .lhs = e.lhs, .rhs = e.rhs, .label = lit.hyp }),
+                .pred => |pr| {
+                    const args = self.pool().args(pr);
+                    try strict.append(arena, .{ .lo = args[0], .hi = args[1], .label = lit.hyp });
+                },
+                else => {},
+            };
+            for (self.atoms, self.assignment) |a, v| {
+                if (v != false) continue;
+                const node = self.pool().get(a);
+                if (node != .pred or !ac.symIs(node.pred.sym, self.symbols.less_than)) continue;
+                if (negs.items.len == DenseRefuter.max_splits) break;
+                const args = self.pool().args(node.pred);
+                const label = try self.emit(&probe, try self.pool().add(.{ .not = a }), "hypothesis", &.{self.litBlock(a)});
+                try negs.append(arena, .{ .lo = args[0], .hi = args[1], .label = label });
+            }
+            if (try dense.refute(&probe, strict.items, eqs.items, negs.items)) {
+                try block.appendSlice(arena, probe.items);
+                return true;
+            }
+        }
         for (self.atoms, self.assignment) |a, v| {
             if (v != false) continue;
             if (!self.isTheory(a)) continue;
@@ -1980,7 +2023,10 @@ const MixedAst = struct {
                         else => {
                             // an atom assigned true. THEORY atom: discharge via arith cert; a
                             // failure bails the whole cert. Propositional: restate its assumption.
-                            if (self.isTheory(e.f)) {
+                            if (self.assumedTrue(e.f)) {
+                                // the branch assumed this very literal
+                                try results.append(sa, try self.emit(e.block, e.f, "hypothesis", &.{self.litBlock(e.f)}));
+                            } else if (self.isTheory(e.f)) {
                                 const tp = try self.theoryPremises(e.block);
                                 if (!try arithBodyEqCert(self.p, self.cert, e.block, e.f, tp, self.symbols)) {
                                     failed = true;
@@ -3544,6 +3590,18 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = ab, .rhs = lifted } });
         return try closeForallChain(site, body, &.{ a, bb, cc }, sort);
     }
+    if (std.mem.eql(u8, name, "lessThanTrichotomy")) {
+        // forall a, b; (less_than(a, b) or a = b) or less_than(b, a) — `or` groups to the left
+        const less_than = symbols.less_than orelse return null;
+        const a = try mkfv(site, sort, "a");
+        const bb = try mkfv(site, sort, "b");
+        const below = try site.pool.addApp(.pred, less_than, &.{ a.t, bb.t });
+        const same = try site.pool.add(.{ .eq = .{ .lhs = a.t, .rhs = bb.t } });
+        const above = try site.pool.addApp(.pred, less_than, &.{ bb.t, a.t });
+        const first = try site.pool.add(.{ .bin = .{ .op = .or_op, .lhs = below, .rhs = same } });
+        const body = try site.pool.add(.{ .bin = .{ .op = .or_op, .lhs = first, .rhs = above } });
+        return try closeForallChain(site, body, &.{ a, bb }, sort);
+    }
     if (std.mem.eql(u8, name, "addIsCommutative")) {
         // forall a, b; add(a, b) = add(b, a)
         const add = symbols.add orelse return null;
@@ -3705,3 +3763,202 @@ fn lawStated(site: *Site, cert: *const ArithCert, name: []const u8) Error!bool {
     const fid = site.ctx.fileOf(file) orelse return false;
     return site.ctx.declOf(fid, try site.ctx.interner.internString(name)) != null;
 }
+
+/// A contradiction among a branch's literals over a DENSE order (an ordered field), certified
+/// from the order laws:
+///
+///   - each true `x < y` is a row `y − x > 0`, each true equation `l = r` a row `l − r = 0`, and
+///     `0 < 1` (`zeroLessThanOne`) one more strict row;
+///   - a literal `not (a < b)` is split by `lessThanTrichotomy(a, b)`: its `a < b` arm contradicts
+///     it, its `a = b` and `b < a` arms are refuted with the new row;
+///   - `fourier.refute` finds integer multipliers `mᵢ` summing the rows to 0 (each monomial an
+///     opaque variable), never trusted;
+///   - the strict rows, each `mᵢ` times, are summed into `X < Y` (`additionPreservesOrder`,
+///     `addIsCommutative`, `lessThanTransitive`);
+///   - `Y = X` is proved from the equations as `linear_combination` proves it (`polynomial`
+///     identities and one kernel `rewrite` per equation), so `X < X`, against
+///     `lessThanIrreflexive`.
+const DenseRefuter = struct {
+    p: *Site,
+    cert: *ArithCert,
+    symbols: Symbols,
+    ops: polycanon.Ops,
+    /// what each closed branch concludes, by `ex_falso`
+    body: TermId,
+
+    const Strict = struct { lo: TermId, hi: TermId, label: StrId };
+    const Equation = struct { lhs: TermId, rhs: TermId, label: StrId };
+    /// `label` proves `not lessThan(lo, hi)`
+    const Negated = struct { lo: TermId, hi: TermId, label: StrId };
+
+    /// the most `not (a < b)` literals split by trichotomy (each doubles the work)
+    const max_splits = 4;
+    /// the most copies of rows one certificate sums, and the largest equation multiplier
+    const max_multiplier = 64;
+
+    fn init(p: *Site, cert: *ArithCert, symbols: Symbols, body: TermId) ?DenseRefuter {
+        if (!symbols.dense) return null;
+        const sort = symbols.nat orelse return null;
+        if (symbols.add == null or symbols.mul == null or symbols.neg == null or symbols.one == null or symbols.zero == null or symbols.less_than == null) return null;
+        return .{ .p = p, .cert = cert, .symbols = symbols, .body = body, .ops = .{
+            .add = symbols.add,
+            .mul = symbols.mul,
+            .zero = symbols.zero,
+            .one = symbols.one,
+            .neg = symbols.neg,
+            .sub = symbols.sub,
+            .succ = null,
+            .prev = null,
+            .sort = sort,
+        } };
+    }
+
+    fn lessThan(self: *DenseRefuter, lo: TermId, hi: TermId) Error!TermId {
+        return self.p.pool.addApp(.pred, self.symbols.less_than.?, &.{ lo, hi });
+    }
+
+    /// `assume formula { @h | formula [by hypothesis] … }`: the block's label, its restated
+    /// hypothesis, and its steps so far.
+    const Open = struct { label: StrId, hyp: StrId, formula: TermId, steps: std.ArrayList(ast.Step) };
+
+    fn open(self: *DenseRefuter, formula: TermId) Error!Open {
+        var o: Open = .{ .label = try self.p.freshNamed("dense"), .hyp = try self.p.freshNamed("dense"), .formula = formula, .steps = .empty };
+        try o.steps.append(self.p.ctx.arena, try self.cert.b.claimStep(o.hyp, try self.cert.b.termExpr(formula), .by, try self.p.internStr("hypothesis"), &.{}, try common.oneRef(self.p, self.cert.b, o.label)));
+        return o;
+    }
+
+    fn close(self: *DenseRefuter, parent: *std.ArrayList(ast.Step), o: *Open) Error!void {
+        try parent.append(self.p.ctx.arena, try self.cert.b.assumeTerm(o.label, o.formula, o.steps.items));
+    }
+
+    /// Prove `self.body` into `block`; false, with `block` untouched, when no certificate is found.
+    fn refute(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation, negs: []const Negated) Error!bool {
+        if (negs.len == 0) return self.farkas(block, strict, eqs);
+        const a = self.p.ctx.arena;
+        const n = negs[0];
+        var local: std.ArrayList(ast.Step) = .empty;
+        const tri_stmt = (try arithLemmaFormula(self.p, "lessThanTrichotomy", self.symbols)) orelse return false;
+        const tri_label = try self.cert.citeLemma(&local, "lessThanTrichotomy", tri_stmt);
+        const tri = try self.cert.elimChain(&local, tri_label, tri_stmt, &.{ n.lo, n.hi });
+        const below = try self.lessThan(n.lo, n.hi);
+        const same = try self.p.pool.add(.{ .eq = .{ .lhs = n.lo, .rhs = n.hi } });
+        const above = try self.lessThan(n.hi, n.lo);
+        const below_or_same = try self.p.pool.add(.{ .bin = .{ .op = .or_op, .lhs = below, .rhs = same } });
+
+        // a < b: the literal says otherwise
+        var below_blk = try self.open(below);
+        _ = try self.cert.claim(&below_blk.steps, self.body, "ex_falso", &.{}, &.{ below_blk.hyp, n.label });
+        // a = b: one more equation
+        var same_blk = try self.open(same);
+        const with_eq = try std.mem.concat(a, Equation, &.{ eqs, &.{.{ .lhs = n.lo, .rhs = n.hi, .label = same_blk.hyp }} });
+        if (!try self.refute(&same_blk.steps, strict, with_eq, negs[1..])) return false;
+        var first_blk = try self.open(below_or_same);
+        try self.close(&first_blk.steps, &below_blk);
+        try self.close(&first_blk.steps, &same_blk);
+        _ = try self.cert.claim(&first_blk.steps, self.body, "common_conclusion", &.{}, &.{ first_blk.hyp, below_blk.label, same_blk.label });
+        // b < a: one more strict row
+        var above_blk = try self.open(above);
+        const with_strict = try std.mem.concat(a, Strict, &.{ strict, &.{.{ .lo = n.hi, .hi = n.lo, .label = above_blk.hyp }} });
+        if (!try self.refute(&above_blk.steps, with_strict, eqs, negs[1..])) return false;
+        try self.close(&local, &first_blk);
+        try self.close(&local, &above_blk);
+        _ = try self.cert.claim(&local, self.body, "common_conclusion", &.{}, &.{ tri.label, first_blk.label, above_blk.label });
+        try block.appendSlice(a, local.items);
+        return true;
+    }
+
+    fn farkas(self: *DenseRefuter, block: *std.ArrayList(ast.Step), strict: []const Strict, eqs: []const Equation) Error!bool {
+        const a = self.p.ctx.arena;
+        var conv: LinearCombination.Convert = .{ .site = self.p, .ops = self.ops, .atoms = .empty, .arena = a };
+        for (strict) |r| {
+            try conv.collect(r.lo);
+            try conv.collect(r.hi);
+        }
+        for (eqs) |e| {
+            try conv.collect(e.lhs);
+            try conv.collect(e.rhs);
+        }
+        var ctx: groebner.Ctx = .{ .arena = a, .nvars = conv.atoms.items.len };
+        const rows = try a.alloc(fourier.Row, strict.len + eqs.len + 1);
+        const found = search: {
+            for (strict, rows[0..strict.len]) |r, *row| row.* = .{ .poly = conv.difference(&ctx, r.hi, r.lo) catch |err| break :search err, .kind = .strict };
+            for (eqs, rows[strict.len..][0..eqs.len]) |e, *row| row.* = .{ .poly = conv.difference(&ctx, e.lhs, e.rhs) catch |err| break :search err, .kind = .eq };
+            rows[rows.len - 1] = .{ .poly = ctx.constant(groebner.Q.one) catch |err| break :search err, .kind = .strict };
+            break :search fourier.refute(a, rows);
+        } catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooHard => return false,
+        };
+        const mult = found orelse return false;
+        var copies: i128 = 0;
+        for (mult, rows) |m, r| switch (r.kind) {
+            .strict => copies += m,
+            .eq => if (@abs(m) > max_multiplier) return false,
+        };
+        if (copies > max_multiplier) return false;
+
+        var local: std.ArrayList(ast.Step) = .empty;
+        // the strict facts, each as often as its multiplier says
+        var facts: std.ArrayList(Strict) = .empty;
+        for (strict, mult[0..strict.len]) |r, m| for (0..@intCast(m)) |_| try facts.append(a, r);
+        const one_copies = mult[mult.len - 1];
+        if (one_copies > 0) {
+            const stmt = (try arithLemmaFormula(self.p, "zeroLessThanOne", self.symbols)) orelse return false;
+            const label = try self.cert.citeLemma(&local, "zeroLessThanOne", stmt);
+            const zero = try self.p.pool.addApp(.app, self.symbols.zero.?, &.{});
+            const one = try self.p.pool.addApp(.app, self.symbols.one.?, &.{});
+            for (0..@intCast(one_copies)) |_| try facts.append(a, .{ .lo = zero, .hi = one, .label = label });
+        }
+        var acc = facts.items[0];
+        for (facts.items[1..]) |next| acc = (try self.sum(&local, acc, next)) orelse return false;
+
+        // Y = X from the equations
+        var used: std.ArrayList(usize) = .empty;
+        const coefficient_terms = try a.alloc(TermId, eqs.len);
+        const labels = try a.alloc(StrId, eqs.len);
+        const sides = try a.alloc([2]TermId, eqs.len);
+        for (eqs, mult[strict.len..][0..eqs.len], coefficient_terms, labels, sides, 0..) |e, m, *ct, *l, *sd, i| {
+            l.* = e.label;
+            sd.* = .{ e.lhs, e.rhs };
+            if (m == 0) continue;
+            ct.* = try conv.toTerm(ctx.constant(groebner.Q.int(-m)) catch return false, self.cert.c.rule.start);
+            try used.append(a, i);
+        }
+        const y_is_x = try LinearCombination.emitCombination(self.p, self.cert.b, self.cert.c.schema, &conv, acc.hi, acc.lo, labels, sides, used.items, coefficient_terms, &local);
+        const x_below_x = try self.cert.claim(&local, try self.lessThan(acc.lo, acc.lo), "rewrite", &.{}, &.{ y_is_x, acc.label });
+        const irr_stmt = (try arithLemmaFormula(self.p, "lessThanIrreflexive", self.symbols)) orelse return false;
+        const irr_label = try self.cert.citeLemma(&local, "lessThanIrreflexive", irr_stmt);
+        const irr = try self.cert.elimChain(&local, irr_label, irr_stmt, &.{acc.lo});
+        _ = try self.cert.claim(&local, self.body, "ex_falso", &.{}, &.{ x_below_x, irr.label });
+        try block.appendSlice(a, local.items);
+        return true;
+    }
+
+    /// From `X < Y` and `x < y`, `x + X < Y + y`.
+    fn sum(self: *DenseRefuter, out: *std.ArrayList(ast.Step), acc: Strict, next: Strict) Error!?Strict {
+        const add = self.symbols.add.?;
+        const apo_stmt = (try arithLemmaFormula(self.p, "additionPreservesOrder", self.symbols)) orelse return null;
+        const comm_stmt = (try arithLemmaFormula(self.p, "addIsCommutative", self.symbols)) orelse return null;
+        const tr_stmt = (try arithLemmaFormula(self.p, "lessThanTransitive", self.symbols)) orelse return null;
+        // x + X < x + Y
+        const apo1_label = try self.cert.citeLemma(out, "additionPreservesOrder", apo_stmt);
+        const apo1 = try self.cert.elimChain(out, apo1_label, apo_stmt, &.{ acc.lo, acc.hi, next.lo });
+        const left = try self.cert.claim(out, self.p.pool.get(apo1.formula).bin.rhs, "modus_ponens", &.{}, &.{ apo1.label, acc.label });
+        // Y + x < Y + y
+        const apo2_label = try self.cert.citeLemma(out, "additionPreservesOrder", apo_stmt);
+        const apo2 = try self.cert.elimChain(out, apo2_label, apo_stmt, &.{ next.lo, next.hi, acc.hi });
+        const right = try self.cert.claim(out, self.p.pool.get(apo2.formula).bin.rhs, "modus_ponens", &.{}, &.{ apo2.label, next.label });
+        // x + Y = Y + x joins them
+        const comm_label = try self.cert.citeLemma(out, "addIsCommutative", comm_stmt);
+        const comm = try self.cert.elimChain(out, comm_label, comm_stmt, &.{ next.lo, acc.hi });
+        const lo = try self.p.pool.addApp(.app, add, &.{ next.lo, acc.lo });
+        const mid = try self.p.pool.addApp(.app, add, &.{ acc.hi, next.lo });
+        const hi = try self.p.pool.addApp(.app, add, &.{ acc.hi, next.hi });
+        const joined = try self.cert.claim(out, try self.lessThan(lo, mid), "rewrite", &.{}, &.{ comm.label, left });
+        const tr_label = try self.cert.citeLemma(out, "lessThanTransitive", tr_stmt);
+        const tr = try self.cert.elimChain(out, tr_label, tr_stmt, &.{ lo, mid, hi });
+        const half = try self.cert.claim(out, self.p.pool.get(tr.formula).bin.rhs, "modus_ponens", &.{}, &.{ tr.label, joined });
+        const label = try self.cert.claim(out, try self.lessThan(lo, hi), "modus_ponens", &.{}, &.{ half, right });
+        return .{ .lo = lo, .hi = hi, .label = label };
+    }
+};

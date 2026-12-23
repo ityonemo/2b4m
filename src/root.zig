@@ -1286,4 +1286,5 @@ test {
     std.testing.refAllDecls(@import("Engine/ProveTask/Prove.zig"));
     std.testing.refAllDecls(@import("Accelerants/polycanon.zig"));
     std.testing.refAllDecls(@import("Accelerants/groebner.zig"));
+    std.testing.refAllDecls(@import("Accelerants/fourier.zig"));
 }
