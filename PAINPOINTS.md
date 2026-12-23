@@ -24,7 +24,6 @@ not be re-probed says so.
 Not defects — real boundaries that cost a round each until known. Some are also documented
 elsewhere; they stay here because the COST is the point.
 
-
 # DEFECTS
 
 **67. UNCONFIRMED, watch for it: instantiating a schema at a `fun` whose parameters share
@@ -39,54 +38,10 @@ b: Item => a = b)`, checks green, so the trigger needs more context than that: p
 nesting or the multi-antecedent shape of `everyFiniteEquivalenceHasAClassEquation`. Until it
 is reproduced, name `fun` parameters apart from the schema's binders.
 
-**66. A definition cited through a `pred` alias does not resolve in a transferred proof.** In a
-file whose `pred nonzero = ring.nonzero` aliases a definition, `[by definition nonzero]` and
-`definition(nonzero)` check in that file, but fail with `unknown statement 'nonzero'` when a
-carrier transfers the proof through a model (`ring.nonzero <- nonzero`). Citing the definition at
-its root, `definition(ring.nonzero)`, passes in both; that one spelling is the only difference
-(`std/field.b4m`'s `noZeroDivisors`, transferred by `std/complex.b4m`). `std/field.b4m` and
-`std/field/commutative.b4m` cite it at the root for this reason.
-
-**69. A file-local `pred` and the `hole` or `theorem` that states it cannot share a name.** A file
-that restates a Lean statement as an opaque `pred X()` and also needs a theorem or hole for it
-must name the pred and the theorem apart, so every opaque-predicate mirror carries a second name
-(`…Holds()` for the predicate). Where it matters: `lib/adelic/*`, `lib/weil/*` and
-`new/seesaw/*` in `examples/grh-lean/2b4m`, where one hole per Lean lemma is stated over a
-nullary pred.
-
-**70. `2b4m fmt` breaks a long `[by cite name]` step across two lines.** A script that finds
-proof steps by pattern must allow whitespace, including a newline, between `cite` and the name.
-Where it matters: `holes.pl` in `examples/grh-lean/2b4m`, which classifies a hole by its
-`by cite` or `specialize` step.
-
 **71. The no-Python hook blocks any shell command that names both Python and a `.b4m` path.** The
 block applies even when the file being edited is a helper script rather than a proof file. Where
 it matters: the helper scripts the GRH agents keep in the scratchpad (`gen.pl`, `leaf.pl` and
 others); editing them with perl avoids it.
-
-**72. A `forall` antecedent in an `->` chain takes the rest of the chain into its body.** In
-`hole H: forall x: S; P(x) -> Q() -> R()` the quantifier scopes over everything to its right, so a
-hole whose antecedents include a quantified statement must parenthesise that antecedent:
-`(forall x: S; P(x)) -> Q() -> R()`. Without the parentheses the check fails with "schema instance
-... has no antecedent left for this premise". Where it matters: antecedents that restate a
-quantified mirror theorem, such as `theFieldIsDenseInItsFiniteAdeles`, in `lib/class-field/places.b4m`
-(`theAdeleExtensionOfAPlaceEmbeddingIsContinuous`).
-
-**73. A mirrored Lean module directory with mutual imports forces citation cycles between holes.**
-Mirroring `Lib/<Dir>` as one file per directory puts lemmas that the Lean source orders by module
-into one `.b4m` file, where a theorem must precede its use and two theorems that cite each other
-through their Internals holes fail as a citation cycle. Mechanically expanding every cross-lemma
-use of a hole produces such cycles (for example `lib/weil/dual-pair.b4m` and
-`lib/weil/mixed-model.b4m`); the fix is to drop the back edge by hand. The same basename in two Lean
-namespaces (`norm_finMultiplier_sq`) also collides once the namespace is stripped.
-The statements of `lib/class-field/hecke-l.b4m` live in the module that owns them (`hecke-character.b4m`, `adelic/unitary.b4m`), which lets `hecke-character` cite `places` directly. The need-holes that remain in `mathlib-d3.b4m` are those whose target mirror imports `mathlib-d3` and whose own Internals hole lists the need as an antecedent (`places`, `global`, `weil/unramified`, `gln/schur-module`, `weil/construction`).
-
-**74. Lemma names with non-ASCII letters or primes have no stable `.b4m` identifier.** Lean names
-such as `ϱ_swap`, `mem_Γ_iff_range` or `det_kronecker'` must be transliterated to a camelCase
-theorem name by hand; a transliteration that drops the non-ASCII letters (`isOpen_Ô` becomes
-`isOpen_`) silently collides with a different lemma.
-
-**77. A `hole` with a schema parameter list passes strict `check` as "fully verified".** `hole h(measure(Point) => Value): forall p: Point; bounded(p)`, instantiated by `[using instantiation h((fun p: Point => measure(p)))]`, checks strict with no uncited-hole error, and `--axioms` lists it as a plain axiom with no HOLE marker. The same statement without the parameter list is rejected by strict as an uncited hole (`--draft` allows it); the parameter list is the one line that differs. So a bare hole can be hidden from the disclosure that every other bare hole gets. Where it matters: `holes.pl` in `examples/grh-lean/2b4m` reads only the hole's own text, so a schema hole there is invisible to both the checker and `holes.pl`; `TYPECLASSES-GUIDANCE.md` forbids them by convention.
 
 **79. UNCONFIRMED, watch for it: a hole whose antecedent is proved through a theory import from a mirror whose own Internals hole lists that antecedent.** No minimal fixture yet. A hole is an axiom to the kernel, so the loop is a phase-3 ordering problem (each such hole must be filled before its consumer), not a checker unsoundness; what is missing is a tool that walks hole antecedents and reports the loop. Repointing `mathlib-d3.b4m`'s need-hole `theNormOfTheAdeleExtensionAtAnEmbeddingDeterminesTheValuationOfTheIdeleAtTheInducedPlaceStated` to `[using theory(places) …]` passed `check --draft` on every file, although the cited theorem's own `…Internals` hole (in `lib/class-field/places.b4m`) lists that need among its antecedents, so the Internals hole would be assumed to follow from itself. The engine accepts import cycles and reports no proof-graph cycle through holes. Where it matters: the need-holes of `mathlib-d3.b4m` and `mathlib-d7.b4m` that cite a mirror file; only a dependency walk of the hole antecedents (not `check`) shows the cycle.
 
