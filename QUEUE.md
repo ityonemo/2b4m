@@ -177,6 +177,15 @@ conflicts, and every commit still checks through the whole stack.
 intermediate hole. It must be the strict `--draft` run, not `--fast`. The bare internals holes
 fail a plain strict check by design, while the `cites` holes pass it.
 
+## Then: organize the list of std facts the GRH needs
+
+The GRH tree cites about 2500 std facts it does not have yet (`hole X cites "std/<file>:<name>"`), listed in
+`examples/grh-lean/2b4m/GAPS.md` Part 2 and found by `grep -rn 'cites "std/' examples/grh-lean/2b4m`. Organize them
+into a worklist std can be built from: group by target std file, merge facts that are the same statement under two
+names, check each locator against the std file layout (a path that does not exist yet is a new file; a name that
+already exists is a fact std has), and order the groups by what they depend on. The result is a set of QUEUE entries for
+the phase-2 backfill, placed where their consumers make them reasonable, on either side of the matrix design.
+
 ## Then: design a matrix theory
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
