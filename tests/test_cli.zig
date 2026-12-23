@@ -519,6 +519,33 @@ pub fn addTests(
         \\          cites Hardy & Wright, Thm 1 (parity of zero)
         \\
     );
+    // A hole SCHEMA (a hole with a parameter list) is disclosed like a ground hole: strict
+    // rejects a bare one, once however many instances reach it; `--axioms` marks it; a cited
+    // one passes as a cited hole. Without this, the parameter list hid a bare hole behind
+    // "fully verified".
+    ctx.fail(&.{ "check", "tests/cases/namespaces/hole_schema.b4m" },
+        \\error: 1 uncited hole(s) remain (default mode rejects them; use --draft while filling them, or `cites "<source>"` if an external source vouches for one):
+        \\  - everyPointIsBounded  (tests/cases/namespaces/hole_schema.b4m:12)  — rested on by: restsOnTheHoleSchema
+        \\
+    );
+    ctx.ok(&.{ "check", "--draft", "--axioms", "tests/cases/namespaces/hole_schema.b4m" },
+        \\OK: 8 declarations, 1 facts proved
+        \\  — rests on 1 axiom(s):
+        \\      everyPointIsBounded  (tests/cases/namespaces/hole_schema.b4m:12)  — HOLE
+        \\  — DRAFT — 1 hole(s) unfilled (aspirational; the result is conditional on them): everyPointIsBounded; re-run `2b4m check` (no --draft) once filled.
+        \\
+    );
+    ctx.ok(&.{ "check", "tests/cases/namespaces/hole_schema_cited.b4m" },
+        \\OK: 7 declarations, 1 facts proved
+        \\  — fully verified with citations
+        \\  — 1 CITED hole(s) — assumed on external authority, NOT verified here; check each citation:
+        \\      everyPointIsBounded  (tests/cases/namespaces/hole_schema_cited.b4m:11)
+        \\          cites standard: boundedness of every point
+        \\
+    );
+    for ([_][]const u8{ "tests/cases/namespaces/hole_schema.b4m", "tests/cases/namespaces/hole_schema_cited.b4m" }) |path| {
+        ctx.okSilent(&.{ "fmt", "--check", path });
+    }
     // `cites` on an AXIOM is a hard error: an axiom is a theory's own primitive, so a
     // borrowed result must stay visible as a hole. Without this, the citation field would
     // become a way to launder an unproved step into an axiom — the exact failure it exists

@@ -425,6 +425,13 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
             };
             try axs.appendSlice(self.arena, st.prove.axioms_used.items);
             if (axs.items.len > 0) try self.recordAxiomTaint(fact, axs.items);
+            // a HOLE-schema's instance rests on a hole: disclose it exactly as a ground hole is
+            // (reached at the schema's declaration, so strict rejects it unless it cites a
+            // source and `--axioms` marks it), and seed the hole taint for its dependents.
+            if (holeSchemaAt(self, task.file, task.instance.?.schema_name)) |hd| {
+                try self.recordHoleReached(hd);
+                try self.recordHoleTaint(fact, try self.arena.dupe(InternPool.StrId, &.{hd.name}));
+            }
             try self.facts.commit(self.io, key, fact);
         },
         .hole => |hh| {
@@ -950,6 +957,17 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
 /// read the schema's body+steps from its decl AST. `task.file` is the SCHEMA's file, so
 /// `ns` is the schema namespace and the body/steps resolve there. Never diagnoses (the
 /// citer validated arity/binding); returns the ready State.
+/// The hole a schema instance rests on, when the schema named `schema` in `file` is a `hole`
+/// with a parameter list; null for an axiom schema (a trusted monomorphization) or a theorem
+/// schema (proved at the instance).
+fn holeSchemaAt(self: *Context, file: InternPool.Index, schema: InternPool.StrId) ?Context.HoleDecl {
+    const fid = self.fileOf(file) orelse return null;
+    const decl = self.declOf(fid, schema) orelse return null;
+    if (decl.* != .hole) return null;
+    const f = ast.factOf(decl) orelse return null;
+    return .{ .name = schema, .file = file, .loc = f.name.start, .cites = if (f.cites) |c| c.name else .none };
+}
+
 fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.Index, inst: Instance) std.mem.Allocator.Error!?*State {
     // `ns` (the identity ns (model, file)) is stored as st.ns for the FactKV publish key;
     // resolution uses the schema file's universe ns + prove.model (below).

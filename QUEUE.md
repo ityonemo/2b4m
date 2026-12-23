@@ -14,16 +14,6 @@ reader actually needs.
 
 ---
 
-## Next: a schema hole is disclosed like any other hole (PAINPOINTS 77)
-
-A `hole` with a parameter list (`hole h(measure(Point) => Value): …`), used by
-`[using instantiation h((fun p: Point => …))]`, passes strict `check` as "fully verified" and
-`--axioms` lists it as a plain axiom with no HOLE marker. The same hole without the parameter list
-is rejected by strict. Make a schema hole behave as a bare hole does: strict rejects it, `--draft`
-allows it, `--axioms` marks it, and `hole h(…) cites "…"` passes as a cited hole. A fixture pair
-(the schema hole, and the same statement without parameters) pins both modes. Delete PAINPOINTS 77
-when it lands.
-
 ## Next: `fmt` keeps `[by cite name]` on one line (PAINPOINTS 70)
 
 `2b4m fmt` breaks a long `[by cite name]` step across two lines, so a script that finds steps by

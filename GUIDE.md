@@ -1026,6 +1026,11 @@ hole-bearing result is never mistaken for complete. `--draft` allows holes
 flags: `--fast` never accepts a hole; only `--draft` does. Once you prove a
 hole, turn it into a `theorem`.
 
+A hole with a parameter list is a **hole schema**, used through `[using instantiation h(args)]` like any
+schema. Every instance rests on the hole, so it is disclosed the same way: default mode rejects a bare one
+(listed once however many instances reach it), `--axioms` marks it `— HOLE`, and a cited one
+(`hole h(prop(Nat)) cites "…": …`) passes as a cited hole.
+
 **Scaffolding with holes — the top-down workflow.** The primary use. State the goal as a
 `theorem`, every missing piece as a `hole`, and write the goal's proof first; then
 discharge the holes leaf-first. The payoff is that the CONSUMER fixes each interface

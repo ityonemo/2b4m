@@ -778,10 +778,14 @@ pub fn recordHoleTaint(self: *Context, fact: InternPool.Index, holes: []const In
     try self.hole_taint.put(self.arena, fact, holes);
 }
 
-/// Record that a hole declaration was actually REACHED by a proof.
+/// Record that a hole declaration was actually REACHED by a proof. Once per declaration site:
+/// every instance of a hole schema reaches the same hole.
 pub fn recordHoleReached(self: *Context, decl: HoleDecl) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();
+    for (self.holes_reached.items) |seen| {
+        if (seen.file == decl.file and seen.loc == decl.loc) return;
+    }
     try self.holes_reached.append(self.arena, decl);
 }
 
