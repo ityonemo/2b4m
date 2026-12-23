@@ -38,10 +38,5 @@ b: Item => a = b)`, checks green, so the trigger needs more context than that: p
 nesting or the multi-antecedent shape of `everyFiniteEquivalenceHasAClassEquation`. Until it
 is reproduced, name `fun` parameters apart from the schema's binders.
 
-**71. The no-Python hook blocks any shell command that names both Python and a `.b4m` path.** The
-block applies even when the file being edited is a helper script rather than a proof file. Where
-it matters: the helper scripts the GRH agents keep in the scratchpad (`gen.pl`, `leaf.pl` and
-others); editing them with perl avoids it.
-
 **79. UNCONFIRMED, watch for it: a hole whose antecedent is proved through a theory import from a mirror whose own Internals hole lists that antecedent.** No minimal fixture yet. A hole is an axiom to the kernel, so the loop is a phase-3 ordering problem (each such hole must be filled before its consumer), not a checker unsoundness; what is missing is a tool that walks hole antecedents and reports the loop. Repointing `mathlib-d3.b4m`'s need-hole `theNormOfTheAdeleExtensionAtAnEmbeddingDeterminesTheValuationOfTheIdeleAtTheInducedPlaceStated` to `[using theory(places) …]` passed `check --draft` on every file, although the cited theorem's own `…Internals` hole (in `lib/class-field/places.b4m`) lists that need among its antecedents, so the Internals hole would be assumed to follow from itself. The engine accepts import cycles and reports no proof-graph cycle through holes. Where it matters: the need-holes of `mathlib-d3.b4m` and `mathlib-d7.b4m` that cite a mirror file; only a dependency walk of the hole antecedents (not `check`) shows the cycle.
 
