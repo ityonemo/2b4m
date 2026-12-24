@@ -445,3 +445,14 @@ The motivation is the ruling that kernel rules roughly correspond to the ZF axio
 logic kept in accelerants (which is why disequality symmetry is the accelerant
 `disequality_symmetry` and not a case of the kernel's `symmetry`). Because of that ruling, a
 report of the rules a proof uses reads as a report of the axioms it uses.
+
+## Very last: `--axioms-detail`
+
+`--axioms-detail` is `--axioms` with each axiom's formula printed under its name, so a reader judges what a proof
+rests on from the statements and not only from their names. `--axioms` already says to read the statements it lists,
+not their names; this prints them.
+
+- **What it prints:** every axiom, definition clause and `hole` the proof rests on, as `--axioms` lists them
+  (including those reached through a model transfer, an `instantiation` or an accelerant's certificate), each with its
+  origin site, its kind and its full formula in the surface syntax `2b4m fmt` produces.
+- **Where it goes:** a flag beside `--axioms` on `check`, using the same demand-graph walk.
