@@ -88,7 +88,7 @@ Monotonicity and injectivity of powers on the nonnegative reals, Bernoulli's ine
 
 Depends on: `std/ring/factor`, `std/ring/commutative`, finite sums. Unlocks: about 55 rows (`ring/ideal-objects`, `ring/ideal-lattice`, `ring/ideal-maximal-prime`).
 
-An ideal as a value, not a membership predicate over one fixed ring: span, sum, product, power, comap, prime and maximal ideals. Design question to settle first: the tree meets the same obstacle in every theory (std fixes one ambient structure and a macro cannot quantify over structures), so this entry decides whether a structure is a sort with a model per instance or a quantifiable sort, and later entries follow it.
+An ideal as a value, not a membership predicate over one fixed ring: span, sum, product, power, comap, prime and maximal ideals. A theory is stated for one ambient ring and reached at each instance through a model, as std does everywhere; a limit of that route is addressed when an entry hits it.
 
 ## Then: std: modules as objects (submodule lattice, quotient, direct sum, tensor product, length)
 
