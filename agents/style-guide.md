@@ -229,7 +229,9 @@ A file writes its own subject's symbols bare.
 - A name nothing competes for is never suffixed, unless its sort is already suffixed in this file (next rule).
 - A sort is suffixed as a whole. If even one of a visiting sort's names collides with a name the file
   owns and must take the suffix (`mulInt` beside the field's `mul`), every name of that sort in the file
-  takes the suffix (`addInt`, `subInt`, `ZERO_INT`), colliding or not. A sort none of whose names collide
+  takes the suffix (`addInt`, `subInt`, `ZERO_INT`), colliding or not. This holds across kinds of name:
+  constants, operations, predicates, macros and fact aliases alike, so `mulInt` brings `ONE_INT` and
+  `lessThanInt` even where no bare `ONE` or `lessThan` is claimed. A sort none of whose names collide
   stays bare.
 
 Check that something does compete before suffixing a sort: `lessThanNat` in a permutation file guards
