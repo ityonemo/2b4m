@@ -14,59 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: GRH phase 1 — break the proof into parallel files
-
-File structure, conventions and the wave cycle: `examples/grh-lean/2b4m/WAVES.md`.
-
-GRH runs in three phases. This one makes the proof parallel. Phase 2 fills std with what Phase 1
-borrows from Mathlib, and phase 3 proves the internals.
-
-**The target** is the five statements of `examples/grh-lean/grh/src/Statements.lean`.
-
-**Steps 1-4 of `examples/grh-lean/2b4m/README.md` are already built:**
-- series and convergence;
-- functions between two sorts;
-- Dirichlet characters;
-- the L-series converging for Re(s) > 1 (`std/theories/dirichlet/lseries.b4m`).
-
-**What the phase produces.** The argument is broken into many files under
-`examples/grh-lean/2b4m/`, largely paralleling `examples/grh-lean/grh-compact/` (796 Lean files)
-but not bound to it.
-
-That directory is inside the `examples/grh-lean` submodule. The user has authorized editing it
-for this work: each change commits in the submodule, and 2b4m commits the pointer bump.
-
-**Decided (user, 2026-12-21):**
-- Each Lean definition becomes a declared but undefined symbol in the file that owns it, with a
-  comment naming the Lean definition. Its defining facts are bare `hole`s for phase 3.
-- One 2b4m file per `New/` file (219). `Lib/` is collapsed to one file per directory (about
-  25), split later if phase 3 wants it finer. `Lib/` is the reference's own theory, not
-  Mathlib, so its results are internals, not `cites "std/…"` holes.
-- Top-down from the five statements and `New/Main.lean`, breadth-first through the imports,
-  every layer committed `--draft`-green.
-
-**The shape of each file:**
-- Its headline result is a `theorem`, proved by citing `<headline>Internals`.
-- `<headline>Internals` is a bare `hole` stating the argument's skeleton,
-  `prerequisite1 -> prerequisite2 -> prerequisite3 -> headline`.
-- Each prerequisite is a `theorem` in that file, proved
-  `[using theory(other_file) prerequisiteTheorem]` from the file that owns it.
-
-**What std lacks from Mathlib.** A Mathlib definition becomes an undefined symbol, and a Mathlib
-result becomes `hole someTheorem cites "std/…:someTheorem"`, where the locator is the std file
-and name the theorem should eventually have. Both live in `examples/grh-lean/2b4m/mathlib.b4m`,
-and each is recorded in `examples/grh-lean/2b4m/GAPS.md` Part 2, the phase-2 worklist. Phase-2 entries in this file
-are drawn from it, placed where their consumers make them reasonable, on either side of the
-matrix design.
-
-**The purpose is sharding.** Phase 3's agents each take a file and work alone, without merge
-conflicts, and every commit still checks through the whole stack.
-
-**Done when** `2b4m check --draft` of the top statement file is green and lists every
-intermediate hole. It must be the strict `--draft` run, not `--fast`. The bare internals holes
-fail a plain strict check by design, while the `cites` holes pass it.
-
-## Then: a swarm scan of std for the new accelerants
+## Next: a swarm scan of std for the new accelerants
 
 An agent swarm reads std for proofs the recent accelerants now do in one step, and shortens them. Over an ordered
 field (ℝ, ℚ, any `std/field/ordering.b4m` model) `arithmetic` certifies any linear consequence, reads
@@ -83,7 +31,6 @@ ring identities and `linear_combination` an equation from equations. What to loo
 The rules: std only (aata keeps the steps Judson shows); no statement changes, so every citer is untouched; a
 replacement lands only if the file checks strict and `--fast` and the proof gets shorter; a step that would need a
 fact PINNED #21 lists is reported, not forced. One agent per std directory, a verifier per batch, then the std gate.
-Starting the swarm needs the user's go.
 
 ## Then: GRH — no `Holds()` predicates left
 
