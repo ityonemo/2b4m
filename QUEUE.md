@@ -70,6 +70,20 @@ Files: `std/topology.b4m` with `std/topology/{filter,compact,product,quotient,un
 
 Topological spaces, closure, density, compactness, product, quotient and restricted-product topologies, topological groups and rings, filters with `Tendsto` and neighbourhood filters. `std/real/metric` becomes a model of the general layer. Std's compactness today is metric only.
 
+## Then: refactor open and closed sets in ℝ and ℂ to model the topology
+
+Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the
+metric-only open and closed sets std has today.
+
+Files: `std/real/metric/open.b4m`, `std/real/metric.b4m`, `std/real/metric/compact.b4m`, `std/real/heine-borel.b4m`,
+`std/complex/contour.b4m`, and the holomorphic and continuity files that cite them.
+
+Once `std/topology.b4m` exists, ℝ and ℂ model it, and `isOpen`, `isClosed`, compactness and continuity
+become the topology's notions at the metric topology, not separate definitions with their own laws. The
+consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic
+functions) keep their statements and cite the topology's facts. The same rule as everywhere: the theorems
+the refactor makes redundant are deleted, and `check std --library` stays green.
+
 ## Then: std: subgroup index and the remaining group-order facts
 
 Depends on: `std/group/lagrange`, `std/group/coset`, finite sums. Unlocks: about 27 rows (`group/index`, `group/order`).
