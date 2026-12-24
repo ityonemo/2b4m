@@ -14,25 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: a swarm scan of std for the new accelerants
-
-An agent swarm reads std for proofs the recent accelerants now do in one step, and shortens them. Over an ordered
-field (ℝ, ℚ, any `std/field/ordering.b4m` model) `arithmetic` certifies any linear consequence, reads
-products as monomials, and adds products of hypotheses, squares and equations times atoms up to degree four
-(`design/acceleration.md`, "Farkas over an ordered field" and "Products over an ordered field"); `polynomial` proves
-ring identities and `linear_combination` an equation from equations. What to look for:
-
-- chains of order lemmas (`additionPreservesOrder`, `lessThanTransitive`, the `…AddRight` and `…SubRight` families)
-  leading to one linear fact;
-- case splits over a `<=` or over `lessThanTrichotomy` whose arms are each linear;
-- hand-built `positiveProduct`, `squareNonneg` or `mulNonneg` steps feeding an inequality;
-- rewrite chains proving a ring identity, or an equation from cited equations.
-
-The rules: std only (aata keeps the steps Judson shows); no statement changes, so every citer is untouched; a
-replacement lands only if the file checks strict and `--fast` and the proof gets shorter; a step that would need a
-fact PINNED #21 lists is reported, not forced. One agent per std directory, a verifier per batch, then the std gate.
-
-## Then: GRH — no `Holds()` predicates left
+## Next: GRH — no `Holds()` predicates left
 
 Phase 2 does not start while the GRH tree has an opaque `…Holds(…)` predicate. Each one stands
 for a whole Lean or Mathlib statement, and about a third of them hide an implication: Lean's
