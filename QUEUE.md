@@ -34,7 +34,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 | wave | entries |
 |---|---|
 | 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the matrix design |
-| 1 | the ℝ/ℂ topology refactor; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
+| 1 | the ℝ/ℂ topology refactor; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann–Lebesgue bridge |
@@ -124,6 +124,8 @@ Submodules as values (std has only the `inSubmodule` predicate), the lattice of 
 ## Then: design a matrix theory
 
 Wave 0 (a design with no dependencies; it gates the matrix entries).
+
+**The convention.** A matrix is one sort `Mat` whose elements carry their shape: `rows(A)` and `cols(A)` are opers, entries are `entry(A, i, j) requires i < rows(A) and j < cols(A)`, and `add`, `mul`, `det` and `trace` are guarded on the shapes they need. `std/vec.b4m` is a separate theory of tuples with a `len`, and `Vec(R, n)` is the refined sort of length n, a model of the abstract `Vector`. The fixed-size matrix ring M_n(R) is the refined sort `Mat where rows = n and cols = n`, reached by a model per instance. The same convention gives `Residue` its modulus.
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
 and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
@@ -233,6 +235,21 @@ Wave 1. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splittin
 Files: `std/field/polynomial/{splitting,cyclotomic,roots}.b4m`.
 
 Splitting fields, the cyclotomic polynomials, and the roots of a polynomial as a multiset with multiplicity.
+
+## Then: std: residue classes that carry their modulus
+
+Wave 1. Depends on: the matrix design (it fixes the convention), `std/integer/mod-n` (exists). Unlocks: the
+residue, Dirichlet-character and unit-group rows that quantify over the modulus (`ZMod`, `MulChar`, the
+Chinese remainder product), and Dirichlet characters at every modulus at once.
+
+Files: `std/integer/residue.b4m` with `std/integer/residue/{units,chinese-remainder}.b4m`.
+
+One sort of residues whose elements carry their modulus: `modulus(x)` is an oper, and `add(x, y)` and `mul(x, y)`
+require `modulus(x) = modulus(y)`. `std/integer/mod-n.b4m` and everything built on it stay as they are, the
+theory of ℤ_n at one fixed n. The fixed-n template is reached from the bag as the refined sort
+`Residue where modulus = n`, by a model per instance, so each theory serves its own use: one modulus
+at a time, or "for all n". The convention is the matrix design's: a parameterized structure is a bag sort
+whose elements carry the parameter, with guarded operations where parameters must agree.
 
 ## Then: std: unconditional sums and the extended nonnegative reals
 
