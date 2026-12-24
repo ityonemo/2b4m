@@ -238,6 +238,21 @@ Files: `std/measure/{bochner,product,fubini,lp,gaussian}.b4m`.
 
 The integral of a function into a Banach space, Fubini and Tonelli, Lp spaces, and the Gaussian integral.
 
+## Then: std: the abstract integral, modelled by every concrete integral
+
+Depends on: the Bochner integral, product measures and Lp spaces; `std/real/vector/integral.b4m`,
+`std/complex/segment/integral.b4m`. Unlocks: integration by parts, change of variables, the mean value
+inequality, interval splitting and dominated bounds, each proved once.
+
+Files: `std/integral.b4m`. The design is `ABSTRACT-INTEGRAL-PLAN.md`.
+
+An axiomatic theory of what every integral satisfies (linearity, interval additivity, monotonicity, the
+norm bound, uniqueness), which the Riemann–Darboux integral and the Bochner integral each model by
+discharging those laws as obligations from their own construction. It proves nothing about integrability;
+that stays per integral. The existing linearity proof in `std/real/vector/integral.b4m` is re-aimed at a
+`<-` obligation, not rewritten. The plan's reason for scheduling it last (one integral gives the layer
+nothing to earn) no longer holds once the Bochner integral exists.
+
 ## Then: std: the Riemann integral agrees with the Lebesgue and Bochner integrals
 
 Depends on: the Bochner integral, product measures and Lp spaces; `std/real/vector/integral.b4m`,
