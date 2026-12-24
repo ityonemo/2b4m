@@ -52,7 +52,8 @@ theory gets its own QUEUE entry, and each entry names the theories it depends on
 bottom-up: a theory is built only after the theories it depends on, so the entries sit in
 dependency order, with the cheap, high-leverage ones low in the stack (big operators over a finite
 set, subgroup index, roots of unity, ideal objects) and the foundations under the large ones
-(general topology, filters and unconditional sums, the matrix design below, then measure).
+(general topology, filters and unconditional sums, then measure). The matrix and vector design
+(its entry below) goes at the point in that order where a theory first needs it, and no earlier.
 
 **Every theory entry ends with the same step:** reread the triage rows whose `need` is that theory, or
 that it touches, and restate every `Holds` the new std content makes expressible, as in the entry
