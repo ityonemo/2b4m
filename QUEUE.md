@@ -40,7 +40,7 @@ with the construct it lacks. Still to do, in this order:
 (`examples/grh-lean/2b4m/WAVES.md`). Macros are inlined into their uses at the end (a qualifying
 inliner is still to build).
 
-## Then: build the std theories the GRH needs, one at a time, and review the triage after each
+## Then: GRH phase 2 — build out std
 
 The triage's 1,513 `THEORY` and 179 `DESIGN` rows fall into about forty `need` clusters; the largest
 are measure and integration (231 rows), ring theory including an ideals-as-objects layer (209),
@@ -53,8 +53,9 @@ QUEUE entry where its consumers make it reasonable: the cheap, high-leverage one
 operators over a finite set, subgroup index, roots of unity, ideal objects), then the foundations
 (general topology, filters and unconditional sums, the matrix design below, then measure).
 
-**At the end of each theory:** reread the triage rows whose `need` is that theory, or that it
-touches, and restate every `Holds` the new std content makes expressible, as in the entry above.
+**Every theory entry ends with the same step:** reread the triage rows whose `need` is that theory, or
+that it touches, and restate every `Holds` the new std content makes expressible, as in the entry
+above.
 Move the finished rows' verdicts to `PRESENT` or delete the rows; regroup the rest. The `DESIGN`
 rows wait on their language question (varying-size matrices, totalizing sums such as `finsum`,
 a choice operator, submodules as objects, universe-polymorphic categories); settle each before the
