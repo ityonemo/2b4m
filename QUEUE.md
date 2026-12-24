@@ -47,10 +47,11 @@ are measure and integration (231 rows), ring theory including an ideals-as-objec
 matrices (198), number fields (140), valuations and p-adics (about 150), general topology (121),
 big operators over an arbitrary finite set (about 70), and subgroup index (21). The `cites "std/…"`
 holes (about 2500, listed in `examples/grh-lean/2b4m/GAPS.md` Part 2 and found by
-`grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Order
-the theories by what they depend on and by how many rows they unlock, and place each as its own
-QUEUE entry where its consumers make it reasonable: the cheap, high-leverage ones first (big
-operators over a finite set, subgroup index, roots of unity, ideal objects), then the foundations
+`grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Each
+theory gets its own QUEUE entry, and each entry names the theories it depends on. They are built
+bottom-up: a theory is built only after the theories it depends on, so the entries sit in
+dependency order, with the cheap, high-leverage ones low in the stack (big operators over a finite
+set, subgroup index, roots of unity, ideal objects) and the foundations under the large ones
 (general topology, filters and unconditional sums, the matrix design below, then measure).
 
 **Every theory entry ends with the same step:** reread the triage rows whose `need` is that theory, or
