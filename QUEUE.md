@@ -14,24 +14,20 @@ reader actually needs.
 
 ---
 
-## Next: GRH — no `Holds()` predicates left (lib and new done; Mathlib ones with phase 2)
+## Next: GRH — every remaining `Holds()` predicate marks std content not yet built
 
-Phase 2 does not start while the GRH tree has an opaque `…Holds(…)` predicate. Each one stands
-for a whole Lean or Mathlib statement, and about a third of them hide an implication: Lean's
-`Space.eq_zero_of_realVec (h : ∀ y, f (realVec y) = 0) : f = 0` is
-`leanEqZeroOfRealVecHolds()` in `lib/weil/entire-theta.b4m`, so no consumer ever establishes
-the hypothesis. Restate each statement in its own shape:
-`forall <objects>; <hypothesis> -> … -> <conclusion>`, an equation stated as an equation. Reuse
-a predicate the tree already declares for a hypothesis or conclusion before minting one, and
-make every consumer produce each hypothesis at its call site. `holes.pl` still finds 0
-violations afterwards, and `grep -rn 'Holds(' examples/grh-lean/2b4m` finds nothing. The work
-runs as a wave (`examples/grh-lean/2b4m/WAVES.md`).
+An opaque `…Holds(…)` predicate stands for a whole Lean or Mathlib statement, and about a third of
+them hide an implication (Lean's `Space.eq_zero_of_realVec (h : ∀ y, f (realVec y) = 0) : f = 0`
+is `leanEqZeroOfRealVecHolds()`, so no consumer ever establishes the hypothesis). A statement the
+tree can already express is restated in its own shape: `forall <objects>; <hypothesis> -> … ->
+<conclusion>`, an equation stated as an equation, each consumer producing every hypothesis at its
+call site. A predicate that stays opaque is a diagnostic flag: the std content it names is not
+built yet, and `grep -rn 'Holds(' examples/grh-lean/2b4m` lists exactly what is left.
 
 The `lib/` and `new/` files are restated (1,919 macros; about 460 predicates stay opaque, each
-with the construct it lacks). The 2,212 predicates in the `mathlib-*.b4m` files stay opaque on
-purpose: each is restated when the std content it names is built, so the `grep` above ends empty
-only once phase 2 lands. Macros are inlined into their uses afterwards (a qualifying inliner is
-still to build).
+with the construct it lacks). The 2,212 predicates in the `mathlib-*.b4m` files stay opaque for
+now: each is restated when the std content it names is built, and the count falls as phase 2
+lands. Macros are inlined into their uses afterwards (a qualifying inliner is still to build).
 
 ## Then: organize the list of std facts the GRH needs
 
