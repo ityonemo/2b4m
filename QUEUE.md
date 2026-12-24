@@ -27,14 +27,25 @@ are measure and integration (231 rows), ring theory including an ideals-as-objec
 matrices (198), number fields (140), valuations and p-adics (about 150), general topology (121),
 big operators over an arbitrary finite set (about 70), and subgroup index (21). The `cites "std/…"`
 holes (about 2500, listed in `examples/grh-lean/2b4m/GAPS.md` Part 2 and found by
-`grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Each
-theory below has its own QUEUE entry, and each entry names the theories it depends on. They are built
-bottom-up, in the order the entries appear: finite sums, general topology, group index, roots of unity, ring laws, real
-analysis gaps, ideals, modules, polynomials, then the matrix design and matrices,
-unconditional sums, measure (three entries), valuations, number fields, p-adics, Galois theory, inner
-product spaces, and schemes last. The matrix and vector design goes at the point where a theory first
-needs it (polynomials come first, so the characteristic polynomial can follow it), and no earlier. About 40
-triage rows are GRH-specific (the Fock model, Hall algebras, the project's own Weil and adelic lemmas);
+`grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Each theory below has its own QUEUE entry. An entry names a **wave** and the entries it depends on; it is
+startable once every entry it depends on is done, so every entry in a wave is independent of the others in
+that wave and the entries of a wave run as a swarm. The entries appear in wave order:
+
+| wave | entries |
+|---|---|
+| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the matrix design |
+| 1 | the ℝ/ℂ topology refactor; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
+| 2 | measure and the Lebesgue integral; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
+| 4 | the abstract integral; the Riemann–Lebesgue bridge |
+
+The matrix and vector design is a wave-0 design task and gates the matrices entry. A swarm of one wave
+follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an agent that needs a change
+in a file another entry owns appends to an append-only coordination file and messages the owner. Every
+entry owns its own files, and the finite-sum core (`std/set/monoid.b4m`, whose well-definedness theorem
+every other law rests on) is built by one agent before its sub-files fan out.
+
+About 40 triage rows are GRH-specific (the Fock model, Hall algebras, the project's own Weil and adelic lemmas);
 they are not std content and stay in the GRH tree as theory files.
 
 **Every theory entry ends with the same step:** reread the triage rows whose `need` is that theory, or
@@ -56,7 +67,7 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
 
 ## Then: std: finite sums and products over a finite set
 
-Depends on: `std/set/finite`, `std/monoid`, `std/peano/nested-sum`. Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
+Wave 0. Depends on: nothing new (`std/set/finite`, `std/monoid/commutative`, `std/peano/nested-sum`). Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
 
 Files: `std/set/monoid.b4m`, a commutative monoid over a finite set predicate, with `std/set/monoid/{interval,reindex,exchange}.b4m`; the additive form by model.
 
@@ -64,29 +75,15 @@ A sum or product of a family indexed by a finite set, over a commutative monoid,
 
 ## Then: std: general topology and filters
 
-Depends on: `std/set`, `std/real/metric` (as a model), finite sums. Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
+Wave 0. Depends on: nothing new (`std/set`, `std/set/finite`). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
 
 Files: `std/topology.b4m` with `std/topology/{filter,compact,product,quotient,uniform,group,ring}.b4m`; `std/real/metric` becomes a model of the root.
 
 Topological spaces, closure, density, compactness, product, quotient and restricted-product topologies, topological groups and rings, filters with `Tendsto` and neighbourhood filters. `std/real/metric` becomes a model of the general layer. Std's compactness today is metric only.
 
-## Then: refactor open and closed sets in ℝ and ℂ to model the topology
-
-Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the
-metric-only open and closed sets std has today.
-
-Files: `std/real/metric/open.b4m`, `std/real/metric.b4m`, `std/real/metric/compact.b4m`, `std/real/heine-borel.b4m`,
-`std/complex/contour.b4m`, and the holomorphic and continuity files that cite them.
-
-Once `std/topology.b4m` exists, ℝ and ℂ model it, and `isOpen`, `isClosed`, compactness and continuity
-become the topology's notions at the metric topology, not separate definitions with their own laws. The
-consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic
-functions) keep their statements and cite the topology's facts. The same rule as everywhere: the theorems
-the refactor makes redundant are deleted, and `check std --library` stays green.
-
 ## Then: std: subgroup index and the remaining group-order facts
 
-Depends on: `std/group/lagrange`, `std/group/coset`, finite sums. Unlocks: about 27 rows (`group/index`, `group/order`).
+Wave 0. Depends on: nothing new (`std/group/lagrange`, `std/group/coset`, `std/group/order`). Unlocks: about 27 rows (`group/index`, `group/order`).
 
 Files: `std/group/index.b4m`; order-of-power and the additive-order forms extend `std/group/order.b4m`.
 
@@ -94,7 +91,7 @@ Index of a subgroup (finite case), index multiplicativity, the order-of-a-power 
 
 ## Then: std: roots of unity
 
-Depends on: `std/group/order`, `std/field/units`, `std/complex/exp`, `std/integer/mod-n-units`. Unlocks: about 13 rows (`field/roots-of-unity`).
+Wave 0. Depends on: nothing new (`std/group/order`, `std/field/units`, `std/complex/exp`, `std/integer/mod-n-units`). Unlocks: about 13 rows (`field/roots-of-unity`).
 
 Files: `std/field/root-of-unity.b4m` (abstract), `std/complex/root-of-unity.b4m` (the ℂ instance by model).
 
@@ -102,7 +99,7 @@ Primitive roots of unity in a field and in ℂ, the cyclic group they form, and 
 
 ## Then: std: commutative-ring divisibility, units and ring-map laws
 
-Depends on: `std/ring/commutative`, `std/ring/homomorphism`, `std/ring/binomial`. Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
+Wave 0. Depends on: nothing new (`std/ring/commutative`, `std/ring/homomorphism`, `std/ring/binomial`). Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
 
 Files: `std/ring/commutative/divisibility.b4m`, `std/ring/units.b4m`, `std/ring/homomorphism/preserves.b4m`, `std/ring/characteristic.b4m`.
 
@@ -110,37 +107,23 @@ x−y ∣ xⁿ−yⁿ, units and associates, preservation of mul, sub, one and �
 
 ## Then: std: real power order, infimum and the small real-analysis gaps
 
-Depends on: `std/real`. Unlocks: about 40 rows (`real/power-order`, `real/infimum-indexed`, `real/sqrt-order`, `real/abs-*`, `metric/compact-image`).
+Wave 0. Depends on: nothing new (`std/real`). Unlocks: about 35 rows (`real/power-order`, `real/infimum-indexed`, `real/sqrt-order`, `real/abs-*`).
 
-Files: `std/real/power/order.b4m`, `std/real/infimum.b4m`, `std/real/abs/product.b4m`; the compact-image facts extend `std/real/metric/compact.b4m`.
+Files: `std/real/power/order.b4m`, `std/real/infimum.b4m`, `std/real/abs/product.b4m`.
 
-Monotonicity and injectivity of powers on the nonnegative reals, Bernoulli's inequality, infimum beside the supremum, the finite-product absolute value, and the compact-image facts in `std/real/metric/compact`.
+Monotonicity and injectivity of powers on the nonnegative reals, Bernoulli's inequality, infimum beside the supremum, the finite-product absolute value.
 
-## Then: std: ideals as objects
+## Then: std: submodules as objects, quotient modules and the span of a set
 
-Depends on: `std/ring/factor`, `std/ring/commutative`, finite sums. Unlocks: about 55 rows (`ring/ideal-objects`, `ring/ideal-lattice`, `ring/ideal-maximal-prime`).
+Wave 0. Depends on: nothing new (`std/ring/module`, `std/ring/module/submodule`, `std/ring/module/linear`). Unlocks: about 30 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/submodule-as-object`).
 
-Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,prime,maximal,quotient}.b4m`.
+Files: `std/ring/module/{submodule-lattice,quotient,span}.b4m`.
 
-An ideal as a value, not a membership predicate over one fixed ring: span, sum, product, power, comap, prime and maximal ideals. A theory is stated for one ambient ring and reached at each instance through a model, as std does everywhere; a limit of that route is addressed when an entry hits it.
-
-## Then: std: modules as objects (submodule lattice, quotient, direct sum, tensor product, length)
-
-Depends on: `std/ring/module`, ideals as objects, finite sums. Unlocks: about 55 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/tensor-product`, `module/length`, `ring/tensor-product`).
-
-Files: `std/ring/module/{submodule-lattice,quotient,direct-sum,tensor,length}.b4m`; algebras and the tensor product of rings in `std/ring/tensor.b4m`.
-
-Submodules as values (std has only the `inSubmodule` predicate), set-indexed span, quotient modules, direct sums, tensor products, and composition length.
-
-## Then: std: polynomials in several variables, evaluation and splitting
-
-Depends on: `std/ring/polynomial`, `std/field/polynomial`, finite sums, ideals as objects. Unlocks: about 70 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`).
-
-Files: `std/ring/polynomial/multivariate.b4m` with `std/ring/polynomial/multivariate/{homogeneous,substitution,evaluation}.b4m`; splitting, cyclotomic and multiset roots in `std/field/polynomial/{splitting,cyclotomic,roots}.b4m`.
-
-Multivariate polynomials, homogeneous pieces, substitution, evaluation at an element of an algebra, splitting fields, cyclotomic polynomials, and roots as a multiset.
+Submodules as values (std has only the `inSubmodule` predicate), the lattice of submodules, set-indexed span, and the quotient module, reached at each instance through a model.
 
 ## Then: design a matrix theory
+
+Wave 0 (a design with no dependencies; it gates the matrix entries).
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
 and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
@@ -206,42 +189,166 @@ would then have to map across two source namespaces instead of one. Memory
 `model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
 but it is UNMEASURED.
 
-## Then: std: matrices, determinants, traces and characteristic polynomials
+## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
-Depends on: the matrix design, finite sums, `std/permutation/parity`, polynomials, `std/field/vector`. Unlocks: about 200 rows (`matrix/*`).
+Wave 1. Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the
+metric-only open and closed sets std has today.
 
-Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate,norm,positive}.b4m`, and `std/vec.b4m` for the concrete `Vec(sort, n)` it acts on (the matrix design settles both shapes).
+Files: `std/real/metric/open.b4m`, `std/real/metric.b4m`, `std/real/metric/compact.b4m`, `std/real/heine-borel.b4m`, `std/complex/contour.b4m`, and the holomorphic and continuity files that cite them. The compact-image and bounded-range facts on compact sets join `std/real/metric/compact.b4m` here.
 
-Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose, and the matrix norms and positive-semidefinite order over ℝ and ℂ.
+Once `std/topology.b4m` exists, ℝ and ℂ model it, and `isOpen`, `isClosed`, compactness and continuity
+become the topology's notions at the metric topology, not separate definitions with their own laws. The
+consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic
+functions) keep their statements and cite the topology's facts. The same rule as everywhere: the theorems
+the refactor makes redundant are deleted, and `check std --library` stays green.
+
+## Then: std: ideals as objects
+
+Wave 1. Depends on: submodules as objects (an ideal is a submodule of the ring over itself). Unlocks: about 55 rows (`ring/ideal-objects`, `ring/ideal-lattice`, `ring/ideal-maximal-prime`).
+
+Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,prime,maximal,quotient}.b4m`.
+
+An ideal as a value, not a membership predicate over one fixed ring: span, sum, product, power, comap, prime and maximal ideals. A theory is stated for one ambient ring and reached at each instance through a model, as std does everywhere; a limit of that route is addressed when an entry hits it.
+
+## Then: std: direct sums, tensor products and the length of modules
+
+Wave 1. Depends on: submodules as objects, finite sums and products over a finite set. Unlocks: about 25 rows (`module/direct-sum`, `module/tensor-product`, `ring/tensor-product`, `module/length`).
+
+Files: `std/ring/module/{direct-sum,tensor,length}.b4m`; algebras and the tensor product of rings in `std/ring/tensor.b4m`.
+
+Direct sums of finite families, the tensor product by its universal property, algebras, and composition length.
+
+## Then: std: multivariate polynomials, substitution and evaluation
+
+Wave 1. Depends on: finite sums and products over a finite set (monomials are finitely supported). Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
+
+Files: `std/ring/polynomial/multivariate.b4m` with `std/ring/polynomial/multivariate/{homogeneous,substitution,evaluation}.b4m`.
+
+Multivariate polynomials, homogeneous pieces, substitution, and evaluation at an element of an algebra.
+
+## Then: std: splitting fields, cyclotomic polynomials and roots as a multiset
+
+Wave 1. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`).
+
+Files: `std/field/polynomial/{splitting,cyclotomic,roots}.b4m`.
+
+Splitting fields, the cyclotomic polynomials, and the roots of a polynomial as a multiset with multiplicity.
 
 ## Then: std: unconditional sums and the extended nonnegative reals
 
-Depends on: general topology and filters, finite sums, `std/real/sequence/series`. Unlocks: about 30 rows (`series/unconditional-sum`, `real/extended-nonnegative`, `measure/ennreal`, `finsum/finprod`).
+Wave 1. Depends on: general topology and filters, finite sums and products over a finite set. Unlocks: about 30 rows (`series/unconditional-sum`, `real/extended-nonnegative`, `measure/ennreal`, `finsum/finprod`).
 
 Files: `std/series/unconditional.b4m`, `std/real/extended-nonnegative.b4m`.
 
 Sums over an arbitrary index with a convergence predicate (never a totalized `tsum`), reindexing invariance, dominated convergence for series, and ℝ≥0∞ with its order and arithmetic.
 
+## Then: std: normed and Banach spaces
+
+Wave 1. Depends on: general topology and filters (`std/field/vector` exists). Unlocks: about 20 rows (`normed/*`, `topology/complete-module`, Banach spaces).
+
+Files: `std/normed.b4m` with `std/normed/{banach,bounded-linear}.b4m`.
+
+Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. The Bochner integral and the Fréchet derivative both need it.
+
+## Then: std: matrices, determinants, traces and characteristic polynomials
+
+Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
+
+Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`, and `std/vec.b4m` for the concrete `Vec(sort, n)` it acts on (the matrix design settles both shapes).
+
+Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
+
+## Then: std: infinite Galois theory and profinite groups
+
+Wave 1. Depends on: general topology and filters, roots of unity (`std/field/vector/extension` exists). Unlocks: about 15 rows (`galois/infinite-galois`, `profinite/*`, `galois/cyclotomic-character`).
+
+Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field/cyclotomic-character.b4m`.
+
+The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
+
 ## Then: std: measure and the Lebesgue integral
 
-Depends on: unconditional sums and ℝ≥0∞, general topology. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
+Wave 2. Depends on: unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
 
 Files: `std/measure.b4m` with `std/measure/{basic,measurable,lebesgue,integrable,convergence}.b4m`.
 
 σ-algebras, measures, measurable maps, the lower Lebesgue integral of a nonnegative function, integrability, and the monotone and dominated convergence theorems.
 
+## Then: std: valuations
+
+Wave 2. Depends on: ideals as objects (`std/monoid/ordering` exists). Unlocks: about 70 rows (`valuation/basic`, `valuation/valuation-ring`, `valuation/value-group*`, `valuation/local-gl`, `valuation/ultrametric`).
+
+Files: `std/valuation.b4m` with `std/valuation/{ring,value-group,ultrametric,equivalence,discrete}.b4m`.
+
+Valuations with values in an ordered group, valuation rings, the value group, ultrametric norms, equivalence of valuations, and discrete valuation rings.
+
+## Then: std: localization of a commutative ring
+
+Wave 2. Depends on: ideals as objects. Unlocks: about 15 rows (`localization/universal-property`, `ring/localization`, `ring/local-ring`).
+
+Files: `std/ring/localization.b4m`.
+
+The localization at a multiplicative set by its universal property, local rings, and the residue field.
+
+## Then: std: inner product spaces and the Fréchet derivative
+
+Wave 2. Depends on: normed and Banach spaces, submodules as objects. Unlocks: about 30 rows (`inner-product/space`, `normed/frechet-derivative`, operator norms, Hilbert bases).
+
+Files: `std/inner-product.b4m` with `std/inner-product/{orthogonal,hilbert}.b4m`, and `std/normed/{frechet,operator-norm}.b4m`.
+
+Inner product spaces, orthogonal projection and Gram–Schmidt, Hilbert bases, Fréchet derivatives and the operator norm.
+
+## Then: std: matrix norms and the positive-semidefinite order
+
+Wave 2. Depends on: matrices and normed and Banach spaces. Unlocks: about 30 rows (`matrix/norm-positive`, `matrix/operator-norm`, `matrix/positive-definite`).
+
+Files: `std/mat/{norm,positive}.b4m`.
+
+The operator and Frobenius norms of a matrix and the Loewner order on Hermitian matrices over ℝ and ℂ.
+
 ## Then: std: the Bochner integral, product measures and Lp spaces
 
-Depends on: measure and the Lebesgue integral, modules as objects. Unlocks: about 85 rows (`measure/bochner-integral`, `measure/product-measure*`, `measure/lp-spaces`, `measure/gaussian-integral`).
+Wave 3. Depends on: measure and the Lebesgue integral, normed and Banach spaces. Unlocks: about 85 rows (`measure/bochner-integral`, `measure/product-measure*`, `measure/lp-spaces`, `measure/gaussian-integral`).
 
 Files: `std/measure/{bochner,product,fubini,lp,gaussian}.b4m`.
 
 The integral of a function into a Banach space, Fubini and Tonelli, Lp spaces, and the Gaussian integral.
 
+## Then: std: Haar measure
+
+Wave 3. Depends on: measure and the Lebesgue integral, general topology and filters (topological groups). Unlocks: about 35 rows (`measure/haar-measure`).
+
+Files: `std/measure/haar.b4m`.
+
+Existence and uniqueness of Haar measure on a locally compact group, invariance, and the quotient and covolume statements.
+
+## Then: std: p-adic numbers, Witt vectors and period rings
+
+Wave 3. Depends on: valuations, general topology and filters, commutative-ring laws (characteristic), infinite Galois theory. Unlocks: about 90 rows (`padic/*`, `padic-hodge/*`, `ring/p-adic-valuation-power-series`, `padic/witt-fontaine`).
+
+Files: `std/padic.b4m` with `std/padic/{integers,completion,witt}.b4m` and `std/padic/period-ring/{fontaine,frobenius,hodge-tate}.b4m`.
+
+ℚ_p and ℤ_p, adic completion, Witt vectors, the Fontaine period rings, linear Frobenius and Hodge–Tate jumps.
+
+## Then: std: number fields, places and Dedekind domains
+
+Wave 3. Depends on: ideals as objects, valuations, localization, field extensions (`std/field/vector/extension`), matrices (trace and norm), commutative-ring laws. Unlocks: about 110 rows (`number-field/*`).
+
+Files: `std/number-field.b4m` with `std/number-field/{ring-of-integers,dedekind,class-group,ideal-norm,norm-trace,different,place,cm-field}.b4m`; lattices in `std/number-field/zlattice.b4m` (names pending).
+
+The ring of integers, Dedekind domains and the class group, ideal norm and absolute norm, trace and norm of an extension, different and discriminant, finite and infinite places, CM fields, and lattices in real vector spaces.
+
+## Then: std: schemes and abelian categories
+
+Wave 3. Depends on: ideals as objects, localization, a category design. Unlocks: about 40 rows (`scheme/*`, `category/*`, `abelian categories`, `Ext`).
+
+Files: `std/category.b4m` with `std/category/{abelian,ext}.b4m`, then `std/scheme.b4m` with `std/scheme/{spectrum,affine,morphism}.b4m`.
+
+Last, and gated on a design question std has not faced: universe-polymorphic categories. Prime spectrum and affine schemes need only ideals and localization and can come earlier if a consumer asks.
+
 ## Then: std: the abstract integral, modelled by every concrete integral
 
-Depends on: the Bochner integral, product measures and Lp spaces; `std/real/vector/integral.b4m`,
-`std/complex/segment/integral.b4m`. Unlocks: integration by parts, change of variables, the mean value
+Wave 4. Depends on: the Bochner integral, product measures and Lp spaces. Unlocks: integration by parts, change of variables, the mean value
 inequality, interval splitting and dominated bounds, each proved once.
 
 Files: `std/integral.b4m`. The design is `ABSTRACT-INTEGRAL-PLAN.md`.
@@ -255,8 +362,7 @@ nothing to earn) no longer holds once the Bochner integral exists.
 
 ## Then: std: the Riemann integral agrees with the Lebesgue and Bochner integrals
 
-Depends on: the Bochner integral, product measures and Lp spaces; `std/real/vector/integral.b4m`,
-`std/complex/integral.b4m`, `std/complex/segment/integral.b4m`. Unlocks: GRH statements about the
+Wave 4. Depends on: the Bochner integral, product measures and Lp spaces. Unlocks: GRH statements about the
 Lebesgue and Bochner integrals talking to the existing Riemann-based real and complex analysis.
 
 Files: `std/measure/riemann.b4m`.
@@ -264,62 +370,6 @@ Files: `std/measure/riemann.b4m`.
 Comparison theorems, not a refactor: a Riemann-integrable function on an interval is Lebesgue-integrable
 with the same value, and a contour integral is the Bochner integral of the pullback along the path. The
 Riemann theory stays as it is, and a consumer moves off it only when it needs to.
-
-## Then: std: Haar measure
-
-Depends on: measure and the Lebesgue integral, topological groups. Unlocks: about 35 rows (`measure/haar-measure`).
-
-Files: `std/measure/haar.b4m`.
-
-Existence and uniqueness of Haar measure on a locally compact group, invariance, and the quotient and covolume statements.
-
-## Then: std: valuations
-
-Depends on: ideals as objects, localization, general topology, `std/ordering`. Unlocks: about 70 rows (`valuation/basic`, `valuation/valuation-ring`, `valuation/value-group*`, `valuation/local-gl`, `valuation/ultrametric`).
-
-Files: `std/valuation.b4m` with `std/valuation/{ring,value-group,ultrametric,equivalence,discrete}.b4m`.
-
-Valuations with values in an ordered group, valuation rings, the value group, ultrametric norms, equivalence of valuations, and discrete valuation rings.
-
-## Then: std: number fields, places and Dedekind domains
-
-Depends on: ideals as objects, valuations, polynomials, `std/field/vector/extension`, matrices (trace and norm). Unlocks: about 110 rows (`number-field/*`).
-
-Files: `std/number-field.b4m` with `std/number-field/{ring-of-integers,dedekind,class-group,ideal-norm,norm-trace,different,place,cm-field}.b4m`; lattices in `std/number-field/zlattice.b4m` (names pending).
-
-The ring of integers, Dedekind domains and the class group, ideal norm and absolute norm, trace and norm of an extension, different and discriminant, finite and infinite places, CM fields, and lattices in real vector spaces.
-
-## Then: std: p-adic numbers, Witt vectors and period rings
-
-Depends on: valuations, general topology, number fields, perfect rings. Unlocks: about 90 rows (`padic/*`, `padic-hodge/*`, `ring/p-adic-valuation-power-series`, `padic/witt-fontaine`).
-
-Files: `std/padic.b4m` with `std/padic/{integers,completion,witt}.b4m` and `std/padic/period-ring/{fontaine,frobenius,hodge-tate}.b4m`.
-
-ℚ_p and ℤ_p, adic completion, Witt vectors, the Fontaine period rings, linear Frobenius and Hodge–Tate jumps.
-
-## Then: std: infinite Galois theory and profinite groups
-
-Depends on: topological groups, number fields, `std/field/vector/extension`. Unlocks: about 15 rows (`galois/infinite-galois`, `profinite/*`, `galois/cyclotomic-character`).
-
-Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field/cyclotomic-character.b4m`.
-
-The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
-
-## Then: std: inner product spaces and normed analysis
-
-Depends on: general topology, the matrix theory, `std/real/vector`. Unlocks: about 30 rows (`inner-product/space`, `normed/frechet-derivative`, operator norms, Hilbert bases).
-
-Files: `std/inner-product.b4m` with `std/inner-product/{orthogonal,hilbert}.b4m`, and `std/normed/{frechet,operator-norm}.b4m`.
-
-Inner product spaces, orthogonal projection and Gram–Schmidt, Hilbert bases, Fréchet derivatives and the operator norm.
-
-## Then: std: schemes and abelian categories
-
-Depends on: ideals as objects, localization, a category design. Unlocks: about 40 rows (`scheme/*`, `category/*`, `abelian categories`, `Ext`).
-
-Files: `std/category.b4m` with `std/category/{abelian,ext}.b4m`, then `std/scheme.b4m` with `std/scheme/{spectrum,affine,morphism}.b4m`.
-
-Last, and gated on a design question std has not faced: universe-polymorphic categories. Prime spectrum and affine schemes need only ideals and localization and can come earlier if a consumer asks.
 
 ## Then: GRH phase 3 — prove the internals, in parallel
 
