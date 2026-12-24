@@ -271,7 +271,7 @@ Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. Th
 
 Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
 
-Files: `std/vec.b4m` (the sort of vectors that carry their length, the dot product and the model of the abstract `Vector`) and `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`, where `asColumn` bridges the two (the matrix design settles the shapes).
+Files: `std/vec.b4m` (the sort of vectors that carry their length, over an abstract ring `Scalar`, and the model of the abstract `Vector`) with `std/vec/dot.b4m` (the dot product, which imports the commutative layer `std/ring/commutative.b4m`) and `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`, where `asColumn` bridges the two (the matrix design settles the shapes).
 
 Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
 
