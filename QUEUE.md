@@ -14,27 +14,13 @@ reader actually needs.
 
 ---
 
-## Next: GRH — restate every `Holds()` the current std can express
+## Next: GRH phase 2 — build out std
 
-An opaque `…Holds(…)` predicate stands for a whole Lean or Mathlib statement, and about a third of
-them hide an implication (Lean's `Space.eq_zero_of_realVec (h : ∀ y, f (realVec y) = 0) : f = 0`
-is `leanEqZeroOfRealVecHolds()`, so no consumer ever establishes the hypothesis). A statement the
-tree can already express is restated in its own shape: `forall <objects>; <hypothesis> -> … ->
-<conclusion>`, an equation stated as an equation, each consumer producing every hypothesis at its
-call site. A predicate that stays opaque is a diagnostic flag: the std content it names is not
-built yet, and `grep -rn 'Holds(' examples/grh-lean/2b4m` lists exactly what is left.
-
-Restated so far: the `lib/` and `new/` files (1,919 macros) and the 149 Mathlib predicates std can state. The
-rest stay opaque, each with its missing construct on a `// opaque:` line (about 460 in `lib/` and `new/`,
-2,063 in `mathlib-*.b4m`; `examples/grh-lean/2b4m/MATHLIB-TRIAGE.tsv` holds a verdict and an unlocking
-`need` for each Mathlib one). Still to restate now: the opaque `lib/` and `new/` predicates whose missing
-construct std already has.
-
-`holes.pl` still finds 0 violations afterwards. The work runs as a wave
-(`examples/grh-lean/2b4m/WAVES.md`). Macros are inlined into their uses at the end (a qualifying
-inliner is still to build).
-
-## Then: GRH phase 2 — build out std
+An opaque `…Holds(…)` predicate stands for a whole Lean or Mathlib statement; every one std can already
+state is restated as a macro (`lib/`, `new/` and `mathlib-*.b4m`), so each one still opaque is a diagnostic
+flag that std content is not built yet. `grep -rn 'Holds(' examples/grh-lean/2b4m` lists what is left (458 in
+`lib/` and `new/`, 2,063 in `mathlib-*.b4m`), each with its missing construct on a `// opaque:` line.
+Macros are inlined into their uses at the end (a qualifying inliner is still to build).
 
 The triage's 1,513 `THEORY` and 179 `DESIGN` rows fall into about forty `need` clusters; the largest
 are measure and integration (231 rows), ring theory including an ideals-as-objects layer (209),
