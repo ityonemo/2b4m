@@ -238,6 +238,18 @@ Files: `std/measure/{bochner,product,fubini,lp,gaussian}.b4m`.
 
 The integral of a function into a Banach space, Fubini and Tonelli, Lp spaces, and the Gaussian integral.
 
+## Then: std: the Riemann integral agrees with the Lebesgue and Bochner integrals
+
+Depends on: the Bochner integral, product measures and Lp spaces; `std/real/vector/integral.b4m`,
+`std/complex/integral.b4m`, `std/complex/segment/integral.b4m`. Unlocks: GRH statements about the
+Lebesgue and Bochner integrals talking to the existing Riemann-based real and complex analysis.
+
+Files: `std/measure/riemann.b4m`.
+
+Comparison theorems, not a refactor: a Riemann-integrable function on an interval is Lebesgue-integrable
+with the same value, and a contour integral is the Bochner integral of the pullback along the path. The
+Riemann theory stays as it is, and a consumer moves off it only when it needs to.
+
 ## Then: std: Haar measure
 
 Depends on: measure and the Lebesgue integral, topological groups. Unlocks: about 35 rows (`measure/haar-measure`).
