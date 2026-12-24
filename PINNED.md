@@ -311,3 +311,14 @@ degree four. These true statements still need their product fact cited:
 same countermodel loop. The bounds (six literals, six atoms, ten factors, six rounds, twelve
 facts) keep a failing step fast; a wider family should be tried only after the narrower ones
 are exhausted.
+
+## 22. The Chinese Remainder Theorem in aata
+
+std has the two-ideal form (`std/ring/commutative/chinese-remainder.b4m`) and its ℤ instance
+(`std/integer/chinese-remainder.b4m`: coprime nonzero m and n, a solution, uniqueness modulo
+mn). Two aata sites wait on it:
+
+- `aata/16.5-…` transcribes Judson's integer statement (`vendor/aata/src/rings.xml`, "Chinese
+  Remainder Theorem") when aata reaches that section;
+- `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form covers
+  it.

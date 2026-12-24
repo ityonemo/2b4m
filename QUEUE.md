@@ -14,23 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: the rest of the Chinese Remainder Theorem
-
-- **BUILT:** the two-ideal form, `std/ring/commutative/chinese-remainder.b4m`. It consists of
-  theorem schemas over the two ideals' membership predicates: existence, and agreement modulo
-  both ideals. Its ℤ instance is `std/integer/chinese-remainder.b4m`, for coprime nonzero m and
-  n with uniqueness modulo mn.
-- **OPEN, when a consumer asks:**
-  - the ℕ form GRH's call sites cite (`Nat.chineseRemainder`, a natural solution), by reducing
-    the ℤ solution modulo mn;
-  - finitely many pairwise-coprime moduli, by induction;
-  - R/(I∩J) ≅ R/I × R/J, which needs a product-ring theory first.
-- **OPEN, when aata reaches it:** `aata/16.5-…` transcribes Judson's integer statement
-  (`vendor/aata/src/rings.xml`, "Chinese Remainder Theorem").
-- `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form now
-  covers it.
-
-## Then: GRH phase 1 — break the proof into parallel files
+## Next: GRH phase 1 — break the proof into parallel files
 
 File structure, conventions and the wave cycle: `examples/grh-lean/2b4m/WAVES.md`.
 
@@ -82,6 +66,25 @@ conflicts, and every commit still checks through the whole stack.
 intermediate hole. It must be the strict `--draft` run, not `--fast`. The bare internals holes
 fail a plain strict check by design, while the `cites` holes pass it.
 
+## Then: a swarm scan of std for the new accelerants
+
+An agent swarm reads std for proofs the recent accelerants now do in one step, and shortens them. Over an ordered
+field (ℝ, ℚ, any `std/field/ordering.b4m` model) `arithmetic` certifies any linear consequence, reads
+products as monomials, and adds products of hypotheses, squares and equations times atoms up to degree four
+(`design/acceleration.md`, "Farkas over an ordered field" and "Products over an ordered field"); `polynomial` proves
+ring identities and `linear_combination` an equation from equations. What to look for:
+
+- chains of order lemmas (`additionPreservesOrder`, `lessThanTransitive`, the `…AddRight` and `…SubRight` families)
+  leading to one linear fact;
+- case splits over a `<=` or over `lessThanTrichotomy` whose arms are each linear;
+- hand-built `positiveProduct`, `squareNonneg` or `mulNonneg` steps feeding an inequality;
+- rewrite chains proving a ring identity, or an equation from cited equations.
+
+The rules: std only (aata keeps the steps Judson shows); no statement changes, so every citer is untouched; a
+replacement lands only if the file checks strict and `--fast` and the proof gets shorter; a step that would need a
+fact PINNED #21 lists is reported, not forced. One agent per std directory, a verifier per batch, then the std gate.
+Starting the swarm needs the user's go.
+
 ## Then: GRH — no `Holds()` predicates left
 
 Phase 2 does not start while the GRH tree has an opaque `…Holds(…)` predicate. Each one stands
@@ -103,6 +106,16 @@ into a worklist std can be built from: group by target std file, merge facts tha
 names, check each locator against the std file layout (a path that does not exist yet is a new file; a name that
 already exists is a fact std has), and order the groups by what they depend on. The result is a set of QUEUE entries for
 the phase-2 backfill, placed where their consumers make them reasonable, on either side of the matrix design.
+
+The Chinese Remainder Theorem is interleaved here, as the worklist reaches it. The two-ideal form is built
+(`std/ring/commutative/chinese-remainder.b4m`, theorem schemas over the two ideals' membership predicates:
+existence, and agreement modulo both ideals), with its ℤ instance `std/integer/chinese-remainder.b4m` (coprime nonzero
+m and n, uniqueness modulo mn). Still open, each placed by its consumer:
+
+- the ℕ form GRH's call sites cite (`Nat.chineseRemainder`, a natural solution), by reducing the ℤ solution modulo
+  mn;
+- finitely many pairwise-coprime moduli, by induction;
+- R/(I∩J) ≅ R/I × R/J, which needs a product-ring theory first.
 
 ## Then: design a matrix theory
 
