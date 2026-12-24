@@ -125,7 +125,7 @@ Submodules as values (std has only the `inSubmodule` predicate), the lattice of 
 
 Wave 0 (a design with no dependencies; it gates the matrix entries).
 
-**The convention.** A matrix is one sort `Mat` whose elements carry their shape: `rows(A)` and `cols(A)` are opers, entries are `entry(A, i, j) requires i < rows(A) and j < cols(A)`, and `add`, `mul`, `det` and `trace` are guarded on the shapes they need. `std/vec.b4m` is a separate theory of tuples with a `len`, and `Vec(R, n)` is the refined sort of length n, a model of the abstract `Vector`. The fixed-size matrix ring M_n(R) is the refined sort `Mat where rows = n and cols = n`, reached by a model per instance. The same convention gives `Residue` its modulus.
+**The convention.** A matrix is one sort `Mat` whose elements carry their shape: `rows(A)` and `cols(A)` are opers, entries are `entry(A, i, j) requires i < rows(A) and j < cols(A)`, and `add`, `mul`, `det` and `trace` are guarded on the shapes they need. A vector is a matrix with one column: `Vec` is the refined sort `Mat where cols = 1`, with `entry(v, i)` for `entry(v, i, 0)`, so there is no second sort and no pinned dimension, and the vector operations are the matrix ones at that shape. `Vec where rows = n` is a model of the abstract `Vector` (a module over `Scalar`; over a field, a vector space) at each n, and the fixed-size matrix ring M_n(R) is `Mat where rows = n and cols = n`, each reached by a model per instance. Dot products and the matrix action are products of a transpose and a column. The same convention gives `Residue` its modulus.
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
 and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
@@ -271,7 +271,7 @@ Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. Th
 
 Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
 
-Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`, and `std/vec.b4m` for the concrete `Vec(sort, n)` it acts on (the matrix design settles both shapes).
+Files: `std/mat.b4m` with `std/mat/{vec,determinant,trace,adjugate,block,charpoly,conjugate}.b4m`; `std/mat/vec.b4m` holds the column-vector refinement, the dot product and the model of the abstract `Vector` (the matrix design settles the shapes).
 
 Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
 
