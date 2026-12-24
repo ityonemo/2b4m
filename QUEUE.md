@@ -14,7 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: GRH — every remaining `Holds()` predicate marks std content not yet built
+## Next: GRH — restate every `Holds()` the current std can express
 
 An opaque `…Holds(…)` predicate stands for a whole Lean or Mathlib statement, and about a third of
 them hide an implication (Lean's `Space.eq_zero_of_realVec (h : ∀ y, f (realVec y) = 0) : f = 0`
@@ -24,19 +24,41 @@ tree can already express is restated in its own shape: `forall <objects>; <hypot
 call site. A predicate that stays opaque is a diagnostic flag: the std content it names is not
 built yet, and `grep -rn 'Holds(' examples/grh-lean/2b4m` lists exactly what is left.
 
-The `lib/` and `new/` files are restated (1,919 macros; about 460 predicates stay opaque, each
-with the construct it lacks). The 2,212 predicates in the `mathlib-*.b4m` files stay opaque for
-now: each is restated when the std content it names is built, and the count falls as phase 2
-lands. Macros are inlined into their uses afterwards (a qualifying inliner is still to build).
+Done: the `lib/` and `new/` files (1,919 macros). About 460 predicates there stay opaque, each
+with the construct it lacks. Still to do, in this order:
 
-## Then: organize the list of std facts the GRH needs
+1. The `mathlib-*.b4m` predicates the triage marks `PRESENT` (61) or `BUILDABLE` (458). The triage
+   is `examples/grh-lean/2b4m/MATHLIB-TRIAGE.tsv`: one row per opaque predicate with a verdict, the
+   std fact or target file, the std content that unlocks it (`need`), a duplicate pointer, and an
+   effort. It is a first pass, judged mostly from Lean names and predicate names; most agents read
+   no quoted statement. Recheck each `PRESENT` and `BUILDABLE` row against std first (read the
+   quote, cite the std theorem), correct the row, then restate it: a `PRESENT` row becomes a use of
+   the std fact, a `BUILDABLE` row a macro over std's vocabulary, and a duplicate points at its twin.
+2. The opaque `lib/` and `new/` predicates whose missing construct std now has.
 
-The GRH tree cites about 2500 std facts it does not have yet (`hole X cites "std/<file>:<name>"`), listed in
-`examples/grh-lean/2b4m/GAPS.md` Part 2 and found by `grep -rn 'cites "std/' examples/grh-lean/2b4m`. Organize them
-into a worklist std can be built from: group by target std file, merge facts that are the same statement under two
-names, check each locator against the std file layout (a path that does not exist yet is a new file; a name that
-already exists is a fact std has), and order the groups by what they depend on. The result is a set of QUEUE entries for
-the phase-2 backfill, placed where their consumers make them reasonable, on either side of the matrix design.
+`holes.pl` still finds 0 violations afterwards. The work runs as a wave
+(`examples/grh-lean/2b4m/WAVES.md`). Macros are inlined into their uses at the end (a qualifying
+inliner is still to build).
+
+## Then: build the std theories the GRH needs, one at a time, and review the triage after each
+
+The triage's 1,513 `THEORY` and 179 `DESIGN` rows fall into about forty `need` clusters; the largest
+are measure and integration (231 rows), ring theory including an ideals-as-objects layer (209),
+matrices (198), number fields (140), valuations and p-adics (about 150), general topology (121),
+big operators over an arbitrary finite set (about 70), and subgroup index (21). The `cites "std/…"`
+holes (about 2500, listed in `examples/grh-lean/2b4m/GAPS.md` Part 2 and found by
+`grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Order
+the theories by what they depend on and by how many rows they unlock, and place each as its own
+QUEUE entry where its consumers make it reasonable: the cheap, high-leverage ones first (big
+operators over a finite set, subgroup index, roots of unity, ideal objects), then the foundations
+(general topology, filters and unconditional sums, the matrix design below, then measure).
+
+**At the end of each theory:** reread the triage rows whose `need` is that theory, or that it
+touches, and restate every `Holds` the new std content makes expressible, as in the entry above.
+Move the finished rows' verdicts to `PRESENT` or delete the rows; regroup the rest. The `DESIGN`
+rows wait on their language question (varying-size matrices, totalizing sums such as `finsum`,
+a choice operator, submodules as objects, universe-polymorphic categories); settle each before the
+theories that depend on it.
 
 The Chinese Remainder Theorem is interleaved here, as the worklist reaches it. The two-ideal form is built
 (`std/ring/commutative/chinese-remainder.b4m`, theorem schemas over the two ideals' membership predicates:
