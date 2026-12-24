@@ -191,6 +191,17 @@ would then have to map across two source namespaces instead of one. Memory
 `model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
 but it is UNMEASURED.
 
+## Then: a naming sweep of existing std
+
+After the wave-0 theories are committed. Depends on: the amended bare-names rule in `agents/style-guide.md`. Unlocks: a std where every file follows it, so the conventions review stops finding the old mixed forms in files a commit touches.
+
+The rule: a visiting sort is suffixed as a whole once one of its names collides, and bare when none does. About 140 existing files break it, mostly one visiting sort suffixed except for a name or two (`succ` beside `ZERO_NAT` and `addNat`, a lone `TWO`, `log` or `mul` beside `Real` or `Complex` names).
+
+- **Across kinds of name:** the rule holds for constants, operations, predicates, macros and fact aliases together: a file that has `mulInt` also has `ONE_INT`, even where no bare `ONE` is claimed. The list is built from a script that groups a file's aliases by visiting sort and flags any group mixing bare and suffixed names, then confirmed by an agent audit.
+- **The list:** a read-only audit of every std file against the rule produces it, one agent per shard of the files; rerun it to regenerate the list. Spot-check a sample of findings before renaming, since the audit is an agent's reading of the rule.
+- **Small commits:** one commit per directory, or per sort within a large directory, never a whole-tree rename in one commit. Each commit renames with `2b4m edit rename` (so references move), strict-checks every importer, and passes `check std --library` and the pre-commit review.
+- **Order:** roots first (`std/peano.b4m`, `std/integer.b4m`, `std/real.b4m`, `std/complex.b4m`), then the files that import them, so a renamed alias is in place before its users change.
+
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
 Wave 1. Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the
