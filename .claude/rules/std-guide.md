@@ -160,8 +160,9 @@ one derived from a path.
 
 **Never prefix a name nothing competes for.** `lessThanNat` in a permutation file guards
 against a `lessThan` that does not exist (permutations have no order) and reads as a
-collision where there is none. Check first: if no local declaration claims the bare name,
-take it.
+collision where there is none. Check first: if no local declaration claims the bare name
+and no other name of its sort is suffixed in the file, take it. A sort is suffixed as a whole: once one
+of its names must take the suffix, all of them do.
 
 **A file whose aliases disagree about their own subject is the real smell** — ℂ owning bare
 `ZERO` and `mul` while its own addition is `cadd` was a genuine inconsistency in

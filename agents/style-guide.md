@@ -226,11 +226,16 @@ A file writes its own subject's symbols bare.
 - A file that creates a new sort gives the new sort the bare name and suffixes the
   domain's: `std/real/polynomial.b4m` defines `add` on polynomials, so `Real`'s is
   `addReal`.
-- A name nothing competes for is never suffixed.
+- A name nothing competes for is never suffixed, unless its sort is already suffixed in this file (next rule).
+- A sort is suffixed as a whole. If even one of a visiting sort's names collides with a name the file
+  owns and must take the suffix (`mulInt` beside the field's `mul`), every name of that sort in the file
+  takes the suffix (`addInt`, `subInt`, `ZERO_INT`), colliding or not. A sort none of whose names collide
+  stays bare.
 
-Check that something does compete before suffixing: `lessThanNat` in a permutation file guards against a
-`lessThan` that does not exist. A file whose aliases disagree about their own subject (a bare `ZERO` from
-one theory beside a bare `lessThan` from another) is the real smell.
+Check that something does compete before suffixing a sort: `lessThanNat` in a permutation file guards
+against a `lessThan` that does not exist, and no `Nat` name there collides. A file whose aliases disagree about their
+own subject (a bare `ZERO` from one theory beside a bare `lessThan` from another, or `mulInt` beside a bare
+`add` of the same sort) is the real smell.
 
 ### Imports
 
