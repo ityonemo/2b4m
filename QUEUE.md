@@ -34,12 +34,12 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 | wave | entries |
 |---|---|
 | 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the matrix design |
-| 1 | the ℝ/ℂ topology refactor; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
-| 2 | measure and the Lebesgue integral; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 1 | the ℝ/ℂ topology refactor; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
+| 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann–Lebesgue bridge |
 
-The matrix and vector design is a wave-0 design task and gates the matrices entry. A swarm of one wave
+The matrix and vector design is a wave-0 design task and gates the vector and matrices entries. A swarm of one wave
 follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an agent that needs a change
 in a file another entry owns appends to an append-only coordination file and messages the owner. Every
 entry owns its own files, and the finite-sum core (`std/set/monoid.b4m`, whose well-definedness theorem
@@ -267,11 +267,19 @@ Files: `std/normed.b4m` with `std/normed/{banach,bounded-linear}.b4m`.
 
 Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. The Bochner integral and the Fréchet derivative both need it.
 
+## Then: std: vectors that carry their length
+
+Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/ring/module` and `std/field/vector` exist). Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
+
+Files: `std/vec.b4m` (the sort of vectors over an abstract ring `Scalar`, whose elements carry their length, and the model of the abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
+
+`len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. Extensionality, and an existence axiom building a vector from a sequence of scalars and a count.
+
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
 Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
 
-Files: `std/vec.b4m` (the sort of vectors that carry their length, over an abstract ring `Scalar`, and the model of the abstract `Vector`) with `std/vec/dot.b4m` (the dot product, which imports the commutative layer `std/ring/commutative.b4m`); the dot product and the sum of entries use the finite-sum theory and `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`, where `asColumn` bridges the two (the matrix design settles the shapes).
+Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`.
 
 Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
 
@@ -282,6 +290,14 @@ Wave 1. Depends on: general topology and filters, roots of unity (`std/field/vec
 Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field/cyclotomic-character.b4m`.
 
 The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
+
+## Then: std: matrices acting on vectors
+
+Wave 2. Depends on: vectors that carry their length, matrices, determinants, traces and characteristic polynomials. Unlocks: about 20 rows (`matrix/linear-algebra-over-rings`, `matrix/eigen`, the matrix action on a vector).
+
+Files: `std/mat/column.b4m`.
+
+`asColumn(v)` is the matrix with `cols = 1` whose entries are the vector's, and `apply(A, v) requires cols(A) = len(v)` is the column product. The matrix of a linear map between `Vec where len = n` instances, eigenvectors, and the matrix as a linear map of a free module.
 
 ## Then: std: measure and the Lebesgue integral
 
