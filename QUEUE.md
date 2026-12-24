@@ -28,16 +28,17 @@ matrices (198), number fields (140), valuations and p-adics (about 150), general
 big operators over an arbitrary finite set (about 70), and subgroup index (21). The `cites "std/…"`
 holes (about 2500, listed in `examples/grh-lean/2b4m/GAPS.md` Part 2 and found by
 `grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Each
-theory gets its own QUEUE entry, and each entry names the theories it depends on. They are built
-bottom-up: a theory is built only after the theories it depends on, so the entries sit in
-dependency order, with the cheap, high-leverage ones low in the stack (big operators over a finite
-set, subgroup index, roots of unity, ideal objects) and the foundations under the large ones
-(general topology, filters and unconditional sums, then measure). The matrix and vector design
-(its entry below) goes at the point in that order where a theory first needs it, and no earlier.
+theory below has its own QUEUE entry, and each entry names the theories it depends on. They are built
+bottom-up, in the order the entries appear: finite sums, group index, roots of unity, ring laws, real
+analysis gaps, ideals, modules, polynomials, then the matrix design and matrices, general topology,
+unconditional sums, measure (three entries), valuations, number fields, p-adics, Galois theory, inner
+product spaces, and schemes last. The matrix and vector design goes at the point where a theory first
+needs it (polynomials come first, so the characteristic polynomial can follow it), and no earlier. About 40
+triage rows are GRH-specific (the Fock model, Hall algebras, the project's own Weil and adelic lemmas);
+they are not std content and stay in the GRH tree as theory files.
 
 **Every theory entry ends with the same step:** reread the triage rows whose `need` is that theory, or
-that it touches, and restate every `Holds` the new std content makes expressible, as in the entry
-above.
+that it touches, and restate every `Holds` the new std content makes expressible as a macro over the new vocabulary.
 Move the finished rows' verdicts to `PRESENT` or delete the rows; regroup the rest. The `DESIGN`
 rows wait on their language question (varying-size matrices, totalizing sums such as `finsum`,
 a choice operator, submodules as objects, universe-polymorphic categories); settle each before the
@@ -52,6 +53,54 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
   mn;
 - finitely many pairwise-coprime moduli, by induction;
 - R/(I∩J) ≅ R/I × R/J, which needs a product-ring theory first.
+
+## Then: std: finite sums and products over a finite set
+
+Depends on: `std/set/finite`, `std/monoid`, `std/peano/nested-sum`. Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
+
+A sum or product of a family indexed by a finite set, over a commutative monoid, with the interval, split-off-the-last-term, reindexing-by-a-bijection, and pairwise exchange laws. Std has only the ℕ-indexed `sumUpTo` and `productUpTo`. `finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
+
+## Then: std: subgroup index and the remaining group-order facts
+
+Depends on: `std/group/lagrange`, `std/group/coset`, finite sums. Unlocks: about 27 rows (`group/index`, `group/order`).
+
+Index of a subgroup (finite case), index multiplicativity, the order-of-a-power formula, the additive-order forms through the abelian model, and the small closure facts nobody stated (a subgroup is closed under finite sums, powers below the order are distinct, a homomorphism preserves finite order).
+
+## Then: std: roots of unity
+
+Depends on: `std/group/order`, `std/field/units`, `std/complex/exp`, `std/integer/mod-n-units`. Unlocks: about 13 rows (`field/roots-of-unity`).
+
+Primitive roots of unity in a field and in ℂ, the cyclic group they form, and their images under injective ring maps.
+
+## Then: std: commutative-ring divisibility, units and ring-map laws
+
+Depends on: `std/ring/commutative`, `std/ring/homomorphism`, `std/ring/binomial`. Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
+
+x−y ∣ xⁿ−yⁿ, units and associates, preservation of mul, sub, one and ℕ-casts by a ring homomorphism, and characteristic.
+
+## Then: std: real power order, infimum and the small real-analysis gaps
+
+Depends on: `std/real`. Unlocks: about 40 rows (`real/power-order`, `real/infimum-indexed`, `real/sqrt-order`, `real/abs-*`, `metric/compact-image`).
+
+Monotonicity and injectivity of powers on the nonnegative reals, Bernoulli's inequality, infimum beside the supremum, the finite-product absolute value, and the compact-image facts in `std/real/metric/compact`.
+
+## Then: std: ideals as objects
+
+Depends on: `std/ring/factor`, `std/ring/commutative`, finite sums. Unlocks: about 55 rows (`ring/ideal-objects`, `ring/ideal-lattice`, `ring/ideal-maximal-prime`).
+
+An ideal as a value, not a membership predicate over one fixed ring: span, sum, product, power, comap, prime and maximal ideals. Design question to settle first: the tree meets the same obstacle in every theory (std fixes one ambient structure and a macro cannot quantify over structures), so this entry decides whether a structure is a sort with a model per instance or a quantifiable sort, and later entries follow it.
+
+## Then: std: modules as objects (submodule lattice, quotient, direct sum, tensor product, length)
+
+Depends on: `std/ring/module`, ideals as objects, finite sums. Unlocks: about 55 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/tensor-product`, `module/length`, `ring/tensor-product`).
+
+Submodules as values (std has only the `inSubmodule` predicate), set-indexed span, quotient modules, direct sums, tensor products, and composition length.
+
+## Then: std: polynomials in several variables, evaluation and splitting
+
+Depends on: `std/ring/polynomial`, `std/field/polynomial`, finite sums, ideals as objects. Unlocks: about 70 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`).
+
+Multivariate polynomials, homogeneous pieces, substitution, evaluation at an element of an algebra, splitting fields, cyclotomic polynomials, and roots as a multiset.
 
 ## Then: design a matrix theory
 
@@ -118,6 +167,78 @@ integration, is deferred (user's call 2026-12-10). Worth revisiting when
 would then have to map across two source namespaces instead of one. Memory
 `model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
 but it is UNMEASURED.
+
+## Then: std: matrices, determinants, traces and characteristic polynomials
+
+Depends on: the matrix design, finite sums, `std/permutation/parity`, polynomials, `std/field/vector`. Unlocks: about 200 rows (`matrix/*`).
+
+Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose, and the matrix norms and positive-semidefinite order over ℝ and ℂ.
+
+## Then: std: general topology and filters
+
+Depends on: `std/set`, `std/real/metric` (as a model), finite sums. Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
+
+Topological spaces, closure, density, compactness, product, quotient and restricted-product topologies, topological groups and rings, filters with `Tendsto` and neighbourhood filters. `std/real/metric` becomes a model of the general layer. Std's compactness today is metric only.
+
+## Then: std: unconditional sums and the extended nonnegative reals
+
+Depends on: general topology and filters, finite sums, `std/real/sequence/series`. Unlocks: about 30 rows (`series/unconditional-sum`, `real/extended-nonnegative`, `measure/ennreal`, `finsum/finprod`).
+
+Sums over an arbitrary index with a convergence predicate (never a totalized `tsum`), reindexing invariance, dominated convergence for series, and ℝ≥0∞ with its order and arithmetic.
+
+## Then: std: measure and the Lebesgue integral
+
+Depends on: unconditional sums and ℝ≥0∞, general topology. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
+
+σ-algebras, measures, measurable maps, the lower Lebesgue integral of a nonnegative function, integrability, and the monotone and dominated convergence theorems.
+
+## Then: std: the Bochner integral, product measures and Lp spaces
+
+Depends on: measure and the Lebesgue integral, modules as objects. Unlocks: about 85 rows (`measure/bochner-integral`, `measure/product-measure*`, `measure/lp-spaces`, `measure/gaussian-integral`).
+
+The integral of a function into a Banach space, Fubini and Tonelli, Lp spaces, and the Gaussian integral.
+
+## Then: std: Haar measure
+
+Depends on: measure and the Lebesgue integral, topological groups. Unlocks: about 35 rows (`measure/haar-measure`).
+
+Existence and uniqueness of Haar measure on a locally compact group, invariance, and the quotient and covolume statements.
+
+## Then: std: valuations
+
+Depends on: ideals as objects, localization, general topology, `std/ordering`. Unlocks: about 70 rows (`valuation/basic`, `valuation/valuation-ring`, `valuation/value-group*`, `valuation/local-gl`, `valuation/ultrametric`).
+
+Valuations with values in an ordered group, valuation rings, the value group, ultrametric norms, equivalence of valuations, and discrete valuation rings.
+
+## Then: std: number fields, places and Dedekind domains
+
+Depends on: ideals as objects, valuations, polynomials, `std/field/vector/extension`, matrices (trace and norm). Unlocks: about 110 rows (`number-field/*`).
+
+The ring of integers, Dedekind domains and the class group, ideal norm and absolute norm, trace and norm of an extension, different and discriminant, finite and infinite places, CM fields, and lattices in real vector spaces.
+
+## Then: std: p-adic numbers, Witt vectors and period rings
+
+Depends on: valuations, general topology, number fields, perfect rings. Unlocks: about 90 rows (`padic/*`, `padic-hodge/*`, `ring/p-adic-valuation-power-series`, `padic/witt-fontaine`).
+
+ℚ_p and ℤ_p, adic completion, Witt vectors, the Fontaine period rings, linear Frobenius and Hodge–Tate jumps.
+
+## Then: std: infinite Galois theory and profinite groups
+
+Depends on: topological groups, number fields, `std/field/vector/extension`. Unlocks: about 15 rows (`galois/infinite-galois`, `profinite/*`, `galois/cyclotomic-character`).
+
+The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
+
+## Then: std: inner product spaces and normed analysis
+
+Depends on: general topology, the matrix theory, `std/real/vector`. Unlocks: about 30 rows (`inner-product/space`, `normed/frechet-derivative`, operator norms, Hilbert bases).
+
+Inner product spaces, orthogonal projection and Gram–Schmidt, Hilbert bases, Fréchet derivatives and the operator norm.
+
+## Then: std: schemes and abelian categories
+
+Depends on: ideals as objects, localization, a category design. Unlocks: about 40 rows (`scheme/*`, `category/*`, `abelian categories`, `Ext`).
+
+Last, and gated on a design question std has not faced: universe-polymorphic categories. Prime spectrum and affine schemes need only ideals and localization and can come earlier if a consumer asks.
 
 ## Then: GRH phase 3 — prove the internals, in parallel
 
