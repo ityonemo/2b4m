@@ -14,7 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: GRH — no `Holds()` predicates left
+## Next: GRH — no `Holds()` predicates left (lib and new done; Mathlib ones with phase 2)
 
 Phase 2 does not start while the GRH tree has an opaque `…Holds(…)` predicate. Each one stands
 for a whole Lean or Mathlib statement, and about a third of them hide an implication: Lean's
@@ -26,6 +26,12 @@ a predicate the tree already declares for a hypothesis or conclusion before mint
 make every consumer produce each hypothesis at its call site. `holes.pl` still finds 0
 violations afterwards, and `grep -rn 'Holds(' examples/grh-lean/2b4m` finds nothing. The work
 runs as a wave (`examples/grh-lean/2b4m/WAVES.md`).
+
+The `lib/` and `new/` files are restated (1,919 macros; about 460 predicates stay opaque, each
+with the construct it lacks). The 2,212 predicates in the `mathlib-*.b4m` files stay opaque on
+purpose: each is restated when the std content it names is built, so the `grep` above ends empty
+only once phase 2 lands. Macros are inlined into their uses afterwards (a qualifying inliner is
+still to build).
 
 ## Then: organize the list of std facts the GRH needs
 
