@@ -29,8 +29,8 @@ big operators over an arbitrary finite set (about 70), and subgroup index (21). 
 holes (about 2500, listed in `examples/grh-lean/2b4m/GAPS.md` Part 2 and found by
 `grep -rn 'cites "std/' examples/grh-lean/2b4m`) name the same content from the other side. Each
 theory below has its own QUEUE entry, and each entry names the theories it depends on. They are built
-bottom-up, in the order the entries appear: finite sums, group index, roots of unity, ring laws, real
-analysis gaps, ideals, modules, polynomials, then the matrix design and matrices, general topology,
+bottom-up, in the order the entries appear: finite sums, general topology, group index, roots of unity, ring laws, real
+analysis gaps, ideals, modules, polynomials, then the matrix design and matrices,
 unconditional sums, measure (three entries), valuations, number fields, p-adics, Galois theory, inner
 product spaces, and schemes last. The matrix and vector design goes at the point where a theory first
 needs it (polynomials come first, so the characteristic polynomial can follow it), and no earlier. About 40
@@ -61,6 +61,14 @@ Depends on: `std/set/finite`, `std/monoid`, `std/peano/nested-sum`. Unlocks: abo
 Files: `std/set/monoid.b4m`, a commutative monoid over a finite set predicate, with `std/set/monoid/{interval,reindex,exchange}.b4m`; the additive form by model.
 
 A sum or product of a family indexed by a finite set, over a commutative monoid, with the interval, split-off-the-last-term, reindexing-by-a-bijection, and pairwise exchange laws. Std has only the ℕ-indexed `sumUpTo` and `productUpTo`. `finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
+
+## Then: std: general topology and filters
+
+Depends on: `std/set`, `std/real/metric` (as a model), finite sums. Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
+
+Files: `std/topology.b4m` with `std/topology/{filter,compact,product,quotient,uniform,group,ring}.b4m`; `std/real/metric` becomes a model of the root.
+
+Topological spaces, closure, density, compactness, product, quotient and restricted-product topologies, topological groups and rings, filters with `Tendsto` and neighbourhood filters. `std/real/metric` becomes a model of the general layer. Std's compactness today is metric only.
 
 ## Then: std: subgroup index and the remaining group-order facts
 
@@ -191,14 +199,6 @@ Depends on: the matrix design, finite sums, `std/permutation/parity`, polynomial
 Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate,norm,positive}.b4m`, and `std/vec.b4m` for the concrete `Vec(sort, n)` it acts on (the matrix design settles both shapes).
 
 Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose, and the matrix norms and positive-semidefinite order over ℝ and ℂ.
-
-## Then: std: general topology and filters
-
-Depends on: `std/set`, `std/real/metric` (as a model), finite sums. Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
-
-Files: `std/topology.b4m` with `std/topology/{filter,compact,product,quotient,uniform,group,ring}.b4m`; `std/real/metric` becomes a model of the root.
-
-Topological spaces, closure, density, compactness, product, quotient and restricted-product topologies, topological groups and rings, filters with `Tendsto` and neighbourhood filters. `std/real/metric` becomes a model of the general layer. Std's compactness today is metric only.
 
 ## Then: std: unconditional sums and the extended nonnegative reals
 
