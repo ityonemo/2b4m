@@ -63,7 +63,7 @@ rows wait on their language question (varying-size matrices, totalizing sums suc
 a choice operator, submodules as objects, universe-polymorphic categories); settle each before the
 theories that depend on it.
 
-The Chinese Remainder Theorem is interleaved here, as the worklist reaches it. The two-ideal form is built
+The Chinese Remainder Theorem goes at the point in that order where a theory first needs it, and no earlier. The two-ideal form is built
 (`std/ring/commutative/chinese-remainder.b4m`, theorem schemas over the two ideals' membership predicates:
 existence, and agreement modulo both ideals), with its ℤ instance `std/integer/chinese-remainder.b4m` (coprime nonzero
 m and n, uniqueness modulo mn). Still open, each placed by its consumer:
