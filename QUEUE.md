@@ -24,17 +24,11 @@ tree can already express is restated in its own shape: `forall <objects>; <hypot
 call site. A predicate that stays opaque is a diagnostic flag: the std content it names is not
 built yet, and `grep -rn 'Holds(' examples/grh-lean/2b4m` lists exactly what is left.
 
-Done: the `lib/` and `new/` files (1,919 macros). About 460 predicates there stay opaque, each
-with the construct it lacks. Still to do, in this order:
-
-1. The `mathlib-*.b4m` predicates the triage marks `PRESENT` (61) or `BUILDABLE` (458). The triage
-   is `examples/grh-lean/2b4m/MATHLIB-TRIAGE.tsv`: one row per opaque predicate with a verdict, the
-   std fact or target file, the std content that unlocks it (`need`), a duplicate pointer, and an
-   effort. It is a first pass, judged mostly from Lean names and predicate names; most agents read
-   no quoted statement. Recheck each `PRESENT` and `BUILDABLE` row against std first (read the
-   quote, cite the std theorem), correct the row, then restate it: a `PRESENT` row becomes a use of
-   the std fact, a `BUILDABLE` row a macro over std's vocabulary, and a duplicate points at its twin.
-2. The opaque `lib/` and `new/` predicates whose missing construct std now has.
+Restated so far: the `lib/` and `new/` files (1,919 macros) and the 149 Mathlib predicates std can state. The
+rest stay opaque, each with its missing construct on a `// opaque:` line (about 460 in `lib/` and `new/`,
+2,063 in `mathlib-*.b4m`; `examples/grh-lean/2b4m/MATHLIB-TRIAGE.tsv` holds a verdict and an unlocking
+`need` for each Mathlib one). Still to restate now: the opaque `lib/` and `new/` predicates whose missing
+construct std already has.
 
 `holes.pl` still finds 0 violations afterwards. The work runs as a wave
 (`examples/grh-lean/2b4m/WAVES.md`). Macros are inlined into their uses at the end (a qualifying
