@@ -1,0 +1,545 @@
+// std/ring/commutative/divisibility.b4m — DIVISIBILITY in a commutative ring: d divides n when
+// n = d·k for some k.
+//
+// A commutative ring is a model of the abstract divisibility theory in `std/divisibility.b4m`,
+// so reflexivity, closure under products and sums, and transitivity are that theory's, by the
+// model below. Commutativity adds what the abstract theory cannot say: a divisor of a is a
+// divisor of every multiple c·a, zero is divisible by everything, one divides everything, a
+// divisor of two elements divides their difference, divisibility respects products, and a − b
+// divides aⁿ − bⁿ.
+//
+// `divides` is a transparent macro, as in `std/integer/divides.b4m`: it unfolds to the
+// existential, so a proof produces it with `witness` and consumes it with `unpack`.
+
+theory commutative <<< "std/ring/commutative.b4m"
+theory divisibility <<< "std/divisibility.b4m"
+theory ring <<< "std/ring.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Ring = commutative.Ring
+
+const ZERO = commutative.ZERO
+const ONE = commutative.ONE
+
+oper add = commutative.add
+oper mul = commutative.mul
+oper neg = commutative.neg
+oper sub = commutative.sub
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper power = ring.power
+
+fact mulOneRight = commutative.mulOneRight
+fact mulOneLeft = commutative.mulOneLeft
+fact mulZeroRight = commutative.mulZeroRight
+fact aSelfDifferenceIsZero = commutative.aSelfDifferenceIsZero
+fact mulIsAssociative = commutative.mulIsAssociative
+fact mulDistributesOverAddLeft = commutative.mulDistributesOverAddLeft
+fact powerZero = ring.powerZero
+fact powerSucc = ring.powerSucc
+
+macro divides(divisor, multiple) = exists cofactor: Ring; multiple = mul(divisor, cofactor)
+
+// What this file proves:
+
+intheory dividesIsReflexive
+intheory dividesMul
+intheory dividesAdd
+intheory dividesTransitive
+intheory dividesMulLeft
+intheory dividesZero
+intheory oneDivides
+intheory dividesNeg
+intheory dividesSub
+intheory aDivisorOfASumAndASummandDividesTheOtherSummand
+intheory dividesProduct
+intheory theDifferenceDividesTheDifferenceOfPowers
+
+// A commutative ring's multiplication is associative with identity ONE and distributes over its
+// addition, which is all the abstract divisibility theory asks.
+model CommutativeRingIsDivisible {
+  divisibility.Divisible: Ring
+  divisibility.ONE: ONE
+  divisibility.mul: mul
+  divisibility.add: add
+  divisibility.mulOneRight <- mulOneRight
+  divisibility.mulIsAssociative <- mulIsAssociative
+  divisibility.mulDistributesOverAddLeft <- mulDistributesOverAddLeft
+}
+
+// A divisor divides itself, witnessed by one.
+theorem dividesIsReflexive: forall divisor: Ring; divides(divisor, divisor)
+proof
+  @conclusion |
+    forall divisor: Ring; divides(divisor, divisor)
+    [using model(CommutativeRingIsDivisible) divisibility.dividesRefl]
+qed
+
+// divisor | a gives divisor | a·c: the cofactor is multiplied by c.
+theorem dividesMul: forall divisor, a, c: Ring; divides(divisor, a) -> divides(divisor, mul(a, c))
+proof
+  @conclusion |
+    forall divisor, a, c: Ring; divides(divisor, a) -> divides(divisor, mul(a, c))
+    [using model(CommutativeRingIsDivisible) divisibility.dividesMul]
+qed
+
+// divisor | a and divisor | b give divisor | a + b: the cofactors add.
+theorem dividesAdd:
+  forall divisor, a, b: Ring;
+    divides(divisor, a) -> divides(divisor, b) -> divides(divisor, add(a, b))
+proof
+  @conclusion |
+    forall divisor, a, b: Ring;
+      divides(divisor, a) -> divides(divisor, b) -> divides(divisor, add(a, b))
+    [using model(CommutativeRingIsDivisible) divisibility.dividesAdd]
+qed
+
+// a | b and b | c give a | c: the cofactors multiply.
+theorem dividesTransitive: forall a, b, c: Ring; divides(a, b) -> divides(b, c) -> divides(a, c)
+proof
+  @conclusion |
+    forall a, b, c: Ring; divides(a, b) -> divides(b, c) -> divides(a, c)
+    [using model(CommutativeRingIsDivisible) divisibility.dividesTransitive]
+qed
+
+// divisor | a gives divisor | c·a: from a = divisor·cofactor, c·a = divisor·(c·cofactor), which
+// commutativity moves the factor c past the divisor.
+theorem dividesMulLeft:
+  forall divisor, a, c: Ring; divides(divisor, a) -> divides(divisor, mul(c, a))
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @generalize-a |
+        fix a: Ring {
+          @generalize-c |
+            fix c: Ring {
+              @given-divisor-divides-a |
+                assume divides(divisor, a) {
+                  @divisor-divides-a-exists |
+                    divides(divisor, a)
+                    [by hypothesis given-divisor-divides-a]
+                  @with-witness-cofactor |
+                    unpack cofactor: Ring from divisor-divides-a-exists {
+                      @a-is-divisor-times-cofactor |
+                        a = mul(divisor, cofactor)
+                        [by hypothesis with-witness-cofactor]
+                      @c-times-a-is-divisor-times-c-cofactor |
+                        mul(c, a) = mul(divisor, mul(c, cofactor))
+                        [using linear_combination(commutative) a-is-divisor-times-cofactor]
+                      @conclusion-divisor-divides-c-times-a-under-cofactor |
+                        divides(divisor, mul(c, a))
+                        [by witness(mul(c, cofactor)) c-times-a-is-divisor-times-c-cofactor]
+                    }
+                  @conclusion-divisor-divides-c-times-a |
+                    divides(divisor, mul(c, a))
+                    [by unpacked with-witness-cofactor]
+                }
+              @divisor-divides-a-implies-divisor-divides-c-times-a |
+                divides(divisor, a) -> divides(divisor, mul(c, a))
+                [by discharge given-divisor-divides-a]
+            }
+          @discharge-c |
+            forall c: Ring; divides(divisor, a) -> divides(divisor, mul(c, a))
+            [by generalize generalize-c]
+        }
+      @discharge-a |
+        forall a, c: Ring; divides(divisor, a) -> divides(divisor, mul(c, a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall divisor, a, c: Ring; divides(divisor, a) -> divides(divisor, mul(c, a))
+    [by generalize generalize-divisor]
+qed
+
+// Every element divides zero, with cofactor zero.
+theorem dividesZero: forall divisor: Ring; divides(divisor, ZERO)
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @divisor-times-zero |
+        mul(divisor, ZERO) = ZERO
+        [using specialize mulZeroRight(divisor)]
+      @divisor-times-zero-flipped |
+        ZERO = mul(divisor, ZERO)
+        [by symmetry divisor-times-zero]
+      @conclusion-divisor-divides-zero |
+        divides(divisor, ZERO)
+        [by witness(ZERO) divisor-times-zero-flipped]
+    }
+  @conclusion |
+    forall divisor: Ring; divides(divisor, ZERO)
+    [by generalize generalize-divisor]
+qed
+
+// One divides every element, with cofactor the element itself.
+theorem oneDivides: forall a: Ring; divides(ONE, a)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @one-times-a |
+        mul(ONE, a) = a
+        [using specialize mulOneLeft(a)]
+      @one-times-a-flipped |
+        a = mul(ONE, a)
+        [by symmetry one-times-a]
+      @conclusion-one-divides-a |
+        divides(ONE, a)
+        [by witness(a) one-times-a-flipped]
+    }
+  @conclusion |
+    forall a: Ring; divides(ONE, a)
+    [by generalize generalize-a]
+qed
+
+// divisor | a gives divisor | −a: the cofactor is negated.
+theorem dividesNeg: forall divisor, a: Ring; divides(divisor, a) -> divides(divisor, neg(a))
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @generalize-a |
+        fix a: Ring {
+          @given-divisor-divides-a |
+            assume divides(divisor, a) {
+              @divisor-divides-a-exists |
+                divides(divisor, a)
+                [by hypothesis given-divisor-divides-a]
+              @with-witness-cofactor |
+                unpack cofactor: Ring from divisor-divides-a-exists {
+                  @a-is-divisor-times-cofactor |
+                    a = mul(divisor, cofactor)
+                    [by hypothesis with-witness-cofactor]
+                  @negation-is-divisor-times-negated-cofactor |
+                    neg(a) = mul(divisor, neg(cofactor))
+                    [using linear_combination(commutative) a-is-divisor-times-cofactor]
+                  @conclusion-divisor-divides-negation-under-cofactor |
+                    divides(divisor, neg(a))
+                    [by witness(neg(cofactor)) negation-is-divisor-times-negated-cofactor]
+                }
+              @conclusion-divisor-divides-negation |
+                divides(divisor, neg(a))
+                [by unpacked with-witness-cofactor]
+            }
+          @divisor-divides-a-implies-divisor-divides-negation |
+            divides(divisor, a) -> divides(divisor, neg(a))
+            [by discharge given-divisor-divides-a]
+        }
+      @discharge-a |
+        forall a: Ring; divides(divisor, a) -> divides(divisor, neg(a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall divisor, a: Ring; divides(divisor, a) -> divides(divisor, neg(a))
+    [by generalize generalize-divisor]
+qed
+
+// divisor | a and divisor | b give divisor | a − b: the cofactors subtract.
+theorem dividesSub:
+  forall divisor, a, b: Ring;
+    divides(divisor, a) -> divides(divisor, b) -> divides(divisor, sub(a, b))
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @generalize-a |
+        fix a: Ring {
+          @generalize-b |
+            fix b: Ring {
+              @given-divisor-divides-a |
+                assume divides(divisor, a) {
+                  @given-divisor-divides-b |
+                    assume divides(divisor, b) {
+                      @divisor-divides-a-exists |
+                        divides(divisor, a)
+                        [by hypothesis given-divisor-divides-a]
+                      @divisor-divides-b-exists |
+                        divides(divisor, b)
+                        [by hypothesis given-divisor-divides-b]
+                      @with-witness-first-cofactor |
+                        unpack first_cofactor: Ring from divisor-divides-a-exists {
+                          @a-is-divisor-times-first-cofactor |
+                            a = mul(divisor, first_cofactor)
+                            [by hypothesis with-witness-first-cofactor]
+                          @with-witness-second-cofactor |
+                            unpack second_cofactor: Ring from divisor-divides-b-exists {
+                              @b-is-divisor-times-second-cofactor |
+                                b = mul(divisor, second_cofactor)
+                                [by hypothesis with-witness-second-cofactor]
+                              @difference-is-divisor-times-the-cofactor-difference |
+                                sub(a, b) = mul(divisor, sub(first_cofactor, second_cofactor))
+                                [using linear_combination(commutative)
+                                  a-is-divisor-times-first-cofactor
+                                  b-is-divisor-times-second-cofactor]
+                              @conclusion-divisor-divides-difference-under-first-cofactor-second-cofactor |
+                                divides(divisor, sub(a, b))
+                                [by witness(sub(first_cofactor, second_cofactor))
+                                  difference-is-divisor-times-the-cofactor-difference]
+                            }
+                          @conclusion-divisor-divides-difference-after-second-cofactor |
+                            divides(divisor, sub(a, b))
+                            [by unpacked with-witness-second-cofactor]
+                        }
+                      @conclusion-divisor-divides-difference |
+                        divides(divisor, sub(a, b))
+                        [by unpacked with-witness-first-cofactor]
+                    }
+                  @divisor-divides-b-implies-divisor-divides-difference |
+                    divides(divisor, b) -> divides(divisor, sub(a, b))
+                    [by discharge given-divisor-divides-b]
+                }
+              @divisor-divides-a-implies-divisor-divides-difference |
+                divides(divisor, a) -> divides(divisor, b) -> divides(divisor, sub(a, b))
+                [by discharge given-divisor-divides-a]
+            }
+          @discharge-b |
+            forall b: Ring;
+              divides(divisor, a) -> divides(divisor, b) -> divides(divisor, sub(a, b))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Ring; divides(divisor, a) -> divides(divisor, b) -> divides(divisor, sub(a, b))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall divisor, a, b: Ring;
+      divides(divisor, a) -> divides(divisor, b) -> divides(divisor, sub(a, b))
+    [by generalize generalize-divisor]
+qed
+
+// A divisor of a sum and of one summand divides the other summand: b = (a + b) − a.
+theorem aDivisorOfASumAndASummandDividesTheOtherSummand:
+  forall divisor, a, b: Ring;
+    divides(divisor, a) -> divides(divisor, add(a, b)) -> divides(divisor, b)
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @generalize-a |
+        fix a: Ring {
+          @generalize-b |
+            fix b: Ring {
+              @given-divisor-divides-a |
+                assume divides(divisor, a) {
+                  @given-divisor-divides-the-sum |
+                    assume divides(divisor, add(a, b)) {
+                      @divisor-divides-a-exists |
+                        divides(divisor, a)
+                        [by hypothesis given-divisor-divides-a]
+                      @divisor-divides-the-sum-exists |
+                        divides(divisor, add(a, b))
+                        [by hypothesis given-divisor-divides-the-sum]
+                      @with-witness-first-cofactor |
+                        unpack first_cofactor: Ring from divisor-divides-a-exists {
+                          @a-is-divisor-times-first-cofactor |
+                            a = mul(divisor, first_cofactor)
+                            [by hypothesis with-witness-first-cofactor]
+                          @with-witness-second-cofactor |
+                            unpack second_cofactor: Ring from divisor-divides-the-sum-exists {
+                              @sum-is-divisor-times-second-cofactor |
+                                add(a, b) = mul(divisor, second_cofactor)
+                                [by hypothesis with-witness-second-cofactor]
+                              @b-is-divisor-times-the-cofactor-difference |
+                                b = mul(divisor, sub(second_cofactor, first_cofactor))
+                                [using linear_combination(commutative)
+                                  a-is-divisor-times-first-cofactor
+                                  sum-is-divisor-times-second-cofactor]
+                              @conclusion-divisor-divides-b-under-first-cofactor-second-cofactor |
+                                divides(divisor, b)
+                                [by witness(sub(second_cofactor, first_cofactor))
+                                  b-is-divisor-times-the-cofactor-difference]
+                            }
+                          @conclusion-divisor-divides-b-after-second-cofactor |
+                            divides(divisor, b)
+                            [by unpacked with-witness-second-cofactor]
+                        }
+                      @conclusion-divisor-divides-b |
+                        divides(divisor, b)
+                        [by unpacked with-witness-first-cofactor]
+                    }
+                  @divisor-divides-the-sum-implies-divisor-divides-b |
+                    divides(divisor, add(a, b)) -> divides(divisor, b)
+                    [by discharge given-divisor-divides-the-sum]
+                }
+              @divisor-divides-a-implies-the-rest |
+                divides(divisor, a) -> divides(divisor, add(a, b)) -> divides(divisor, b)
+                [by discharge given-divisor-divides-a]
+            }
+          @discharge-b |
+            forall b: Ring;
+              divides(divisor, a) -> divides(divisor, add(a, b)) -> divides(divisor, b)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Ring; divides(divisor, a) -> divides(divisor, add(a, b)) -> divides(divisor, b)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall divisor, a, b: Ring;
+      divides(divisor, a) -> divides(divisor, add(a, b)) -> divides(divisor, b)
+    [by generalize generalize-divisor]
+qed
+
+// a1 | b1 and a2 | b2 give a1·a2 | b1·b2: from b1 = a1·first_cofactor and b2 = a2·second_cofactor,
+// b1·b2 = (a1·a2)·(first_cofactor·second_cofactor).
+theorem dividesProduct:
+  forall a1, b1, a2, b2: Ring;
+    divides(a1, b1) -> divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+proof
+  @generalize-a1 |
+    fix a1: Ring {
+      @generalize-b1 |
+        fix b1: Ring {
+          @generalize-a2 |
+            fix a2: Ring {
+              @generalize-b2 |
+                fix b2: Ring {
+                  @given-a1-divides-b1 |
+                    assume divides(a1, b1) {
+                      @given-a2-divides-b2 |
+                        assume divides(a2, b2) {
+                          @a1-divides-b1-exists |
+                            divides(a1, b1)
+                            [by hypothesis given-a1-divides-b1]
+                          @a2-divides-b2-exists |
+                            divides(a2, b2)
+                            [by hypothesis given-a2-divides-b2]
+                          @with-witness-first-cofactor |
+                            unpack first_cofactor: Ring from a1-divides-b1-exists {
+                              @b1-is-a1-times-first-cofactor |
+                                b1 = mul(a1, first_cofactor)
+                                [by hypothesis with-witness-first-cofactor]
+                              @with-witness-second-cofactor |
+                                unpack second_cofactor: Ring from a2-divides-b2-exists {
+                                  @b2-is-a2-times-second-cofactor |
+                                    b2 = mul(a2, second_cofactor)
+                                    [by hypothesis with-witness-second-cofactor]
+                                  @the-products-are-multiples |
+                                    mul(b1, b2) =
+                                      mul(mul(a1, a2), mul(first_cofactor, second_cofactor))
+                                    [using linear_combination(commutative)
+                                      b1-is-a1-times-first-cofactor b2-is-a2-times-second-cofactor]
+                                  @conclusion-product-divides-under-first-cofactor-second-cofactor |
+                                    divides(mul(a1, a2), mul(b1, b2))
+                                    [by witness(mul(first_cofactor, second_cofactor))
+                                      the-products-are-multiples]
+                                }
+                              @conclusion-product-divides-after-second-cofactor |
+                                divides(mul(a1, a2), mul(b1, b2))
+                                [by unpacked with-witness-second-cofactor]
+                            }
+                          @conclusion-product-divides |
+                            divides(mul(a1, a2), mul(b1, b2))
+                            [by unpacked with-witness-first-cofactor]
+                        }
+                      @a2-divides-b2-implies-product-divides |
+                        divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+                        [by discharge given-a2-divides-b2]
+                    }
+                  @a1-divides-b1-implies-the-rest |
+                    divides(a1, b1) -> divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+                    [by discharge given-a1-divides-b1]
+                }
+              @discharge-b2 |
+                forall b2: Ring;
+                  divides(a1, b1) -> divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+                [by generalize generalize-b2]
+            }
+          @discharge-a2 |
+            forall a2, b2: Ring;
+              divides(a1, b1) -> divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+            [by generalize generalize-a2]
+        }
+      @discharge-b1 |
+        forall b1, a2, b2: Ring;
+          divides(a1, b1) -> divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+        [by generalize generalize-b1]
+    }
+  @conclusion |
+    forall a1, b1, a2, b2: Ring;
+      divides(a1, b1) -> divides(a2, b2) -> divides(mul(a1, a2), mul(b1, b2))
+    [by generalize generalize-a1]
+qed
+
+// a − b divides aⁿ − bⁿ by induction on n: a^(n+1) − b^(n+1) = (aⁿ − bⁿ)·a + bⁿ·(a − b), and
+// the first summand is a multiple of a − b by the inductive hypothesis.
+theorem theDifferenceDividesTheDifferenceOfPowers:
+  forall a, b: Ring; forall n: Nat; divides(sub(a, b), sub(power(a, n), power(b, n)))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @a-to-zero |
+            power(a, ZERO_NAT) = ONE
+            [using specialize powerZero(a)]
+          @b-to-zero |
+            power(b, ZERO_NAT) = ONE
+            [using specialize powerZero(b)]
+          @one-minus-one |
+            sub(ONE, ONE) = ZERO
+            [using specialize aSelfDifferenceIsZero(ONE)]
+          @difference-times-zero |
+            mul(sub(a, b), ZERO) = ZERO
+            [using specialize mulZeroRight(sub(a, b))]
+          @base-difference-is-zero |
+            sub(power(a, ZERO_NAT), power(b, ZERO_NAT)) = mul(sub(a, b), ZERO)
+            [using simplify a-to-zero b-to-zero one-minus-one difference-times-zero]
+          @base-case |
+            divides(sub(a, b), sub(power(a, ZERO_NAT), power(b, ZERO_NAT)))
+            [by witness(ZERO) base-difference-is-zero]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume divides(sub(a, b), sub(power(a, k), power(b, k))) {
+                  @inductive-hypothesis |
+                    divides(sub(a, b), sub(power(a, k), power(b, k)))
+                    [by hypothesis given-inductive-hypothesis]
+                  @with-witness-cofactor |
+                    unpack cofactor: Ring from inductive-hypothesis {
+                      @earlier-difference-is-multiple |
+                        sub(power(a, k), power(b, k)) = mul(sub(a, b), cofactor)
+                        [by hypothesis with-witness-cofactor]
+                      @a-successor-power |
+                        power(a, succNat(k)) = mul(power(a, k), a)
+                        [using specialize powerSucc(a, k)]
+                      @b-successor-power |
+                        power(b, succNat(k)) = mul(power(b, k), b)
+                        [using specialize powerSucc(b, k)]
+                      @next-difference-is-multiple |
+                        sub(power(a, succNat(k)), power(b, succNat(k))) =
+                          mul(sub(a, b), add(mul(cofactor, a), power(b, k)))
+                        [using linear_combination(commutative) a-successor-power b-successor-power
+                          earlier-difference-is-multiple]
+                      @conclusion-divides-under-cofactor |
+                        divides(sub(a, b), sub(power(a, succNat(k)), power(b, succNat(k))))
+                        [by witness(add(mul(cofactor, a), power(b, k))) next-difference-is-multiple]
+                    }
+                  @conclusion-successor-case |
+                    divides(sub(a, b), sub(power(a, succNat(k)), power(b, succNat(k))))
+                    [by unpacked with-witness-cofactor]
+                }
+              @induction-step-at-k |
+                divides(sub(a, b), sub(power(a, k), power(b, k))) ->
+                divides(sub(a, b), sub(power(a, succNat(k)), power(b, succNat(k))))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              divides(sub(a, b), sub(power(a, k), power(b, k))) ->
+              divides(sub(a, b), sub(power(a, succNat(k)), power(b, succNat(k))))
+            [by generalize induction-step]
+          @conclusion-every-n |
+            forall n: Nat; divides(sub(a, b), sub(power(a, n), power(b, n)))
+            [using instantiation peano.induction(
+              (fun k: Nat => divides(sub(a, b), sub(power(a, k), power(b, k))))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-b |
+        forall b: Ring; forall n: Nat; divides(sub(a, b), sub(power(a, n), power(b, n)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; forall n: Nat; divides(sub(a, b), sub(power(a, n), power(b, n)))
+    [by generalize generalize-a]
+qed
