@@ -1,0 +1,1032 @@
+// std/ring/units.b4m — UNITS and ASSOCIATES of a commutative ring.
+//
+// A unit is an element with a multiplicative inverse, `isUnit(a)` iff `a·b = 1` for some `b`.
+// Two elements are associates when one is a unit multiple of the other. The units are closed
+// under products, negation and powers; a unit divides everything; an element divides one exactly
+// when it is a unit; a divisor of a unit is a unit. Association is an equivalence, and associates
+// divide each other.
+//
+// The converse of the last fact, that elements dividing each other are associates, fails in a
+// ring with zero divisors. `elementsThatDivideEachOtherAreAssociates` is the integral domain's:
+// it cites `std/ring/integral-domain.b4m`'s cancellation, so a carrier reaches it through a model
+// of that layer beside the ring's.
+//
+// There is no guarded inverse operation here: a unit's inverse is stated as a witness, never as a
+// term, so no application can name the inverse of a non-unit.
+
+theory commutative <<< "std/ring/commutative.b4m"
+theory divisibility <<< "std/ring/commutative/divisibility.b4m"
+theory integral_domain <<< "std/ring/integral-domain.b4m"
+theory ring <<< "std/ring.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Ring = commutative.Ring
+
+const ZERO = commutative.ZERO
+const ONE = commutative.ONE
+
+oper mul = commutative.mul
+oper neg = commutative.neg
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper power = ring.power
+
+fact mulOneLeft = commutative.mulOneLeft
+fact powerZero = ring.powerZero
+fact powerSucc = ring.powerSucc
+fact cancelMulLeft = integral_domain.cancelMulLeft
+fact dividesTransitive = divisibility.dividesTransitive
+
+macro divides(divisor, multiple) = divisibility.divides(divisor, multiple)
+
+pred isUnit(a: Ring) iff exists b: Ring; mul(a, b) = ONE
+pred areAssociates(a: Ring, b: Ring) iff exists unit: Ring; isUnit(unit) and a = mul(unit, b)
+
+// What this file proves:
+
+intheory oneIsAUnit
+intheory anInverseOfAUnitIsAUnit
+intheory aProductOfUnitsIsAUnit
+intheory theNegationOfAUnitIsAUnit
+intheory aPowerOfAUnitIsAUnit
+intheory aUnitDividesEveryElement
+intheory aUnitDividesOne
+intheory aDivisorOfOneIsAUnit
+intheory aDivisorOfAUnitIsAUnit
+intheory aUnitMultipleHasTheSameDivisors
+intheory associatesAreReflexive
+intheory associatesAreSymmetric
+intheory associatesAreTransitive
+intheory associatesDivideEachOther
+intheory elementsThatDivideEachOtherAreAssociates
+
+// -- units ---------------------------------------------------------------------------------
+
+// One is its own inverse.
+theorem oneIsAUnit: isUnit(ONE)
+proof
+  @unit-means-has-an-inverse |
+    forall a: Ring; isUnit(a) iff (exists b: Ring; mul(a, b) = ONE)
+    [by definition isUnit]
+  @unit-means-has-an-inverse-at-one |
+    isUnit(ONE) iff (exists b: Ring; mul(ONE, b) = ONE)
+    [using specialize unit-means-has-an-inverse(ONE)]
+  @one-times-one |
+    mul(ONE, ONE) = ONE
+    [using specialize mulOneLeft(ONE)]
+  @one-has-an-inverse |
+    exists b: Ring; mul(ONE, b) = ONE
+    [by witness(ONE) one-times-one]
+  @conclusion |
+    isUnit(ONE)
+    [using tautology unit-means-has-an-inverse-at-one one-has-an-inverse]
+qed
+
+// If a·b = 1 then b is a unit, with inverse a.
+theorem anInverseOfAUnitIsAUnit: forall a, b: Ring; mul(a, b) = ONE -> isUnit(b)
+proof
+  @unit-means-has-an-inverse |
+    forall c: Ring; isUnit(c) iff (exists inverse: Ring; mul(c, inverse) = ONE)
+    [by definition isUnit]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-a-times-b-is-one |
+            assume mul(a, b) = ONE {
+              @a-times-b-is-one |
+                mul(a, b) = ONE
+                [by hypothesis given-a-times-b-is-one]
+              @b-times-a-is-one |
+                mul(b, a) = ONE
+                [using linear_combination(commutative) a-times-b-is-one]
+              @unit-means-has-an-inverse-at-b |
+                isUnit(b) iff (exists inverse: Ring; mul(b, inverse) = ONE)
+                [using specialize unit-means-has-an-inverse(b)]
+              @an-inverse-of-b-exists |
+                exists inverse: Ring; mul(b, inverse) = ONE
+                [by witness(a) b-times-a-is-one]
+              @conclusion-b-is-a-unit |
+                isUnit(b)
+                [using tautology unit-means-has-an-inverse-at-b an-inverse-of-b-exists]
+            }
+          @inverse-implies-unit |
+            mul(a, b) = ONE -> isUnit(b)
+            [by discharge given-a-times-b-is-one]
+        }
+      @discharge-b |
+        forall b: Ring; mul(a, b) = ONE -> isUnit(b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; mul(a, b) = ONE -> isUnit(b)
+    [by generalize generalize-a]
+qed
+
+// The inverse of a·b is the product of the inverses.
+theorem aProductOfUnitsIsAUnit: forall a, b: Ring; isUnit(a) -> isUnit(b) -> isUnit(mul(a, b))
+proof
+  @unit-means-has-an-inverse |
+    forall c: Ring; isUnit(c) iff (exists inverse: Ring; mul(c, inverse) = ONE)
+    [by definition isUnit]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-a-is-a-unit |
+            assume isUnit(a) {
+              @given-b-is-a-unit |
+                assume isUnit(b) {
+                  @a-is-a-unit |
+                    isUnit(a)
+                    [by hypothesis given-a-is-a-unit]
+                  @b-is-a-unit |
+                    isUnit(b)
+                    [by hypothesis given-b-is-a-unit]
+                  @unit-means-has-an-inverse-at-a |
+                    isUnit(a) iff (exists inverse: Ring; mul(a, inverse) = ONE)
+                    [using specialize unit-means-has-an-inverse(a)]
+                  @unit-means-has-an-inverse-at-b |
+                    isUnit(b) iff (exists inverse: Ring; mul(b, inverse) = ONE)
+                    [using specialize unit-means-has-an-inverse(b)]
+                  @unit-means-has-an-inverse-at-the-product |
+                    isUnit(mul(a, b)) iff (exists inverse: Ring; mul(mul(a, b), inverse) = ONE)
+                    [using specialize unit-means-has-an-inverse(mul(a, b))]
+                  @an-inverse-of-a-exists |
+                    exists inverse: Ring; mul(a, inverse) = ONE
+                    [using tautology unit-means-has-an-inverse-at-a a-is-a-unit]
+                  @an-inverse-of-b-exists |
+                    exists inverse: Ring; mul(b, inverse) = ONE
+                    [using tautology unit-means-has-an-inverse-at-b b-is-a-unit]
+                  @with-inverse-c |
+                    unpack c: Ring from an-inverse-of-a-exists {
+                      @a-times-c-is-one |
+                        mul(a, c) = ONE
+                        [by hypothesis with-inverse-c]
+                      @with-witness-inverse |
+                        unpack inverse: Ring from an-inverse-of-b-exists {
+                          @b-times-inverse-is-one |
+                            mul(b, inverse) = ONE
+                            [by hypothesis with-witness-inverse]
+                          @product-times-inverses-is-one |
+                            mul(mul(a, b), mul(c, inverse)) = ONE
+                            [using linear_combination(commutative) a-times-c-is-one
+                              b-times-inverse-is-one]
+                          @conclusion-the-product-has-an-inverse |
+                            exists product_inverse: Ring; mul(mul(a, b), product_inverse) = ONE
+                            [by witness(mul(c, inverse)) product-times-inverses-is-one]
+                        }
+                      @conclusion-the-product-has-an-inverse-after-inverse |
+                        exists product_inverse: Ring; mul(mul(a, b), product_inverse) = ONE
+                        [by unpacked with-witness-inverse]
+                    }
+                  @the-product-has-an-inverse-after-c |
+                    exists product_inverse: Ring; mul(mul(a, b), product_inverse) = ONE
+                    [by unpacked with-inverse-c]
+                  @conclusion-the-product-is-a-unit |
+                    isUnit(mul(a, b))
+                    [using tautology unit-means-has-an-inverse-at-the-product
+                      the-product-has-an-inverse-after-c]
+                }
+              @b-unit-implies-product-unit |
+                isUnit(b) -> isUnit(mul(a, b))
+                [by discharge given-b-is-a-unit]
+            }
+          @a-unit-implies-the-rest |
+            isUnit(a) -> isUnit(b) -> isUnit(mul(a, b))
+            [by discharge given-a-is-a-unit]
+        }
+      @discharge-b |
+        forall b: Ring; isUnit(a) -> isUnit(b) -> isUnit(mul(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; isUnit(a) -> isUnit(b) -> isUnit(mul(a, b))
+    [by generalize generalize-a]
+qed
+
+// (−a)·(−b) = a·b, so a unit's negation has the negated inverse.
+theorem theNegationOfAUnitIsAUnit: forall a: Ring; isUnit(a) -> isUnit(neg(a))
+proof
+  @unit-means-has-an-inverse |
+    forall c: Ring; isUnit(c) iff (exists inverse: Ring; mul(c, inverse) = ONE)
+    [by definition isUnit]
+  @generalize-a |
+    fix a: Ring {
+      @given-a-is-a-unit |
+        assume isUnit(a) {
+          @a-is-a-unit |
+            isUnit(a)
+            [by hypothesis given-a-is-a-unit]
+          @unit-means-has-an-inverse-at-a |
+            isUnit(a) iff (exists inverse: Ring; mul(a, inverse) = ONE)
+            [using specialize unit-means-has-an-inverse(a)]
+          @unit-means-has-an-inverse-at-the-negation |
+            isUnit(neg(a)) iff (exists inverse: Ring; mul(neg(a), inverse) = ONE)
+            [using specialize unit-means-has-an-inverse(neg(a))]
+          @an-inverse-of-a-exists |
+            exists inverse: Ring; mul(a, inverse) = ONE
+            [using tautology unit-means-has-an-inverse-at-a a-is-a-unit]
+          @with-inverse-c |
+            unpack c: Ring from an-inverse-of-a-exists {
+              @a-times-c-is-one |
+                mul(a, c) = ONE
+                [by hypothesis with-inverse-c]
+              @negations-multiply-to-one |
+                mul(neg(a), neg(c)) = ONE
+                [using linear_combination(commutative) a-times-c-is-one]
+              @conclusion-the-negation-has-an-inverse |
+                exists inverse: Ring; mul(neg(a), inverse) = ONE
+                [by witness(neg(c)) negations-multiply-to-one]
+            }
+          @the-negation-has-an-inverse-after-c |
+            exists inverse: Ring; mul(neg(a), inverse) = ONE
+            [by unpacked with-inverse-c]
+          @conclusion-the-negation-is-a-unit |
+            isUnit(neg(a))
+            [using tautology unit-means-has-an-inverse-at-the-negation
+              the-negation-has-an-inverse-after-c]
+        }
+      @unit-implies-negation-unit |
+        isUnit(a) -> isUnit(neg(a))
+        [by discharge given-a-is-a-unit]
+    }
+  @conclusion |
+    forall a: Ring; isUnit(a) -> isUnit(neg(a))
+    [by generalize generalize-a]
+qed
+
+// aⁿ is a unit by induction on n: a⁰ = 1, and aⁿ⁺¹ = aⁿ·a is a product of units.
+theorem aPowerOfAUnitIsAUnit: forall a: Ring; isUnit(a) -> forall n: Nat; isUnit(power(a, n))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @given-a-is-a-unit |
+        assume isUnit(a) {
+          @a-is-a-unit |
+            isUnit(a)
+            [by hypothesis given-a-is-a-unit]
+          @power-at-zero |
+            power(a, ZERO_NAT) = ONE
+            [using specialize powerZero(a)]
+          @one-is-a-unit |
+            isUnit(ONE)
+            [by cite oneIsAUnit]
+          @base-case |
+            isUnit(power(a, ZERO_NAT))
+            [by rewrite power-at-zero one-is-a-unit]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume isUnit(power(a, k)) {
+                  @inductive-hypothesis |
+                    isUnit(power(a, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @power-at-successor |
+                    power(a, succNat(k)) = mul(power(a, k), a)
+                    [using specialize powerSucc(a, k)]
+                  @the-product-is-a-unit |
+                    isUnit(mul(power(a, k), a))
+                    [using specialize aProductOfUnitsIsAUnit(power(a, k), a) inductive-hypothesis
+                      a-is-a-unit]
+                  @conclusion-successor-case |
+                    isUnit(power(a, succNat(k)))
+                    [by rewrite power-at-successor the-product-is-a-unit]
+                }
+              @induction-step-at-k |
+                isUnit(power(a, k)) -> isUnit(power(a, succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat; isUnit(power(a, k)) -> isUnit(power(a, succNat(k)))
+            [by generalize induction-step]
+          @conclusion-every-n |
+            forall n: Nat; isUnit(power(a, n))
+            [using instantiation peano.induction((fun k: Nat => isUnit(power(a, k)))) base-case
+              induction-step-for-all-k]
+        }
+      @unit-implies-every-power-is-a-unit |
+        isUnit(a) -> forall n: Nat; isUnit(power(a, n))
+        [by discharge given-a-is-a-unit]
+    }
+  @conclusion |
+    forall a: Ring; isUnit(a) -> forall n: Nat; isUnit(power(a, n))
+    [by generalize generalize-a]
+qed
+
+// -- units and divisibility ----------------------------------------------------------------
+
+// The two readings of `isUnit`, as the forward and converse implications the proofs below use.
+lemma aUnitHasAnInverse: forall a: Ring; isUnit(a) -> exists b: Ring; mul(a, b) = ONE
+proof
+  @unit-means-has-an-inverse |
+    forall c: Ring; isUnit(c) iff (exists inverse: Ring; mul(c, inverse) = ONE)
+    [by definition isUnit]
+  @generalize-a |
+    fix a: Ring {
+      @unit-means-has-an-inverse-at-a |
+        isUnit(a) iff (exists inverse: Ring; mul(a, inverse) = ONE)
+        [using specialize unit-means-has-an-inverse(a)]
+      @conclusion-at-a |
+        isUnit(a) -> exists inverse: Ring; mul(a, inverse) = ONE
+        [using tautology unit-means-has-an-inverse-at-a]
+    }
+  @conclusion |
+    forall a: Ring; isUnit(a) -> exists b: Ring; mul(a, b) = ONE
+    [by generalize generalize-a]
+qed
+
+// An element with an inverse is a unit: the definition read from right to left.
+lemma anElementWithAnInverseIsAUnit: forall a: Ring; (exists b: Ring; mul(a, b) = ONE) -> isUnit(a)
+proof
+  @unit-means-has-an-inverse |
+    forall c: Ring; isUnit(c) iff (exists inverse: Ring; mul(c, inverse) = ONE)
+    [by definition isUnit]
+  @generalize-a |
+    fix a: Ring {
+      @unit-means-has-an-inverse-at-a |
+        isUnit(a) iff (exists inverse: Ring; mul(a, inverse) = ONE)
+        [using specialize unit-means-has-an-inverse(a)]
+      @conclusion-at-a |
+        (exists inverse: Ring; mul(a, inverse) = ONE) -> isUnit(a)
+        [using tautology unit-means-has-an-inverse-at-a]
+    }
+  @conclusion |
+    forall a: Ring; (exists b: Ring; mul(a, b) = ONE) -> isUnit(a)
+    [by generalize generalize-a]
+qed
+
+// From unit·inverse = 1, any a = unit·(inverse·a).
+theorem aUnitDividesEveryElement: forall unit, a: Ring; isUnit(unit) -> divides(unit, a)
+proof
+  @generalize-unit |
+    fix unit: Ring {
+      @generalize-a |
+        fix a: Ring {
+          @given-unit-is-a-unit |
+            assume isUnit(unit) {
+              @unit-is-a-unit |
+                isUnit(unit)
+                [by hypothesis given-unit-is-a-unit]
+              @an-inverse-of-unit-exists |
+                exists inverse: Ring; mul(unit, inverse) = ONE
+                [using specialize aUnitHasAnInverse(unit) unit-is-a-unit]
+              @with-witness-inverse |
+                unpack inverse: Ring from an-inverse-of-unit-exists {
+                  @unit-times-inverse-is-one |
+                    mul(unit, inverse) = ONE
+                    [by hypothesis with-witness-inverse]
+                  @a-is-unit-times-inverse-a |
+                    a = mul(unit, mul(inverse, a))
+                    [using linear_combination(commutative) unit-times-inverse-is-one]
+                  @conclusion-unit-divides-a-under-inverse |
+                    divides(unit, a)
+                    [by witness(mul(inverse, a)) a-is-unit-times-inverse-a]
+                }
+              @conclusion-unit-divides-a |
+                divides(unit, a)
+                [by unpacked with-witness-inverse]
+            }
+          @unit-implies-divides |
+            isUnit(unit) -> divides(unit, a)
+            [by discharge given-unit-is-a-unit]
+        }
+      @discharge-a |
+        forall a: Ring; isUnit(unit) -> divides(unit, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall unit, a: Ring; isUnit(unit) -> divides(unit, a)
+    [by generalize generalize-unit]
+qed
+
+// A unit divides one, with its inverse as cofactor.
+theorem aUnitDividesOne: forall a: Ring; isUnit(a) -> divides(a, ONE)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @given-a-is-a-unit |
+        assume isUnit(a) {
+          @a-is-a-unit |
+            isUnit(a)
+            [by hypothesis given-a-is-a-unit]
+          @an-inverse-of-a-exists |
+            exists b: Ring; mul(a, b) = ONE
+            [using specialize aUnitHasAnInverse(a) a-is-a-unit]
+          @with-inverse-b |
+            unpack b: Ring from an-inverse-of-a-exists {
+              @a-times-b-is-one |
+                mul(a, b) = ONE
+                [by hypothesis with-inverse-b]
+              @a-times-b-is-one-flipped |
+                ONE = mul(a, b)
+                [by symmetry a-times-b-is-one]
+              @conclusion-a-divides-one-under-b |
+                divides(a, ONE)
+                [by witness(b) a-times-b-is-one-flipped]
+            }
+          @conclusion-a-divides-one |
+            divides(a, ONE)
+            [by unpacked with-inverse-b]
+        }
+      @unit-implies-divides-one |
+        isUnit(a) -> divides(a, ONE)
+        [by discharge given-a-is-a-unit]
+    }
+  @conclusion |
+    forall a: Ring; isUnit(a) -> divides(a, ONE)
+    [by generalize generalize-a]
+qed
+
+// A divisor of one is a unit: the cofactor is the inverse.
+theorem aDivisorOfOneIsAUnit: forall a: Ring; divides(a, ONE) -> isUnit(a)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @given-a-divides-one |
+        assume divides(a, ONE) {
+          @a-divides-one-exists |
+            divides(a, ONE)
+            [by hypothesis given-a-divides-one]
+          @with-cofactor-b |
+            unpack b: Ring from a-divides-one-exists {
+              @one-is-a-times-b |
+                ONE = mul(a, b)
+                [by hypothesis with-cofactor-b]
+              @one-is-a-times-b-flipped |
+                mul(a, b) = ONE
+                [by symmetry one-is-a-times-b]
+              @conclusion-a-has-an-inverse |
+                exists c: Ring; mul(a, c) = ONE
+                [by witness(b) one-is-a-times-b-flipped]
+            }
+          @a-has-an-inverse-after-b |
+            exists c: Ring; mul(a, c) = ONE
+            [by unpacked with-cofactor-b]
+          @conclusion-a-is-a-unit |
+            isUnit(a)
+            [using specialize anElementWithAnInverseIsAUnit(a) a-has-an-inverse-after-b]
+        }
+      @divides-one-implies-unit |
+        divides(a, ONE) -> isUnit(a)
+        [by discharge given-a-divides-one]
+    }
+  @conclusion |
+    forall a: Ring; divides(a, ONE) -> isUnit(a)
+    [by generalize generalize-a]
+qed
+
+// divisor | unit | 1 gives divisor | 1.
+theorem aDivisorOfAUnitIsAUnit:
+  forall divisor, unit: Ring; isUnit(unit) -> divides(divisor, unit) -> isUnit(divisor)
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @generalize-unit |
+        fix unit: Ring {
+          @given-unit-is-a-unit |
+            assume isUnit(unit) {
+              @given-divisor-divides-unit |
+                assume divides(divisor, unit) {
+                  @unit-is-a-unit |
+                    isUnit(unit)
+                    [by hypothesis given-unit-is-a-unit]
+                  @divisor-divides-unit |
+                    divides(divisor, unit)
+                    [by hypothesis given-divisor-divides-unit]
+                  @unit-divides-one |
+                    divides(unit, ONE)
+                    [using specialize aUnitDividesOne(unit) unit-is-a-unit]
+                  @divisor-divides-one |
+                    divides(divisor, ONE)
+                    [using specialize dividesTransitive(divisor, unit, ONE) divisor-divides-unit
+                      unit-divides-one]
+                  @conclusion-divisor-is-a-unit |
+                    isUnit(divisor)
+                    [using specialize aDivisorOfOneIsAUnit(divisor) divisor-divides-one]
+                }
+              @divisor-divides-unit-implies-unit |
+                divides(divisor, unit) -> isUnit(divisor)
+                [by discharge given-divisor-divides-unit]
+            }
+          @unit-implies-the-rest |
+            isUnit(unit) -> divides(divisor, unit) -> isUnit(divisor)
+            [by discharge given-unit-is-a-unit]
+        }
+      @discharge-unit |
+        forall unit: Ring; isUnit(unit) -> divides(divisor, unit) -> isUnit(divisor)
+        [by generalize generalize-unit]
+    }
+  @conclusion |
+    forall divisor, unit: Ring; isUnit(unit) -> divides(divisor, unit) -> isUnit(divisor)
+    [by generalize generalize-divisor]
+qed
+
+// divisor | unit·a with unit·inverse = 1 gives a = divisor·(inverse·cofactor) from
+// unit·a = divisor·cofactor.
+theorem aUnitMultipleHasTheSameDivisors:
+  forall divisor, unit, a: Ring;
+    isUnit(unit) -> divides(divisor, mul(unit, a)) -> divides(divisor, a)
+proof
+  @generalize-divisor |
+    fix divisor: Ring {
+      @generalize-unit |
+        fix unit: Ring {
+          @generalize-a |
+            fix a: Ring {
+              @given-unit-is-a-unit |
+                assume isUnit(unit) {
+                  @given-divisor-divides-the-multiple |
+                    assume divides(divisor, mul(unit, a)) {
+                      @unit-is-a-unit |
+                        isUnit(unit)
+                        [by hypothesis given-unit-is-a-unit]
+                      @an-inverse-of-unit-exists |
+                        exists inverse: Ring; mul(unit, inverse) = ONE
+                        [using specialize aUnitHasAnInverse(unit) unit-is-a-unit]
+                      @divisor-divides-the-multiple-exists |
+                        divides(divisor, mul(unit, a))
+                        [by hypothesis given-divisor-divides-the-multiple]
+                      @with-witness-inverse |
+                        unpack inverse: Ring from an-inverse-of-unit-exists {
+                          @unit-times-inverse-is-one |
+                            mul(unit, inverse) = ONE
+                            [by hypothesis with-witness-inverse]
+                          @with-witness-cofactor |
+                            unpack cofactor: Ring from divisor-divides-the-multiple-exists {
+                              @multiple-is-divisor-times-cofactor |
+                                mul(unit, a) = mul(divisor, cofactor)
+                                [by hypothesis with-witness-cofactor]
+                              @a-is-divisor-times-inverse-cofactor |
+                                a = mul(divisor, mul(inverse, cofactor))
+                                [using linear_combination(commutative) unit-times-inverse-is-one
+                                  multiple-is-divisor-times-cofactor]
+                              @conclusion-divisor-divides-a-under-inverse-cofactor |
+                                divides(divisor, a)
+                                [by witness(mul(inverse, cofactor))
+                                  a-is-divisor-times-inverse-cofactor]
+                            }
+                          @conclusion-divisor-divides-a-after-cofactor |
+                            divides(divisor, a)
+                            [by unpacked with-witness-cofactor]
+                        }
+                      @conclusion-divisor-divides-a |
+                        divides(divisor, a)
+                        [by unpacked with-witness-inverse]
+                    }
+                  @divisor-divides-the-multiple-implies-divisor-divides-a |
+                    divides(divisor, mul(unit, a)) -> divides(divisor, a)
+                    [by discharge given-divisor-divides-the-multiple]
+                }
+              @unit-implies-the-rest |
+                isUnit(unit) -> divides(divisor, mul(unit, a)) -> divides(divisor, a)
+                [by discharge given-unit-is-a-unit]
+            }
+          @discharge-a |
+            forall a: Ring; isUnit(unit) -> divides(divisor, mul(unit, a)) -> divides(divisor, a)
+            [by generalize generalize-a]
+        }
+      @discharge-unit |
+        forall unit, a: Ring; isUnit(unit) -> divides(divisor, mul(unit, a)) -> divides(divisor, a)
+        [by generalize generalize-unit]
+    }
+  @conclusion |
+    forall divisor, unit, a: Ring;
+      isUnit(unit) -> divides(divisor, mul(unit, a)) -> divides(divisor, a)
+    [by generalize generalize-divisor]
+qed
+
+// -- associates ----------------------------------------------------------------------------
+lemma anAssociateUnfolds:
+  forall a, b: Ring; areAssociates(a, b) iff (exists unit: Ring; isUnit(unit) and a = mul(unit, b))
+proof
+  @conclusion |
+    forall a, b: Ring;
+      areAssociates(a, b) iff (exists unit: Ring; isUnit(unit) and a = mul(unit, b))
+    [by definition areAssociates]
+qed
+
+// a = 1·a.
+theorem associatesAreReflexive: forall a: Ring; areAssociates(a, a)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @one-times-a |
+        mul(ONE, a) = a
+        [using specialize mulOneLeft(a)]
+      @one-times-a-flipped |
+        a = mul(ONE, a)
+        [by symmetry one-times-a]
+      @one-is-a-unit |
+        isUnit(ONE)
+        [by cite oneIsAUnit]
+      @one-is-a-unit-multiplier |
+        isUnit(ONE) and a = mul(ONE, a)
+        [by both one-is-a-unit one-times-a-flipped]
+      @a-is-an-associate-of-a-under-one |
+        exists unit: Ring; isUnit(unit) and a = mul(unit, a)
+        [by witness(ONE) one-is-a-unit-multiplier]
+      @associate-iff-unit-multiple |
+        areAssociates(a, a) iff (exists unit: Ring; isUnit(unit) and a = mul(unit, a))
+        [using specialize anAssociateUnfolds(a, a)]
+      @conclusion-a-is-an-associate-of-a |
+        areAssociates(a, a)
+        [using tautology associate-iff-unit-multiple a-is-an-associate-of-a-under-one]
+    }
+  @conclusion |
+    forall a: Ring; areAssociates(a, a)
+    [by generalize generalize-a]
+qed
+
+// a = unit·b with unit·inverse = 1 gives b = inverse·a, and inverse is a unit.
+theorem associatesAreSymmetric: forall a, b: Ring; areAssociates(a, b) -> areAssociates(b, a)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-a-and-b-are-associates |
+            assume areAssociates(a, b) {
+              @associate-iff-at-a-b |
+                areAssociates(a, b) iff (exists unit: Ring; isUnit(unit) and a = mul(unit, b))
+                [using specialize anAssociateUnfolds(a, b)]
+              @associate-iff-at-b-a |
+                areAssociates(b, a) iff (exists unit: Ring; isUnit(unit) and b = mul(unit, a))
+                [using specialize anAssociateUnfolds(b, a)]
+              @a-and-b-are-associates |
+                areAssociates(a, b)
+                [by hypothesis given-a-and-b-are-associates]
+              @a-is-a-unit-multiple-exists |
+                exists unit: Ring; isUnit(unit) and a = mul(unit, b)
+                [using tautology associate-iff-at-a-b a-and-b-are-associates]
+              @with-witness-unit |
+                unpack unit: Ring from a-is-a-unit-multiple-exists {
+                  @unit-is-a-unit-and-a-is-unit-b |
+                    isUnit(unit) and a = mul(unit, b)
+                    [by hypothesis with-witness-unit]
+                  @unit-is-a-unit |
+                    isUnit(unit)
+                    [by and_lhs unit-is-a-unit-and-a-is-unit-b]
+                  @a-is-unit-times-b |
+                    a = mul(unit, b)
+                    [by and_rhs unit-is-a-unit-and-a-is-unit-b]
+                  @an-inverse-of-unit-exists |
+                    exists inverse: Ring; mul(unit, inverse) = ONE
+                    [using specialize aUnitHasAnInverse(unit) unit-is-a-unit]
+                  @with-witness-inverse |
+                    unpack inverse: Ring from an-inverse-of-unit-exists {
+                      @unit-times-inverse-is-one |
+                        mul(unit, inverse) = ONE
+                        [by hypothesis with-witness-inverse]
+                      @inverse-is-a-unit |
+                        isUnit(inverse)
+                        [using specialize anInverseOfAUnitIsAUnit(unit, inverse)
+                          unit-times-inverse-is-one]
+                      @b-is-inverse-times-a |
+                        b = mul(inverse, a)
+                        [using linear_combination(commutative) unit-times-inverse-is-one
+                          a-is-unit-times-b]
+                      @inverse-is-a-unit-multiplier |
+                        isUnit(inverse) and b = mul(inverse, a)
+                        [by both inverse-is-a-unit b-is-inverse-times-a]
+                      @conclusion-b-is-an-associate-under-inverse |
+                        exists second_unit: Ring; isUnit(second_unit) and b = mul(second_unit, a)
+                        [by witness(inverse) inverse-is-a-unit-multiplier]
+                    }
+                  @conclusion-b-is-an-associate-after-inverse |
+                    exists second_unit: Ring; isUnit(second_unit) and b = mul(second_unit, a)
+                    [by unpacked with-witness-inverse]
+                }
+              @b-is-an-associate-after-unit |
+                exists second_unit: Ring; isUnit(second_unit) and b = mul(second_unit, a)
+                [by unpacked with-witness-unit]
+              @conclusion-b-and-a-are-associates |
+                areAssociates(b, a)
+                [using tautology associate-iff-at-b-a b-is-an-associate-after-unit]
+            }
+          @associates-implies-reversed |
+            areAssociates(a, b) -> areAssociates(b, a)
+            [by discharge given-a-and-b-are-associates]
+        }
+      @discharge-b |
+        forall b: Ring; areAssociates(a, b) -> areAssociates(b, a)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; areAssociates(a, b) -> areAssociates(b, a)
+    [by generalize generalize-a]
+qed
+
+// a = unit·b and b = second_unit·c give a = (unit·second_unit)·c, and unit·second_unit is a unit.
+theorem associatesAreTransitive:
+  forall a, b, c: Ring; areAssociates(a, b) -> areAssociates(b, c) -> areAssociates(a, c)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @generalize-c |
+            fix c: Ring {
+              @given-a-and-b-are-associates |
+                assume areAssociates(a, b) {
+                  @given-b-and-c-are-associates |
+                    assume areAssociates(b, c) {
+                      @associate-iff-at-a-b |
+                        areAssociates(a, b) iff
+                        (exists unit: Ring; isUnit(unit) and a = mul(unit, b))
+                        [using specialize anAssociateUnfolds(a, b)]
+                      @associate-iff-at-b-c |
+                        areAssociates(b, c) iff
+                        (exists unit: Ring; isUnit(unit) and b = mul(unit, c))
+                        [using specialize anAssociateUnfolds(b, c)]
+                      @associate-iff-at-a-c |
+                        areAssociates(a, c) iff
+                        (exists unit: Ring; isUnit(unit) and a = mul(unit, c))
+                        [using specialize anAssociateUnfolds(a, c)]
+                      @a-and-b-are-associates |
+                        areAssociates(a, b)
+                        [by hypothesis given-a-and-b-are-associates]
+                      @b-and-c-are-associates |
+                        areAssociates(b, c)
+                        [by hypothesis given-b-and-c-are-associates]
+                      @a-is-a-unit-multiple-of-b-exists |
+                        exists unit: Ring; isUnit(unit) and a = mul(unit, b)
+                        [using tautology associate-iff-at-a-b a-and-b-are-associates]
+                      @b-is-a-unit-multiple-of-c-exists |
+                        exists unit: Ring; isUnit(unit) and b = mul(unit, c)
+                        [using tautology associate-iff-at-b-c b-and-c-are-associates]
+                      @with-witness-unit |
+                        unpack unit: Ring from a-is-a-unit-multiple-of-b-exists {
+                          @unit-is-a-unit-and-a-is-unit-b |
+                            isUnit(unit) and a = mul(unit, b)
+                            [by hypothesis with-witness-unit]
+                          @unit-is-a-unit |
+                            isUnit(unit)
+                            [by and_lhs unit-is-a-unit-and-a-is-unit-b]
+                          @a-is-unit-times-b |
+                            a = mul(unit, b)
+                            [by and_rhs unit-is-a-unit-and-a-is-unit-b]
+                          @with-witness-second-unit |
+                            unpack second_unit: Ring from b-is-a-unit-multiple-of-c-exists {
+                              @second-unit-is-a-unit-and-b-is-second-unit-c |
+                                isUnit(second_unit) and b = mul(second_unit, c)
+                                [by hypothesis with-witness-second-unit]
+                              @second-unit-is-a-unit |
+                                isUnit(second_unit)
+                                [by and_lhs second-unit-is-a-unit-and-b-is-second-unit-c]
+                              @b-is-second-unit-times-c |
+                                b = mul(second_unit, c)
+                                [by and_rhs second-unit-is-a-unit-and-b-is-second-unit-c]
+                              @unit-second-unit-is-a-unit |
+                                isUnit(mul(unit, second_unit))
+                                [using specialize aProductOfUnitsIsAUnit(unit, second_unit)
+                                  unit-is-a-unit second-unit-is-a-unit]
+                              @a-is-unit-second-unit-times-c |
+                                a = mul(mul(unit, second_unit), c)
+                                [using linear_combination(commutative) a-is-unit-times-b
+                                  b-is-second-unit-times-c]
+                              @product-is-a-unit-multiplier |
+                                isUnit(mul(unit, second_unit)) and
+                                a = mul(mul(unit, second_unit), c)
+                                [by both unit-second-unit-is-a-unit a-is-unit-second-unit-times-c]
+                              @conclusion-a-is-an-associate-of-c-under-unit-second-unit |
+                                exists product_unit: Ring;
+                                  isUnit(product_unit) and a = mul(product_unit, c)
+                                [by witness(mul(unit, second_unit)) product-is-a-unit-multiplier]
+                            }
+                          @conclusion-a-is-an-associate-of-c-after-second-unit |
+                            exists product_unit: Ring;
+                              isUnit(product_unit) and a = mul(product_unit, c)
+                            [by unpacked with-witness-second-unit]
+                        }
+                      @a-is-an-associate-of-c-after-unit |
+                        exists product_unit: Ring; isUnit(product_unit) and a = mul(product_unit, c)
+                        [by unpacked with-witness-unit]
+                      @conclusion-a-and-c-are-associates |
+                        areAssociates(a, c)
+                        [using tautology associate-iff-at-a-c a-is-an-associate-of-c-after-unit]
+                    }
+                  @b-c-associates-implies-a-c-associates |
+                    areAssociates(b, c) -> areAssociates(a, c)
+                    [by discharge given-b-and-c-are-associates]
+                }
+              @a-b-associates-implies-the-rest |
+                areAssociates(a, b) -> areAssociates(b, c) -> areAssociates(a, c)
+                [by discharge given-a-and-b-are-associates]
+            }
+          @discharge-c |
+            forall c: Ring; areAssociates(a, b) -> areAssociates(b, c) -> areAssociates(a, c)
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Ring; areAssociates(a, b) -> areAssociates(b, c) -> areAssociates(a, c)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Ring; areAssociates(a, b) -> areAssociates(b, c) -> areAssociates(a, c)
+    [by generalize generalize-a]
+qed
+
+// a = unit·b gives b | a with cofactor unit, and the symmetric association gives a | b.
+theorem associatesDivideEachOther:
+  forall a, b: Ring; areAssociates(a, b) -> (divides(b, a) and divides(a, b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-a-and-b-are-associates |
+            assume areAssociates(a, b) {
+              @a-and-b-are-associates |
+                areAssociates(a, b)
+                [by hypothesis given-a-and-b-are-associates]
+              @b-and-a-are-associates |
+                areAssociates(b, a)
+                [using specialize associatesAreSymmetric(a, b) a-and-b-are-associates]
+              @associate-iff-at-a-b |
+                areAssociates(a, b) iff (exists unit: Ring; isUnit(unit) and a = mul(unit, b))
+                [using specialize anAssociateUnfolds(a, b)]
+              @associate-iff-at-b-a |
+                areAssociates(b, a) iff (exists unit: Ring; isUnit(unit) and b = mul(unit, a))
+                [using specialize anAssociateUnfolds(b, a)]
+              @a-is-a-unit-multiple-exists |
+                exists unit: Ring; isUnit(unit) and a = mul(unit, b)
+                [using tautology associate-iff-at-a-b a-and-b-are-associates]
+              @b-is-a-unit-multiple-exists |
+                exists unit: Ring; isUnit(unit) and b = mul(unit, a)
+                [using tautology associate-iff-at-b-a b-and-a-are-associates]
+              @with-witness-unit |
+                unpack unit: Ring from a-is-a-unit-multiple-exists {
+                  @unit-is-a-unit-and-a-is-unit-b |
+                    isUnit(unit) and a = mul(unit, b)
+                    [by hypothesis with-witness-unit]
+                  @a-is-unit-times-b |
+                    a = mul(unit, b)
+                    [by and_rhs unit-is-a-unit-and-a-is-unit-b]
+                  @a-is-b-times-unit |
+                    a = mul(b, unit)
+                    [using linear_combination(commutative) a-is-unit-times-b]
+                  @b-divides-a-under-unit |
+                    divides(b, a)
+                    [by witness(unit) a-is-b-times-unit]
+                  @with-witness-second-unit |
+                    unpack second_unit: Ring from b-is-a-unit-multiple-exists {
+                      @second-unit-is-a-unit-and-b-is-second-unit-a |
+                        isUnit(second_unit) and b = mul(second_unit, a)
+                        [by hypothesis with-witness-second-unit]
+                      @b-is-second-unit-times-a |
+                        b = mul(second_unit, a)
+                        [by and_rhs second-unit-is-a-unit-and-b-is-second-unit-a]
+                      @b-is-a-times-second-unit |
+                        b = mul(a, second_unit)
+                        [using linear_combination(commutative) b-is-second-unit-times-a]
+                      @a-divides-b-under-second-unit |
+                        divides(a, b)
+                        [by witness(second_unit) b-is-a-times-second-unit]
+                      @conclusion-both-divide |
+                        divides(b, a) and divides(a, b)
+                        [by both b-divides-a-under-unit a-divides-b-under-second-unit]
+                    }
+                  @conclusion-both-divide-after-second-unit |
+                    divides(b, a) and divides(a, b)
+                    [by unpacked with-witness-second-unit]
+                }
+              @conclusion-each-divides-the-other |
+                divides(b, a) and divides(a, b)
+                [by unpacked with-witness-unit]
+            }
+          @associates-implies-mutual-divisibility |
+            areAssociates(a, b) -> (divides(b, a) and divides(a, b))
+            [by discharge given-a-and-b-are-associates]
+        }
+      @discharge-b |
+        forall b: Ring; areAssociates(a, b) -> (divides(b, a) and divides(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; areAssociates(a, b) -> (divides(b, a) and divides(a, b))
+    [by generalize generalize-a]
+qed
+
+// From b = a·j and a = b·k: a zero gives b zero and the unit one; otherwise a = a·(j·k) cancels to
+// j·k = 1, so k is a unit and a = k·b.
+theorem elementsThatDivideEachOtherAreAssociates:
+  forall a, b: Ring; divides(a, b) -> divides(b, a) -> areAssociates(a, b)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-a-divides-b |
+            assume divides(a, b) {
+              @given-b-divides-a |
+                assume divides(b, a) {
+                  @a-divides-b-exists |
+                    divides(a, b)
+                    [by hypothesis given-a-divides-b]
+                  @b-divides-a-exists |
+                    divides(b, a)
+                    [by hypothesis given-b-divides-a]
+                  @associate-iff-unit-multiple |
+                    areAssociates(a, b) iff (exists unit: Ring; isUnit(unit) and a = mul(unit, b))
+                    [using specialize anAssociateUnfolds(a, b)]
+                  @a-is-zero-or-nonzero |
+                    a = ZERO or (not (a = ZERO))
+                    [using tautology]
+                  @with-witness-first-cofactor |
+                    unpack first_cofactor: Ring from a-divides-b-exists {
+                      @b-is-a-times-first-cofactor |
+                        b = mul(a, first_cofactor)
+                        [by hypothesis with-witness-first-cofactor]
+                      @with-witness-second-cofactor |
+                        unpack second_cofactor: Ring from b-divides-a-exists {
+                          @a-is-b-times-second-cofactor |
+                            a = mul(b, second_cofactor)
+                            [by hypothesis with-witness-second-cofactor]
+                          @when-zero |
+                            assume a = ZERO {
+                              @a-is-zero |
+                                a = ZERO
+                                [by hypothesis when-zero]
+                              @a-is-one-times-b |
+                                a = mul(ONE, b)
+                                [using linear_combination(commutative) a-is-zero
+                                  b-is-a-times-first-cofactor]
+                              @one-is-a-unit |
+                                isUnit(ONE)
+                                [by cite oneIsAUnit]
+                              @one-is-a-unit-multiplier |
+                                isUnit(ONE) and a = mul(ONE, b)
+                                [by both one-is-a-unit a-is-one-times-b]
+                              @a-is-an-associate-under-one |
+                                exists unit: Ring; isUnit(unit) and a = mul(unit, b)
+                                [by witness(ONE) one-is-a-unit-multiplier]
+                              @conclusion-associates-when-zero |
+                                areAssociates(a, b)
+                                [using tautology associate-iff-unit-multiple
+                                  a-is-an-associate-under-one]
+                            }
+                          @when-nonzero |
+                            assume not (a = ZERO) {
+                              @a-is-nonzero |
+                                not (a = ZERO)
+                                [by hypothesis when-nonzero]
+                              @a-times-first-cofactor-second-cofactor-is-a-times-one |
+                                mul(a, mul(first_cofactor, second_cofactor)) = mul(a, ONE)
+                                [using linear_combination(commutative) b-is-a-times-first-cofactor
+                                  a-is-b-times-second-cofactor]
+                              @first-cofactor-times-second-cofactor-is-one |
+                                mul(first_cofactor, second_cofactor) = ONE
+                                [using specialize cancelMulLeft(a,
+                                  mul(first_cofactor, second_cofactor), ONE) a-is-nonzero
+                                  a-times-first-cofactor-second-cofactor-is-a-times-one]
+                              @second-cofactor-is-a-unit |
+                                isUnit(second_cofactor)
+                                [using specialize anInverseOfAUnitIsAUnit(first_cofactor,
+                                  second_cofactor) first-cofactor-times-second-cofactor-is-one]
+                              @a-is-second-cofactor-times-b |
+                                a = mul(second_cofactor, b)
+                                [using linear_combination(commutative) a-is-b-times-second-cofactor]
+                              @second-cofactor-is-a-unit-multiplier |
+                                isUnit(second_cofactor) and a = mul(second_cofactor, b)
+                                [by both second-cofactor-is-a-unit a-is-second-cofactor-times-b]
+                              @a-is-an-associate-under-second-cofactor |
+                                exists unit: Ring; isUnit(unit) and a = mul(unit, b)
+                                [by witness(second_cofactor) second-cofactor-is-a-unit-multiplier]
+                              @conclusion-associates-when-nonzero |
+                                areAssociates(a, b)
+                                [using tautology associate-iff-unit-multiple
+                                  a-is-an-associate-under-second-cofactor]
+                            }
+                          @conclusion-associates-after-second-cofactor |
+                            areAssociates(a, b)
+                            [by common_conclusion a-is-zero-or-nonzero when-zero when-nonzero]
+                        }
+                      @conclusion-associates-after-second-cofactor |
+                        areAssociates(a, b)
+                        [by unpacked with-witness-second-cofactor]
+                    }
+                  @conclusion-a-and-b-are-associates |
+                    areAssociates(a, b)
+                    [by unpacked with-witness-first-cofactor]
+                }
+              @b-divides-a-implies-associates |
+                divides(b, a) -> areAssociates(a, b)
+                [by discharge given-b-divides-a]
+            }
+          @a-divides-b-implies-the-rest |
+            divides(a, b) -> divides(b, a) -> areAssociates(a, b)
+            [by discharge given-a-divides-b]
+        }
+      @discharge-b |
+        forall b: Ring; divides(a, b) -> divides(b, a) -> areAssociates(a, b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; divides(a, b) -> divides(b, a) -> areAssociates(a, b)
+    [by generalize generalize-a]
+qed
