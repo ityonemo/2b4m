@@ -27,6 +27,7 @@ transliterations of Judson's *Abstract Algebra*) and `examples/`, and a Zig 0.16
 | `agents/2b4m-query-skill/` | navigating the corpus with `2b4m query` | `.claude/skills/` |
 | `agents/debug-guide.md` | `--trace-facts`, `--axioms`, `2b4m debug …` | no; read it directly |
 | `agents/no-python-edits.sh` | blocks Python edits of `.b4m` files | `.claude/hooks/` |
+| `agents/suffix-check.pl` | the bare-names rule, decided from a file's declarations | the pre-commit hook; `perl agents/suffix-check.pl` sweeps std |
 | `design/conventions.md` | sub-theories, import roots, file layout | no |
 
 An agent that does not load `.claude/` should read the cheatsheet and the style guide before
