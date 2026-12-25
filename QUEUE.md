@@ -67,59 +67,48 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
 
 ## Then: std: finite sums and products over a finite set
 
-Wave 0. Depends on: nothing new (`std/set/finite`, `std/monoid/commutative`, `std/peano/nested-sum`). Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
+Wave 0. Built: `std/set/monoid.b4m` and `std/set/monoid/{interval,reindex,natural,exchange}.b4m`, the sum over a finite set of a commutative monoid with its interval, reindexing, ℕ-valued and pairwise-exchange laws. Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
 
-Files: `std/set/monoid.b4m`, a commutative monoid over a finite set predicate, with `std/set/monoid/{interval,reindex,exchange}.b4m`; the additive form by model.
+Remaining:
+- sums over a product of two finite sets;
+- the multiplicative form, by model onto the additive one;
+- the bridge from the set sum to `sumUpTo` and `productUpTo`.
 
-A sum or product of a family indexed by a finite set, over a commutative monoid, with the interval, split-off-the-last-term, reindexing-by-a-bijection, and pairwise exchange laws. Std has only the ℕ-indexed `sumUpTo` and `productUpTo`. `finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
+`finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
 
 ## Then: std: general topology and filters
 
-Wave 0. Depends on: nothing new (`std/set`, `std/set/finite`). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
+Wave 0. Built: `std/topology.b4m` (open, closed and neighbourhoods, interior and closure, Hausdorff), `std/topology/filter.b4m` (filters, neighbourhood filters, `Tendsto`), `std/topology/compact.b4m` (compact sets) and `std/topology/map.b4m` (continuous maps). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
 
-Files: `std/topology.b4m` with `std/topology/{filter,compact,product,quotient,uniform,group,ring}.b4m`; `std/real/metric` becomes a model of the root.
-
-Topological spaces, closure, density, compactness, product, quotient and restricted-product topologies, topological groups and rings, filters with `Tendsto` and neighbourhood filters. `std/real/metric` becomes a model of the general layer. Std's compactness today is metric only.
+Remaining: `std/topology/{product,quotient,uniform,group,ring}.b4m` (product, quotient and restricted-product topologies, uniform spaces, topological groups and rings), the compact image under a continuous map, and `std/real/metric` as a model of the root. Std's compactness for metric spaces is still the separate metric one.
 
 ## Then: std: subgroup index and the remaining group-order facts
 
-Wave 0. Depends on: nothing new (`std/group/lagrange`, `std/group/coset`, `std/group/order`). Unlocks: about 27 rows (`group/index`, `group/order`).
+Wave 0. Built: `std/group/index.b4m`, the index of a subgroup and its multiplicativity, and the element-order facts it uses in `std/group/order.b4m`. Unlocks: about 27 rows (`group/index`, `group/order`).
 
-Files: `std/group/index.b4m`; order-of-power and the additive-order forms extend `std/group/order.b4m`.
-
-Index of a subgroup (finite case), index multiplicativity, the order-of-a-power formula, the additive-order forms through the abelian model, and the small closure facts nobody stated (a subgroup is closed under finite sums, powers below the order are distinct, a homomorphism preserves finite order).
+Remaining: the coset-level index [H:K], the additive-order forms through the abelian model, and a homomorphism preserving finite order.
 
 ## Then: std: roots of unity
 
-Wave 0. Depends on: nothing new (`std/group/order`, `std/field/units`, `std/complex/exp`, `std/integer/mod-n-units`). Unlocks: about 13 rows (`field/roots-of-unity`).
+Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form) and `std/complex/root-of-unity.b4m` (the ℂ instance by model). Unlocks: about 13 rows (`field/roots-of-unity`).
 
-Files: `std/field/root-of-unity.b4m` (abstract), `std/complex/root-of-unity.b4m` (the ℂ instance by model).
-
-Primitive roots of unity in a field and in ℂ, the cyclic group they form, and their images under injective ring maps.
+Remaining: cis(2π/n) is a root of order exactly n, the roots of Xⁿ−1, the geometric sum over the roots, an injective ring map preserving primitive roots, and the link to ℤ_n.
 
 ## Then: std: commutative-ring divisibility, units and ring-map laws
 
-Wave 0. Depends on: nothing new (`std/ring/commutative`, `std/ring/homomorphism`, `std/ring/binomial`). Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
+Wave 0. Built: `std/ring/commutative/divisibility.b4m`, `std/ring/units.b4m`, `std/ring/homomorphism/preserves.b4m` and `std/ring/characteristic.b4m`. Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
 
-Files: `std/ring/commutative/divisibility.b4m`, `std/ring/units.b4m`, `std/ring/homomorphism/preserves.b4m`, `std/ring/characteristic.b4m`.
-
-x−y ∣ xⁿ−yⁿ, units and associates, preservation of mul, sub, one and ℕ-casts by a ring homomorphism, and characteristic.
+Remaining: the characteristic of a domain is zero or prime, and the Frobenius map in prime characteristic (both need the prime vocabulary of `std/primes.b4m`, stated over ℤ).
 
 ## Then: std: real power order, infimum and the small real-analysis gaps
 
-Wave 0. Depends on: nothing new (`std/real`). Unlocks: about 35 rows (`real/power-order`, `real/infimum-indexed`, `real/sqrt-order`, `real/abs-*`).
-
-Files: `std/real/power/order.b4m`, `std/real/infimum.b4m`, `std/real/abs/product.b4m`.
-
-Monotonicity and injectivity of powers on the nonnegative reals, Bernoulli's inequality, infimum beside the supremum, the finite-product absolute value.
+Wave 0: built. `std/real/power/order.b4m`, `std/real/infimum.b4m` and `std/real/abs/product.b4m` cover the monotonicity and injectivity of powers, Bernoulli's inequality, the infimum and the finite-product absolute value. Nothing remains.
 
 ## Then: std: submodules as objects, quotient modules and the span of a set
 
-Wave 0. Depends on: nothing new (`std/ring/module`, `std/ring/module/submodule`, `std/ring/module/linear`). Unlocks: about 30 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/submodule-as-object`).
+Wave 0. Built: `std/ring/module/{submodule-lattice,quotient,span}.b4m`. Unlocks: about 30 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/submodule-as-object`).
 
-Files: `std/ring/module/{submodule-lattice,quotient,span}.b4m`.
-
-Submodules as values (std has only the `inSubmodule` predicate), the lattice of submodules, set-indexed span, and the quotient module, reached at each instance through a model.
+Remaining: the quotient module reached at each instance through a model, and equality of spans.
 
 ## Then: design a matrix theory
 
