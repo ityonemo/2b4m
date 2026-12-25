@@ -1,0 +1,1736 @@
+// std/ring/module/submodule-lattice.b4m — SUBMODULES AS VALUES, and their lattice.
+//
+// std/ring/module/submodule.b4m states a submodule as ONE opaque predicate on the module elements,
+// so a statement can speak of a single submodule and no more. Here a submodule is an element of a
+// sort `Submodule`, and `inSubmodule(v, A)` says v lies in A, so statements quantify over
+// submodules, compare them and combine them. The ambient module is std/ring/module.b4m's
+// single `Module`; the submodules of that one module are the elements of the sort.
+//
+// A submodule holds zero and is closed under addition and scaling, and two submodules with the
+// same members are equal. The lattice operations are given by their membership: the MEET A ∩ X is
+// the common members, the JOIN A + X is the set of sums u + w with u in A and w in X, the BOTTOM is
+// {0} and the TOP is the whole module. A closed predicate, one holding zero and closed under
+// addition and scaling, is a submodule: `submoduleFromPredicate` is the construction axiom, the
+// counterpart of std/set.b4m's `setFromPredicate`, and the quotient and the span are built from it.
+//
+// The order is inclusion, `submoduleOf(A, X)`. The meet is the greatest lower bound and the join
+// the least upper bound, so the submodules form a bounded lattice, which is also modular.
+//
+// A submodule is reached at a fixed instance by a model: `inFixed` is membership in the constant
+// `FIXED_SUBMODULE`, and the model `FixedSubmoduleIsASubmodule` carries
+// std/ring/module/submodule.b4m to it.
+
+theory module <<< "std/ring/module.b4m"
+theory submodule <<< "std/ring/module/submodule.b4m"
+
+sort Module = module.Module
+sort Scalar = module.Scalar
+
+const ZERO = module.ZERO
+const ONE_SCALAR = module.ONE_SCALAR
+
+oper add = module.add
+oper neg = module.neg
+oper sub = module.sub
+oper scale = module.scale
+oper negScalar = module.negScalar
+
+fact addZeroLeft = module.addZeroLeft
+fact addZeroRight = module.addZeroRight
+fact addIsAssociative = module.addIsAssociative
+fact addNegLeft = module.addNegLeft
+fact scaleByMinusOne = module.scaleByMinusOne
+
+sort Submodule
+
+const FIXED_SUBMODULE: Submodule
+const BOTTOM: Submodule
+const TOP: Submodule
+
+oper meet(A: Submodule, X: Submodule) => Submodule
+oper join(A: Submodule, X: Submodule) => Submodule
+
+pred inSubmodule(v: Module, A: Submodule)
+
+// Membership in the one submodule FIXED_SUBMODULE.
+
+pred inFixed(v: Module) iff inSubmodule(v, FIXED_SUBMODULE)
+
+// A is contained in X.
+
+pred submoduleOf(A: Submodule, X: Submodule) iff
+  forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+
+// A submodule holds zero and is closed under addition and under scaling.
+axiom submoduleHasZero: forall A: Submodule; inSubmodule(ZERO, A)
+
+axiom submoduleClosedAdd:
+  forall A: Submodule; forall u, v: Module;
+    inSubmodule(u, A) -> inSubmodule(v, A) -> inSubmodule(add(u, v), A)
+
+axiom submoduleClosedScale:
+  forall A: Submodule; forall a: Scalar; forall v: Module;
+    inSubmodule(v, A) -> inSubmodule(scale(a, v), A)
+
+// Submodules with the same members are equal.
+axiom submoduleExtensionality:
+  forall A, X: Submodule; (forall v: Module; inSubmodule(v, A) iff inSubmodule(v, X)) -> A = X
+
+// A predicate holding zero and closed under addition and scaling is the membership of a submodule.
+axiom submoduleFromPredicate(spec(Module)):
+  spec(ZERO) ->
+  (forall u, v: Module; spec(u) -> spec(v) -> spec(add(u, v))) ->
+  (forall a: Scalar; forall v: Module; spec(v) -> spec(scale(a, v))) ->
+  (exists A: Submodule; forall v: Module; inSubmodule(v, A) iff spec(v))
+
+axiom meetMember:
+  forall A, X: Submodule; forall v: Module;
+    inSubmodule(v, meet(A, X)) iff (inSubmodule(v, A) and inSubmodule(v, X))
+
+axiom joinMember:
+  forall A, X: Submodule; forall v: Module;
+    inSubmodule(v, join(A, X)) iff
+    (exists u: Module; exists w: Module;
+       (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w))
+
+axiom bottomMember: forall v: Module; inSubmodule(v, BOTTOM) iff v = ZERO
+
+axiom topMember: forall v: Module; inSubmodule(v, TOP)
+
+// What this file proves:
+
+intheory submoduleOfFromMembers
+intheory submoduleOfMember
+intheory submoduleClosedNeg
+intheory submoduleClosedSub
+intheory submoduleOfIsReflexive
+intheory submoduleOfIsTransitive
+intheory submoduleOfIsAntisymmetric
+intheory meetIsALowerBoundLeft
+intheory meetIsALowerBoundRight
+intheory meetIsTheGreatestLowerBound
+intheory joinIsAnUpperBoundLeft
+intheory joinIsAnUpperBoundRight
+intheory joinIsTheLeastUpperBound
+intheory bottomIsLeast
+intheory topIsGreatest
+intheory meetIsCommutative
+intheory meetIsAssociative
+intheory meetIsIdempotent
+intheory joinIsCommutative
+intheory joinIsAssociative
+intheory joinIsIdempotent
+intheory meetAbsorbsJoin
+intheory joinAbsorbsMeet
+intheory meetWithTopIsIdentity
+intheory joinWithBottomIsIdentity
+intheory meetWithBottomIsBottom
+intheory joinWithTopIsTop
+intheory submoduleOfIffMeetIsLeft
+intheory submoduleOfIffJoinIsRight
+intheory theSubmodulesAreModular
+
+// A is contained in X when each member of A is a member of X.
+theorem submoduleOfFromMembers:
+  forall A, X: Submodule;
+    (forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @contained-iff-every-member-is-in |
+            submoduleOf(A, X) iff (forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X))
+            [using specialize definition(submoduleOf)(A, X)]
+          @given-members |
+            assume forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X) {
+              @every-member-of-a-is-in-x |
+                forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+                [by hypothesis given-members]
+              @conclusion-contained |
+                submoduleOf(A, X)
+                [using tautology contained-iff-every-member-is-in every-member-of-a-is-in-x]
+            }
+          @conclusion-members-imply-contained |
+            (forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+            [by discharge given-members]
+        }
+      @discharge-X |
+        forall X: Submodule;
+          (forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule;
+      (forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+    [by generalize generalize-A]
+qed
+
+// A member of A is a member of any submodule containing A.
+theorem submoduleOfMember:
+  forall A, X: Submodule;
+    submoduleOf(A, X) -> forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @contained-iff-every-member-is-in |
+            submoduleOf(A, X) iff (forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X))
+            [using specialize definition(submoduleOf)(A, X)]
+          @given-contained |
+            assume submoduleOf(A, X) {
+              @a-is-contained-in-x |
+                submoduleOf(A, X)
+                [by hypothesis given-contained]
+              @conclusion-members |
+                forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+                [using tautology contained-iff-every-member-is-in a-is-contained-in-x]
+            }
+          @conclusion-contained-implies-members |
+            submoduleOf(A, X) -> forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+            [by discharge given-contained]
+        }
+      @discharge-X |
+        forall X: Submodule;
+          submoduleOf(A, X) -> forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule;
+      submoduleOf(A, X) -> forall v: Module; inSubmodule(v, A) -> inSubmodule(v, X)
+    [by generalize generalize-A]
+qed
+
+// −v is (−1)v, a scaling of v.
+theorem submoduleClosedNeg:
+  forall A: Submodule; forall v: Module; inSubmodule(v, A) -> inSubmodule(neg(v), A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @given-v-in |
+            assume inSubmodule(v, A) {
+              @v-in |
+                inSubmodule(v, A)
+                [by hypothesis given-v-in]
+              @minus-one-times-v-is-in |
+                inSubmodule(scale(negScalar(ONE_SCALAR), v), A)
+                [using specialize submoduleClosedScale(A, negScalar(ONE_SCALAR), v) v-in]
+              @minus-one-times-v-is-the-negation |
+                scale(negScalar(ONE_SCALAR), v) = neg(v)
+                [using specialize scaleByMinusOne(v)]
+              @conclusion-negation-in |
+                inSubmodule(neg(v), A)
+                [by rewrite minus-one-times-v-is-the-negation minus-one-times-v-is-in]
+            }
+          @conclusion-v-in-implies-negation-in |
+            inSubmodule(v, A) -> inSubmodule(neg(v), A)
+            [by discharge given-v-in]
+        }
+      @discharge-v |
+        forall v: Module; inSubmodule(v, A) -> inSubmodule(neg(v), A)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; inSubmodule(v, A) -> inSubmodule(neg(v), A)
+    [by generalize generalize-A]
+qed
+
+// u − v is u + (−v).
+theorem submoduleClosedSub:
+  forall A: Submodule; forall u, v: Module;
+    inSubmodule(u, A) -> inSubmodule(v, A) -> inSubmodule(sub(u, v), A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-u |
+        fix u: Module {
+          @generalize-v |
+            fix v: Module {
+              @given-u-in |
+                assume inSubmodule(u, A) {
+                  @given-v-in |
+                    assume inSubmodule(v, A) {
+                      @u-in |
+                        inSubmodule(u, A)
+                        [by hypothesis given-u-in]
+                      @v-in |
+                        inSubmodule(v, A)
+                        [by hypothesis given-v-in]
+                      @negation-in |
+                        inSubmodule(neg(v), A)
+                        [using specialize submoduleClosedNeg(A, v) v-in]
+                      @sum-in |
+                        inSubmodule(add(u, neg(v)), A)
+                        [using specialize submoduleClosedAdd(A, u, neg(v)) u-in negation-in]
+                      @difference-is-the-sum |
+                        sub(u, v) = add(u, neg(v))
+                        [using specialize definition(module.sub)(u, v)]
+                      @conclusion-difference-in |
+                        inSubmodule(sub(u, v), A)
+                        [by rewrite difference-is-the-sum sum-in]
+                    }
+                  @conclusion-v-in-implies-difference-in |
+                    inSubmodule(v, A) -> inSubmodule(sub(u, v), A)
+                    [by discharge given-v-in]
+                }
+              @conclusion-both-imply-difference-in |
+                inSubmodule(u, A) -> inSubmodule(v, A) -> inSubmodule(sub(u, v), A)
+                [by discharge given-u-in]
+            }
+          @discharge-v |
+            forall v: Module; inSubmodule(u, A) -> inSubmodule(v, A) -> inSubmodule(sub(u, v), A)
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: Module; inSubmodule(u, A) -> inSubmodule(v, A) -> inSubmodule(sub(u, v), A)
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall A: Submodule; forall u, v: Module;
+      inSubmodule(u, A) -> inSubmodule(v, A) -> inSubmodule(sub(u, v), A)
+    [by generalize generalize-A]
+qed
+
+theorem submoduleOfIsReflexive: forall A: Submodule; submoduleOf(A, A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @given-v-in |
+            assume inSubmodule(v, A) {
+              @conclusion-v-in |
+                inSubmodule(v, A)
+                [by hypothesis given-v-in]
+            }
+          @conclusion-v-in-implies-v-in |
+            inSubmodule(v, A) -> inSubmodule(v, A)
+            [by discharge given-v-in]
+        }
+      @every-member-of-a-is-in-a |
+        forall v: Module; inSubmodule(v, A) -> inSubmodule(v, A)
+        [by generalize generalize-v]
+      @conclusion-contained |
+        submoduleOf(A, A)
+        [using specialize submoduleOfFromMembers(A, A) every-member-of-a-is-in-a]
+    }
+  @conclusion |
+    forall A: Submodule; submoduleOf(A, A)
+    [by generalize generalize-A]
+qed
+
+theorem submoduleOfIsTransitive:
+  forall A, X, Y: Submodule; submoduleOf(A, X) -> submoduleOf(X, Y) -> submoduleOf(A, Y)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-Y |
+            fix Y: Submodule {
+              @given-a-below-x |
+                assume submoduleOf(A, X) {
+                  @given-x-below-y |
+                    assume submoduleOf(X, Y) {
+                      @a-below-x |
+                        submoduleOf(A, X)
+                        [by hypothesis given-a-below-x]
+                      @x-below-y |
+                        submoduleOf(X, Y)
+                        [by hypothesis given-x-below-y]
+                      @generalize-v |
+                        fix v: Module {
+                          @given-v-in-a |
+                            assume inSubmodule(v, A) {
+                              @v-in-a |
+                                inSubmodule(v, A)
+                                [by hypothesis given-v-in-a]
+                              @v-in-x |
+                                inSubmodule(v, X)
+                                [using specialize submoduleOfMember(A, X, v) a-below-x v-in-a]
+                              @conclusion-v-in-y |
+                                inSubmodule(v, Y)
+                                [using specialize submoduleOfMember(X, Y, v) x-below-y v-in-x]
+                            }
+                          @conclusion-v-in-a-implies-v-in-y |
+                            inSubmodule(v, A) -> inSubmodule(v, Y)
+                            [by discharge given-v-in-a]
+                        }
+                      @every-member-of-a-is-in-y |
+                        forall v: Module; inSubmodule(v, A) -> inSubmodule(v, Y)
+                        [by generalize generalize-v]
+                      @conclusion-contained |
+                        submoduleOf(A, Y)
+                        [using specialize submoduleOfFromMembers(A, Y) every-member-of-a-is-in-y]
+                    }
+                  @conclusion-x-below-y-implies-a-below-y |
+                    submoduleOf(X, Y) -> submoduleOf(A, Y)
+                    [by discharge given-x-below-y]
+                }
+              @conclusion-a-below-x-implies-x-below-y-implies-a-below-y |
+                submoduleOf(A, X) -> submoduleOf(X, Y) -> submoduleOf(A, Y)
+                [by discharge given-a-below-x]
+            }
+          @discharge-Y |
+            forall Y: Submodule; submoduleOf(A, X) -> submoduleOf(X, Y) -> submoduleOf(A, Y)
+            [by generalize generalize-Y]
+        }
+      @discharge-X |
+        forall X, Y: Submodule; submoduleOf(A, X) -> submoduleOf(X, Y) -> submoduleOf(A, Y)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X, Y: Submodule; submoduleOf(A, X) -> submoduleOf(X, Y) -> submoduleOf(A, Y)
+    [by generalize generalize-A]
+qed
+
+theorem submoduleOfIsAntisymmetric:
+  forall A, X: Submodule; submoduleOf(A, X) -> submoduleOf(X, A) -> A = X
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @given-a-below-x |
+            assume submoduleOf(A, X) {
+              @given-x-below-a |
+                assume submoduleOf(X, A) {
+                  @a-below-x |
+                    submoduleOf(A, X)
+                    [by hypothesis given-a-below-x]
+                  @x-below-a |
+                    submoduleOf(X, A)
+                    [by hypothesis given-x-below-a]
+                  @generalize-v |
+                    fix v: Module {
+                      @v-in-a-implies-v-in-x |
+                        inSubmodule(v, A) -> inSubmodule(v, X)
+                        [using specialize submoduleOfMember(A, X, v) a-below-x]
+                      @v-in-x-implies-v-in-a |
+                        inSubmodule(v, X) -> inSubmodule(v, A)
+                        [using specialize submoduleOfMember(X, A, v) x-below-a]
+                      @conclusion-same |
+                        inSubmodule(v, A) iff inSubmodule(v, X)
+                        [using tautology v-in-a-implies-v-in-x v-in-x-implies-v-in-a]
+                    }
+                  @every-v-in-a-iff-in-x |
+                    forall v: Module; inSubmodule(v, A) iff inSubmodule(v, X)
+                    [by generalize generalize-v]
+                  @conclusion-equal |
+                    A = X
+                    [using specialize submoduleExtensionality(A, X) every-v-in-a-iff-in-x]
+                }
+              @conclusion-x-below-a-implies-equal |
+                submoduleOf(X, A) -> A = X
+                [by discharge given-x-below-a]
+            }
+          @conclusion-a-below-x-implies-x-below-a-implies-equal |
+            submoduleOf(A, X) -> submoduleOf(X, A) -> A = X
+            [by discharge given-a-below-x]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(A, X) -> submoduleOf(X, A) -> A = X
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(A, X) -> submoduleOf(X, A) -> A = X
+    [by generalize generalize-A]
+qed
+
+theorem meetIsALowerBoundLeft: forall A, X: Submodule; submoduleOf(meet(A, X), A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-v |
+            fix v: Module {
+              @meet-member-iff-in-both |
+                inSubmodule(v, meet(A, X)) iff (inSubmodule(v, A) and inSubmodule(v, X))
+                [using specialize meetMember(A, X, v)]
+              @conclusion-meet-member-implies-member-of-a |
+                inSubmodule(v, meet(A, X)) -> inSubmodule(v, A)
+                [using tautology meet-member-iff-in-both]
+            }
+          @every-member-of-the-meet-is-in-a |
+            forall v: Module; inSubmodule(v, meet(A, X)) -> inSubmodule(v, A)
+            [by generalize generalize-v]
+          @conclusion-contained |
+            submoduleOf(meet(A, X), A)
+            [using specialize submoduleOfFromMembers(meet(A, X), A)
+              every-member-of-the-meet-is-in-a]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(meet(A, X), A)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(meet(A, X), A)
+    [by generalize generalize-A]
+qed
+
+theorem meetIsALowerBoundRight: forall A, X: Submodule; submoduleOf(meet(A, X), X)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-v |
+            fix v: Module {
+              @meet-member-iff-in-both |
+                inSubmodule(v, meet(A, X)) iff (inSubmodule(v, A) and inSubmodule(v, X))
+                [using specialize meetMember(A, X, v)]
+              @conclusion-meet-member-implies-member-of-x |
+                inSubmodule(v, meet(A, X)) -> inSubmodule(v, X)
+                [using tautology meet-member-iff-in-both]
+            }
+          @every-member-of-the-meet-is-in-x |
+            forall v: Module; inSubmodule(v, meet(A, X)) -> inSubmodule(v, X)
+            [by generalize generalize-v]
+          @conclusion-contained |
+            submoduleOf(meet(A, X), X)
+            [using specialize submoduleOfFromMembers(meet(A, X), X)
+              every-member-of-the-meet-is-in-x]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(meet(A, X), X)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(meet(A, X), X)
+    [by generalize generalize-A]
+qed
+
+theorem meetIsTheGreatestLowerBound:
+  forall Y, A, X: Submodule; submoduleOf(Y, A) -> submoduleOf(Y, X) -> submoduleOf(Y, meet(A, X))
+proof
+  @generalize-Y |
+    fix Y: Submodule {
+      @generalize-A |
+        fix A: Submodule {
+          @generalize-X |
+            fix X: Submodule {
+              @given-y-below-a |
+                assume submoduleOf(Y, A) {
+                  @given-y-below-x |
+                    assume submoduleOf(Y, X) {
+                      @y-below-a |
+                        submoduleOf(Y, A)
+                        [by hypothesis given-y-below-a]
+                      @y-below-x |
+                        submoduleOf(Y, X)
+                        [by hypothesis given-y-below-x]
+                      @generalize-v |
+                        fix v: Module {
+                          @given-v-in |
+                            assume inSubmodule(v, Y) {
+                              @v-in |
+                                inSubmodule(v, Y)
+                                [by hypothesis given-v-in]
+                              @v-in-a |
+                                inSubmodule(v, A)
+                                [using specialize submoduleOfMember(Y, A, v) y-below-a v-in]
+                              @v-in-x |
+                                inSubmodule(v, X)
+                                [using specialize submoduleOfMember(Y, X, v) y-below-x v-in]
+                              @meet-member-iff-in-both |
+                                inSubmodule(v, meet(A, X)) iff
+                                (inSubmodule(v, A) and inSubmodule(v, X))
+                                [using specialize meetMember(A, X, v)]
+                              @conclusion-v-in-meet |
+                                inSubmodule(v, meet(A, X))
+                                [using tautology meet-member-iff-in-both v-in-a v-in-x]
+                            }
+                          @conclusion-v-in-y-implies-v-in-meet |
+                            inSubmodule(v, Y) -> inSubmodule(v, meet(A, X))
+                            [by discharge given-v-in]
+                        }
+                      @every-member-of-y-is-in-the-meet |
+                        forall v: Module; inSubmodule(v, Y) -> inSubmodule(v, meet(A, X))
+                        [by generalize generalize-v]
+                      @conclusion-contained |
+                        submoduleOf(Y, meet(A, X))
+                        [using specialize submoduleOfFromMembers(Y, meet(A, X))
+                          every-member-of-y-is-in-the-meet]
+                    }
+                  @conclusion-y-below-x-implies-y-below-meet |
+                    submoduleOf(Y, X) -> submoduleOf(Y, meet(A, X))
+                    [by discharge given-y-below-x]
+                }
+              @conclusion-y-below-a-implies-y-below-x-implies-y-below-meet |
+                submoduleOf(Y, A) -> submoduleOf(Y, X) -> submoduleOf(Y, meet(A, X))
+                [by discharge given-y-below-a]
+            }
+          @discharge-X |
+            forall X: Submodule;
+              submoduleOf(Y, A) -> submoduleOf(Y, X) -> submoduleOf(Y, meet(A, X))
+            [by generalize generalize-X]
+        }
+      @discharge-A |
+        forall A, X: Submodule; submoduleOf(Y, A) -> submoduleOf(Y, X) -> submoduleOf(Y, meet(A, X))
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall Y, A, X: Submodule; submoduleOf(Y, A) -> submoduleOf(Y, X) -> submoduleOf(Y, meet(A, X))
+    [by generalize generalize-Y]
+qed
+
+// v = v + 0, with 0 in X.
+theorem joinIsAnUpperBoundLeft: forall A, X: Submodule; submoduleOf(A, join(A, X))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-v |
+            fix v: Module {
+              @given-v-in |
+                assume inSubmodule(v, A) {
+                  @v-in |
+                    inSubmodule(v, A)
+                    [by hypothesis given-v-in]
+                  @zero-in |
+                    inSubmodule(ZERO, X)
+                    [using specialize submoduleHasZero(X)]
+                  @v-plus-zero-is-v |
+                    add(v, ZERO) = v
+                    [using specialize addZeroRight(v)]
+                  @v-plus-zero-is-v-flipped |
+                    v = add(v, ZERO)
+                    [by symmetry v-plus-zero-is-v]
+                  @witness-facts |
+                    (inSubmodule(v, A) and inSubmodule(ZERO, X)) and v = add(v, ZERO)
+                    [using tautology v-in zero-in v-plus-zero-is-v-flipped]
+                  @inner-witness |
+                    exists w: Module; (inSubmodule(v, A) and inSubmodule(w, X)) and v = add(v, w)
+                    [by witness(ZERO) witness-facts]
+                  @outer-witness |
+                    exists u: Module; exists w: Module;
+                      (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                    [by witness(v) inner-witness]
+                  @join-member-iff-a-sum-exists |
+                    inSubmodule(v, join(A, X)) iff
+                    (exists u: Module; exists w: Module;
+                       (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w))
+                    [using specialize joinMember(A, X, v)]
+                  @conclusion-v-in-join |
+                    inSubmodule(v, join(A, X))
+                    [using tautology join-member-iff-a-sum-exists outer-witness]
+                }
+              @conclusion-v-in-a-implies-v-in-join |
+                inSubmodule(v, A) -> inSubmodule(v, join(A, X))
+                [by discharge given-v-in]
+            }
+          @every-member-of-a-is-in-the-join |
+            forall v: Module; inSubmodule(v, A) -> inSubmodule(v, join(A, X))
+            [by generalize generalize-v]
+          @conclusion-contained |
+            submoduleOf(A, join(A, X))
+            [using specialize submoduleOfFromMembers(A, join(A, X))
+              every-member-of-a-is-in-the-join]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(A, join(A, X))
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(A, join(A, X))
+    [by generalize generalize-A]
+qed
+
+// w = 0 + w, with 0 in A.
+theorem joinIsAnUpperBoundRight: forall A, X: Submodule; submoduleOf(X, join(A, X))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-v |
+            fix v: Module {
+              @given-v-in |
+                assume inSubmodule(v, X) {
+                  @v-in |
+                    inSubmodule(v, X)
+                    [by hypothesis given-v-in]
+                  @zero-in |
+                    inSubmodule(ZERO, A)
+                    [using specialize submoduleHasZero(A)]
+                  @zero-plus-v-is-v |
+                    add(ZERO, v) = v
+                    [using specialize addZeroLeft(v)]
+                  @zero-plus-v-is-v-flipped |
+                    v = add(ZERO, v)
+                    [by symmetry zero-plus-v-is-v]
+                  @witness-facts |
+                    (inSubmodule(ZERO, A) and inSubmodule(v, X)) and v = add(ZERO, v)
+                    [using tautology v-in zero-in zero-plus-v-is-v-flipped]
+                  @inner-witness |
+                    exists w: Module;
+                      (inSubmodule(ZERO, A) and inSubmodule(w, X)) and v = add(ZERO, w)
+                    [by witness(v) witness-facts]
+                  @outer-witness |
+                    exists u: Module; exists w: Module;
+                      (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                    [by witness(ZERO) inner-witness]
+                  @join-member-iff-a-sum-exists |
+                    inSubmodule(v, join(A, X)) iff
+                    (exists u: Module; exists w: Module;
+                       (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w))
+                    [using specialize joinMember(A, X, v)]
+                  @conclusion-v-in-join |
+                    inSubmodule(v, join(A, X))
+                    [using tautology join-member-iff-a-sum-exists outer-witness]
+                }
+              @conclusion-v-in-x-implies-v-in-join |
+                inSubmodule(v, X) -> inSubmodule(v, join(A, X))
+                [by discharge given-v-in]
+            }
+          @every-member-of-x-is-in-the-join |
+            forall v: Module; inSubmodule(v, X) -> inSubmodule(v, join(A, X))
+            [by generalize generalize-v]
+          @conclusion-contained |
+            submoduleOf(X, join(A, X))
+            [using specialize submoduleOfFromMembers(X, join(A, X))
+              every-member-of-x-is-in-the-join]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(X, join(A, X))
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(X, join(A, X))
+    [by generalize generalize-A]
+qed
+
+theorem joinIsTheLeastUpperBound:
+  forall A, X, Y: Submodule; submoduleOf(A, Y) -> submoduleOf(X, Y) -> submoduleOf(join(A, X), Y)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-Y |
+            fix Y: Submodule {
+              @given-a-below-y |
+                assume submoduleOf(A, Y) {
+                  @given-x-below-y |
+                    assume submoduleOf(X, Y) {
+                      @a-below-y |
+                        submoduleOf(A, Y)
+                        [by hypothesis given-a-below-y]
+                      @x-below-y |
+                        submoduleOf(X, Y)
+                        [by hypothesis given-x-below-y]
+                      @generalize-v |
+                        fix v: Module {
+                          @given-v-in |
+                            assume inSubmodule(v, join(A, X)) {
+                              @v-in |
+                                inSubmodule(v, join(A, X))
+                                [by hypothesis given-v-in]
+                              @join-member-iff-a-sum-exists |
+                                inSubmodule(v, join(A, X)) iff
+                                (exists u: Module; exists w: Module;
+                                   (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w))
+                                [using specialize joinMember(A, X, v)]
+                              @sum-decomposition-exists |
+                                exists u: Module; exists w: Module;
+                                  (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                                [using tautology join-member-iff-a-sum-exists v-in]
+                              @with-summand-u |
+                                unpack u: Module from sum-decomposition-exists {
+                                  @w-exists |
+                                    exists w: Module;
+                                      (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                                    [by hypothesis with-summand-u]
+                                  @with-summand-w |
+                                    unpack w: Module from w-exists {
+                                      @witness-facts |
+                                        (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                                        [by hypothesis with-summand-w]
+                                      @u-in-a |
+                                        inSubmodule(u, A)
+                                        [using tautology witness-facts]
+                                      @w-in-x |
+                                        inSubmodule(w, X)
+                                        [using tautology witness-facts]
+                                      @v-is-the-sum |
+                                        v = add(u, w)
+                                        [using tautology witness-facts]
+                                      @u-in-y |
+                                        inSubmodule(u, Y)
+                                        [using specialize submoduleOfMember(A, Y, u) a-below-y
+                                          u-in-a]
+                                      @w-in-y |
+                                        inSubmodule(w, Y)
+                                        [using specialize submoduleOfMember(X, Y, w) x-below-y
+                                          w-in-x]
+                                      @sum-in-y |
+                                        inSubmodule(add(u, w), Y)
+                                        [using specialize submoduleClosedAdd(Y, u, w) u-in-y w-in-y]
+                                      @conclusion-v-in-y |
+                                        inSubmodule(v, Y)
+                                        [by rewrite v-is-the-sum sum-in-y]
+                                    }
+                                  @conclusion-after-w |
+                                    inSubmodule(v, Y)
+                                    [by unpacked with-summand-w]
+                                }
+                              @conclusion-after-u |
+                                inSubmodule(v, Y)
+                                [by unpacked with-summand-u]
+                            }
+                          @conclusion-v-in-join-implies-v-in-y |
+                            inSubmodule(v, join(A, X)) -> inSubmodule(v, Y)
+                            [by discharge given-v-in]
+                        }
+                      @every-member-of-the-join-is-in-y |
+                        forall v: Module; inSubmodule(v, join(A, X)) -> inSubmodule(v, Y)
+                        [by generalize generalize-v]
+                      @conclusion-contained |
+                        submoduleOf(join(A, X), Y)
+                        [using specialize submoduleOfFromMembers(join(A, X), Y)
+                          every-member-of-the-join-is-in-y]
+                    }
+                  @conclusion-x-below-y-implies-join-below-y |
+                    submoduleOf(X, Y) -> submoduleOf(join(A, X), Y)
+                    [by discharge given-x-below-y]
+                }
+              @conclusion-a-below-y-implies-x-below-y-implies-join-below-y |
+                submoduleOf(A, Y) -> submoduleOf(X, Y) -> submoduleOf(join(A, X), Y)
+                [by discharge given-a-below-y]
+            }
+          @discharge-Y |
+            forall Y: Submodule;
+              submoduleOf(A, Y) -> submoduleOf(X, Y) -> submoduleOf(join(A, X), Y)
+            [by generalize generalize-Y]
+        }
+      @discharge-X |
+        forall X, Y: Submodule; submoduleOf(A, Y) -> submoduleOf(X, Y) -> submoduleOf(join(A, X), Y)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X, Y: Submodule; submoduleOf(A, Y) -> submoduleOf(X, Y) -> submoduleOf(join(A, X), Y)
+    [by generalize generalize-A]
+qed
+
+theorem bottomIsLeast: forall A: Submodule; submoduleOf(BOTTOM, A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @given-v-in |
+            assume inSubmodule(v, BOTTOM) {
+              @v-in |
+                inSubmodule(v, BOTTOM)
+                [by hypothesis given-v-in]
+              @bottom-member-iff-zero |
+                inSubmodule(v, BOTTOM) iff v = ZERO
+                [using specialize bottomMember(v)]
+              @v-is-zero |
+                v = ZERO
+                [using tautology bottom-member-iff-zero v-in]
+              @zero-in |
+                inSubmodule(ZERO, A)
+                [using specialize submoduleHasZero(A)]
+              @conclusion-v-in-a |
+                inSubmodule(v, A)
+                [by rewrite v-is-zero zero-in]
+            }
+          @conclusion-v-in-bottom-implies-v-in-a |
+            inSubmodule(v, BOTTOM) -> inSubmodule(v, A)
+            [by discharge given-v-in]
+        }
+      @every-member-of-the-bottom-is-in-a |
+        forall v: Module; inSubmodule(v, BOTTOM) -> inSubmodule(v, A)
+        [by generalize generalize-v]
+      @conclusion-contained |
+        submoduleOf(BOTTOM, A)
+        [using specialize submoduleOfFromMembers(BOTTOM, A) every-member-of-the-bottom-is-in-a]
+    }
+  @conclusion |
+    forall A: Submodule; submoduleOf(BOTTOM, A)
+    [by generalize generalize-A]
+qed
+
+theorem topIsGreatest: forall A: Submodule; submoduleOf(A, TOP)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @given-v-in |
+            assume inSubmodule(v, A) {
+              @conclusion-v-in-top |
+                inSubmodule(v, TOP)
+                [using specialize topMember(v)]
+            }
+          @conclusion-v-in-a-implies-v-in-top |
+            inSubmodule(v, A) -> inSubmodule(v, TOP)
+            [by discharge given-v-in]
+        }
+      @every-member-of-a-is-in-the-top |
+        forall v: Module; inSubmodule(v, A) -> inSubmodule(v, TOP)
+        [by generalize generalize-v]
+      @conclusion-contained |
+        submoduleOf(A, TOP)
+        [using specialize submoduleOfFromMembers(A, TOP) every-member-of-a-is-in-the-top]
+    }
+  @conclusion |
+    forall A: Submodule; submoduleOf(A, TOP)
+    [by generalize generalize-A]
+qed
+
+theorem meetIsCommutative: forall A, X: Submodule; meet(A, X) = meet(X, A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @below-x |
+            submoduleOf(meet(A, X), X)
+            [using specialize meetIsALowerBoundRight(A, X)]
+          @below-a |
+            submoduleOf(meet(A, X), A)
+            [using specialize meetIsALowerBoundLeft(A, X)]
+          @meet-a-x-below-meet-x-a |
+            submoduleOf(meet(A, X), meet(X, A))
+            [using specialize meetIsTheGreatestLowerBound(meet(A, X), X, A) below-x below-a]
+          @below-a-again |
+            submoduleOf(meet(X, A), A)
+            [using specialize meetIsALowerBoundRight(X, A)]
+          @below-x-again |
+            submoduleOf(meet(X, A), X)
+            [using specialize meetIsALowerBoundLeft(X, A)]
+          @meet-x-a-below-meet-a-x |
+            submoduleOf(meet(X, A), meet(A, X))
+            [using specialize meetIsTheGreatestLowerBound(meet(X, A), A, X) below-a-again
+              below-x-again]
+          @conclusion-equal |
+            meet(A, X) = meet(X, A)
+            [using specialize submoduleOfIsAntisymmetric(meet(A, X), meet(X, A))
+              meet-a-x-below-meet-x-a meet-x-a-below-meet-a-x]
+        }
+      @discharge-X |
+        forall X: Submodule; meet(A, X) = meet(X, A)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; meet(A, X) = meet(X, A)
+    [by generalize generalize-A]
+qed
+
+theorem joinIsCommutative: forall A, X: Submodule; join(A, X) = join(X, A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @a-below |
+            submoduleOf(A, join(X, A))
+            [using specialize joinIsAnUpperBoundRight(X, A)]
+          @x-below |
+            submoduleOf(X, join(X, A))
+            [using specialize joinIsAnUpperBoundLeft(X, A)]
+          @join-a-x-below-join-x-a |
+            submoduleOf(join(A, X), join(X, A))
+            [using specialize joinIsTheLeastUpperBound(A, X, join(X, A)) a-below x-below]
+          @x-below-again |
+            submoduleOf(X, join(A, X))
+            [using specialize joinIsAnUpperBoundRight(A, X)]
+          @a-below-again |
+            submoduleOf(A, join(A, X))
+            [using specialize joinIsAnUpperBoundLeft(A, X)]
+          @join-x-a-below-join-a-x |
+            submoduleOf(join(X, A), join(A, X))
+            [using specialize joinIsTheLeastUpperBound(X, A, join(A, X)) x-below-again
+              a-below-again]
+          @conclusion-equal |
+            join(A, X) = join(X, A)
+            [using specialize submoduleOfIsAntisymmetric(join(A, X), join(X, A))
+              join-a-x-below-join-x-a join-x-a-below-join-a-x]
+        }
+      @discharge-X |
+        forall X: Submodule; join(A, X) = join(X, A)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; join(A, X) = join(X, A)
+    [by generalize generalize-A]
+qed
+
+theorem meetIsIdempotent: forall A: Submodule; meet(A, A) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @submodule-is-below-itself |
+        submoduleOf(A, A)
+        [using specialize submoduleOfIsReflexive(A)]
+      @meet-a-a-below-a |
+        submoduleOf(meet(A, A), A)
+        [using specialize meetIsALowerBoundLeft(A, A)]
+      @a-below-meet-a-a |
+        submoduleOf(A, meet(A, A))
+        [using specialize meetIsTheGreatestLowerBound(A, A, A) submodule-is-below-itself
+          submodule-is-below-itself]
+      @conclusion-equal |
+        meet(A, A) = A
+        [using specialize submoduleOfIsAntisymmetric(meet(A, A), A) meet-a-a-below-a
+          a-below-meet-a-a]
+    }
+  @conclusion |
+    forall A: Submodule; meet(A, A) = A
+    [by generalize generalize-A]
+qed
+
+theorem joinIsIdempotent: forall A: Submodule; join(A, A) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @submodule-is-below-itself |
+        submoduleOf(A, A)
+        [using specialize submoduleOfIsReflexive(A)]
+      @join-a-a-below-a |
+        submoduleOf(join(A, A), A)
+        [using specialize joinIsTheLeastUpperBound(A, A, A) submodule-is-below-itself
+          submodule-is-below-itself]
+      @a-below-join-a-a |
+        submoduleOf(A, join(A, A))
+        [using specialize joinIsAnUpperBoundLeft(A, A)]
+      @conclusion-equal |
+        join(A, A) = A
+        [using specialize submoduleOfIsAntisymmetric(join(A, A), A) join-a-a-below-a
+          a-below-join-a-a]
+    }
+  @conclusion |
+    forall A: Submodule; join(A, A) = A
+    [by generalize generalize-A]
+qed
+
+theorem meetIsAssociative: forall A, X, Y: Submodule; meet(meet(A, X), Y) = meet(A, meet(X, Y))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-Y |
+            fix Y: Submodule {
+              @left-below-meet-a-x |
+                submoduleOf(meet(meet(A, X), Y), meet(A, X))
+                [using specialize meetIsALowerBoundLeft(meet(A, X), Y)]
+              @left-below-y |
+                submoduleOf(meet(meet(A, X), Y), Y)
+                [using specialize meetIsALowerBoundRight(meet(A, X), Y)]
+              @meet-a-x-below-a |
+                submoduleOf(meet(A, X), A)
+                [using specialize meetIsALowerBoundLeft(A, X)]
+              @meet-a-x-below-x |
+                submoduleOf(meet(A, X), X)
+                [using specialize meetIsALowerBoundRight(A, X)]
+              @left-below-a |
+                submoduleOf(meet(meet(A, X), Y), A)
+                [using specialize submoduleOfIsTransitive(meet(meet(A, X), Y), meet(A, X), A)
+                  left-below-meet-a-x meet-a-x-below-a]
+              @left-below-x |
+                submoduleOf(meet(meet(A, X), Y), X)
+                [using specialize submoduleOfIsTransitive(meet(meet(A, X), Y), meet(A, X), X)
+                  left-below-meet-a-x meet-a-x-below-x]
+              @left-below-meet-x-y |
+                submoduleOf(meet(meet(A, X), Y), meet(X, Y))
+                [using specialize meetIsTheGreatestLowerBound(meet(meet(A, X), Y), X, Y)
+                  left-below-x left-below-y]
+              @meet-meet-a-x-y-below-meet-a-meet-x-y |
+                submoduleOf(meet(meet(A, X), Y), meet(A, meet(X, Y)))
+                [using specialize meetIsTheGreatestLowerBound(meet(meet(A, X), Y), A, meet(X, Y))
+                  left-below-a left-below-meet-x-y]
+              @right-below-a |
+                submoduleOf(meet(A, meet(X, Y)), A)
+                [using specialize meetIsALowerBoundLeft(A, meet(X, Y))]
+              @right-below-meet-x-y |
+                submoduleOf(meet(A, meet(X, Y)), meet(X, Y))
+                [using specialize meetIsALowerBoundRight(A, meet(X, Y))]
+              @meet-x-y-below-x |
+                submoduleOf(meet(X, Y), X)
+                [using specialize meetIsALowerBoundLeft(X, Y)]
+              @meet-x-y-below-y |
+                submoduleOf(meet(X, Y), Y)
+                [using specialize meetIsALowerBoundRight(X, Y)]
+              @right-below-x |
+                submoduleOf(meet(A, meet(X, Y)), X)
+                [using specialize submoduleOfIsTransitive(meet(A, meet(X, Y)), meet(X, Y), X)
+                  right-below-meet-x-y meet-x-y-below-x]
+              @right-below-y |
+                submoduleOf(meet(A, meet(X, Y)), Y)
+                [using specialize submoduleOfIsTransitive(meet(A, meet(X, Y)), meet(X, Y), Y)
+                  right-below-meet-x-y meet-x-y-below-y]
+              @right-below-meet-a-x |
+                submoduleOf(meet(A, meet(X, Y)), meet(A, X))
+                [using specialize meetIsTheGreatestLowerBound(meet(A, meet(X, Y)), A, X)
+                  right-below-a right-below-x]
+              @meet-a-meet-x-y-below-meet-meet-a-x-y |
+                submoduleOf(meet(A, meet(X, Y)), meet(meet(A, X), Y))
+                [using specialize meetIsTheGreatestLowerBound(meet(A, meet(X, Y)), meet(A, X), Y)
+                  right-below-meet-a-x right-below-y]
+              @conclusion-equal |
+                meet(meet(A, X), Y) = meet(A, meet(X, Y))
+                [using specialize submoduleOfIsAntisymmetric(meet(meet(A, X), Y),
+                  meet(A, meet(X, Y))) meet-meet-a-x-y-below-meet-a-meet-x-y
+                  meet-a-meet-x-y-below-meet-meet-a-x-y]
+            }
+          @discharge-Y |
+            forall Y: Submodule; meet(meet(A, X), Y) = meet(A, meet(X, Y))
+            [by generalize generalize-Y]
+        }
+      @discharge-X |
+        forall X, Y: Submodule; meet(meet(A, X), Y) = meet(A, meet(X, Y))
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X, Y: Submodule; meet(meet(A, X), Y) = meet(A, meet(X, Y))
+    [by generalize generalize-A]
+qed
+
+theorem joinIsAssociative: forall A, X, Y: Submodule; join(join(A, X), Y) = join(A, join(X, Y))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-Y |
+            fix Y: Submodule {
+              @a-below-join-a-x |
+                submoduleOf(A, join(A, X))
+                [using specialize joinIsAnUpperBoundLeft(A, X)]
+              @x-below-join-a-x |
+                submoduleOf(X, join(A, X))
+                [using specialize joinIsAnUpperBoundRight(A, X)]
+              @join-a-x-below-left |
+                submoduleOf(join(A, X), join(join(A, X), Y))
+                [using specialize joinIsAnUpperBoundLeft(join(A, X), Y)]
+              @y-below-left |
+                submoduleOf(Y, join(join(A, X), Y))
+                [using specialize joinIsAnUpperBoundRight(join(A, X), Y)]
+              @a-below-left |
+                submoduleOf(A, join(join(A, X), Y))
+                [using specialize submoduleOfIsTransitive(A, join(A, X), join(join(A, X), Y))
+                  a-below-join-a-x join-a-x-below-left]
+              @x-below-left |
+                submoduleOf(X, join(join(A, X), Y))
+                [using specialize submoduleOfIsTransitive(X, join(A, X), join(join(A, X), Y))
+                  x-below-join-a-x join-a-x-below-left]
+              @join-x-y-below-left |
+                submoduleOf(join(X, Y), join(join(A, X), Y))
+                [using specialize joinIsTheLeastUpperBound(X, Y, join(join(A, X), Y)) x-below-left
+                  y-below-left]
+              @join-a-join-x-y-below-join-join-a-x-y |
+                submoduleOf(join(A, join(X, Y)), join(join(A, X), Y))
+                [using specialize joinIsTheLeastUpperBound(A, join(X, Y), join(join(A, X), Y))
+                  a-below-left join-x-y-below-left]
+              @x-below-join-x-y |
+                submoduleOf(X, join(X, Y))
+                [using specialize joinIsAnUpperBoundLeft(X, Y)]
+              @y-below-join-x-y |
+                submoduleOf(Y, join(X, Y))
+                [using specialize joinIsAnUpperBoundRight(X, Y)]
+              @join-x-y-below-right |
+                submoduleOf(join(X, Y), join(A, join(X, Y)))
+                [using specialize joinIsAnUpperBoundRight(A, join(X, Y))]
+              @a-below-right |
+                submoduleOf(A, join(A, join(X, Y)))
+                [using specialize joinIsAnUpperBoundLeft(A, join(X, Y))]
+              @x-below-right |
+                submoduleOf(X, join(A, join(X, Y)))
+                [using specialize submoduleOfIsTransitive(X, join(X, Y), join(A, join(X, Y)))
+                  x-below-join-x-y join-x-y-below-right]
+              @y-below-right |
+                submoduleOf(Y, join(A, join(X, Y)))
+                [using specialize submoduleOfIsTransitive(Y, join(X, Y), join(A, join(X, Y)))
+                  y-below-join-x-y join-x-y-below-right]
+              @join-a-x-below-right |
+                submoduleOf(join(A, X), join(A, join(X, Y)))
+                [using specialize joinIsTheLeastUpperBound(A, X, join(A, join(X, Y))) a-below-right
+                  x-below-right]
+              @join-join-a-x-y-below-join-a-join-x-y |
+                submoduleOf(join(join(A, X), Y), join(A, join(X, Y)))
+                [using specialize joinIsTheLeastUpperBound(join(A, X), Y, join(A, join(X, Y)))
+                  join-a-x-below-right y-below-right]
+              @conclusion-equal |
+                join(join(A, X), Y) = join(A, join(X, Y))
+                [using specialize submoduleOfIsAntisymmetric(join(join(A, X), Y),
+                  join(A, join(X, Y))) join-join-a-x-y-below-join-a-join-x-y
+                  join-a-join-x-y-below-join-join-a-x-y]
+            }
+          @discharge-Y |
+            forall Y: Submodule; join(join(A, X), Y) = join(A, join(X, Y))
+            [by generalize generalize-Y]
+        }
+      @discharge-X |
+        forall X, Y: Submodule; join(join(A, X), Y) = join(A, join(X, Y))
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X, Y: Submodule; join(join(A, X), Y) = join(A, join(X, Y))
+    [by generalize generalize-A]
+qed
+
+theorem meetAbsorbsJoin: forall A, X: Submodule; meet(A, join(A, X)) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @submodule-is-below-itself |
+            submoduleOf(A, A)
+            [using specialize submoduleOfIsReflexive(A)]
+          @a-below-join |
+            submoduleOf(A, join(A, X))
+            [using specialize joinIsAnUpperBoundLeft(A, X)]
+          @meet-a-join-a-x-below-a |
+            submoduleOf(meet(A, join(A, X)), A)
+            [using specialize meetIsALowerBoundLeft(A, join(A, X))]
+          @a-below-meet-a-join-a-x |
+            submoduleOf(A, meet(A, join(A, X)))
+            [using specialize meetIsTheGreatestLowerBound(A, A, join(A, X))
+              submodule-is-below-itself a-below-join]
+          @conclusion-equal |
+            meet(A, join(A, X)) = A
+            [using specialize submoduleOfIsAntisymmetric(meet(A, join(A, X)), A)
+              meet-a-join-a-x-below-a a-below-meet-a-join-a-x]
+        }
+      @discharge-X |
+        forall X: Submodule; meet(A, join(A, X)) = A
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; meet(A, join(A, X)) = A
+    [by generalize generalize-A]
+qed
+
+theorem joinAbsorbsMeet: forall A, X: Submodule; join(A, meet(A, X)) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @submodule-is-below-itself |
+            submoduleOf(A, A)
+            [using specialize submoduleOfIsReflexive(A)]
+          @meet-below-a |
+            submoduleOf(meet(A, X), A)
+            [using specialize meetIsALowerBoundLeft(A, X)]
+          @join-a-meet-a-x-below-a |
+            submoduleOf(join(A, meet(A, X)), A)
+            [using specialize joinIsTheLeastUpperBound(A, meet(A, X), A) submodule-is-below-itself
+              meet-below-a]
+          @a-below-join-a-meet-a-x |
+            submoduleOf(A, join(A, meet(A, X)))
+            [using specialize joinIsAnUpperBoundLeft(A, meet(A, X))]
+          @conclusion-equal |
+            join(A, meet(A, X)) = A
+            [using specialize submoduleOfIsAntisymmetric(join(A, meet(A, X)), A)
+              join-a-meet-a-x-below-a a-below-join-a-meet-a-x]
+        }
+      @discharge-X |
+        forall X: Submodule; join(A, meet(A, X)) = A
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; join(A, meet(A, X)) = A
+    [by generalize generalize-A]
+qed
+
+theorem meetWithTopIsIdentity: forall A: Submodule; meet(A, TOP) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @submodule-is-below-itself |
+        submoduleOf(A, A)
+        [using specialize submoduleOfIsReflexive(A)]
+      @below-top |
+        submoduleOf(A, TOP)
+        [using specialize topIsGreatest(A)]
+      @meet-a-top-below-a |
+        submoduleOf(meet(A, TOP), A)
+        [using specialize meetIsALowerBoundLeft(A, TOP)]
+      @a-below-meet-a-top |
+        submoduleOf(A, meet(A, TOP))
+        [using specialize meetIsTheGreatestLowerBound(A, A, TOP) submodule-is-below-itself
+          below-top]
+      @conclusion-equal |
+        meet(A, TOP) = A
+        [using specialize submoduleOfIsAntisymmetric(meet(A, TOP), A) meet-a-top-below-a
+          a-below-meet-a-top]
+    }
+  @conclusion |
+    forall A: Submodule; meet(A, TOP) = A
+    [by generalize generalize-A]
+qed
+
+theorem joinWithBottomIsIdentity: forall A: Submodule; join(A, BOTTOM) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @submodule-is-below-itself |
+        submoduleOf(A, A)
+        [using specialize submoduleOfIsReflexive(A)]
+      @bottom-below-a |
+        submoduleOf(BOTTOM, A)
+        [using specialize bottomIsLeast(A)]
+      @join-a-bottom-below-a |
+        submoduleOf(join(A, BOTTOM), A)
+        [using specialize joinIsTheLeastUpperBound(A, BOTTOM, A) submodule-is-below-itself
+          bottom-below-a]
+      @a-below-join-a-bottom |
+        submoduleOf(A, join(A, BOTTOM))
+        [using specialize joinIsAnUpperBoundLeft(A, BOTTOM)]
+      @conclusion-equal |
+        join(A, BOTTOM) = A
+        [using specialize submoduleOfIsAntisymmetric(join(A, BOTTOM), A) join-a-bottom-below-a
+          a-below-join-a-bottom]
+    }
+  @conclusion |
+    forall A: Submodule; join(A, BOTTOM) = A
+    [by generalize generalize-A]
+qed
+
+theorem meetWithBottomIsBottom: forall A: Submodule; meet(A, BOTTOM) = BOTTOM
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @meet-a-bottom-below-bottom |
+        submoduleOf(meet(A, BOTTOM), BOTTOM)
+        [using specialize meetIsALowerBoundRight(A, BOTTOM)]
+      @bottom-below-meet-a-bottom |
+        submoduleOf(BOTTOM, meet(A, BOTTOM))
+        [using specialize bottomIsLeast(meet(A, BOTTOM))]
+      @conclusion-equal |
+        meet(A, BOTTOM) = BOTTOM
+        [using specialize submoduleOfIsAntisymmetric(meet(A, BOTTOM), BOTTOM)
+          meet-a-bottom-below-bottom bottom-below-meet-a-bottom]
+    }
+  @conclusion |
+    forall A: Submodule; meet(A, BOTTOM) = BOTTOM
+    [by generalize generalize-A]
+qed
+
+theorem joinWithTopIsTop: forall A: Submodule; join(A, TOP) = TOP
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @join-a-top-below-top |
+        submoduleOf(join(A, TOP), TOP)
+        [using specialize topIsGreatest(join(A, TOP))]
+      @top-below-join-a-top |
+        submoduleOf(TOP, join(A, TOP))
+        [using specialize joinIsAnUpperBoundRight(A, TOP)]
+      @conclusion-equal |
+        join(A, TOP) = TOP
+        [using specialize submoduleOfIsAntisymmetric(join(A, TOP), TOP) join-a-top-below-top
+          top-below-join-a-top]
+    }
+  @conclusion |
+    forall A: Submodule; join(A, TOP) = TOP
+    [by generalize generalize-A]
+qed
+
+// A is contained in X exactly when their meet is A.
+theorem submoduleOfIffMeetIsLeft: forall A, X: Submodule; submoduleOf(A, X) iff meet(A, X) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @given-contained |
+            assume submoduleOf(A, X) {
+              @a-is-contained-in-x |
+                submoduleOf(A, X)
+                [by hypothesis given-contained]
+              @submodule-is-below-itself |
+                submoduleOf(A, A)
+                [using specialize submoduleOfIsReflexive(A)]
+              @meet-a-x-below-a |
+                submoduleOf(meet(A, X), A)
+                [using specialize meetIsALowerBoundLeft(A, X)]
+              @a-below-meet-a-x |
+                submoduleOf(A, meet(A, X))
+                [using specialize meetIsTheGreatestLowerBound(A, A, X) submodule-is-below-itself
+                  a-is-contained-in-x]
+              @conclusion-equal |
+                meet(A, X) = A
+                [using specialize submoduleOfIsAntisymmetric(meet(A, X), A) meet-a-x-below-a
+                  a-below-meet-a-x]
+            }
+          @contained-implies-meet |
+            submoduleOf(A, X) -> meet(A, X) = A
+            [by discharge given-contained]
+          @given-meet |
+            assume meet(A, X) = A {
+              @meet-is-a |
+                meet(A, X) = A
+                [by hypothesis given-meet]
+              @meet-below-x |
+                submoduleOf(meet(A, X), X)
+                [using specialize meetIsALowerBoundRight(A, X)]
+              @conclusion-a-below-x |
+                submoduleOf(A, X)
+                [by rewrite meet-is-a meet-below-x]
+            }
+          @meet-implies-contained |
+            meet(A, X) = A -> submoduleOf(A, X)
+            [by discharge given-meet]
+          @conclusion-contained-iff-meet-is-left |
+            submoduleOf(A, X) iff meet(A, X) = A
+            [by make_equivalence contained-implies-meet meet-implies-contained]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(A, X) iff meet(A, X) = A
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(A, X) iff meet(A, X) = A
+    [by generalize generalize-A]
+qed
+
+// A is contained in X exactly when their join is X.
+theorem submoduleOfIffJoinIsRight: forall A, X: Submodule; submoduleOf(A, X) iff join(A, X) = X
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @given-contained |
+            assume submoduleOf(A, X) {
+              @a-is-contained-in-x |
+                submoduleOf(A, X)
+                [by hypothesis given-contained]
+              @submodule-is-below-itself |
+                submoduleOf(X, X)
+                [using specialize submoduleOfIsReflexive(X)]
+              @join-a-x-below-x |
+                submoduleOf(join(A, X), X)
+                [using specialize joinIsTheLeastUpperBound(A, X, X) a-is-contained-in-x
+                  submodule-is-below-itself]
+              @x-below-join-a-x |
+                submoduleOf(X, join(A, X))
+                [using specialize joinIsAnUpperBoundRight(A, X)]
+              @conclusion-equal |
+                join(A, X) = X
+                [using specialize submoduleOfIsAntisymmetric(join(A, X), X) join-a-x-below-x
+                  x-below-join-a-x]
+            }
+          @contained-implies-join |
+            submoduleOf(A, X) -> join(A, X) = X
+            [by discharge given-contained]
+          @given-join |
+            assume join(A, X) = X {
+              @join-is-x |
+                join(A, X) = X
+                [by hypothesis given-join]
+              @a-below-join |
+                submoduleOf(A, join(A, X))
+                [using specialize joinIsAnUpperBoundLeft(A, X)]
+              @conclusion-a-below-x |
+                submoduleOf(A, X)
+                [by rewrite join-is-x a-below-join]
+            }
+          @join-implies-contained |
+            join(A, X) = X -> submoduleOf(A, X)
+            [by discharge given-join]
+          @conclusion-contained-iff-join-is-right |
+            submoduleOf(A, X) iff join(A, X) = X
+            [by make_equivalence contained-implies-join join-implies-contained]
+        }
+      @discharge-X |
+        forall X: Submodule; submoduleOf(A, X) iff join(A, X) = X
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; submoduleOf(A, X) iff join(A, X) = X
+    [by generalize generalize-A]
+qed
+
+// The modular law: for A inside Y, A + (X ∩ Y) = (A + X) ∩ Y. The inclusion from right to left
+// recovers the second summand of v = u + w as w = (−u) + v, which lies in Y because u does.
+theorem theSubmodulesAreModular:
+  forall A, X, Y: Submodule; submoduleOf(A, Y) -> join(A, meet(X, Y)) = meet(join(A, X), Y)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-Y |
+            fix Y: Submodule {
+              @given-a-below-y |
+                assume submoduleOf(A, Y) {
+                  @a-below-y |
+                    submoduleOf(A, Y)
+                    [by hypothesis given-a-below-y]
+                  @a-below-join |
+                    submoduleOf(A, join(A, X))
+                    [using specialize joinIsAnUpperBoundLeft(A, X)]
+                  @a-below-meet |
+                    submoduleOf(A, meet(join(A, X), Y))
+                    [using specialize meetIsTheGreatestLowerBound(A, join(A, X), Y) a-below-join
+                      a-below-y]
+                  @meet-below-x |
+                    submoduleOf(meet(X, Y), X)
+                    [using specialize meetIsALowerBoundLeft(X, Y)]
+                  @x-below-join |
+                    submoduleOf(X, join(A, X))
+                    [using specialize joinIsAnUpperBoundRight(A, X)]
+                  @meet-below-join |
+                    submoduleOf(meet(X, Y), join(A, X))
+                    [using specialize submoduleOfIsTransitive(meet(X, Y), X, join(A, X))
+                      meet-below-x x-below-join]
+                  @meet-below-y |
+                    submoduleOf(meet(X, Y), Y)
+                    [using specialize meetIsALowerBoundRight(X, Y)]
+                  @meet-below-target |
+                    submoduleOf(meet(X, Y), meet(join(A, X), Y))
+                    [using specialize meetIsTheGreatestLowerBound(meet(X, Y), join(A, X), Y)
+                      meet-below-join meet-below-y]
+                  @join-a-meet-x-y-below-meet-join-a-x-y |
+                    submoduleOf(join(A, meet(X, Y)), meet(join(A, X), Y))
+                    [using specialize joinIsTheLeastUpperBound(A, meet(X, Y), meet(join(A, X), Y))
+                      a-below-meet meet-below-target]
+                  @generalize-v |
+                    fix v: Module {
+                      @given-v-in |
+                        assume inSubmodule(v, meet(join(A, X), Y)) {
+                          @v-in |
+                            inSubmodule(v, meet(join(A, X), Y))
+                            [by hypothesis given-v-in]
+                          @meet-member |
+                            inSubmodule(v, meet(join(A, X), Y)) iff
+                            (inSubmodule(v, join(A, X)) and inSubmodule(v, Y))
+                            [using specialize meetMember(join(A, X), Y, v)]
+                          @v-in-join |
+                            inSubmodule(v, join(A, X))
+                            [using tautology meet-member v-in]
+                          @v-in-y |
+                            inSubmodule(v, Y)
+                            [using tautology meet-member v-in]
+                          @join-member |
+                            inSubmodule(v, join(A, X)) iff
+                            (exists u: Module; exists w: Module;
+                               (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w))
+                            [using specialize joinMember(A, X, v)]
+                          @sum-decomposition-exists |
+                            exists u: Module; exists w: Module;
+                              (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                            [using tautology join-member v-in-join]
+                          @with-summand-u |
+                            unpack u: Module from sum-decomposition-exists {
+                              @w-exists |
+                                exists w: Module;
+                                  (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                                [by hypothesis with-summand-u]
+                              @with-summand-w |
+                                unpack w: Module from w-exists {
+                                  @witness-facts |
+                                    (inSubmodule(u, A) and inSubmodule(w, X)) and v = add(u, w)
+                                    [by hypothesis with-summand-w]
+                                  @u-in-a |
+                                    inSubmodule(u, A)
+                                    [using tautology witness-facts]
+                                  @w-in-x |
+                                    inSubmodule(w, X)
+                                    [using tautology witness-facts]
+                                  @v-is-the-sum |
+                                    v = add(u, w)
+                                    [using tautology witness-facts]
+                                  @u-in-y |
+                                    inSubmodule(u, Y)
+                                    [using specialize submoduleOfMember(A, Y, u) a-below-y u-in-a]
+                                  @negation-in-y |
+                                    inSubmodule(neg(u), Y)
+                                    [using specialize submoduleClosedNeg(Y, u) u-in-y]
+                                  @negation-plus-v-in-y |
+                                    inSubmodule(add(neg(u), v), Y)
+                                    [using specialize submoduleClosedAdd(Y, neg(u), v) negation-in-y
+                                      v-in-y]
+                                  @neg-u-plus-u-plus-w-regroups |
+                                    add(add(neg(u), u), w) = add(neg(u), add(u, w))
+                                    [using specialize addIsAssociative(neg(u), u, w)]
+                                  @neg-u-plus-u-is-zero |
+                                    add(neg(u), u) = ZERO
+                                    [using specialize addNegLeft(u)]
+                                  @zero-plus-w |
+                                    add(ZERO, w) = w
+                                    [using specialize addZeroLeft(w)]
+                                  @zero-plus-w-is-neg-u-plus-u-plus-w |
+                                    add(ZERO, w) = add(neg(u), add(u, w))
+                                    [by rewrite neg-u-plus-u-is-zero neg-u-plus-u-plus-w-regroups]
+                                  @w-is-the-difference-of-sums |
+                                    w = add(neg(u), add(u, w))
+                                    [by rewrite zero-plus-w zero-plus-w-is-neg-u-plus-u-plus-w]
+                                  @w-is-negation-plus-v |
+                                    w = add(neg(u), v)
+                                    [by rewrite v-is-the-sum w-is-the-difference-of-sums]
+                                  @w-in-y |
+                                    inSubmodule(w, Y)
+                                    [by rewrite w-is-negation-plus-v negation-plus-v-in-y]
+                                  @w-meet-member |
+                                    inSubmodule(w, meet(X, Y)) iff
+                                    (inSubmodule(w, X) and inSubmodule(w, Y))
+                                    [using specialize meetMember(X, Y, w)]
+                                  @w-in-meet |
+                                    inSubmodule(w, meet(X, Y))
+                                    [using tautology w-meet-member w-in-x w-in-y]
+                                  @witness-facts-for-meet |
+                                    (inSubmodule(u, A) and inSubmodule(w, meet(X, Y))) and
+                                    v = add(u, w)
+                                    [using tautology u-in-a w-in-meet v-is-the-sum]
+                                  @inner-witness |
+                                    exists x: Module;
+                                      (inSubmodule(u, A) and inSubmodule(x, meet(X, Y))) and
+                                      v = add(u, x)
+                                    [by witness(w) witness-facts-for-meet]
+                                  @outer-witness |
+                                    exists y: Module; exists x: Module;
+                                      (inSubmodule(y, A) and inSubmodule(x, meet(X, Y))) and
+                                      v = add(y, x)
+                                    [by witness(u) inner-witness]
+                                  @target-member |
+                                    inSubmodule(v, join(A, meet(X, Y))) iff
+                                    (exists y: Module; exists x: Module;
+                                       (inSubmodule(y, A) and inSubmodule(x, meet(X, Y))) and
+                                       v = add(y, x))
+                                    [using specialize joinMember(A, meet(X, Y), v)]
+                                  @conclusion-v-in-target |
+                                    inSubmodule(v, join(A, meet(X, Y)))
+                                    [using tautology target-member outer-witness]
+                                }
+                              @conclusion-after-w |
+                                inSubmodule(v, join(A, meet(X, Y)))
+                                [by unpacked with-summand-w]
+                            }
+                          @conclusion-after-u |
+                            inSubmodule(v, join(A, meet(X, Y)))
+                            [by unpacked with-summand-u]
+                        }
+                      @conclusion-v-in-target-implies-v-in-join |
+                        inSubmodule(v, meet(join(A, X), Y)) -> inSubmodule(v, join(A, meet(X, Y)))
+                        [by discharge given-v-in]
+                    }
+                  @every-member-of-the-meet-is-in-the-join |
+                    forall v: Module;
+                      inSubmodule(v, meet(join(A, X), Y)) -> inSubmodule(v, join(A, meet(X, Y)))
+                    [by generalize generalize-v]
+                  @meet-join-a-x-y-below-join-a-meet-x-y |
+                    submoduleOf(meet(join(A, X), Y), join(A, meet(X, Y)))
+                    [using specialize submoduleOfFromMembers(meet(join(A, X), Y),
+                      join(A, meet(X, Y))) every-member-of-the-meet-is-in-the-join]
+                  @conclusion-equal |
+                    join(A, meet(X, Y)) = meet(join(A, X), Y)
+                    [using specialize submoduleOfIsAntisymmetric(join(A, meet(X, Y)),
+                      meet(join(A, X), Y)) join-a-meet-x-y-below-meet-join-a-x-y
+                      meet-join-a-x-y-below-join-a-meet-x-y]
+                }
+              @conclusion-a-below-y-implies-modular-equation |
+                submoduleOf(A, Y) -> join(A, meet(X, Y)) = meet(join(A, X), Y)
+                [by discharge given-a-below-y]
+            }
+          @discharge-Y |
+            forall Y: Submodule; submoduleOf(A, Y) -> join(A, meet(X, Y)) = meet(join(A, X), Y)
+            [by generalize generalize-Y]
+        }
+      @discharge-X |
+        forall X, Y: Submodule; submoduleOf(A, Y) -> join(A, meet(X, Y)) = meet(join(A, X), Y)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X, Y: Submodule; submoduleOf(A, Y) -> join(A, meet(X, Y)) = meet(join(A, X), Y)
+    [by generalize generalize-A]
+qed
+
+lemma theFixedSubmoduleHoldsZero: inFixed(ZERO)
+proof
+  @fixed-iff-in-fixed-submodule |
+    inFixed(ZERO) iff inSubmodule(ZERO, FIXED_SUBMODULE)
+    [using specialize definition(inFixed)(ZERO)]
+  @zero-in |
+    inSubmodule(ZERO, FIXED_SUBMODULE)
+    [using specialize submoduleHasZero(FIXED_SUBMODULE)]
+  @conclusion |
+    inFixed(ZERO)
+    [using tautology fixed-iff-in-fixed-submodule zero-in]
+qed
+
+lemma theFixedSubmoduleIsClosedUnderAdd:
+  forall u, v: Module; inFixed(u) -> inFixed(v) -> inFixed(add(u, v))
+proof
+  @generalize-u |
+    fix u: Module {
+      @generalize-v |
+        fix v: Module {
+          @u-fixed-iff-in-fixed-submodule |
+            inFixed(u) iff inSubmodule(u, FIXED_SUBMODULE)
+            [using specialize definition(inFixed)(u)]
+          @v-fixed-iff-in-fixed-submodule |
+            inFixed(v) iff inSubmodule(v, FIXED_SUBMODULE)
+            [using specialize definition(inFixed)(v)]
+          @sum-fixed-iff-in-fixed-submodule |
+            inFixed(add(u, v)) iff inSubmodule(add(u, v), FIXED_SUBMODULE)
+            [using specialize definition(inFixed)(add(u, v))]
+          @fixed-submodule-closed-under-add-at-u-v |
+            inSubmodule(u, FIXED_SUBMODULE) ->
+            inSubmodule(v, FIXED_SUBMODULE) ->
+            inSubmodule(add(u, v), FIXED_SUBMODULE)
+            [using specialize submoduleClosedAdd(FIXED_SUBMODULE, u, v)]
+          @conclusion-fixed-is-closed-under-add |
+            inFixed(u) -> inFixed(v) -> inFixed(add(u, v))
+            [using tautology u-fixed-iff-in-fixed-submodule v-fixed-iff-in-fixed-submodule
+              sum-fixed-iff-in-fixed-submodule fixed-submodule-closed-under-add-at-u-v]
+        }
+      @discharge-v |
+        forall v: Module; inFixed(u) -> inFixed(v) -> inFixed(add(u, v))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Module; inFixed(u) -> inFixed(v) -> inFixed(add(u, v))
+    [by generalize generalize-u]
+qed
+
+lemma theFixedSubmoduleIsClosedUnderScale:
+  forall a: Scalar; forall v: Module; inFixed(v) -> inFixed(scale(a, v))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Module {
+          @v-fixed-iff-in-fixed-submodule |
+            inFixed(v) iff inSubmodule(v, FIXED_SUBMODULE)
+            [using specialize definition(inFixed)(v)]
+          @scaling-fixed-iff-in-fixed-submodule |
+            inFixed(scale(a, v)) iff inSubmodule(scale(a, v), FIXED_SUBMODULE)
+            [using specialize definition(inFixed)(scale(a, v))]
+          @fixed-submodule-closed-under-scale-at-a-v |
+            inSubmodule(v, FIXED_SUBMODULE) -> inSubmodule(scale(a, v), FIXED_SUBMODULE)
+            [using specialize submoduleClosedScale(FIXED_SUBMODULE, a, v)]
+          @conclusion-fixed-is-closed-under-scale |
+            inFixed(v) -> inFixed(scale(a, v))
+            [using tautology v-fixed-iff-in-fixed-submodule scaling-fixed-iff-in-fixed-submodule
+              fixed-submodule-closed-under-scale-at-a-v]
+        }
+      @discharge-v |
+        forall v: Module; inFixed(v) -> inFixed(scale(a, v))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Module; inFixed(v) -> inFixed(scale(a, v))
+    [by generalize generalize-a]
+qed
+
+// The fixed submodule is a submodule in the sense of std/ring/module/submodule.b4m, so that file's
+// theory (closure under combinations, the span) reads off at it.
+model FixedSubmoduleIsASubmodule {
+  submodule.inSubmodule: inFixed
+  submodule.submoduleHasZero <- theFixedSubmoduleHoldsZero
+  submodule.submoduleClosedAdd <- theFixedSubmoduleIsClosedUnderAdd
+  submodule.submoduleClosedScale <- theFixedSubmoduleIsClosedUnderScale
+}
