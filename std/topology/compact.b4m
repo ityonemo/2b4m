@@ -1,0 +1,2979 @@
+// std/topology/compact.b4m — COMPACT sets of a topological space, by finite subcovers.
+//
+// A set is COMPACT when every cover of it by open sets has a finite subcover. A cover is a
+// `Collection` of sets (std/collection.b4m), of any size; a finite subcover is a LIST of the
+// cover's members, a `SetSeq` read below a length `n` (std/set/subsets.b4m), so "finitely many"
+// is "the entries below `n`".
+//
+// THE LIST TOOLS. A `SetSeq` is an indexed container (std/peano/indexed.b4m), so its list
+// theorems are reached through `subsets.SetSeqIsIndexed`: a list can be chosen entry by entry
+// when each index has an admissible entry, and two lists join. A collection is built from a
+// specification by `aCollectionOfSetsWithAGivenSpecificationExists`, the comprehension schema
+// one level above `std/set.b4m`'s `setFromPredicate`; the cover of a set together with one more
+// open set is built this way.
+
+theory topology <<< "std/topology.b4m"
+theory collection <<< "std/collection.b4m"
+theory subsets <<< "std/set/subsets.b4m"
+theory indexed <<< "std/peano/indexed.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = topology.Element
+sort Set = topology.Set
+sort Collection = collection.Collection
+sort SetSeq = subsets.SetSeq
+sort Nat = peano.Nat
+
+const EMPTY_SET = topology.EMPTY_SET
+const WHOLE_SPACE = topology.WHOLE_SPACE
+const ZERO = peano.ZERO
+
+pred member = topology.member
+pred isOpen = topology.isOpen
+pred isClosed = topology.isClosed
+pred isHausdorff = topology.isHausdorff
+pred inCollection = collection.inCollection
+pred lessThan = peano.lessThan
+
+oper intersection = topology.intersection
+oper complement = topology.complement
+oper setAt = subsets.setAt
+oper succ = peano.succ
+
+fact chosenEntrywise = indexed.aListChosenEntrywiseExists
+
+// -- covers and compactness ---------------------------------------------------------------------
+
+// the entries of `s` below `n` are all members of `X`
+
+pred listedIn(s: SetSeq, n: Nat, X: Collection) iff
+  (forall i: Nat; lessThan(i, n) -> inCollection(setAt(s, i), X))
+
+// some entry of `s` below `n` contains `point`
+
+pred reachedBy(a: Element, s: SetSeq, n: Nat) iff
+  (exists i: Nat; lessThan(i, n) and member(a, setAt(s, i)))
+
+// every member of `X` is open, and every point of `CoveredSet` lies in one
+
+pred isOpenCover(X: Collection, CoveredSet: Set) iff
+  ((forall A: Set; inCollection(A, X) -> isOpen(A)) and
+   (forall a: Element; member(a, CoveredSet) -> exists A: Set; inCollection(A, X) and member(a, A)))
+
+// finitely many members of `X` already cover `CoveredSet`
+
+pred hasFiniteSubcover(X: Collection, CoveredSet: Set) iff
+  (exists s: SetSeq; exists n: Nat;
+     listedIn(s, n, X) and (forall a: Element; member(a, CoveredSet) -> reachedBy(a, s, n)))
+
+// `CompactSet` is COMPACT: every open cover of it has a finite subcover.
+
+pred isCompact(CompactSet: Set) iff
+  (forall X: Collection; isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet))
+
+// `A` is OPEN and some open set about `point` misses `A`
+
+pred isSeparatedFrom(A: Set, a: Element) iff
+  (isOpen(A) and
+   (exists OpenSet: Set;
+      isOpen(OpenSet) and member(a, OpenSet) and intersection(A, OpenSet) = EMPTY_SET))
+
+// `MissingSet` misses every entry of `s` below `n`
+
+pred isMissedBy(MissingSet: Set, s: SetSeq, n: Nat) iff
+  (forall i: Nat;
+     lessThan(i, n) -> forall a: Element; member(a, setAt(s, i)) -> (not member(a, MissingSet)))
+
+// The members of a collection can be described by a specification.
+axiom aCollectionOfSetsWithAGivenSpecificationExists(spec(Set)):
+  exists X: Collection; forall A: Set; inCollection(A, X) iff spec(A)
+
+// What this file proves:
+
+intheory theEmptySetIsCompact
+intheory aCompactSetInAHausdorffSpaceIsClosed
+intheory aClosedSubsetOfACompactSetIsCompact
+
+// A set with no points has a finite subcover by the empty list.
+lemma aSetWithNoPointsHasAFiniteSubcover:
+  forall X: Collection; forall A: Set;
+    (forall a: Element; not member(a, A)) -> hasFiniteSubcover(X, A)
+proof
+  @finite-subcover-means |
+    forall X2: Collection; forall B: Set;
+      hasFiniteSubcover(X2, B) iff
+      (exists s: SetSeq; exists n: Nat;
+         listedIn(s, n, X2) and (forall a: Element; member(a, B) -> reachedBy(a, s, n)))
+    [by definition hasFiniteSubcover]
+  @listed-means |
+    forall s: SetSeq; forall n: Nat; forall X2: Collection;
+      listedIn(s, n, X2) iff (forall i: Nat; lessThan(i, n) -> inCollection(setAt(s, i), X2))
+    [by definition listedIn]
+  @a-list-exists |
+    exists s: SetSeq; setAt(s, ZERO) = EMPTY_SET
+    [using specialize subsets.setSeqSingleton(EMPTY_SET)]
+  @generalize-set-x |
+    fix X: Collection {
+      @generalize-set-a |
+        fix A: Set {
+          @given-set-a-has-no-points |
+            assume forall a: Element; not member(a, A) {
+              @set-a-has-no-points |
+                forall a: Element; not member(a, A)
+                [by hypothesis given-set-a-has-no-points]
+              @with-list-s |
+                unpack s: SetSeq from a-list-exists {
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-is-below-zero |
+                        assume lessThan(i, ZERO) {
+                          @i-is-below-zero |
+                            lessThan(i, ZERO)
+                            [by hypothesis given-i-is-below-zero]
+                          @nothing-is-below-zero |
+                            not lessThan(i, ZERO)
+                            [using specialize peano.notLessThanZero(i)]
+                          @conclusion-the-entry-is-listed |
+                            inCollection(setAt(s, i), X)
+                            [using tautology i-is-below-zero nothing-is-below-zero]
+                        }
+                      @conclusion-below-zero-implies-listed |
+                        lessThan(i, ZERO) -> inCollection(setAt(s, i), X)
+                        [by discharge given-i-is-below-zero]
+                    }
+                  @every-entry-below-zero-is-listed |
+                    forall i: Nat; lessThan(i, ZERO) -> inCollection(setAt(s, i), X)
+                    [by generalize generalize-i]
+                  @listed-at-set-a-zero |
+                    listedIn(s, ZERO, X) iff
+                    (forall i: Nat; lessThan(i, ZERO) -> inCollection(setAt(s, i), X))
+                    [using specialize listed-means(s, ZERO, X)]
+                  @the-list-is-listed |
+                    listedIn(s, ZERO, X)
+                    [using tautology listed-at-set-a-zero every-entry-below-zero-is-listed]
+                  @generalize-a |
+                    fix a: Element {
+                      @point-is-not-in-set-a |
+                        not member(a, A)
+                        [using specialize set-a-has-no-points(a)]
+                      @conclusion-point-is-reached |
+                        member(a, A) -> reachedBy(a, s, ZERO)
+                        [using tautology point-is-not-in-set-a]
+                    }
+                  @every-point-of-set-a-is-reached |
+                    forall a: Element; member(a, A) -> reachedBy(a, s, ZERO)
+                    [by generalize generalize-a]
+                  @listed-and-covering |
+                    listedIn(s, ZERO, X) and
+                    (forall a: Element; member(a, A) -> reachedBy(a, s, ZERO))
+                    [using tautology the-list-is-listed every-point-of-set-a-is-reached]
+                  @a-length-exists |
+                    exists n: Nat;
+                      listedIn(s, n, X) and (forall a: Element; member(a, A) -> reachedBy(a, s, n))
+                    [by witness(ZERO) listed-and-covering]
+                  @a-list-and-a-length-exist |
+                    exists t: SetSeq; exists n: Nat;
+                      listedIn(t, n, X) and (forall a: Element; member(a, A) -> reachedBy(a, t, n))
+                    [by witness(s) a-length-exists]
+                  @subcover-at-set-a |
+                    hasFiniteSubcover(X, A) iff
+                    (exists t: SetSeq; exists n: Nat;
+                       listedIn(t, n, X) and
+                       (forall a: Element; member(a, A) -> reachedBy(a, t, n)))
+                    [using specialize finite-subcover-means(X, A)]
+                  @conclusion-the-cover-has-a-finite-subcover-inner |
+                    hasFiniteSubcover(X, A)
+                    [using tautology subcover-at-set-a a-list-and-a-length-exist]
+                }
+              @conclusion-the-cover-has-a-finite-subcover |
+                hasFiniteSubcover(X, A)
+                [by unpacked with-list-s]
+            }
+          @conclusion-no-points-implies-a-finite-subcover |
+            (forall a: Element; not member(a, A)) -> hasFiniteSubcover(X, A)
+            [by discharge given-set-a-has-no-points]
+        }
+      @discharge-set-a |
+        forall A: Set; (forall a: Element; not member(a, A)) -> hasFiniteSubcover(X, A)
+        [by generalize generalize-set-a]
+    }
+  @conclusion |
+    forall X: Collection; forall A: Set;
+      (forall a: Element; not member(a, A)) -> hasFiniteSubcover(X, A)
+    [by generalize generalize-set-x]
+qed
+
+// An open cover is finitely covered by the empty list, since the empty set has no points.
+theorem theEmptySetIsCompact: isCompact(EMPTY_SET)
+proof
+  @compact-means |
+    forall CompactSet: Set;
+      isCompact(CompactSet) iff
+      (forall X: Collection; isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet))
+    [by definition isCompact]
+  @nothing-is-in-the-empty-set |
+    forall a: Element; not member(a, EMPTY_SET)
+    [using theory(topology) emptySetMember]
+  @generalize-set-x |
+    fix X: Collection {
+      @the-empty-set-has-a-finite-subcover |
+        hasFiniteSubcover(X, EMPTY_SET)
+        [using specialize aSetWithNoPointsHasAFiniteSubcover(X, EMPTY_SET)
+          nothing-is-in-the-empty-set]
+      @conclusion-the-cover-has-a-finite-subcover |
+        isOpenCover(X, EMPTY_SET) -> hasFiniteSubcover(X, EMPTY_SET)
+        [using tautology the-empty-set-has-a-finite-subcover]
+    }
+  @every-open-cover-has-a-finite-subcover |
+    forall X: Collection; isOpenCover(X, EMPTY_SET) -> hasFiniteSubcover(X, EMPTY_SET)
+    [by generalize generalize-set-x]
+  @compact-at-the-empty-set |
+    isCompact(EMPTY_SET) iff
+    (forall X: Collection; isOpenCover(X, EMPTY_SET) -> hasFiniteSubcover(X, EMPTY_SET))
+    [using specialize compact-means(EMPTY_SET)]
+  @conclusion |
+    isCompact(EMPTY_SET)
+    [using tautology compact-at-the-empty-set every-open-cover-has-a-finite-subcover]
+qed
+
+// A list whose entries are members of `X` or the complement of `B` becomes a list of members of
+// `X` that reaches every point of `B` the original reaches: an entry that is the complement of `B`
+// reaches no point of `B`, and is replaced by a fixed member of `X`.
+lemma aListOfMembersOrTheComplementBecomesAListOfMembers:
+  forall X: Collection; forall B, ReplacementSet: Set; forall s: SetSeq; forall n: Nat;
+    inCollection(ReplacementSet, X) ->
+    (forall i: Nat;
+       lessThan(i, n) -> (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+    exists t: SetSeq;
+      listedIn(t, n, X) and
+      (forall a: Element; member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n))
+proof
+  @listed-means |
+    forall s2: SetSeq; forall m: Nat; forall Y: Collection;
+      listedIn(s2, m, Y) iff (forall i: Nat; lessThan(i, m) -> inCollection(setAt(s2, i), Y))
+    [by definition listedIn]
+  @reached-means |
+    forall a: Element; forall s2: SetSeq; forall m: Nat;
+      reachedBy(a, s2, m) iff (exists i: Nat; lessThan(i, m) and member(a, setAt(s2, i)))
+    [by definition reachedBy]
+  @generalize-set-x |
+    fix X: Collection {
+      @generalize-set-b |
+        fix B: Set {
+          @generalize-replacement-set |
+            fix ReplacementSet: Set {
+              @generalize-s |
+                fix s: SetSeq {
+                  @generalize-n |
+                    fix n: Nat {
+                      @given-b-is-set-b2-member |
+                        assume inCollection(ReplacementSet, X) {
+                          @b-is-set-b2-member |
+                            inCollection(ReplacementSet, X)
+                            [by hypothesis given-b-is-set-b2-member]
+                          @given-entries-are-members-or-the-complement |
+                            assume forall i: Nat;
+                                lessThan(i, n) ->
+                                (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B)) {
+                              @entries-are-members-or-the-complement |
+                                forall i: Nat;
+                                  lessThan(i, n) ->
+                                  (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))
+                                [by hypothesis given-entries-are-members-or-the-complement]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @given-i-is-below-n |
+                                    assume lessThan(i, n) {
+                                      @i-is-below-n |
+                                        lessThan(i, n)
+                                        [by hypothesis given-i-is-below-n]
+                                      @entry-is-set-b2-member-or-the-complement |
+                                        inCollection(setAt(s, i), X) or setAt(s, i) = complement(B)
+                                        [using specialize entries-are-members-or-the-complement(i)
+                                          i-is-below-n]
+                                      @when-the-entry-is-set-b2-member |
+                                        assume inCollection(setAt(s, i), X) {
+                                          @the-entry-is-set-b2-member |
+                                            inCollection(setAt(s, i), X)
+                                            [by hypothesis when-the-entry-is-set-b2-member]
+                                          @the-entry-is-itself |
+                                            setAt(s, i) = setAt(s, i)
+                                            [by reflexivity]
+                                          @the-entry-is-admissible |
+                                            (inCollection(setAt(s, i), X) and
+                                             setAt(s, i) = setAt(s, i)) or
+                                            (setAt(s, i) = complement(B) and
+                                             setAt(s, i) = ReplacementSet)
+                                            [using tautology the-entry-is-set-b2-member
+                                              the-entry-is-itself]
+                                          @conclusion-an-admissible-set-exists-from-set-b2-member |
+                                            exists B2: Set;
+                                              (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                              (setAt(s, i) = complement(B) and B2 = ReplacementSet)
+                                            [by witness(setAt(s, i)) the-entry-is-admissible]
+                                        }
+                                      @when-the-entry-is-the-complement |
+                                        assume setAt(s, i) = complement(B) {
+                                          @the-entry-is-the-complement |
+                                            setAt(s, i) = complement(B)
+                                            [by hypothesis when-the-entry-is-the-complement]
+                                          @b-is-itself |
+                                            ReplacementSet = ReplacementSet
+                                            [by reflexivity]
+                                          @b-is-admissible |
+                                            (inCollection(setAt(s, i), X) and
+                                             ReplacementSet = setAt(s, i)) or
+                                            (setAt(s, i) = complement(B) and
+                                             ReplacementSet = ReplacementSet)
+                                            [using tautology the-entry-is-the-complement b-is-itself]
+                                          @conclusion-an-admissible-set-exists-from-the-complement |
+                                            exists B2: Set;
+                                              (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                              (setAt(s, i) = complement(B) and B2 = ReplacementSet)
+                                            [by witness(ReplacementSet) b-is-admissible]
+                                        }
+                                      @conclusion-an-admissible-set-exists |
+                                        exists B2: Set;
+                                          (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                          (setAt(s, i) = complement(B) and B2 = ReplacementSet)
+                                        [by common_conclusion
+                                          entry-is-set-b2-member-or-the-complement
+                                          when-the-entry-is-set-b2-member
+                                          when-the-entry-is-the-complement]
+                                    }
+                                  @conclusion-below-n-implies-an-admissible-set |
+                                    lessThan(i, n) ->
+                                    exists B2: Set;
+                                      (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                      (setAt(s, i) = complement(B) and B2 = ReplacementSet)
+                                    [by discharge given-i-is-below-n]
+                                }
+                              @every-index-has-an-admissible-set |
+                                forall i: Nat;
+                                  lessThan(i, n) ->
+                                  exists B2: Set;
+                                    (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                    (setAt(s, i) = complement(B) and B2 = ReplacementSet)
+                                [by generalize generalize-i]
+                              @list-choice |
+                                forall s2: SetSeq; forall m: Nat;
+                                  (forall i: Nat;
+                                     lessThan(i, m) ->
+                                     exists B2: Set;
+                                       (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                       (setAt(s, i) = complement(B) and B2 = ReplacementSet)) ->
+                                  exists t: SetSeq; forall i: Nat;
+                                    lessThan(i, m) ->
+                                    ((inCollection(setAt(s, i), X) and setAt(t, i) = setAt(s, i)) or
+                                     (setAt(s, i) = complement(B) and setAt(t, i) = ReplacementSet))
+                                [using model(subsets.SetSeqIsIndexed) chosenEntrywise(
+                                    (fun i: Nat, B2: Set =>
+                                       (inCollection(setAt(s, i), X) and B2 = setAt(s, i)) or
+                                       (setAt(s, i) = complement(B) and B2 = ReplacementSet)))]
+                              @set-b2-chosen-list-exists |
+                                exists t: SetSeq; forall i: Nat;
+                                  lessThan(i, n) ->
+                                  ((inCollection(setAt(s, i), X) and setAt(t, i) = setAt(s, i)) or
+                                   (setAt(s, i) = complement(B) and setAt(t, i) = ReplacementSet))
+                                [using specialize list-choice(s, n)
+                                  every-index-has-an-admissible-set]
+                              @with-chosen-list-t |
+                                unpack t: SetSeq from set-b2-chosen-list-exists {
+                                  @t-meets-the-specification |
+                                    forall i: Nat;
+                                      lessThan(i, n) ->
+                                      ((inCollection(setAt(s, i), X) and
+                                        setAt(t, i) = setAt(s, i)) or
+                                       (setAt(s, i) = complement(B) and
+                                        setAt(t, i) = ReplacementSet))
+                                    [by hypothesis with-chosen-list-t]
+                                  @generalize-j |
+                                    fix j: Nat {
+                                      @given-j-is-below-n |
+                                        assume lessThan(j, n) {
+                                          @j-is-below-n |
+                                            lessThan(j, n)
+                                            [by hypothesis given-j-is-below-n]
+                                          @entry-j-meets-the-specification |
+                                            (inCollection(setAt(s, j), X) and
+                                             setAt(t, j) = setAt(s, j)) or
+                                            (setAt(s, j) = complement(B) and
+                                             setAt(t, j) = ReplacementSet)
+                                            [using specialize t-meets-the-specification(j) j-is-below-n]
+                                          @when-entry-j-is-copied |
+                                            assume inCollection(setAt(s, j), X) and
+                                              setAt(t, j) = setAt(s, j) {
+                                              @entry-j-is-copied |
+                                                inCollection(setAt(s, j), X) and setAt(t, j) = setAt(s, j)
+                                                [by hypothesis when-entry-j-is-copied]
+                                              @the-original-is-set-b2-member |
+                                                inCollection(setAt(s, j), X)
+                                                [using tautology entry-j-is-copied]
+                                              @the-copy-equals-the-original |
+                                                setAt(t, j) = setAt(s, j)
+                                                [using tautology entry-j-is-copied]
+                                              @conclusion-the-copy-is-set-b2-member |
+                                                inCollection(setAt(t, j), X)
+                                                [by rewrite the-copy-equals-the-original
+                                                  the-original-is-set-b2-member]
+                                            }
+                                          @when-entry-j-is-replaced |
+                                            assume setAt(s, j) = complement(B) and
+                                              setAt(t, j) = ReplacementSet {
+                                              @entry-j-is-replaced |
+                                                setAt(s, j) = complement(B) and setAt(t, j) = ReplacementSet
+                                                [by hypothesis when-entry-j-is-replaced]
+                                              @the-replacement-is-b |
+                                                setAt(t, j) = ReplacementSet
+                                                [using tautology entry-j-is-replaced]
+                                              @conclusion-the-replacement-is-set-b2-member |
+                                                inCollection(setAt(t, j), X)
+                                                [by rewrite the-replacement-is-b b-is-set-b2-member]
+                                            }
+                                          @conclusion-entry-j-is-set-b2-member |
+                                            inCollection(setAt(t, j), X)
+                                            [by common_conclusion entry-j-meets-the-specification
+                                              when-entry-j-is-copied when-entry-j-is-replaced]
+                                        }
+                                      @conclusion-below-n-implies-set-b2-member |
+                                        lessThan(j, n) -> inCollection(setAt(t, j), X)
+                                        [by discharge given-j-is-below-n]
+                                    }
+                                  @every-entry-is-set-b2-member |
+                                    forall j: Nat; lessThan(j, n) -> inCollection(setAt(t, j), X)
+                                    [by generalize generalize-j]
+                                  @listed-at-t |
+                                    listedIn(t, n, X) iff
+                                    (forall j: Nat; lessThan(j, n) -> inCollection(setAt(t, j), X))
+                                    [using specialize listed-means(t, n, X)]
+                                  @t-is-listed |
+                                    listedIn(t, n, X)
+                                    [using tautology listed-at-t every-entry-is-set-b2-member]
+                                  @generalize-a |
+                                    fix a: Element {
+                                      @given-point-is-in-set-b |
+                                        assume member(a, B) {
+                                          @point-is-in-set-b |
+                                            member(a, B)
+                                            [by hypothesis given-point-is-in-set-b]
+                                          @given-s-reaches-point |
+                                            assume reachedBy(a, s, n) {
+                                              @s-reaches-point |
+                                                reachedBy(a, s, n)
+                                                [by hypothesis given-s-reaches-point]
+                                              @reached-at-s |
+                                                reachedBy(a, s, n) iff
+                                                (exists i: Nat; lessThan(i, n) and member(a, setAt(s, i)))
+                                                [using specialize reached-means(a, s, n)]
+                                              @an-entry-contains-point-exists |
+                                                exists i: Nat; lessThan(i, n) and member(a, setAt(s, i))
+                                                [using tautology reached-at-s s-reaches-point]
+                                              @with-entry-i2 |
+                                                unpack i2: Nat from an-entry-contains-point-exists {
+                                                  @entry-i2-contains-point |
+                                                    lessThan(i2, n) and member(a, setAt(s, i2))
+                                                    [by hypothesis with-entry-i2]
+                                                  @i2-is-below-n-here |
+                                                    lessThan(i2, n)
+                                                    [using tautology entry-i2-contains-point]
+                                                  @point-is-in-entry-i2 |
+                                                    member(a, setAt(s, i2))
+                                                    [using tautology entry-i2-contains-point]
+                                                  @entry-i2-meets-the-specification |
+                                                    (inCollection(setAt(s, i2), X) and
+                                                     setAt(t, i2) = setAt(s, i2)) or
+                                                    (setAt(s, i2) = complement(B) and
+                                                     setAt(t, i2) = ReplacementSet)
+                                                    [using specialize t-meets-the-specification(i2)
+                                                      i2-is-below-n-here]
+                                                  @when-entry-i2-is-copied |
+                                                    assume inCollection(setAt(s, i2), X) and
+                                                      setAt(t, i2) = setAt(s, i2) {
+                                                      @entry-i2-is-copied |
+                                                        inCollection(setAt(s, i2), X) and
+                                                        setAt(t, i2) = setAt(s, i2)
+                                                        [by hypothesis when-entry-i2-is-copied]
+                                                      @the-copy-of-i2-equals-the-original |
+                                                        setAt(t, i2) = setAt(s, i2)
+                                                        [using tautology entry-i2-is-copied]
+                                                      @point-is-in-the-copy |
+                                                        member(a, setAt(t, i2))
+                                                        [by rewrite the-copy-of-i2-equals-the-original
+                                                          point-is-in-entry-i2]
+                                                      @point-is-in-the-copy-below-n |
+                                                        lessThan(i2, n) and member(a, setAt(t, i2))
+                                                        [using tautology i2-is-below-n-here point-is-in-the-copy]
+                                                      @conclusion-t-reaches-point-by-copy |
+                                                        exists k: Nat; lessThan(k, n) and member(a, setAt(t, k))
+                                                        [by witness(i2) point-is-in-the-copy-below-n]
+                                                    }
+                                                  @when-entry-i2-is-replaced |
+                                                    assume setAt(s, i2) = complement(B) and
+                                                      setAt(t, i2) = ReplacementSet {
+                                                      @entry-i2-is-replaced |
+                                                        setAt(s, i2) = complement(B) and
+                                                        setAt(t, i2) = ReplacementSet
+                                                        [by hypothesis when-entry-i2-is-replaced]
+                                                      @entry-i2-is-the-complement |
+                                                        setAt(s, i2) = complement(B)
+                                                        [using tautology entry-i2-is-replaced]
+                                                      @point-is-in-the-complement |
+                                                        member(a, complement(B))
+                                                        [by rewrite entry-i2-is-the-complement point-is-in-entry-i2]
+                                                      @complement-membership |
+                                                        member(a, complement(B)) iff (not member(a, B))
+                                                        [using specialize topology.complementMember(B, a)]
+                                                      @point-is-not-in-set-b |
+                                                        not member(a, B)
+                                                        [using tautology complement-membership
+                                                          point-is-in-the-complement]
+                                                      @conclusion-t-reaches-point-by-contradiction |
+                                                        exists k: Nat; lessThan(k, n) and member(a, setAt(t, k))
+                                                        [by ex_falso point-is-in-set-b point-is-not-in-set-b]
+                                                    }
+                                                  @conclusion-t-reaches-point-inner |
+                                                    exists k: Nat; lessThan(k, n) and member(a, setAt(t, k))
+                                                    [by common_conclusion entry-i2-meets-the-specification
+                                                      when-entry-i2-is-copied when-entry-i2-is-replaced]
+                                                }
+                                              @t-has-an-entry-containing-point |
+                                                exists k: Nat; lessThan(k, n) and member(a, setAt(t, k))
+                                                [by unpacked with-entry-i2]
+                                              @reached-at-t |
+                                                reachedBy(a, t, n) iff
+                                                (exists k: Nat; lessThan(k, n) and member(a, setAt(t, k)))
+                                                [using specialize reached-means(a, t, n)]
+                                              @conclusion-t-reaches-point |
+                                                reachedBy(a, t, n)
+                                                [using tautology reached-at-t
+                                                  t-has-an-entry-containing-point]
+                                            }
+                                          @conclusion-s-reaching-implies-t-reaching |
+                                            reachedBy(a, s, n) -> reachedBy(a, t, n)
+                                            [by discharge given-s-reaches-point]
+                                        }
+                                      @conclusion-point-in-set-b-implies-reaching |
+                                        member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n)
+                                        [by discharge given-point-is-in-set-b]
+                                    }
+                                  @discharge-a |
+                                    forall a: Element;
+                                      member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n)
+                                    [by generalize generalize-a]
+                                  @t-is-listed-and-reaches |
+                                    listedIn(t, n, X) and
+                                    (forall a: Element;
+                                       member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n))
+                                    [using tautology t-is-listed discharge-a]
+                                  @conclusion-set-b2-list-of-members-exists-inner |
+                                    exists s2: SetSeq;
+                                      listedIn(s2, n, X) and
+                                      (forall a: Element;
+                                         member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+                                    [by witness(t) t-is-listed-and-reaches]
+                                }
+                              @conclusion-set-b2-list-of-members-exists |
+                                exists s2: SetSeq;
+                                  listedIn(s2, n, X) and
+                                  (forall a: Element;
+                                     member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+                                [by unpacked with-chosen-list-t]
+                            }
+                          @conclusion-entries-give-set-b2-list-of-members |
+                            (forall i: Nat;
+                               lessThan(i, n) ->
+                               (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+                            exists s2: SetSeq;
+                              listedIn(s2, n, X) and
+                              (forall a: Element;
+                                 member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+                            [by discharge given-entries-are-members-or-the-complement]
+                        }
+                      @conclusion-set-b2-member-implies-the-rest |
+                        inCollection(ReplacementSet, X) ->
+                        (forall i: Nat;
+                           lessThan(i, n) ->
+                           (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+                        exists s2: SetSeq;
+                          listedIn(s2, n, X) and
+                          (forall a: Element;
+                             member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+                        [by discharge given-b-is-set-b2-member]
+                    }
+                  @discharge-n |
+                    forall n: Nat;
+                      inCollection(ReplacementSet, X) ->
+                      (forall i: Nat;
+                         lessThan(i, n) ->
+                         (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+                      exists s2: SetSeq;
+                        listedIn(s2, n, X) and
+                        (forall a: Element;
+                           member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+                    [by generalize generalize-n]
+                }
+              @discharge-s |
+                forall s: SetSeq; forall n: Nat;
+                  inCollection(ReplacementSet, X) ->
+                  (forall i: Nat;
+                     lessThan(i, n) ->
+                     (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+                  exists s2: SetSeq;
+                    listedIn(s2, n, X) and
+                    (forall a: Element; member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+                [by generalize generalize-s]
+            }
+          @discharge-replacement-set |
+            forall ReplacementSet: Set; forall s: SetSeq; forall n: Nat;
+              inCollection(ReplacementSet, X) ->
+              (forall i: Nat;
+                 lessThan(i, n) -> (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+              exists s2: SetSeq;
+                listedIn(s2, n, X) and
+                (forall a: Element; member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+            [by generalize generalize-replacement-set]
+        }
+      @discharge-set-b |
+        forall B, ReplacementSet: Set; forall s: SetSeq; forall n: Nat;
+          inCollection(ReplacementSet, X) ->
+          (forall i: Nat;
+             lessThan(i, n) -> (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+          exists s2: SetSeq;
+            listedIn(s2, n, X) and
+            (forall a: Element; member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, s2, n))
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall X: Collection; forall B, ReplacementSet: Set; forall s: SetSeq; forall n: Nat;
+      inCollection(ReplacementSet, X) ->
+      (forall i: Nat;
+         lessThan(i, n) -> (inCollection(setAt(s, i), X) or setAt(s, i) = complement(B))) ->
+      exists t: SetSeq;
+        listedIn(t, n, X) and
+        (forall a: Element; member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n))
+    [by generalize generalize-set-x]
+qed
+
+// A cover of the meet of `CoveredSet` and `ClosedSet` by open sets, with the complement of the
+// closed set adjoined, covers `CoveredSet`.
+lemma aCoverOfTheMeetWithAClosedSetExtendsToTheSet:
+  forall X: Collection; forall CoveredSet, ClosedSet: Set;
+    isOpenCover(X, intersection(CoveredSet, ClosedSet)) ->
+    isClosed(ClosedSet) ->
+    exists Y: Collection;
+      isOpenCover(Y, CoveredSet) and
+      (forall A: Set; inCollection(A, Y) -> (inCollection(A, X) or A = complement(ClosedSet)))
+proof
+  @cover-means |
+    forall X2: Collection; forall ClosedSet2: Set;
+      isOpenCover(X2, ClosedSet2) iff
+      ((forall A: Set; inCollection(A, X2) -> isOpen(A)) and
+       (forall a: Element;
+          member(a, ClosedSet2) -> exists A: Set; inCollection(A, X2) and member(a, A)))
+    [by definition isOpenCover]
+  @closed-means |
+    forall ClosedSet2: Set; isClosed(ClosedSet2) iff isOpen(complement(ClosedSet2))
+    [using theory(topology) definition(0) isClosed]
+  @generalize-set-x |
+    fix X: Collection {
+      @generalize-covered-set |
+        fix CoveredSet: Set {
+          @generalize-closed-set |
+            fix ClosedSet: Set {
+              @given-x-covers-the-meet |
+                assume isOpenCover(X, intersection(CoveredSet, ClosedSet)) {
+                  @x-covers-the-meet |
+                    isOpenCover(X, intersection(CoveredSet, ClosedSet))
+                    [by hypothesis given-x-covers-the-meet]
+                  @cover-at-the-meet |
+                    isOpenCover(X, intersection(CoveredSet, ClosedSet)) iff
+                    ((forall A: Set; inCollection(A, X) -> isOpen(A)) and
+                     (forall a: Element;
+                        member(a, intersection(CoveredSet, ClosedSet)) ->
+                        exists A: Set; inCollection(A, X) and member(a, A)))
+                    [using specialize cover-means(X, intersection(CoveredSet, ClosedSet))]
+                  @members-of-x-are-open |
+                    forall A: Set; inCollection(A, X) -> isOpen(A)
+                    [using tautology cover-at-the-meet x-covers-the-meet]
+                  @x-reaches-the-meet |
+                    forall a: Element;
+                      member(a, intersection(CoveredSet, ClosedSet)) ->
+                      exists A: Set; inCollection(A, X) and member(a, A)
+                    [using tautology cover-at-the-meet x-covers-the-meet]
+                  @given-closed-set-is-closed |
+                    assume isClosed(ClosedSet) {
+                      @closed-set-is-closed |
+                        isClosed(ClosedSet)
+                        [by hypothesis given-closed-set-is-closed]
+                      @closed-at-closed-set |
+                        isClosed(ClosedSet) iff isOpen(complement(ClosedSet))
+                        [using specialize closed-means(ClosedSet)]
+                      @the-complement-is-open |
+                        isOpen(complement(ClosedSet))
+                        [using tautology closed-at-closed-set closed-set-is-closed]
+                      @the-enlarged-cover-exists |
+                        exists Y: Collection; forall A: Set;
+                          inCollection(A, Y) iff (inCollection(A, X) or A = complement(ClosedSet))
+                        [using instantiation aCollectionOfSetsWithAGivenSpecificationExists(
+                          (fun A: Set => inCollection(A, X) or A = complement(ClosedSet)))]
+                      @with-enlarged-cover-y |
+                        unpack Y: Collection from the-enlarged-cover-exists {
+                          @y-is-described |
+                            forall A: Set;
+                              inCollection(A, Y) iff
+                              (inCollection(A, X) or A = complement(ClosedSet))
+                            [by hypothesis with-enlarged-cover-y]
+                          @generalize-set-a |
+                            fix A: Set {
+                              @membership-in-y |
+                                inCollection(A, Y) iff
+                                (inCollection(A, X) or A = complement(ClosedSet))
+                                [using specialize y-is-described(A)]
+                              @given-a-is-in-y |
+                                assume inCollection(A, Y) {
+                                  @a-is-in-y |
+                                    inCollection(A, Y)
+                                    [by hypothesis given-a-is-in-y]
+                                  @a-is-in-x-or-the-complement |
+                                    inCollection(A, X) or A = complement(ClosedSet)
+                                    [using tautology membership-in-y a-is-in-y]
+                                  @when-a-is-in-x |
+                                    assume inCollection(A, X) {
+                                      @a-is-in-x |
+                                        inCollection(A, X)
+                                        [by hypothesis when-a-is-in-x]
+                                      @conclusion-a-is-open-from-x |
+                                        isOpen(A)
+                                        [using specialize members-of-x-are-open(A) a-is-in-x]
+                                    }
+                                  @when-a-is-the-complement |
+                                    assume A = complement(ClosedSet) {
+                                      @a-is-the-complement |
+                                        A = complement(ClosedSet)
+                                        [by hypothesis when-a-is-the-complement]
+                                      @conclusion-a-is-open-as-the-complement |
+                                        isOpen(A)
+                                        [by rewrite a-is-the-complement the-complement-is-open]
+                                    }
+                                  @conclusion-a-is-open |
+                                    isOpen(A)
+                                    [by common_conclusion a-is-in-x-or-the-complement when-a-is-in-x
+                                      when-a-is-the-complement]
+                                }
+                              @conclusion-members-of-y-are-open-at-a |
+                                inCollection(A, Y) -> isOpen(A)
+                                [by discharge given-a-is-in-y]
+                            }
+                          @members-of-y-are-open |
+                            forall A: Set; inCollection(A, Y) -> isOpen(A)
+                            [by generalize generalize-set-a]
+                          @generalize-a |
+                            fix a: Element {
+                              @given-point-is-in-set-a2 |
+                                assume member(a, CoveredSet) {
+                                  @point-is-in-set-a2 |
+                                    member(a, CoveredSet)
+                                    [by hypothesis given-point-is-in-set-a2]
+                                  @point-is-in-closed-set-or-not |
+                                    member(a, ClosedSet) or (not member(a, ClosedSet))
+                                    [using tautology]
+                                  @when-point-is-in-closed-set |
+                                    assume member(a, ClosedSet) {
+                                      @point-is-in-closed-set |
+                                        member(a, ClosedSet)
+                                        [by hypothesis when-point-is-in-closed-set]
+                                      @meet-membership |
+                                        member(a, intersection(CoveredSet, ClosedSet)) iff
+                                        (member(a, CoveredSet) and member(a, ClosedSet))
+                                        [using specialize topology.intersectionMember(CoveredSet,
+                                          ClosedSet, a)]
+                                      @point-is-in-the-meet |
+                                        member(a, intersection(CoveredSet, ClosedSet))
+                                        [using tautology meet-membership point-is-in-set-a2
+                                          point-is-in-closed-set]
+                                      @a-set-of-x-contains-point-exists |
+                                        exists A: Set; inCollection(A, X) and member(a, A)
+                                        [using specialize x-reaches-the-meet(a)
+                                          point-is-in-the-meet]
+                                      @with-set-a2 |
+                                        unpack A2: Set from a-set-of-x-contains-point-exists {
+                                          @a-is-in-x-and-contains-point |
+                                            inCollection(A2, X) and member(a, A2)
+                                            [by hypothesis with-set-a2]
+                                          @membership-of-a |
+                                            inCollection(A2, Y) iff
+                                            (inCollection(A2, X) or A2 = complement(ClosedSet))
+                                            [using specialize y-is-described(A2)]
+                                          @a-is-in-y-here |
+                                            inCollection(A2, Y)
+                                            [using tautology membership-of-a
+                                              a-is-in-x-and-contains-point]
+                                          @a-is-in-y-and-contains-point |
+                                            inCollection(A2, Y) and member(a, A2)
+                                            [using tautology a-is-in-y-here
+                                              a-is-in-x-and-contains-point]
+                                          @conclusion-a-set-of-y-contains-point-inner |
+                                            exists B: Set; inCollection(B, Y) and member(a, B)
+                                            [by witness(A2) a-is-in-y-and-contains-point]
+                                        }
+                                      @conclusion-a-set-of-y-contains-point-from-x |
+                                        exists B: Set; inCollection(B, Y) and member(a, B)
+                                        [by unpacked with-set-a2]
+                                    }
+                                  @when-point-is-not-in-closed-set |
+                                    assume not member(a, ClosedSet) {
+                                      @point-is-not-in-closed-set |
+                                        not member(a, ClosedSet)
+                                        [by hypothesis when-point-is-not-in-closed-set]
+                                      @complement-membership |
+                                        member(a, complement(ClosedSet)) iff
+                                        (not member(a, ClosedSet))
+                                        [using specialize topology.complementMember(ClosedSet, a)]
+                                      @point-is-in-the-complement |
+                                        member(a, complement(ClosedSet))
+                                        [using tautology complement-membership
+                                          point-is-not-in-closed-set]
+                                      @the-complement-is-itself |
+                                        complement(ClosedSet) = complement(ClosedSet)
+                                        [by reflexivity]
+                                      @membership-of-the-complement |
+                                        inCollection(complement(ClosedSet), Y) iff
+                                        (inCollection(complement(ClosedSet), X) or
+                                         complement(ClosedSet) = complement(ClosedSet))
+                                        [using specialize y-is-described(complement(ClosedSet))]
+                                      @the-complement-is-in-y |
+                                        inCollection(complement(ClosedSet), Y)
+                                        [using tautology membership-of-the-complement
+                                          the-complement-is-itself]
+                                      @the-complement-is-in-y-and-contains-point |
+                                        inCollection(complement(ClosedSet), Y) and
+                                        member(a, complement(ClosedSet))
+                                        [using tautology the-complement-is-in-y
+                                          point-is-in-the-complement]
+                                      @conclusion-a-set-of-y-contains-point-from-the-complement |
+                                        exists B: Set; inCollection(B, Y) and member(a, B)
+                                        [by witness(complement(ClosedSet))
+                                          the-complement-is-in-y-and-contains-point]
+                                    }
+                                  @conclusion-a-set-of-y-contains-point |
+                                    exists B: Set; inCollection(B, Y) and member(a, B)
+                                    [by common_conclusion point-is-in-closed-set-or-not
+                                      when-point-is-in-closed-set when-point-is-not-in-closed-set]
+                                }
+                              @conclusion-set-a2-point-is-covered |
+                                member(a, CoveredSet) ->
+                                exists B: Set; inCollection(B, Y) and member(a, B)
+                                [by discharge given-point-is-in-set-a2]
+                            }
+                          @y-reaches-set-a2 |
+                            forall a: Element;
+                              member(a, CoveredSet) ->
+                              exists B: Set; inCollection(B, Y) and member(a, B)
+                            [by generalize generalize-a]
+                          @cover-at-set-a2 |
+                            isOpenCover(Y, CoveredSet) iff
+                            ((forall A: Set; inCollection(A, Y) -> isOpen(A)) and
+                             (forall a: Element;
+                                member(a, CoveredSet) ->
+                                exists B: Set; inCollection(B, Y) and member(a, B)))
+                            [using specialize cover-means(Y, CoveredSet)]
+                          @y-covers-set-a2 |
+                            isOpenCover(Y, CoveredSet)
+                            [using tautology cover-at-set-a2 members-of-y-are-open y-reaches-set-a2]
+                          @generalize-set-a3 |
+                            fix A3: Set {
+                              @membership-of-a3 |
+                                inCollection(A3, Y) iff
+                                (inCollection(A3, X) or A3 = complement(ClosedSet))
+                                [using specialize y-is-described(A3)]
+                              @conclusion-a3-comes-from-x-or-the-complement |
+                                inCollection(A3, Y) ->
+                                (inCollection(A3, X) or A3 = complement(ClosedSet))
+                                [using tautology membership-of-a3]
+                            }
+                          @discharge-set-a3 |
+                            forall A3: Set;
+                              inCollection(A3, Y) ->
+                              (inCollection(A3, X) or A3 = complement(ClosedSet))
+                            [by generalize generalize-set-a3]
+                          @y-covers-set-a2-and-comes-from-x |
+                            isOpenCover(Y, CoveredSet) and
+                            (forall B: Set;
+                               inCollection(B, Y) ->
+                               (inCollection(B, X) or B = complement(ClosedSet)))
+                            [using tautology y-covers-set-a2 discharge-set-a3]
+                          @conclusion-the-enlarged-cover-exists-inner |
+                            exists X2: Collection;
+                              isOpenCover(X2, CoveredSet) and
+                              (forall B: Set;
+                                 inCollection(B, X2) ->
+                                 (inCollection(B, X) or B = complement(ClosedSet)))
+                            [by witness(Y) y-covers-set-a2-and-comes-from-x]
+                        }
+                      @conclusion-the-enlarged-cover-exists-here |
+                        exists X2: Collection;
+                          isOpenCover(X2, CoveredSet) and
+                          (forall B: Set;
+                             inCollection(B, X2) ->
+                             (inCollection(B, X) or B = complement(ClosedSet)))
+                        [by unpacked with-enlarged-cover-y]
+                    }
+                  @conclusion-closed-implies-the-enlarged-cover |
+                    isClosed(ClosedSet) ->
+                    exists X2: Collection;
+                      isOpenCover(X2, CoveredSet) and
+                      (forall B: Set;
+                         inCollection(B, X2) -> (inCollection(B, X) or B = complement(ClosedSet)))
+                    [by discharge given-closed-set-is-closed]
+                }
+              @conclusion-a-cover-of-the-meet-implies-the-enlarged-cover |
+                isOpenCover(X, intersection(CoveredSet, ClosedSet)) ->
+                isClosed(ClosedSet) ->
+                exists X2: Collection;
+                  isOpenCover(X2, CoveredSet) and
+                  (forall B: Set;
+                     inCollection(B, X2) -> (inCollection(B, X) or B = complement(ClosedSet)))
+                [by discharge given-x-covers-the-meet]
+            }
+          @discharge-closed-set |
+            forall ClosedSet: Set;
+              isOpenCover(X, intersection(CoveredSet, ClosedSet)) ->
+              isClosed(ClosedSet) ->
+              exists X2: Collection;
+                isOpenCover(X2, CoveredSet) and
+                (forall B: Set;
+                   inCollection(B, X2) -> (inCollection(B, X) or B = complement(ClosedSet)))
+            [by generalize generalize-closed-set]
+        }
+      @discharge-covered-set |
+        forall CoveredSet, ClosedSet: Set;
+          isOpenCover(X, intersection(CoveredSet, ClosedSet)) ->
+          isClosed(ClosedSet) ->
+          exists X2: Collection;
+            isOpenCover(X2, CoveredSet) and
+            (forall B: Set;
+               inCollection(B, X2) -> (inCollection(B, X) or B = complement(ClosedSet)))
+        [by generalize generalize-covered-set]
+    }
+  @conclusion |
+    forall X: Collection; forall CoveredSet, ClosedSet: Set;
+      isOpenCover(X, intersection(CoveredSet, ClosedSet)) ->
+      isClosed(ClosedSet) ->
+      exists Y: Collection;
+        isOpenCover(Y, CoveredSet) and
+        (forall A: Set; inCollection(A, Y) -> (inCollection(A, X) or A = complement(ClosedSet)))
+    [by generalize generalize-set-x]
+qed
+
+// A finite subcover of the enlarged cover gives one of the original cover of the meet.
+lemma theEnlargedCoversSubcoverCutsToTheCover:
+  forall X, Y: Collection; forall CoveredSet, B, ReplacementSet: Set;
+    inCollection(ReplacementSet, X) ->
+    (forall A: Set; inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+    hasFiniteSubcover(Y, CoveredSet) ->
+    hasFiniteSubcover(X, intersection(CoveredSet, B))
+proof
+  @finite-subcover-means |
+    forall X2: Collection; forall A3: Set;
+      hasFiniteSubcover(X2, A3) iff
+      (exists s: SetSeq; exists n: Nat;
+         listedIn(s, n, X2) and (forall a: Element; member(a, A3) -> reachedBy(a, s, n)))
+    [by definition hasFiniteSubcover]
+  @listed-means |
+    forall s2: SetSeq; forall m: Nat; forall X2: Collection;
+      listedIn(s2, m, X2) iff (forall i: Nat; lessThan(i, m) -> inCollection(setAt(s2, i), X2))
+    [by definition listedIn]
+  @generalize-set-x |
+    fix X: Collection {
+      @generalize-set-y |
+        fix Y: Collection {
+          @generalize-covered-set |
+            fix CoveredSet: Set {
+              @generalize-set-b |
+                fix B: Set {
+                  @generalize-replacement-set |
+                    fix ReplacementSet: Set {
+                      @given-b-is-a-member |
+                        assume inCollection(ReplacementSet, X) {
+                          @b-is-a-member |
+                            inCollection(ReplacementSet, X)
+                            [by hypothesis given-b-is-a-member]
+                          @given-y-comes-from-x |
+                            assume forall A: Set;
+                                inCollection(A, Y) -> (inCollection(A, X) or A = complement(B)) {
+                              @y-comes-from-x |
+                                forall A: Set;
+                                  inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))
+                                [by hypothesis given-y-comes-from-x]
+                              @given-y-has-a-finite-subcover |
+                                assume hasFiniteSubcover(Y, CoveredSet) {
+                                  @y-has-a-finite-subcover |
+                                    hasFiniteSubcover(Y, CoveredSet)
+                                    [by hypothesis given-y-has-a-finite-subcover]
+                                  @subcover-of-y-means |
+                                    hasFiniteSubcover(Y, CoveredSet) iff
+                                    (exists s: SetSeq; exists n: Nat;
+                                       listedIn(s, n, Y) and
+                                       (forall a: Element;
+                                          member(a, CoveredSet) -> reachedBy(a, s, n)))
+                                    [using specialize finite-subcover-means(Y, CoveredSet)]
+                                  @a-list-of-y-exists |
+                                    exists s: SetSeq; exists n: Nat;
+                                      listedIn(s, n, Y) and
+                                      (forall a: Element;
+                                         member(a, CoveredSet) -> reachedBy(a, s, n))
+                                    [using tautology subcover-of-y-means y-has-a-finite-subcover]
+                                  @with-list-s |
+                                    unpack s: SetSeq from a-list-of-y-exists {
+                                      @a-length-exists |
+                                        exists n: Nat;
+                                          listedIn(s, n, Y) and
+                                          (forall a: Element;
+                                             member(a, CoveredSet) -> reachedBy(a, s, n))
+                                        [by hypothesis with-list-s]
+                                      @with-length-n |
+                                        unpack n: Nat from a-length-exists {
+                                          @set-a3-is-listed-and-covers |
+                                            listedIn(s, n, Y) and
+                                            (forall a: Element;
+                                               member(a, CoveredSet) -> reachedBy(a, s, n))
+                                            [by hypothesis with-length-n]
+                                          @set-a3-is-listed-in-y |
+                                            listedIn(s, n, Y)
+                                            [using tautology set-a3-is-listed-and-covers]
+                                          @set-a3-reaches-covered-set |
+                                            forall a: Element;
+                                              member(a, CoveredSet) -> reachedBy(a, s, n)
+                                            [using tautology set-a3-is-listed-and-covers]
+                                          @listed-at-set-a3 |
+                                            listedIn(s, n, Y) iff
+                                            (forall i: Nat;
+                                               lessThan(i, n) -> inCollection(setAt(s, i), Y))
+                                            [using specialize listed-means(s, n, Y)]
+                                          @entries-are-members-of-y |
+                                            forall i: Nat;
+                                              lessThan(i, n) -> inCollection(setAt(s, i), Y)
+                                            [using tautology listed-at-set-a3 set-a3-is-listed-in-y]
+                                          @generalize-i |
+                                            fix i: Nat {
+                                              @entry-in-y-implies-entry-in-x-or-the-complement |
+                                                inCollection(setAt(s, i), Y) ->
+                                                (inCollection(setAt(s, i), X) or
+                                                 setAt(s, i) = complement(B))
+                                                [using specialize y-comes-from-x(setAt(s, i))]
+                                              @entry-in-y |
+                                                lessThan(i, n) -> inCollection(setAt(s, i), Y)
+                                                [using specialize entries-are-members-of-y(i)]
+                                              @conclusion-entry-is-in-x-or-the-complement |
+                                                lessThan(i, n) ->
+                                                (inCollection(setAt(s, i), X) or
+                                                 setAt(s, i) = complement(B))
+                                                [using tautology
+                                                  entry-in-y-implies-entry-in-x-or-the-complement entry-in-y]
+                                            }
+                                          @entries-are-members-of-x-or-the-complement |
+                                            forall i: Nat;
+                                              lessThan(i, n) ->
+                                              (inCollection(setAt(s, i), X) or
+                                               setAt(s, i) = complement(B))
+                                            [by generalize generalize-i]
+                                          @a-list-of-x-exists |
+                                            exists t: SetSeq;
+                                              listedIn(t, n, X) and
+                                              (forall a: Element;
+                                                 member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n))
+                                            [using specialize aListOfMembersOrTheComplementBecomesAListOfMembers(
+                                              X, B, ReplacementSet, s, n) b-is-a-member
+                                              entries-are-members-of-x-or-the-complement]
+                                          @with-list-t |
+                                            unpack t: SetSeq from a-list-of-x-exists {
+                                              @t-is-listed-and-reaches |
+                                                listedIn(t, n, X) and
+                                                (forall a: Element;
+                                                   member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n))
+                                                [by hypothesis with-list-t]
+                                              @t-is-listed-in-x |
+                                                listedIn(t, n, X)
+                                                [using tautology t-is-listed-and-reaches]
+                                              @t-reaches-what-set-a3-reaches |
+                                                forall a: Element;
+                                                  member(a, B) -> reachedBy(a, s, n) -> reachedBy(a, t, n)
+                                                [using tautology t-is-listed-and-reaches]
+                                              @generalize-a |
+                                                fix a: Element {
+                                                  @given-point-is-in-the-meet |
+                                                    assume member(a, intersection(CoveredSet, B)) {
+                                                      @point-is-in-the-meet |
+                                                        member(a, intersection(CoveredSet, B))
+                                                        [by hypothesis given-point-is-in-the-meet]
+                                                      @meet-membership |
+                                                        member(a, intersection(CoveredSet, B)) iff
+                                                        (member(a, CoveredSet) and member(a, B))
+                                                        [using specialize topology.intersectionMember(CoveredSet, B,
+                                                          a)]
+                                                      @point-is-in-covered-set |
+                                                        member(a, CoveredSet)
+                                                        [using tautology meet-membership point-is-in-the-meet]
+                                                      @point-is-in-set-b |
+                                                        member(a, B)
+                                                        [using tautology meet-membership point-is-in-the-meet]
+                                                      @set-a3-reaches-point |
+                                                        reachedBy(a, s, n)
+                                                        [using specialize set-a3-reaches-covered-set(a)
+                                                          point-is-in-covered-set]
+                                                      @conclusion-t-reaches-point |
+                                                        reachedBy(a, t, n)
+                                                        [using specialize t-reaches-what-set-a3-reaches(a)
+                                                          point-is-in-set-b set-a3-reaches-point]
+                                                    }
+                                                  @conclusion-meet-point-is-reached |
+                                                    member(a, intersection(CoveredSet, B)) -> reachedBy(a, t, n)
+                                                    [by discharge given-point-is-in-the-meet]
+                                                }
+                                              @t-reaches-the-meet |
+                                                forall a: Element;
+                                                  member(a, intersection(CoveredSet, B)) -> reachedBy(a, t, n)
+                                                [by generalize generalize-a]
+                                              @t-lists-and-covers-the-meet |
+                                                listedIn(t, n, X) and
+                                                (forall a: Element;
+                                                   member(a, intersection(CoveredSet, B)) ->
+                                                   reachedBy(a, t, n))
+                                                [using tautology t-is-listed-in-x t-reaches-the-meet]
+                                              @a-length-for-the-meet |
+                                                exists m: Nat;
+                                                  listedIn(t, m, X) and
+                                                  (forall a: Element;
+                                                     member(a, intersection(CoveredSet, B)) ->
+                                                     reachedBy(a, t, m))
+                                                [by witness(n) t-lists-and-covers-the-meet]
+                                              @a-list-for-the-meet |
+                                                exists s2: SetSeq; exists m: Nat;
+                                                  listedIn(s2, m, X) and
+                                                  (forall a: Element;
+                                                     member(a, intersection(CoveredSet, B)) ->
+                                                     reachedBy(a, s2, m))
+                                                [by witness(t) a-length-for-the-meet]
+                                              @subcover-of-x-means |
+                                                hasFiniteSubcover(X, intersection(CoveredSet, B)) iff
+                                                (exists s2: SetSeq; exists m: Nat;
+                                                   listedIn(s2, m, X) and
+                                                   (forall a: Element;
+                                                      member(a, intersection(CoveredSet, B)) ->
+                                                      reachedBy(a, s2, m)))
+                                                [using specialize finite-subcover-means(X,
+                                                  intersection(CoveredSet, B))]
+                                              @conclusion-x-has-a-finite-subcover-t |
+                                                hasFiniteSubcover(X, intersection(CoveredSet, B))
+                                                [using tautology subcover-of-x-means a-list-for-the-meet]
+                                            }
+                                          @conclusion-x-has-a-finite-subcover-n |
+                                            hasFiniteSubcover(X, intersection(CoveredSet, B))
+                                            [by unpacked with-list-t]
+                                        }
+                                      @conclusion-x-has-a-finite-subcover-set-a3 |
+                                        hasFiniteSubcover(X, intersection(CoveredSet, B))
+                                        [by unpacked with-length-n]
+                                    }
+                                  @conclusion-x-has-a-finite-subcover |
+                                    hasFiniteSubcover(X, intersection(CoveredSet, B))
+                                    [by unpacked with-list-s]
+                                }
+                              @conclusion-y-subcover-implies-x-subcover |
+                                hasFiniteSubcover(Y, CoveredSet) ->
+                                hasFiniteSubcover(X, intersection(CoveredSet, B))
+                                [by discharge given-y-has-a-finite-subcover]
+                            }
+                          @conclusion-y-comes-from-x-implies-the-rest |
+                            (forall A: Set;
+                               inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+                            hasFiniteSubcover(Y, CoveredSet) ->
+                            hasFiniteSubcover(X, intersection(CoveredSet, B))
+                            [by discharge given-y-comes-from-x]
+                        }
+                      @conclusion-b-implies-the-rest |
+                        inCollection(ReplacementSet, X) ->
+                        (forall A: Set;
+                           inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+                        hasFiniteSubcover(Y, CoveredSet) ->
+                        hasFiniteSubcover(X, intersection(CoveredSet, B))
+                        [by discharge given-b-is-a-member]
+                    }
+                  @discharge-replacement-set |
+                    forall ReplacementSet: Set;
+                      inCollection(ReplacementSet, X) ->
+                      (forall A: Set;
+                         inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+                      hasFiniteSubcover(Y, CoveredSet) ->
+                      hasFiniteSubcover(X, intersection(CoveredSet, B))
+                    [by generalize generalize-replacement-set]
+                }
+              @discharge-set-b |
+                forall B, ReplacementSet: Set;
+                  inCollection(ReplacementSet, X) ->
+                  (forall A: Set;
+                     inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+                  hasFiniteSubcover(Y, CoveredSet) ->
+                  hasFiniteSubcover(X, intersection(CoveredSet, B))
+                [by generalize generalize-set-b]
+            }
+          @discharge-covered-set |
+            forall CoveredSet, B, ReplacementSet: Set;
+              inCollection(ReplacementSet, X) ->
+              (forall A: Set; inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+              hasFiniteSubcover(Y, CoveredSet) ->
+              hasFiniteSubcover(X, intersection(CoveredSet, B))
+            [by generalize generalize-covered-set]
+        }
+      @discharge-set-y |
+        forall Y: Collection; forall CoveredSet, B, ReplacementSet: Set;
+          inCollection(ReplacementSet, X) ->
+          (forall A: Set; inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+          hasFiniteSubcover(Y, CoveredSet) ->
+          hasFiniteSubcover(X, intersection(CoveredSet, B))
+        [by generalize generalize-set-y]
+    }
+  @conclusion |
+    forall X, Y: Collection; forall CoveredSet, B, ReplacementSet: Set;
+      inCollection(ReplacementSet, X) ->
+      (forall A: Set; inCollection(A, Y) -> (inCollection(A, X) or A = complement(B))) ->
+      hasFiniteSubcover(Y, CoveredSet) ->
+      hasFiniteSubcover(X, intersection(CoveredSet, B))
+    [by generalize generalize-set-x]
+qed
+
+// Add the complement of the closed set to a cover, take a finite subcover of the compact set, and
+// drop the complement.
+theorem aClosedSubsetOfACompactSetIsCompact:
+  forall CompactSet, ClosedSet: Set;
+    isCompact(CompactSet) -> isClosed(ClosedSet) -> isCompact(intersection(CompactSet, ClosedSet))
+proof
+  @compact-means |
+    forall CompactSet2: Set;
+      isCompact(CompactSet2) iff
+      (forall X: Collection; isOpenCover(X, CompactSet2) -> hasFiniteSubcover(X, CompactSet2))
+    [by definition isCompact]
+  @cover-means |
+    forall X2: Collection; forall CompactSet2: Set;
+      isOpenCover(X2, CompactSet2) iff
+      ((forall A: Set; inCollection(A, X2) -> isOpen(A)) and
+       (forall a: Element;
+          member(a, CompactSet2) -> exists A: Set; inCollection(A, X2) and member(a, A)))
+    [by definition isOpenCover]
+  @generalize-compact-set |
+    fix CompactSet: Set {
+      @generalize-closed-set |
+        fix ClosedSet: Set {
+          @given-compact-set-is-compact |
+            assume isCompact(CompactSet) {
+              @compact-set-is-compact |
+                isCompact(CompactSet)
+                [by hypothesis given-compact-set-is-compact]
+              @compact-at-compact-set |
+                isCompact(CompactSet) iff
+                (forall X: Collection;
+                   isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet))
+                [using specialize compact-means(CompactSet)]
+              @compact-set-has-finite-subcovers |
+                forall Y: Collection; isOpenCover(Y, CompactSet) -> hasFiniteSubcover(Y, CompactSet)
+                [using tautology compact-at-compact-set compact-set-is-compact]
+              @given-closed-set-is-closed |
+                assume isClosed(ClosedSet) {
+                  @closed-set-is-closed |
+                    isClosed(ClosedSet)
+                    [by hypothesis given-closed-set-is-closed]
+                  @generalize-set-x |
+                    fix X: Collection {
+                      @given-x-covers-the-meet |
+                        assume isOpenCover(X, intersection(CompactSet, ClosedSet)) {
+                          @x-covers-the-meet |
+                            isOpenCover(X, intersection(CompactSet, ClosedSet))
+                            [by hypothesis given-x-covers-the-meet]
+                          @cover-at-the-meet |
+                            isOpenCover(X, intersection(CompactSet, ClosedSet)) iff
+                            ((forall A: Set; inCollection(A, X) -> isOpen(A)) and
+                             (forall a: Element;
+                                member(a, intersection(CompactSet, ClosedSet)) ->
+                                exists A: Set; inCollection(A, X) and member(a, A)))
+                            [using specialize cover-means(X, intersection(CompactSet, ClosedSet))]
+                          @x-reaches-the-meet |
+                            forall a: Element;
+                              member(a, intersection(CompactSet, ClosedSet)) ->
+                              exists A: Set; inCollection(A, X) and member(a, A)
+                            [using tautology cover-at-the-meet x-covers-the-meet]
+                          @a-member-exists-or-none |
+                            (exists B: Set; inCollection(B, X)) or
+                            (not (exists B: Set; inCollection(B, X)))
+                            [using tautology]
+                          @when-a-member-exists |
+                            assume exists B: Set; inCollection(B, X) {
+                              @a-member-exists |
+                                exists B: Set; inCollection(B, X)
+                                [by hypothesis when-a-member-exists]
+                              @with-member-replacement-set |
+                                unpack ReplacementSet: Set from a-member-exists {
+                                  @b-is-a-member |
+                                    inCollection(ReplacementSet, X)
+                                    [by hypothesis with-member-replacement-set]
+                                  @an-enlarged-cover-exists |
+                                    exists Y: Collection;
+                                      isOpenCover(Y, CompactSet) and
+                                      (forall A: Set;
+                                         inCollection(A, Y) ->
+                                         (inCollection(A, X) or A = complement(ClosedSet)))
+                                    [using specialize aCoverOfTheMeetWithAClosedSetExtendsToTheSet(
+                                      X, CompactSet, ClosedSet) x-covers-the-meet
+                                      closed-set-is-closed]
+                                  @with-enlarged-cover-y |
+                                    unpack Y: Collection from an-enlarged-cover-exists {
+                                      @y-covers-and-comes-from-x |
+                                        isOpenCover(Y, CompactSet) and
+                                        (forall A: Set;
+                                           inCollection(A, Y) ->
+                                           (inCollection(A, X) or A = complement(ClosedSet)))
+                                        [by hypothesis with-enlarged-cover-y]
+                                      @y-covers-compact-set |
+                                        isOpenCover(Y, CompactSet)
+                                        [using tautology y-covers-and-comes-from-x]
+                                      @y-comes-from-x |
+                                        forall A: Set;
+                                          inCollection(A, Y) ->
+                                          (inCollection(A, X) or A = complement(ClosedSet))
+                                        [using tautology y-covers-and-comes-from-x]
+                                      @y-has-a-finite-subcover |
+                                        hasFiniteSubcover(Y, CompactSet)
+                                        [using specialize compact-set-has-finite-subcovers(Y)
+                                          y-covers-compact-set]
+                                      @conclusion-x-has-a-finite-subcover-inner |
+                                        hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                                        [using specialize theEnlargedCoversSubcoverCutsToTheCover(X,
+                                          Y, CompactSet, ClosedSet, ReplacementSet) b-is-a-member
+                                          y-comes-from-x y-has-a-finite-subcover]
+                                    }
+                                  @conclusion-x-has-a-finite-subcover-middle |
+                                    hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                                    [by unpacked with-enlarged-cover-y]
+                                }
+                              @conclusion-x-has-a-finite-subcover-from-a-member |
+                                hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                                [by unpacked with-member-replacement-set]
+                            }
+                          @when-no-member-exists |
+                            assume not (exists B: Set; inCollection(B, X)) {
+                              @no-member-exists |
+                                not (exists B: Set; inCollection(B, X))
+                                [by hypothesis when-no-member-exists]
+                              @generalize-a |
+                                fix a: Element {
+                                  @given-point-is-in-the-meet |
+                                    assume member(a, intersection(CompactSet, ClosedSet)) {
+                                      @point-is-in-the-meet |
+                                        member(a, intersection(CompactSet, ClosedSet))
+                                        [by hypothesis given-point-is-in-the-meet]
+                                      @a-set-of-x-contains-point-exists |
+                                        exists A: Set; inCollection(A, X) and member(a, A)
+                                        [using specialize x-reaches-the-meet(a)
+                                          point-is-in-the-meet]
+                                      @with-set-a |
+                                        unpack A: Set from a-set-of-x-contains-point-exists {
+                                          @a-is-in-x-and-contains-point |
+                                            inCollection(A, X) and member(a, A)
+                                            [by hypothesis with-set-a]
+                                          @a-is-in-x |
+                                            inCollection(A, X)
+                                            [using tautology a-is-in-x-and-contains-point]
+                                          @a-member-exists-again |
+                                            exists B: Set; inCollection(B, X)
+                                            [by witness(A) a-is-in-x]
+                                          @no-member-exists-again |
+                                            not (exists B: Set; inCollection(B, X))
+                                            [using tautology no-member-exists]
+                                          @conclusion-absurd-inner |
+                                            member(a, EMPTY_SET)
+                                            [by ex_falso a-member-exists-again no-member-exists-again]
+                                        }
+                                      @point-is-in-the-empty-set |
+                                        member(a, EMPTY_SET)
+                                        [by unpacked with-set-a]
+                                      @conclusion-point-is-not-in-the-empty-set |
+                                        not member(a, EMPTY_SET)
+                                        [using specialize topology.emptySetMember(a)]
+                                    }
+                                  @conclusion-point-is-not-in-the-meet |
+                                    not member(a, intersection(CompactSet, ClosedSet))
+                                    [by contradiction given-point-is-in-the-meet
+                                      point-is-in-the-empty-set
+                                      conclusion-point-is-not-in-the-empty-set]
+                                }
+                              @the-meet-has-no-points |
+                                forall a: Element;
+                                  not member(a, intersection(CompactSet, ClosedSet))
+                                [by generalize generalize-a]
+                              @conclusion-x-has-a-finite-subcover-from-no-member |
+                                hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                                [using specialize aSetWithNoPointsHasAFiniteSubcover(X,
+                                  intersection(CompactSet, ClosedSet)) the-meet-has-no-points]
+                            }
+                          @conclusion-x-has-a-finite-subcover |
+                            hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                            [by common_conclusion a-member-exists-or-none when-a-member-exists
+                              when-no-member-exists]
+                        }
+                      @conclusion-a-cover-of-the-meet-has-a-finite-subcover |
+                        isOpenCover(X, intersection(CompactSet, ClosedSet)) ->
+                        hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                        [by discharge given-x-covers-the-meet]
+                    }
+                  @every-cover-of-the-meet-has-a-finite-subcover |
+                    forall X: Collection;
+                      isOpenCover(X, intersection(CompactSet, ClosedSet)) ->
+                      hasFiniteSubcover(X, intersection(CompactSet, ClosedSet))
+                    [by generalize generalize-set-x]
+                  @compact-at-the-meet |
+                    isCompact(intersection(CompactSet, ClosedSet)) iff
+                    (forall X: Collection;
+                       isOpenCover(X, intersection(CompactSet, ClosedSet)) ->
+                       hasFiniteSubcover(X, intersection(CompactSet, ClosedSet)))
+                    [using specialize compact-means(intersection(CompactSet, ClosedSet))]
+                  @conclusion-the-meet-is-compact |
+                    isCompact(intersection(CompactSet, ClosedSet))
+                    [using tautology compact-at-the-meet
+                      every-cover-of-the-meet-has-a-finite-subcover]
+                }
+              @conclusion-closed-implies-the-meet-compact |
+                isClosed(ClosedSet) -> isCompact(intersection(CompactSet, ClosedSet))
+                [by discharge given-closed-set-is-closed]
+            }
+          @conclusion-compact-implies-closed-implies-the-meet-compact |
+            isCompact(CompactSet) ->
+            isClosed(ClosedSet) ->
+            isCompact(intersection(CompactSet, ClosedSet))
+            [by discharge given-compact-set-is-compact]
+        }
+      @discharge-closed-set |
+        forall ClosedSet: Set;
+          isCompact(CompactSet) ->
+          isClosed(ClosedSet) ->
+          isCompact(intersection(CompactSet, ClosedSet))
+        [by generalize generalize-closed-set]
+    }
+  @conclusion |
+    forall CompactSet, ClosedSet: Set;
+      isCompact(CompactSet) -> isClosed(ClosedSet) -> isCompact(intersection(CompactSet, ClosedSet))
+    [by generalize generalize-compact-set]
+qed
+
+// No point is reached by a list of length zero, so every open set misses it.
+lemma theWholeSpaceMissesTheEmptyList: forall s: SetSeq; isMissedBy(WHOLE_SPACE, s, ZERO)
+proof
+  @missed-means |
+    forall B: Set; forall t: SetSeq; forall m: Nat;
+      isMissedBy(B, t, m) iff
+      (forall i: Nat;
+         lessThan(i, m) -> forall a: Element; member(a, setAt(t, i)) -> (not member(a, B)))
+    [by definition isMissedBy]
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-i |
+        fix i: Nat {
+          @i-is-not-below-zero |
+            not lessThan(i, ZERO)
+            [using specialize peano.notLessThanZero(i)]
+          @conclusion-at-i |
+            lessThan(i, ZERO) ->
+            forall a: Element; member(a, setAt(s, i)) -> (not member(a, WHOLE_SPACE))
+            [using tautology i-is-not-below-zero]
+        }
+      @nothing-below-zero-is-hit |
+        forall i: Nat;
+          lessThan(i, ZERO) ->
+          forall a: Element; member(a, setAt(s, i)) -> (not member(a, WHOLE_SPACE))
+        [by generalize generalize-i]
+      @missed-at-zero |
+        isMissedBy(WHOLE_SPACE, s, ZERO) iff
+        (forall i: Nat;
+           lessThan(i, ZERO) ->
+           forall a: Element; member(a, setAt(s, i)) -> (not member(a, WHOLE_SPACE)))
+        [using specialize missed-means(WHOLE_SPACE, s, ZERO)]
+      @conclusion-at-s |
+        isMissedBy(WHOLE_SPACE, s, ZERO)
+        [using tautology missed-at-zero nothing-below-zero-is-hit]
+    }
+  @conclusion |
+    forall s: SetSeq; isMissedBy(WHOLE_SPACE, s, ZERO)
+    [by generalize generalize-s]
+qed
+
+// A set missing the entries below `k` and meeting one more entry in nothing, met with that entry's
+// disjoint partner, misses the entries below `succ(k)`.
+lemma aMeetMissesTheNextEntryAsWell:
+  forall s: SetSeq; forall k: Nat; forall MissingEarlierEntriesSet, B: Set;
+    isMissedBy(MissingEarlierEntriesSet, s, k) ->
+    intersection(setAt(s, k), B) = EMPTY_SET ->
+    isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+proof
+  @missed-means |
+    forall A: Set; forall t: SetSeq; forall m: Nat;
+      isMissedBy(A, t, m) iff
+      (forall i: Nat;
+         lessThan(i, m) -> forall a: Element; member(a, setAt(t, i)) -> (not member(a, A)))
+    [by definition isMissedBy]
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-missing-earlier-entries-set |
+            fix MissingEarlierEntriesSet: Set {
+              @generalize-set-b |
+                fix B: Set {
+                  @given-missing-earlier-entries-set-misses |
+                    assume isMissedBy(MissingEarlierEntriesSet, s, k) {
+                      @missing-earlier-entries-set-misses |
+                        isMissedBy(MissingEarlierEntriesSet, s, k)
+                        [by hypothesis given-missing-earlier-entries-set-misses]
+                      @missing-earlier-entries-set-misses-means |
+                        isMissedBy(MissingEarlierEntriesSet, s, k) iff
+                        (forall i: Nat;
+                           lessThan(i, k) ->
+                           forall a: Element;
+                             member(a, setAt(s, i)) -> (not member(a, MissingEarlierEntriesSet)))
+                        [using specialize missed-means(MissingEarlierEntriesSet, s, k)]
+                      @missing-earlier-entries-set-misses-each |
+                        forall i: Nat;
+                          lessThan(i, k) ->
+                          forall a: Element;
+                            member(a, setAt(s, i)) -> (not member(a, MissingEarlierEntriesSet))
+                        [using tautology missing-earlier-entries-set-misses-means
+                          missing-earlier-entries-set-misses]
+                      @given-set-b-misses |
+                        assume intersection(setAt(s, k), B) = EMPTY_SET {
+                          @set-b-misses |
+                            intersection(setAt(s, k), B) = EMPTY_SET
+                            [by hypothesis given-set-b-misses]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-below |
+                                assume lessThan(i, succ(k)) {
+                                  @i-below |
+                                    lessThan(i, succ(k))
+                                    [by hypothesis given-i-below]
+                                  @i-splits |
+                                    lessThan(i, k) or i = k
+                                    [using specialize peano.lessThanSuccSplit(i, k) i-below]
+                                  @generalize-a |
+                                    fix a: Element {
+                                      @given-a-in-entry-i |
+                                        assume member(a, setAt(s, i)) {
+                                          @a-in-entry-i |
+                                            member(a, setAt(s, i))
+                                            [by hypothesis given-a-in-entry-i]
+                                          @given-a-in-meet |
+                                            assume member(a,
+                                                intersection(MissingEarlierEntriesSet, B)) {
+                                              @a-in-meet |
+                                                member(a, intersection(MissingEarlierEntriesSet, B))
+                                                [by hypothesis given-a-in-meet]
+                                              @meet-membership |
+                                                member(a, intersection(MissingEarlierEntriesSet, B)) iff
+                                                (member(a, MissingEarlierEntriesSet) and member(a, B))
+                                                [using specialize topology.intersectionMember(
+                                                  MissingEarlierEntriesSet, B, a)]
+                                              @a-in-missing-earlier-entries-set |
+                                                member(a, MissingEarlierEntriesSet)
+                                                [using tautology meet-membership a-in-meet]
+                                              @a-in-set-b |
+                                                member(a, B)
+                                                [using tautology meet-membership a-in-meet]
+                                              @when-below-k |
+                                                assume lessThan(i, k) {
+                                                  @below-k |
+                                                    lessThan(i, k)
+                                                    [by hypothesis when-below-k]
+                                                  @missing-earlier-entries-set-misses-entry-i |
+                                                    forall b: Element;
+                                                      member(b, setAt(s, i)) ->
+                                                      (not member(b, MissingEarlierEntriesSet))
+                                                    [using specialize missing-earlier-entries-set-misses-each(i)
+                                                      below-k]
+                                                  @a-not-in-missing-earlier-entries-set |
+                                                    member(a, setAt(s, i)) ->
+                                                    (not member(a, MissingEarlierEntriesSet))
+                                                    [using specialize missing-earlier-entries-set-misses-entry-i(
+                                                      a)]
+                                                  @a-not-in-missing-earlier-entries-set-here |
+                                                    not member(a, MissingEarlierEntriesSet)
+                                                    [using tautology a-not-in-missing-earlier-entries-set
+                                                      a-in-entry-i]
+                                                  @conclusion-below-k |
+                                                    member(a, EMPTY_SET)
+                                                    [by ex_falso a-in-missing-earlier-entries-set
+                                                      a-not-in-missing-earlier-entries-set-here]
+                                                }
+                                              @when-at-k |
+                                                assume i = k {
+                                                  @at-k |
+                                                    i = k
+                                                    [by hypothesis when-at-k]
+                                                  @a-in-entry-k |
+                                                    member(a, setAt(s, k))
+                                                    [by rewrite at-k a-in-entry-i]
+                                                  @a-in-entry-k-and-set-b |
+                                                    member(a, intersection(setAt(s, k), B)) iff
+                                                    (member(a, setAt(s, k)) and member(a, B))
+                                                    [using specialize topology.intersectionMember(setAt(s, k),
+                                                      B, a)]
+                                                  @a-in-the-meet-with-entry-k |
+                                                    member(a, intersection(setAt(s, k), B))
+                                                    [using tautology a-in-entry-k-and-set-b a-in-entry-k
+                                                      a-in-set-b]
+                                                  @conclusion-at-k |
+                                                    member(a, EMPTY_SET)
+                                                    [by rewrite set-b-misses a-in-the-meet-with-entry-k]
+                                                }
+                                              @conclusion-a-in-the-empty-set |
+                                                member(a, EMPTY_SET)
+                                                [by common_conclusion i-splits when-below-k when-at-k]
+                                            }
+                                          @a-in-meet-implies-a-in-the-empty-set |
+                                            member(a, intersection(MissingEarlierEntriesSet, B)) ->
+                                            member(a, EMPTY_SET)
+                                            [by discharge given-a-in-meet]
+                                          @the-empty-set-has-no-members |
+                                            not member(a, EMPTY_SET)
+                                            [using specialize topology.emptySetMember(a)]
+                                          @conclusion-a-not-in-meet |
+                                            not member(a, intersection(MissingEarlierEntriesSet, B))
+                                            [using tautology a-in-meet-implies-a-in-the-empty-set
+                                              the-empty-set-has-no-members]
+                                        }
+                                      @conclusion-at-a |
+                                        member(a, setAt(s, i)) ->
+                                        (not member(a, intersection(MissingEarlierEntriesSet, B)))
+                                        [by discharge given-a-in-entry-i]
+                                    }
+                                  @conclusion-for-every-a |
+                                    forall a: Element;
+                                      member(a, setAt(s, i)) ->
+                                      (not member(a, intersection(MissingEarlierEntriesSet, B)))
+                                    [by generalize generalize-a]
+                                }
+                              @conclusion-at-i |
+                                lessThan(i, succ(k)) ->
+                                forall a: Element;
+                                  member(a, setAt(s, i)) ->
+                                  (not member(a, intersection(MissingEarlierEntriesSet, B)))
+                                [by discharge given-i-below]
+                            }
+                          @misses-every-entry |
+                            forall i: Nat;
+                              lessThan(i, succ(k)) ->
+                              forall a: Element;
+                                member(a, setAt(s, i)) ->
+                                (not member(a, intersection(MissingEarlierEntriesSet, B)))
+                            [by generalize generalize-i]
+                          @meet-misses-means |
+                            isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k)) iff
+                            (forall i: Nat;
+                               lessThan(i, succ(k)) ->
+                               forall a: Element;
+                                 member(a, setAt(s, i)) ->
+                                 (not member(a, intersection(MissingEarlierEntriesSet, B))))
+                            [using specialize missed-means(
+                              intersection(MissingEarlierEntriesSet, B), s, succ(k))]
+                          @conclusion-at-set-b |
+                            isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+                            [using tautology meet-misses-means misses-every-entry]
+                        }
+                      @conclusion-given-set-b |
+                        intersection(setAt(s, k), B) = EMPTY_SET ->
+                        isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+                        [by discharge given-set-b-misses]
+                    }
+                  @conclusion-given-missing-earlier-entries-set |
+                    isMissedBy(MissingEarlierEntriesSet, s, k) ->
+                    intersection(setAt(s, k), B) = EMPTY_SET ->
+                    isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+                    [by discharge given-missing-earlier-entries-set-misses]
+                }
+              @discharge-set-b |
+                forall B: Set;
+                  isMissedBy(MissingEarlierEntriesSet, s, k) ->
+                  intersection(setAt(s, k), B) = EMPTY_SET ->
+                  isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+                [by generalize generalize-set-b]
+            }
+          @discharge-missing-earlier-entries-set |
+            forall MissingEarlierEntriesSet, B: Set;
+              isMissedBy(MissingEarlierEntriesSet, s, k) ->
+              intersection(setAt(s, k), B) = EMPTY_SET ->
+              isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+            [by generalize generalize-missing-earlier-entries-set]
+        }
+      @discharge-k |
+        forall k: Nat; forall MissingEarlierEntriesSet, B: Set;
+          isMissedBy(MissingEarlierEntriesSet, s, k) ->
+          intersection(setAt(s, k), B) = EMPTY_SET ->
+          isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: SetSeq; forall k: Nat; forall MissingEarlierEntriesSet, B: Set;
+      isMissedBy(MissingEarlierEntriesSet, s, k) ->
+      intersection(setAt(s, k), B) = EMPTY_SET ->
+      isMissedBy(intersection(MissingEarlierEntriesSet, B), s, succ(k))
+    [by generalize generalize-s]
+qed
+
+// An entry below the successor length is either below the length or the last entry.
+lemma aListedSuccessorIsListedBelow:
+  forall s: SetSeq; forall k: Nat; forall X: Collection;
+    listedIn(s, succ(k), X) -> listedIn(s, k, X)
+proof
+  @listed-means |
+    forall t: SetSeq; forall m: Nat; forall Y: Collection;
+      listedIn(t, m, Y) iff (forall i: Nat; lessThan(i, m) -> inCollection(setAt(t, i), Y))
+    [by definition listedIn]
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-set-x |
+            fix X: Collection {
+              @given-listed |
+                assume listedIn(s, succ(k), X) {
+                  @listed |
+                    listedIn(s, succ(k), X)
+                    [by hypothesis given-listed]
+                  @listed-at-the-successor |
+                    listedIn(s, succ(k), X) iff
+                    (forall i: Nat; lessThan(i, succ(k)) -> inCollection(setAt(s, i), X))
+                    [using specialize listed-means(s, succ(k), X)]
+                  @entries-of-the-successor |
+                    forall i: Nat; lessThan(i, succ(k)) -> inCollection(setAt(s, i), X)
+                    [using tautology listed-at-the-successor listed]
+                  @generalize-i |
+                    fix i: Nat {
+                      @below-k-implies-below-the-successor |
+                        lessThan(i, k) -> lessThan(i, succ(k))
+                        [using specialize peano.lessThanSuccRight(i, k)]
+                      @entry-at-i |
+                        lessThan(i, succ(k)) -> inCollection(setAt(s, i), X)
+                        [using specialize entries-of-the-successor(i)]
+                      @conclusion-at-i |
+                        lessThan(i, k) -> inCollection(setAt(s, i), X)
+                        [using tautology below-k-implies-below-the-successor entry-at-i]
+                    }
+                  @entries-below-k |
+                    forall i: Nat; lessThan(i, k) -> inCollection(setAt(s, i), X)
+                    [by generalize generalize-i]
+                  @listed-at-k |
+                    listedIn(s, k, X) iff
+                    (forall i: Nat; lessThan(i, k) -> inCollection(setAt(s, i), X))
+                    [using specialize listed-means(s, k, X)]
+                  @conclusion-listed-below |
+                    listedIn(s, k, X)
+                    [using tautology listed-at-k entries-below-k]
+                }
+              @conclusion-at-x |
+                listedIn(s, succ(k), X) -> listedIn(s, k, X)
+                [by discharge given-listed]
+            }
+          @discharge-set-x |
+            forall X: Collection; listedIn(s, succ(k), X) -> listedIn(s, k, X)
+            [by generalize generalize-set-x]
+        }
+      @discharge-k |
+        forall k: Nat; forall X: Collection; listedIn(s, succ(k), X) -> listedIn(s, k, X)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: SetSeq; forall k: Nat; forall X: Collection;
+      listedIn(s, succ(k), X) -> listedIn(s, k, X)
+    [by generalize generalize-s]
+qed
+
+// Intersect the set missing the earlier entries with an open set missing the next one.
+lemma aSetMissingEarlierEntriesCanMissTheNext:
+  forall a: Element; forall s: SetSeq; forall k: Nat; forall X: Collection;
+    (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+    listedIn(s, succ(k), X) ->
+    (exists MissingEarlierEntries: Set;
+       isOpen(MissingEarlierEntries) and
+       member(a, MissingEarlierEntries) and
+       isMissedBy(MissingEarlierEntries, s, k)) ->
+    exists MissingEarlierEntries: Set;
+      isOpen(MissingEarlierEntries) and
+      member(a, MissingEarlierEntries) and
+      isMissedBy(MissingEarlierEntries, s, succ(k))
+proof
+  @listed-means |
+    forall t: SetSeq; forall m: Nat; forall Y: Collection;
+      listedIn(t, m, Y) iff (forall i: Nat; lessThan(i, m) -> inCollection(setAt(t, i), Y))
+    [by definition listedIn]
+  @separated-means |
+    forall A: Set; forall b: Element;
+      isSeparatedFrom(A, b) iff
+      (isOpen(A) and
+       (exists MissingLastEntry: Set;
+          isOpen(MissingLastEntry) and
+          member(b, MissingLastEntry) and
+          intersection(A, MissingLastEntry) = EMPTY_SET))
+    [by definition isSeparatedFrom]
+  @generalize-a |
+    fix a: Element {
+      @generalize-s |
+        fix s: SetSeq {
+          @generalize-k |
+            fix k: Nat {
+              @generalize-set-x |
+                fix X: Collection {
+                  @given-separated |
+                    assume forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a) {
+                      @separated |
+                        forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)
+                        [by hypothesis given-separated]
+                      @given-listed |
+                        assume listedIn(s, succ(k), X) {
+                          @listed |
+                            listedIn(s, succ(k), X)
+                            [by hypothesis given-listed]
+                          @listed-at-the-successor |
+                            listedIn(s, succ(k), X) iff
+                            (forall i: Nat; lessThan(i, succ(k)) -> inCollection(setAt(s, i), X))
+                            [using specialize listed-means(s, succ(k), X)]
+                          @entries-of-the-successor |
+                            forall i: Nat; lessThan(i, succ(k)) -> inCollection(setAt(s, i), X)
+                            [using tautology listed-at-the-successor listed]
+                          @k-is-below-the-successor |
+                            lessThan(k, succ(k))
+                            [using specialize peano.lessThanSelf(k)]
+                          @entry-k-is-listed |
+                            inCollection(setAt(s, k), X)
+                            [using specialize entries-of-the-successor(k) k-is-below-the-successor]
+                          @entry-k-is-separated |
+                            isSeparatedFrom(setAt(s, k), a)
+                            [using specialize separated(setAt(s, k)) entry-k-is-listed]
+                          @entry-k-separated-means |
+                            isSeparatedFrom(setAt(s, k), a) iff
+                            (isOpen(setAt(s, k)) and
+                             (exists MissingLastEntry: Set;
+                                isOpen(MissingLastEntry) and
+                                member(a, MissingLastEntry) and
+                                intersection(setAt(s, k), MissingLastEntry) = EMPTY_SET))
+                            [using specialize separated-means(setAt(s, k), a)]
+                          @a-set-about-point-missing-entry-k-exists |
+                            exists MissingLastEntry: Set;
+                              isOpen(MissingLastEntry) and
+                              member(a, MissingLastEntry) and
+                              intersection(setAt(s, k), MissingLastEntry) = EMPTY_SET
+                            [using tautology entry-k-separated-means entry-k-is-separated]
+                          @given-a-set-missing-the-earlier-entries |
+                            assume exists MissingEarlierEntries: Set;
+                                isOpen(MissingEarlierEntries) and
+                                member(a, MissingEarlierEntries) and
+                                isMissedBy(MissingEarlierEntries, s, k) {
+                              @a-set-missing-the-earlier-entries-exists |
+                                exists MissingEarlierEntries: Set;
+                                  isOpen(MissingEarlierEntries) and
+                                  member(a, MissingEarlierEntries) and
+                                  isMissedBy(MissingEarlierEntries, s, k)
+                                [by hypothesis given-a-set-missing-the-earlier-entries]
+                              @with-set-missing-earlier-entries |
+                                unpack MissingEarlierEntries: Set from a-set-missing-the-earlier-entries-exists {
+                                  @missing-earlier-entries-is-about-point |
+                                    isOpen(MissingEarlierEntries) and
+                                    member(a, MissingEarlierEntries) and
+                                    isMissedBy(MissingEarlierEntries, s, k)
+                                    [by hypothesis with-set-missing-earlier-entries]
+                                  @missing-earlier-entries-is-open |
+                                    isOpen(MissingEarlierEntries)
+                                    [using tautology missing-earlier-entries-is-about-point]
+                                  @missing-earlier-entries-misses-the-earlier-entries |
+                                    isMissedBy(MissingEarlierEntries, s, k)
+                                    [using tautology missing-earlier-entries-is-about-point]
+                                  @with-set-missing-last-entry |
+                                    unpack MissingLastEntry: Set from a-set-about-point-missing-entry-k-exists {
+                                      @missing-last-entry-is-about-point |
+                                        isOpen(MissingLastEntry) and
+                                        member(a, MissingLastEntry) and
+                                        intersection(setAt(s, k), MissingLastEntry) = EMPTY_SET
+                                        [by hypothesis with-set-missing-last-entry]
+                                      @missing-last-entry-is-open |
+                                        isOpen(MissingLastEntry)
+                                        [using tautology missing-last-entry-is-about-point]
+                                      @missing-last-entry-misses-entry-k |
+                                        intersection(setAt(s, k), MissingLastEntry) = EMPTY_SET
+                                        [using tautology missing-last-entry-is-about-point]
+                                      @the-meet-is-open |
+                                        isOpen(
+                                          intersection(MissingEarlierEntries, MissingLastEntry))
+                                        [using specialize topology.openSetsMeetInAnOpenSet(
+                                          MissingEarlierEntries, MissingLastEntry)
+                                          missing-earlier-entries-is-open missing-last-entry-is-open]
+                                      @meet-membership |
+                                        member(a,
+                                          intersection(MissingEarlierEntries, MissingLastEntry)) iff
+                                        (member(a, MissingEarlierEntries) and
+                                         member(a, MissingLastEntry))
+                                        [using specialize topology.intersectionMember(
+                                          MissingEarlierEntries, MissingLastEntry, a)]
+                                      @point-is-in-the-meet |
+                                        member(a,
+                                          intersection(MissingEarlierEntries, MissingLastEntry))
+                                        [using tautology meet-membership
+                                          missing-earlier-entries-is-about-point
+                                          missing-last-entry-is-about-point]
+                                      @the-meet-misses-the-entries |
+                                        isMissedBy(
+                                          intersection(MissingEarlierEntries, MissingLastEntry), s,
+                                          succ(k))
+                                        [using specialize aMeetMissesTheNextEntryAsWell(s, k,
+                                          MissingEarlierEntries, MissingLastEntry)
+                                          missing-earlier-entries-misses-the-earlier-entries
+                                          missing-last-entry-misses-entry-k]
+                                      @the-meet-is-about-point |
+                                        isOpen(
+                                          intersection(MissingEarlierEntries, MissingLastEntry)) and
+                                        member(a,
+                                          intersection(MissingEarlierEntries, MissingLastEntry)) and
+                                        isMissedBy(
+                                          intersection(MissingEarlierEntries, MissingLastEntry), s,
+                                          succ(k))
+                                        [using tautology the-meet-is-open point-is-in-the-meet
+                                          the-meet-misses-the-entries]
+                                      @conclusion-an-open-set-misses-the-entries-below-the-successor |
+                                        exists OpenSet: Set;
+                                          isOpen(OpenSet) and
+                                          member(a, OpenSet) and
+                                          isMissedBy(OpenSet, s, succ(k))
+                                        [by witness(
+                                          intersection(MissingEarlierEntries, MissingLastEntry))
+                                          the-meet-is-about-point]
+                                    }
+                                  @conclusion-with-missing-last-entry |
+                                    exists OpenSet: Set;
+                                      isOpen(OpenSet) and
+                                      member(a, OpenSet) and
+                                      isMissedBy(OpenSet, s, succ(k))
+                                    [by unpacked with-set-missing-last-entry]
+                                }
+                              @conclusion-with-missing-earlier-entries |
+                                exists OpenSet: Set;
+                                  isOpen(OpenSet) and
+                                  member(a, OpenSet) and
+                                  isMissedBy(OpenSet, s, succ(k))
+                                [by unpacked with-set-missing-earlier-entries]
+                            }
+                          @conclusion-given-missing-earlier-entries |
+                            (exists MissingEarlierEntries: Set;
+                               isOpen(MissingEarlierEntries) and
+                               member(a, MissingEarlierEntries) and
+                               isMissedBy(MissingEarlierEntries, s, k)) ->
+                            exists OpenSet: Set;
+                              isOpen(OpenSet) and
+                              member(a, OpenSet) and
+                              isMissedBy(OpenSet, s, succ(k))
+                            [by discharge given-a-set-missing-the-earlier-entries]
+                        }
+                      @conclusion-given-listed |
+                        listedIn(s, succ(k), X) ->
+                        (exists MissingEarlierEntries: Set;
+                           isOpen(MissingEarlierEntries) and
+                           member(a, MissingEarlierEntries) and
+                           isMissedBy(MissingEarlierEntries, s, k)) ->
+                        exists OpenSet: Set;
+                          isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+                        [by discharge given-listed]
+                    }
+                  @conclusion-the-members-are-separated-implies-the-step-at-the-successor |
+                    (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+                    listedIn(s, succ(k), X) ->
+                    (exists MissingEarlierEntries: Set;
+                       isOpen(MissingEarlierEntries) and
+                       member(a, MissingEarlierEntries) and
+                       isMissedBy(MissingEarlierEntries, s, k)) ->
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+                    [by discharge given-separated]
+                }
+              @discharge-set-x |
+                forall X: Collection;
+                  (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+                  listedIn(s, succ(k), X) ->
+                  (exists MissingEarlierEntries: Set;
+                     isOpen(MissingEarlierEntries) and
+                     member(a, MissingEarlierEntries) and
+                     isMissedBy(MissingEarlierEntries, s, k)) ->
+                  exists OpenSet: Set;
+                    isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+                [by generalize generalize-set-x]
+            }
+          @discharge-k |
+            forall k: Nat; forall X: Collection;
+              (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+              listedIn(s, succ(k), X) ->
+              (exists MissingEarlierEntries: Set;
+                 isOpen(MissingEarlierEntries) and
+                 member(a, MissingEarlierEntries) and
+                 isMissedBy(MissingEarlierEntries, s, k)) ->
+              exists OpenSet: Set;
+                isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+            [by generalize generalize-k]
+        }
+      @discharge-s |
+        forall s: SetSeq; forall k: Nat; forall X: Collection;
+          (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+          listedIn(s, succ(k), X) ->
+          (exists MissingEarlierEntries: Set;
+             isOpen(MissingEarlierEntries) and
+             member(a, MissingEarlierEntries) and
+             isMissedBy(MissingEarlierEntries, s, k)) ->
+          exists OpenSet: Set;
+            isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall a: Element; forall s: SetSeq; forall k: Nat; forall X: Collection;
+      (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+      listedIn(s, succ(k), X) ->
+      (exists MissingEarlierEntries: Set;
+         isOpen(MissingEarlierEntries) and
+         member(a, MissingEarlierEntries) and
+         isMissedBy(MissingEarlierEntries, s, k)) ->
+      exists OpenSet: Set;
+        isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+    [by generalize generalize-a]
+qed
+
+// Induction on the length: extend the open set missing the first entries by one that misses the
+// next.
+lemma aSeparatedPointHasAnOpenSetMissingAList:
+  forall a: Element; forall s: SetSeq; forall X: Collection;
+    (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+    forall n: Nat;
+      listedIn(s, n, X) ->
+      exists OpenSet: Set; isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, n)
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-s |
+        fix s: SetSeq {
+          @generalize-set-x |
+            fix X: Collection {
+              @given-separated |
+                assume forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a) {
+                  @separated |
+                    forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)
+                    [by hypothesis given-separated]
+                  @the-whole-space-is-open |
+                    isOpen(WHOLE_SPACE)
+                    [using theory(topology) theWholeSpaceIsOpen]
+                  @point-is-in-the-whole-space |
+                    member(a, WHOLE_SPACE)
+                    [using specialize topology.everyPointIsInTheWholeSpace(a)]
+                  @the-whole-space-misses-the-empty-list |
+                    isMissedBy(WHOLE_SPACE, s, ZERO)
+                    [using specialize theWholeSpaceMissesTheEmptyList(s)]
+                  @base-witness |
+                    isOpen(WHOLE_SPACE) and
+                    member(a, WHOLE_SPACE) and
+                    isMissedBy(WHOLE_SPACE, s, ZERO)
+                    [using tautology the-whole-space-is-open point-is-in-the-whole-space
+                      the-whole-space-misses-the-empty-list]
+                  @base-exists |
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, ZERO)
+                    [by witness(WHOLE_SPACE) base-witness]
+                  @base-case |
+                    listedIn(s, ZERO, X) ->
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, ZERO)
+                    [using tautology base-exists]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume listedIn(s, k, X) ->
+                          exists OpenSet: Set;
+                            isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, k) {
+                          @inductive-hypothesis |
+                            listedIn(s, k, X) ->
+                            exists OpenSet: Set;
+                              isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, k)
+                            [by hypothesis given-inductive-hypothesis]
+                          @given-listed |
+                            assume listedIn(s, succ(k), X) {
+                              @listed |
+                                listedIn(s, succ(k), X)
+                                [by hypothesis given-listed]
+                              @listed-below |
+                                listedIn(s, k, X)
+                                [using specialize aListedSuccessorIsListedBelow(s, k, X) listed]
+                              @a-set-missing-the-earlier-entries |
+                                exists OpenSet: Set;
+                                  isOpen(OpenSet) and
+                                  member(a, OpenSet) and
+                                  isMissedBy(OpenSet, s, k)
+                                [using tautology inductive-hypothesis listed-below]
+                              @conclusion-the-step |
+                                exists OpenSet: Set;
+                                  isOpen(OpenSet) and
+                                  member(a, OpenSet) and
+                                  isMissedBy(OpenSet, s, succ(k))
+                                [using specialize aSetMissingEarlierEntriesCanMissTheNext(a, s, k,
+                                  X) separated listed a-set-missing-the-earlier-entries]
+                            }
+                          @conclusion-given-listed |
+                            listedIn(s, succ(k), X) ->
+                            exists OpenSet: Set;
+                              isOpen(OpenSet) and
+                              member(a, OpenSet) and
+                              isMissedBy(OpenSet, s, succ(k))
+                            [by discharge given-listed]
+                        }
+                      @induction-step-at-k |
+                        (listedIn(s, k, X) ->
+                         exists OpenSet: Set;
+                           isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, k)) ->
+                        listedIn(s, succ(k), X) ->
+                        exists OpenSet: Set;
+                          isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      (listedIn(s, k, X) ->
+                       exists OpenSet: Set;
+                         isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, k)) ->
+                      listedIn(s, succ(k), X) ->
+                      exists OpenSet: Set;
+                        isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, succ(k))
+                    [by generalize induction-step]
+                  @conclusion-for-every-n |
+                    forall n: Nat;
+                      listedIn(s, n, X) ->
+                      exists OpenSet: Set;
+                        isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, n)
+                    [using instantiation peano.induction(
+                      (fun k: Nat =>
+                         listedIn(s, k, X) ->
+                         exists OpenSet: Set;
+                           isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, k)))
+                      base-case induction-step-for-all-k]
+                }
+              @conclusion-at-x |
+                (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+                forall n: Nat;
+                  listedIn(s, n, X) ->
+                  exists OpenSet: Set;
+                    isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, n)
+                [by discharge given-separated]
+            }
+          @discharge-set-x |
+            forall X: Collection;
+              (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+              forall n: Nat;
+                listedIn(s, n, X) ->
+                exists OpenSet: Set;
+                  isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, n)
+            [by generalize generalize-set-x]
+        }
+      @discharge-s |
+        forall s: SetSeq; forall X: Collection;
+          (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+          forall n: Nat;
+            listedIn(s, n, X) ->
+            exists OpenSet: Set;
+              isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, n)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall a: Element; forall s: SetSeq; forall X: Collection;
+      (forall A: Set; inCollection(A, X) -> isSeparatedFrom(A, a)) ->
+      forall n: Nat;
+        listedIn(s, n, X) ->
+        exists OpenSet: Set; isOpen(OpenSet) and member(a, OpenSet) and isMissedBy(OpenSet, s, n)
+    [by generalize generalize-a]
+qed
+
+// In a Hausdorff space a point of `B` lies in an open set separated from a point outside `B`.
+lemma aPointOfKLiesInASeparatedSet:
+  forall B: Set; forall a: Element; forall b: Element;
+    isHausdorff() ->
+    (not member(a, B)) ->
+    member(b, B) ->
+    exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+proof
+  @hausdorff-means |
+    isHausdorff() iff
+    (forall c, a2: Element;
+       c != a2 ->
+       exists OpenSet: Set; exists MissingLastEntry: Set;
+         isOpen(OpenSet) and
+         isOpen(MissingLastEntry) and
+         member(c, OpenSet) and
+         member(a2, MissingLastEntry) and
+         intersection(OpenSet, MissingLastEntry) = EMPTY_SET)
+    [by definition isHausdorff]
+  @separated-means |
+    forall A: Set; forall c: Element;
+      isSeparatedFrom(A, c) iff
+      (isOpen(A) and
+       (exists MissingLastEntry: Set;
+          isOpen(MissingLastEntry) and
+          member(c, MissingLastEntry) and
+          intersection(A, MissingLastEntry) = EMPTY_SET))
+    [by definition isSeparatedFrom]
+  @generalize-set-b |
+    fix B: Set {
+      @generalize-a |
+        fix a: Element {
+          @generalize-b |
+            fix b: Element {
+              @given-hausdorff |
+                assume isHausdorff() {
+                  @the-space-is-hausdorff |
+                    isHausdorff()
+                    [by hypothesis given-hausdorff]
+                  @points-are-separated |
+                    forall c, a2: Element;
+                      c != a2 ->
+                      exists OpenSet: Set; exists MissingLastEntry: Set;
+                        isOpen(OpenSet) and
+                        isOpen(MissingLastEntry) and
+                        member(c, OpenSet) and
+                        member(a2, MissingLastEntry) and
+                        intersection(OpenSet, MissingLastEntry) = EMPTY_SET
+                    [using tautology hausdorff-means the-space-is-hausdorff]
+                  @given-point-outside |
+                    assume not member(a, B) {
+                      @point-is-outside |
+                        not member(a, B)
+                        [by hypothesis given-point-outside]
+                      @given-b-in-set-b |
+                        assume member(b, B) {
+                          @b-in-set-b |
+                            member(b, B)
+                            [by hypothesis given-b-in-set-b]
+                          @given-b-is-point |
+                            assume b = a {
+                              @b-is-point |
+                                b = a
+                                [by hypothesis given-b-is-point]
+                              @conclusion-point-in-set-b |
+                                member(a, B)
+                                [by rewrite b-is-point b-in-set-b]
+                            }
+                          @b-is-not-point |
+                            b != a
+                            [by contradiction given-b-is-point conclusion-point-in-set-b
+                              point-is-outside]
+                          @a-separation-exists |
+                            exists OpenSet: Set; exists MissingLastEntry: Set;
+                              isOpen(OpenSet) and
+                              isOpen(MissingLastEntry) and
+                              member(b, OpenSet) and
+                              member(a, MissingLastEntry) and
+                              intersection(OpenSet, MissingLastEntry) = EMPTY_SET
+                            [using specialize points-are-separated(b, a) b-is-not-point]
+                          @with-set-open-set |
+                            unpack OpenSet: Set from a-separation-exists {
+                              @a-set-missing-last-entry-exists |
+                                exists MissingLastEntry: Set;
+                                  isOpen(OpenSet) and
+                                  isOpen(MissingLastEntry) and
+                                  member(b, OpenSet) and
+                                  member(a, MissingLastEntry) and
+                                  intersection(OpenSet, MissingLastEntry) = EMPTY_SET
+                                [by hypothesis with-set-open-set]
+                              @with-set-missing-last-entry |
+                                unpack MissingLastEntry: Set from a-set-missing-last-entry-exists {
+                                  @the-pair |
+                                    isOpen(OpenSet) and
+                                    isOpen(MissingLastEntry) and
+                                    member(b, OpenSet) and
+                                    member(a, MissingLastEntry) and
+                                    intersection(OpenSet, MissingLastEntry) = EMPTY_SET
+                                    [by hypothesis with-set-missing-last-entry]
+                                  @open-set-is-open |
+                                    isOpen(OpenSet)
+                                    [using tautology the-pair]
+                                  @b-in-open-set |
+                                    member(b, OpenSet)
+                                    [using tautology the-pair]
+                                  @missing-last-entry-is-about-point |
+                                    isOpen(MissingLastEntry) and
+                                    member(a, MissingLastEntry) and
+                                    intersection(OpenSet, MissingLastEntry) = EMPTY_SET
+                                    [using tautology the-pair]
+                                  @a-set-missing-last-entry-about-point |
+                                    exists MissingEarlierEntries: Set;
+                                      isOpen(MissingEarlierEntries) and
+                                      member(a, MissingEarlierEntries) and
+                                      intersection(OpenSet, MissingEarlierEntries) = EMPTY_SET
+                                    [by witness(MissingLastEntry) missing-last-entry-is-about-point]
+                                  @open-set-is-separated-means |
+                                    isSeparatedFrom(OpenSet, a) iff
+                                    (isOpen(OpenSet) and
+                                     (exists MissingEarlierEntries: Set;
+                                        isOpen(MissingEarlierEntries) and
+                                        member(a, MissingEarlierEntries) and
+                                        intersection(OpenSet, MissingEarlierEntries) = EMPTY_SET))
+                                    [using specialize separated-means(OpenSet, a)]
+                                  @open-set-is-separated |
+                                    isSeparatedFrom(OpenSet, a)
+                                    [using tautology open-set-is-separated-means open-set-is-open
+                                      a-set-missing-last-entry-about-point]
+                                  @open-set-is-separated-and-about-b |
+                                    isSeparatedFrom(OpenSet, a) and member(b, OpenSet)
+                                    [using tautology open-set-is-separated b-in-open-set]
+                                  @conclusion-an-open-set-separated-from-point-is-about-b |
+                                    exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+                                    [by witness(OpenSet) open-set-is-separated-and-about-b]
+                                }
+                              @conclusion-with-missing-last-entry |
+                                exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+                                [by unpacked with-set-missing-last-entry]
+                            }
+                          @conclusion-with-open-set |
+                            exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+                            [by unpacked with-set-open-set]
+                        }
+                      @conclusion-given-b |
+                        member(b, B) -> exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+                        [by discharge given-b-in-set-b]
+                    }
+                  @conclusion-given-point |
+                    (not member(a, B)) ->
+                    member(b, B) ->
+                    exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+                    [by discharge given-point-outside]
+                }
+              @conclusion-given-hausdorff |
+                isHausdorff() ->
+                (not member(a, B)) ->
+                member(b, B) ->
+                exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+                [by discharge given-hausdorff]
+            }
+          @discharge-b |
+            forall b: Element;
+              isHausdorff() ->
+              (not member(a, B)) ->
+              member(b, B) ->
+              exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a: Element; forall b: Element;
+          isHausdorff() ->
+          (not member(a, B)) ->
+          member(b, B) ->
+          exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall B: Set; forall a: Element; forall b: Element;
+      isHausdorff() ->
+      (not member(a, B)) ->
+      member(b, B) ->
+      exists A: Set; isSeparatedFrom(A, a) and member(b, A)
+    [by generalize generalize-set-b]
+qed
+
+// A point outside a compact set of a Hausdorff space has an open set about it missing the set.
+lemma aPointOutsideACompactSetHasAnOpenSetAboutItMissingTheSet:
+  forall CompactSet: Set; forall a: Element;
+    isHausdorff() ->
+    isCompact(CompactSet) ->
+    (not member(a, CompactSet)) ->
+    exists MissingEarlierEntries: Set;
+      isOpen(MissingEarlierEntries) and
+      member(a, MissingEarlierEntries) and
+      (forall c: Element; member(c, MissingEarlierEntries) -> (not member(c, CompactSet)))
+proof
+  @compact-means |
+    forall CompactSet2: Set;
+      isCompact(CompactSet2) iff
+      (forall X: Collection; isOpenCover(X, CompactSet2) -> hasFiniteSubcover(X, CompactSet2))
+    [by definition isCompact]
+  @cover-means |
+    forall Y: Collection; forall CompactSet2: Set;
+      isOpenCover(Y, CompactSet2) iff
+      ((forall A: Set; inCollection(A, Y) -> isOpen(A)) and
+       (forall b: Element;
+          member(b, CompactSet2) -> exists A: Set; inCollection(A, Y) and member(b, A)))
+    [by definition isOpenCover]
+  @subcover-means |
+    forall Y: Collection; forall CompactSet2: Set;
+      hasFiniteSubcover(Y, CompactSet2) iff
+      (exists t: SetSeq; exists m: Nat;
+         listedIn(t, m, Y) and (forall b: Element; member(b, CompactSet2) -> reachedBy(b, t, m)))
+    [by definition hasFiniteSubcover]
+  @separated-means |
+    forall A: Set; forall b: Element;
+      isSeparatedFrom(A, b) iff
+      (isOpen(A) and
+       (exists MissingLastEntry: Set;
+          isOpen(MissingLastEntry) and
+          member(b, MissingLastEntry) and
+          intersection(A, MissingLastEntry) = EMPTY_SET))
+    [by definition isSeparatedFrom]
+  @generalize-compact-set |
+    fix CompactSet: Set {
+      @generalize-a |
+        fix a: Element {
+          @given-hausdorff |
+            assume isHausdorff() {
+              @the-space-is-hausdorff |
+                isHausdorff()
+                [by hypothesis given-hausdorff]
+              @given-compact |
+                assume isCompact(CompactSet) {
+                  @compact-set-is-compact |
+                    isCompact(CompactSet)
+                    [by hypothesis given-compact]
+                  @compact-at-compact-set |
+                    isCompact(CompactSet) iff
+                    (forall X: Collection;
+                       isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet))
+                    [using specialize compact-means(CompactSet)]
+                  @compact-covers |
+                    forall X: Collection;
+                      isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet)
+                    [using tautology compact-at-compact-set compact-set-is-compact]
+                  @given-point-outside |
+                    assume not member(a, CompactSet) {
+                      @point-is-outside |
+                        not member(a, CompactSet)
+                        [by hypothesis given-point-outside]
+                      @a-collection-of-separated-sets-exists |
+                        exists X: Collection; forall A: Set;
+                          inCollection(A, X) iff isSeparatedFrom(A, a)
+                        [using instantiation aCollectionOfSetsWithAGivenSpecificationExists(
+                          (fun A: Set => isSeparatedFrom(A, a)))]
+                      @with-collection-x |
+                        unpack X: Collection from a-collection-of-separated-sets-exists {
+                          @x-is-the-separated-sets |
+                            forall A: Set; inCollection(A, X) iff isSeparatedFrom(A, a)
+                            [by hypothesis with-collection-x]
+                          @generalize-set-a |
+                            fix A: Set {
+                              @a-in-x-means |
+                                inCollection(A, X) iff isSeparatedFrom(A, a)
+                                [using specialize x-is-the-separated-sets(A)]
+                              @a-separated-means |
+                                isSeparatedFrom(A, a) iff
+                                (isOpen(A) and
+                                 (exists MissingLastEntry: Set;
+                                    isOpen(MissingLastEntry) and
+                                    member(a, MissingLastEntry) and
+                                    intersection(A, MissingLastEntry) = EMPTY_SET))
+                                [using specialize separated-means(A, a)]
+                              @conclusion-open-at-a |
+                                inCollection(A, X) -> isOpen(A)
+                                [using tautology a-in-x-means a-separated-means]
+                            }
+                          @every-member-is-open |
+                            forall A: Set; inCollection(A, X) -> isOpen(A)
+                            [by generalize generalize-set-a]
+                          @generalize-c |
+                            fix c: Element {
+                              @given-c-in-compact-set |
+                                assume member(c, CompactSet) {
+                                  @c-in-compact-set |
+                                    member(c, CompactSet)
+                                    [by hypothesis given-c-in-compact-set]
+                                  @a-separated-set-about-c-exists |
+                                    exists A: Set; isSeparatedFrom(A, a) and member(c, A)
+                                    [using specialize aPointOfKLiesInASeparatedSet(CompactSet, a, c)
+                                      the-space-is-hausdorff point-is-outside c-in-compact-set]
+                                  @with-set-a2 |
+                                    unpack A2: Set from a-separated-set-about-c-exists {
+                                      @a-is-separated-about-c |
+                                        isSeparatedFrom(A2, a) and member(c, A2)
+                                        [by hypothesis with-set-a2]
+                                      @a-in-x-at-a |
+                                        inCollection(A2, X) iff isSeparatedFrom(A2, a)
+                                        [using specialize x-is-the-separated-sets(A2)]
+                                      @a-in-x-and-about-c |
+                                        inCollection(A2, X) and member(c, A2)
+                                        [using tautology a-in-x-at-a a-is-separated-about-c]
+                                      @conclusion-a-member-of-the-cover-is-about-c |
+                                        exists B: Set; inCollection(B, X) and member(c, B)
+                                        [by witness(A2) a-in-x-and-about-c]
+                                    }
+                                  @conclusion-with-a |
+                                    exists B: Set; inCollection(B, X) and member(c, B)
+                                    [by unpacked with-set-a2]
+                                }
+                              @conclusion-at-c |
+                                member(c, CompactSet) ->
+                                exists B: Set; inCollection(B, X) and member(c, B)
+                                [by discharge given-c-in-compact-set]
+                            }
+                          @every-point-of-compact-set-is-covered |
+                            forall c: Element;
+                              member(c, CompactSet) ->
+                              exists B: Set; inCollection(B, X) and member(c, B)
+                            [by generalize generalize-c]
+                          @cover-at-x |
+                            isOpenCover(X, CompactSet) iff
+                            ((forall A: Set; inCollection(A, X) -> isOpen(A)) and
+                             (forall b: Element;
+                                member(b, CompactSet) ->
+                                exists A: Set; inCollection(A, X) and member(b, A)))
+                            [using specialize cover-means(X, CompactSet)]
+                          @x-covers-compact-set |
+                            isOpenCover(X, CompactSet)
+                            [using tautology cover-at-x every-member-is-open
+                              every-point-of-compact-set-is-covered]
+                          @a-finite-subcover |
+                            hasFiniteSubcover(X, CompactSet)
+                            [using specialize compact-covers(X) x-covers-compact-set]
+                          @subcover-at-x |
+                            hasFiniteSubcover(X, CompactSet) iff
+                            (exists t: SetSeq; exists m: Nat;
+                               listedIn(t, m, X) and
+                               (forall b: Element; member(b, CompactSet) -> reachedBy(b, t, m)))
+                            [using specialize subcover-means(X, CompactSet)]
+                          @a-list-exists |
+                            exists t: SetSeq; exists m: Nat;
+                              listedIn(t, m, X) and
+                              (forall b: Element; member(b, CompactSet) -> reachedBy(b, t, m))
+                            [using tautology subcover-at-x a-finite-subcover]
+                          @with-list-s |
+                            unpack s: SetSeq from a-list-exists {
+                              @a-length-exists |
+                                exists m: Nat;
+                                  listedIn(s, m, X) and
+                                  (forall b: Element; member(b, CompactSet) -> reachedBy(b, s, m))
+                                [by hypothesis with-list-s]
+                              @with-length-n |
+                                unpack n: Nat from a-length-exists {
+                                  @the-list |
+                                    listedIn(s, n, X) and
+                                    (forall b: Element; member(b, CompactSet) -> reachedBy(b, s, n))
+                                    [by hypothesis with-length-n]
+                                  @compact-set2-is-listed |
+                                    listedIn(s, n, X)
+                                    [using tautology the-list]
+                                  @compact-set2-reaches-compact-set |
+                                    forall b: Element; member(b, CompactSet) -> reachedBy(b, s, n)
+                                    [using tautology the-list]
+                                  @generalize-set-b |
+                                    fix B: Set {
+                                      @b-in-x-means |
+                                        inCollection(B, X) iff isSeparatedFrom(B, a)
+                                        [using specialize x-is-the-separated-sets(B)]
+                                      @conclusion-separated-at-b |
+                                        inCollection(B, X) -> isSeparatedFrom(B, a)
+                                        [using tautology b-in-x-means]
+                                    }
+                                  @every-member-is-separated |
+                                    forall B: Set; inCollection(B, X) -> isSeparatedFrom(B, a)
+                                    [by generalize generalize-set-b]
+                                  @a-set-missing-the-list-exists |
+                                    exists MissingEarlierEntries: Set;
+                                      isOpen(MissingEarlierEntries) and
+                                      member(a, MissingEarlierEntries) and
+                                      isMissedBy(MissingEarlierEntries, s, n)
+                                    [using specialize aSeparatedPointHasAnOpenSetMissingAList(a, s,
+                                      X, n) every-member-is-separated compact-set2-is-listed]
+                                  @with-set-missing-earlier-entries |
+                                    unpack MissingEarlierEntries: Set from a-set-missing-the-list-exists {
+                                      @missing-earlier-entries-is-about-point |
+                                        isOpen(MissingEarlierEntries) and
+                                        member(a, MissingEarlierEntries) and
+                                        isMissedBy(MissingEarlierEntries, s, n)
+                                        [by hypothesis with-set-missing-earlier-entries]
+                                      @missing-earlier-entries-is-open |
+                                        isOpen(MissingEarlierEntries)
+                                        [using tautology missing-earlier-entries-is-about-point]
+                                      @point-is-in-missing-earlier-entries |
+                                        member(a, MissingEarlierEntries)
+                                        [using tautology missing-earlier-entries-is-about-point]
+                                      @missing-earlier-entries-misses-the-list |
+                                        isMissedBy(MissingEarlierEntries, s, n)
+                                        [using tautology missing-earlier-entries-is-about-point]
+                                      @generalize-a2 |
+                                        fix a2: Element {
+                                          @given-y-in-missing-earlier-entries |
+                                            assume member(a2, MissingEarlierEntries) {
+                                              @y-in-missing-earlier-entries |
+                                                member(a2, MissingEarlierEntries)
+                                                [by hypothesis given-y-in-missing-earlier-entries]
+                                              @given-y-in-compact-set |
+                                                assume member(a2, CompactSet) {
+                                                  @y-in-compact-set |
+                                                    member(a2, CompactSet)
+                                                    [by hypothesis given-y-in-compact-set]
+                                                  @compact-set2-reaches-y |
+                                                    reachedBy(a2, s, n)
+                                                    [using specialize compact-set2-reaches-compact-set(a2)
+                                                      y-in-compact-set]
+                                                  @conclusion-y-not-in-missing-earlier-entries |
+                                                    not member(a2, MissingEarlierEntries)
+                                                    [using specialize aSetMissingTheListMissesAPointItReaches(
+                                                      MissingEarlierEntries, s, n, a2)
+                                                      missing-earlier-entries-misses-the-list
+                                                      compact-set2-reaches-y]
+                                                }
+                                              @conclusion-y-not-in-compact-set |
+                                                not member(a2, CompactSet)
+                                                [by contradiction given-y-in-compact-set
+                                                  y-in-missing-earlier-entries
+                                                  conclusion-y-not-in-missing-earlier-entries]
+                                            }
+                                          @conclusion-at-y |
+                                            member(a2, MissingEarlierEntries) ->
+                                            (not member(a2, CompactSet))
+                                            [by discharge given-y-in-missing-earlier-entries]
+                                        }
+                                      @discharge-a2 |
+                                        forall a2: Element;
+                                          member(a2, MissingEarlierEntries) ->
+                                          (not member(a2, CompactSet))
+                                        [by generalize generalize-a2]
+                                      @missing-earlier-entries-about-point-missing-compact-set |
+                                        isOpen(MissingEarlierEntries) and
+                                        member(a, MissingEarlierEntries) and
+                                        (forall a2: Element;
+                                           member(a2, MissingEarlierEntries) ->
+                                           (not member(a2, CompactSet)))
+                                        [using tautology missing-earlier-entries-is-open
+                                          point-is-in-missing-earlier-entries discharge-a2]
+                                      @conclusion-witness |
+                                        exists OpenSet: Set;
+                                          isOpen(OpenSet) and
+                                          member(a, OpenSet) and
+                                          (forall a2: Element;
+                                             member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                                        [by witness(MissingEarlierEntries)
+                                          missing-earlier-entries-about-point-missing-compact-set]
+                                    }
+                                  @conclusion-with-missing-earlier-entries |
+                                    exists OpenSet: Set;
+                                      isOpen(OpenSet) and
+                                      member(a, OpenSet) and
+                                      (forall a2: Element;
+                                         member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                                    [by unpacked with-set-missing-earlier-entries]
+                                }
+                              @conclusion-with-n |
+                                exists OpenSet: Set;
+                                  isOpen(OpenSet) and
+                                  member(a, OpenSet) and
+                                  (forall a2: Element;
+                                     member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                                [by unpacked with-length-n]
+                            }
+                          @conclusion-with-compact-set2 |
+                            exists OpenSet: Set;
+                              isOpen(OpenSet) and
+                              member(a, OpenSet) and
+                              (forall a2: Element;
+                                 member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                            [by unpacked with-list-s]
+                        }
+                      @conclusion-with-x |
+                        exists OpenSet: Set;
+                          isOpen(OpenSet) and
+                          member(a, OpenSet) and
+                          (forall a2: Element; member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                        [by unpacked with-collection-x]
+                    }
+                  @conclusion-given-point |
+                    (not member(a, CompactSet)) ->
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and
+                      member(a, OpenSet) and
+                      (forall a2: Element; member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                    [by discharge given-point-outside]
+                }
+              @conclusion-given-compact |
+                isCompact(CompactSet) ->
+                (not member(a, CompactSet)) ->
+                exists OpenSet: Set;
+                  isOpen(OpenSet) and
+                  member(a, OpenSet) and
+                  (forall a2: Element; member(a2, OpenSet) -> (not member(a2, CompactSet)))
+                [by discharge given-compact]
+            }
+          @conclusion-given-hausdorff |
+            isHausdorff() ->
+            isCompact(CompactSet) ->
+            (not member(a, CompactSet)) ->
+            exists OpenSet: Set;
+              isOpen(OpenSet) and
+              member(a, OpenSet) and
+              (forall a2: Element; member(a2, OpenSet) -> (not member(a2, CompactSet)))
+            [by discharge given-hausdorff]
+        }
+      @discharge-a |
+        forall a: Element;
+          isHausdorff() ->
+          isCompact(CompactSet) ->
+          (not member(a, CompactSet)) ->
+          exists OpenSet: Set;
+            isOpen(OpenSet) and
+            member(a, OpenSet) and
+            (forall a2: Element; member(a2, OpenSet) -> (not member(a2, CompactSet)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall CompactSet: Set; forall a: Element;
+      isHausdorff() ->
+      isCompact(CompactSet) ->
+      (not member(a, CompactSet)) ->
+      exists MissingEarlierEntries: Set;
+        isOpen(MissingEarlierEntries) and
+        member(a, MissingEarlierEntries) and
+        (forall c: Element; member(c, MissingEarlierEntries) -> (not member(c, CompactSet)))
+    [by generalize generalize-compact-set]
+qed
+
+// A point reached by the list lies in an entry, which the set misses.
+lemma aSetMissingTheListMissesAPointItReaches:
+  forall SetMissingTheList: Set; forall s: SetSeq; forall n: Nat; forall c: Element;
+    isMissedBy(SetMissingTheList, s, n) -> reachedBy(c, s, n) -> (not member(c, SetMissingTheList))
+proof
+  @missed-means |
+    forall B: Set; forall t: SetSeq; forall m: Nat;
+      isMissedBy(B, t, m) iff
+      (forall i: Nat;
+         lessThan(i, m) -> forall b: Element; member(b, setAt(t, i)) -> (not member(b, B)))
+    [by definition isMissedBy]
+  @reached-means |
+    forall a: Element; forall t: SetSeq; forall m: Nat;
+      reachedBy(a, t, m) iff (exists i: Nat; lessThan(i, m) and member(a, setAt(t, i)))
+    [by definition reachedBy]
+  @generalize-set-missing-the-list |
+    fix SetMissingTheList: Set {
+      @generalize-s |
+        fix s: SetSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-c |
+                fix c: Element {
+                  @given-missed |
+                    assume isMissedBy(SetMissingTheList, s, n) {
+                      @missed |
+                        isMissedBy(SetMissingTheList, s, n)
+                        [by hypothesis given-missed]
+                      @missed-at-set-missing-the-list |
+                        isMissedBy(SetMissingTheList, s, n) iff
+                        (forall i: Nat;
+                           lessThan(i, n) ->
+                           forall b: Element;
+                             member(b, setAt(s, i)) -> (not member(b, SetMissingTheList)))
+                        [using specialize missed-means(SetMissingTheList, s, n)]
+                      @set-missing-the-list-misses-each |
+                        forall i: Nat;
+                          lessThan(i, n) ->
+                          forall b: Element;
+                            member(b, setAt(s, i)) -> (not member(b, SetMissingTheList))
+                        [using tautology missed-at-set-missing-the-list missed]
+                      @given-reached |
+                        assume reachedBy(c, s, n) {
+                          @reached |
+                            reachedBy(c, s, n)
+                            [by hypothesis given-reached]
+                          @reached-at-c |
+                            reachedBy(c, s, n) iff
+                            (exists i: Nat; lessThan(i, n) and member(c, setAt(s, i)))
+                            [using specialize reached-means(c, s, n)]
+                          @an-entry-holds-c-exists |
+                            exists i: Nat; lessThan(i, n) and member(c, setAt(s, i))
+                            [using tautology reached-at-c reached]
+                          @with-entry-i |
+                            unpack i: Nat from an-entry-holds-c-exists {
+                              @entry-i-holds-c |
+                                lessThan(i, n) and member(c, setAt(s, i))
+                                [by hypothesis with-entry-i]
+                              @i-is-below-n |
+                                lessThan(i, n)
+                                [using tautology entry-i-holds-c]
+                              @c-in-entry-i |
+                                member(c, setAt(s, i))
+                                [using tautology entry-i-holds-c]
+                              @set-missing-the-list-misses-entry-i |
+                                forall b: Element;
+                                  member(b, setAt(s, i)) -> (not member(b, SetMissingTheList))
+                                [using specialize set-missing-the-list-misses-each(i) i-is-below-n]
+                              @c-not-in-set-missing-the-list-inner |
+                                member(c, setAt(s, i)) -> (not member(c, SetMissingTheList))
+                                [using specialize set-missing-the-list-misses-entry-i(c)]
+                              @conclusion-c-is-not-in-set-missing-the-list-at-this-entry |
+                                not member(c, SetMissingTheList)
+                                [using tautology c-not-in-set-missing-the-list-inner c-in-entry-i]
+                            }
+                          @conclusion-c-not-in-set-missing-the-list |
+                            not member(c, SetMissingTheList)
+                            [by unpacked with-entry-i]
+                        }
+                      @conclusion-given-reached |
+                        reachedBy(c, s, n) -> (not member(c, SetMissingTheList))
+                        [by discharge given-reached]
+                    }
+                  @conclusion-given-missed |
+                    isMissedBy(SetMissingTheList, s, n) ->
+                    reachedBy(c, s, n) ->
+                    (not member(c, SetMissingTheList))
+                    [by discharge given-missed]
+                }
+              @discharge-c |
+                forall c: Element;
+                  isMissedBy(SetMissingTheList, s, n) ->
+                  reachedBy(c, s, n) ->
+                  (not member(c, SetMissingTheList))
+                [by generalize generalize-c]
+            }
+          @discharge-n |
+            forall n: Nat; forall c: Element;
+              isMissedBy(SetMissingTheList, s, n) ->
+              reachedBy(c, s, n) ->
+              (not member(c, SetMissingTheList))
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: SetSeq; forall n: Nat; forall c: Element;
+          isMissedBy(SetMissingTheList, s, n) ->
+          reachedBy(c, s, n) ->
+          (not member(c, SetMissingTheList))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall SetMissingTheList: Set; forall s: SetSeq; forall n: Nat; forall c: Element;
+      isMissedBy(SetMissingTheList, s, n) ->
+      reachedBy(c, s, n) ->
+      (not member(c, SetMissingTheList))
+    [by generalize generalize-set-missing-the-list]
+qed
+
+// A compact set of a Hausdorff space is closed.
+theorem aCompactSetInAHausdorffSpaceIsClosed:
+  forall ClosedSet: Set; isHausdorff() -> isCompact(ClosedSet) -> isClosed(ClosedSet)
+proof
+  @closed-means |
+    forall ClosedSet2: Set; isClosed(ClosedSet2) iff isOpen(complement(ClosedSet2))
+    [by definition isClosed]
+  @generalize-closed-set |
+    fix ClosedSet: Set {
+      @given-hausdorff |
+        assume isHausdorff() {
+          @the-space-is-hausdorff |
+            isHausdorff()
+            [by hypothesis given-hausdorff]
+          @given-compact |
+            assume isCompact(ClosedSet) {
+              @closed-set-is-compact |
+                isCompact(ClosedSet)
+                [by hypothesis given-compact]
+              @generalize-a |
+                fix a: Element {
+                  @given-a-in-the-complement |
+                    assume member(a, complement(ClosedSet)) {
+                      @a-in-the-complement |
+                        member(a, complement(ClosedSet))
+                        [by hypothesis given-a-in-the-complement]
+                      @complement-membership |
+                        member(a, complement(ClosedSet)) iff (not member(a, ClosedSet))
+                        [using specialize topology.complementMember(ClosedSet, a)]
+                      @a-is-outside |
+                        not member(a, ClosedSet)
+                        [using tautology complement-membership a-in-the-complement]
+                      @an-open-set-misses-closed-set-exists |
+                        exists MissingLastEntry: Set;
+                          isOpen(MissingLastEntry) and
+                          member(a, MissingLastEntry) and
+                          (forall b: Element;
+                             member(b, MissingLastEntry) -> (not member(b, ClosedSet)))
+                        [using specialize aPointOutsideACompactSetHasAnOpenSetAboutItMissingTheSet(
+                          ClosedSet, a) the-space-is-hausdorff closed-set-is-compact a-is-outside]
+                      @with-set-missing-last-entry |
+                        unpack MissingLastEntry: Set from an-open-set-misses-closed-set-exists {
+                          @missing-last-entry-about-a |
+                            isOpen(MissingLastEntry) and
+                            member(a, MissingLastEntry) and
+                            (forall b: Element;
+                               member(b, MissingLastEntry) -> (not member(b, ClosedSet)))
+                            [by hypothesis with-set-missing-last-entry]
+                          @missing-last-entry-misses-closed-set |
+                            forall b: Element;
+                              member(b, MissingLastEntry) -> (not member(b, ClosedSet))
+                            [using tautology missing-last-entry-about-a]
+                          @generalize-b |
+                            fix b: Element {
+                              @b-membership |
+                                member(b, complement(ClosedSet)) iff (not member(b, ClosedSet))
+                                [using specialize topology.complementMember(ClosedSet, b)]
+                              @missing-last-entry-misses-b |
+                                member(b, MissingLastEntry) -> (not member(b, ClosedSet))
+                                [using specialize missing-last-entry-misses-closed-set(b)]
+                              @conclusion-at-b |
+                                member(b, MissingLastEntry) -> member(b, complement(ClosedSet))
+                                [using tautology b-membership missing-last-entry-misses-b]
+                            }
+                          @missing-last-entry-is-in-the-complement |
+                            topology.subset(MissingLastEntry, complement(ClosedSet))
+                            [by generalize generalize-b]
+                          @missing-last-entry-is-about-a-in-the-complement |
+                            isOpen(MissingLastEntry) and
+                            member(a, MissingLastEntry) and
+                            topology.subset(MissingLastEntry, complement(ClosedSet))
+                            [using tautology missing-last-entry-about-a
+                              missing-last-entry-is-in-the-complement]
+                          @conclusion-witness |
+                            exists OpenSet: Set;
+                              isOpen(OpenSet) and
+                              member(a, OpenSet) and
+                              topology.subset(OpenSet, complement(ClosedSet))
+                            [by witness(MissingLastEntry)
+                              missing-last-entry-is-about-a-in-the-complement]
+                        }
+                      @conclusion-with-missing-last-entry |
+                        exists OpenSet: Set;
+                          isOpen(OpenSet) and
+                          member(a, OpenSet) and
+                          topology.subset(OpenSet, complement(ClosedSet))
+                        [by unpacked with-set-missing-last-entry]
+                    }
+                  @conclusion-at-a |
+                    member(a, complement(ClosedSet)) ->
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and
+                      member(a, OpenSet) and
+                      topology.subset(OpenSet, complement(ClosedSet))
+                    [by discharge given-a-in-the-complement]
+                }
+              @locally-open |
+                forall a: Element;
+                  member(a, complement(ClosedSet)) ->
+                  exists OpenSet: Set;
+                    isOpen(OpenSet) and
+                    member(a, OpenSet) and
+                    topology.subset(OpenSet, complement(ClosedSet))
+                [by generalize generalize-a]
+              @the-complement-is-open |
+                isOpen(complement(ClosedSet))
+                [using specialize topology.aLocallyOpenSetIsOpen(complement(ClosedSet))
+                  locally-open]
+              @closed-at-closed-set |
+                isClosed(ClosedSet) iff isOpen(complement(ClosedSet))
+                [using specialize closed-means(ClosedSet)]
+              @conclusion-closed |
+                isClosed(ClosedSet)
+                [using tautology closed-at-closed-set the-complement-is-open]
+            }
+          @conclusion-given-compact |
+            isCompact(ClosedSet) -> isClosed(ClosedSet)
+            [by discharge given-compact]
+        }
+      @conclusion-given-hausdorff |
+        isHausdorff() -> isCompact(ClosedSet) -> isClosed(ClosedSet)
+        [by discharge given-hausdorff]
+    }
+  @conclusion |
+    forall ClosedSet: Set; isHausdorff() -> isCompact(ClosedSet) -> isClosed(ClosedSet)
+    [by generalize generalize-closed-set]
+qed
