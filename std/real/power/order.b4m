@@ -1,0 +1,747 @@
+// std/real/power/order.b4m — the ORDER of the powers of a real at a natural exponent.
+//
+// `std/real/power.b4m` places a power against 0 and 1; this file compares powers with each
+// other. Two things vary: the base at a fixed exponent (monotone on the nonnegative reals,
+// injective there past exponent zero) and the exponent at a fixed base (increasing above one,
+// decreasing between zero and one). Bernoulli's inequality bounds `(1 + x)^n` from below by the
+// tangent line `1 + n·x` for `x >= -1`.
+//
+// Exponents are written `succNat(n)` where a statement is false at exponent zero (`0^0 = 1^0`),
+// and as `add(n, succNat(gap))` where a strict step in the exponent is meant, so no subtraction
+// appears.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+
+const ZERO_NAT = peano.ZERO
+const ZERO = real.ZERO
+const ONE = real.ONE
+
+oper succNat = peano.succ
+oper addNat = peano.add
+oper add = real.add
+oper neg = real.neg
+oper mul = real.mul
+oper power = real.power
+oper toReal = real.toReal
+
+pred lessThan = real.lessThan
+
+macro lessOrEqual(x, y) = real.lessOrEqual(x, y)
+
+// What this file proves:
+
+intheory aPowerIsMonotoneInTheBase
+intheory aPowerIsStrictlyMonotoneInTheBase
+intheory aPowerOfANonnegativeIsInjectiveInTheBase
+intheory aPowerAboveOneIsStrictlyIncreasingInTheExponent
+intheory aPowerBelowOneIsStrictlyDecreasingInTheExponent
+intheory bernoullisInequality
+
+// THE POWERS OF A NONNEGATIVE ARE MONOTONE IN THE BASE: `0 <= x <= y` gives `x^n <= y^n`, by
+// induction on the exponent, each step multiplying two nonnegative bounds.
+theorem aPowerIsMonotoneInTheBase:
+  forall x, y: Real;
+    lessOrEqual(ZERO, x) ->
+    lessOrEqual(x, y) ->
+    (forall n: Nat; lessOrEqual(power(x, n), power(y, n)))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-x-nonnegative |
+            assume lessOrEqual(ZERO, x) {
+              @x-nonnegative |
+                lessOrEqual(ZERO, x)
+                [by hypothesis given-x-nonnegative]
+              @given-x-at-most-y |
+                assume lessOrEqual(x, y) {
+                  @x-at-most-y |
+                    lessOrEqual(x, y)
+                    [by hypothesis given-x-at-most-y]
+                  @y-nonnegative |
+                    lessOrEqual(ZERO, y)
+                    [using specialize real.lessOrEqualTransitive(ZERO, x, y) x-nonnegative
+                      x-at-most-y]
+                  @empty-power-of-x |
+                    power(x, ZERO_NAT) = ONE
+                    [using specialize real.powerZero(x)]
+                  @empty-power-of-y |
+                    power(y, ZERO_NAT) = ONE
+                    [using specialize real.powerZero(y)]
+                  @one-at-most-one |
+                    lessOrEqual(ONE, ONE)
+                    [using specialize real.lessOrEqualIsReflexive(ONE)]
+                  @base-case-left |
+                    lessOrEqual(power(x, ZERO_NAT), ONE)
+                    [by rewrite empty-power-of-x one-at-most-one]
+                  @base-case |
+                    lessOrEqual(power(x, ZERO_NAT), power(y, ZERO_NAT))
+                    [by rewrite empty-power-of-y base-case-left]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume lessOrEqual(power(x, k), power(y, k)) {
+                          @inductive-hypothesis |
+                            lessOrEqual(power(x, k), power(y, k))
+                            [by hypothesis given-inductive-hypothesis]
+                          @powers-of-x-nonnegative |
+                            forall n: Nat; lessOrEqual(ZERO, power(x, n))
+                            [using specialize real.thePowersOfANonnegativeAreNonnegative(x)
+                              x-nonnegative]
+                          @powers-of-x-nonnegative-at-k |
+                            lessOrEqual(ZERO, power(x, k))
+                            [by apply_at(k) powers-of-x-nonnegative]
+                          @powers-of-y-nonnegative |
+                            forall n: Nat; lessOrEqual(ZERO, power(y, n))
+                            [using specialize real.thePowersOfANonnegativeAreNonnegative(y)
+                              y-nonnegative]
+                          @powers-of-y-nonnegative-at-k |
+                            lessOrEqual(ZERO, power(y, k))
+                            [by apply_at(k) powers-of-y-nonnegative]
+                          @unfolded-x |
+                            power(x, succNat(k)) = mul(power(x, k), x)
+                            [using specialize real.powerSucc(x, k)]
+                          @unfolded-y |
+                            power(y, succNat(k)) = mul(power(y, k), y)
+                            [using specialize real.powerSucc(y, k)]
+                          @product-bound |
+                            lessOrEqual(mul(power(x, k), x), mul(power(y, k), y))
+                            [using specialize real.nonnegativeBoundsMultiply(power(x, k),
+                              power(y, k), x, y) powers-of-x-nonnegative-at-k x-nonnegative
+                              powers-of-y-nonnegative-at-k inductive-hypothesis x-at-most-y]
+                          @rewritten-left |
+                            lessOrEqual(power(x, succNat(k)), mul(power(y, k), y))
+                            [by rewrite unfolded-x product-bound]
+                          @conclusion-at-successor |
+                            lessOrEqual(power(x, succNat(k)), power(y, succNat(k)))
+                            [by rewrite unfolded-y rewritten-left]
+                        }
+                      @induction-step-at-k |
+                        lessOrEqual(power(x, k), power(y, k)) ->
+                        lessOrEqual(power(x, succNat(k)), power(y, succNat(k)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      lessOrEqual(power(x, k), power(y, k)) ->
+                      lessOrEqual(power(x, succNat(k)), power(y, succNat(k)))
+                    [by generalize induction-step]
+                  @conclusion-for-all-k |
+                    forall k: Nat; lessOrEqual(power(x, k), power(y, k))
+                    [using instantiation peano.induction(
+                      (fun k: Nat => lessOrEqual(power(x, k), power(y, k)))) base-case
+                      induction-step-for-all-k]
+                }
+              @x-at-most-y-implies-powers-at-most |
+                lessOrEqual(x, y) -> (forall n: Nat; lessOrEqual(power(x, n), power(y, n)))
+                [by discharge given-x-at-most-y]
+            }
+          @x-nonnegative-implies-powers-at-most |
+            lessOrEqual(ZERO, x) ->
+            lessOrEqual(x, y) ->
+            (forall n: Nat; lessOrEqual(power(x, n), power(y, n)))
+            [by discharge given-x-nonnegative]
+        }
+      @conclusion-at-x |
+        forall y: Real;
+          lessOrEqual(ZERO, x) ->
+          lessOrEqual(x, y) ->
+          (forall n: Nat; lessOrEqual(power(x, n), power(y, n)))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real;
+      lessOrEqual(ZERO, x) ->
+      lessOrEqual(x, y) ->
+      (forall n: Nat; lessOrEqual(power(x, n), power(y, n)))
+    [by generalize generalize-x]
+qed
+
+// THE POWERS OF A NONNEGATIVE ARE STRICTLY MONOTONE IN THE BASE: `0 <= x < y` gives
+// `x^(n+1) < y^(n+1)`. The exponent is a successor because `x^0 = y^0 = 1`.
+theorem aPowerIsStrictlyMonotoneInTheBase:
+  forall x: Real; forall y: Real;
+    lessOrEqual(ZERO, x) ->
+    lessThan(x, y) ->
+    (forall n: Nat; lessThan(power(x, succNat(n)), power(y, succNat(n))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-x-nonnegative |
+            assume lessOrEqual(ZERO, x) {
+              @x-nonnegative |
+                lessOrEqual(ZERO, x)
+                [by hypothesis given-x-nonnegative]
+              @given-x-below-y |
+                assume lessThan(x, y) {
+                  @x-below-y |
+                    lessThan(x, y)
+                    [by hypothesis given-x-below-y]
+                  @y-positive |
+                    lessThan(ZERO, y)
+                    [using specialize real.lessOrEqualThenLessThan(ZERO, x, y) x-nonnegative
+                      x-below-y]
+                  @powers-of-y-positive |
+                    forall n: Nat; lessThan(ZERO, power(y, n))
+                    [using specialize real.powerAtNaturalPositive(y) y-positive]
+                  @first-power-of-x |
+                    power(x, succNat(ZERO_NAT)) = x
+                    [using specialize real.powerAtNaturalOne(x)]
+                  @first-power-of-y |
+                    power(y, succNat(ZERO_NAT)) = y
+                    [using specialize real.powerAtNaturalOne(y)]
+                  @base-case-left |
+                    lessThan(power(x, succNat(ZERO_NAT)), y)
+                    [by rewrite first-power-of-x x-below-y]
+                  @base-case |
+                    lessThan(power(x, succNat(ZERO_NAT)), power(y, succNat(ZERO_NAT)))
+                    [by rewrite first-power-of-y base-case-left]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume lessThan(power(x, succNat(k)), power(y, succNat(k))) {
+                          @inductive-hypothesis |
+                            lessThan(power(x, succNat(k)), power(y, succNat(k)))
+                            [by hypothesis given-inductive-hypothesis]
+                          @powers-of-y-positive-at-successor-of-k |
+                            lessThan(ZERO, power(y, succNat(k)))
+                            [by apply_at(succNat(k)) powers-of-y-positive]
+                          @at-most |
+                            lessOrEqual(power(x, succNat(k)), power(y, succNat(k)))
+                            [using specialize real.lessThanToLessOrEqual(power(x, succNat(k)),
+                              power(y, succNat(k))) inductive-hypothesis]
+                          @x-side |
+                            lessOrEqual(mul(power(x, succNat(k)), x), mul(power(y, succNat(k)), x))
+                            [using specialize real.lessOrEqualMulNonnegativeRight(
+                              power(x, succNat(k)), power(y, succNat(k)), x) at-most x-nonnegative]
+                          @y-side-swapped |
+                            lessThan(mul(x, power(y, succNat(k))), mul(y, power(y, succNat(k))))
+                            [using specialize real.lessThanMulPositiveRight(x, y,
+                              power(y, succNat(k))) x-below-y
+                              powers-of-y-positive-at-successor-of-k]
+                          @swap-x |
+                            mul(x, power(y, succNat(k))) = mul(power(y, succNat(k)), x)
+                            [using specialize real.mulIsCommutative(x, power(y, succNat(k)))]
+                          @swap-y |
+                            mul(y, power(y, succNat(k))) = mul(power(y, succNat(k)), y)
+                            [using specialize real.mulIsCommutative(y, power(y, succNat(k)))]
+                          @y-side-half |
+                            lessThan(mul(power(y, succNat(k)), x), mul(y, power(y, succNat(k))))
+                            [by rewrite swap-x y-side-swapped]
+                          @y-side |
+                            lessThan(mul(power(y, succNat(k)), x), mul(power(y, succNat(k)), y))
+                            [by rewrite swap-y y-side-half]
+                          @product-bound |
+                            lessThan(mul(power(x, succNat(k)), x), mul(power(y, succNat(k)), y))
+                            [using specialize real.lessOrEqualThenLessThan(
+                              mul(power(x, succNat(k)), x), mul(power(y, succNat(k)), x),
+                              mul(power(y, succNat(k)), y)) x-side y-side]
+                          @unfolded-x |
+                            power(x, succNat(succNat(k))) = mul(power(x, succNat(k)), x)
+                            [using specialize real.powerSucc(x, succNat(k))]
+                          @unfolded-y |
+                            power(y, succNat(succNat(k))) = mul(power(y, succNat(k)), y)
+                            [using specialize real.powerSucc(y, succNat(k))]
+                          @rewritten-left |
+                            lessThan(power(x, succNat(succNat(k))), mul(power(y, succNat(k)), y))
+                            [by rewrite unfolded-x product-bound]
+                          @conclusion-at-successor |
+                            lessThan(power(x, succNat(succNat(k))), power(y, succNat(succNat(k))))
+                            [by rewrite unfolded-y rewritten-left]
+                        }
+                      @induction-step-at-k |
+                        lessThan(power(x, succNat(k)), power(y, succNat(k))) ->
+                        lessThan(power(x, succNat(succNat(k))), power(y, succNat(succNat(k))))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      lessThan(power(x, succNat(k)), power(y, succNat(k))) ->
+                      lessThan(power(x, succNat(succNat(k))), power(y, succNat(succNat(k))))
+                    [by generalize induction-step]
+                  @conclusion-for-all-k |
+                    forall k: Nat; lessThan(power(x, succNat(k)), power(y, succNat(k)))
+                    [using instantiation peano.induction(
+                      (fun k: Nat => lessThan(power(x, succNat(k)), power(y, succNat(k)))))
+                      base-case induction-step-for-all-k]
+                }
+              @x-below-y-implies-powers-below |
+                lessThan(x, y) ->
+                (forall n: Nat; lessThan(power(x, succNat(n)), power(y, succNat(n))))
+                [by discharge given-x-below-y]
+            }
+          @x-nonnegative-implies-powers-below |
+            lessOrEqual(ZERO, x) ->
+            lessThan(x, y) ->
+            (forall n: Nat; lessThan(power(x, succNat(n)), power(y, succNat(n))))
+            [by discharge given-x-nonnegative]
+        }
+      @conclusion-at-x |
+        forall y: Real;
+          lessOrEqual(ZERO, x) ->
+          lessThan(x, y) ->
+          (forall n: Nat; lessThan(power(x, succNat(n)), power(y, succNat(n))))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x: Real; forall y: Real;
+      lessOrEqual(ZERO, x) ->
+      lessThan(x, y) ->
+      (forall n: Nat; lessThan(power(x, succNat(n)), power(y, succNat(n))))
+    [by generalize generalize-x]
+qed
+
+// THE POWERS OF A NONNEGATIVE ARE INJECTIVE IN THE BASE: `x^(n+1) = y^(n+1)` with `x` and `y`
+// nonnegative gives `x = y`. Whichever of the two were smaller would have the smaller power.
+theorem aPowerOfANonnegativeIsInjectiveInTheBase:
+  forall x: Real; forall y: Real;
+    lessOrEqual(ZERO, x) ->
+    lessOrEqual(ZERO, y) ->
+    (forall n: Nat; power(x, succNat(n)) = power(y, succNat(n)) -> x = y)
+proof
+  @strict-monotone |
+    forall x: Real; forall y: Real;
+      lessOrEqual(ZERO, x) ->
+      lessThan(x, y) ->
+      (forall n: Nat; lessThan(power(x, succNat(n)), power(y, succNat(n))))
+    [by cite aPowerIsStrictlyMonotoneInTheBase]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-x-nonnegative |
+            assume lessOrEqual(ZERO, x) {
+              @x-nonnegative |
+                lessOrEqual(ZERO, x)
+                [by hypothesis given-x-nonnegative]
+              @given-y-nonnegative |
+                assume lessOrEqual(ZERO, y) {
+                  @y-nonnegative |
+                    lessOrEqual(ZERO, y)
+                    [by hypothesis given-y-nonnegative]
+                  @generalize-n |
+                    fix n: Nat {
+                      @given-equal-powers |
+                        assume power(x, succNat(n)) = power(y, succNat(n)) {
+                          @equal-powers |
+                            power(x, succNat(n)) = power(y, succNat(n))
+                            [by hypothesis given-equal-powers]
+                          @bases-compared |
+                            lessThan(x, y) or x = y or lessThan(y, x)
+                            [using specialize real.lessThanTrichotomy(x, y)]
+                          @conclusion-equal-bases |
+                            x = y
+                            case bases-compared {
+                              @when-below |
+                                assume lessThan(x, y) {
+                                  @x-below-y |
+                                    lessThan(x, y)
+                                    [by hypothesis when-below]
+                                  @powers-of-x-below |
+                                    forall m: Nat;
+                                      lessThan(power(x, succNat(m)), power(y, succNat(m)))
+                                    [using specialize strict-monotone(x, y) x-nonnegative x-below-y]
+                                  @powers-of-x-below-at-n |
+                                    lessThan(power(x, succNat(n)), power(y, succNat(n)))
+                                    [by apply_at(n) powers-of-x-below]
+                                  @power-below-itself |
+                                    lessThan(power(y, succNat(n)), power(y, succNat(n)))
+                                    [by rewrite equal-powers powers-of-x-below-at-n]
+                                  @not-below-itself |
+                                    not lessThan(power(y, succNat(n)), power(y, succNat(n)))
+                                    [using specialize real.lessThanIrreflexive(
+                                      power(y, succNat(n)))]
+                                  @conclusion-when-below |
+                                    x = y
+                                    [by ex_falso power-below-itself not-below-itself]
+                                }
+                              @when-equal |
+                                assume x = y {
+                                  @bases-equal |
+                                    x = y
+                                    [by hypothesis when-equal]
+                                  @conclusion-when-equal |
+                                    x = y
+                                    [using tautology bases-equal]
+                                }
+                              @when-above |
+                                assume lessThan(y, x) {
+                                  @y-below-x |
+                                    lessThan(y, x)
+                                    [by hypothesis when-above]
+                                  @powers-of-y-below |
+                                    forall m: Nat;
+                                      lessThan(power(y, succNat(m)), power(x, succNat(m)))
+                                    [using specialize strict-monotone(y, x) y-nonnegative y-below-x]
+                                  @powers-of-y-below-at-n |
+                                    lessThan(power(y, succNat(n)), power(x, succNat(n)))
+                                    [by apply_at(n) powers-of-y-below]
+                                  @power-below-itself |
+                                    lessThan(power(y, succNat(n)), power(y, succNat(n)))
+                                    [by rewrite equal-powers powers-of-y-below-at-n]
+                                  @not-below-itself |
+                                    not lessThan(power(y, succNat(n)), power(y, succNat(n)))
+                                    [using specialize real.lessThanIrreflexive(
+                                      power(y, succNat(n)))]
+                                  @conclusion-when-above |
+                                    x = y
+                                    [by ex_falso power-below-itself not-below-itself]
+                                }
+                            }
+                        }
+                      @equal-powers-implies-equal-bases |
+                        power(x, succNat(n)) = power(y, succNat(n)) -> x = y
+                        [by discharge given-equal-powers]
+                    }
+                  @conclusion-for-all-n |
+                    forall n: Nat; power(x, succNat(n)) = power(y, succNat(n)) -> x = y
+                    [by generalize generalize-n]
+                }
+              @y-nonnegative-implies-bases-equal |
+                lessOrEqual(ZERO, y) ->
+                (forall n: Nat; power(x, succNat(n)) = power(y, succNat(n)) -> x = y)
+                [by discharge given-y-nonnegative]
+            }
+          @x-nonnegative-implies-bases-equal |
+            lessOrEqual(ZERO, x) ->
+            lessOrEqual(ZERO, y) ->
+            (forall n: Nat; power(x, succNat(n)) = power(y, succNat(n)) -> x = y)
+            [by discharge given-x-nonnegative]
+        }
+      @conclusion-at-x |
+        forall y: Real;
+          lessOrEqual(ZERO, x) ->
+          lessOrEqual(ZERO, y) ->
+          (forall n: Nat; power(x, succNat(n)) = power(y, succNat(n)) -> x = y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x: Real; forall y: Real;
+      lessOrEqual(ZERO, x) ->
+      lessOrEqual(ZERO, y) ->
+      (forall n: Nat; power(x, succNat(n)) = power(y, succNat(n)) -> x = y)
+    [by generalize generalize-x]
+qed
+
+// A BASE ABOVE ONE GIVES POWERS THAT STRICTLY INCREASE IN THE EXPONENT: `1 < x` gives
+// `x^n < x^(n + (gap + 1))`. The later power is the earlier one times `x^(gap+1)`, which is
+// above 1.
+theorem aPowerAboveOneIsStrictlyIncreasingInTheExponent:
+  forall x: Real;
+    lessThan(ONE, x) ->
+    (forall n: Nat; forall gap: Nat; lessThan(power(x, n), power(x, addNat(n, succNat(gap)))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @given-above-one |
+        assume lessThan(ONE, x) {
+          @above-one |
+            lessThan(ONE, x)
+            [by hypothesis given-above-one]
+          @zero-below-one |
+            lessThan(ZERO, ONE)
+            [using theory(real) zeroLessThanOne]
+          @x-positive |
+            lessThan(ZERO, x)
+            [using specialize real.lessThanTransitive(ZERO, ONE, x) zero-below-one above-one]
+          @powers-positive |
+            forall m: Nat; lessThan(ZERO, power(x, m))
+            [using specialize real.powerAtNaturalPositive(x) x-positive]
+          @steps-above-one |
+            forall m: Nat; lessThan(ONE, power(x, succNat(m)))
+            [using specialize real.powerAtNaturalAboveOne(x) above-one]
+          @generalize-n |
+            fix n: Nat {
+              @generalize-gap |
+                fix gap: Nat {
+                  @powers-positive-at-n |
+                    lessThan(ZERO, power(x, n))
+                    [by apply_at(n) powers-positive]
+                  @steps-above-one-at-gap |
+                    lessThan(ONE, power(x, succNat(gap)))
+                    [by apply_at(gap) steps-above-one]
+                  @scaled |
+                    lessThan(mul(ONE, power(x, n)), mul(power(x, succNat(gap)), power(x, n)))
+                    [using specialize real.lessThanMulPositiveRight(ONE, power(x, succNat(gap)),
+                      power(x, n)) steps-above-one-at-gap powers-positive-at-n]
+                  @one-times |
+                    mul(ONE, power(x, n)) = power(x, n)
+                    [using specialize real.mulOneLeft(power(x, n))]
+                  @swap |
+                    mul(power(x, succNat(gap)), power(x, n)) =
+                      mul(power(x, n), power(x, succNat(gap)))
+                    [using specialize real.mulIsCommutative(power(x, succNat(gap)), power(x, n))]
+                  @sum-of-exponents |
+                    mul(power(x, n), power(x, succNat(gap))) = power(x, addNat(n, succNat(gap)))
+                    [using specialize real.powerAtNaturalAdd(x, n, succNat(gap))]
+                  @scaled-left |
+                    lessThan(power(x, n), mul(power(x, succNat(gap)), power(x, n)))
+                    [by rewrite one-times scaled]
+                  @scaled-swapped |
+                    lessThan(power(x, n), mul(power(x, n), power(x, succNat(gap))))
+                    [by rewrite swap scaled-left]
+                  @conclusion-at-gap |
+                    lessThan(power(x, n), power(x, addNat(n, succNat(gap))))
+                    [by rewrite sum-of-exponents scaled-swapped]
+                }
+              @conclusion-at-n |
+                forall gap: Nat; lessThan(power(x, n), power(x, addNat(n, succNat(gap))))
+                [by generalize generalize-gap]
+            }
+          @conclusion-for-all-n |
+            forall n: Nat; forall gap: Nat; lessThan(power(x, n), power(x, addNat(n, succNat(gap))))
+            [by generalize generalize-n]
+        }
+      @above-one-implies-powers-increase |
+        lessThan(ONE, x) ->
+        (forall n: Nat; forall gap: Nat; lessThan(power(x, n), power(x, addNat(n, succNat(gap)))))
+        [by discharge given-above-one]
+    }
+  @conclusion |
+    forall x: Real;
+      lessThan(ONE, x) ->
+      (forall n: Nat; forall gap: Nat; lessThan(power(x, n), power(x, addNat(n, succNat(gap)))))
+    [by generalize generalize-x]
+qed
+
+// A BASE BETWEEN ZERO AND ONE GIVES POWERS THAT STRICTLY DECREASE IN THE EXPONENT:
+// `0 < x < 1` gives `x^(n + (gap + 1)) < x^n`.
+theorem aPowerBelowOneIsStrictlyDecreasingInTheExponent:
+  forall x: Real;
+    lessThan(ZERO, x) ->
+    lessThan(x, ONE) ->
+    (forall n: Nat; forall gap: Nat; lessThan(power(x, addNat(n, succNat(gap))), power(x, n)))
+proof
+  @generalize-x |
+    fix x: Real {
+      @given-positive |
+        assume lessThan(ZERO, x) {
+          @x-positive |
+            lessThan(ZERO, x)
+            [by hypothesis given-positive]
+          @given-below-one |
+            assume lessThan(x, ONE) {
+              @below-one |
+                lessThan(x, ONE)
+                [by hypothesis given-below-one]
+              @powers-positive |
+                forall m: Nat; lessThan(ZERO, power(x, m))
+                [using specialize real.powerAtNaturalPositive(x) x-positive]
+              @steps-below-one |
+                forall m: Nat; lessThan(power(x, succNat(m)), ONE)
+                [using specialize real.powerAtNaturalBelowOne(x) x-positive below-one]
+              @generalize-n |
+                fix n: Nat {
+                  @generalize-gap |
+                    fix gap: Nat {
+                      @powers-positive-at-n |
+                        lessThan(ZERO, power(x, n))
+                        [by apply_at(n) powers-positive]
+                      @steps-below-one-at-gap |
+                        lessThan(power(x, succNat(gap)), ONE)
+                        [by apply_at(gap) steps-below-one]
+                      @scaled |
+                        lessThan(mul(power(x, succNat(gap)), power(x, n)), mul(ONE, power(x, n)))
+                        [using specialize real.lessThanMulPositiveRight(power(x, succNat(gap)), ONE,
+                          power(x, n)) steps-below-one-at-gap powers-positive-at-n]
+                      @one-times |
+                        mul(ONE, power(x, n)) = power(x, n)
+                        [using specialize real.mulOneLeft(power(x, n))]
+                      @swap |
+                        mul(power(x, succNat(gap)), power(x, n)) =
+                          mul(power(x, n), power(x, succNat(gap)))
+                        [using specialize real.mulIsCommutative(power(x, succNat(gap)),
+                          power(x, n))]
+                      @sum-of-exponents |
+                        mul(power(x, n), power(x, succNat(gap))) = power(x, addNat(n, succNat(gap)))
+                        [using specialize real.powerAtNaturalAdd(x, n, succNat(gap))]
+                      @scaled-right |
+                        lessThan(mul(power(x, succNat(gap)), power(x, n)), power(x, n))
+                        [by rewrite one-times scaled]
+                      @scaled-swapped |
+                        lessThan(mul(power(x, n), power(x, succNat(gap))), power(x, n))
+                        [by rewrite swap scaled-right]
+                      @conclusion-at-gap |
+                        lessThan(power(x, addNat(n, succNat(gap))), power(x, n))
+                        [by rewrite sum-of-exponents scaled-swapped]
+                    }
+                  @conclusion-at-n |
+                    forall gap: Nat; lessThan(power(x, addNat(n, succNat(gap))), power(x, n))
+                    [by generalize generalize-gap]
+                }
+              @conclusion-for-all-n |
+                forall n: Nat; forall gap: Nat;
+                  lessThan(power(x, addNat(n, succNat(gap))), power(x, n))
+                [by generalize generalize-n]
+            }
+          @below-one-implies-powers-decrease |
+            lessThan(x, ONE) ->
+            (forall n: Nat; forall gap: Nat;
+               lessThan(power(x, addNat(n, succNat(gap))), power(x, n)))
+            [by discharge given-below-one]
+        }
+      @positive-implies-powers-decrease |
+        lessThan(ZERO, x) ->
+        lessThan(x, ONE) ->
+        (forall n: Nat; forall gap: Nat; lessThan(power(x, addNat(n, succNat(gap))), power(x, n)))
+        [by discharge given-positive]
+    }
+  @conclusion |
+    forall x: Real;
+      lessThan(ZERO, x) ->
+      lessThan(x, ONE) ->
+      (forall n: Nat; forall gap: Nat; lessThan(power(x, addNat(n, succNat(gap))), power(x, n)))
+    [by generalize generalize-x]
+qed
+
+// BERNOULLI'S INEQUALITY: `-1 <= x` gives `1 + n·x <= (1 + x)^n`. The power is bounded below
+// by its tangent line at 0. By induction on `n`: multiplying the bound at `n` by the nonnegative
+// `1 + x` leaves `1 + (n+1)·x + n·x²`, which is at least `1 + (n+1)·x`.
+theorem bernoullisInequality:
+  forall x: Real;
+    lessOrEqual(neg(ONE), x) ->
+    (forall n: Nat; lessOrEqual(add(ONE, mul(toReal(n), x)), power(add(ONE, x), n)))
+proof
+  @generalize-x |
+    fix x: Real {
+      @given-above-negative-one |
+        assume lessOrEqual(neg(ONE), x) {
+          @above-negative-one |
+            lessOrEqual(neg(ONE), x)
+            [by hypothesis given-above-negative-one]
+          @shifted |
+            lessOrEqual(add(neg(ONE), ONE), add(x, ONE))
+            [using specialize real.lessOrEqualAddRight(neg(ONE), x, ONE) above-negative-one]
+          @negative-one-plus-one |
+            add(neg(ONE), ONE) = ZERO
+            [using specialize real.addNegLeft(ONE)]
+          @swap-shift |
+            add(x, ONE) = add(ONE, x)
+            [using specialize real.addIsCommutative(x, ONE)]
+          @shifted-from-zero |
+            lessOrEqual(ZERO, add(x, ONE))
+            [by rewrite negative-one-plus-one shifted]
+          @one-plus-x-nonnegative |
+            lessOrEqual(ZERO, add(ONE, x))
+            [by rewrite swap-shift shifted-from-zero]
+          @empty-power |
+            power(add(ONE, x), ZERO_NAT) = ONE
+            [using specialize real.powerZero(add(ONE, x))]
+          @empty-count |
+            toReal(ZERO_NAT) = ZERO
+            [using theory(real) toRealZero]
+          @empty-tangent-at-zero |
+            add(ONE, mul(ZERO, x)) = ONE
+            [using polynomial(real)]
+          @empty-tangent |
+            add(ONE, mul(toReal(ZERO_NAT), x)) = ONE
+            [by rewrite empty-count empty-tangent-at-zero]
+          @one-at-most-one |
+            lessOrEqual(ONE, ONE)
+            [using specialize real.lessOrEqualIsReflexive(ONE)]
+          @base-case-left |
+            lessOrEqual(add(ONE, mul(toReal(ZERO_NAT), x)), ONE)
+            [by rewrite empty-tangent one-at-most-one]
+          @base-case |
+            lessOrEqual(add(ONE, mul(toReal(ZERO_NAT), x)), power(add(ONE, x), ZERO_NAT))
+            [by rewrite empty-power base-case-left]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume lessOrEqual(add(ONE, mul(toReal(k), x)), power(add(ONE, x), k)) {
+                  @inductive-hypothesis |
+                    lessOrEqual(add(ONE, mul(toReal(k), x)), power(add(ONE, x), k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @scaled |
+                    lessOrEqual(mul(add(ONE, mul(toReal(k), x)), add(ONE, x)),
+                      mul(power(add(ONE, x), k), add(ONE, x)))
+                    [using specialize real.lessOrEqualMulNonnegativeRight(
+                      add(ONE, mul(toReal(k), x)), power(add(ONE, x), k), add(ONE, x))
+                      inductive-hypothesis one-plus-x-nonnegative]
+                  @count-nonnegative |
+                    lessOrEqual(ZERO, toReal(k))
+                    [using specialize real.toRealNonneg(k)]
+                  @square-nonnegative |
+                    lessOrEqual(ZERO, mul(x, x))
+                    [using specialize real.squareNonneg(x)]
+                  @excess-nonnegative |
+                    lessOrEqual(ZERO, mul(toReal(k), mul(x, x)))
+                    [using specialize real.mulNonneg(toReal(k), mul(x, x)) count-nonnegative
+                      square-nonnegative]
+                  @tangent-at-successor-step |
+                    toReal(succNat(k)) = add(toReal(k), ONE)
+                    [using specialize real.toRealSucc(k)]
+                  @raised |
+                    lessOrEqual(add(add(ONE, mul(add(toReal(k), ONE), x)), ZERO),
+                      add(add(ONE, mul(add(toReal(k), ONE), x)), mul(toReal(k), mul(x, x))))
+                    [using specialize real.lessOrEqualAddLeft(ZERO, mul(toReal(k), mul(x, x)),
+                      add(ONE, mul(add(toReal(k), ONE), x))) excess-nonnegative]
+                  @drop-zero |
+                    add(add(ONE, mul(add(toReal(k), ONE), x)), ZERO) =
+                      add(ONE, mul(add(toReal(k), ONE), x))
+                    [using polynomial(real)]
+                  @tangent-below-expansion |
+                    lessOrEqual(add(ONE, mul(add(toReal(k), ONE), x)),
+                      add(add(ONE, mul(add(toReal(k), ONE), x)), mul(toReal(k), mul(x, x))))
+                    [by rewrite drop-zero raised]
+                  @expansion |
+                    mul(add(ONE, mul(toReal(k), x)), add(ONE, x)) =
+                      add(add(ONE, mul(add(toReal(k), ONE), x)), mul(toReal(k), mul(x, x)))
+                    [using polynomial(real)]
+                  @tangent-below-product |
+                    lessOrEqual(add(ONE, mul(add(toReal(k), ONE), x)),
+                      mul(add(ONE, mul(toReal(k), x)), add(ONE, x)))
+                    [by rewrite expansion tangent-below-expansion]
+                  @tangent-below-power-product |
+                    lessOrEqual(add(ONE, mul(add(toReal(k), ONE), x)),
+                      mul(power(add(ONE, x), k), add(ONE, x)))
+                    [using specialize real.lessOrEqualTransitive(
+                      add(ONE, mul(add(toReal(k), ONE), x)),
+                      mul(add(ONE, mul(toReal(k), x)), add(ONE, x)),
+                      mul(power(add(ONE, x), k), add(ONE, x))) tangent-below-product scaled]
+                  @unfolded |
+                    power(add(ONE, x), succNat(k)) = mul(power(add(ONE, x), k), add(ONE, x))
+                    [using specialize real.powerSucc(add(ONE, x), k)]
+                  @tangent-with-successor |
+                    lessOrEqual(add(ONE, mul(toReal(succNat(k)), x)),
+                      mul(power(add(ONE, x), k), add(ONE, x)))
+                    [by rewrite tangent-at-successor-step tangent-below-power-product]
+                  @conclusion-at-successor |
+                    lessOrEqual(add(ONE, mul(toReal(succNat(k)), x)),
+                      power(add(ONE, x), succNat(k)))
+                    [by rewrite unfolded tangent-with-successor]
+                }
+              @induction-step-at-k |
+                lessOrEqual(add(ONE, mul(toReal(k), x)), power(add(ONE, x), k)) ->
+                lessOrEqual(add(ONE, mul(toReal(succNat(k)), x)), power(add(ONE, x), succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              lessOrEqual(add(ONE, mul(toReal(k), x)), power(add(ONE, x), k)) ->
+              lessOrEqual(add(ONE, mul(toReal(succNat(k)), x)), power(add(ONE, x), succNat(k)))
+            [by generalize induction-step]
+          @conclusion-for-all-k |
+            forall k: Nat; lessOrEqual(add(ONE, mul(toReal(k), x)), power(add(ONE, x), k))
+            [using instantiation peano.induction(
+              (fun k: Nat => lessOrEqual(add(ONE, mul(toReal(k), x)), power(add(ONE, x), k))))
+              base-case induction-step-for-all-k]
+        }
+      @above-negative-one-implies-tangent-bound |
+        lessOrEqual(neg(ONE), x) ->
+        (forall n: Nat; lessOrEqual(add(ONE, mul(toReal(n), x)), power(add(ONE, x), n)))
+        [by discharge given-above-negative-one]
+    }
+  @conclusion |
+    forall x: Real;
+      lessOrEqual(neg(ONE), x) ->
+      (forall n: Nat; lessOrEqual(add(ONE, mul(toReal(n), x)), power(add(ONE, x), n)))
+    [by generalize generalize-x]
+qed
