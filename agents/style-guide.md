@@ -316,7 +316,7 @@ Single letters are reserved by what the variable is:
 | `f`, `g`, `h` | functions |
 | `sigma`, `tau` | permutations |
 | `g`, `h` | group elements |
-| `a`, `b`, `c` | set elements; elements of an abstract structure (group, ring, field), of ℤ_n, or of a quotient |
+| `a`, `b`, `c` | set elements; elements of an abstract structure (group, ring, field), of ℤ_n, of a quotient, or points of a topological space |
 | `s`, `t` | sequences and listings |
 | `v`, `w`, `u` | vectors |
 | `A`, `B`, `X`, `Y` | sets |
