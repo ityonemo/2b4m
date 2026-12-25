@@ -1,0 +1,192 @@
+// std/real/abs/product.b4m — the finite PRODUCT of a real sequence and its absolute value.
+//
+// `productUpTo(k, s)` is the product of the first k entries, indices 0 .. k-1, so
+// `productUpTo(ZERO, s)` is the EMPTY product `ONE`. It is the fold
+// `std/real/sequence/series.b4m`'s `sumUpTo` is, at `mul` and `ONE`: half-open, seeded at the
+// identity.
+//
+// The absolute value of a finite product is the product of the absolute values. The
+// absolute-value sequence is not built here; the statement takes a second sequence `t` whose
+// entries are the magnitudes of `s`'s, so a caller supplies whichever sequence it already holds.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort Seq = sequence.Seq
+
+const ZERO = peano.ZERO
+const ONE = real.ONE
+
+oper succ = peano.succ
+oper mul = real.mul
+oper at = sequence.at
+oper abs = real_abs.abs
+oper prev = peano.prev
+oper productUpTo(k: Nat, s: Seq) => Real:
+  productUpTo(ZERO, s) = ONE;
+  productUpTo(k, s) = mul(productUpTo(prev(k), s), at(s, prev(k))) when k != ZERO.
+  termination(peano): _, {productUpToIsGrounded, productUpToGrounded}
+
+// What this file proves:
+
+intheory theMagnitudeOfAFiniteProductIsTheProductOfTheMagnitudes
+
+lemma productUpToIsGrounded: forall k: Nat; forall s: Seq; k != ZERO -> productUpToGrounded(k)
+proof
+  @grounding-steps-down-by-one |
+    forall k: Nat; productUpToGrounded(k) iff (productUpToGrounded(prev(k)) or prev(k) = ZERO)
+    [by definition productUpToGrounded]
+  @every-nonzero-k-is-grounded |
+    forall k: Nat; k != ZERO -> productUpToGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => productUpToGrounded(k)))
+      grounding-steps-down-by-one]
+  @generalize-k |
+    fix k: Nat {
+      @generalize-s |
+        fix s: Seq {
+          @conclusion-at-k-and-s |
+            k != ZERO -> productUpToGrounded(k)
+            [using specialize every-nonzero-k-is-grounded(k)]
+        }
+      @discharge-s |
+        forall s: Seq; k != ZERO -> productUpToGrounded(k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall k: Nat; forall s: Seq; k != ZERO -> productUpToGrounded(k)
+    [by generalize generalize-k]
+qed
+
+// The empty product is one.
+lemma theEmptyProductIsOne: forall s: Seq; productUpTo(ZERO, s) = ONE
+proof
+  @conclusion |
+    forall s: Seq; productUpTo(ZERO, s) = ONE
+    [by definition(0) productUpTo]
+qed
+
+// The recursive clause at a successor, where prev(succ(k)) = k.
+lemma aPartialProductAppendsTheNextEntry:
+  forall s: Seq; forall k: Nat; productUpTo(succ(k), s) = mul(productUpTo(k, s), at(s, k))
+proof
+  @a-nonzero-product-peels-its-last-entry |
+    forall k: Nat; forall s: Seq;
+      k != ZERO -> productUpTo(k, s) = mul(productUpTo(prev(k), s), at(s, prev(k)))
+    [by definition(1) productUpTo]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-k |
+        fix k: Nat {
+          @succ-k-is-nonzero |
+            succ(k) != ZERO
+            [using specialize peano.succNotZero(k)]
+          @the-product-at-succ-k-peels-prev-of-succ-k |
+            productUpTo(succ(k), s) = mul(productUpTo(prev(succ(k)), s), at(s, prev(succ(k))))
+            [using specialize a-nonzero-product-peels-its-last-entry(succ(k), s) succ-k-is-nonzero]
+          @prev-of-succ-k |
+            prev(succ(k)) = k
+            [using specialize peano.prevOfSuccIsIdentity(k)]
+          @conclusion-at-k |
+            productUpTo(succ(k), s) = mul(productUpTo(k, s), at(s, k))
+            [by rewrite prev-of-succ-k the-product-at-succ-k-peels-prev-of-succ-k]
+        }
+      @conclusion-at-s |
+        forall k: Nat; productUpTo(succ(k), s) = mul(productUpTo(k, s), at(s, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: Seq; forall k: Nat; productUpTo(succ(k), s) = mul(productUpTo(k, s), at(s, k))
+    [by generalize generalize-s]
+qed
+
+// THE MAGNITUDE OF A FINITE PRODUCT IS THE PRODUCT OF THE MAGNITUDES, by induction on the number
+// of factors: the empty product is ONE and so is its magnitude, and each further factor multiplies
+// both sides by the same quantity.
+theorem theMagnitudeOfAFiniteProductIsTheProductOfTheMagnitudes:
+  forall s, t: Seq;
+    (forall i: Nat; at(t, i) = abs(at(s, i))) ->
+    (forall k: Nat; abs(productUpTo(k, s)) = productUpTo(k, t))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @given-magnitudes |
+            assume forall i: Nat; at(t, i) = abs(at(s, i)) {
+              @magnitudes |
+                forall i: Nat; at(t, i) = abs(at(s, i))
+                [by hypothesis given-magnitudes]
+              @empty-product-of-s |
+                productUpTo(ZERO, s) = ONE
+                [using specialize theEmptyProductIsOne(s)]
+              @empty-product-of-t |
+                productUpTo(ZERO, t) = ONE
+                [using specialize theEmptyProductIsOne(t)]
+              @magnitude-of-one |
+                abs(ONE) = ONE
+                [using theory(real_abs) absOfOneIsOne]
+              @base-case |
+                abs(productUpTo(ZERO, s)) = productUpTo(ZERO, t)
+                [using simplify empty-product-of-s empty-product-of-t magnitude-of-one]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume abs(productUpTo(k, s)) = productUpTo(k, t) {
+                      @inductive-hypothesis |
+                        abs(productUpTo(k, s)) = productUpTo(k, t)
+                        [by hypothesis given-inductive-hypothesis]
+                      @unfolded-s |
+                        productUpTo(succ(k), s) = mul(productUpTo(k, s), at(s, k))
+                        [using specialize aPartialProductAppendsTheNextEntry(s, k)]
+                      @unfolded-t |
+                        productUpTo(succ(k), t) = mul(productUpTo(k, t), at(t, k))
+                        [using specialize aPartialProductAppendsTheNextEntry(t, k)]
+                      @magnitude-of-the-step |
+                        abs(mul(productUpTo(k, s), at(s, k))) =
+                          mul(abs(productUpTo(k, s)), abs(at(s, k)))
+                        [using specialize real_abs.absOfAProduct(productUpTo(k, s), at(s, k))]
+                      @entry-magnitude |
+                        at(t, k) = abs(at(s, k))
+                        [using specialize magnitudes(k)]
+                      @conclusion-at-successor |
+                        abs(productUpTo(succ(k), s)) = productUpTo(succ(k), t)
+                        [using simplify unfolded-s unfolded-t magnitude-of-the-step
+                          inductive-hypothesis entry-magnitude]
+                    }
+                  @induction-step-at-k |
+                    abs(productUpTo(k, s)) = productUpTo(k, t) ->
+                    abs(productUpTo(succ(k), s)) = productUpTo(succ(k), t)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  abs(productUpTo(k, s)) = productUpTo(k, t) ->
+                  abs(productUpTo(succ(k), s)) = productUpTo(succ(k), t)
+                [by generalize induction-step]
+              @conclusion-for-all-k |
+                forall k: Nat; abs(productUpTo(k, s)) = productUpTo(k, t)
+                [using instantiation peano.induction(
+                  (fun k: Nat => abs(productUpTo(k, s)) = productUpTo(k, t))) base-case
+                  induction-step-for-all-k]
+            }
+          @magnitudes-implies-product-magnitudes |
+            (forall i: Nat; at(t, i) = abs(at(s, i))) ->
+            (forall k: Nat; abs(productUpTo(k, s)) = productUpTo(k, t))
+            [by discharge given-magnitudes]
+        }
+      @conclusion-at-s |
+        forall t: Seq;
+          (forall i: Nat; at(t, i) = abs(at(s, i))) ->
+          (forall k: Nat; abs(productUpTo(k, s)) = productUpTo(k, t))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq;
+      (forall i: Nat; at(t, i) = abs(at(s, i))) ->
+      (forall k: Nat; abs(productUpTo(k, s)) = productUpTo(k, t))
+    [by generalize generalize-s]
+qed
