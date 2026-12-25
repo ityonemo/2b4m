@@ -174,6 +174,10 @@ abstract ring `Scalar`, whose elements carry their length (`len(v)` is an oper).
 a model of `Vector` at each n. A matrix acts on `Vec` vectors, so the shape of `Vec` is part of this
 design.
 
+**`Tuple`, the container under `Vec` and `Mat`.** An abstract container over any sort `Scalar`: a sort `Tuple` whose elements carry their length (`len(t)` an oper), `entry(t, i) requires i < len(t)`, an existence axiom building a tuple from a count and a sequence, and extensionality. It asks nothing of `Scalar`, so exponent tuples over ℕ (the monomials of multivariate polynomials), pairs over ℤ_26 and tuples over sets all fit. The algebra is layered on it, each layer asking only for what its laws use: pointwise `add` needs a commutative monoid, `scale` a ring, the dot product a commutative ring and finite sums, and `Vec` (the vector space over a cartesian product) needs the structure `Vector` asserts, modelled at each `len = n`. `Mat` follows the same split.
+
+`Tuple` is not built from `Pair` and does not replace it. `std/pair.b4m` is the heterogeneous, two-slot case and sits under `function` and `relation`. A `Tuple` of length n would need a sort per nesting depth if built from pairs, and 2b4m has no parameterized sorts, so it is its own axiomatized sort. The one link is the diagonal: `Tuple where len = 2` over a sort is a model of `Pair` at that sort twice, `fst` as entry 0 and `snd` as entry 1.
+
 **ℝⁿ GOES AT `std/real/vector/r_n.b4m`** (user's naming, 2026-12-10) — the CONCRETE instance
 beside the ABSTRACT one, which is why `vector.b4m` is the parent of a `vector/` directory in the
 usual corpus shape (`real/trig.b4m` + `real/trig/`). NOT STARTED, and nothing depends on it yet.
@@ -285,7 +289,7 @@ Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. Th
 
 Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/ring/module` and `std/field/vector` exist). Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
-Files: `std/vec.b4m` (the abstract vector space over a cartesian product: the sort of n-tuples of an abstract ring `Scalar`, whose elements carry their length, and the model of the fully abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
+Files: `std/tuple.b4m` (the container, over any sort) and `std/vec.b4m` (the abstract vector space over a cartesian product: the layer over `Tuple` where `Scalar` is an abstract ring, and the model of the fully abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
 
 `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. Extensionality, and an existence axiom building a vector from a sequence of scalars and a count.
 
