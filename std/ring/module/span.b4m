@@ -1,0 +1,1228 @@
+// std/ring/module/span.b4m — the SPAN of a set of module elements, as the least submodule holding
+// the set.
+//
+// A set of module elements is a predicate `spec` on `Module`, and a theorem about every set is a
+// schema over `spec`. The span of the set is the least submodule of
+// std/ring/module/submodule-lattice.b4m holding every element satisfying `spec`: it exists (the
+// intersection of all the submodules holding the set is a closed predicate, so a submodule), it is
+// unique, and it is monotone in the set. The span of a union is the join of the spans, and the span
+// of the empty set is the bottom submodule.
+//
+// A submodule holds every combination of its members, so a combination, by a listing of elements of
+// the set, lies in every submodule holding the set, and so in the span. The combinations are
+// std/ring/module.b4m's.
+
+theory module <<< "std/ring/module.b4m"
+theory submodule_lattice <<< "std/ring/module/submodule-lattice.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Module = module.Module
+sort Scalar = module.Scalar
+sort ScalarSeq = module.ScalarSeq
+sort ModuleSeq = module.ModuleSeq
+sort Nat = peano.Nat
+sort Submodule = submodule_lattice.Submodule
+
+const ZERO = module.ZERO
+const ZERO_NAT = peano.ZERO
+const BOTTOM = submodule_lattice.BOTTOM
+
+oper add = module.add
+oper scale = module.scale
+oper atScalarSeq = module.atScalarSeq
+oper atModuleSeq = module.atModuleSeq
+oper combination = module.combination
+oper succNat = peano.succ
+oper join = submodule_lattice.join
+
+pred inSpan = module.inSpan
+pred lessThanNat = peano.lessThan
+pred inSubmodule = submodule_lattice.inSubmodule
+pred submoduleOf = submodule_lattice.submoduleOf
+
+fact combinationOfNothingIsZero = module.combinationOfNothingIsZero
+fact combinationAtASuccessor = module.combinationAtASuccessor
+fact submoduleHasZero = submodule_lattice.submoduleHasZero
+fact submoduleClosedAdd = submodule_lattice.submoduleClosedAdd
+fact submoduleClosedScale = submodule_lattice.submoduleClosedScale
+fact submoduleFromPredicate = submodule_lattice.submoduleFromPredicate
+fact submoduleOfFromMembers = submodule_lattice.submoduleOfFromMembers
+fact submoduleOfMember = submodule_lattice.submoduleOfMember
+fact submoduleOfIsAntisymmetric = submodule_lattice.submoduleOfIsAntisymmetric
+fact bottomIsLeast = submodule_lattice.bottomIsLeast
+fact joinIsAnUpperBoundLeft = submodule_lattice.joinIsAnUpperBoundLeft
+fact joinIsAnUpperBoundRight = submodule_lattice.joinIsAnUpperBoundRight
+fact joinIsTheLeastUpperBound = submodule_lattice.joinIsTheLeastUpperBound
+
+// What this file proves:
+
+intheory theSpanOfASetExists
+intheory theSpanOfASetIsUnique
+intheory theSpanIsMonotone
+intheory theSpanOfAUnionIsTheJoinOfTheSpans
+intheory theSpanOfTheEmptySetIsBottom
+intheory aSubmoduleHoldsEveryCombinationOfItsMembers
+intheory aSubmoduleHoldsTheSpanOfItsMembers
+intheory aListingOfSetElementsCombinesInsideTheSpan
+
+// The submodules holding the set have an intersection, a predicate holding zero and closed under
+// addition and scaling, so a submodule: the least one holding the set.
+theorem theSpanOfASetExists(spec(Module)):
+  exists A: Submodule;
+    (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+    (forall X: Submodule; (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))
+proof
+  // zero lies in every submodule
+  @generalize-holder |
+    fix Holder: Submodule {
+      @given-holder-holds |
+        assume forall w: Module; spec(w) -> inSubmodule(w, Holder) {
+          @conclusion-zero-in-z |
+            inSubmodule(ZERO, Holder)
+            [using specialize submoduleHasZero(Holder)]
+        }
+      @conclusion-holder-holds-implies-zero-in |
+        (forall w: Module; spec(w) -> inSubmodule(w, Holder)) -> inSubmodule(ZERO, Holder)
+        [by discharge given-holder-holds]
+    }
+  @zero-closed |
+    forall Holder: Submodule;
+      (forall w: Module; spec(w) -> inSubmodule(w, Holder)) -> inSubmodule(ZERO, Holder)
+    [by generalize generalize-holder]
+  // a sum of two members lies in every submodule holding the set
+  @generalize-u |
+    fix u: Module {
+      @generalize-v |
+        fix v: Module {
+          @given-u-in |
+            assume forall X: Submodule;
+                (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(u, X) {
+              @given-v-in |
+                assume forall X: Submodule;
+                    (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X) {
+                  @u-in |
+                    forall X: Submodule;
+                      (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(u, X)
+                    [by hypothesis given-u-in]
+                  @v-in |
+                    forall X: Submodule;
+                      (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X)
+                    [by hypothesis given-v-in]
+                  @generalize-x |
+                    fix X: Submodule {
+                      @given-holds |
+                        assume forall w: Module; spec(w) -> inSubmodule(w, X) {
+                          @holds |
+                            forall w: Module; spec(w) -> inSubmodule(w, X)
+                            [by hypothesis given-holds]
+                          @u-in-at-x |
+                            (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(u, X)
+                            [by apply_at(X) u-in]
+                          @v-in-at-x |
+                            (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X)
+                            [by apply_at(X) v-in]
+                          @u-in-x |
+                            inSubmodule(u, X)
+                            [by modus_ponens u-in-at-x holds]
+                          @v-in-x |
+                            inSubmodule(v, X)
+                            [by modus_ponens v-in-at-x holds]
+                          @conclusion-sum-in-x |
+                            inSubmodule(add(u, v), X)
+                            [using specialize submoduleClosedAdd(X, u, v) u-in-x v-in-x]
+                        }
+                      @conclusion-holds-implies-sum-in |
+                        (forall w: Module; spec(w) -> inSubmodule(w, X)) ->
+                        inSubmodule(add(u, v), X)
+                        [by discharge given-holds]
+                    }
+                  @conclusion-sum-in-all |
+                    forall X: Submodule;
+                      (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(add(u, v), X)
+                    [by generalize generalize-x]
+                }
+              @conclusion-v-implies-sum |
+                (forall X: Submodule;
+                   (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X)) ->
+                forall X: Submodule;
+                  (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(add(u, v), X)
+                [by discharge given-v-in]
+            }
+          @conclusion-u-implies |
+            (forall X: Submodule;
+               (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(u, X)) ->
+            (forall X: Submodule;
+               (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X)) ->
+            forall X: Submodule;
+              (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(add(u, v), X)
+            [by discharge given-u-in]
+        }
+      @discharge-v |
+        forall v: Module;
+          (forall X: Submodule;
+             (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(u, X)) ->
+          (forall X: Submodule;
+             (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X)) ->
+          forall X: Submodule;
+            (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(add(u, v), X)
+        [by generalize generalize-v]
+    }
+  @add-closed |
+    forall u, v: Module;
+      (forall X: Submodule;
+         (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(u, X)) ->
+      (forall X: Submodule;
+         (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X)) ->
+      forall X: Submodule;
+        (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(add(u, v), X)
+    [by generalize generalize-u]
+  // a scaling of a member lies in every submodule holding the set
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-x |
+        fix x: Module {
+          @given-x-in |
+            assume forall X: Submodule;
+                (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(x, X) {
+              @x-in |
+                forall X: Submodule;
+                  (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(x, X)
+                [by hypothesis given-x-in]
+              @generalize-y |
+                fix Y: Submodule {
+                  @given-q-holds |
+                    assume forall w: Module; spec(w) -> inSubmodule(w, Y) {
+                      @q-holds |
+                        forall w: Module; spec(w) -> inSubmodule(w, Y)
+                        [by hypothesis given-q-holds]
+                      @x-in-at-y |
+                        (forall w: Module; spec(w) -> inSubmodule(w, Y)) -> inSubmodule(x, Y)
+                        [by apply_at(Y) x-in]
+                      @x-in-q |
+                        inSubmodule(x, Y)
+                        [by modus_ponens x-in-at-y q-holds]
+                      @conclusion-scaling-in-q |
+                        inSubmodule(scale(a, x), Y)
+                        [using specialize submoduleClosedScale(Y, a, x) x-in-q]
+                    }
+                  @conclusion-q-holds-implies-scaling-in |
+                    (forall w: Module; spec(w) -> inSubmodule(w, Y)) -> inSubmodule(scale(a, x), Y)
+                    [by discharge given-q-holds]
+                }
+              @conclusion-scaling-in-all |
+                forall X: Submodule;
+                  (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(scale(a, x), X)
+                [by generalize generalize-y]
+            }
+          @conclusion-x-implies-scaling |
+            (forall X: Submodule;
+               (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(x, X)) ->
+            forall X: Submodule;
+              (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(scale(a, x), X)
+            [by discharge given-x-in]
+        }
+      @discharge-x |
+        forall x: Module;
+          (forall X: Submodule;
+             (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(x, X)) ->
+          forall X: Submodule;
+            (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(scale(a, x), X)
+        [by generalize generalize-x]
+    }
+  @scale-closed |
+    forall a: Scalar; forall x: Module;
+      (forall X: Submodule;
+         (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(x, X)) ->
+      forall X: Submodule;
+        (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(scale(a, x), X)
+    [by generalize generalize-a]
+  @intersection-exists |
+    exists A: Submodule; forall v: Module;
+      inSubmodule(v, A) iff
+      (forall X: Submodule; (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X))
+    [using instantiation submoduleFromPredicate(
+      (fun v: Module => forall X: Submodule;
+         (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X))) zero-closed
+      add-closed scale-closed]
+  @with-intersection-a |
+    unpack A: Submodule from intersection-exists {
+      @a-members |
+        forall v: Module;
+          inSubmodule(v, A) iff
+          (forall X: Submodule;
+             (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v, X))
+        [by hypothesis with-intersection-a]
+      // every element of the set lies in every submodule holding the set
+      @generalize-v2 |
+        fix v2: Module {
+          @given-v-in-set |
+            assume spec(v2) {
+              @v-in-set |
+                spec(v2)
+                [by hypothesis given-v-in-set]
+              @generalize-x2 |
+                fix X2: Submodule {
+                  @given-x-holds |
+                    assume forall w: Module; spec(w) -> inSubmodule(w, X2) {
+                      @x-holds |
+                        forall w: Module; spec(w) -> inSubmodule(w, X2)
+                        [by hypothesis given-x-holds]
+                      @conclusion-v-in-x |
+                        inSubmodule(v2, X2)
+                        [using specialize x-holds(v2) v-in-set]
+                    }
+                  @conclusion-x-holds-implies-v-in |
+                    (forall w: Module; spec(w) -> inSubmodule(w, X2)) -> inSubmodule(v2, X2)
+                    [by discharge given-x-holds]
+                }
+              @v-in-every-x |
+                forall X: Submodule;
+                  (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v2, X)
+                [by generalize generalize-x2]
+              @v-member |
+                inSubmodule(v2, A) iff
+                (forall X: Submodule;
+                   (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(v2, X))
+                [using specialize a-members(v2)]
+              @conclusion-v-in-a |
+                inSubmodule(v2, A)
+                [using tautology v-member v-in-every-x]
+            }
+          @conclusion-set-implies-in-a |
+            spec(v2) -> inSubmodule(v2, A)
+            [by discharge given-v-in-set]
+        }
+      @set-in-a |
+        forall v: Module; spec(v) -> inSubmodule(v, A)
+        [by generalize generalize-v2]
+      // every submodule holding the set holds A
+      @generalize-y2 |
+        fix Y2: Submodule {
+          @given-q-holds |
+            assume forall w: Module; spec(w) -> inSubmodule(w, Y2) {
+              @q-holds |
+                forall w: Module; spec(w) -> inSubmodule(w, Y2)
+                [by hypothesis given-q-holds]
+              @generalize-y |
+                fix y: Module {
+                  @given-y-in-a |
+                    assume inSubmodule(y, A) {
+                      @y-in-a |
+                        inSubmodule(y, A)
+                        [by hypothesis given-y-in-a]
+                      @y-member |
+                        inSubmodule(y, A) iff
+                        (forall X: Submodule;
+                           (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(y, X))
+                        [using specialize a-members(y)]
+                      @y-in-every-x |
+                        forall X: Submodule;
+                          (forall w: Module; spec(w) -> inSubmodule(w, X)) -> inSubmodule(y, X)
+                        [using tautology y-member y-in-a]
+                      @y-in-every-x-at-y2 |
+                        (forall w: Module; spec(w) -> inSubmodule(w, Y2)) -> inSubmodule(y, Y2)
+                        [by apply_at(Y2) y-in-every-x]
+                      @conclusion-y-in-q |
+                        inSubmodule(y, Y2)
+                        [by modus_ponens y-in-every-x-at-y2 q-holds]
+                    }
+                  @conclusion-a-implies-q |
+                    inSubmodule(y, A) -> inSubmodule(y, Y2)
+                    [by discharge given-y-in-a]
+                }
+              @a-members-in-q |
+                forall y: Module; inSubmodule(y, A) -> inSubmodule(y, Y2)
+                [by generalize generalize-y]
+              @conclusion-a-below-q |
+                submoduleOf(A, Y2)
+                [using specialize submoduleOfFromMembers(A, Y2) a-members-in-q]
+            }
+          @conclusion-q-holds-implies-below |
+            (forall w: Module; spec(w) -> inSubmodule(w, Y2)) -> submoduleOf(A, Y2)
+            [by discharge given-q-holds]
+        }
+      @a-is-least |
+        forall X: Submodule; (forall w: Module; spec(w) -> inSubmodule(w, X)) -> submoduleOf(A, X)
+        [by generalize generalize-y2]
+      @set-is-held-and-a-is-least |
+        (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+        (forall X: Submodule; (forall w: Module; spec(w) -> inSubmodule(w, X)) -> submoduleOf(A, X))
+        [by both set-in-a a-is-least]
+      @conclusion-the-span |
+        exists B: Submodule;
+          (forall v: Module; spec(v) -> inSubmodule(v, B)) and
+          (forall X: Submodule;
+             (forall w: Module; spec(w) -> inSubmodule(w, X)) -> submoduleOf(B, X))
+        [by witness(A) set-is-held-and-a-is-least]
+    }
+  @conclusion |
+    exists A: Submodule;
+      (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+      (forall X: Submodule; (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))
+    [by unpacked with-intersection-a]
+qed
+
+// Two least submodules holding the set each lie inside the other.
+theorem theSpanOfASetIsUnique(spec(Module)):
+  forall A, B: Submodule;
+    ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+     (forall X: Submodule;
+        (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+    ((forall v: Module; spec(v) -> inSubmodule(v, B)) and
+     (forall X: Submodule;
+        (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X))) ->
+    A = B
+proof
+  @generalize-a |
+    fix A: Submodule {
+      @generalize-b |
+        fix B: Submodule {
+          @given-a-spans |
+            assume (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+              (forall X: Submodule;
+                 (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X)) {
+              @given-b-spans |
+                assume (forall v: Module; spec(v) -> inSubmodule(v, B)) and
+                  (forall X: Submodule;
+                     (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X)) {
+                  @a-spans |
+                    (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+                    (forall X: Submodule;
+                       (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))
+                    [by hypothesis given-a-spans]
+                  @b-spans |
+                    (forall v: Module; spec(v) -> inSubmodule(v, B)) and
+                    (forall X: Submodule;
+                       (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X))
+                    [by hypothesis given-b-spans]
+                  @a-holds |
+                    forall v: Module; spec(v) -> inSubmodule(v, A)
+                    [by and_lhs a-spans]
+                  @b-holds |
+                    forall v: Module; spec(v) -> inSubmodule(v, B)
+                    [by and_lhs b-spans]
+                  @a-least |
+                    forall X: Submodule;
+                      (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+                    [by and_rhs a-spans]
+                  @b-least |
+                    forall X: Submodule;
+                      (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X)
+                    [by and_rhs b-spans]
+                  @a-least-at-b |
+                    (forall v: Module; spec(v) -> inSubmodule(v, B)) -> submoduleOf(A, B)
+                    [by apply_at(B) a-least]
+                  @b-least-at-a |
+                    (forall v: Module; spec(v) -> inSubmodule(v, A)) -> submoduleOf(B, A)
+                    [by apply_at(A) b-least]
+                  @a-below-b |
+                    submoduleOf(A, B)
+                    [by modus_ponens a-least-at-b b-holds]
+                  @b-below-a |
+                    submoduleOf(B, A)
+                    [by modus_ponens b-least-at-a a-holds]
+                  @conclusion-equal |
+                    A = B
+                    [using specialize submoduleOfIsAntisymmetric(A, B) a-below-b b-below-a]
+                }
+              @conclusion-b-spans-implies-equal |
+                ((forall v: Module; spec(v) -> inSubmodule(v, B)) and
+                 (forall X: Submodule;
+                    (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X))) ->
+                A = B
+                [by discharge given-b-spans]
+            }
+          @conclusion-a-spans-implies |
+            ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+             (forall X: Submodule;
+                (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+            ((forall v: Module; spec(v) -> inSubmodule(v, B)) and
+             (forall X: Submodule;
+                (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X))) ->
+            A = B
+            [by discharge given-a-spans]
+        }
+      @discharge-b |
+        forall B: Submodule;
+          ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+           (forall X: Submodule;
+              (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+          ((forall v: Module; spec(v) -> inSubmodule(v, B)) and
+           (forall X: Submodule;
+              (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X))) ->
+          A = B
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A, B: Submodule;
+      ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+       (forall X: Submodule;
+          (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+      ((forall v: Module; spec(v) -> inSubmodule(v, B)) and
+       (forall X: Submodule;
+          (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(B, X))) ->
+      A = B
+    [by generalize generalize-a]
+qed
+
+// A bigger set has a bigger span.
+theorem theSpanIsMonotone(small(Module), large(Module)):
+  forall A, B: Submodule;
+    ((forall v: Module; small(v) -> inSubmodule(v, A)) and
+     (forall X: Submodule;
+        (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+    (forall v: Module; large(v) -> inSubmodule(v, B)) ->
+    (forall v: Module; small(v) -> large(v)) ->
+    submoduleOf(A, B)
+proof
+  @generalize-a |
+    fix A: Submodule {
+      @generalize-b |
+        fix B: Submodule {
+          @given-a-spans |
+            assume (forall v: Module; small(v) -> inSubmodule(v, A)) and
+              (forall X: Submodule;
+                 (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X)) {
+              @given-b-holds |
+                assume forall v: Module; large(v) -> inSubmodule(v, B) {
+                  @given-contained |
+                    assume forall v: Module; small(v) -> large(v) {
+                      @a-spans |
+                        (forall v: Module; small(v) -> inSubmodule(v, A)) and
+                        (forall X: Submodule;
+                           (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))
+                        [by hypothesis given-a-spans]
+                      @b-holds |
+                        forall v: Module; large(v) -> inSubmodule(v, B)
+                        [by hypothesis given-b-holds]
+                      @contained |
+                        forall v: Module; small(v) -> large(v)
+                        [by hypothesis given-contained]
+                      @a-least |
+                        forall X: Submodule;
+                          (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+                        [by and_rhs a-spans]
+                      @generalize-v |
+                        fix v: Module {
+                          @given-small |
+                            assume small(v) {
+                              @small-v |
+                                small(v)
+                                [by hypothesis given-small]
+                              @large-v |
+                                large(v)
+                                [using specialize contained(v) small-v]
+                              @conclusion-v-in-b |
+                                inSubmodule(v, B)
+                                [using specialize b-holds(v) large-v]
+                            }
+                          @conclusion-small-implies-in-b |
+                            small(v) -> inSubmodule(v, B)
+                            [by discharge given-small]
+                        }
+                      @small-in-b |
+                        forall v: Module; small(v) -> inSubmodule(v, B)
+                        [by generalize generalize-v]
+                      @a-least-at-b |
+                        (forall v: Module; small(v) -> inSubmodule(v, B)) -> submoduleOf(A, B)
+                        [by apply_at(B) a-least]
+                      @conclusion-a-below-b |
+                        submoduleOf(A, B)
+                        [by modus_ponens a-least-at-b small-in-b]
+                    }
+                  @conclusion-contained-implies-below |
+                    (forall v: Module; small(v) -> large(v)) -> submoduleOf(A, B)
+                    [by discharge given-contained]
+                }
+              @conclusion-b-holds-implies |
+                (forall v: Module; large(v) -> inSubmodule(v, B)) ->
+                (forall v: Module; small(v) -> large(v)) ->
+                submoduleOf(A, B)
+                [by discharge given-b-holds]
+            }
+          @conclusion-a-spans-implies |
+            ((forall v: Module; small(v) -> inSubmodule(v, A)) and
+             (forall X: Submodule;
+                (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+            (forall v: Module; large(v) -> inSubmodule(v, B)) ->
+            (forall v: Module; small(v) -> large(v)) ->
+            submoduleOf(A, B)
+            [by discharge given-a-spans]
+        }
+      @discharge-b |
+        forall B: Submodule;
+          ((forall v: Module; small(v) -> inSubmodule(v, A)) and
+           (forall X: Submodule;
+              (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+          (forall v: Module; large(v) -> inSubmodule(v, B)) ->
+          (forall v: Module; small(v) -> large(v)) ->
+          submoduleOf(A, B)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A, B: Submodule;
+      ((forall v: Module; small(v) -> inSubmodule(v, A)) and
+       (forall X: Submodule;
+          (forall v: Module; small(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+      (forall v: Module; large(v) -> inSubmodule(v, B)) ->
+      (forall v: Module; small(v) -> large(v)) ->
+      submoduleOf(A, B)
+    [by generalize generalize-a]
+qed
+
+// A submodule holds the union of two sets exactly when it holds both, so the span of the union is
+// the least submodule above both spans: their join.
+theorem theSpanOfAUnionIsTheJoinOfTheSpans(first(Module), second(Module)):
+  forall FirstSpan, SecondSpan, UnionSpan: Submodule;
+    ((forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+     (forall X: Submodule;
+        (forall v: Module; first(v) -> inSubmodule(v, X)) -> submoduleOf(FirstSpan, X))) ->
+    ((forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+     (forall X: Submodule;
+        (forall v: Module; second(v) -> inSubmodule(v, X)) -> submoduleOf(SecondSpan, X))) ->
+    ((forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+     (forall X: Submodule;
+        (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+        submoduleOf(UnionSpan, X))) ->
+    UnionSpan = join(FirstSpan, SecondSpan)
+proof
+  @generalize-first-span |
+    fix FirstSpan: Submodule {
+      @generalize-second-span |
+        fix SecondSpan: Submodule {
+          @generalize-union-span |
+            fix UnionSpan: Submodule {
+              @given-first |
+                assume (forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+                  (forall X: Submodule;
+                     (forall v: Module; first(v) -> inSubmodule(v, X)) ->
+                     submoduleOf(FirstSpan, X)) {
+                  @given-second |
+                    assume (forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+                      (forall X: Submodule;
+                         (forall v: Module; second(v) -> inSubmodule(v, X)) ->
+                         submoduleOf(SecondSpan, X)) {
+                      @given-union |
+                        assume (forall v: Module;
+                             (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+                          (forall X: Submodule;
+                             (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                             submoduleOf(UnionSpan, X)) {
+                          @first-spans |
+                            (forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+                            (forall X: Submodule;
+                               (forall v: Module; first(v) -> inSubmodule(v, X)) ->
+                               submoduleOf(FirstSpan, X))
+                            [by hypothesis given-first]
+                          @second-spans |
+                            (forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+                            (forall X: Submodule;
+                               (forall v: Module; second(v) -> inSubmodule(v, X)) ->
+                               submoduleOf(SecondSpan, X))
+                            [by hypothesis given-second]
+                          @union-spans |
+                            (forall v: Module;
+                               (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+                            (forall X: Submodule;
+                               (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                               submoduleOf(UnionSpan, X))
+                            [by hypothesis given-union]
+                          @first-holds |
+                            forall v: Module; first(v) -> inSubmodule(v, FirstSpan)
+                            [by and_lhs first-spans]
+                          @second-holds |
+                            forall v: Module; second(v) -> inSubmodule(v, SecondSpan)
+                            [by and_lhs second-spans]
+                          @first-least |
+                            forall X: Submodule;
+                              (forall v: Module; first(v) -> inSubmodule(v, X)) ->
+                              submoduleOf(FirstSpan, X)
+                            [by and_rhs first-spans]
+                          @second-least |
+                            forall X: Submodule;
+                              (forall v: Module; second(v) -> inSubmodule(v, X)) ->
+                              submoduleOf(SecondSpan, X)
+                            [by and_rhs second-spans]
+                          @union-holds |
+                            forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)
+                            [by and_lhs union-spans]
+                          @union-least |
+                            forall X: Submodule;
+                              (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                              submoduleOf(UnionSpan, X)
+                            [by and_rhs union-spans]
+                          // J is below the join: the join holds both sets
+                          @first-span-below-join |
+                            submoduleOf(FirstSpan, join(FirstSpan, SecondSpan))
+                            [using specialize joinIsAnUpperBoundLeft(FirstSpan, SecondSpan)]
+                          @second-span-below-join |
+                            submoduleOf(SecondSpan, join(FirstSpan, SecondSpan))
+                            [using specialize joinIsAnUpperBoundRight(FirstSpan, SecondSpan)]
+                          @generalize-v |
+                            fix v: Module {
+                              @first-in-first-span |
+                                first(v) -> inSubmodule(v, FirstSpan)
+                                [using specialize first-holds(v)]
+                              @second-in-second-span |
+                                second(v) -> inSubmodule(v, SecondSpan)
+                                [using specialize second-holds(v)]
+                              @first-span-in-join |
+                                inSubmodule(v, FirstSpan) ->
+                                inSubmodule(v, join(FirstSpan, SecondSpan))
+                                [using specialize submoduleOfMember(FirstSpan,
+                                  join(FirstSpan, SecondSpan), v) first-span-below-join]
+                              @second-span-in-join |
+                                inSubmodule(v, SecondSpan) ->
+                                inSubmodule(v, join(FirstSpan, SecondSpan))
+                                [using specialize submoduleOfMember(SecondSpan,
+                                  join(FirstSpan, SecondSpan), v) second-span-below-join]
+                              @conclusion-union-in-join |
+                                (first(v) or second(v)) ->
+                                inSubmodule(v, join(FirstSpan, SecondSpan))
+                                [using tautology first-in-first-span second-in-second-span
+                                  first-span-in-join second-span-in-join]
+                            }
+                          @union-in-join-all |
+                            forall v: Module;
+                              (first(v) or second(v)) -> inSubmodule(v, join(FirstSpan, SecondSpan))
+                            [by generalize generalize-v]
+                          @union-least-at-join |
+                            (forall v: Module;
+                               (first(v) or second(v)) ->
+                               inSubmodule(v, join(FirstSpan, SecondSpan))) ->
+                            submoduleOf(UnionSpan, join(FirstSpan, SecondSpan))
+                            [by apply_at(join(FirstSpan, SecondSpan)) union-least]
+                          @union-span-below-join |
+                            submoduleOf(UnionSpan, join(FirstSpan, SecondSpan))
+                            [by modus_ponens union-least-at-join union-in-join-all]
+                          // the join is below J: J holds both sets
+                          @generalize-w |
+                            fix w: Module {
+                              @union-in-union-span-at-w |
+                                (first(w) or second(w)) -> inSubmodule(w, UnionSpan)
+                                [using specialize union-holds(w)]
+                              @conclusion-first-in-union-span-at-w |
+                                first(w) -> inSubmodule(w, UnionSpan)
+                                [using tautology union-in-union-span-at-w]
+                            }
+                          @first-in-union-span |
+                            forall w: Module; first(w) -> inSubmodule(w, UnionSpan)
+                            [by generalize generalize-w]
+                          @generalize-x |
+                            fix x: Module {
+                              @union-in-union-span-at-x |
+                                (first(x) or second(x)) -> inSubmodule(x, UnionSpan)
+                                [using specialize union-holds(x)]
+                              @conclusion-second-in-union-span-at-x |
+                                second(x) -> inSubmodule(x, UnionSpan)
+                                [using tautology union-in-union-span-at-x]
+                            }
+                          @second-in-union-span |
+                            forall x: Module; second(x) -> inSubmodule(x, UnionSpan)
+                            [by generalize generalize-x]
+                          @first-least-at-union-span |
+                            (forall v: Module; first(v) -> inSubmodule(v, UnionSpan)) ->
+                            submoduleOf(FirstSpan, UnionSpan)
+                            [by apply_at(UnionSpan) first-least]
+                          @second-least-at-union-span |
+                            (forall v: Module; second(v) -> inSubmodule(v, UnionSpan)) ->
+                            submoduleOf(SecondSpan, UnionSpan)
+                            [by apply_at(UnionSpan) second-least]
+                          @first-span-below-union-span |
+                            submoduleOf(FirstSpan, UnionSpan)
+                            [by modus_ponens first-least-at-union-span first-in-union-span]
+                          @second-span-below-union-span |
+                            submoduleOf(SecondSpan, UnionSpan)
+                            [by modus_ponens second-least-at-union-span second-in-union-span]
+                          @join-below-union-span |
+                            submoduleOf(join(FirstSpan, SecondSpan), UnionSpan)
+                            [using specialize joinIsTheLeastUpperBound(FirstSpan, SecondSpan,
+                              UnionSpan) first-span-below-union-span second-span-below-union-span]
+                          @conclusion-equal |
+                            UnionSpan = join(FirstSpan, SecondSpan)
+                            [using specialize submoduleOfIsAntisymmetric(UnionSpan,
+                              join(FirstSpan, SecondSpan)) union-span-below-join
+                              join-below-union-span]
+                        }
+                      @conclusion-union-spans-implies-equal |
+                        ((forall v: Module;
+                            (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+                         (forall X: Submodule;
+                            (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                            submoduleOf(UnionSpan, X))) ->
+                        UnionSpan = join(FirstSpan, SecondSpan)
+                        [by discharge given-union]
+                    }
+                  @conclusion-second-implies |
+                    ((forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+                     (forall X: Submodule;
+                        (forall v: Module; second(v) -> inSubmodule(v, X)) ->
+                        submoduleOf(SecondSpan, X))) ->
+                    ((forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+                     (forall X: Submodule;
+                        (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                        submoduleOf(UnionSpan, X))) ->
+                    UnionSpan = join(FirstSpan, SecondSpan)
+                    [by discharge given-second]
+                }
+              @conclusion-first-implies |
+                ((forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+                 (forall X: Submodule;
+                    (forall v: Module; first(v) -> inSubmodule(v, X)) ->
+                    submoduleOf(FirstSpan, X))) ->
+                ((forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+                 (forall X: Submodule;
+                    (forall v: Module; second(v) -> inSubmodule(v, X)) ->
+                    submoduleOf(SecondSpan, X))) ->
+                ((forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+                 (forall X: Submodule;
+                    (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                    submoduleOf(UnionSpan, X))) ->
+                UnionSpan = join(FirstSpan, SecondSpan)
+                [by discharge given-first]
+            }
+          @discharge-union-span |
+            forall UnionSpan: Submodule;
+              ((forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+               (forall X: Submodule;
+                  (forall v: Module; first(v) -> inSubmodule(v, X)) ->
+                  submoduleOf(FirstSpan, X))) ->
+              ((forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+               (forall X: Submodule;
+                  (forall v: Module; second(v) -> inSubmodule(v, X)) ->
+                  submoduleOf(SecondSpan, X))) ->
+              ((forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+               (forall X: Submodule;
+                  (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+                  submoduleOf(UnionSpan, X))) ->
+              UnionSpan = join(FirstSpan, SecondSpan)
+            [by generalize generalize-union-span]
+        }
+      @discharge-second-span |
+        forall SecondSpan, UnionSpan: Submodule;
+          ((forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+           (forall X: Submodule;
+              (forall v: Module; first(v) -> inSubmodule(v, X)) -> submoduleOf(FirstSpan, X))) ->
+          ((forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+           (forall X: Submodule;
+              (forall v: Module; second(v) -> inSubmodule(v, X)) -> submoduleOf(SecondSpan, X))) ->
+          ((forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+           (forall X: Submodule;
+              (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+              submoduleOf(UnionSpan, X))) ->
+          UnionSpan = join(FirstSpan, SecondSpan)
+        [by generalize generalize-second-span]
+    }
+  @conclusion |
+    forall FirstSpan, SecondSpan, UnionSpan: Submodule;
+      ((forall v: Module; first(v) -> inSubmodule(v, FirstSpan)) and
+       (forall X: Submodule;
+          (forall v: Module; first(v) -> inSubmodule(v, X)) -> submoduleOf(FirstSpan, X))) ->
+      ((forall v: Module; second(v) -> inSubmodule(v, SecondSpan)) and
+       (forall X: Submodule;
+          (forall v: Module; second(v) -> inSubmodule(v, X)) -> submoduleOf(SecondSpan, X))) ->
+      ((forall v: Module; (first(v) or second(v)) -> inSubmodule(v, UnionSpan)) and
+       (forall X: Submodule;
+          (forall v: Module; (first(v) or second(v)) -> inSubmodule(v, X)) ->
+          submoduleOf(UnionSpan, X))) ->
+      UnionSpan = join(FirstSpan, SecondSpan)
+    [by generalize generalize-first-span]
+qed
+
+// No element satisfies the specification: the span is the zero submodule.
+theorem theSpanOfTheEmptySetIsBottom(spec(Module)):
+  (forall v: Module; not spec(v)) ->
+  forall A: Submodule;
+    ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+     (forall X: Submodule;
+        (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+    A = BOTTOM
+proof
+  @given-empty |
+    assume forall v: Module; not spec(v) {
+      @empty |
+        forall v: Module; not spec(v)
+        [by hypothesis given-empty]
+      @generalize-a |
+        fix A: Submodule {
+          @given-a-spans |
+            assume (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+              (forall X: Submodule;
+                 (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X)) {
+              @a-spans |
+                (forall v: Module; spec(v) -> inSubmodule(v, A)) and
+                (forall X: Submodule;
+                   (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))
+                [by hypothesis given-a-spans]
+              @a-least |
+                forall X: Submodule;
+                  (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X)
+                [by and_rhs a-spans]
+              @generalize-v |
+                fix v: Module {
+                  @not-spec |
+                    not spec(v)
+                    [using specialize empty(v)]
+                  @conclusion-vacuous |
+                    spec(v) -> inSubmodule(v, BOTTOM)
+                    [using tautology not-spec]
+                }
+              @vacuously-holds |
+                forall v: Module; spec(v) -> inSubmodule(v, BOTTOM)
+                [by generalize generalize-v]
+              @a-least-at-bottom |
+                (forall v: Module; spec(v) -> inSubmodule(v, BOTTOM)) -> submoduleOf(A, BOTTOM)
+                [by apply_at(BOTTOM) a-least]
+              @a-below-bottom |
+                submoduleOf(A, BOTTOM)
+                [by modus_ponens a-least-at-bottom vacuously-holds]
+              @bottom-below-a |
+                submoduleOf(BOTTOM, A)
+                [using specialize bottomIsLeast(A)]
+              @conclusion-equal |
+                A = BOTTOM
+                [using specialize submoduleOfIsAntisymmetric(A, BOTTOM) a-below-bottom
+                  bottom-below-a]
+            }
+          @conclusion-a-spans-implies-bottom |
+            ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+             (forall X: Submodule;
+                (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+            A = BOTTOM
+            [by discharge given-a-spans]
+        }
+      @conclusion-all-submodules |
+        forall A: Submodule;
+          ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+           (forall X: Submodule;
+              (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+          A = BOTTOM
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    (forall v: Module; not spec(v)) ->
+    forall A: Submodule;
+      ((forall v: Module; spec(v) -> inSubmodule(v, A)) and
+       (forall X: Submodule;
+          (forall v: Module; spec(v) -> inSubmodule(v, X)) -> submoduleOf(A, X))) ->
+      A = BOTTOM
+    [by discharge given-empty]
+qed
+
+// scaling of a member the submodule holds.
+// By induction on the number of entries: the empty combination is zero, and each step adds a
+theorem aSubmoduleHoldsEveryCombinationOfItsMembers:
+  forall A: Submodule; forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+    (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+    inSubmodule(combination(coefficients, s, k), A)
+proof
+  @generalize-a |
+    fix A: Submodule {
+      @generalize-coefficients |
+        fix coefficients: ScalarSeq {
+          @generalize-s |
+            fix s: ModuleSeq {
+              // base case: the empty combination is zero
+              @the-empty-combination-is-zero |
+                combination(coefficients, s, ZERO_NAT) = ZERO
+                [using specialize combinationOfNothingIsZero(coefficients, s)]
+              @zero-is-in |
+                inSubmodule(ZERO, A)
+                [using specialize submoduleHasZero(A)]
+              @the-empty-combination-is-in |
+                inSubmodule(combination(coefficients, s, ZERO_NAT), A)
+                [by rewrite the-empty-combination-is-zero zero-is-in]
+              @base-case |
+                (forall i: Nat; lessThanNat(i, ZERO_NAT) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                inSubmodule(combination(coefficients, s, ZERO_NAT), A)
+                [using tautology the-empty-combination-is-in]
+              // inductive step: the first k + 1 entries include the first k, and entry k
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (forall i: Nat;
+                         lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                      inSubmodule(combination(coefficients, s, k), A) {
+                      @inductive-hypothesis |
+                        (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                        inSubmodule(combination(coefficients, s, k), A)
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-first-k-plus-one-are-in |
+                        assume forall i: Nat;
+                            lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i), A) {
+                          @the-first-k-plus-one-are-in |
+                            forall i: Nat;
+                              lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i), A)
+                            [by hypothesis given-the-first-k-plus-one-are-in]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-below-k |
+                                assume lessThanNat(i, k) {
+                                  @i-below-k |
+                                    lessThanNat(i, k)
+                                    [by hypothesis given-i-below-k]
+                                  @i-below-k-plus-one |
+                                    lessThanNat(i, succNat(k))
+                                    [using specialize peano.lessThanSuccRight(i, k) i-below-k]
+                                  @conclusion-entry-i-is-in |
+                                    inSubmodule(atModuleSeq(s, i), A)
+                                    [using specialize the-first-k-plus-one-are-in(i)
+                                      i-below-k-plus-one]
+                                }
+                              @conclusion-i-below-k-implies-entry-i-is-in |
+                                lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)
+                                [by discharge given-i-below-k]
+                            }
+                          @the-first-k-are-in |
+                            forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)
+                            [by generalize generalize-i]
+                          @the-combination-of-k-is-in |
+                            inSubmodule(combination(coefficients, s, k), A)
+                            [by modus_ponens inductive-hypothesis the-first-k-are-in]
+                          @k-below-k-plus-one |
+                            lessThanNat(k, succNat(k))
+                            [using specialize peano.lessThanSelf(k)]
+                          @entry-k-is-in |
+                            inSubmodule(atModuleSeq(s, k), A)
+                            [using specialize the-first-k-plus-one-are-in(k) k-below-k-plus-one]
+                          @the-new-term-is-in |
+                            inSubmodule(scale(atScalarSeq(coefficients, k), atModuleSeq(s, k)), A)
+                            [using specialize submoduleClosedScale(A, atScalarSeq(coefficients, k),
+                              atModuleSeq(s, k)) entry-k-is-in]
+                          @the-sum-is-in |
+                            inSubmodule(
+                              add(combination(coefficients, s, k),
+                                scale(atScalarSeq(coefficients, k), atModuleSeq(s, k))), A)
+                            [using specialize submoduleClosedAdd(A, combination(coefficients, s, k),
+                              scale(atScalarSeq(coefficients, k), atModuleSeq(s, k)))
+                              the-combination-of-k-is-in the-new-term-is-in]
+                          @the-combination-gains-the-term |
+                            combination(coefficients, s, succNat(k)) =
+                              add(combination(coefficients, s, k),
+                                scale(atScalarSeq(coefficients, k), atModuleSeq(s, k)))
+                            [using specialize combinationAtASuccessor(coefficients, s, k)]
+                          @conclusion-the-combination-of-k-plus-one-is-in |
+                            inSubmodule(combination(coefficients, s, succNat(k)), A)
+                            [by rewrite the-combination-gains-the-term the-sum-is-in]
+                        }
+                      @conclusion-the-step-holds |
+                        (forall i: Nat;
+                           lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                        inSubmodule(combination(coefficients, s, succNat(k)), A)
+                        [by discharge given-the-first-k-plus-one-are-in]
+                    }
+                  @conclusion-induction-step-at-k |
+                    ((forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                     inSubmodule(combination(coefficients, s, k), A)) ->
+                    (forall i: Nat;
+                       lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                    inSubmodule(combination(coefficients, s, succNat(k)), A)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  ((forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                   inSubmodule(combination(coefficients, s, k), A)) ->
+                  (forall i: Nat;
+                     lessThanNat(i, succNat(k)) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                  inSubmodule(combination(coefficients, s, succNat(k)), A)
+                [by generalize induction-step]
+              @conclusion-every-length-is-in |
+                forall k: Nat;
+                  (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                  inSubmodule(combination(coefficients, s, k), A)
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                     inSubmodule(combination(coefficients, s, k), A))) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-s |
+            forall s: ModuleSeq; forall k: Nat;
+              (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+              inSubmodule(combination(coefficients, s, k), A)
+            [by generalize generalize-s]
+        }
+      @conclusion-inner-conclusion |
+        forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+          inSubmodule(combination(coefficients, s, k), A)
+        [by generalize generalize-coefficients]
+    }
+  @conclusion |
+    forall A: Submodule; forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+      inSubmodule(combination(coefficients, s, k), A)
+    [by generalize generalize-a]
+qed
+
+// What the span holds is a combination, and the submodule holds every combination of its elements.
+theorem aSubmoduleHoldsTheSpanOfItsMembers:
+  forall A: Submodule; forall s: ModuleSeq; forall k: Nat;
+    (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+    (forall v: Module; inSpan(v, s, k) -> inSubmodule(v, A))
+proof
+  @generalize-a |
+    fix A: Submodule {
+      @generalize-s |
+        fix s: ModuleSeq {
+          @generalize-k |
+            fix k: Nat {
+              @given-the-entries-are-in |
+                assume forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A) {
+                  @the-entries-are-in |
+                    forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)
+                    [by hypothesis given-the-entries-are-in]
+                  @generalize-v |
+                    fix v: Module {
+                      @given-v-in-the-span |
+                        assume inSpan(v, s, k) {
+                          @v-in-the-span |
+                            inSpan(v, s, k)
+                            [by hypothesis given-v-in-the-span]
+                          @span-at-v |
+                            inSpan(v, s, k) iff
+                            (exists coefficients: ScalarSeq; v = combination(coefficients, s, k))
+                            [using specialize definition(module.inSpan)(v, s, k)]
+                          @combination-coefficients-exists |
+                            exists coefficients: ScalarSeq; v = combination(coefficients, s, k)
+                            [using tautology span-at-v v-in-the-span]
+                          @with-witness-coefficients |
+                            unpack coefficients: ScalarSeq from combination-coefficients-exists {
+                              @v-is-its-combination |
+                                v = combination(coefficients, s, k)
+                                [by hypothesis with-witness-coefficients]
+                              @its-combination-is-in |
+                                inSubmodule(combination(coefficients, s, k), A)
+                                [using specialize aSubmoduleHoldsEveryCombinationOfItsMembers(A,
+                                  coefficients, s, k) the-entries-are-in]
+                              @conclusion-v-is-in |
+                                inSubmodule(v, A)
+                                [by rewrite v-is-its-combination its-combination-is-in]
+                            }
+                          @conclusion-v-is-in-the-submodule |
+                            inSubmodule(v, A)
+                            [by unpacked with-witness-coefficients]
+                        }
+                      @conclusion-v-in-the-span-implies-v-is-in |
+                        inSpan(v, s, k) -> inSubmodule(v, A)
+                        [by discharge given-v-in-the-span]
+                    }
+                  @conclusion-the-span-is-in |
+                    forall v: Module; inSpan(v, s, k) -> inSubmodule(v, A)
+                    [by generalize generalize-v]
+                }
+              @conclusion-entries-in-imply-the-span-is-in |
+                (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+                (forall v: Module; inSpan(v, s, k) -> inSubmodule(v, A))
+                [by discharge given-the-entries-are-in]
+            }
+          @discharge-k |
+            forall k: Nat;
+              (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+              (forall v: Module; inSpan(v, s, k) -> inSubmodule(v, A))
+            [by generalize generalize-k]
+        }
+      @conclusion-inner-conclusion |
+        forall s: ModuleSeq; forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+          (forall v: Module; inSpan(v, s, k) -> inSubmodule(v, A))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall A: Submodule; forall s: ModuleSeq; forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)) ->
+      (forall v: Module; inSpan(v, s, k) -> inSubmodule(v, A))
+    [by generalize generalize-a]
+qed
+
+// A listing of elements of the set combines to an element of every submodule holding the set.
+theorem aListingOfSetElementsCombinesInsideTheSpan(spec(Module)):
+  forall A: Submodule;
+    (forall v: Module; spec(v) -> inSubmodule(v, A)) ->
+    forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+      inSubmodule(combination(coefficients, s, k), A)
+proof
+  @generalize-a |
+    fix A: Submodule {
+      @given-holds |
+        assume forall v: Module; spec(v) -> inSubmodule(v, A) {
+          @holds |
+            forall v: Module; spec(v) -> inSubmodule(v, A)
+            [by hypothesis given-holds]
+          @generalize-coefficients |
+            fix coefficients: ScalarSeq {
+              @generalize-s |
+                fix s: ModuleSeq {
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-listed |
+                        assume forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i)) {
+                          @listed |
+                            forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))
+                            [by hypothesis given-listed]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-below |
+                                assume lessThanNat(i, k) {
+                                  @below |
+                                    lessThanNat(i, k)
+                                    [by hypothesis given-below]
+                                  @entry-in-set |
+                                    spec(atModuleSeq(s, i))
+                                    [using specialize listed(i) below]
+                                  @conclusion-entry-in-a |
+                                    inSubmodule(atModuleSeq(s, i), A)
+                                    [using specialize holds(atModuleSeq(s, i)) entry-in-set]
+                                }
+                              @conclusion-below-implies-entry-in |
+                                lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)
+                                [by discharge given-below]
+                            }
+                          @entries-in-a |
+                            forall i: Nat; lessThanNat(i, k) -> inSubmodule(atModuleSeq(s, i), A)
+                            [by generalize generalize-i]
+                          @conclusion-combination-in-a |
+                            inSubmodule(combination(coefficients, s, k), A)
+                            [using specialize aSubmoduleHoldsEveryCombinationOfItsMembers(A,
+                              coefficients, s, k) entries-in-a]
+                        }
+                      @conclusion-listed-implies |
+                        (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+                        inSubmodule(combination(coefficients, s, k), A)
+                        [by discharge given-listed]
+                    }
+                  @discharge-k |
+                    forall k: Nat;
+                      (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+                      inSubmodule(combination(coefficients, s, k), A)
+                    [by generalize generalize-k]
+                }
+              @discharge-s |
+                forall s: ModuleSeq; forall k: Nat;
+                  (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+                  inSubmodule(combination(coefficients, s, k), A)
+                [by generalize generalize-s]
+            }
+          @conclusion-all-listings |
+            forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+              (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+              inSubmodule(combination(coefficients, s, k), A)
+            [by generalize generalize-coefficients]
+        }
+      @conclusion-holds-implies |
+        (forall v: Module; spec(v) -> inSubmodule(v, A)) ->
+        forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+          inSubmodule(combination(coefficients, s, k), A)
+        [by discharge given-holds]
+    }
+  @conclusion |
+    forall A: Submodule;
+      (forall v: Module; spec(v) -> inSubmodule(v, A)) ->
+      forall coefficients: ScalarSeq; forall s: ModuleSeq; forall k: Nat;
+        (forall i: Nat; lessThanNat(i, k) -> spec(atModuleSeq(s, i))) ->
+        inSubmodule(combination(coefficients, s, k), A)
+    [by generalize generalize-a]
+qed
