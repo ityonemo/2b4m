@@ -1,0 +1,1975 @@
+// std/topology/map.b4m — a map between TWO topological spaces: continuity and its tests.
+//
+// The source space is the ambient one of `std/topology.b4m`, with its points `Element`, its sets
+// `Set` and its open sets `isOpen`. The target space is declared here beside it, side by side as
+// `std/group/homomorphism.b4m` declares its two groups: namespaces are identity-by-origin, so a
+// second `import topology` names the SAME space and cannot be the target. The target has its own
+// points `Point`, its own sets `PointSet` with their set algebra, and its own open sets
+// `isOpenPointSet`.
+//
+// ONE MODEL BRINGS THE TARGET'S THEORY. `PointSetIsATopology` makes the target a set algebra and a
+// topological space, so every theorem of `std/set.b4m` and `std/topology.b4m` holds of the target
+// without being re-proved; a transferred fact has no bare local name, so each one used below is
+// given a name by a shim lemma.
+//
+// THE MAP IS A PRIMITIVE `imageOfPoint : Element -> Point`, not an `Fn` of std/function/homogeneous.b4m,
+// which is a function on ONE sort. `imageOfPoint` carries no axiom: it is an arbitrary map, and its
+// continuity is a predicate about it.
+//
+// WHAT THIS FILE PROVES. The preimage of a target set is a source set whose points `imageOfPoint` sends
+// into it, and it respects complements and inclusion. A map is continuous when the preimage of an
+// open set is open; that holds exactly when it is continuous at each point and exactly when
+// preimages of closed sets are closed, and it carries the closure of a preimage into the preimage
+// of the closure. The target has its own filters, with the neighbourhood filter of a point;
+// `tendstoMap` says the preimage of each set of a target filter lies in a source filter, and
+// continuity at a point is `tendstoMap` along the two neighbourhood filters.
+
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory topology <<< "std/topology.b4m"
+theory filter <<< "std/topology/filter.b4m"
+
+sort Element = topology.Element
+sort Set = topology.Set
+sort Filter = filter.Filter
+
+const EMPTY_SET = topology.EMPTY_SET
+
+oper closure = topology.closure
+oper complement = topology.complement
+oper neighbourhoodFilter = filter.neighbourhoodFilter
+
+pred member = topology.member
+pred isOpen = topology.isOpen
+pred isClosed = topology.isClosed
+pred isNeighbourhood = topology.isNeighbourhood
+pred inFilter = filter.inFilter
+
+sort Point
+sort PointSet
+sort PointFilter
+
+// -- the target space -------------------------------------
+
+const EMPTY_POINT_SET: PointSet
+const WHOLE_POINT_SET: PointSet = complementPointSet(EMPTY_POINT_SET)
+
+oper unionPointSet(A: PointSet, B: PointSet) => PointSet
+oper intersectionPointSet(A: PointSet, B: PointSet) => PointSet
+oper differencePointSet(A: PointSet, B: PointSet) => PointSet
+oper complementPointSet(A: PointSet) => PointSet
+oper singletonPointSet(a: Point) => PointSet
+oper interiorPointSet(A: PointSet) => PointSet:
+  forall a: Point; memberPointSet(a, interiorPointSet(A)) iff isNeighbourhoodPointSet(A, a).
+  existence: theInteriorPointSetExists,
+  uniqueness: theInteriorPointSetIsDetermined
+oper closurePointSet(A: PointSet) => PointSet =
+  complementPointSet(interiorPointSet(complementPointSet(A)))
+
+// The NEIGHBOURHOOD filter of a target point.
+
+oper neighbourhoodPointFilter(a: Point) => PointFilter:
+  forall A: PointSet;
+      inPointFilter(A, neighbourhoodPointFilter(a)) iff isNeighbourhoodPointSet(A, a).
+  existence: theNeighbourhoodPointFilterExists,
+  uniqueness: theNeighbourhoodPointFilterIsDetermined
+
+// The PREIMAGE of a target set: the source points `imageOfPoint` sends into it.
+
+oper preimageUnderPointSet(B: PointSet) => Set:
+  forall a: Element; member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B).
+  existence: thePreimageUnderExists,
+  uniqueness: thePreimageUnderIsDetermined
+oper imageOfPoint(a: Element) => Point
+
+pred memberPointSet(a: Point, A: PointSet)
+pred isOpenPointSet(A: PointSet)
+pred isClosedPointSet(A: PointSet) iff isOpenPointSet(complementPointSet(A))
+pred isNeighbourhoodPointSet(Neighbourhood: PointSet, a: Point) iff
+  (exists OpenSet: PointSet;
+     isOpenPointSet(OpenSet) and
+     memberPointSet(a, OpenSet) and
+     (forall b: Point; memberPointSet(b, OpenSet) -> memberPointSet(b, Neighbourhood)))
+pred inPointFilter(A: PointSet, source_filter: PointFilter)
+
+// `imageOfPoint` TENDS from `source_filter` to `target_filter`: the preimage of every member of `target_filter` is a member of `source_filter`.
+
+pred tendstoMap(source_filter: Filter, target_filter: PointFilter) iff
+  (forall B: PointSet;
+     inPointFilter(B, target_filter) -> inFilter(preimageUnderPointSet(B), source_filter))
+
+// `imageOfPoint` is CONTINUOUS: the preimage of an open set is open.
+
+pred isContinuousMap() iff
+  (forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B)))
+
+// `imageOfPoint` is continuous AT `a`: the preimage of a neighbourhood of `imageOfPoint(x)` is one of `a`.
+
+pred isContinuousMapAt(a: Element) iff
+  (forall Neighbourhood: PointSet;
+     isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+     isNeighbourhood(preimageUnderPointSet(Neighbourhood), a))
+
+axiom unionMemberPointSet:
+  forall A, B: PointSet; forall a: Point;
+    memberPointSet(a, unionPointSet(A, B)) iff (memberPointSet(a, A) or memberPointSet(a, B))
+
+axiom intersectionMemberPointSet:
+  forall A, B: PointSet; forall a: Point;
+    memberPointSet(a, intersectionPointSet(A, B)) iff
+    (memberPointSet(a, A) and memberPointSet(a, B))
+
+axiom differenceMemberPointSet:
+  forall A, B: PointSet; forall a: Point;
+    memberPointSet(a, differencePointSet(A, B)) iff
+    (memberPointSet(a, A) and (not memberPointSet(a, B)))
+
+axiom complementMemberPointSet:
+  forall A: PointSet; forall a: Point;
+    memberPointSet(a, complementPointSet(A)) iff (not memberPointSet(a, A))
+
+axiom emptySetMemberPointSet: forall a: Point; not memberPointSet(a, EMPTY_POINT_SET)
+
+axiom singletonMemberPointSet:
+  forall a: Point; forall b: Point; memberPointSet(b, singletonPointSet(a)) iff b = a
+
+axiom setFromPredicatePointSet(specification(Point)):
+  exists A: PointSet; forall a: Point; memberPointSet(a, A) iff specification(a)
+
+axiom extensionalityPointSet:
+  forall A, B: PointSet;
+    (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+    (forall a: Point; memberPointSet(a, B) -> memberPointSet(a, A)) ->
+    A = B
+
+axiom theWholeSpaceIsOpenPointSet: isOpenPointSet(WHOLE_POINT_SET)
+
+axiom openSetsMeetInAnOpenSetPointSet:
+  forall A, B: PointSet;
+    isOpenPointSet(A) -> isOpenPointSet(B) -> isOpenPointSet(intersectionPointSet(A, B))
+
+axiom aLocallyOpenSetIsOpenPointSet:
+  forall A: PointSet;
+    (forall a: Point;
+       memberPointSet(a, A) ->
+       exists OpenSet: PointSet;
+         isOpenPointSet(OpenSet) and
+         memberPointSet(a, OpenSet) and
+         (forall b: Point; memberPointSet(b, OpenSet) -> memberPointSet(b, A))) ->
+    isOpenPointSet(A)
+
+// -- filters of the target ----------------------------------------------------------------------
+axiom theWholeSpaceIsInEveryFilterPointFilter:
+  forall source_filter: PointFilter; inPointFilter(WHOLE_POINT_SET, source_filter)
+
+axiom aSupersetOfAFilterSetIsInTheFilterPointFilter:
+  forall source_filter: PointFilter; forall A, B: PointSet;
+    inPointFilter(A, source_filter) ->
+    (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+    inPointFilter(B, source_filter)
+
+axiom theIntersectionOfFilterSetsIsInTheFilterPointFilter:
+  forall source_filter: PointFilter; forall A, B: PointSet;
+    inPointFilter(A, source_filter) ->
+    inPointFilter(B, source_filter) ->
+    inPointFilter(intersectionPointSet(A, B), source_filter)
+
+axiom filterExtensionalityPointFilter:
+  forall source_filter, target_filter: PointFilter;
+    (forall A: PointSet; inPointFilter(A, source_filter) iff inPointFilter(A, target_filter)) ->
+    source_filter = target_filter
+
+axiom aFilterWithAGivenSpecificationExistsPointFilter(specification(PointSet)):
+  specification(WHOLE_POINT_SET) ->
+  (forall A, B: PointSet;
+     specification(A) ->
+     (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+     specification(B)) ->
+  (forall A, B: PointSet;
+     specification(A) -> specification(B) -> specification(intersectionPointSet(A, B))) ->
+  (exists source_filter: PointFilter; forall A: PointSet;
+     inPointFilter(A, source_filter) iff specification(A))
+
+// What this file proves:
+
+intheory aMapIsContinuousIffItIsContinuousAtEveryPoint
+intheory aMapIsContinuousIffPreimagesOfClosedSetsAreClosed
+intheory thePreimageOfAComplementIsTheComplementOfThePreimage
+intheory thePreimageIsMonotone
+intheory aMapIsContinuousAtAPointIffItTendsAlongTheNeighbourhoodFilters
+intheory theClosureOfAPreimageIsInThePreimageOfTheClosure
+intheory aMapTendingAlongFiltersPullsBackTheWholeSpace
+intheory aMapTendingAlongFiltersPullsBackSupersets
+intheory aMapTendingAlongFiltersPullsBackIntersections
+
+// The interior is the set comprehension of the points having the set as a neighbourhood.
+lemma theInteriorPointSetExists:
+  forall A: PointSet; exists B: PointSet; forall a: Point;
+    memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)
+proof
+  @generalize-set-a |
+    fix A: PointSet {
+      @conclusion-the-set-exists |
+        exists B: PointSet; forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)
+        [using instantiation setFromPredicatePointSet(
+          (fun a: Point => isNeighbourhoodPointSet(A, a)))]
+    }
+  @conclusion |
+    forall A: PointSet; exists B: PointSet; forall a: Point;
+      memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)
+    [by generalize generalize-set-a]
+qed
+
+// Two sets with the same members are equal by extensionality.
+lemma sameMembersMeansEqualPointSet:
+  forall A, B: PointSet; (forall a: Point; memberPointSet(a, A) iff memberPointSet(a, B)) -> A = B
+proof
+  @generalize-set-a |
+    fix A: PointSet {
+      @generalize-set-b |
+        fix B: PointSet {
+          @given-same-members |
+            assume forall a: Point; memberPointSet(a, A) iff memberPointSet(a, B) {
+              @same-members |
+                forall a: Point; memberPointSet(a, A) iff memberPointSet(a, B)
+                [by hypothesis given-same-members]
+              @generalize-a |
+                fix a: Point {
+                  @target-membership-at-a |
+                    memberPointSet(a, A) iff memberPointSet(a, B)
+                    [using specialize same-members(a)]
+                  @conclusion-x-in-a-implies-x-in-b |
+                    memberPointSet(a, A) -> memberPointSet(a, B)
+                    [using tautology target-membership-at-a]
+                }
+              @discharge-a |
+                forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)
+                [by generalize generalize-a]
+              @generalize-a2 |
+                fix a2: Point {
+                  @target-membership-at-a2-again |
+                    memberPointSet(a2, A) iff memberPointSet(a2, B)
+                    [using specialize same-members(a2)]
+                  @conclusion-x2-in-b-implies-x2-in-a |
+                    memberPointSet(a2, B) -> memberPointSet(a2, A)
+                    [using tautology target-membership-at-a2-again]
+                }
+              @discharge-a2 |
+                forall a2: Point; memberPointSet(a2, B) -> memberPointSet(a2, A)
+                [by generalize generalize-a2]
+              @conclusion-equal |
+                A = B
+                [using specialize extensionalityPointSet(A, B) discharge-a discharge-a2]
+            }
+          @conclusion-same-members-imply-equal |
+            (forall a: Point; memberPointSet(a, A) iff memberPointSet(a, B)) -> A = B
+            [by discharge given-same-members]
+        }
+      @discharge-set-b |
+        forall B: PointSet;
+          (forall a: Point; memberPointSet(a, A) iff memberPointSet(a, B)) -> A = B
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A, B: PointSet; (forall a: Point; memberPointSet(a, A) iff memberPointSet(a, B)) -> A = B
+    [by generalize generalize-set-a]
+qed
+
+// Two sets with the members of the interior are equal by extensionality.
+lemma theInteriorPointSetIsDetermined:
+  forall A: PointSet; forall B, B2: PointSet;
+    (forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)) ->
+    (forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)) ->
+    B = B2
+proof
+  @generalize-set-a |
+    fix A: PointSet {
+      @generalize-set-b |
+        fix B: PointSet {
+          @generalize-set-b2 |
+            fix B2: PointSet {
+              @given-b |
+                assume forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a) {
+                  @given-set-b2 |
+                    assume forall a: Point;
+                        memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a) {
+                      @b-members |
+                        forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)
+                        [by hypothesis given-b]
+                      @set-b2-members |
+                        forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)
+                        [by hypothesis given-set-b2]
+                      @generalize-a |
+                        fix a: Point {
+                          @b-at-a |
+                            memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)
+                            [using specialize b-members(a)]
+                          @set-b2-at-a |
+                            memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)
+                            [using specialize set-b2-members(a)]
+                          @conclusion-same-at-a |
+                            memberPointSet(a, B) iff memberPointSet(a, B2)
+                            [using tautology b-at-a set-b2-at-a]
+                        }
+                      @same-members |
+                        forall a: Point; memberPointSet(a, B) iff memberPointSet(a, B2)
+                        [by generalize generalize-a]
+                      @conclusion-equal |
+                        B = B2
+                        [using specialize sameMembersMeansEqualPointSet(B, B2) same-members]
+                    }
+                  @conclusion-set-b2 |
+                    (forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)) ->
+                    B = B2
+                    [by discharge given-set-b2]
+                }
+              @conclusion-b |
+                (forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)) ->
+                (forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)) ->
+                B = B2
+                [by discharge given-b]
+            }
+          @discharge-set-b2 |
+            forall B2: PointSet;
+              (forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)) ->
+              (forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)) ->
+              B = B2
+            [by generalize generalize-set-b2]
+        }
+      @discharge-set-b |
+        forall B, B2: PointSet;
+          (forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)) ->
+          (forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)) ->
+          B = B2
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A: PointSet; forall B, B2: PointSet;
+      (forall a: Point; memberPointSet(a, B) iff isNeighbourhoodPointSet(A, a)) ->
+      (forall a: Point; memberPointSet(a, B2) iff isNeighbourhoodPointSet(A, a)) ->
+      B = B2
+    [by generalize generalize-set-a]
+qed
+
+model PointSetIsATopology {
+  element.Element: Point
+  set.Set: PointSet
+  set.member: memberPointSet
+  set.EMPTY_SET: EMPTY_POINT_SET
+  set.union: unionPointSet
+  set.intersection: intersectionPointSet
+  set.difference: differencePointSet
+  set.complement: complementPointSet
+  set.singleton: singletonPointSet
+  set.unionMember <- unionMemberPointSet
+  set.intersectionMember <- intersectionMemberPointSet
+  set.differenceMember <- differenceMemberPointSet
+  set.complementMember <- complementMemberPointSet
+  set.emptySetMember <- emptySetMemberPointSet
+  set.singletonMember <- singletonMemberPointSet
+  set.setFromPredicate <- setFromPredicatePointSet
+  set.extensionality <- extensionalityPointSet
+  topology.Element: Point
+  topology.Set: PointSet
+  topology.member: memberPointSet
+  topology.EMPTY_SET: EMPTY_POINT_SET
+  topology.union: unionPointSet
+  topology.intersection: intersectionPointSet
+  topology.complement: complementPointSet
+  topology.singleton: singletonPointSet
+  topology.isOpen: isOpenPointSet
+  topology.isClosed <- isClosedPointSet
+  topology.isNeighbourhood <- isNeighbourhoodPointSet
+  topology.interior <- interiorPointSet
+  topology.closure <- closurePointSet
+  topology.WHOLE_SPACE <- WHOLE_POINT_SET
+  topology.theWholeSpaceIsOpen <- theWholeSpaceIsOpenPointSet
+  topology.openSetsMeetInAnOpenSet <- openSetsMeetInAnOpenSetPointSet
+  topology.aLocallyOpenSetIsOpen <- aLocallyOpenSetIsOpenPointSet
+}
+
+// The preimage is the set comprehension of the points whose image lies in the set.
+lemma thePreimageUnderExists:
+  forall B: PointSet; exists A: Set; forall a: Element;
+    member(a, A) iff memberPointSet(imageOfPoint(a), B)
+proof
+  @generalize-set-b |
+    fix B: PointSet {
+      @conclusion-the-set-exists |
+        exists A: Set; forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)
+        [using instantiation topology.setFromPredicate(
+          (fun a: Element => memberPointSet(imageOfPoint(a), B)))]
+    }
+  @conclusion |
+    forall B: PointSet; exists A: Set; forall a: Element;
+      member(a, A) iff memberPointSet(imageOfPoint(a), B)
+    [by generalize generalize-set-b]
+qed
+
+// Two sets with the same members, those whose image lies in the set, are equal by extensionality.
+lemma thePreimageUnderIsDetermined:
+  forall B: PointSet; forall A, A2: Set;
+    (forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)) ->
+    (forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)) ->
+    A = A2
+proof
+  @generalize-set-b |
+    fix B: PointSet {
+      @generalize-set-a |
+        fix A: Set {
+          @generalize-set-a2 |
+            fix A2: Set {
+              @given-set-a |
+                assume forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B) {
+                  @given-set-a2 |
+                    assume forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B) {
+                      @set-a-members |
+                        forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)
+                        [by hypothesis given-set-a]
+                      @set-a2-members |
+                        forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)
+                        [by hypothesis given-set-a2]
+                      @generalize-a |
+                        fix a: Element {
+                          @set-a-at-a |
+                            member(a, A) iff memberPointSet(imageOfPoint(a), B)
+                            [using specialize set-a-members(a)]
+                          @set-a2-at-a |
+                            member(a, A2) iff memberPointSet(imageOfPoint(a), B)
+                            [using specialize set-a2-members(a)]
+                          @conclusion-same-at-a |
+                            member(a, A) iff member(a, A2)
+                            [using tautology set-a-at-a set-a2-at-a]
+                        }
+                      @same-members |
+                        forall a: Element; member(a, A) iff member(a, A2)
+                        [by generalize generalize-a]
+                      @conclusion-equal |
+                        A = A2
+                        [using specialize topology.sameMembersMeansEqual(A, A2) same-members]
+                    }
+                  @conclusion-set-a2 |
+                    (forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)) ->
+                    A = A2
+                    [by discharge given-set-a2]
+                }
+              @conclusion-given-set-a |
+                (forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)) ->
+                (forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)) ->
+                A = A2
+                [by discharge given-set-a]
+            }
+          @discharge-set-a2 |
+            forall A2: Set;
+              (forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)) ->
+              (forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)) ->
+              A = A2
+            [by generalize generalize-set-a2]
+        }
+      @discharge-set-a |
+        forall A, A2: Set;
+          (forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)) ->
+          (forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)) ->
+          A = A2
+        [by generalize generalize-set-a]
+    }
+  @conclusion |
+    forall B: PointSet; forall A, A2: Set;
+      (forall a: Element; member(a, A) iff memberPointSet(imageOfPoint(a), B)) ->
+      (forall a: Element; member(a, A2) iff memberPointSet(imageOfPoint(a), B)) ->
+      A = A2
+    [by generalize generalize-set-b]
+qed
+
+// Read off the defining property of the preimage.
+lemma aPointIsInThePreimageIffItsImageIsInTheSet:
+  forall B: PointSet; forall a: Element;
+    member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B)
+proof
+  @generalize-set-b |
+    fix B: PointSet {
+      @generalize-a |
+        fix a: Element {
+          @conclusion-at-a |
+            member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B)
+            [using specialize definition(preimageUnderPointSet)(B, a)]
+        }
+      @discharge-a |
+        forall a: Element;
+          member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall B: PointSet; forall a: Element;
+      member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B)
+    [by generalize generalize-set-b]
+qed
+
+// A point maps outside the set exactly when it is not in the preimage.
+theorem thePreimageOfAComplementIsTheComplementOfThePreimage:
+  forall B: PointSet;
+    preimageUnderPointSet(complementPointSet(B)) = complement(preimageUnderPointSet(B))
+proof
+  @generalize-set-b |
+    fix B: PointSet {
+      @generalize-a |
+        fix a: Element {
+          @preimage-of-the-complement |
+            member(a, preimageUnderPointSet(complementPointSet(B))) iff
+            memberPointSet(imageOfPoint(a), complementPointSet(B))
+            [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(complementPointSet(B), a)]
+          @image-in-the-complement |
+            memberPointSet(imageOfPoint(a), complementPointSet(B)) iff
+            (not memberPointSet(imageOfPoint(a), B))
+            [using specialize complementMemberPointSet(B, imageOfPoint(a))]
+          @preimage-of-b |
+            member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B)
+            [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(B, a)]
+          @in-the-complement-of-the-preimage |
+            member(a, complement(preimageUnderPointSet(B))) iff
+            (not member(a, preimageUnderPointSet(B)))
+            [using specialize topology.complementMember(preimageUnderPointSet(B), a)]
+          @conclusion-same-at-a |
+            member(a, preimageUnderPointSet(complementPointSet(B))) iff
+            member(a, complement(preimageUnderPointSet(B)))
+            [using tautology preimage-of-the-complement image-in-the-complement preimage-of-b
+              in-the-complement-of-the-preimage]
+        }
+      @same-members |
+        forall a: Element;
+          member(a, preimageUnderPointSet(complementPointSet(B))) iff
+          member(a, complement(preimageUnderPointSet(B)))
+        [by generalize generalize-a]
+      @conclusion-at-b |
+        preimageUnderPointSet(complementPointSet(B)) = complement(preimageUnderPointSet(B))
+        [using specialize topology.sameMembersMeansEqual(
+          preimageUnderPointSet(complementPointSet(B)), complement(preimageUnderPointSet(B)))
+          same-members]
+    }
+  @conclusion |
+    forall B: PointSet;
+      preimageUnderPointSet(complementPointSet(B)) = complement(preimageUnderPointSet(B))
+    [by generalize generalize-set-b]
+qed
+
+// A point mapping into the smaller set maps into the larger one.
+theorem thePreimageIsMonotone:
+  forall A, B: PointSet;
+    (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+    topology.subset(preimageUnderPointSet(A), preimageUnderPointSet(B))
+proof
+  @generalize-set-a |
+    fix A: PointSet {
+      @generalize-set-b |
+        fix B: PointSet {
+          @given-a-in-b |
+            assume forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B) {
+              @a-in-b |
+                forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)
+                [by hypothesis given-a-in-b]
+              @generalize-b |
+                fix b: Element {
+                  @given-x-in-the-preimage |
+                    assume member(b, preimageUnderPointSet(A)) {
+                      @x-in-the-preimage |
+                        member(b, preimageUnderPointSet(A))
+                        [by hypothesis given-x-in-the-preimage]
+                      @preimage-of-a |
+                        member(b, preimageUnderPointSet(A)) iff memberPointSet(imageOfPoint(b), A)
+                        [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(A, b)]
+                      @the-image-in-a |
+                        memberPointSet(imageOfPoint(b), A)
+                        [using tautology preimage-of-a x-in-the-preimage]
+                      @the-image-in-b |
+                        memberPointSet(imageOfPoint(b), B)
+                        [using specialize a-in-b(imageOfPoint(b)) the-image-in-a]
+                      @preimage-of-b |
+                        member(b, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(b), B)
+                        [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(B, b)]
+                      @conclusion-x-in-the-preimage-of-b |
+                        member(b, preimageUnderPointSet(B))
+                        [using tautology preimage-of-b the-image-in-b]
+                    }
+                  @conclusion-at-b |
+                    member(b, preimageUnderPointSet(A)) -> member(b, preimageUnderPointSet(B))
+                    [by discharge given-x-in-the-preimage]
+                }
+              @conclusion-monotone |
+                topology.subset(preimageUnderPointSet(A), preimageUnderPointSet(B))
+                [by generalize generalize-b]
+            }
+          @conclusion-given |
+            (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+            topology.subset(preimageUnderPointSet(A), preimageUnderPointSet(B))
+            [by discharge given-a-in-b]
+        }
+      @discharge-set-b |
+        forall B: PointSet;
+          (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+          topology.subset(preimageUnderPointSet(A), preimageUnderPointSet(B))
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A, B: PointSet;
+      (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+      topology.subset(preimageUnderPointSet(A), preimageUnderPointSet(B))
+    [by generalize generalize-set-a]
+qed
+
+// Transfer the topology fact through the model.
+lemma aSetIsTheComplementOfItsComplementPointSet:
+  forall A: PointSet; complementPointSet(complementPointSet(A)) = A
+proof
+  @conclusion |
+    forall A: PointSet; complementPointSet(complementPointSet(A)) = A
+    [using model(PointSetIsATopology) topology.aSetIsTheComplementOfItsComplement]
+qed
+
+// Unfold both sides to neighbourhoods; preimages of open sets are open exactly when preimages of
+// neighbourhoods are neighbourhoods.
+theorem aMapIsContinuousIffItIsContinuousAtEveryPoint:
+  isContinuousMap() iff (forall c: Element; isContinuousMapAt(c))
+proof
+  @continuous-means |
+    isContinuousMap() iff
+    (forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B)))
+    [by definition isContinuousMap]
+  @continuous-at-means |
+    forall a2: Element;
+      isContinuousMapAt(a2) iff
+      (forall Neighbourhood: PointSet;
+         isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a2)) ->
+         isNeighbourhood(preimageUnderPointSet(Neighbourhood), a2))
+    [by definition isContinuousMapAt]
+  @neighbourhood-y-means |
+    forall Neighbourhood: PointSet; forall b2: Point;
+      isNeighbourhoodPointSet(Neighbourhood, b2) iff
+      (exists OpenSet: PointSet;
+         isOpenPointSet(OpenSet) and
+         memberPointSet(b2, OpenSet) and
+         (forall b: Point; memberPointSet(b, OpenSet) -> memberPointSet(b, Neighbourhood)))
+    [by definition isNeighbourhoodPointSet]
+  @neighbourhood-means |
+    forall Neighbourhood: Set; forall b2: Element;
+      isNeighbourhood(Neighbourhood, b2) iff
+      (exists OpenSet: Set;
+         isOpen(OpenSet) and member(b2, OpenSet) and topology.subset(OpenSet, Neighbourhood))
+    [by definition isNeighbourhood]
+  @given-continuous |
+    assume isContinuousMap() {
+      @f-is-continuous |
+        isContinuousMap()
+        [by hypothesis given-continuous]
+      @pulls-back-open-sets |
+        forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B))
+        [using tautology continuous-means f-is-continuous]
+      @generalize-c |
+        fix c: Element {
+          @continuous-at-c |
+            isContinuousMapAt(c) iff
+            (forall Neighbourhood: PointSet;
+               isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(c)) ->
+               isNeighbourhood(preimageUnderPointSet(Neighbourhood), c))
+            [using specialize continuous-at-means(c)]
+          @generalize-neighbourhood |
+            fix Neighbourhood: PointSet {
+              @given-neighbourhood-is-a-neighbourhood |
+                assume isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(c)) {
+                  @neighbourhood-is-a-neighbourhood |
+                    isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(c))
+                    [by hypothesis given-neighbourhood-is-a-neighbourhood]
+                  @neighbourhood-neighbourhood-means |
+                    isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(c)) iff
+                    (exists OpenSet: PointSet;
+                       isOpenPointSet(OpenSet) and
+                       memberPointSet(imageOfPoint(c), OpenSet) and
+                       (forall b: Point;
+                          memberPointSet(b, OpenSet) -> memberPointSet(b, Neighbourhood)))
+                    [using specialize neighbourhood-y-means(Neighbourhood, imageOfPoint(c))]
+                  @an-open-set-about-the-image-exists |
+                    exists OpenSet: PointSet;
+                      isOpenPointSet(OpenSet) and
+                      memberPointSet(imageOfPoint(c), OpenSet) and
+                      (forall b: Point;
+                         memberPointSet(b, OpenSet) -> memberPointSet(b, Neighbourhood))
+                    [using tautology neighbourhood-neighbourhood-means
+                      neighbourhood-is-a-neighbourhood]
+                  @with-open-set-open-set-about-the-image |
+                    unpack OpenSetAboutTheImage: PointSet from an-open-set-about-the-image-exists {
+                      @v-is-about-the-image |
+                        isOpenPointSet(OpenSetAboutTheImage) and
+                        memberPointSet(imageOfPoint(c), OpenSetAboutTheImage) and
+                        (forall b: Point;
+                           memberPointSet(b, OpenSetAboutTheImage) ->
+                           memberPointSet(b, Neighbourhood))
+                        [by hypothesis with-open-set-open-set-about-the-image]
+                      @v-is-open |
+                        isOpenPointSet(OpenSetAboutTheImage)
+                        [using tautology v-is-about-the-image]
+                      @the-image-in-v |
+                        memberPointSet(imageOfPoint(c), OpenSetAboutTheImage)
+                        [using tautology v-is-about-the-image]
+                      @v-in-neighbourhood |
+                        forall b: Point;
+                          memberPointSet(b, OpenSetAboutTheImage) ->
+                          memberPointSet(b, Neighbourhood)
+                        [using tautology v-is-about-the-image]
+                      @the-preimage-of-v-is-open |
+                        isOpen(preimageUnderPointSet(OpenSetAboutTheImage))
+                        [using specialize pulls-back-open-sets(OpenSetAboutTheImage) v-is-open]
+                      @preimage-membership |
+                        member(c, preimageUnderPointSet(OpenSetAboutTheImage)) iff
+                        memberPointSet(imageOfPoint(c), OpenSetAboutTheImage)
+                        [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(
+                          OpenSetAboutTheImage, c)]
+                      @x-in-the-preimage-of-v |
+                        member(c, preimageUnderPointSet(OpenSetAboutTheImage))
+                        [using tautology preimage-membership the-image-in-v]
+                      @the-preimages-are-nested |
+                        topology.subset(preimageUnderPointSet(OpenSetAboutTheImage),
+                          preimageUnderPointSet(Neighbourhood))
+                        [using specialize thePreimageIsMonotone(OpenSetAboutTheImage, Neighbourhood)
+                          v-in-neighbourhood]
+                      @the-preimage-of-v-is-about-x |
+                        isOpen(preimageUnderPointSet(OpenSetAboutTheImage)) and
+                        member(c, preimageUnderPointSet(OpenSetAboutTheImage)) and
+                        topology.subset(preimageUnderPointSet(OpenSetAboutTheImage),
+                          preimageUnderPointSet(Neighbourhood))
+                        [using tautology the-preimage-of-v-is-open x-in-the-preimage-of-v
+                          the-preimages-are-nested]
+                      @an-open-set-about-x |
+                        exists OpenSet: Set;
+                          isOpen(OpenSet) and
+                          member(c, OpenSet) and
+                          topology.subset(OpenSet, preimageUnderPointSet(Neighbourhood))
+                        [by witness(preimageUnderPointSet(OpenSetAboutTheImage))
+                          the-preimage-of-v-is-about-x]
+                      @x-neighbourhood-means |
+                        isNeighbourhood(preimageUnderPointSet(Neighbourhood), c) iff
+                        (exists OpenSet: Set;
+                           isOpen(OpenSet) and
+                           member(c, OpenSet) and
+                           topology.subset(OpenSet, preimageUnderPointSet(Neighbourhood)))
+                        [using specialize neighbourhood-means(preimageUnderPointSet(Neighbourhood),
+                          c)]
+                      @conclusion-the-preimage-is-a-neighbourhood-inner |
+                        isNeighbourhood(preimageUnderPointSet(Neighbourhood), c)
+                        [using tautology x-neighbourhood-means an-open-set-about-x]
+                    }
+                  @conclusion-the-preimage-is-a-neighbourhood |
+                    isNeighbourhood(preimageUnderPointSet(Neighbourhood), c)
+                    [by unpacked with-open-set-open-set-about-the-image]
+                }
+              @conclusion-at-neighbourhood |
+                isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(c)) ->
+                isNeighbourhood(preimageUnderPointSet(Neighbourhood), c)
+                [by discharge given-neighbourhood-is-a-neighbourhood]
+            }
+          @pulls-back-neighbourhoods |
+            forall Neighbourhood: PointSet;
+              isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(c)) ->
+              isNeighbourhood(preimageUnderPointSet(Neighbourhood), c)
+            [by generalize generalize-neighbourhood]
+          @conclusion-continuous-at-c |
+            isContinuousMapAt(c)
+            [using tautology continuous-at-c pulls-back-neighbourhoods]
+        }
+      @conclusion-continuous-at-every-point |
+        forall c: Element; isContinuousMapAt(c)
+        [by generalize generalize-c]
+    }
+  @continuous-implies-pointwise |
+    isContinuousMap() -> (forall c: Element; isContinuousMapAt(c))
+    [by discharge given-continuous]
+  @given-pointwise |
+    assume forall c: Element; isContinuousMapAt(c) {
+      @pointwise |
+        forall c: Element; isContinuousMapAt(c)
+        [by hypothesis given-pointwise]
+      @generalize-set-b |
+        fix B: PointSet {
+          @given-b-is-open |
+            assume isOpenPointSet(B) {
+              @b-is-open |
+                isOpenPointSet(B)
+                [by hypothesis given-b-is-open]
+              @generalize-a |
+                fix a: Element {
+                  @given-a-in-the-preimage |
+                    assume member(a, preimageUnderPointSet(B)) {
+                      @a-in-the-preimage |
+                        member(a, preimageUnderPointSet(B))
+                        [by hypothesis given-a-in-the-preimage]
+                      @preimage-membership |
+                        member(a, preimageUnderPointSet(B)) iff memberPointSet(imageOfPoint(a), B)
+                        [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(B, a)]
+                      @the-image-in-b |
+                        memberPointSet(imageOfPoint(a), B)
+                        [using tautology preimage-membership a-in-the-preimage]
+                      @b-in-b |
+                        forall b: Point; memberPointSet(b, B) -> memberPointSet(b, B)
+                        [using specialize aSetIsASubsetOfItselfPointSet(B)]
+                      @b-about-the-image |
+                        isOpenPointSet(B) and
+                        memberPointSet(imageOfPoint(a), B) and
+                        (forall b: Point; memberPointSet(b, B) -> memberPointSet(b, B))
+                        [using tautology b-is-open the-image-in-b b-in-b]
+                      @an-open-set-about-the-image-exists |
+                        exists OpenSet: PointSet;
+                          isOpenPointSet(OpenSet) and
+                          memberPointSet(imageOfPoint(a), OpenSet) and
+                          (forall b: Point; memberPointSet(b, OpenSet) -> memberPointSet(b, B))
+                        [by witness(B) b-about-the-image]
+                      @b-neighbourhood-means |
+                        isNeighbourhoodPointSet(B, imageOfPoint(a)) iff
+                        (exists OpenSet: PointSet;
+                           isOpenPointSet(OpenSet) and
+                           memberPointSet(imageOfPoint(a), OpenSet) and
+                           (forall b: Point; memberPointSet(b, OpenSet) -> memberPointSet(b, B)))
+                        [using specialize neighbourhood-y-means(B, imageOfPoint(a))]
+                      @b-is-a-neighbourhood |
+                        isNeighbourhoodPointSet(B, imageOfPoint(a))
+                        [using tautology b-neighbourhood-means an-open-set-about-the-image-exists]
+                      @continuous-at-a |
+                        isContinuousMapAt(a) iff
+                        (forall Neighbourhood: PointSet;
+                           isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+                           isNeighbourhood(preimageUnderPointSet(Neighbourhood), a))
+                        [using specialize continuous-at-means(a)]
+                      @a-is-continuous |
+                        isContinuousMapAt(a)
+                        [using specialize pointwise(a)]
+                      @pulls-back-neighbourhoods |
+                        forall Neighbourhood: PointSet;
+                          isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+                          isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+                        [using tautology continuous-at-a a-is-continuous]
+                      @the-preimage-is-a-neighbourhood |
+                        isNeighbourhood(preimageUnderPointSet(B), a)
+                        [using specialize pulls-back-neighbourhoods(B) b-is-a-neighbourhood]
+                      @a-neighbourhood-means |
+                        isNeighbourhood(preimageUnderPointSet(B), a) iff
+                        (exists OpenSet: Set;
+                           isOpen(OpenSet) and
+                           member(a, OpenSet) and
+                           topology.subset(OpenSet, preimageUnderPointSet(B)))
+                        [using specialize neighbourhood-means(preimageUnderPointSet(B), a)]
+                      @conclusion-an-open-set-about-a |
+                        exists OpenSet: Set;
+                          isOpen(OpenSet) and
+                          member(a, OpenSet) and
+                          topology.subset(OpenSet, preimageUnderPointSet(B))
+                        [using tautology a-neighbourhood-means the-preimage-is-a-neighbourhood]
+                    }
+                  @conclusion-at-a |
+                    member(a, preimageUnderPointSet(B)) ->
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and
+                      member(a, OpenSet) and
+                      topology.subset(OpenSet, preimageUnderPointSet(B))
+                    [by discharge given-a-in-the-preimage]
+                }
+              @locally-open |
+                forall a: Element;
+                  member(a, preimageUnderPointSet(B)) ->
+                  exists OpenSet: Set;
+                    isOpen(OpenSet) and
+                    member(a, OpenSet) and
+                    topology.subset(OpenSet, preimageUnderPointSet(B))
+                [by generalize generalize-a]
+              @conclusion-the-preimage-is-open |
+                isOpen(preimageUnderPointSet(B))
+                [using specialize topology.aLocallyOpenSetIsOpen(preimageUnderPointSet(B))
+                  locally-open]
+            }
+          @conclusion-at-b |
+            isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B))
+            [by discharge given-b-is-open]
+        }
+      @pulls-back-open-sets |
+        forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B))
+        [by generalize generalize-set-b]
+      @conclusion-continuous |
+        isContinuousMap()
+        [using tautology continuous-means pulls-back-open-sets]
+    }
+  @pointwise-implies-continuous |
+    (forall c: Element; isContinuousMapAt(c)) -> isContinuousMap()
+    [by discharge given-pointwise]
+  @conclusion |
+    isContinuousMap() iff (forall c: Element; isContinuousMapAt(c))
+    [using tautology continuous-implies-pointwise pointwise-implies-continuous]
+qed
+
+// Transfer the topology fact through the model.
+lemma aSetIsASubsetOfItselfPointSet:
+  forall A: PointSet; forall b: Point; memberPointSet(b, A) -> memberPointSet(b, A)
+proof
+  @conclusion |
+    forall A: PointSet; forall b: Point; memberPointSet(b, A) -> memberPointSet(b, A)
+    [using model(PointSetIsATopology) topology.aSetIsASubsetOfItself]
+qed
+
+// Preimages commute with complements, and a set is closed exactly when its complement is open.
+theorem aMapIsContinuousIffPreimagesOfClosedSetsAreClosed:
+  isContinuousMap() iff
+  (forall ClosedSet: PointSet;
+     isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet)))
+proof
+  @continuous-means |
+    isContinuousMap() iff
+    (forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B)))
+    [by definition isContinuousMap]
+  @closed-y-means |
+    forall ClosedSetOfTheDefinition: PointSet;
+      isClosedPointSet(ClosedSetOfTheDefinition) iff
+      isOpenPointSet(complementPointSet(ClosedSetOfTheDefinition))
+    [by definition isClosedPointSet]
+  @closed-means |
+    forall ClosedSetOfTheDefinition: Set;
+      isClosed(ClosedSetOfTheDefinition) iff isOpen(complement(ClosedSetOfTheDefinition))
+    [by definition isClosed]
+  @given-continuous |
+    assume isContinuousMap() {
+      @f-is-continuous |
+        isContinuousMap()
+        [by hypothesis given-continuous]
+      @pulls-back-open-sets |
+        forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B))
+        [using tautology continuous-means f-is-continuous]
+      @generalize-closed-set |
+        fix ClosedSet: PointSet {
+          @given-closed-set-is-closed |
+            assume isClosedPointSet(ClosedSet) {
+              @closed-set-is-closed |
+                isClosedPointSet(ClosedSet)
+                [by hypothesis given-closed-set-is-closed]
+              @closed-at-closed-set |
+                isClosedPointSet(ClosedSet) iff isOpenPointSet(complementPointSet(ClosedSet))
+                [using specialize closed-y-means(ClosedSet)]
+              @the-complement-of-closed-set-is-open |
+                isOpenPointSet(complementPointSet(ClosedSet))
+                [using tautology closed-at-closed-set closed-set-is-closed]
+              @the-preimage-of-the-complement-is-open |
+                isOpen(preimageUnderPointSet(complementPointSet(ClosedSet)))
+                [using specialize pulls-back-open-sets(complementPointSet(ClosedSet))
+                  the-complement-of-closed-set-is-open]
+              @preimage-of-the-complement |
+                preimageUnderPointSet(complementPointSet(ClosedSet)) =
+                  complement(preimageUnderPointSet(ClosedSet))
+                [using specialize thePreimageOfAComplementIsTheComplementOfThePreimage(ClosedSet)]
+              @the-complement-of-the-preimage-is-open |
+                isOpen(complement(preimageUnderPointSet(ClosedSet)))
+                [by rewrite preimage-of-the-complement the-preimage-of-the-complement-is-open]
+              @closed-at-the-preimage |
+                isClosed(preimageUnderPointSet(ClosedSet)) iff
+                isOpen(complement(preimageUnderPointSet(ClosedSet)))
+                [using specialize closed-means(preimageUnderPointSet(ClosedSet))]
+              @conclusion-the-preimage-is-closed |
+                isClosed(preimageUnderPointSet(ClosedSet))
+                [using tautology closed-at-the-preimage the-complement-of-the-preimage-is-open]
+            }
+          @conclusion-closed-implies-preimage-closed |
+            isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet))
+            [by discharge given-closed-set-is-closed]
+        }
+      @conclusion-preimages-of-closed-sets-are-closed |
+        forall ClosedSet: PointSet;
+          isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet))
+        [by generalize generalize-closed-set]
+    }
+  @continuous-implies-closed |
+    isContinuousMap() ->
+    (forall ClosedSet: PointSet;
+       isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet)))
+    [by discharge given-continuous]
+  @given-closed-preimages |
+    assume forall ClosedSet: PointSet;
+        isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet)) {
+      @closed-preimages |
+        forall ClosedSet: PointSet;
+          isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet))
+        [by hypothesis given-closed-preimages]
+      @generalize-set-b |
+        fix B: PointSet {
+          @given-b-is-open |
+            assume isOpenPointSet(B) {
+              @b-is-open |
+                isOpenPointSet(B)
+                [by hypothesis given-b-is-open]
+              @the-double-complement |
+                complementPointSet(complementPointSet(B)) = B
+                [using specialize aSetIsTheComplementOfItsComplementPointSet(B)]
+              @the-double-complement-reversed-flipped |
+                B = complementPointSet(complementPointSet(B))
+                [by symmetry the-double-complement]
+              @the-complement-of-the-complement-is-open |
+                isOpenPointSet(complementPointSet(complementPointSet(B)))
+                [by rewrite the-double-complement-reversed-flipped b-is-open]
+              @closed-at-the-complement |
+                isClosedPointSet(complementPointSet(B)) iff
+                isOpenPointSet(complementPointSet(complementPointSet(B)))
+                [using specialize closed-y-means(complementPointSet(B))]
+              @the-complement-is-closed |
+                isClosedPointSet(complementPointSet(B))
+                [using tautology closed-at-the-complement the-complement-of-the-complement-is-open]
+              @the-preimage-of-the-complement-is-closed |
+                isClosed(preimageUnderPointSet(complementPointSet(B)))
+                [using specialize closed-preimages(complementPointSet(B)) the-complement-is-closed]
+              @preimage-of-the-complement |
+                preimageUnderPointSet(complementPointSet(B)) = complement(preimageUnderPointSet(B))
+                [using specialize thePreimageOfAComplementIsTheComplementOfThePreimage(B)]
+              @closed-at-the-preimage |
+                isClosed(preimageUnderPointSet(complementPointSet(B))) iff
+                isOpen(complement(preimageUnderPointSet(complementPointSet(B))))
+                [using specialize closed-means(preimageUnderPointSet(complementPointSet(B)))]
+              @the-complement-of-the-preimage-of-the-complement-is-open |
+                isOpen(complement(preimageUnderPointSet(complementPointSet(B))))
+                [using tautology closed-at-the-preimage the-preimage-of-the-complement-is-closed]
+              @the-double-complement-of-the-preimage |
+                complement(complement(preimageUnderPointSet(B))) = preimageUnderPointSet(B)
+                [using specialize topology.aSetIsTheComplementOfItsComplement(
+                  preimageUnderPointSet(B))]
+              @the-complement-of-the-complement-is-open-again |
+                isOpen(complement(complement(preimageUnderPointSet(B))))
+                [by rewrite preimage-of-the-complement
+                  the-complement-of-the-preimage-of-the-complement-is-open]
+              @conclusion-the-preimage-is-open |
+                isOpen(preimageUnderPointSet(B))
+                [by rewrite the-double-complement-of-the-preimage
+                  the-complement-of-the-complement-is-open-again]
+            }
+          @conclusion-at-b |
+            isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B))
+            [by discharge given-b-is-open]
+        }
+      @pulls-back-open-sets |
+        forall B: PointSet; isOpenPointSet(B) -> isOpen(preimageUnderPointSet(B))
+        [by generalize generalize-set-b]
+      @conclusion-continuous |
+        isContinuousMap()
+        [using tautology continuous-means pulls-back-open-sets]
+    }
+  @closed-implies-continuous |
+    (forall ClosedSet: PointSet;
+       isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet))) ->
+    isContinuousMap()
+    [by discharge given-closed-preimages]
+  @conclusion |
+    isContinuousMap() iff
+    (forall ClosedSet: PointSet;
+       isClosedPointSet(ClosedSet) -> isClosed(preimageUnderPointSet(ClosedSet)))
+    [using tautology continuous-implies-closed closed-implies-continuous]
+qed
+
+// Transfer the topology fact through the model.
+lemma aPointIsInTheClosureIffAllNeighbourhoodsMeetPointSet:
+  forall A: PointSet; forall a: Point;
+    memberPointSet(a, closurePointSet(A)) iff
+    (forall Neighbourhood: PointSet;
+       isNeighbourhoodPointSet(Neighbourhood, a) ->
+       exists b: Point; memberPointSet(b, Neighbourhood) and memberPointSet(b, A))
+proof
+  @conclusion |
+    forall A: PointSet; forall a: Point;
+      memberPointSet(a, closurePointSet(A)) iff
+      (forall Neighbourhood: PointSet;
+         isNeighbourhoodPointSet(Neighbourhood, a) ->
+         exists b: Point; memberPointSet(b, Neighbourhood) and memberPointSet(b, A))
+    [using model(PointSetIsATopology) topology.aPointIsInTheClosureIffAllNeighbourhoodsMeet]
+qed
+
+// A continuous map carries the closure of a preimage into the preimage of the closure.
+theorem theClosureOfAPreimageIsInThePreimageOfTheClosure:
+  isContinuousMap() ->
+  forall B: PointSet;
+    topology.subset(closure(preimageUnderPointSet(B)), preimageUnderPointSet(closurePointSet(B)))
+proof
+  @continuity-at-points |
+    isContinuousMap() iff (forall a: Element; isContinuousMapAt(a))
+    [by cite aMapIsContinuousIffItIsContinuousAtEveryPoint]
+  @continuous-at-means |
+    forall b: Element;
+      isContinuousMapAt(b) iff
+      (forall NeighbourhoodOfTheImage: PointSet;
+         isNeighbourhoodPointSet(NeighbourhoodOfTheImage, imageOfPoint(b)) ->
+         isNeighbourhood(preimageUnderPointSet(NeighbourhoodOfTheImage), b))
+    [by definition isContinuousMapAt]
+  @given-continuous |
+    assume isContinuousMap() {
+      @f-is-continuous |
+        isContinuousMap()
+        [by hypothesis given-continuous]
+      @continuous-at-every-point |
+        forall a: Element; isContinuousMapAt(a)
+        [using tautology continuity-at-points f-is-continuous]
+      @generalize-set-b |
+        fix B: PointSet {
+          @generalize-a |
+            fix a: Element {
+              @given-x-in-the-closure |
+                assume member(a, closure(preimageUnderPointSet(B))) {
+                  @x-in-the-closure |
+                    member(a, closure(preimageUnderPointSet(B)))
+                    [by hypothesis given-x-in-the-closure]
+                  @closure-means |
+                    member(a, closure(preimageUnderPointSet(B))) iff
+                    (forall NeighbourhoodOfTheImage: Set;
+                       isNeighbourhood(NeighbourhoodOfTheImage, a) ->
+                       exists b: Element;
+                         member(b, NeighbourhoodOfTheImage) and member(b, preimageUnderPointSet(B)))
+                    [using specialize topology.aPointIsInTheClosureIffAllNeighbourhoodsMeet(
+                      preimageUnderPointSet(B), a)]
+                  @every-neighbourhood-of-x-meets-the-preimage |
+                    forall NeighbourhoodOfTheImage: Set;
+                      isNeighbourhood(NeighbourhoodOfTheImage, a) ->
+                      exists b: Element;
+                        member(b, NeighbourhoodOfTheImage) and member(b, preimageUnderPointSet(B))
+                    [using tautology closure-means x-in-the-closure]
+                  @generalize-neighbourhood-of-the-image |
+                    fix NeighbourhoodOfTheImage: PointSet {
+                      @given-neighbourhood-of-the-image-is-a-neighbourhood |
+                        assume isNeighbourhoodPointSet(NeighbourhoodOfTheImage, imageOfPoint(a)) {
+                          @neighbourhood-of-the-image-is-a-neighbourhood |
+                            isNeighbourhoodPointSet(NeighbourhoodOfTheImage, imageOfPoint(a))
+                            [by hypothesis given-neighbourhood-of-the-image-is-a-neighbourhood]
+                          @continuous-at-a |
+                            isContinuousMapAt(a) iff
+                            (forall Neighbourhood: PointSet;
+                               isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+                               isNeighbourhood(preimageUnderPointSet(Neighbourhood), a))
+                            [using specialize continuous-at-means(a)]
+                          @continuous-at-this-point |
+                            isContinuousMapAt(a)
+                            [using specialize continuous-at-every-point(a)]
+                          @pulls-back-neighbourhoods |
+                            forall Neighbourhood: PointSet;
+                              isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+                              isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+                            [using tautology continuous-at-a continuous-at-this-point]
+                          @the-preimage-of-neighbourhood-of-the-image-is-a-neighbourhood |
+                            isNeighbourhood(preimageUnderPointSet(NeighbourhoodOfTheImage), a)
+                            [using specialize pulls-back-neighbourhoods(NeighbourhoodOfTheImage)
+                              neighbourhood-of-the-image-is-a-neighbourhood]
+                          @the-preimage-of-neighbourhood-of-the-image-meets-the-preimage-of-b-exists |
+                            exists b: Element;
+                              member(b, preimageUnderPointSet(NeighbourhoodOfTheImage)) and
+                              member(b, preimageUnderPointSet(B))
+                            [using specialize every-neighbourhood-of-x-meets-the-preimage(
+                              preimageUnderPointSet(NeighbourhoodOfTheImage))
+                              the-preimage-of-neighbourhood-of-the-image-is-a-neighbourhood]
+                          @with-point-b |
+                            unpack b: Element from the-preimage-of-neighbourhood-of-the-image-meets-the-preimage-of-b-exists {
+                              @y-in-both-preimages |
+                                member(b, preimageUnderPointSet(NeighbourhoodOfTheImage)) and
+                                member(b, preimageUnderPointSet(B))
+                                [by hypothesis with-point-b]
+                              @y-in-the-preimage-of-neighbourhood-of-the-image |
+                                member(b, preimageUnderPointSet(NeighbourhoodOfTheImage))
+                                [using tautology y-in-both-preimages]
+                              @y-in-the-preimage-of-b |
+                                member(b, preimageUnderPointSet(B))
+                                [using tautology y-in-both-preimages]
+                              @membership-in-neighbourhood-of-the-image |
+                                member(b, preimageUnderPointSet(NeighbourhoodOfTheImage)) iff
+                                memberPointSet(imageOfPoint(b), NeighbourhoodOfTheImage)
+                                [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(
+                                  NeighbourhoodOfTheImage, b)]
+                              @membership-in-b |
+                                member(b, preimageUnderPointSet(B)) iff
+                                memberPointSet(imageOfPoint(b), B)
+                                [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(B, b)]
+                              @the-image-in-neighbourhood-of-the-image |
+                                memberPointSet(imageOfPoint(b), NeighbourhoodOfTheImage)
+                                [using tautology membership-in-neighbourhood-of-the-image
+                                  y-in-the-preimage-of-neighbourhood-of-the-image]
+                              @the-image-in-b |
+                                memberPointSet(imageOfPoint(b), B)
+                                [using tautology membership-in-b y-in-the-preimage-of-b]
+                              @the-image-in-both |
+                                memberPointSet(imageOfPoint(b), NeighbourhoodOfTheImage) and
+                                memberPointSet(imageOfPoint(b), B)
+                                [using tautology the-image-in-neighbourhood-of-the-image
+                                  the-image-in-b]
+                              @conclusion-neighbourhood-of-the-image-meets-b-inner |
+                                exists c: Point;
+                                  memberPointSet(c, NeighbourhoodOfTheImage) and
+                                  memberPointSet(c, B)
+                                [by witness(imageOfPoint(b)) the-image-in-both]
+                            }
+                          @conclusion-neighbourhood-of-the-image-meets-b |
+                            exists c: Point;
+                              memberPointSet(c, NeighbourhoodOfTheImage) and memberPointSet(c, B)
+                            [by unpacked with-point-b]
+                        }
+                      @conclusion-at-neighbourhood-of-the-image |
+                        isNeighbourhoodPointSet(NeighbourhoodOfTheImage, imageOfPoint(a)) ->
+                        exists c: Point;
+                          memberPointSet(c, NeighbourhoodOfTheImage) and memberPointSet(c, B)
+                        [by discharge given-neighbourhood-of-the-image-is-a-neighbourhood]
+                    }
+                  @every-neighbourhood-of-the-image-meets-b |
+                    forall NeighbourhoodOfTheImage: PointSet;
+                      isNeighbourhoodPointSet(NeighbourhoodOfTheImage, imageOfPoint(a)) ->
+                      exists c: Point;
+                        memberPointSet(c, NeighbourhoodOfTheImage) and memberPointSet(c, B)
+                    [by generalize generalize-neighbourhood-of-the-image]
+                  @image-closure-means |
+                    memberPointSet(imageOfPoint(a), closurePointSet(B)) iff
+                    (forall NeighbourhoodOfTheImage: PointSet;
+                       isNeighbourhoodPointSet(NeighbourhoodOfTheImage, imageOfPoint(a)) ->
+                       exists c: Point;
+                         memberPointSet(c, NeighbourhoodOfTheImage) and memberPointSet(c, B))
+                    [using specialize aPointIsInTheClosureIffAllNeighbourhoodsMeetPointSet(B,
+                      imageOfPoint(a))]
+                  @the-image-in-the-closure |
+                    memberPointSet(imageOfPoint(a), closurePointSet(B))
+                    [using tautology image-closure-means every-neighbourhood-of-the-image-meets-b]
+                  @preimage-membership |
+                    member(a, preimageUnderPointSet(closurePointSet(B))) iff
+                    memberPointSet(imageOfPoint(a), closurePointSet(B))
+                    [using specialize aPointIsInThePreimageIffItsImageIsInTheSet(closurePointSet(B),
+                      a)]
+                  @conclusion-x-in-the-preimage-of-the-closure |
+                    member(a, preimageUnderPointSet(closurePointSet(B)))
+                    [using tautology preimage-membership the-image-in-the-closure]
+                }
+              @conclusion-at-a |
+                member(a, closure(preimageUnderPointSet(B))) ->
+                member(a, preimageUnderPointSet(closurePointSet(B)))
+                [by discharge given-x-in-the-closure]
+            }
+          @conclusion-at-b |
+            topology.subset(closure(preimageUnderPointSet(B)),
+              preimageUnderPointSet(closurePointSet(B)))
+            [by generalize generalize-a]
+        }
+      @conclusion-for-every-b |
+        forall B: PointSet;
+          topology.subset(closure(preimageUnderPointSet(B)),
+            preimageUnderPointSet(closurePointSet(B)))
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    isContinuousMap() ->
+    forall B: PointSet;
+      topology.subset(closure(preimageUnderPointSet(B)), preimageUnderPointSet(closurePointSet(B)))
+    [by discharge given-continuous]
+qed
+
+// Transfer the topology fact through the model.
+lemma theWholeSpaceIsANeighbourhoodOfEveryPointPointSet:
+  forall a: Point; isNeighbourhoodPointSet(WHOLE_POINT_SET, a)
+proof
+  @conclusion |
+    forall a: Point; isNeighbourhoodPointSet(WHOLE_POINT_SET, a)
+    [using model(PointSetIsATopology) topology.theWholeSpaceIsANeighbourhoodOfEveryPoint]
+qed
+
+// Transfer the topology fact through the model.
+lemma aSupersetOfANeighbourhoodIsANeighbourhoodPointSet:
+  forall Neighbourhood, NeighbourhoodOfTheImage: PointSet; forall b: Point;
+    isNeighbourhoodPointSet(Neighbourhood, b) ->
+    (forall a: Point;
+       memberPointSet(a, Neighbourhood) -> memberPointSet(a, NeighbourhoodOfTheImage)) ->
+    isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+proof
+  @conclusion |
+    forall Neighbourhood, NeighbourhoodOfTheImage: PointSet; forall b: Point;
+      isNeighbourhoodPointSet(Neighbourhood, b) ->
+      (forall a: Point;
+         memberPointSet(a, Neighbourhood) -> memberPointSet(a, NeighbourhoodOfTheImage)) ->
+      isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+    [using model(PointSetIsATopology) topology.aSupersetOfANeighbourhoodIsANeighbourhood]
+qed
+
+// Transfer the topology fact through the model.
+lemma twoNeighbourhoodsOfAPointMeetInANeighbourhoodPointSet:
+  forall Neighbourhood, NeighbourhoodOfTheImage: PointSet; forall a: Point;
+    isNeighbourhoodPointSet(Neighbourhood, a) ->
+    isNeighbourhoodPointSet(NeighbourhoodOfTheImage, a) ->
+    isNeighbourhoodPointSet(intersectionPointSet(Neighbourhood, NeighbourhoodOfTheImage), a)
+proof
+  @conclusion |
+    forall Neighbourhood, NeighbourhoodOfTheImage: PointSet; forall a: Point;
+      isNeighbourhoodPointSet(Neighbourhood, a) ->
+      isNeighbourhoodPointSet(NeighbourhoodOfTheImage, a) ->
+      isNeighbourhoodPointSet(intersectionPointSet(Neighbourhood, NeighbourhoodOfTheImage), a)
+    [using model(PointSetIsATopology) topology.twoNeighbourhoodsOfAPointMeetInANeighbourhood]
+qed
+
+// The neighbourhoods of a point of the target contain the whole space and are closed under
+// supersets and intersections.
+lemma theNeighbourhoodPointFilterExists:
+  forall b: Point; exists source_filter: PointFilter; forall NeighbourhoodOfTheImage: PointSet;
+    inPointFilter(NeighbourhoodOfTheImage, source_filter) iff
+    isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+proof
+  @generalize-b |
+    fix b: Point {
+      @the-whole-space-is-a-neighbourhood |
+        isNeighbourhoodPointSet(WHOLE_POINT_SET, b)
+        [using specialize theWholeSpaceIsANeighbourhoodOfEveryPointPointSet(b)]
+      @generalize-neighbourhood |
+        fix Neighbourhood: PointSet {
+          @generalize-neighbourhood-of-the-image |
+            fix NeighbourhoodOfTheImage: PointSet {
+              @conclusion-superset |
+                isNeighbourhoodPointSet(Neighbourhood, b) ->
+                (forall a: Point;
+                   memberPointSet(a, Neighbourhood) ->
+                   memberPointSet(a, NeighbourhoodOfTheImage)) ->
+                isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+                [using specialize aSupersetOfANeighbourhoodIsANeighbourhoodPointSet(Neighbourhood,
+                  NeighbourhoodOfTheImage, b)]
+            }
+          @discharge-neighbourhood-of-the-image |
+            forall NeighbourhoodOfTheImage: PointSet;
+              isNeighbourhoodPointSet(Neighbourhood, b) ->
+              (forall a: Point;
+                 memberPointSet(a, Neighbourhood) -> memberPointSet(a, NeighbourhoodOfTheImage)) ->
+              isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+            [by generalize generalize-neighbourhood-of-the-image]
+        }
+      @closed-under-supersets |
+        forall Neighbourhood, NeighbourhoodOfTheImage: PointSet;
+          isNeighbourhoodPointSet(Neighbourhood, b) ->
+          (forall a: Point;
+             memberPointSet(a, Neighbourhood) -> memberPointSet(a, NeighbourhoodOfTheImage)) ->
+          isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+        [by generalize generalize-neighbourhood]
+      @generalize-first-neighbourhood |
+        fix FirstNeighbourhood: PointSet {
+          @generalize-second-neighbourhood |
+            fix SecondNeighbourhood: PointSet {
+              @conclusion-meet |
+                isNeighbourhoodPointSet(FirstNeighbourhood, b) ->
+                isNeighbourhoodPointSet(SecondNeighbourhood, b) ->
+                isNeighbourhoodPointSet(
+                  intersectionPointSet(FirstNeighbourhood, SecondNeighbourhood), b)
+                [using specialize twoNeighbourhoodsOfAPointMeetInANeighbourhoodPointSet(
+                  FirstNeighbourhood, SecondNeighbourhood, b)]
+            }
+          @discharge-second-neighbourhood |
+            forall SecondNeighbourhood: PointSet;
+              isNeighbourhoodPointSet(FirstNeighbourhood, b) ->
+              isNeighbourhoodPointSet(SecondNeighbourhood, b) ->
+              isNeighbourhoodPointSet(intersectionPointSet(FirstNeighbourhood, SecondNeighbourhood),
+                b)
+            [by generalize generalize-second-neighbourhood]
+        }
+      @closed-under-intersections |
+        forall FirstNeighbourhood, SecondNeighbourhood: PointSet;
+          isNeighbourhoodPointSet(FirstNeighbourhood, b) ->
+          isNeighbourhoodPointSet(SecondNeighbourhood, b) ->
+          isNeighbourhoodPointSet(intersectionPointSet(FirstNeighbourhood, SecondNeighbourhood), b)
+        [by generalize generalize-first-neighbourhood]
+      @conclusion-the-filter-exists |
+        exists source_filter: PointFilter; forall NeighbourhoodOfTheImage: PointSet;
+          inPointFilter(NeighbourhoodOfTheImage, source_filter) iff
+          isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+        [using instantiation aFilterWithAGivenSpecificationExistsPointFilter(
+          (fun NeighbourhoodOfTheImage: PointSet =>
+             isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)))
+          the-whole-space-is-a-neighbourhood closed-under-supersets closed-under-intersections]
+    }
+  @conclusion |
+    forall b: Point; exists source_filter: PointFilter; forall NeighbourhoodOfTheImage: PointSet;
+      inPointFilter(NeighbourhoodOfTheImage, source_filter) iff
+      isNeighbourhoodPointSet(NeighbourhoodOfTheImage, b)
+    [by generalize generalize-b]
+qed
+
+// Two filters whose sets are the neighbourhoods of the point have the same sets, so they are
+// equal.
+lemma theNeighbourhoodPointFilterIsDetermined:
+  forall a: Point; forall source_filter, target_filter: PointFilter;
+    (forall Neighbourhood: PointSet;
+       inPointFilter(Neighbourhood, source_filter) iff isNeighbourhoodPointSet(Neighbourhood, a)) ->
+    (forall Neighbourhood: PointSet;
+       inPointFilter(Neighbourhood, target_filter) iff isNeighbourhoodPointSet(Neighbourhood, a)) ->
+    source_filter = target_filter
+proof
+  @generalize-a |
+    fix a: Point {
+      @generalize-source-filter |
+        fix source_filter: PointFilter {
+          @generalize-target-filter |
+            fix target_filter: PointFilter {
+              @given-set-x |
+                assume forall Neighbourhood: PointSet;
+                    inPointFilter(Neighbourhood, source_filter) iff
+                    isNeighbourhoodPointSet(Neighbourhood, a) {
+                  @given-set-y |
+                    assume forall Neighbourhood: PointSet;
+                        inPointFilter(Neighbourhood, target_filter) iff
+                        isNeighbourhoodPointSet(Neighbourhood, a) {
+                      @set-x-members |
+                        forall Neighbourhood: PointSet;
+                          inPointFilter(Neighbourhood, source_filter) iff
+                          isNeighbourhoodPointSet(Neighbourhood, a)
+                        [by hypothesis given-set-x]
+                      @set-y-members |
+                        forall Neighbourhood: PointSet;
+                          inPointFilter(Neighbourhood, target_filter) iff
+                          isNeighbourhoodPointSet(Neighbourhood, a)
+                        [by hypothesis given-set-y]
+                      @generalize-set-a |
+                        fix A: PointSet {
+                          @set-x-at-a |
+                            inPointFilter(A, source_filter) iff isNeighbourhoodPointSet(A, a)
+                            [using specialize set-x-members(A)]
+                          @set-y-at-a |
+                            inPointFilter(A, target_filter) iff isNeighbourhoodPointSet(A, a)
+                            [using specialize set-y-members(A)]
+                          @conclusion-same-at-a |
+                            inPointFilter(A, source_filter) iff inPointFilter(A, target_filter)
+                            [using tautology set-x-at-a set-y-at-a]
+                        }
+                      @same-members |
+                        forall A: PointSet;
+                          inPointFilter(A, source_filter) iff inPointFilter(A, target_filter)
+                        [by generalize generalize-set-a]
+                      @conclusion-equal |
+                        source_filter = target_filter
+                        [using specialize filterExtensionalityPointFilter(source_filter,
+                          target_filter) same-members]
+                    }
+                  @conclusion-given-set-y |
+                    (forall Neighbourhood: PointSet;
+                       inPointFilter(Neighbourhood, target_filter) iff
+                       isNeighbourhoodPointSet(Neighbourhood, a)) ->
+                    source_filter = target_filter
+                    [by discharge given-set-y]
+                }
+              @conclusion-given-set-x |
+                (forall Neighbourhood: PointSet;
+                   inPointFilter(Neighbourhood, source_filter) iff
+                   isNeighbourhoodPointSet(Neighbourhood, a)) ->
+                (forall Neighbourhood: PointSet;
+                   inPointFilter(Neighbourhood, target_filter) iff
+                   isNeighbourhoodPointSet(Neighbourhood, a)) ->
+                source_filter = target_filter
+                [by discharge given-set-x]
+            }
+          @discharge-target-filter |
+            forall target_filter: PointFilter;
+              (forall Neighbourhood: PointSet;
+                 inPointFilter(Neighbourhood, source_filter) iff
+                 isNeighbourhoodPointSet(Neighbourhood, a)) ->
+              (forall Neighbourhood: PointSet;
+                 inPointFilter(Neighbourhood, target_filter) iff
+                 isNeighbourhoodPointSet(Neighbourhood, a)) ->
+              source_filter = target_filter
+            [by generalize generalize-target-filter]
+        }
+      @discharge-source-filter |
+        forall source_filter, target_filter: PointFilter;
+          (forall Neighbourhood: PointSet;
+             inPointFilter(Neighbourhood, source_filter) iff
+             isNeighbourhoodPointSet(Neighbourhood, a)) ->
+          (forall Neighbourhood: PointSet;
+             inPointFilter(Neighbourhood, target_filter) iff
+             isNeighbourhoodPointSet(Neighbourhood, a)) ->
+          source_filter = target_filter
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    forall a: Point; forall source_filter, target_filter: PointFilter;
+      (forall Neighbourhood: PointSet;
+         inPointFilter(Neighbourhood, source_filter) iff
+         isNeighbourhoodPointSet(Neighbourhood, a)) ->
+      (forall Neighbourhood: PointSet;
+         inPointFilter(Neighbourhood, target_filter) iff
+         isNeighbourhoodPointSet(Neighbourhood, a)) ->
+      source_filter = target_filter
+    [by generalize generalize-a]
+qed
+
+// The neighbourhood filter has exactly the neighbourhoods of the point as its sets.
+lemma inTheNeighbourhoodFilterOfTheSourceIffNeighbourhood:
+  forall a: Element; forall Neighbourhood: Set;
+    inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-neighbourhood |
+        fix Neighbourhood: Set {
+          @conclusion-at-neighbourhood |
+            inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+            [using specialize definition(neighbourhoodFilter)(a, Neighbourhood)]
+        }
+      @discharge-neighbourhood |
+        forall Neighbourhood: Set;
+          inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+        [by generalize generalize-neighbourhood]
+    }
+  @conclusion |
+    forall a: Element; forall Neighbourhood: Set;
+      inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+    [by generalize generalize-a]
+qed
+
+// The neighbourhood filter has exactly the neighbourhoods of the point as its sets.
+lemma inTheNeighbourhoodFilterOfTheTargetIffNeighbourhood:
+  forall a: Point; forall Neighbourhood: PointSet;
+    inPointFilter(Neighbourhood, neighbourhoodPointFilter(a)) iff
+    isNeighbourhoodPointSet(Neighbourhood, a)
+proof
+  @generalize-a |
+    fix a: Point {
+      @generalize-neighbourhood |
+        fix Neighbourhood: PointSet {
+          @conclusion-at-neighbourhood |
+            inPointFilter(Neighbourhood, neighbourhoodPointFilter(a)) iff
+            isNeighbourhoodPointSet(Neighbourhood, a)
+            [using specialize definition(neighbourhoodPointFilter)(a, Neighbourhood)]
+        }
+      @discharge-neighbourhood |
+        forall Neighbourhood: PointSet;
+          inPointFilter(Neighbourhood, neighbourhoodPointFilter(a)) iff
+          isNeighbourhoodPointSet(Neighbourhood, a)
+        [by generalize generalize-neighbourhood]
+    }
+  @conclusion |
+    forall a: Point; forall Neighbourhood: PointSet;
+      inPointFilter(Neighbourhood, neighbourhoodPointFilter(a)) iff
+      isNeighbourhoodPointSet(Neighbourhood, a)
+    [by generalize generalize-a]
+qed
+
+// Continuity at a point is convergence along the neighbourhood filters.
+theorem aMapIsContinuousAtAPointIffItTendsAlongTheNeighbourhoodFilters:
+  forall a: Element;
+    isContinuousMapAt(a) iff
+    tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a)))
+proof
+  @continuous-at-means |
+    forall b: Element;
+      isContinuousMapAt(b) iff
+      (forall Neighbourhood: PointSet;
+         isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(b)) ->
+         isNeighbourhood(preimageUnderPointSet(Neighbourhood), b))
+    [by definition isContinuousMapAt]
+  @tendsto-means |
+    forall source_filter: Filter; forall target_filter: PointFilter;
+      tendstoMap(source_filter, target_filter) iff
+      (forall B: PointSet;
+         inPointFilter(B, target_filter) -> inFilter(preimageUnderPointSet(B), source_filter))
+    [by definition tendstoMap]
+  @generalize-a |
+    fix a: Element {
+      @continuous-at-a |
+        isContinuousMapAt(a) iff
+        (forall Neighbourhood: PointSet;
+           isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+           isNeighbourhood(preimageUnderPointSet(Neighbourhood), a))
+        [using specialize continuous-at-means(a)]
+      @tendsto-at-a |
+        tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a))) iff
+        (forall B: PointSet;
+           inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a))) ->
+           inFilter(preimageUnderPointSet(B), neighbourhoodFilter(a)))
+        [using specialize tendsto-means(neighbourhoodFilter(a),
+          neighbourhoodPointFilter(imageOfPoint(a)))]
+      @given-continuous-at-a |
+        assume isContinuousMapAt(a) {
+          @x-is-continuous |
+            isContinuousMapAt(a)
+            [by hypothesis given-continuous-at-a]
+          @pulls-back-neighbourhoods |
+            forall Neighbourhood: PointSet;
+              isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+              isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+            [using tautology continuous-at-a x-is-continuous]
+          @generalize-set-b |
+            fix B: PointSet {
+              @given-b-in-the-filter |
+                assume inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a))) {
+                  @b-in-the-filter |
+                    inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a)))
+                    [by hypothesis given-b-in-the-filter]
+                  @target-membership |
+                    inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a))) iff
+                    isNeighbourhoodPointSet(B, imageOfPoint(a))
+                    [using specialize inTheNeighbourhoodFilterOfTheTargetIffNeighbourhood(
+                      imageOfPoint(a), B)]
+                  @b-is-a-neighbourhood |
+                    isNeighbourhoodPointSet(B, imageOfPoint(a))
+                    [using tautology target-membership b-in-the-filter]
+                  @the-preimage-is-a-neighbourhood |
+                    isNeighbourhood(preimageUnderPointSet(B), a)
+                    [using specialize pulls-back-neighbourhoods(B) b-is-a-neighbourhood]
+                  @source-membership |
+                    inFilter(preimageUnderPointSet(B), neighbourhoodFilter(a)) iff
+                    isNeighbourhood(preimageUnderPointSet(B), a)
+                    [using specialize inTheNeighbourhoodFilterOfTheSourceIffNeighbourhood(a,
+                      preimageUnderPointSet(B))]
+                  @conclusion-the-preimage-is-in-the-filter |
+                    inFilter(preimageUnderPointSet(B), neighbourhoodFilter(a))
+                    [using tautology source-membership the-preimage-is-a-neighbourhood]
+                }
+              @conclusion-at-b |
+                inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a))) ->
+                inFilter(preimageUnderPointSet(B), neighbourhoodFilter(a))
+                [by discharge given-b-in-the-filter]
+            }
+          @pulls-back-filter-sets |
+            forall B: PointSet;
+              inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a))) ->
+              inFilter(preimageUnderPointSet(B), neighbourhoodFilter(a))
+            [by generalize generalize-set-b]
+          @conclusion-tends |
+            tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a)))
+            [using tautology tendsto-at-a pulls-back-filter-sets]
+        }
+      @continuous-implies-tends |
+        isContinuousMapAt(a) ->
+        tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a)))
+        [by discharge given-continuous-at-a]
+      @given-tends |
+        assume tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a))) {
+          @x-tends |
+            tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a)))
+            [by hypothesis given-tends]
+          @pulls-back-filter-sets |
+            forall B: PointSet;
+              inPointFilter(B, neighbourhoodPointFilter(imageOfPoint(a))) ->
+              inFilter(preimageUnderPointSet(B), neighbourhoodFilter(a))
+            [using tautology tendsto-at-a x-tends]
+          @generalize-neighbourhood |
+            fix Neighbourhood: PointSet {
+              @given-neighbourhood-is-a-neighbourhood |
+                assume isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) {
+                  @neighbourhood-is-a-neighbourhood |
+                    isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a))
+                    [by hypothesis given-neighbourhood-is-a-neighbourhood]
+                  @target-membership |
+                    inPointFilter(Neighbourhood, neighbourhoodPointFilter(imageOfPoint(a))) iff
+                    isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a))
+                    [using specialize inTheNeighbourhoodFilterOfTheTargetIffNeighbourhood(
+                      imageOfPoint(a), Neighbourhood)]
+                  @neighbourhood-in-the-filter |
+                    inPointFilter(Neighbourhood, neighbourhoodPointFilter(imageOfPoint(a)))
+                    [using tautology target-membership neighbourhood-is-a-neighbourhood]
+                  @the-preimage-is-in-the-filter |
+                    inFilter(preimageUnderPointSet(Neighbourhood), neighbourhoodFilter(a))
+                    [using specialize pulls-back-filter-sets(Neighbourhood)
+                      neighbourhood-in-the-filter]
+                  @source-membership |
+                    inFilter(preimageUnderPointSet(Neighbourhood), neighbourhoodFilter(a)) iff
+                    isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+                    [using specialize inTheNeighbourhoodFilterOfTheSourceIffNeighbourhood(a,
+                      preimageUnderPointSet(Neighbourhood))]
+                  @conclusion-the-preimage-is-a-neighbourhood |
+                    isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+                    [using tautology source-membership the-preimage-is-in-the-filter]
+                }
+              @conclusion-at-neighbourhood |
+                isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+                isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+                [by discharge given-neighbourhood-is-a-neighbourhood]
+            }
+          @pulls-back-neighbourhoods |
+            forall Neighbourhood: PointSet;
+              isNeighbourhoodPointSet(Neighbourhood, imageOfPoint(a)) ->
+              isNeighbourhood(preimageUnderPointSet(Neighbourhood), a)
+            [by generalize generalize-neighbourhood]
+          @conclusion-continuous |
+            isContinuousMapAt(a)
+            [using tautology continuous-at-a pulls-back-neighbourhoods]
+        }
+      @tends-implies-continuous |
+        tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a))) ->
+        isContinuousMapAt(a)
+        [by discharge given-tends]
+      @conclusion-at-a |
+        isContinuousMapAt(a) iff
+        tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a)))
+        [using tautology continuous-implies-tends tends-implies-continuous]
+    }
+  @conclusion |
+    forall a: Element;
+      isContinuousMapAt(a) iff
+      tendstoMap(neighbourhoodFilter(a), neighbourhoodPointFilter(imageOfPoint(a)))
+    [by generalize generalize-a]
+qed
+
+// The whole target space is in the target filter, so its preimage is in the source filter.
+theorem aMapTendingAlongFiltersPullsBackTheWholeSpace:
+  forall source_filter: Filter; forall target_filter: PointFilter;
+    tendstoMap(source_filter, target_filter) ->
+    inFilter(preimageUnderPointSet(WHOLE_POINT_SET), source_filter)
+proof
+  @tendsto-means |
+    forall other_source_filter: Filter; forall other_target_filter: PointFilter;
+      tendstoMap(other_source_filter, other_target_filter) iff
+      (forall B: PointSet;
+         inPointFilter(B, other_target_filter) ->
+         inFilter(preimageUnderPointSet(B), other_source_filter))
+    [by definition tendstoMap]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: PointFilter {
+          @given-tends |
+            assume tendstoMap(source_filter, target_filter) {
+              @tends |
+                tendstoMap(source_filter, target_filter)
+                [by hypothesis given-tends]
+              @tendsto-at-set-x-set-y |
+                tendstoMap(source_filter, target_filter) iff
+                (forall B: PointSet;
+                   inPointFilter(B, target_filter) ->
+                   inFilter(preimageUnderPointSet(B), source_filter))
+                [using specialize tendsto-means(source_filter, target_filter)]
+              @pulls-back |
+                forall B: PointSet;
+                  inPointFilter(B, target_filter) ->
+                  inFilter(preimageUnderPointSet(B), source_filter)
+                [using tautology tendsto-at-set-x-set-y tends]
+              @the-whole-space-is-in-set-y |
+                inPointFilter(WHOLE_POINT_SET, target_filter)
+                [using specialize theWholeSpaceIsInEveryFilterPointFilter(target_filter)]
+              @conclusion-pulled-back |
+                inFilter(preimageUnderPointSet(WHOLE_POINT_SET), source_filter)
+                [using specialize pulls-back(WHOLE_POINT_SET) the-whole-space-is-in-set-y]
+            }
+          @conclusion-at-set-y |
+            tendstoMap(source_filter, target_filter) ->
+            inFilter(preimageUnderPointSet(WHOLE_POINT_SET), source_filter)
+            [by discharge given-tends]
+        }
+      @discharge-target-filter |
+        forall target_filter: PointFilter;
+          tendstoMap(source_filter, target_filter) ->
+          inFilter(preimageUnderPointSet(WHOLE_POINT_SET), source_filter)
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall target_filter: PointFilter;
+      tendstoMap(source_filter, target_filter) ->
+      inFilter(preimageUnderPointSet(WHOLE_POINT_SET), source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// The preimage of a set of the target filter is in the source filter, and the preimage of a
+// superset contains it.
+theorem aMapTendingAlongFiltersPullsBackSupersets:
+  forall source_filter: Filter; forall target_filter: PointFilter; forall A, B: PointSet;
+    tendstoMap(source_filter, target_filter) ->
+    inPointFilter(A, target_filter) ->
+    (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+    inFilter(preimageUnderPointSet(B), source_filter)
+proof
+  @tendsto-means |
+    forall other_source_filter: Filter; forall other_target_filter: PointFilter;
+      tendstoMap(other_source_filter, other_target_filter) iff
+      (forall B: PointSet;
+         inPointFilter(B, other_target_filter) ->
+         inFilter(preimageUnderPointSet(B), other_source_filter))
+    [by definition tendstoMap]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: PointFilter {
+          @generalize-set-a |
+            fix A: PointSet {
+              @generalize-set-b |
+                fix B: PointSet {
+                  @given-tends |
+                    assume tendstoMap(source_filter, target_filter) {
+                      @tends |
+                        tendstoMap(source_filter, target_filter)
+                        [by hypothesis given-tends]
+                      @tendsto-at-set-x-set-y |
+                        tendstoMap(source_filter, target_filter) iff
+                        (forall A2: PointSet;
+                           inPointFilter(A2, target_filter) ->
+                           inFilter(preimageUnderPointSet(A2), source_filter))
+                        [using specialize tendsto-means(source_filter, target_filter)]
+                      @pulls-back |
+                        forall A2: PointSet;
+                          inPointFilter(A2, target_filter) ->
+                          inFilter(preimageUnderPointSet(A2), source_filter)
+                        [using tautology tendsto-at-set-x-set-y tends]
+                      @given-a-in-set-y |
+                        assume inPointFilter(A, target_filter) {
+                          @a-in-set-y |
+                            inPointFilter(A, target_filter)
+                            [by hypothesis given-a-in-set-y]
+                          @given-a-in-b |
+                            assume forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B) {
+                              @a-in-b |
+                                forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)
+                                [by hypothesis given-a-in-b]
+                              @b-in-set-y |
+                                inPointFilter(B, target_filter)
+                                [using specialize aSupersetOfAFilterSetIsInTheFilterPointFilter(
+                                  target_filter, A, B) a-in-set-y a-in-b]
+                              @conclusion-pulled-back |
+                                inFilter(preimageUnderPointSet(B), source_filter)
+                                [using specialize pulls-back(B) b-in-set-y]
+                            }
+                          @conclusion-given-a-in-b |
+                            (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+                            inFilter(preimageUnderPointSet(B), source_filter)
+                            [by discharge given-a-in-b]
+                        }
+                      @conclusion-given-a-in-set-y |
+                        inPointFilter(A, target_filter) ->
+                        (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+                        inFilter(preimageUnderPointSet(B), source_filter)
+                        [by discharge given-a-in-set-y]
+                    }
+                  @conclusion-at-b |
+                    tendstoMap(source_filter, target_filter) ->
+                    inPointFilter(A, target_filter) ->
+                    (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+                    inFilter(preimageUnderPointSet(B), source_filter)
+                    [by discharge given-tends]
+                }
+              @discharge-set-b |
+                forall B: PointSet;
+                  tendstoMap(source_filter, target_filter) ->
+                  inPointFilter(A, target_filter) ->
+                  (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+                  inFilter(preimageUnderPointSet(B), source_filter)
+                [by generalize generalize-set-b]
+            }
+          @discharge-set-a |
+            forall A, B: PointSet;
+              tendstoMap(source_filter, target_filter) ->
+              inPointFilter(A, target_filter) ->
+              (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+              inFilter(preimageUnderPointSet(B), source_filter)
+            [by generalize generalize-set-a]
+        }
+      @discharge-target-filter |
+        forall target_filter: PointFilter; forall A, B: PointSet;
+          tendstoMap(source_filter, target_filter) ->
+          inPointFilter(A, target_filter) ->
+          (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+          inFilter(preimageUnderPointSet(B), source_filter)
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall target_filter: PointFilter; forall A, B: PointSet;
+      tendstoMap(source_filter, target_filter) ->
+      inPointFilter(A, target_filter) ->
+      (forall a: Point; memberPointSet(a, A) -> memberPointSet(a, B)) ->
+      inFilter(preimageUnderPointSet(B), source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// The intersection of two sets of the target filter is in it, so its preimage is in the source
+// filter.
+theorem aMapTendingAlongFiltersPullsBackIntersections:
+  forall source_filter: Filter; forall target_filter: PointFilter; forall A, B: PointSet;
+    tendstoMap(source_filter, target_filter) ->
+    inPointFilter(A, target_filter) ->
+    inPointFilter(B, target_filter) ->
+    inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+proof
+  @tendsto-means |
+    forall other_source_filter: Filter; forall other_target_filter: PointFilter;
+      tendstoMap(other_source_filter, other_target_filter) iff
+      (forall B: PointSet;
+         inPointFilter(B, other_target_filter) ->
+         inFilter(preimageUnderPointSet(B), other_source_filter))
+    [by definition tendstoMap]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: PointFilter {
+          @generalize-set-a |
+            fix A: PointSet {
+              @generalize-set-b |
+                fix B: PointSet {
+                  @given-tends |
+                    assume tendstoMap(source_filter, target_filter) {
+                      @tends |
+                        tendstoMap(source_filter, target_filter)
+                        [by hypothesis given-tends]
+                      @tendsto-at-set-x-set-y |
+                        tendstoMap(source_filter, target_filter) iff
+                        (forall A2: PointSet;
+                           inPointFilter(A2, target_filter) ->
+                           inFilter(preimageUnderPointSet(A2), source_filter))
+                        [using specialize tendsto-means(source_filter, target_filter)]
+                      @pulls-back |
+                        forall A2: PointSet;
+                          inPointFilter(A2, target_filter) ->
+                          inFilter(preimageUnderPointSet(A2), source_filter)
+                        [using tautology tendsto-at-set-x-set-y tends]
+                      @given-a-in-set-y |
+                        assume inPointFilter(A, target_filter) {
+                          @a-in-set-y |
+                            inPointFilter(A, target_filter)
+                            [by hypothesis given-a-in-set-y]
+                          @given-b-in-set-y |
+                            assume inPointFilter(B, target_filter) {
+                              @b-in-set-y |
+                                inPointFilter(B, target_filter)
+                                [by hypothesis given-b-in-set-y]
+                              @meet-in-set-y |
+                                inPointFilter(intersectionPointSet(A, B), target_filter)
+                                [using specialize theIntersectionOfFilterSetsIsInTheFilterPointFilter(
+                                  target_filter, A, B) a-in-set-y b-in-set-y]
+                              @conclusion-pulled-back |
+                                inFilter(preimageUnderPointSet(intersectionPointSet(A, B)),
+                                  source_filter)
+                                [using specialize pulls-back(intersectionPointSet(A, B))
+                                  meet-in-set-y]
+                            }
+                          @conclusion-given-b-in-set-y |
+                            inPointFilter(B, target_filter) ->
+                            inFilter(preimageUnderPointSet(intersectionPointSet(A, B)),
+                              source_filter)
+                            [by discharge given-b-in-set-y]
+                        }
+                      @conclusion-given-a-in-set-y |
+                        inPointFilter(A, target_filter) ->
+                        inPointFilter(B, target_filter) ->
+                        inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+                        [by discharge given-a-in-set-y]
+                    }
+                  @conclusion-at-b |
+                    tendstoMap(source_filter, target_filter) ->
+                    inPointFilter(A, target_filter) ->
+                    inPointFilter(B, target_filter) ->
+                    inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+                    [by discharge given-tends]
+                }
+              @discharge-set-b |
+                forall B: PointSet;
+                  tendstoMap(source_filter, target_filter) ->
+                  inPointFilter(A, target_filter) ->
+                  inPointFilter(B, target_filter) ->
+                  inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+                [by generalize generalize-set-b]
+            }
+          @discharge-set-a |
+            forall A, B: PointSet;
+              tendstoMap(source_filter, target_filter) ->
+              inPointFilter(A, target_filter) ->
+              inPointFilter(B, target_filter) ->
+              inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+            [by generalize generalize-set-a]
+        }
+      @discharge-target-filter |
+        forall target_filter: PointFilter; forall A, B: PointSet;
+          tendstoMap(source_filter, target_filter) ->
+          inPointFilter(A, target_filter) ->
+          inPointFilter(B, target_filter) ->
+          inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall target_filter: PointFilter; forall A, B: PointSet;
+      tendstoMap(source_filter, target_filter) ->
+      inPointFilter(A, target_filter) ->
+      inPointFilter(B, target_filter) ->
+      inFilter(preimageUnderPointSet(intersectionPointSet(A, B)), source_filter)
+    [by generalize generalize-source-filter]
+qed
