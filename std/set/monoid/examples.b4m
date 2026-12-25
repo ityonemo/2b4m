@@ -1,0 +1,678 @@
+// Worked examples for the finite-sum theory (`std/set/monoid.b4m` and its sub-theories).
+//
+// The theorem schemas `aFamilyWithPrescribedValuesExists`, `aFoldOfTheTermsIsTheSumOverTheSegment`
+// and `aDoubleSumExchanges` are checked at their instantiations, so each is instantiated below at
+// a concrete term: the separable table `op(valueAt(f, x), valueAt(g, y))` and the identity-listing
+// fold of one summand.
+
+theory monoid <<< "std/set/monoid.b4m"
+theory interval <<< "std/set/monoid/interval.b4m"
+theory exchange <<< "std/set/monoid/exchange.b4m"
+theory natural <<< "std/set/monoid/natural.b4m"
+theory set <<< "std/set.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory reindex <<< "std/set/monoid/reindex.b4m"
+
+const E = monoid.E
+const EMPTY_SET = set.EMPTY_SET
+
+oper op = monoid.op
+
+sort Family = monoid.Family
+sort Element = set.Element
+sort Set = set.Set
+
+pred member = set.member
+
+macro isFinite(A) = set.isFinite(A)
+
+oper segment = set.segment
+oper numeral = set.numeral
+oper valueAt = monoid.valueAt
+oper setSum = monoid.setSum
+oper listingSum = monoid.listingSum
+oper apply = homogeneous.apply
+
+const IDENTITY_FN = homogeneous.IDENTITY_FN
+
+sort Nat = peano.Nat
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper union = set.union
+oper singleton = set.singleton
+oper intersection = set.intersection
+
+macro hasSetSum(A, f, sum_value) = monoid.hasSetSum(A, f, sum_value)
+macro bijectsOnto(f, A, B) = set.bijectsOnto(f, A, B)
+
+fact theIdentityAppliesAsItself = homogeneous.theIdentityAppliesAsItself
+fact emptySetMember = set.emptySetMember
+fact aUnionOfFiniteSetsIsFinite = set.aUnionOfFiniteSetsIsFinite
+fact aSingletonSumsToItsValue = monoid.aSingletonSumsToItsValue
+fact aSetWithASumIsFinite = monoid.aSetWithASumIsFinite
+fact aSegmentIsFinite = interval.aSegmentIsFinite
+fact addZeroRight = peano.addZeroRight
+fact theEmptySetIsFinite = monoid.theEmptySetIsFinite
+fact theSumOverASingletonIsItsValue = monoid.theSumOverASingletonIsItsValue
+fact insertingANewElementCombinesItsValue = monoid.insertingANewElementCombinesItsValue
+fact theSumOverADisjointUnionCombinesTheSums = monoid.theSumOverADisjointUnionCombinesTheSums
+fact theSumOverTheNextSegmentAddsTheTopTerm = interval.theSumOverTheNextSegmentAddsTheTopTerm
+fact theSumOverTheEmptySegmentIsTheIdentity = interval.theSumOverTheEmptySegmentIsTheIdentity
+fact theSumOfNaturalsOverTheEmptySetIsZero = natural.theSumOfNaturalsOverTheEmptySetIsZero
+fact theSumOverAFiniteSetIsUnchangedByReindexing = reindex.theSumOverAFiniteSetIsUnchangedByReindexing
+fact listingSumZero = monoid.listingSumZero
+fact listingSumSucc = monoid.listingSumSucc
+fact aFoldOfTheTermsIsTheSumOverTheSegment = interval.aFoldOfTheTermsIsTheSumOverTheSegment
+fact aDoubleSumExchanges = exchange.aDoubleSumExchanges
+
+// What this file proves:
+
+// The left fold along the identity listing satisfies the segment recurrence, so it is the sum
+// over the segment.
+exercise theIdentityListingFoldIsTheSegmentSum:
+  forall f: Family; forall n: Nat; listingSum(n, f, IDENTITY_FN) = setSum(segment(n), f)
+proof
+  @generalize-f |
+    fix f: Family {
+      @the-fold-starts-at-the-identity |
+        listingSum(ZERO, f, IDENTITY_FN) = E
+        [using specialize listingSumZero(f, IDENTITY_FN)]
+      @generalize-k |
+        fix k: Nat {
+          @the-fold-grows |
+            listingSum(succ(k), f, IDENTITY_FN) =
+              op(listingSum(k, f, IDENTITY_FN), valueAt(f, apply(IDENTITY_FN, numeral(k))))
+            [using specialize listingSumSucc(f, IDENTITY_FN, k)]
+          @the-top-entry |
+            apply(IDENTITY_FN, numeral(k)) = numeral(k)
+            [using specialize theIdentityAppliesAsItself(numeral(k))]
+          @conclusion-the-fold-adds-the-top-term |
+            listingSum(succ(k), f, IDENTITY_FN) =
+              op(listingSum(k, f, IDENTITY_FN), valueAt(f, numeral(k)))
+            [using simplify the-fold-grows the-top-entry]
+        }
+      @the-fold-adds-a-term-per-step |
+        forall k: Nat;
+          listingSum(succ(k), f, IDENTITY_FN) =
+            op(listingSum(k, f, IDENTITY_FN), valueAt(f, numeral(k)))
+        [by generalize generalize-k]
+      @the-instance |
+        forall f2: Family;
+          listingSum(ZERO, f, IDENTITY_FN) = E ->
+          (forall k: Nat;
+             listingSum(succ(k), f, IDENTITY_FN) =
+               op(listingSum(k, f, IDENTITY_FN), valueAt(f2, numeral(k)))) ->
+          forall n: Nat; listingSum(n, f, IDENTITY_FN) = setSum(segment(n), f2)
+        [using instantiation aFoldOfTheTermsIsTheSumOverTheSegment(
+          (fun n: Nat => listingSum(n, f, IDENTITY_FN)))]
+      @conclusion-the-fold-is-the-sum |
+        forall n: Nat; listingSum(n, f, IDENTITY_FN) = setSum(segment(n), f)
+        [using specialize the-instance(f) the-fold-starts-at-the-identity
+          the-fold-adds-a-term-per-step]
+    }
+  @conclusion |
+    forall f: Family; forall n: Nat; listingSum(n, f, IDENTITY_FN) = setSum(segment(n), f)
+    [by generalize generalize-f]
+qed
+
+// A table of terms `op(valueAt(f, x), valueAt(g, y))` sums to the same value along either axis
+// first.
+exercise aSeparableTableSumsInEitherOrder:
+  forall f: Family; forall g: Family; forall A: Set; forall B: Set; forall row_sums: Family;
+  forall column_sums: Family;
+    isFinite(A) ->
+    isFinite(B) ->
+    (forall row_index: Element; forall row_terms: Family;
+       member(row_index, A) ->
+       (forall y: Element; valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+       valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+    (forall column_index: Element; forall column_terms: Family;
+       member(column_index, B) ->
+       (forall x: Element;
+          valueAt(column_terms, x) = op(valueAt(f, x), valueAt(g, column_index))) ->
+       valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+    setSum(A, row_sums) = setSum(B, column_sums)
+proof
+  @generalize-f |
+    fix f: Family {
+      @generalize-g |
+        fix g: Family {
+          @the-instance |
+            forall A2: Set; forall B2: Set; forall other_row_sums: Family;
+            forall other_column_sums: Family;
+              isFinite(A2) ->
+              isFinite(B2) ->
+              (forall row_index: Element; forall row_terms: Family;
+                 member(row_index, A2) ->
+                 (forall y: Element;
+                    valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+                 valueAt(other_row_sums, row_index) = setSum(B2, row_terms)) ->
+              (forall column_index: Element; forall column_terms: Family;
+                 member(column_index, B2) ->
+                 (forall x: Element;
+                    valueAt(column_terms, x) = op(valueAt(f, x), valueAt(g, column_index))) ->
+                 valueAt(other_column_sums, column_index) = setSum(A2, column_terms)) ->
+              setSum(A2, other_row_sums) = setSum(B2, other_column_sums)
+            [using instantiation aDoubleSumExchanges(
+              (fun x: Element, y: Element => op(valueAt(f, x), valueAt(g, y))))]
+          @generalize-set-a |
+            fix A: Set {
+              @generalize-set-b |
+                fix B: Set {
+                  @generalize-row-sums |
+                    fix row_sums: Family {
+                      @generalize-column-sums |
+                        fix column_sums: Family {
+                          @given-set-a-is-finite |
+                            assume isFinite(A) {
+                              @the-set-a-is-finite |
+                                isFinite(A)
+                                [by hypothesis given-set-a-is-finite]
+                              @given-set-b-is-finite |
+                                assume isFinite(B) {
+                                  @the-set-b-is-finite |
+                                    isFinite(B)
+                                    [by hypothesis given-set-b-is-finite]
+                                  @given-the-rows-sum-to-set-r |
+                                    assume forall row_index: Element; forall row_terms: Family;
+                                        member(row_index, A) ->
+                                        (forall y: Element;
+                                           valueAt(row_terms, y) =
+                                             op(valueAt(f, row_index), valueAt(g, y))) ->
+                                        valueAt(row_sums, row_index) = setSum(B, row_terms) {
+                                      @the-rows-sum-to-set-r |
+                                        forall row_index: Element; forall row_terms: Family;
+                                          member(row_index, A) ->
+                                          (forall y: Element;
+                                             valueAt(row_terms, y) =
+                                               op(valueAt(f, row_index), valueAt(g, y))) ->
+                                          valueAt(row_sums, row_index) = setSum(B, row_terms)
+                                        [by hypothesis given-the-rows-sum-to-set-r]
+                                      @given-the-columns-sum-to-set-c |
+                                        assume forall column_index: Element;
+                                          forall column_terms: Family;
+                                            member(column_index, B) ->
+                                            (forall x: Element;
+                                               valueAt(column_terms, x) =
+                                                 op(valueAt(f, x), valueAt(g, column_index))) ->
+                                            valueAt(column_sums, column_index) =
+                                              setSum(A, column_terms) {
+                                          @the-columns-sum-to-set-c |
+                                            forall column_index: Element; forall column_terms: Family;
+                                              member(column_index, B) ->
+                                              (forall x: Element;
+                                                 valueAt(column_terms, x) =
+                                                   op(valueAt(f, x), valueAt(g, column_index))) ->
+                                              valueAt(column_sums, column_index) = setSum(A, column_terms)
+                                            [by hypothesis given-the-columns-sum-to-set-c]
+                                          @conclusion-the-iterated-sums-agree |
+                                            setSum(A, row_sums) = setSum(B, column_sums)
+                                            [using specialize the-instance(A, B, row_sums, column_sums)
+                                              the-set-a-is-finite the-set-b-is-finite
+                                              the-rows-sum-to-set-r the-columns-sum-to-set-c]
+                                        }
+                                      @the-columns-sum-to-set-c-implies-the-iterated-sums-agree |
+                                        (forall column_index: Element; forall column_terms: Family;
+                                           member(column_index, B) ->
+                                           (forall x: Element;
+                                              valueAt(column_terms, x) =
+                                                op(valueAt(f, x), valueAt(g, column_index))) ->
+                                           valueAt(column_sums, column_index) =
+                                             setSum(A, column_terms)) ->
+                                        setSum(A, row_sums) = setSum(B, column_sums)
+                                        [by discharge given-the-columns-sum-to-set-c]
+                                    }
+                                  @the-rows-sum-to-set-r-implies-the-iterated-sums-agree |
+                                    (forall row_index: Element; forall row_terms: Family;
+                                       member(row_index, A) ->
+                                       (forall y: Element;
+                                          valueAt(row_terms, y) =
+                                            op(valueAt(f, row_index), valueAt(g, y))) ->
+                                       valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+                                    (forall column_index: Element; forall column_terms: Family;
+                                       member(column_index, B) ->
+                                       (forall x: Element;
+                                          valueAt(column_terms, x) =
+                                            op(valueAt(f, x), valueAt(g, column_index))) ->
+                                       valueAt(column_sums, column_index) =
+                                         setSum(A, column_terms)) ->
+                                    setSum(A, row_sums) = setSum(B, column_sums)
+                                    [by discharge given-the-rows-sum-to-set-r]
+                                }
+                              @set-b-is-finite-implies-the-iterated-sums-agree |
+                                isFinite(B) ->
+                                (forall row_index: Element; forall row_terms: Family;
+                                   member(row_index, A) ->
+                                   (forall y: Element;
+                                      valueAt(row_terms, y) =
+                                        op(valueAt(f, row_index), valueAt(g, y))) ->
+                                   valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+                                (forall column_index: Element; forall column_terms: Family;
+                                   member(column_index, B) ->
+                                   (forall x: Element;
+                                      valueAt(column_terms, x) =
+                                        op(valueAt(f, x), valueAt(g, column_index))) ->
+                                   valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+                                setSum(A, row_sums) = setSum(B, column_sums)
+                                [by discharge given-set-b-is-finite]
+                            }
+                          @set-a-is-finite-implies-the-iterated-sums-agree |
+                            isFinite(A) ->
+                            isFinite(B) ->
+                            (forall row_index: Element; forall row_terms: Family;
+                               member(row_index, A) ->
+                               (forall y: Element;
+                                  valueAt(row_terms, y) =
+                                    op(valueAt(f, row_index), valueAt(g, y))) ->
+                               valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+                            (forall column_index: Element; forall column_terms: Family;
+                               member(column_index, B) ->
+                               (forall x: Element;
+                                  valueAt(column_terms, x) =
+                                    op(valueAt(f, x), valueAt(g, column_index))) ->
+                               valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+                            setSum(A, row_sums) = setSum(B, column_sums)
+                            [by discharge given-set-a-is-finite]
+                        }
+                      @discharge-column-sums |
+                        forall column_sums: Family;
+                          isFinite(A) ->
+                          isFinite(B) ->
+                          (forall row_index: Element; forall row_terms: Family;
+                             member(row_index, A) ->
+                             (forall y: Element;
+                                valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+                             valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+                          (forall column_index: Element; forall column_terms: Family;
+                             member(column_index, B) ->
+                             (forall x: Element;
+                                valueAt(column_terms, x) =
+                                  op(valueAt(f, x), valueAt(g, column_index))) ->
+                             valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+                          setSum(A, row_sums) = setSum(B, column_sums)
+                        [by generalize generalize-column-sums]
+                    }
+                  @discharge-row-sums |
+                    forall row_sums: Family; forall column_sums: Family;
+                      isFinite(A) ->
+                      isFinite(B) ->
+                      (forall row_index: Element; forall row_terms: Family;
+                         member(row_index, A) ->
+                         (forall y: Element;
+                            valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+                         valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+                      (forall column_index: Element; forall column_terms: Family;
+                         member(column_index, B) ->
+                         (forall x: Element;
+                            valueAt(column_terms, x) =
+                              op(valueAt(f, x), valueAt(g, column_index))) ->
+                         valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+                      setSum(A, row_sums) = setSum(B, column_sums)
+                    [by generalize generalize-row-sums]
+                }
+              @discharge-set-b |
+                forall B: Set; forall row_sums: Family; forall column_sums: Family;
+                  isFinite(A) ->
+                  isFinite(B) ->
+                  (forall row_index: Element; forall row_terms: Family;
+                     member(row_index, A) ->
+                     (forall y: Element;
+                        valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+                     valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+                  (forall column_index: Element; forall column_terms: Family;
+                     member(column_index, B) ->
+                     (forall x: Element;
+                        valueAt(column_terms, x) = op(valueAt(f, x), valueAt(g, column_index))) ->
+                     valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+                  setSum(A, row_sums) = setSum(B, column_sums)
+                [by generalize generalize-set-b]
+            }
+          @discharge-set-a |
+            forall A: Set; forall B: Set; forall row_sums: Family; forall column_sums: Family;
+              isFinite(A) ->
+              isFinite(B) ->
+              (forall row_index: Element; forall row_terms: Family;
+                 member(row_index, A) ->
+                 (forall y: Element;
+                    valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+                 valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+              (forall column_index: Element; forall column_terms: Family;
+                 member(column_index, B) ->
+                 (forall x: Element;
+                    valueAt(column_terms, x) = op(valueAt(f, x), valueAt(g, column_index))) ->
+                 valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+              setSum(A, row_sums) = setSum(B, column_sums)
+            [by generalize generalize-set-a]
+        }
+      @discharge-g |
+        forall g: Family; forall A: Set; forall B: Set; forall row_sums: Family;
+        forall column_sums: Family;
+          isFinite(A) ->
+          isFinite(B) ->
+          (forall row_index: Element; forall row_terms: Family;
+             member(row_index, A) ->
+             (forall y: Element;
+                valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+             valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+          (forall column_index: Element; forall column_terms: Family;
+             member(column_index, B) ->
+             (forall x: Element;
+                valueAt(column_terms, x) = op(valueAt(f, x), valueAt(g, column_index))) ->
+             valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+          setSum(A, row_sums) = setSum(B, column_sums)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f: Family; forall g: Family; forall A: Set; forall B: Set; forall row_sums: Family;
+    forall column_sums: Family;
+      isFinite(A) ->
+      isFinite(B) ->
+      (forall row_index: Element; forall row_terms: Family;
+         member(row_index, A) ->
+         (forall y: Element; valueAt(row_terms, y) = op(valueAt(f, row_index), valueAt(g, y))) ->
+         valueAt(row_sums, row_index) = setSum(B, row_terms)) ->
+      (forall column_index: Element; forall column_terms: Family;
+         member(column_index, B) ->
+         (forall x: Element;
+            valueAt(column_terms, x) = op(valueAt(f, x), valueAt(g, column_index))) ->
+         valueAt(column_sums, column_index) = setSum(A, column_terms)) ->
+      setSum(A, row_sums) = setSum(B, column_sums)
+    [by generalize generalize-f]
+qed
+
+// A map with the constant value zero exists, through the natural-number model of the sum theory.
+exercise aZeroNatMapExists:
+  exists f: natural.NatMap; forall x: Element; natural.valueAt(f, x) = ZERO
+proof
+  @conclusion |
+    exists f: natural.NatMap; forall x: Element; natural.valueAt(f, x) = ZERO
+    [using model(natural.NatMapHasSetSums) monoid.aFamilyWithPrescribedValuesExists(
+        (fun x: Element => ZERO))]
+qed
+
+// The sum over the one-element set at the first numeral is the first value of the family.
+exercise theSumOverTheFirstNumeralIsTheFirstValue:
+  forall f: Family; setSum(singleton(numeral(ZERO)), f) = valueAt(f, numeral(ZERO))
+proof
+  @generalize-f |
+    fix f: Family {
+      @the-singleton-has-a-sum |
+        hasSetSum(singleton(numeral(ZERO)), f, valueAt(f, numeral(ZERO)))
+        [using specialize aSingletonSumsToItsValue(f, numeral(ZERO))]
+      @the-singleton-is-finite |
+        isFinite(singleton(numeral(ZERO)))
+        [using specialize aSetWithASumIsFinite(singleton(numeral(ZERO)), f,
+          valueAt(f, numeral(ZERO))) the-singleton-has-a-sum]
+      @conclusion-the-sum-is-the-first-value |
+        setSum(singleton(numeral(ZERO)), f) = valueAt(f, numeral(ZERO))
+        [using specialize theSumOverASingletonIsItsValue(f, numeral(ZERO)) the-singleton-is-finite]
+    }
+  @conclusion |
+    forall f: Family; setSum(singleton(numeral(ZERO)), f) = valueAt(f, numeral(ZERO))
+    [by generalize generalize-f]
+qed
+
+// Inserting an element into the empty set adds its value to the empty sum.
+exercise insertingIntoTheEmptySetAddsTheValueToTheEmptySum:
+  forall f: Family; forall a: Element;
+    setSum(union(EMPTY_SET, singleton(a)), f) = op(setSum(EMPTY_SET, f), valueAt(f, a))
+proof
+  @generalize-f |
+    fix f: Family {
+      @generalize-a |
+        fix a: Element {
+          @the-empty-set-is-finite |
+            isFinite(EMPTY_SET)
+            [by cite theEmptySetIsFinite]
+          @a-is-not-in-the-empty-set |
+            not member(a, EMPTY_SET)
+            [using specialize emptySetMember(a)]
+          @the-singleton-has-a-sum |
+            hasSetSum(singleton(a), f, valueAt(f, a))
+            [using specialize aSingletonSumsToItsValue(f, a)]
+          @the-singleton-is-finite |
+            isFinite(singleton(a))
+            [using specialize aSetWithASumIsFinite(singleton(a), f, valueAt(f, a))
+              the-singleton-has-a-sum]
+          @the-union-is-finite |
+            isFinite(union(EMPTY_SET, singleton(a)))
+            [using specialize aUnionOfFiniteSetsIsFinite(EMPTY_SET, singleton(a))
+              the-empty-set-is-finite the-singleton-is-finite]
+          @conclusion-the-inserted-sum |
+            setSum(union(EMPTY_SET, singleton(a)), f) = op(setSum(EMPTY_SET, f), valueAt(f, a))
+            [using specialize insertingANewElementCombinesItsValue(EMPTY_SET, f, a)
+              the-empty-set-is-finite a-is-not-in-the-empty-set]
+        }
+      @discharge-a |
+        forall a: Element;
+          setSum(union(EMPTY_SET, singleton(a)), f) = op(setSum(EMPTY_SET, f), valueAt(f, a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Family; forall a: Element;
+      setSum(union(EMPTY_SET, singleton(a)), f) = op(setSum(EMPTY_SET, f), valueAt(f, a))
+    [by generalize generalize-f]
+qed
+
+// A finite set whose union with itself is finite and which meets itself nowhere sums, doubled
+// up, to its sum combined with itself.
+exercise aSetMeetingItselfNowhereSumsTwice:
+  forall A: Set; forall f: Family;
+    isFinite(A) ->
+    isFinite(union(A, A)) ->
+    intersection(A, A) = EMPTY_SET ->
+    setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+proof
+  @generalize-set-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: Family {
+          @given-a-is-finite |
+            assume isFinite(A) {
+              @given-the-union-is-finite |
+                assume isFinite(union(A, A)) {
+                  @given-the-meet-is-empty |
+                    assume intersection(A, A) = EMPTY_SET {
+                      @a-is-finite |
+                        isFinite(A)
+                        [by hypothesis given-a-is-finite]
+                      @the-meet-is-empty |
+                        intersection(A, A) = EMPTY_SET
+                        [by hypothesis given-the-meet-is-empty]
+                      @conclusion-the-union-sums-twice |
+                        setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+                        [using specialize theSumOverADisjointUnionCombinesTheSums(A, A, f)
+                          a-is-finite a-is-finite the-meet-is-empty]
+                    }
+                  @the-meet-is-empty-implies-the-union-sums-twice |
+                    intersection(A, A) = EMPTY_SET ->
+                    setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+                    [by discharge given-the-meet-is-empty]
+                }
+              @the-union-is-finite-implies-the-union-sums-twice |
+                isFinite(union(A, A)) ->
+                intersection(A, A) = EMPTY_SET ->
+                setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+                [by discharge given-the-union-is-finite]
+            }
+          @a-is-finite-implies-the-union-sums-twice |
+            isFinite(A) ->
+            isFinite(union(A, A)) ->
+            intersection(A, A) = EMPTY_SET ->
+            setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+            [by discharge given-a-is-finite]
+        }
+      @discharge-f |
+        forall f: Family;
+          isFinite(A) ->
+          isFinite(union(A, A)) ->
+          intersection(A, A) = EMPTY_SET ->
+          setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: Family;
+      isFinite(A) ->
+      isFinite(union(A, A)) ->
+      intersection(A, A) = EMPTY_SET ->
+      setSum(union(A, A), f) = op(setSum(A, f), setSum(A, f))
+    [by generalize generalize-set-a]
+qed
+
+// The sum over the segment of length one is the first value after the identity.
+exercise theSumOverTheSegmentOfLengthOneIsTheFirstValueAfterTheIdentity:
+  forall f: Family; setSum(segment(succ(ZERO)), f) = op(E, valueAt(f, numeral(ZERO)))
+proof
+  @generalize-f |
+    fix f: Family {
+      @the-first-segment-is-finite |
+        isFinite(segment(succ(ZERO)))
+        [using specialize aSegmentIsFinite(succ(ZERO))]
+      @the-empty-segment-is-finite |
+        isFinite(segment(ZERO))
+        [using specialize aSegmentIsFinite(ZERO)]
+      @the-next-segment |
+        setSum(segment(succ(ZERO)), f) = op(setSum(segment(ZERO), f), valueAt(f, numeral(ZERO)))
+        [using specialize theSumOverTheNextSegmentAddsTheTopTerm(f, ZERO)]
+      @the-empty-segment |
+        setSum(segment(ZERO), f) = E
+        [using specialize theSumOverTheEmptySegmentIsTheIdentity(f)]
+      @conclusion-the-segment-sum |
+        setSum(segment(succ(ZERO)), f) = op(E, valueAt(f, numeral(ZERO)))
+        [by rewrite the-empty-segment the-next-segment]
+    }
+  @conclusion |
+    forall f: Family; setSum(segment(succ(ZERO)), f) = op(E, valueAt(f, numeral(ZERO)))
+    [by generalize generalize-f]
+qed
+
+// The empty sum of naturals plus zero is zero.
+exercise theEmptySumOfNaturalsPlusZeroIsZero:
+  forall f: natural.NatMap; add(natural.setSum(EMPTY_SET, f), ZERO) = ZERO
+proof
+  @generalize-f |
+    fix f: natural.NatMap {
+      @the-empty-set-is-finite |
+        isFinite(EMPTY_SET)
+        [by cite theEmptySetIsFinite]
+      @the-empty-sum |
+        natural.setSum(EMPTY_SET, f) = ZERO
+        [using specialize theSumOfNaturalsOverTheEmptySetIsZero(f)]
+      @the-zero-sum |
+        add(ZERO, ZERO) = ZERO
+        [using specialize addZeroRight(ZERO)]
+      @conclusion-the-sum-plus-zero |
+        add(natural.setSum(EMPTY_SET, f), ZERO) = ZERO
+        [by rewrite the-empty-sum the-zero-sum]
+    }
+  @conclusion |
+    forall f: natural.NatMap; add(natural.setSum(EMPTY_SET, f), ZERO) = ZERO
+    [by generalize generalize-f]
+qed
+
+// Reindexing along the identity bijection of a finite set carries one summand to another that
+// agrees with it on the set.
+exercise aSummandAgreeingOnAFiniteSetHasTheSameSum:
+  forall A: Set; forall f: Family; forall g: Family;
+    isFinite(A) ->
+    bijectsOnto(IDENTITY_FN, A, A) ->
+    (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+    setSum(A, g) = setSum(A, f)
+proof
+  @generalize-set-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: Family {
+          @generalize-g |
+            fix g: Family {
+              @given-a-is-finite |
+                assume isFinite(A) {
+                  @given-the-identity-bijects |
+                    assume bijectsOnto(IDENTITY_FN, A, A) {
+                      @given-f-and-g-agree |
+                        assume forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a) {
+                          @f-and-g-agree |
+                            forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)
+                            [by hypothesis given-f-and-g-agree]
+                          @generalize-a |
+                            fix a: Element {
+                              @given-a-in-set-a |
+                                assume member(a, A) {
+                                  @a-is-in-a |
+                                    member(a, A)
+                                    [by hypothesis given-a-in-set-a]
+                                  @the-values-agree-at-a |
+                                    valueAt(f, a) = valueAt(g, a)
+                                    [using specialize f-and-g-agree(a) a-is-in-a]
+                                  @the-identity-fixes-a |
+                                    apply(IDENTITY_FN, a) = a
+                                    [using specialize theIdentityAppliesAsItself(a)]
+                                  @conclusion-the-values-agree-after-reindexing |
+                                    valueAt(f, a) = valueAt(g, apply(IDENTITY_FN, a))
+                                    [by rewrite the-identity-fixes-a the-values-agree-at-a]
+                                }
+                              @a-in-set-a-implies-the-values-agree-after-reindexing |
+                                member(a, A) -> valueAt(f, a) = valueAt(g, apply(IDENTITY_FN, a))
+                                [by discharge given-a-in-set-a]
+                            }
+                          @discharge-a |
+                            forall a: Element;
+                              member(a, A) -> valueAt(f, a) = valueAt(g, apply(IDENTITY_FN, a))
+                            [by generalize generalize-a]
+                          @a-is-finite |
+                            isFinite(A)
+                            [by hypothesis given-a-is-finite]
+                          @the-identity-bijects |
+                            bijectsOnto(IDENTITY_FN, A, A)
+                            [by hypothesis given-the-identity-bijects]
+                          @conclusion-the-sums-agree |
+                            setSum(A, g) = setSum(A, f)
+                            [using specialize theSumOverAFiniteSetIsUnchangedByReindexing(A, A,
+                              IDENTITY_FN, f, g) a-is-finite the-identity-bijects discharge-a]
+                        }
+                      @f-and-g-agree-implies-the-sums-agree |
+                        (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+                        setSum(A, g) = setSum(A, f)
+                        [by discharge given-f-and-g-agree]
+                    }
+                  @the-identity-bijects-implies-the-sums-agree |
+                    bijectsOnto(IDENTITY_FN, A, A) ->
+                    (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+                    setSum(A, g) = setSum(A, f)
+                    [by discharge given-the-identity-bijects]
+                }
+              @a-is-finite-implies-the-sums-agree |
+                isFinite(A) ->
+                bijectsOnto(IDENTITY_FN, A, A) ->
+                (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+                setSum(A, g) = setSum(A, f)
+                [by discharge given-a-is-finite]
+            }
+          @discharge-g |
+            forall g: Family;
+              isFinite(A) ->
+              bijectsOnto(IDENTITY_FN, A, A) ->
+              (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+              setSum(A, g) = setSum(A, f)
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f: Family; forall g: Family;
+          isFinite(A) ->
+          bijectsOnto(IDENTITY_FN, A, A) ->
+          (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+          setSum(A, g) = setSum(A, f)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: Family; forall g: Family;
+      isFinite(A) ->
+      bijectsOnto(IDENTITY_FN, A, A) ->
+      (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+      setSum(A, g) = setSum(A, f)
+    [by generalize generalize-set-a]
+qed
