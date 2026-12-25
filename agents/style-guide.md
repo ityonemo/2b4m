@@ -433,7 +433,10 @@ spelling alone. One model may map names from several theories; each is named at 
 - **Defining a symbol**: write one explicit clause on the declaration — `pred p(x: T) iff …`,
   `oper f(a: T) => U = …`, `const C: T = …` — and anything else (several arms, recursion, an
   implicit clause, a `requires` guard) as a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
-  T) => U:` / `const C: T:` followed by its clauses and sections), never an `axiom`. The long form
+  T) => U:` / `const C: T:` followed by its clauses and sections), never an `axiom` in new text. A recursion
+  that already stands as axioms (`fZero`, `fSucc`) is converted to a block where the block fits, and to the
+  long form where it does not; until it is converted it is tolerated, and a change that only renames or
+  reorders around such an axiom does not owe its conversion. The long form
   `definition p(x): clause` is a fallback for when the block form was tried and does
   not fit, and every long form carries a `//` comment directly above it saying why
   the block form was inappropriate. Both report as a definition rather than an
