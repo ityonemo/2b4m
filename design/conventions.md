@@ -202,7 +202,7 @@ never of how it was typed.
 A blank line between two comment blocks is the one the author decides: it is what keeps them two.
 
 **Line breaks** depend on width. A construct that fits in 100 columns is one line. One that does
-not breaks at its outermost operator: a quantifier's body goes to the next line two columns in,
+not breaks at its outermost operator: a quantifier's body goes to the next line two columns in (four, in the implicit clause of a definition block, as `fmt` lays it out),
 each operand of a `->`/`and`/`or` chain takes a line with the operator at its end, the right side
 of an `=` goes below it, and a call's arguments or a justification's words fill the lines they
 need. A line indented past 40 columns gets 60 columns of its own instead of the 100 limit.

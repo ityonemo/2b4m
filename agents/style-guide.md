@@ -123,8 +123,9 @@ Every constant is SCREAMING_CASE. The exceptions are `pi`, `e` and `i`.
 A single-letter operation takes a descriptive name, even where the letter is standard
 notation: `lFunction`, not `L`.
 
-An operation, predicate or schema parameter is never one letter: `succ`, not `S`; `prop(Nat)`, not
-`P`. The group identity `E` is a constant like any other, and is not the `e` of the exceptions.
+A parameter that stands for an operation, predicate or schema is never one letter: `succ`, not `S`;
+`prop(Nat)`, not `P`. An ordinary typed argument (`A: PointSet`, `a: Point`) is a variable and takes the
+letters of the variables table. The group identity `E` is a constant like any other, and is not the `e` of the exceptions.
 
 ### Model names
 
