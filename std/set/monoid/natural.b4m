@@ -1,0 +1,162 @@
+// std/set/monoid/natural.b4m — SUMS OF NATURAL NUMBERS OVER A FINITE SET.
+//
+// `std/set/monoid.b4m` at the carrier ℕ under addition. A `NatMap` is a family of naturals: a
+// `Nat` at each `Element`, read by `valueAt`, and `natMapFromSpec` realizes a map from a
+// specification, as `familyFromSpec` does for a `Family`.
+//
+// `listingSum` and `setSum` are the left fold along a listing and the sum over a
+// finite set, stated at `NatMap`; the model `NatMapHasSetSums` pairs each with its generic
+// definition, so every theorem of the finite-sum theory is available at ℕ under addition.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory commutative <<< "std/monoid/commutative.b4m"
+
+sort Nat = peano.Nat
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+
+const ZERO = peano.ZERO
+const EMPTY_SET = set.EMPTY_SET
+
+oper add = peano.add
+oper apply = homogeneous.apply
+oper numeral = set.numeral
+
+macro isFinite(A) = set.isFinite(A)
+macro isListing(h, n, A) = set_monoid.isListing(h, n, A)
+
+fact addIsAssociative = peano.addIsAssociative
+fact addZeroLeft = peano.addZeroLeft
+fact addZeroRight = peano.addZeroRight
+fact addIsCommutative = peano.addIsCommutative
+
+sort NatMap
+
+oper valueAt(f: NatMap, x: Element) => Nat
+
+// `listingSum(n, f, h)` folds the first `n` entries of the listing `h`, left to right.
+
+oper listingSum(n: Nat, f: NatMap, h: Fn) => Nat:
+  listingSum(ZERO, f, h) = ZERO;
+  listingSum(n, f, h) =
+      add(listingSum(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: NatMap) => Nat requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: aNatSumExistsWhereTheSetIsFinite,
+  uniqueness: aNatSetHasAtMostOneSum
+
+// A spec picking exactly one natural number at each element is realized by a map.
+axiom natMapFromSpec(spec(Element, Nat)):
+  (forall x: Element; exists value: Nat;
+     spec(x, value) and (forall value2: Nat; spec(x, value2) -> value = value2)) ->
+  (exists f: NatMap; forall x: Element; spec(x, valueAt(f, x)))
+
+// What this file proves:
+
+intheory theSumOfNaturalsOverTheEmptySetIsZero
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: NatMap; forall h: Fn; n != ZERO -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(peano.prev(n)) or peano.prev(n) = ZERO)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO -> listingSumGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: NatMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: NatMap; forall h: Fn; n != ZERO -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: NatMap; forall h: Fn; n != ZERO -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model NatMapHasListingSums {
+  monoid.Monoid: Nat
+  monoid.E: ZERO
+  monoid.op: add
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: NatMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- natMapFromSpec
+}
+
+lemma aNatSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: NatMap; isFinite(A) -> isFinite(A) -> exists m: Nat; hasSetSum(A, f, m)
+proof
+  @conclusion |
+    forall A: Set; forall f: NatMap; isFinite(A) -> isFinite(A) -> exists m: Nat; hasSetSum(A, f, m)
+    [using model(NatMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aNatSetHasAtMostOneSum:
+  forall A: Set; forall f: NatMap; forall m: Nat; forall n: Nat;
+    hasSetSum(A, f, m) -> hasSetSum(A, f, n) -> m = n
+proof
+  @conclusion |
+    forall A: Set; forall f: NatMap; forall m: Nat; forall n: Nat;
+      hasSetSum(A, f, m) -> hasSetSum(A, f, n) -> m = n
+    [using model(NatMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model NatMapHasSetSums {
+  monoid.Monoid: Nat
+  monoid.E: ZERO
+  monoid.op: add
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: NatMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.setSum <- setSum
+  set_monoid.familyFromSpec <- natMapFromSpec
+}
+
+theorem theSumOfNaturalsOverTheEmptySetIsZero: forall f: NatMap; setSum(EMPTY_SET, f) = ZERO
+proof
+  @the-empty-set-is-finite |
+    isFinite(EMPTY_SET)
+    [using theory(set_monoid) theEmptySetIsFinite]
+  @conclusion |
+    forall f: NatMap; setSum(EMPTY_SET, f) = ZERO
+    [using model(NatMapHasSetSums) set_monoid.theSumOverTheEmptySetIsTheIdentity]
+qed
