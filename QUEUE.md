@@ -125,7 +125,7 @@ Submodules as values (std has only the `inSubmodule` predicate), the lattice of 
 
 Wave 0 (a design with no dependencies; it gates the matrix entries).
 
-**The convention.** A matrix is one sort `Mat` whose elements carry their shape: `rows(A)` and `cols(A)` are opers, entries are `entry(A, i, j) requires i < rows(A) and j < cols(A)`, and `add`, `mul`, `det` and `trace` are guarded on the shapes they need. `Vec` is its own sort in `std/vec.b4m`, and its elements carry their length the way a matrix carries its shape: `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. No dimension is a pinned constant. `Vec where len = n` is a model of the abstract `Vector` (a module over `Scalar`; over a field, a vector space) at each n, reached by a model per instance, and the fixed-size matrix ring M_n(R) is `Mat where rows = n and cols = n`. A matrix acts on a vector through `asColumn(v)`, the matrix with `cols = 1`, with `apply(A, v) requires cols(A) = len(v)`. The same convention gives `Residue` its modulus.
+**The convention.** A matrix is one sort `Mat` whose elements carry their shape: `rows(A)` and `cols(A)` are opers, entries are `entry(A, i, j) requires i < rows(A) and j < cols(A)`, and `add`, `mul`, `det` and `trace` are guarded on the shapes they need. `Vec` is the abstract vector space over a cartesian product, its own sort in `std/vec.b4m`: the n-tuples of scalars of an abstract ring `Scalar`, whose elements carry their length the way a matrix carries its shape: `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. No dimension is a pinned constant. `Vec where len = n` is a model of the fully abstract `Vector` at each n, reached by a model per instance, and the fixed-size matrix ring M_n(R) is `Mat where rows = n and cols = n`. A matrix acts on a vector through `asColumn(v)`, the matrix with `cols = 1`, with `apply(A, v) requires cols(A) = len(v)`. The same convention gives `Residue` its modulus.
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
 and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
@@ -168,9 +168,11 @@ So two distinct needs, and the cheap one does NOT subsume the hard one:
 Whichever is taken up first, do it because a consumer needs it, which is the standing rule
 for std additions.
 
-**Concrete vectors, `Vec(sort, n)`.** `Vector` is the abstract vector space's sort (the
-linearity entry above); `Vec(sort, n)` names a concrete one, and its shape is part of this
-design, since a matrix acts on those vectors.
+**`Vector` and `Vec`.** `Vector` is the fully abstract vector space (`std/field/vector.b4m`, a theory
+over a field). `Vec` is the abstract vector space over a cartesian product: the n-tuples of scalars of an
+abstract ring `Scalar`, whose elements carry their length (`len(v)` is an oper). `Vec where len = n` is
+a model of `Vector` at each n. A matrix acts on `Vec` vectors, so the shape of `Vec` is part of this
+design.
 
 **ℝⁿ GOES AT `std/real/vector/r_n.b4m`** (user's naming, 2026-12-10) — the CONCRETE instance
 beside the ABSTRACT one, which is why `vector.b4m` is the parent of a `vector/` directory in the
@@ -179,8 +181,9 @@ When it is built it should MODEL `vector.b4m`'s carrier rather than restate the 
 ℂ's integral already does; expect the partial-axiom gaps listed in the linearity entry to be the first thing it wants,
 since an ℝⁿ consumer has no reason to stay inside the nonnegative-scaling guard.
 
-The `Vec(sort, n)` naming puts that path in question: settle whether ℝⁿ is `Vec(Real, n)` at the
-field-level vector layer or stays at `r_n.b4m` as part of this design.
+`Vec` is the vector space over a cartesian product, so ℝⁿ is `Vec` over `Scalar = Real` at `len = n`,
+reached by a model per instance. Settle whether that instance needs its own file `r_n.b4m`, or is only
+the model of `Vec where len = n` over ℝ and the file is dropped.
 
 **ONE SPLIT DEFERRED.** `vector.b4m` is 3224 lines, of which only the first ~45 are the vector
 space; the rest is partitions, Riemann sums, the ML bound and integral linearity. Extracting the
@@ -282,7 +285,7 @@ Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. Th
 
 Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/ring/module` and `std/field/vector` exist). Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
-Files: `std/vec.b4m` (the sort of vectors over an abstract ring `Scalar`, whose elements carry their length, and the model of the abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
+Files: `std/vec.b4m` (the abstract vector space over a cartesian product: the sort of n-tuples of an abstract ring `Scalar`, whose elements carry their length, and the model of the fully abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
 
 `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. Extensionality, and an existence axiom building a vector from a sequence of scalars and a count.
 
