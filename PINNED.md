@@ -322,22 +322,3 @@ mn). Two aata sites wait on it:
   Remainder Theorem") when aata reaches that section;
 - `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form covers
   it.
-
-## 23. Pair and Tuple: how the two relate
-
-`std/pair.b4m` is the heterogeneous two-slot theory, and `std/relation.b4m` and `std/function.b4m`
-sit on it. A pair of one sort with itself is a `Tuple` of length 2, so `Pair` is a special case of
-`Tuple`; it keeps its own theory because relations and functions use it throughout, and nothing is
-gained by moving them for now. The link built with `Tuple` is the diagonal bridge at `len = 2`.
-
-Open:
-
-- **Should `Pair` derive its theorems from `Tuple`?** At the diagonal, `Pair`'s laws (the projections
-  invert the constructor, a pair is determined by its parts, extensionality) are the `Tuple` laws at
-  `len = 2`. A model could carry them down, so the diagonal case is proved once. The heterogeneous
-  case (`Left` and `Right` distinct) is not a tuple, so `Pair` keeps its own axioms either way.
-- **Should there be theorems stating that `Pair` over one sort is isomorphic to `Tuple` of length 2?**
-  The isomorphism-as-four-facts idiom would give the statement, and it would be the citable form of
-  the bridge, for a consumer that moves between pairs and tuples.
-
-Neither is needed until a consumer wants it: a file that reads one as the other.
