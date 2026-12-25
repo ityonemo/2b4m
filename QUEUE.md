@@ -187,6 +187,10 @@ would then have to map across two source namespaces instead of one. Memory
 `model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
 but it is UNMEASURED.
 
+## Then: restate the weakened GRH macros, and a Tychonoff theory
+
+After the naming sweep. The wave-0 triage restatement left macros weaker than their Lean statement; each carries a `// lost:` line. Read every `// lost:` line in `examples/grh-lean/2b4m/mathlib-*.b4m` against the Mathlib statement it cites, one agent per group of files. The ones to settle first: T1 stated as Hausdorff (`mathlib-k3`), the dropped conjunct of `aLimitOfAFilterOnAHausdorffSpaceIsUnique` (the infimum of filters, `mathlib-d7`), the double-sum exchange dropped from the reindexing macro (`mathlib-d7`), the two-piece restriction of the disjoint-union sum (`mathlib-d7`), and every macro in `mathlib-e6`, `mathlib-g1`, `mathlib-k4` and `mathlib-m4`, whose author could not check against Mathlib. Restate each in full where std can, or leave it opaque with the missing construct named. A product topology and a Tychonoff theory (a product of compact spaces is compact) go into `std/topology/` for the rows that need them (`mathlib-h3`).
+
 ## Then: a naming sweep of existing std
 
 After the wave-0 theories are committed. Depends on: the amended bare-names rule in `agents/style-guide.md`. Unlocks: a std where every file follows it, so the conventions review stops finding the old mixed forms in files a commit touches.
