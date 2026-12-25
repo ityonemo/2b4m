@@ -49,6 +49,32 @@ sub root_names {
     return %n;
 }
 
+# Which sort root a name of a sub-theory comes from: follow one alias at a time through the
+# theory's own header until it reaches a sort root (peano, integer, ...).
+my %alias_cache;
+sub header_aliases {
+    my ($path) = @_;
+    return $alias_cache{$path} if $alias_cache{$path};
+    my (%ns, %nspath, %alias);
+    if (open my $fh, '<', $path) {
+        while (<$fh>) {
+            if (/^theory\s+(\w+)\s+<<<\s+"(std\/([\w-]+)[^"]*)"/) { $ns{$1} = $3; $nspath{$1} = $2; next }
+            last if /^(theorem|lemma|exercise)\b/;
+            $alias{$2} = { ns => $3, target => $4 } if /^(const|oper|pred|macro)\s+(\w+)\s*=\s*(\w+)\.(\w+)/;
+        }
+    }
+    return $alias_cache{$path} = { ns => \%ns, nspath => \%nspath, alias => \%alias };
+}
+sub resolve_sort {
+    my ($path, $name, $depth) = @_;
+    return if $depth > 4;
+    my $h = header_aliases($path);
+    my $a = $h->{alias}{$name} or return;
+    my $root = $h->{ns}{ $a->{ns} } or return;
+    return ($root, $a->{target}) if $SORT{$root};
+    return resolve_sort($h->{nspath}{ $a->{ns} }, $a->{target}, $depth + 1);
+}
+
 my ($as, %only);
 while (@ARGV && $ARGV[0] =~ /^--/) {
     my $opt = shift @ARGV;
@@ -65,11 +91,11 @@ my @files = @ARGV ? @ARGV : split /\n/, `find std -name '*.b4m' | sort`;
 my ($must_suffix, $must_bare) = (0, 0);
 for my $file (@files) {
     open my $fh, '<', $file or next;
-    my (%ns, @alias, %own);
+    my (%ns, %nspath, @alias, %own);
     my $n = 0;
     while (my $line = <$fh>) {
         $n++;
-        if ($line =~ /^theory\s+(\w+)\s+<<<\s+"std\/([\w-]+)/) { $ns{$1} = $2; next }
+        if ($line =~ /^theory\s+(\w+)\s+<<<\s+"(std\/([\w-]+)[^"]*)"/) { $ns{$1} = $3; $nspath{$1} = $2; next }
         last if $line =~ /^(theorem|lemma|exercise)\b/;
         if ($line =~ /^(const|oper|pred|macro)\s+(\w+)\s*=\s*(\w+)\.(\w+)/) {
             push @alias, { kind => $1, name => $2, ns => $3, target => $4, line => $n };
@@ -86,26 +112,37 @@ for my $file (@files) {
     for my $a (@alias) {
         next unless exists $ns{$a->{ns}};
         (my $root = $ns{$a->{ns}}) =~ s{/.*}{};
-        next if $root eq $domain || !$SORT{$root};
-        push @{ $family{$root} }, $a;
+        if ($SORT{$root} && $root ne $domain) { $a->{sort_root} = $root }
+        elsif ($root eq $domain) {
+            # an alias of a sub-theory of this domain: follow it to the sort it comes from
+            my ($r, $t) = resolve_sort($nspath{$a->{ns}}, $a->{target}, 0);
+            if ($r && $r ne $domain) { $a->{sort_root} = $r; $a->{target} = $t }
+        }
+        next unless $a->{sort_root};
+        push @{ $family{ $a->{sort_root} } }, $a;
     }
     for my $root (sort keys %family) {
         my $sfx = $SORT{$root};
         my @names = @{ $family{$root} };
         my %in_family = map { $_ => 1 } @names;
         # a bare alias of ANOTHER theory in this file also claims its name
-        my %owned = (%base, map { ($_->{name} => 1) } grep { !$in_family{$_} } @alias);
+        # another sort family claims the names it would take bare (its targets), not the names it
+        # happens to carry now, so the verdict does not change once a family is suffixed
+        my %other_root = map { my $r = $_; map { ($_ => $r) } @{ $family{$r} } } grep { $_ ne $root } keys %family;
+        my %owned = (%base, map { ($other_root{$_} ? $_->{target} : $_->{name}) => 1 } grep { !$in_family{$_} } @alias);
         my ($collides) = grep { $owned{ $_->{target} } } @names;
         if ($collides) {
             for my $a (grep { !suffixed($_->{name}, $sfx) && (!%only || $only{$_->{line}}) } @names) {
-                printf "%s:%d\tMUST-SUFFIX\t%s %s = %s.%s\t%s family collides on '%s'\n",
-                    $logical, $a->{line}, $a->{kind}, $a->{name}, $a->{ns}, $a->{target}, $sfx, $collides->{target};
+                printf "%s:%d\tMUST-SUFFIX\t%s %s = %s.%s\t%s family collides on '%s'\t%s\t%s\n",
+                    $logical, $a->{line}, $a->{kind}, $a->{name}, $a->{ns}, $a->{target}, $sfx, $collides->{target},
+                    $sfx, $a->{target};
                 $must_suffix++;
             }
         } else {
-            for my $a (grep { suffixed($_->{name}, $sfx) && (!%only || $only{$_->{line}}) } @names) {
-                printf "%s:%d\tMUST-BE-BARE\t%s %s = %s.%s\tno %s name collides here\n",
-                    $logical, $a->{line}, $a->{kind}, $a->{name}, $a->{ns}, $a->{target}, $sfx;
+            for my $a (grep { suffixed($_->{name}, $sfx) && $_->{name} ne $_->{target} && (!%only || $only{$_->{line}}) } @names) {
+                printf "%s:%d\tMUST-BE-BARE\t%s %s = %s.%s\tno %s name collides here\t%s\t%s\n",
+                    $logical, $a->{line}, $a->{kind}, $a->{name}, $a->{ns}, $a->{target}, $sfx,
+                    $sfx, $a->{target};
                 $must_bare++;
             }
         }
