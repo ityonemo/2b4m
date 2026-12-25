@@ -1,0 +1,1319 @@
+// std/field/root-of-unity.b4m — PRIMITIVE ROOTS OF UNITY in a field.
+//
+// A root is a primitive n-th root of unity when n is positive, root^n = 1, and no positive exponent
+// below n kills root: n is the ORDER of root in the group F* of nonzero elements
+// (`std/field/units.b4m`), whose integer power is `std/field/power.b4m`'s. The order theory of
+// `std/group/order.b4m` therefore transfers onto F* through the powers model, and what this file
+// adds is the field's reading of it: powers of root agree exactly when their exponents are
+// congruent modulo n, the first n powers are distinct and every power is one of them, the
+// primitive roots of order above one differ from 1, the inverse of a primitive root is primitive,
+// and root^k is primitive of order n exactly when k is coprime to n.
+//
+// The statements quantify over the root in F* and its order n, so any field reaches them by a
+// model; `std/complex/root-of-unity.b4m` is the one for ℂ. A power with a negative exponent
+// needs a nonzero base, so each proof states the nonzero fact the guard of `power` asks for at
+// every exponent it writes.
+
+theory field_power <<< "std/field/power.b4m"
+theory field <<< "std/field.b4m"
+theory group <<< "std/group.b4m"
+theory order <<< "std/group/order.b4m"
+theory integer <<< "std/integer.b4m"
+
+sort Field = field.Field
+sort FStar = field_power.FStar
+
+const ONE = field_power.ONE
+
+oper mul = field_power.mul
+oper recip = field_power.recip
+oper power = field_power.power
+
+pred nonzero = field_power.nonzero
+
+sort Int = field_power.Int
+
+const ZERO_INT = field_power.ZERO_INT
+const ONE_INT = integer.ONE
+
+oper addInt = integer.add
+oper subInt = integer.sub
+oper mulInt = integer.mul
+oper negInt = integer.neg
+oper gcdInt = integer.gcd
+oper succInt = integer.succ
+
+pred lessOrEqualInt = integer.lessOrEqual
+pred nonnegInt = field_power.nonneg
+pred lessThanInt = field_power.lessThan
+
+macro dividesInt(d, n) = order.divides(d, n)
+
+fact euclidFromBezoutInt = integer.euclidFromBezout
+fact divisorAtMostInt = integer.divisorAtMost
+fact aCofactorShowsDivisibilityInt = integer.aCofactorShowsDivisibility
+fact mulIntCancelLeft = integer.mulCancelLeft
+fact dividesIntOneImpliesUnit = integer.dividesOneImpliesUnit
+fact lessOrEqualIntThenLessThanInt = integer.lessOrEqualThenLessThan
+
+// n is the order of root in F*.
+
+macro isPrimitiveRoot(root, n) =
+  lessThanInt(ZERO_INT, n) and
+  power(root, n) = ONE and
+  (forall m: Int; lessThanInt(ZERO_INT, m) -> lessThanInt(m, n) -> power(root, m) != ONE)
+
+// What this file proves:
+
+intheory theOrderDividesExactlyTheKillingExponents
+intheory twoPowersAgreeExactlyWhenTheirDifferenceKills
+intheory powersAgreeExactlyWhenTheExponentsAreCongruent
+intheory thePowersBelowTheOrderAreDistinct
+intheory everyPowerOfAPrimitiveRootIsAPowerBelowTheOrder
+intheory aPrimitiveRootOfOrderOneIsTheIdentity
+intheory aPrimitiveRootOfOrderAboveOneIsNotTheIdentity
+intheory theInverseOfAPrimitiveRootIsAPrimitiveRoot
+intheory everyPowerOfAPrimitiveRootIsAnNthRoot
+intheory aCoprimeExponentGivesAPrimitivePower
+intheory aPrimitivePowerHasAnExponentCoprimeToTheOrder
+intheory aPowerIsPrimitiveExactlyWhenCoprimeToTheOrder
+
+// -- the order theory on F* -------------------------------------------------------------------
+theorem theOrderDividesExactlyTheKillingExponents:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) -> forall e: Int; (power(root, e) = ONE iff dividesInt(n, e))
+proof
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) -> forall e: Int; (power(root, e) = ONE iff dividesInt(n, e))
+    [using model(field_power.FStarHasPowers) group.killedIffOrderDivides]
+qed
+
+theorem aPrimitiveRootOfOrderOneIsTheIdentity:
+  forall root: FStar; isPrimitiveRoot(root, succInt(ZERO_INT)) -> root = ONE
+proof
+  @conclusion |
+    forall root: FStar; isPrimitiveRoot(root, succInt(ZERO_INT)) -> root = ONE
+    [using model(field_power.FStarHasPowers) order.orderOneIsTheIdentity]
+qed
+
+theorem theInverseOfAPrimitiveRootIsAPrimitiveRoot:
+  forall root: FStar; forall n: Int; isPrimitiveRoot(root, n) -> isPrimitiveRoot(recip(root), n)
+proof
+  @conclusion |
+    forall root: FStar; forall n: Int; isPrimitiveRoot(root, n) -> isPrimitiveRoot(recip(root), n)
+    [using model(field_power.FStarHasPowers) group.inverseHasSameOrder]
+qed
+
+// -- powers agree exactly when the difference of the exponents kills --------------------------
+
+// base^i = base^j exactly when base^(i-j) = 1: the product base^(i-j) · base^j is base^i, and
+// cancelling base^j from both sides compares the two.
+theorem twoPowersAgreeExactlyWhenTheirDifferenceKills:
+  forall base: FStar; forall first_exponent, second_exponent: Int;
+    power(base, first_exponent) = power(base, second_exponent) iff
+    power(base, subInt(first_exponent, second_exponent)) = ONE
+proof
+  @split |
+    forall a: FStar; forall m, n: Int; mul(power(a, m), power(a, n)) = power(a, addInt(m, n))
+    [using model(field_power.FStarHasPowers) group.powerAdd]
+  @cancel |
+    forall b, a, c: FStar; mul(b, a) = mul(c, a) -> b = c
+    [using model(field_power.FStarHasPowers) group.cancelRight]
+  @one-left |
+    forall a: Field; mul(ONE, a) = a
+    [using theory(field) mulOneLeft]
+  @one-nonzero |
+    nonzero(ONE)
+    [using theory(field) oneIsNonzero]
+  @generalize-base |
+    fix base: FStar {
+      @base-nonzero |
+        nonzero(base)
+        [by predicate generalize-base]
+      @every-power-nonzero |
+        forall n: Int; nonzero(power(base, n))
+        [using specialize field_power.powerIsNonzero(base) base-nonzero]
+      @generalize-first-exponent |
+        fix first_exponent: Int {
+          @generalize-second-exponent |
+            fix second_exponent: Int {
+              @defined-at-difference |
+                nonzero(base) or nonnegInt(subInt(first_exponent, second_exponent))
+                [using tautology base-nonzero]
+              @defined-at-second-exponent |
+                nonzero(base) or nonnegInt(second_exponent)
+                [using tautology base-nonzero]
+              @defined-at-first-exponent |
+                nonzero(base) or nonnegInt(first_exponent)
+                [using tautology base-nonzero]
+              @defined-at-sum |
+                nonzero(base) or
+                nonnegInt(addInt(subInt(first_exponent, second_exponent), second_exponent))
+                [using tautology base-nonzero]
+              @difference-nonzero |
+                nonzero(power(base, subInt(first_exponent, second_exponent)))
+                [using specialize every-power-nonzero(subInt(first_exponent, second_exponent))]
+              @j-nonzero |
+                nonzero(power(base, second_exponent))
+                [using specialize every-power-nonzero(second_exponent)]
+              @product-of-powers |
+                mul(power(base, subInt(first_exponent, second_exponent)),
+                  power(base, second_exponent)) =
+                  power(base, addInt(subInt(first_exponent, second_exponent), second_exponent))
+                [using specialize split(base, subInt(first_exponent, second_exponent),
+                  second_exponent)]
+              @the-sum-is-i |
+                addInt(subInt(first_exponent, second_exponent), second_exponent) = first_exponent
+                [using polynomial(integer)]
+              @product-is-the-ith-power |
+                mul(power(base, subInt(first_exponent, second_exponent)),
+                  power(base, second_exponent)) =
+                  power(base, first_exponent)
+                [by rewrite the-sum-is-i product-of-powers]
+              @one-times-the-jth |
+                mul(ONE, power(base, second_exponent)) = power(base, second_exponent)
+                [using specialize one-left(power(base, second_exponent))]
+              @given-equal-powers |
+                assume power(base, first_exponent) = power(base, second_exponent) {
+                  @equal |
+                    power(base, first_exponent) = power(base, second_exponent)
+                    [by hypothesis given-equal-powers]
+                  @product-is-the-jth-power |
+                    mul(power(base, subInt(first_exponent, second_exponent)),
+                      power(base, second_exponent)) =
+                      power(base, second_exponent)
+                    [by rewrite equal product-is-the-ith-power]
+                  @product-is-one-times-the-jth |
+                    mul(power(base, subInt(first_exponent, second_exponent)),
+                      power(base, second_exponent)) =
+                      mul(ONE, power(base, second_exponent))
+                    [using chain product-is-the-jth-power one-times-the-jth]
+                  @conclusion-killed |
+                    power(base, subInt(first_exponent, second_exponent)) = ONE
+                    [using specialize cancel(power(base, subInt(first_exponent, second_exponent)),
+                      power(base, second_exponent), ONE) product-is-one-times-the-jth]
+                }
+              @equal-powers-implies-the-difference-kills |
+                power(base, first_exponent) = power(base, second_exponent) ->
+                power(base, subInt(first_exponent, second_exponent)) = ONE
+                [by discharge given-equal-powers]
+              @given-the-difference-kills |
+                assume power(base, subInt(first_exponent, second_exponent)) = ONE {
+                  @kills |
+                    power(base, subInt(first_exponent, second_exponent)) = ONE
+                    [by hypothesis given-the-difference-kills]
+                  @one-times-the-jth-is-the-ith |
+                    mul(ONE, power(base, second_exponent)) = power(base, first_exponent)
+                    [by rewrite kills product-is-the-ith-power]
+                  @conclusion-same |
+                    power(base, first_exponent) = power(base, second_exponent)
+                    [using chain one-times-the-jth-is-the-ith one-times-the-jth]
+                }
+              @the-difference-kills-implies-equal-powers |
+                power(base, subInt(first_exponent, second_exponent)) = ONE ->
+                power(base, first_exponent) = power(base, second_exponent)
+                [by discharge given-the-difference-kills]
+              @conclusion-both-ways |
+                power(base, first_exponent) = power(base, second_exponent) iff
+                power(base, subInt(first_exponent, second_exponent)) = ONE
+                [using tautology equal-powers-implies-the-difference-kills
+                  the-difference-kills-implies-equal-powers]
+            }
+          @discharge-second-exponent |
+            forall second_exponent: Int;
+              power(base, first_exponent) = power(base, second_exponent) iff
+              power(base, subInt(first_exponent, second_exponent)) = ONE
+            [by generalize generalize-second-exponent]
+        }
+      @discharge-first-exponent |
+        forall first_exponent, second_exponent: Int;
+          power(base, first_exponent) = power(base, second_exponent) iff
+          power(base, subInt(first_exponent, second_exponent)) = ONE
+        [by generalize generalize-first-exponent]
+    }
+  @conclusion |
+    forall base: FStar; forall first_exponent, second_exponent: Int;
+      power(base, first_exponent) = power(base, second_exponent) iff
+      power(base, subInt(first_exponent, second_exponent)) = ONE
+    [by generalize generalize-base]
+qed
+
+// -- the cyclic group of the powers -------------------------------------------------------------
+theorem powersAgreeExactlyWhenTheExponentsAreCongruent:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall first_exponent, second_exponent: Int;
+      (power(root, first_exponent) = power(root, second_exponent) iff
+       dividesInt(n, subInt(first_exponent, second_exponent)))
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @kills-exactly-when-divides |
+                forall e: Int; (power(root, e) = ONE iff dividesInt(n, e))
+                [using specialize theOrderDividesExactlyTheKillingExponents(root, n) primitive]
+              @generalize-first-exponent |
+                fix first_exponent: Int {
+                  @generalize-second-exponent |
+                    fix second_exponent: Int {
+                      @defined-at-difference |
+                        nonzero(root) or nonnegInt(subInt(first_exponent, second_exponent))
+                        [using tautology root-nonzero]
+                      @defined-at-second-exponent |
+                        nonzero(root) or nonnegInt(second_exponent)
+                        [using tautology root-nonzero]
+                      @defined-at-first-exponent |
+                        nonzero(root) or nonnegInt(first_exponent)
+                        [using tautology root-nonzero]
+                      @agree |
+                        power(root, first_exponent) = power(root, second_exponent) iff
+                        power(root, subInt(first_exponent, second_exponent)) = ONE
+                        [using specialize twoPowersAgreeExactlyWhenTheirDifferenceKills(root,
+                          first_exponent, second_exponent)]
+                      @difference-kills |
+                        power(root, subInt(first_exponent, second_exponent)) = ONE iff
+                        dividesInt(n, subInt(first_exponent, second_exponent))
+                        [using specialize kills-exactly-when-divides(
+                          subInt(first_exponent, second_exponent))]
+                      @conclusion-at-j |
+                        power(root, first_exponent) = power(root, second_exponent) iff
+                        dividesInt(n, subInt(first_exponent, second_exponent))
+                        [using tautology agree difference-kills]
+                    }
+                  @discharge-second-exponent |
+                    forall second_exponent: Int;
+                      (power(root, first_exponent) = power(root, second_exponent) iff
+                       dividesInt(n, subInt(first_exponent, second_exponent)))
+                    [by generalize generalize-second-exponent]
+                }
+              @discharge-first-exponent |
+                forall first_exponent, second_exponent: Int;
+                  (power(root, first_exponent) = power(root, second_exponent) iff
+                   dividesInt(n, subInt(first_exponent, second_exponent)))
+                [by generalize generalize-first-exponent]
+            }
+          @conclusion-congruent |
+            isPrimitiveRoot(root, n) ->
+            forall first_exponent, second_exponent: Int;
+              (power(root, first_exponent) = power(root, second_exponent) iff
+               dividesInt(n, subInt(first_exponent, second_exponent)))
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall first_exponent, second_exponent: Int;
+            (power(root, first_exponent) = power(root, second_exponent) iff
+             dividesInt(n, subInt(first_exponent, second_exponent)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall first_exponent, second_exponent: Int;
+        (power(root, first_exponent) = power(root, second_exponent) iff
+         dividesInt(n, subInt(first_exponent, second_exponent)))
+    [by generalize generalize-root]
+qed
+
+// Two powers whose exponents differ by less than the order, and are not equal, are distinct:
+// root^i = root^j makes root^(j-i) = 1 at an exponent strictly between 0 and n. So
+// root^0, ..., root^(n-1) are pairwise distinct.
+theorem thePowersBelowTheOrderAreDistinct:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall first_exponent, second_exponent: Int;
+      lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+      lessThanInt(subInt(second_exponent, first_exponent), n) ->
+      power(root, first_exponent) != power(root, second_exponent)
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @minimal |
+                forall m: Int;
+                  lessThanInt(ZERO_INT, m) -> lessThanInt(m, n) -> power(root, m) != ONE
+                [using tautology primitive]
+              @generalize-first-exponent |
+                fix first_exponent: Int {
+                  @generalize-second-exponent |
+                    fix second_exponent: Int {
+                      @defined-at-first-exponent |
+                        nonzero(root) or nonnegInt(first_exponent)
+                        [using tautology root-nonzero]
+                      @defined-at-second-exponent |
+                        nonzero(root) or nonnegInt(second_exponent)
+                        [using tautology root-nonzero]
+                      @defined-at-difference |
+                        nonzero(root) or nonnegInt(subInt(second_exponent, first_exponent))
+                        [using tautology root-nonzero]
+                      @given-difference-positive |
+                        assume lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) {
+                          @difference-positive |
+                            lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent))
+                            [by hypothesis given-difference-positive]
+                          @given-difference-below-n |
+                            assume lessThanInt(subInt(second_exponent, first_exponent), n) {
+                              @difference-below-n |
+                                lessThanInt(subInt(second_exponent, first_exponent), n)
+                                [by hypothesis given-difference-below-n]
+                              @difference-does-not-kill |
+                                power(root, subInt(second_exponent, first_exponent)) != ONE
+                                [using specialize minimal(subInt(second_exponent, first_exponent))
+                                  difference-positive difference-below-n]
+                              @agree |
+                                power(root, second_exponent) = power(root, first_exponent) iff
+                                power(root, subInt(second_exponent, first_exponent)) = ONE
+                                [using specialize twoPowersAgreeExactlyWhenTheirDifferenceKills(
+                                  root, second_exponent, first_exponent)]
+                              @given-equal |
+                                assume power(root, first_exponent) = power(root, second_exponent) {
+                                  @equal |
+                                    power(root, first_exponent) = power(root, second_exponent)
+                                    [by hypothesis given-equal]
+                                  @equal-flipped |
+                                    power(root, second_exponent) = power(root, first_exponent)
+                                    [by symmetry equal]
+                                  @conclusion-difference-kills |
+                                    power(root, subInt(second_exponent, first_exponent)) = ONE
+                                    [using tautology agree equal-flipped]
+                                }
+                              @equal-powers-implies-the-reverse-difference-kills |
+                                power(root, first_exponent) = power(root, second_exponent) ->
+                                power(root, subInt(second_exponent, first_exponent)) = ONE
+                                [by discharge given-equal]
+                              @conclusion-distinct |
+                                power(root, first_exponent) != power(root, second_exponent)
+                                [using tautology equal-powers-implies-the-reverse-difference-kills
+                                  difference-does-not-kill]
+                            }
+                          @conclusion-below-n-distinct |
+                            lessThanInt(subInt(second_exponent, first_exponent), n) ->
+                            power(root, first_exponent) != power(root, second_exponent)
+                            [by discharge given-difference-below-n]
+                        }
+                      @conclusion-positive-distinct |
+                        lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+                        lessThanInt(subInt(second_exponent, first_exponent), n) ->
+                        power(root, first_exponent) != power(root, second_exponent)
+                        [by discharge given-difference-positive]
+                    }
+                  @discharge-second-exponent |
+                    forall second_exponent: Int;
+                      lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+                      lessThanInt(subInt(second_exponent, first_exponent), n) ->
+                      power(root, first_exponent) != power(root, second_exponent)
+                    [by generalize generalize-second-exponent]
+                }
+              @discharge-first-exponent |
+                forall first_exponent, second_exponent: Int;
+                  lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+                  lessThanInt(subInt(second_exponent, first_exponent), n) ->
+                  power(root, first_exponent) != power(root, second_exponent)
+                [by generalize generalize-first-exponent]
+            }
+          @conclusion-distinct-powers |
+            isPrimitiveRoot(root, n) ->
+            forall first_exponent, second_exponent: Int;
+              lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+              lessThanInt(subInt(second_exponent, first_exponent), n) ->
+              power(root, first_exponent) != power(root, second_exponent)
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall first_exponent, second_exponent: Int;
+            lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+            lessThanInt(subInt(second_exponent, first_exponent), n) ->
+            power(root, first_exponent) != power(root, second_exponent)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall first_exponent, second_exponent: Int;
+        lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+        lessThanInt(subInt(second_exponent, first_exponent), n) ->
+        power(root, first_exponent) != power(root, second_exponent)
+    [by generalize generalize-root]
+qed
+
+// Every power of root is a power with exponent in [0, n): reduce the exponent modulo n.
+theorem everyPowerOfAPrimitiveRootIsAPowerBelowTheOrder:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall e: Int; exists reduced_exponent: Int;
+      nonnegInt(reduced_exponent) and
+      lessThanInt(reduced_exponent, n) and
+      power(root, e) = power(root, reduced_exponent)
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @n-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology primitive]
+              @congruent |
+                forall first_exponent, second_exponent: Int;
+                  (power(root, first_exponent) = power(root, second_exponent) iff
+                   dividesInt(n, subInt(first_exponent, second_exponent)))
+                [using specialize powersAgreeExactlyWhenTheExponentsAreCongruent(root, n) primitive]
+              @generalize-e |
+                fix e: Int {
+                  @defined-at-e |
+                    nonzero(root) or nonnegInt(e)
+                    [using tautology root-nonzero]
+                  @division-exists |
+                    exists quotient: Int; exists remainder: Int;
+                      e = addInt(mulInt(n, quotient), remainder) and
+                      nonnegInt(remainder) and
+                      lessThanInt(remainder, n)
+                    [using specialize integer.divisionAlgorithmExists(e, n) n-positive]
+                  @with-witness-quotient |
+                    unpack quotient: Int from division-exists {
+                      @remainder-exists |
+                        exists remainder: Int;
+                          e = addInt(mulInt(n, quotient), remainder) and
+                          nonnegInt(remainder) and
+                          lessThanInt(remainder, n)
+                        [by hypothesis with-witness-quotient]
+                      @with-witness-remainder |
+                        unpack remainder: Int from remainder-exists {
+                          @division-facts |
+                            e = addInt(mulInt(n, quotient), remainder) and
+                            nonnegInt(remainder) and
+                            lessThanInt(remainder, n)
+                            [by hypothesis with-witness-remainder]
+                          @defined-at-remainder |
+                            nonzero(root) or nonnegInt(remainder)
+                            [using tautology root-nonzero]
+                          @the-division |
+                            e = addInt(mulInt(n, quotient), remainder)
+                            [using tautology division-facts]
+                          @the-remainder-is-nonnegative |
+                            nonnegInt(remainder)
+                            [using tautology division-facts]
+                          @the-remainder-is-below-n |
+                            lessThanInt(remainder, n)
+                            [using tautology division-facts]
+                          @subtraction-form |
+                            subInt(addInt(mulInt(n, quotient), remainder), remainder) =
+                              mulInt(n, quotient)
+                            [using polynomial(integer)]
+                          @the-division-flipped |
+                            addInt(mulInt(n, quotient), remainder) = e
+                            [by symmetry the-division]
+                          @difference-is-a-multiple |
+                            subInt(e, remainder) = mulInt(n, quotient)
+                            [by rewrite the-division-flipped subtraction-form]
+                          @n-divides-the-difference |
+                            dividesInt(n, subInt(e, remainder))
+                            [using specialize aCofactorShowsDivisibilityInt(subInt(e, remainder), n,
+                              quotient) difference-is-a-multiple]
+                          @agree-exactly-when-divides |
+                            power(root, e) = power(root, remainder) iff
+                            dividesInt(n, subInt(e, remainder))
+                            [using specialize congruent(e, remainder)]
+                          @the-powers-agree |
+                            power(root, e) = power(root, remainder)
+                            [using tautology agree-exactly-when-divides n-divides-the-difference]
+                          @the-reduction |
+                            nonnegInt(remainder) and
+                            lessThanInt(remainder, n) and
+                            power(root, e) = power(root, remainder)
+                            [using tautology the-remainder-is-nonnegative the-remainder-is-below-n
+                              the-powers-agree]
+                          @conclusion-reduction |
+                            exists reduced_exponent: Int;
+                              nonnegInt(reduced_exponent) and
+                              lessThanInt(reduced_exponent, n) and
+                              power(root, e) = power(root, reduced_exponent)
+                            [by witness(remainder) the-reduction]
+                        }
+                      @conclusion-reduced |
+                        exists reduced_exponent: Int;
+                          nonnegInt(reduced_exponent) and
+                          lessThanInt(reduced_exponent, n) and
+                          power(root, e) = power(root, reduced_exponent)
+                        [by unpacked with-witness-remainder]
+                    }
+                  @conclusion-reduced-at-e |
+                    exists reduced_exponent: Int;
+                      nonnegInt(reduced_exponent) and
+                      lessThanInt(reduced_exponent, n) and
+                      power(root, e) = power(root, reduced_exponent)
+                    [by unpacked with-witness-quotient]
+                }
+              @discharge-e |
+                forall e: Int; exists reduced_exponent: Int;
+                  nonnegInt(reduced_exponent) and
+                  lessThanInt(reduced_exponent, n) and
+                  power(root, e) = power(root, reduced_exponent)
+                [by generalize generalize-e]
+            }
+          @conclusion-reduces |
+            isPrimitiveRoot(root, n) ->
+            forall e: Int; exists reduced_exponent: Int;
+              nonnegInt(reduced_exponent) and
+              lessThanInt(reduced_exponent, n) and
+              power(root, e) = power(root, reduced_exponent)
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall e: Int; exists reduced_exponent: Int;
+            nonnegInt(reduced_exponent) and
+            lessThanInt(reduced_exponent, n) and
+            power(root, e) = power(root, reduced_exponent)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall e: Int; exists reduced_exponent: Int;
+        nonnegInt(reduced_exponent) and
+        lessThanInt(reduced_exponent, n) and
+        power(root, e) = power(root, reduced_exponent)
+    [by generalize generalize-root]
+qed
+
+// root^1 = root, so a root whose order exceeds one cannot be 1.
+theorem aPrimitiveRootOfOrderAboveOneIsNotTheIdentity:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) -> lessThanInt(succInt(ZERO_INT), n) -> root != ONE
+proof
+  @zero-is-nonnegative |
+    nonnegInt(ZERO_INT)
+    [using theory(integer) nonnegZero]
+  @one-is-positive |
+    lessThanInt(ZERO_INT, succInt(ZERO_INT))
+    [using specialize integer.succOfNonnegIsPositive(ZERO_INT) zero-is-nonnegative]
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @defined-at-one |
+            nonzero(root) or nonnegInt(succInt(ZERO_INT))
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @minimal |
+                forall m: Int;
+                  lessThanInt(ZERO_INT, m) -> lessThanInt(m, n) -> power(root, m) != ONE
+                [using tautology primitive]
+              @given-above-one |
+                assume lessThanInt(succInt(ZERO_INT), n) {
+                  @above-one |
+                    lessThanInt(succInt(ZERO_INT), n)
+                    [by hypothesis given-above-one]
+                  @first-power-is-not-one |
+                    power(root, succInt(ZERO_INT)) != ONE
+                    [using specialize minimal(succInt(ZERO_INT)) one-is-positive above-one]
+                  @first-power |
+                    power(root, succInt(ZERO_INT)) = root
+                    [using specialize field_power.powerOne(root) root-nonzero]
+                  @conclusion-not-one |
+                    root != ONE
+                    [by rewrite first-power first-power-is-not-one]
+                }
+              @above-one-implies-not-one |
+                lessThanInt(succInt(ZERO_INT), n) -> root != ONE
+                [by discharge given-above-one]
+            }
+          @primitive-implies-above-one |
+            isPrimitiveRoot(root, n) -> lessThanInt(succInt(ZERO_INT), n) -> root != ONE
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int; isPrimitiveRoot(root, n) -> lessThanInt(succInt(ZERO_INT), n) -> root != ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) -> lessThanInt(succInt(ZERO_INT), n) -> root != ONE
+    [by generalize generalize-root]
+qed
+
+// Every power of root is an n-th root of unity: (root^k)^n = root^(kn) = (root^n)^k = 1.
+theorem everyPowerOfAPrimitiveRootIsAnNthRoot:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) -> forall k: Int; power(power(root, k), n) = ONE
+proof
+  @multiplication-commutes |
+    forall a, b: Int; mulInt(a, b) = mulInt(b, a)
+    [using theory(integer) mulIsCommutative]
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @every-power-nonzero |
+        forall k: Int; nonzero(power(root, k))
+        [using specialize field_power.powerIsNonzero(root) root-nonzero]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @kills-exactly-when-divides |
+                forall e: Int; (power(root, e) = ONE iff dividesInt(n, e))
+                [using specialize theOrderDividesExactlyTheKillingExponents(root, n) primitive]
+              @generalize-k |
+                fix k: Int {
+                  @defined-at-k |
+                    nonzero(root) or nonnegInt(k)
+                    [using tautology root-nonzero]
+                  @defined-at-product |
+                    nonzero(root) or nonnegInt(mulInt(k, n))
+                    [using tautology root-nonzero]
+                  @power-is-nonzero |
+                    nonzero(power(root, k))
+                    [using specialize every-power-nonzero(k)]
+                  @defined-at-the-power |
+                    nonzero(power(root, k)) or nonnegInt(n)
+                    [using tautology power-is-nonzero]
+                  @power-of-a-power |
+                    forall a, b: Int; power(power(root, a), b) = power(root, mulInt(a, b))
+                    [using specialize field_power.powerMul(root) root-nonzero]
+                  @the-power-of-the-power |
+                    power(power(root, k), n) = power(root, mulInt(k, n))
+                    [using specialize power-of-a-power(k, n)]
+                  @product-commutes |
+                    mulInt(k, n) = mulInt(n, k)
+                    [using specialize multiplication-commutes(k, n)]
+                  @n-divides-the-product |
+                    dividesInt(n, mulInt(k, n))
+                    [using specialize aCofactorShowsDivisibilityInt(mulInt(k, n), n, k)
+                      product-commutes]
+                  @kills-exactly-when-divides-the-product |
+                    power(root, mulInt(k, n)) = ONE iff dividesInt(n, mulInt(k, n))
+                    [using specialize kills-exactly-when-divides(mulInt(k, n))]
+                  @the-product-kills |
+                    power(root, mulInt(k, n)) = ONE
+                    [using tautology kills-exactly-when-divides-the-product n-divides-the-product]
+                  @conclusion-root |
+                    power(power(root, k), n) = ONE
+                    [by rewrite the-power-of-the-power the-product-kills]
+                }
+              @discharge-k |
+                forall k: Int; power(power(root, k), n) = ONE
+                [by generalize generalize-k]
+            }
+          @primitive-implies-for-every-k |
+            isPrimitiveRoot(root, n) -> forall k: Int; power(power(root, k), n) = ONE
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int; isPrimitiveRoot(root, n) -> forall k: Int; power(power(root, k), n) = ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) -> forall k: Int; power(power(root, k), n) = ONE
+    [by generalize generalize-root]
+qed
+
+// -- which powers are primitive -----------------------------------------------------------------
+
+// root^k has order n when k a + n b = 1: (root^k)^n = 1, and (root^k)^m = 1 makes n divide k m,
+// hence m.
+theorem aCoprimeExponentGivesAPrimitivePower:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall k, a, b: Int;
+      addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT -> isPrimitiveRoot(power(root, k), n)
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @every-power-nonzero |
+        forall k: Int; nonzero(power(root, k))
+        [using specialize field_power.powerIsNonzero(root) root-nonzero]
+      @power-of-a-power |
+        forall a, b: Int; power(power(root, a), b) = power(root, mulInt(a, b))
+        [using specialize field_power.powerMul(root) root-nonzero]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @n-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology primitive]
+              @kills-exactly-when-divides |
+                forall e: Int; (power(root, e) = ONE iff dividesInt(n, e))
+                [using specialize theOrderDividesExactlyTheKillingExponents(root, n) primitive]
+              @every-power-is-a-root |
+                forall k: Int; power(power(root, k), n) = ONE
+                [using specialize everyPowerOfAPrimitiveRootIsAnNthRoot(root, n) primitive]
+              @generalize-k |
+                fix k: Int {
+                  @generalize-a |
+                    fix a: Int {
+                      @generalize-b |
+                        fix b: Int {
+                          @defined-at-k |
+                            nonzero(root) or nonnegInt(k)
+                            [using tautology root-nonzero]
+                          @power-is-nonzero |
+                            nonzero(power(root, k))
+                            [using specialize every-power-nonzero(k)]
+                          @defined-at-n-for-the-power |
+                            nonzero(power(root, k)) or nonnegInt(n)
+                            [using tautology power-is-nonzero]
+                          @given-combination |
+                            assume addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT {
+                              @combination |
+                                addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT
+                                [by hypothesis given-combination]
+                              @commuted |
+                                addInt(mulInt(n, b), mulInt(k, a)) =
+                                  addInt(mulInt(k, a), mulInt(n, b))
+                                [using polynomial(integer)]
+                              @combination-swapped |
+                                addInt(mulInt(n, b), mulInt(k, a)) = ONE_INT
+                                [using chain commuted combination]
+                              @the-power-is-a-root |
+                                power(power(root, k), n) = ONE
+                                [using specialize every-power-is-a-root(k)]
+                              @generalize-m |
+                                fix m: Int {
+                                  @defined-at-the-multiple |
+                                    nonzero(root) or nonnegInt(mulInt(k, m))
+                                    [using tautology root-nonzero]
+                                  @defined-at-m-for-the-power |
+                                    nonzero(power(root, k)) or nonnegInt(m)
+                                    [using tautology power-is-nonzero]
+                                  @given-m-positive |
+                                    assume lessThanInt(ZERO_INT, m) {
+                                      @m-positive |
+                                        lessThanInt(ZERO_INT, m)
+                                        [by hypothesis given-m-positive]
+                                      @given-m-below-n |
+                                        assume lessThanInt(m, n) {
+                                          @m-below-n |
+                                            lessThanInt(m, n)
+                                            [by hypothesis given-m-below-n]
+                                          @given-m-kills |
+                                            assume power(power(root, k), m) = ONE {
+                                              @m-kills |
+                                                power(power(root, k), m) = ONE
+                                                [by hypothesis given-m-kills]
+                                              @as-a-power-of-the-root |
+                                                power(power(root, k), m) = power(root, mulInt(k, m))
+                                                [using specialize power-of-a-power(k, m)]
+                                              @the-multiple-kills |
+                                                power(root, mulInt(k, m)) = ONE
+                                                [by rewrite as-a-power-of-the-root m-kills]
+                                              @kills-exactly-when-divides-the-multiple |
+                                                power(root, mulInt(k, m)) = ONE iff
+                                                dividesInt(n, mulInt(k, m))
+                                                [using specialize kills-exactly-when-divides(mulInt(k, m))]
+                                              @n-divides-the-multiple |
+                                                dividesInt(n, mulInt(k, m))
+                                                [using tautology kills-exactly-when-divides-the-multiple
+                                                  the-multiple-kills]
+                                              @n-divides-m |
+                                                dividesInt(n, m)
+                                                [using specialize euclidFromBezoutInt(n, k, m, b, a)
+                                                  combination-swapped n-divides-the-multiple]
+                                              @n-at-most-m |
+                                                lessOrEqualInt(n, m)
+                                                [using specialize divisorAtMostInt(n, m) n-positive
+                                                  m-positive n-divides-m]
+                                              @n-below-itself |
+                                                lessThanInt(n, n)
+                                                [using specialize lessOrEqualIntThenLessThanInt(n, m, n)
+                                                  n-at-most-m m-below-n]
+                                              @conclusion-n-is-not-below-itself |
+                                                not lessThanInt(n, n)
+                                                [using specialize integer.lessThanIrreflexive(n)]
+                                            }
+                                          @conclusion-m-does-not-kill |
+                                            power(power(root, k), m) != ONE
+                                            [by contradiction given-m-kills n-below-itself
+                                              conclusion-n-is-not-below-itself]
+                                        }
+                                      @conclusion-below-n-does-not-kill |
+                                        lessThanInt(m, n) -> power(power(root, k), m) != ONE
+                                        [by discharge given-m-below-n]
+                                    }
+                                  @conclusion-positive-does-not-kill |
+                                    lessThanInt(ZERO_INT, m) ->
+                                    lessThanInt(m, n) ->
+                                    power(power(root, k), m) != ONE
+                                    [by discharge given-m-positive]
+                                }
+                              @minimal |
+                                forall m: Int;
+                                  lessThanInt(ZERO_INT, m) ->
+                                  lessThanInt(m, n) ->
+                                  power(power(root, k), m) != ONE
+                                [by generalize generalize-m]
+                              @conclusion-primitive |
+                                isPrimitiveRoot(power(root, k), n)
+                                [using tautology n-positive the-power-is-a-root minimal]
+                            }
+                          @combination-implies-primitive |
+                            addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT ->
+                            isPrimitiveRoot(power(root, k), n)
+                            [by discharge given-combination]
+                        }
+                      @discharge-b |
+                        forall b: Int;
+                          addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT ->
+                          isPrimitiveRoot(power(root, k), n)
+                        [by generalize generalize-b]
+                    }
+                  @discharge-a |
+                    forall a, b: Int;
+                      addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT ->
+                      isPrimitiveRoot(power(root, k), n)
+                    [by generalize generalize-a]
+                }
+              @discharge-k |
+                forall k, a, b: Int;
+                  addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT -> isPrimitiveRoot(power(root, k), n)
+                [by generalize generalize-k]
+            }
+          @primitive-implies-for-every-k |
+            isPrimitiveRoot(root, n) ->
+            forall k, a, b: Int;
+              addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT -> isPrimitiveRoot(power(root, k), n)
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall k, a, b: Int;
+            addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT -> isPrimitiveRoot(power(root, k), n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall k, a, b: Int;
+        addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT -> isPrimitiveRoot(power(root, k), n)
+    [by generalize generalize-root]
+qed
+
+// If root^k has order n then k and n are coprime: a common divisor e of both makes (root^k)^(n/e) =
+// root^(n (k/e)) = 1, so n divides n/e, which forces e to be a unit.
+theorem aPrimitivePowerHasAnExponentCoprimeToTheOrder:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall k: Int; isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @every-power-nonzero |
+        forall k: Int; nonzero(power(root, k))
+        [using specialize field_power.powerIsNonzero(root) root-nonzero]
+      @power-of-a-power |
+        forall a, b: Int; power(power(root, a), b) = power(root, mulInt(a, b))
+        [using specialize field_power.powerMul(root) root-nonzero]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @n-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology primitive]
+              @kills-exactly-when-divides |
+                forall e: Int; (power(root, e) = ONE iff dividesInt(n, e))
+                [using specialize theOrderDividesExactlyTheKillingExponents(root, n) primitive]
+              @generalize-k |
+                fix k: Int {
+                  @defined-at-k |
+                    nonzero(root) or nonnegInt(k)
+                    [using tautology root-nonzero]
+                  @power-is-nonzero |
+                    nonzero(power(root, k))
+                    [using specialize every-power-nonzero(k)]
+                  @defined-at-n-for-the-power |
+                    nonzero(power(root, k)) or nonnegInt(n)
+                    [using tautology power-is-nonzero]
+                  @given-power-primitive |
+                    assume isPrimitiveRoot(power(root, k), n) {
+                      @power-primitive |
+                        isPrimitiveRoot(power(root, k), n)
+                        [by hypothesis given-power-primitive]
+                      @power-kills-exactly-when-divides |
+                        forall e: Int; (power(power(root, k), e) = ONE iff dividesInt(n, e))
+                        [using specialize theOrderDividesExactlyTheKillingExponents(power(root, k),
+                          n) power-primitive]
+                      @generalize-e |
+                        fix e: Int {
+                          @given-divides-k |
+                            assume dividesInt(e, k) {
+                              @k-cofactor-exists |
+                                dividesInt(e, k)
+                                [by hypothesis given-divides-k]
+                              @given-divides-n |
+                                assume dividesInt(e, n) {
+                                  @n-cofactor-exists |
+                                    dividesInt(e, n)
+                                    [by hypothesis given-divides-n]
+                                  @with-witness-k-cofactor |
+                                    unpack k_cofactor: Int from k-cofactor-exists {
+                                      @k-is-a-multiple |
+                                        k = mulInt(e, k_cofactor)
+                                        [by hypothesis with-witness-k-cofactor]
+                                      @with-witness-n-cofactor |
+                                        unpack n_cofactor: Int from n-cofactor-exists {
+                                          @n-is-a-multiple |
+                                            n = mulInt(e, n_cofactor)
+                                            [by hypothesis with-witness-n-cofactor]
+                                          @defined-at-k-times-the-cofactor |
+                                            nonzero(root) or nonnegInt(mulInt(k, n_cofactor))
+                                            [using tautology root-nonzero]
+                                          @defined-at-the-cofactor-for-the-power |
+                                            nonzero(power(root, k)) or nonnegInt(n_cofactor)
+                                            [using tautology power-is-nonzero]
+                                          @swap-the-cofactors |
+                                            mulInt(mulInt(e, k_cofactor), n_cofactor) =
+                                              mulInt(mulInt(e, n_cofactor), k_cofactor)
+                                            [using polynomial(integer)]
+                                          @n-is-a-multiple-flipped |
+                                            mulInt(e, n_cofactor) = n
+                                            [by symmetry n-is-a-multiple]
+                                          @k-is-a-multiple-flipped |
+                                            mulInt(e, k_cofactor) = k
+                                            [by symmetry k-is-a-multiple]
+                                          @swapped-with-n |
+                                            mulInt(mulInt(e, k_cofactor), n_cofactor) =
+                                              mulInt(n, k_cofactor)
+                                            [by rewrite n-is-a-multiple-flipped swap-the-cofactors]
+                                          @k-times-the-cofactor |
+                                            mulInt(k, n_cofactor) = mulInt(n, k_cofactor)
+                                            [by rewrite k-is-a-multiple-flipped swapped-with-n]
+                                          @as-a-power-of-the-root |
+                                            power(power(root, k), n_cofactor) =
+                                              power(root, mulInt(k, n_cofactor))
+                                            [using specialize power-of-a-power(k, n_cofactor)]
+                                          @defined-at-n-times-the-cofactor |
+                                            nonzero(root) or nonnegInt(mulInt(n, k_cofactor))
+                                            [using tautology root-nonzero]
+                                          @as-a-power-of-n |
+                                            power(power(root, k), n_cofactor) =
+                                              power(root, mulInt(n, k_cofactor))
+                                            [by rewrite k-times-the-cofactor as-a-power-of-the-root]
+                                          @the-multiple-is-itself |
+                                            mulInt(n, k_cofactor) = mulInt(n, k_cofactor)
+                                            [using polynomial(integer)]
+                                          @n-divides-its-multiple |
+                                            dividesInt(n, mulInt(n, k_cofactor))
+                                            [using specialize aCofactorShowsDivisibilityInt(
+                                              mulInt(n, k_cofactor), n, k_cofactor)
+                                              the-multiple-is-itself]
+                                          @kills-exactly-when-divides-the-multiple |
+                                            power(root, mulInt(n, k_cofactor)) = ONE iff
+                                            dividesInt(n, mulInt(n, k_cofactor))
+                                            [using specialize kills-exactly-when-divides(
+                                              mulInt(n, k_cofactor))]
+                                          @the-multiple-kills |
+                                            power(root, mulInt(n, k_cofactor)) = ONE
+                                            [using tautology kills-exactly-when-divides-the-multiple
+                                              n-divides-its-multiple]
+                                          @the-cofactor-kills |
+                                            power(power(root, k), n_cofactor) = ONE
+                                            [by rewrite as-a-power-of-n the-multiple-kills]
+                                          @n-divides-the-cofactor-exactly-when |
+                                            power(power(root, k), n_cofactor) = ONE iff
+                                            dividesInt(n, n_cofactor)
+                                            [using specialize power-kills-exactly-when-divides(
+                                              n_cofactor)]
+                                          @quotient-exists |
+                                            dividesInt(n, n_cofactor)
+                                            [using tautology n-divides-the-cofactor-exactly-when
+                                              the-cofactor-kills]
+                                          @with-witness-quotient |
+                                            unpack quotient: Int from quotient-exists {
+                                              @the-cofactor-is-a-multiple |
+                                                n_cofactor = mulInt(n, quotient)
+                                                [by hypothesis with-witness-quotient]
+                                              @n-as-a-product |
+                                                n = mulInt(e, mulInt(n, quotient))
+                                                [by rewrite the-cofactor-is-a-multiple n-is-a-multiple]
+                                              @regrouped |
+                                                mulInt(e, mulInt(n, quotient)) =
+                                                  mulInt(n, mulInt(e, quotient))
+                                                [using polynomial(integer)]
+                                              @n-times-one |
+                                                mulInt(n, ONE_INT) = n
+                                                [using polynomial(integer)]
+                                              @n-as-n-times-the-product |
+                                                mulInt(n, ONE_INT) = mulInt(n, mulInt(e, quotient))
+                                                [using chain n-times-one n-as-a-product regrouped]
+                                              @one-is-a-product |
+                                                ONE_INT = mulInt(e, quotient)
+                                                [using specialize mulIntCancelLeft(n, ONE_INT,
+                                                  mulInt(e, quotient)) n-positive n-as-n-times-the-product]
+                                              @e-divides-one |
+                                                dividesInt(e, ONE_INT)
+                                                [using specialize aCofactorShowsDivisibilityInt(ONE_INT, e,
+                                                  quotient) one-is-a-product]
+                                              @conclusion-e-is-a-unit |
+                                                e = ONE_INT or e = negInt(ONE_INT)
+                                                [using specialize dividesIntOneImpliesUnit(e) e-divides-one]
+                                            }
+                                          @conclusion-e-is-a-unit-for-n |
+                                            e = ONE_INT or e = negInt(ONE_INT)
+                                            [by unpacked with-witness-quotient]
+                                        }
+                                      @conclusion-e-is-a-unit-for-k |
+                                        e = ONE_INT or e = negInt(ONE_INT)
+                                        [by unpacked with-witness-n-cofactor]
+                                    }
+                                  @conclusion-e-is-a-unit-given-both |
+                                    e = ONE_INT or e = negInt(ONE_INT)
+                                    [by unpacked with-witness-k-cofactor]
+                                }
+                              @n-implies-unit |
+                                dividesInt(e, n) -> (e = ONE_INT or e = negInt(ONE_INT))
+                                [by discharge given-divides-n]
+                            }
+                          @k-implies-unit |
+                            dividesInt(e, k) ->
+                            dividesInt(e, n) ->
+                            (e = ONE_INT or e = negInt(ONE_INT))
+                            [by discharge given-divides-k]
+                        }
+                      @common-divisors-are-units |
+                        forall e: Int;
+                          dividesInt(e, k) ->
+                          dividesInt(e, n) ->
+                          (e = ONE_INT or e = negInt(ONE_INT))
+                        [by generalize generalize-e]
+                      @conclusion-coprime |
+                        gcdInt(k, n) = ONE_INT
+                        [using specialize integer.unitDivisorsImplyGcdOne(k, n) n-positive
+                          common-divisors-are-units]
+                    }
+                  @power-primitive-implies-coprime |
+                    isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+                    [by discharge given-power-primitive]
+                }
+              @discharge-k |
+                forall k: Int; isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+                [by generalize generalize-k]
+            }
+          @primitive-implies-for-every-k |
+            isPrimitiveRoot(root, n) ->
+            forall k: Int; isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall k: Int; isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall k: Int; isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+    [by generalize generalize-root]
+qed
+
+// For a nonzero exponent k, root^k is primitive of order n exactly when gcd(k, n) = 1.
+theorem aPowerIsPrimitiveExactlyWhenCoprimeToTheOrder:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall k: Int; k != ZERO_INT -> (isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT)
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @every-power-nonzero |
+        forall second_exponent: Int; nonzero(power(root, second_exponent))
+        [using specialize field_power.powerIsNonzero(root) root-nonzero]
+      @generalize-n |
+        fix n: Int {
+          @defined-at-n |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-nonzero]
+          @given-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-primitive]
+              @n-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology primitive]
+              @generalize-k |
+                fix k: Int {
+                  @defined-at-k |
+                    nonzero(root) or nonnegInt(k)
+                    [using tautology root-nonzero]
+                  @power-is-nonzero |
+                    nonzero(power(root, k))
+                    [using specialize every-power-nonzero(k)]
+                  @defined-at-n-for-the-power |
+                    nonzero(power(root, k)) or nonnegInt(n)
+                    [using tautology power-is-nonzero]
+                  @given-k-nonzero |
+                    assume k != ZERO_INT {
+                      @k-nonzero |
+                        k != ZERO_INT
+                        [by hypothesis given-k-nonzero]
+                      @every-coprime-exponent |
+                        forall second_exponent: Int;
+                          isPrimitiveRoot(power(root, second_exponent), n) ->
+                          gcdInt(second_exponent, n) = ONE_INT
+                        [using specialize aPrimitivePowerHasAnExponentCoprimeToTheOrder(root, n)
+                          primitive]
+                      @every-combination |
+                        forall second_exponent, a, b: Int;
+                          addInt(mulInt(second_exponent, a), mulInt(n, b)) = ONE_INT ->
+                          isPrimitiveRoot(power(root, second_exponent), n)
+                        [using specialize aCoprimeExponentGivesAPrimitivePower(root, n) primitive]
+                      @primitive-power-implies-coprime |
+                        isPrimitiveRoot(power(root, k), n) -> gcdInt(k, n) = ONE_INT
+                        [using specialize every-coprime-exponent(k)]
+                      @gcd-combination-exists |
+                        exists a: Int; exists b: Int;
+                          gcdInt(k, n) = addInt(mulInt(k, a), mulInt(n, b))
+                        [using specialize integer.gcdIsCombination(k, n) k-nonzero n-positive]
+                      @given-coprime |
+                        assume gcdInt(k, n) = ONE_INT {
+                          @coprime |
+                            gcdInt(k, n) = ONE_INT
+                            [by hypothesis given-coprime]
+                          @with-coefficient-a |
+                            unpack a: Int from gcd-combination-exists {
+                              @b-exists |
+                                exists b: Int; gcdInt(k, n) = addInt(mulInt(k, a), mulInt(n, b))
+                                [by hypothesis with-coefficient-a]
+                              @with-coefficient-b |
+                                unpack b: Int from b-exists {
+                                  @the-combination |
+                                    gcdInt(k, n) = addInt(mulInt(k, a), mulInt(n, b))
+                                    [by hypothesis with-coefficient-b]
+                                  @the-combination-flipped |
+                                    addInt(mulInt(k, a), mulInt(n, b)) = gcdInt(k, n)
+                                    [by symmetry the-combination]
+                                  @one-is-the-combination |
+                                    addInt(mulInt(k, a), mulInt(n, b)) = ONE_INT
+                                    [using chain the-combination-flipped coprime]
+                                  @conclusion-a-primitive-power |
+                                    isPrimitiveRoot(power(root, k), n)
+                                    [using specialize every-combination(k, a, b)
+                                      one-is-the-combination]
+                                }
+                              @conclusion-primitive-for-a |
+                                isPrimitiveRoot(power(root, k), n)
+                                [by unpacked with-coefficient-b]
+                            }
+                          @conclusion-primitive-power |
+                            isPrimitiveRoot(power(root, k), n)
+                            [by unpacked with-coefficient-a]
+                        }
+                      @coprime-implies-primitive-power |
+                        gcdInt(k, n) = ONE_INT -> isPrimitiveRoot(power(root, k), n)
+                        [by discharge given-coprime]
+                      @conclusion-both-ways |
+                        isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT
+                        [using tautology primitive-power-implies-coprime
+                          coprime-implies-primitive-power]
+                    }
+                  @k-nonzero-implies-both-ways |
+                    k != ZERO_INT -> (isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT)
+                    [by discharge given-k-nonzero]
+                }
+              @discharge-k |
+                forall k: Int;
+                  k != ZERO_INT -> (isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT)
+                [by generalize generalize-k]
+            }
+          @primitive-implies-for-every-k |
+            isPrimitiveRoot(root, n) ->
+            forall k: Int;
+              k != ZERO_INT -> (isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT)
+            [by discharge given-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall k: Int;
+            k != ZERO_INT -> (isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall k: Int;
+        k != ZERO_INT -> (isPrimitiveRoot(power(root, k), n) iff gcdInt(k, n) = ONE_INT)
+    [by generalize generalize-root]
+qed
