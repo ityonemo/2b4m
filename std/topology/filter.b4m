@@ -1,0 +1,2340 @@
+// std/topology/filter.b4m — FILTERS on the points of a space, neighbourhood filters, and
+// `tendsto`.
+//
+// A FILTER is a family of sets that contains the whole space, contains every superset of each of
+// its members, and contains the intersection of two members. It is the family of "large"
+// sets: the sets a sequence is eventually in, the sets a point has about it, the sets that
+// contain a fixed set. Filters are not required to be proper: the family of all sets is a
+// filter, and `isProper` says the empty set is not a member.
+//
+// A filter is a PRIMITIVE sort whose members are read by `inFilter`, assumed extensional. One
+// construction axiom produces a filter from a specification that holds of the whole space and is
+// closed under supersets and finite intersections. It is a schema because an `oper` cannot take a
+// predicate; the principal filter, the neighbourhood filter and the image filter of a map are its
+// instances.
+//
+// THE POINTS ARE THE TOPOLOGY'S. Filters here are filters on `Element`, the one ambient space of
+// `std/topology.b4m`, and a map is a self-map `Fn`. `tendsto(f, source_filter, target_filter)` says
+// `f` carries the large sets of `target_filter` to large sets of `source_filter`, so it asks
+// nothing of the topology; the topology enters with
+// `neighbourhoodFilter`, where `tendsto` between neighbourhood filters is continuity at a point
+// and a filter `converges` to `a` when it contains every neighbourhood of `a`.
+
+theory topology <<< "std/topology.b4m"
+
+sort Element = topology.Element
+sort Set = topology.Set
+sort Fn = topology.Fn
+sort Filter
+
+const EMPTY_SET = topology.EMPTY_SET
+const WHOLE_SPACE = topology.WHOLE_SPACE
+const IDENTITY_FN = topology.IDENTITY_FN
+
+oper intersection = topology.intersection
+oper closure = topology.closure
+oper apply = topology.apply
+oper compose = topology.compose
+oper preimage = topology.preimage
+
+pred member = topology.member
+pred isNeighbourhood = topology.isNeighbourhood
+pred isHausdorff = topology.isHausdorff
+pred isContinuous = topology.isContinuous
+pred isContinuousAt = topology.isContinuousAt
+
+// -- the filter -------------------------------------------------------------------------
+
+// The PRINCIPAL filter of `A`: the sets containing `A`.
+
+oper principal(A: Set) => Filter:
+  forall B: Set; inFilter(B, principal(A)) iff topology.subset(A, B).
+  existence: thePrincipalFilterExists,
+  uniqueness: thePrincipalFilterIsDetermined
+
+// The NEIGHBOURHOOD filter of `a`: the neighbourhoods of `a`.
+
+oper neighbourhoodFilter(a: Element) => Filter:
+  forall A: Set; inFilter(A, neighbourhoodFilter(a)) iff isNeighbourhood(A, a).
+  existence: theNeighbourhoodFilterExists,
+  uniqueness: theNeighbourhoodFilterIsDetermined
+
+// The IMAGE filter of `source_filter` under `f`: the sets whose preimage is a member of `source_filter`.
+
+oper mapFilter(f: Fn, source_filter: Filter) => Filter:
+  forall B: Set;
+      inFilter(B, mapFilter(f, source_filter)) iff inFilter(preimage(f, B), source_filter).
+  existence: theImageFilterExists,
+  uniqueness: theImageFilterIsDetermined
+
+pred inFilter(A: Set, source_filter: Filter)
+
+// `source_filter` is PROPER: the empty set is not one of its members.
+
+pred isProper(source_filter: Filter) iff (not inFilter(EMPTY_SET, source_filter))
+
+// `source_filter` is FINER than `target_filter`: every member of `target_filter` is a member of `source_filter`.
+
+pred isFinerThan(source_filter: Filter, target_filter: Filter) iff
+  (forall A: Set; inFilter(A, target_filter) -> inFilter(A, source_filter))
+
+// `f` TENDS from `source_filter` to `target_filter`: the preimage of every member of `target_filter` is a member of `source_filter`.
+
+pred tendsto(f: Fn, source_filter: Filter, target_filter: Filter) iff
+  (forall B: Set; inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter))
+
+// `source_filter` CONVERGES to `a`: every neighbourhood of `a` is a member of `source_filter`.
+
+pred converges(source_filter: Filter, a: Element) iff
+  isFinerThan(source_filter, neighbourhoodFilter(a))
+
+// `a` is a CLUSTER point of `source_filter`: it lies in the closure of every member of `source_filter`.
+
+pred isClusterPoint(a: Element, source_filter: Filter) iff
+  (forall A: Set; inFilter(A, source_filter) -> member(a, closure(A)))
+
+axiom theWholeSpaceIsInEveryFilter:
+  forall source_filter: Filter; inFilter(WHOLE_SPACE, source_filter)
+
+axiom aSupersetOfAFilterSetIsInTheFilter:
+  forall source_filter: Filter; forall A, B: Set;
+    inFilter(A, source_filter) -> topology.subset(A, B) -> inFilter(B, source_filter)
+
+axiom theIntersectionOfFilterSetsIsInTheFilter:
+  forall source_filter: Filter; forall A, B: Set;
+    inFilter(A, source_filter) ->
+    inFilter(B, source_filter) ->
+    inFilter(intersection(A, B), source_filter)
+
+// A filter is its members.
+axiom filterExtensionality:
+  forall source_filter, target_filter: Filter;
+    (forall A: Set; inFilter(A, source_filter) iff inFilter(A, target_filter)) ->
+    source_filter = target_filter
+
+// A specification holding of the whole space, closed under supersets and under intersections,
+// is the membership of a filter.
+axiom aFilterWithAGivenSpecificationExists(specification(Set)):
+  specification(WHOLE_SPACE) ->
+  (forall A, B: Set; specification(A) -> topology.subset(A, B) -> specification(B)) ->
+  (forall A, B: Set; specification(A) -> specification(B) -> specification(intersection(A, B))) ->
+  (exists source_filter: Filter; forall A: Set; inFilter(A, source_filter) iff specification(A))
+
+// What this file proves:
+
+intheory aProperFilterHasOnlyNonemptySets
+intheory aFilterIsFinerThanItself
+intheory aFinerFilterOfAFinerFilterIsFiner
+intheory theNeighbourhoodFilterConverges
+intheory aFinerFilterConvergesToTheSameLimit
+intheory aSetBelongsToItsPrincipalFilter
+intheory aSmallerSetHasAFinerPrincipalFilter
+intheory theNeighbourhoodFilterIsProper
+intheory aConvergentProperFilterClustersAtItsLimit
+intheory aProperFilterConvergesToAtMostOnePointInAHausdorffSpace
+intheory theIdentityTendsFromAFilterToItself
+intheory aCompositeTendsAlongTheTwoFilters
+intheory aMapTendsFromFToGIffTheImageFilterIsFinerThanG
+intheory aMapIsContinuousAtAPointIffItTendsAlongNeighbourhoodFilters
+intheory aMapTendingFromAFilterTendsFromAnyFinerFilter
+intheory aContinuousMapCarriesAConvergentFilterToTheImagePoint
+intheory aMapIsContinuousIffItTendsAlongTheNeighbourhoodFiltersAtEveryPoint
+
+// -- what the definitions owe -------------------------------------------------------------------
+lemma filtersWithTheSameSpecificationAreEqual(specification(Set)):
+  forall source_filter, target_filter: Filter;
+    (forall A: Set; inFilter(A, source_filter) iff specification(A)) ->
+    (forall A: Set; inFilter(A, target_filter) iff specification(A)) ->
+    source_filter = target_filter
+proof
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: Filter {
+          @given-set-x-is-described |
+            assume forall A: Set; inFilter(A, source_filter) iff specification(A) {
+              @set-x-is-described |
+                forall A: Set; inFilter(A, source_filter) iff specification(A)
+                [by hypothesis given-set-x-is-described]
+              @given-set-y-is-described |
+                assume forall A: Set; inFilter(A, target_filter) iff specification(A) {
+                  @set-y-is-described |
+                    forall A: Set; inFilter(A, target_filter) iff specification(A)
+                    [by hypothesis given-set-y-is-described]
+                  @generalize-set-a |
+                    fix A: Set {
+                      @set-x-at-a |
+                        inFilter(A, source_filter) iff specification(A)
+                        [using specialize set-x-is-described(A)]
+                      @set-y-at-a |
+                        inFilter(A, target_filter) iff specification(A)
+                        [using specialize set-y-is-described(A)]
+                      @conclusion-same-member-at-a |
+                        inFilter(A, source_filter) iff inFilter(A, target_filter)
+                        [using tautology set-x-at-a set-y-at-a]
+                    }
+                  @discharge-set-a |
+                    forall A: Set; inFilter(A, source_filter) iff inFilter(A, target_filter)
+                    [by generalize generalize-set-a]
+                  @conclusion-the-filters-are-equal |
+                    source_filter = target_filter
+                    [using specialize filterExtensionality(source_filter, target_filter)
+                      discharge-set-a]
+                }
+              @set-y-described-implies-equal |
+                (forall A: Set; inFilter(A, target_filter) iff specification(A)) ->
+                source_filter = target_filter
+                [by discharge given-set-y-is-described]
+            }
+          @set-x-described-implies-equal |
+            (forall A: Set; inFilter(A, source_filter) iff specification(A)) ->
+            (forall A: Set; inFilter(A, target_filter) iff specification(A)) ->
+            source_filter = target_filter
+            [by discharge given-set-x-is-described]
+        }
+      @discharge-target-filter |
+        forall target_filter: Filter;
+          (forall A: Set; inFilter(A, source_filter) iff specification(A)) ->
+          (forall A: Set; inFilter(A, target_filter) iff specification(A)) ->
+          source_filter = target_filter
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter, target_filter: Filter;
+      (forall A: Set; inFilter(A, source_filter) iff specification(A)) ->
+      (forall A: Set; inFilter(A, target_filter) iff specification(A)) ->
+      source_filter = target_filter
+    [by generalize generalize-source-filter]
+qed
+
+// The principal filter is given by the specification "contains the set", which is closed under
+// supersets and intersections.
+lemma thePrincipalFilterExists:
+  forall A: Set; exists source_filter: Filter; forall B: Set;
+    inFilter(B, source_filter) iff topology.subset(A, B)
+proof
+  @generalize-set-a |
+    fix A: Set {
+      @generalize-a |
+        fix a: Element {
+          @x-in-the-whole-space |
+            member(a, WHOLE_SPACE)
+            [using specialize topology.everyPointIsInTheWholeSpace(a)]
+          @conclusion-member-in-the-whole-space |
+            member(a, A) -> member(a, WHOLE_SPACE)
+            [using tautology x-in-the-whole-space]
+        }
+      @a-in-the-whole-space |
+        topology.subset(A, WHOLE_SPACE)
+        [by generalize generalize-a]
+      @generalize-set-b |
+        fix B: Set {
+          @generalize-set-a2 |
+            fix A2: Set {
+              @conclusion-containing-b-and-below-set-a2 |
+                topology.subset(A, B) -> topology.subset(B, A2) -> topology.subset(A, A2)
+                [using specialize topology.subsetsCompose(A, B, A2)]
+            }
+          @discharge-set-a2 |
+            forall A2: Set;
+              topology.subset(A, B) -> topology.subset(B, A2) -> topology.subset(A, A2)
+            [by generalize generalize-set-a2]
+        }
+      @closed-under-supersets |
+        forall B, A2: Set; topology.subset(A, B) -> topology.subset(B, A2) -> topology.subset(A, A2)
+        [by generalize generalize-set-b]
+      @generalize-set-b2 |
+        fix B2: Set {
+          @generalize-set-a3 |
+            fix A3: Set {
+              @conclusion-containing-both |
+                topology.subset(A, B2) ->
+                topology.subset(A, A3) ->
+                topology.subset(A, intersection(B2, A3))
+                [using specialize topology.aSetBelowTwoSetsIsBelowTheirIntersection(A, B2, A3)]
+            }
+          @discharge-set-a3 |
+            forall A3: Set;
+              topology.subset(A, B2) ->
+              topology.subset(A, A3) ->
+              topology.subset(A, intersection(B2, A3))
+            [by generalize generalize-set-a3]
+        }
+      @closed-under-intersections |
+        forall B2, A3: Set;
+          topology.subset(A, B2) ->
+          topology.subset(A, A3) ->
+          topology.subset(A, intersection(B2, A3))
+        [by generalize generalize-set-b2]
+      @conclusion-the-filter-exists |
+        exists source_filter: Filter; forall B: Set;
+          inFilter(B, source_filter) iff topology.subset(A, B)
+        [using instantiation aFilterWithAGivenSpecificationExists(
+          (fun B: Set => topology.subset(A, B))) a-in-the-whole-space closed-under-supersets
+          closed-under-intersections]
+    }
+  @conclusion |
+    forall A: Set; exists source_filter: Filter; forall B: Set;
+      inFilter(B, source_filter) iff topology.subset(A, B)
+    [by generalize generalize-set-a]
+qed
+
+// Two filters with the same specification have the same sets, so they are equal.
+lemma thePrincipalFilterIsDetermined:
+  forall A: Set; forall source_filter, target_filter: Filter;
+    (forall B: Set; inFilter(B, source_filter) iff topology.subset(A, B)) ->
+    (forall B: Set; inFilter(B, target_filter) iff topology.subset(A, B)) ->
+    source_filter = target_filter
+proof
+  @generalize-set-a |
+    fix A: Set {
+      @conclusion-at-a |
+        forall source_filter, target_filter: Filter;
+          (forall B: Set; inFilter(B, source_filter) iff topology.subset(A, B)) ->
+          (forall B: Set; inFilter(B, target_filter) iff topology.subset(A, B)) ->
+          source_filter = target_filter
+        [using instantiation filtersWithTheSameSpecificationAreEqual(
+          (fun B: Set => topology.subset(A, B)))]
+    }
+  @conclusion |
+    forall A: Set; forall source_filter, target_filter: Filter;
+      (forall B: Set; inFilter(B, source_filter) iff topology.subset(A, B)) ->
+      (forall B: Set; inFilter(B, target_filter) iff topology.subset(A, B)) ->
+      source_filter = target_filter
+    [by generalize generalize-set-a]
+qed
+
+// The neighbourhoods of a point contain the whole space and are closed under supersets and
+// intersections.
+lemma theNeighbourhoodFilterExists:
+  forall a: Element; exists source_filter: Filter; forall Superset: Set;
+    inFilter(Superset, source_filter) iff isNeighbourhood(Superset, a)
+proof
+  @generalize-a |
+    fix a: Element {
+      @the-whole-space-is-a-neighbourhood |
+        isNeighbourhood(WHOLE_SPACE, a)
+        [using specialize topology.theWholeSpaceIsANeighbourhoodOfEveryPoint(a)]
+      @generalize-neighbourhood |
+        fix Neighbourhood: Set {
+          @generalize-superset |
+            fix Superset: Set {
+              @conclusion-superset |
+                isNeighbourhood(Neighbourhood, a) ->
+                topology.subset(Neighbourhood, Superset) ->
+                isNeighbourhood(Superset, a)
+                [using specialize topology.aSupersetOfANeighbourhoodIsANeighbourhood(Neighbourhood,
+                  Superset, a)]
+            }
+          @discharge-superset |
+            forall Superset: Set;
+              isNeighbourhood(Neighbourhood, a) ->
+              topology.subset(Neighbourhood, Superset) ->
+              isNeighbourhood(Superset, a)
+            [by generalize generalize-superset]
+        }
+      @closed-under-supersets |
+        forall Neighbourhood, Superset: Set;
+          isNeighbourhood(Neighbourhood, a) ->
+          topology.subset(Neighbourhood, Superset) ->
+          isNeighbourhood(Superset, a)
+        [by generalize generalize-neighbourhood]
+      @generalize-first-neighbourhood |
+        fix FirstNeighbourhood: Set {
+          @generalize-second-neighbourhood |
+            fix SecondNeighbourhood: Set {
+              @conclusion-meet |
+                isNeighbourhood(FirstNeighbourhood, a) ->
+                isNeighbourhood(SecondNeighbourhood, a) ->
+                isNeighbourhood(intersection(FirstNeighbourhood, SecondNeighbourhood), a)
+                [using specialize topology.twoNeighbourhoodsOfAPointMeetInANeighbourhood(
+                  FirstNeighbourhood, SecondNeighbourhood, a)]
+            }
+          @discharge-second-neighbourhood |
+            forall SecondNeighbourhood: Set;
+              isNeighbourhood(FirstNeighbourhood, a) ->
+              isNeighbourhood(SecondNeighbourhood, a) ->
+              isNeighbourhood(intersection(FirstNeighbourhood, SecondNeighbourhood), a)
+            [by generalize generalize-second-neighbourhood]
+        }
+      @closed-under-intersections |
+        forall FirstNeighbourhood, SecondNeighbourhood: Set;
+          isNeighbourhood(FirstNeighbourhood, a) ->
+          isNeighbourhood(SecondNeighbourhood, a) ->
+          isNeighbourhood(intersection(FirstNeighbourhood, SecondNeighbourhood), a)
+        [by generalize generalize-first-neighbourhood]
+      @conclusion-the-filter-exists |
+        exists source_filter: Filter; forall Superset: Set;
+          inFilter(Superset, source_filter) iff isNeighbourhood(Superset, a)
+        [using instantiation aFilterWithAGivenSpecificationExists(
+          (fun Superset: Set => isNeighbourhood(Superset, a))) the-whole-space-is-a-neighbourhood
+          closed-under-supersets closed-under-intersections]
+    }
+  @conclusion |
+    forall a: Element; exists source_filter: Filter; forall Superset: Set;
+      inFilter(Superset, source_filter) iff isNeighbourhood(Superset, a)
+    [by generalize generalize-a]
+qed
+
+// Two filters whose sets are the neighbourhoods of the point have the same sets, so they are
+// equal.
+lemma theNeighbourhoodFilterIsDetermined:
+  forall a: Element; forall source_filter, target_filter: Filter;
+    (forall Neighbourhood: Set;
+       inFilter(Neighbourhood, source_filter) iff isNeighbourhood(Neighbourhood, a)) ->
+    (forall Neighbourhood: Set;
+       inFilter(Neighbourhood, target_filter) iff isNeighbourhood(Neighbourhood, a)) ->
+    source_filter = target_filter
+proof
+  @generalize-a |
+    fix a: Element {
+      @conclusion-at-a |
+        forall source_filter, target_filter: Filter;
+          (forall Neighbourhood: Set;
+             inFilter(Neighbourhood, source_filter) iff isNeighbourhood(Neighbourhood, a)) ->
+          (forall Neighbourhood: Set;
+             inFilter(Neighbourhood, target_filter) iff isNeighbourhood(Neighbourhood, a)) ->
+          source_filter = target_filter
+        [using instantiation filtersWithTheSameSpecificationAreEqual(
+          (fun Neighbourhood: Set => isNeighbourhood(Neighbourhood, a)))]
+    }
+  @conclusion |
+    forall a: Element; forall source_filter, target_filter: Filter;
+      (forall Neighbourhood: Set;
+         inFilter(Neighbourhood, source_filter) iff isNeighbourhood(Neighbourhood, a)) ->
+      (forall Neighbourhood: Set;
+         inFilter(Neighbourhood, target_filter) iff isNeighbourhood(Neighbourhood, a)) ->
+      source_filter = target_filter
+    [by generalize generalize-a]
+qed
+
+// The sets whose preimage is in the filter form a specification closed under supersets and
+// intersections.
+lemma theImageFilterExists:
+  forall f: Fn; forall source_filter: Filter; exists target_filter: Filter; forall B: Set;
+    inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @the-whole-space-is-in-set-x |
+            inFilter(WHOLE_SPACE, source_filter)
+            [using specialize theWholeSpaceIsInEveryFilter(source_filter)]
+          @the-preimage-of-the-whole-space |
+            preimage(f, WHOLE_SPACE) = WHOLE_SPACE
+            [using specialize topology.thePreimageOfTheWholeSpaceIsTheWholeSpace(f)]
+          @the-preimage-of-the-whole-space-is-large |
+            inFilter(preimage(f, WHOLE_SPACE), source_filter)
+            [by rewrite the-preimage-of-the-whole-space the-whole-space-is-in-set-x]
+          @generalize-set-b |
+            fix B: Set {
+              @generalize-set-a |
+                fix A: Set {
+                  @given-the-preimage-of-b-is-large |
+                    assume inFilter(preimage(f, B), source_filter) {
+                      @the-preimage-of-b-is-large |
+                        inFilter(preimage(f, B), source_filter)
+                        [by hypothesis given-the-preimage-of-b-is-large]
+                      @given-b-in-set-a |
+                        assume topology.subset(B, A) {
+                          @b-in-set-a |
+                            topology.subset(B, A)
+                            [by hypothesis given-b-in-set-a]
+                          @the-preimages-are-nested |
+                            topology.subset(preimage(f, B), preimage(f, A))
+                            [using specialize topology.thePreimageIsMonotone(f, B, A) b-in-set-a]
+                          @conclusion-the-preimage-of-set-a-is-large |
+                            inFilter(preimage(f, A), source_filter)
+                            [using specialize aSupersetOfAFilterSetIsInTheFilter(source_filter,
+                              preimage(f, B), preimage(f, A)) the-preimage-of-b-is-large
+                              the-preimages-are-nested]
+                        }
+                      @b-in-set-a-implies-large |
+                        topology.subset(B, A) -> inFilter(preimage(f, A), source_filter)
+                        [by discharge given-b-in-set-a]
+                    }
+                  @conclusion-large-implies-superset-large |
+                    inFilter(preimage(f, B), source_filter) ->
+                    topology.subset(B, A) ->
+                    inFilter(preimage(f, A), source_filter)
+                    [by discharge given-the-preimage-of-b-is-large]
+                }
+              @discharge-set-a |
+                forall A: Set;
+                  inFilter(preimage(f, B), source_filter) ->
+                  topology.subset(B, A) ->
+                  inFilter(preimage(f, A), source_filter)
+                [by generalize generalize-set-a]
+            }
+          @closed-under-supersets |
+            forall B, A: Set;
+              inFilter(preimage(f, B), source_filter) ->
+              topology.subset(B, A) ->
+              inFilter(preimage(f, A), source_filter)
+            [by generalize generalize-set-b]
+          @generalize-set-b2 |
+            fix B2: Set {
+              @generalize-set-a3 |
+                fix A3: Set {
+                  @given-the-preimage-of-set-b2-is-large |
+                    assume inFilter(preimage(f, B2), source_filter) {
+                      @the-preimage-of-set-b2-is-large |
+                        inFilter(preimage(f, B2), source_filter)
+                        [by hypothesis given-the-preimage-of-set-b2-is-large]
+                      @given-the-preimage-of-set-a3-is-large |
+                        assume inFilter(preimage(f, A3), source_filter) {
+                          @the-preimage-of-set-a3-is-large |
+                            inFilter(preimage(f, A3), source_filter)
+                            [by hypothesis given-the-preimage-of-set-a3-is-large]
+                          @the-meet-of-the-preimages-is-large |
+                            inFilter(intersection(preimage(f, B2), preimage(f, A3)), source_filter)
+                            [using specialize theIntersectionOfFilterSetsIsInTheFilter(
+                              source_filter, preimage(f, B2), preimage(f, A3))
+                              the-preimage-of-set-b2-is-large the-preimage-of-set-a3-is-large]
+                          @the-preimage-of-the-meet |
+                            preimage(f, intersection(B2, A3)) =
+                              intersection(preimage(f, B2), preimage(f, A3))
+                            [using specialize topology.thePreimageOfAnIntersectionIsTheIntersectionOfPreimages(
+                              f, B2, A3)]
+                          @conclusion-the-preimage-of-the-meet-is-large |
+                            inFilter(preimage(f, intersection(B2, A3)), source_filter)
+                            [by rewrite the-preimage-of-the-meet the-meet-of-the-preimages-is-large]
+                        }
+                      @set-a3-large-implies-meet-large |
+                        inFilter(preimage(f, A3), source_filter) ->
+                        inFilter(preimage(f, intersection(B2, A3)), source_filter)
+                        [by discharge given-the-preimage-of-set-a3-is-large]
+                    }
+                  @conclusion-set-b2-large-implies-meet-large |
+                    inFilter(preimage(f, B2), source_filter) ->
+                    inFilter(preimage(f, A3), source_filter) ->
+                    inFilter(preimage(f, intersection(B2, A3)), source_filter)
+                    [by discharge given-the-preimage-of-set-b2-is-large]
+                }
+              @discharge-set-a3 |
+                forall A3: Set;
+                  inFilter(preimage(f, B2), source_filter) ->
+                  inFilter(preimage(f, A3), source_filter) ->
+                  inFilter(preimage(f, intersection(B2, A3)), source_filter)
+                [by generalize generalize-set-a3]
+            }
+          @closed-under-intersections |
+            forall B2, A3: Set;
+              inFilter(preimage(f, B2), source_filter) ->
+              inFilter(preimage(f, A3), source_filter) ->
+              inFilter(preimage(f, intersection(B2, A3)), source_filter)
+            [by generalize generalize-set-b2]
+          @conclusion-the-filter-exists |
+            exists target_filter: Filter; forall B: Set;
+              inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)
+            [using instantiation aFilterWithAGivenSpecificationExists(
+              (fun B: Set => inFilter(preimage(f, B), source_filter)))
+              the-preimage-of-the-whole-space-is-large closed-under-supersets
+              closed-under-intersections]
+        }
+      @discharge-source-filter |
+        forall source_filter: Filter; exists target_filter: Filter; forall B: Set;
+          inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    forall f: Fn; forall source_filter: Filter; exists target_filter: Filter; forall B: Set;
+      inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)
+    [by generalize generalize-f]
+qed
+
+// Two filters whose sets are those with a preimage in the filter have the same sets, so they are
+// equal.
+lemma theImageFilterIsDetermined:
+  forall f: Fn; forall source_filter: Filter; forall target_filter, other_source_filter: Filter;
+    (forall B: Set; inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)) ->
+    (forall B: Set; inFilter(B, other_source_filter) iff inFilter(preimage(f, B), source_filter)) ->
+    target_filter = other_source_filter
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @conclusion-at-set-x-and-set-x-filter |
+            forall target_filter, other_source_filter: Filter;
+              (forall B: Set;
+                 inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)) ->
+              (forall B: Set;
+                 inFilter(B, other_source_filter) iff inFilter(preimage(f, B), source_filter)) ->
+              target_filter = other_source_filter
+            [using instantiation filtersWithTheSameSpecificationAreEqual(
+              (fun B: Set => inFilter(preimage(f, B), source_filter)))]
+        }
+      @discharge-source-filter |
+        forall source_filter: Filter; forall target_filter, other_source_filter: Filter;
+          (forall B: Set; inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)) ->
+          (forall B: Set;
+             inFilter(B, other_source_filter) iff inFilter(preimage(f, B), source_filter)) ->
+          target_filter = other_source_filter
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    forall f: Fn; forall source_filter: Filter; forall target_filter, other_source_filter: Filter;
+      (forall B: Set; inFilter(B, target_filter) iff inFilter(preimage(f, B), source_filter)) ->
+      (forall B: Set;
+         inFilter(B, other_source_filter) iff inFilter(preimage(f, B), source_filter)) ->
+      target_filter = other_source_filter
+    [by generalize generalize-f]
+qed
+
+// Membership in the neighbourhood filter, in the form a proof reads.
+lemma inNeighbourhoodFilterIffNeighbourhood:
+  forall a: Element; forall Neighbourhood: Set;
+    inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-neighbourhood |
+        fix Neighbourhood: Set {
+          @conclusion-membership-at-neighbourhood |
+            inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+            [using specialize definition(neighbourhoodFilter)(a, Neighbourhood)]
+        }
+      @discharge-neighbourhood |
+        forall Neighbourhood: Set;
+          inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+        [by generalize generalize-neighbourhood]
+    }
+  @conclusion |
+    forall a: Element; forall Neighbourhood: Set;
+      inFilter(Neighbourhood, neighbourhoodFilter(a)) iff isNeighbourhood(Neighbourhood, a)
+    [by generalize generalize-a]
+qed
+
+// Membership in the principal filter is the specification "contains the set".
+lemma aSetIsInThePrincipalFilterIffItContainsTheSet:
+  forall A: Set; forall B: Set; inFilter(B, principal(A)) iff topology.subset(A, B)
+proof
+  @generalize-set-a |
+    fix A: Set {
+      @generalize-set-b |
+        fix B: Set {
+          @conclusion-membership-at-b |
+            inFilter(B, principal(A)) iff topology.subset(A, B)
+            [using specialize definition(principal)(A, B)]
+        }
+      @discharge-set-b |
+        forall B: Set; inFilter(B, principal(A)) iff topology.subset(A, B)
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; inFilter(B, principal(A)) iff topology.subset(A, B)
+    [by generalize generalize-set-a]
+qed
+
+// A filter containing the empty set contains every set, so a proper filter does not contain it.
+theorem aProperFilterHasOnlyNonemptySets:
+  forall source_filter: Filter; forall A: Set;
+    isProper(source_filter) -> inFilter(A, source_filter) -> exists a: Element; member(a, A)
+proof
+  @proper-means |
+    forall target_filter: Filter;
+      isProper(target_filter) iff (not inFilter(EMPTY_SET, target_filter))
+    [by definition isProper]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-set-a |
+        fix A: Set {
+          @given-set-x-is-proper |
+            assume isProper(source_filter) {
+              @set-x-is-proper |
+                isProper(source_filter)
+                [by hypothesis given-set-x-is-proper]
+              @proper-at-set-x |
+                isProper(source_filter) iff (not inFilter(EMPTY_SET, source_filter))
+                [using specialize proper-means(source_filter)]
+              @the-empty-set-is-not-large |
+                not inFilter(EMPTY_SET, source_filter)
+                [using tautology proper-at-set-x set-x-is-proper]
+              @given-a-is-large |
+                assume inFilter(A, source_filter) {
+                  @a-is-large |
+                    inFilter(A, source_filter)
+                    [by hypothesis given-a-is-large]
+                  @given-a-has-no-point |
+                    assume not (exists a: Element; member(a, A)) {
+                      @a-has-no-point |
+                        not (exists a: Element; member(a, A))
+                        [by hypothesis given-a-has-no-point]
+                      @every-point-is-outside-a |
+                        forall a: Element; not member(a, A)
+                        [using quantifier_negation a-has-no-point]
+                      @generalize-a |
+                        fix a: Element {
+                          @x-is-outside-a |
+                            not member(a, A)
+                            [using specialize every-point-is-outside-a(a)]
+                          @x-is-outside-the-empty-set |
+                            not member(a, EMPTY_SET)
+                            [using specialize topology.emptySetMember(a)]
+                          @conclusion-same-member-at-a |
+                            member(a, A) iff member(a, EMPTY_SET)
+                            [using tautology x-is-outside-a x-is-outside-the-empty-set]
+                        }
+                      @discharge-a |
+                        forall a: Element; member(a, A) iff member(a, EMPTY_SET)
+                        [by generalize generalize-a]
+                      @a-is-the-empty-set |
+                        A = EMPTY_SET
+                        [using specialize topology.sameMembersMeansEqual(A, EMPTY_SET) discharge-a]
+                      @the-empty-set-is-large |
+                        inFilter(EMPTY_SET, source_filter)
+                        [by rewrite a-is-the-empty-set a-is-large]
+                      @conclusion-the-empty-set-is-not-large-again |
+                        not inFilter(EMPTY_SET, source_filter)
+                        [using tautology the-empty-set-is-not-large]
+                    }
+                  @not-no-point |
+                    not not (exists a: Element; member(a, A))
+                    [by contradiction given-a-has-no-point the-empty-set-is-large
+                      conclusion-the-empty-set-is-not-large-again]
+                  @conclusion-a-has-a-point |
+                    exists a: Element; member(a, A)
+                    [by double_negation not-no-point]
+                }
+              @conclusion-large-implies-a-point |
+                inFilter(A, source_filter) -> exists a: Element; member(a, A)
+                [by discharge given-a-is-large]
+            }
+          @conclusion-proper-implies-large-has-a-point |
+            isProper(source_filter) -> inFilter(A, source_filter) -> exists a: Element; member(a, A)
+            [by discharge given-set-x-is-proper]
+        }
+      @discharge-set-a |
+        forall A: Set;
+          isProper(source_filter) -> inFilter(A, source_filter) -> exists a: Element; member(a, A)
+        [by generalize generalize-set-a]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall A: Set;
+      isProper(source_filter) -> inFilter(A, source_filter) -> exists a: Element; member(a, A)
+    [by generalize generalize-source-filter]
+qed
+
+// Every set of the filter is a set of the filter.
+theorem aFilterIsFinerThanItself:
+  forall source_filter: Filter; isFinerThan(source_filter, source_filter)
+proof
+  @finer-means |
+    forall target_filter, other_source_filter: Filter;
+      isFinerThan(target_filter, other_source_filter) iff
+      (forall A: Set; inFilter(A, other_source_filter) -> inFilter(A, target_filter))
+    [by definition isFinerThan]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-set-a |
+        fix A: Set {
+          @conclusion-large-implies-large |
+            inFilter(A, source_filter) -> inFilter(A, source_filter)
+            [using tautology]
+        }
+      @every-large-set-is-large |
+        forall A: Set; inFilter(A, source_filter) -> inFilter(A, source_filter)
+        [by generalize generalize-set-a]
+      @finer-at-set-x |
+        isFinerThan(source_filter, source_filter) iff
+        (forall A: Set; inFilter(A, source_filter) -> inFilter(A, source_filter))
+        [using specialize finer-means(source_filter, source_filter)]
+      @conclusion-set-x-is-finer-than-itself |
+        isFinerThan(source_filter, source_filter)
+        [using tautology finer-at-set-x every-large-set-is-large]
+    }
+  @conclusion |
+    forall source_filter: Filter; isFinerThan(source_filter, source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// Chain the two inclusions of sets.
+theorem aFinerFilterOfAFinerFilterIsFiner:
+  forall source_filter, target_filter, other_source_filter: Filter;
+    isFinerThan(source_filter, target_filter) ->
+    isFinerThan(target_filter, other_source_filter) ->
+    isFinerThan(source_filter, other_source_filter)
+proof
+  @finer-means |
+    forall other_target_filter, third_source_filter: Filter;
+      isFinerThan(other_target_filter, third_source_filter) iff
+      (forall A: Set; inFilter(A, third_source_filter) -> inFilter(A, other_target_filter))
+    [by definition isFinerThan]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: Filter {
+          @generalize-other-source-filter |
+            fix other_source_filter: Filter {
+              @given-set-x-is-finer-than-set-y |
+                assume isFinerThan(source_filter, target_filter) {
+                  @set-x-is-finer-than-set-y |
+                    isFinerThan(source_filter, target_filter)
+                    [by hypothesis given-set-x-is-finer-than-set-y]
+                  @finer-at-set-x-set-y |
+                    isFinerThan(source_filter, target_filter) iff
+                    (forall A: Set; inFilter(A, target_filter) -> inFilter(A, source_filter))
+                    [using specialize finer-means(source_filter, target_filter)]
+                  @set-y-sets-are-set-x-sets |
+                    forall A: Set; inFilter(A, target_filter) -> inFilter(A, source_filter)
+                    [using tautology finer-at-set-x-set-y set-x-is-finer-than-set-y]
+                  @given-set-y-is-finer-than-set-x2 |
+                    assume isFinerThan(target_filter, other_source_filter) {
+                      @set-y-is-finer-than-set-x2 |
+                        isFinerThan(target_filter, other_source_filter)
+                        [by hypothesis given-set-y-is-finer-than-set-x2]
+                      @finer-at-set-y-set-x2 |
+                        isFinerThan(target_filter, other_source_filter) iff
+                        (forall A: Set;
+                           inFilter(A, other_source_filter) -> inFilter(A, target_filter))
+                        [using specialize finer-means(target_filter, other_source_filter)]
+                      @set-x2-sets-are-set-y-sets |
+                        forall A: Set;
+                          inFilter(A, other_source_filter) -> inFilter(A, target_filter)
+                        [using tautology finer-at-set-y-set-x2 set-y-is-finer-than-set-x2]
+                      @generalize-set-a |
+                        fix A: Set {
+                          @set-x2-large-implies-set-y-large |
+                            inFilter(A, other_source_filter) -> inFilter(A, target_filter)
+                            [using specialize set-x2-sets-are-set-y-sets(A)]
+                          @set-y-large-implies-set-x-large |
+                            inFilter(A, target_filter) -> inFilter(A, source_filter)
+                            [using specialize set-y-sets-are-set-x-sets(A)]
+                          @conclusion-set-x2-large-implies-set-x-large |
+                            inFilter(A, other_source_filter) -> inFilter(A, source_filter)
+                            [using tautology set-x2-large-implies-set-y-large
+                              set-y-large-implies-set-x-large]
+                        }
+                      @set-x2-sets-are-set-x-sets |
+                        forall A: Set;
+                          inFilter(A, other_source_filter) -> inFilter(A, source_filter)
+                        [by generalize generalize-set-a]
+                      @finer-at-set-x-set-x2 |
+                        isFinerThan(source_filter, other_source_filter) iff
+                        (forall A: Set;
+                           inFilter(A, other_source_filter) -> inFilter(A, source_filter))
+                        [using specialize finer-means(source_filter, other_source_filter)]
+                      @conclusion-set-x-is-finer-than-set-x2 |
+                        isFinerThan(source_filter, other_source_filter)
+                        [using tautology finer-at-set-x-set-x2 set-x2-sets-are-set-x-sets]
+                    }
+                  @set-y-finer-implies-set-x-finer |
+                    isFinerThan(target_filter, other_source_filter) ->
+                    isFinerThan(source_filter, other_source_filter)
+                    [by discharge given-set-y-is-finer-than-set-x2]
+                }
+              @conclusion-set-x-finer-implies-composite |
+                isFinerThan(source_filter, target_filter) ->
+                isFinerThan(target_filter, other_source_filter) ->
+                isFinerThan(source_filter, other_source_filter)
+                [by discharge given-set-x-is-finer-than-set-y]
+            }
+          @discharge-other-source-filter |
+            forall other_source_filter: Filter;
+              isFinerThan(source_filter, target_filter) ->
+              isFinerThan(target_filter, other_source_filter) ->
+              isFinerThan(source_filter, other_source_filter)
+            [by generalize generalize-other-source-filter]
+        }
+      @discharge-target-filter |
+        forall target_filter, other_source_filter: Filter;
+          isFinerThan(source_filter, target_filter) ->
+          isFinerThan(target_filter, other_source_filter) ->
+          isFinerThan(source_filter, other_source_filter)
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter, target_filter, other_source_filter: Filter;
+      isFinerThan(source_filter, target_filter) ->
+      isFinerThan(target_filter, other_source_filter) ->
+      isFinerThan(source_filter, other_source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// Every set of the neighbourhood filter is a neighbourhood, so the filter is finer than itself.
+theorem theNeighbourhoodFilterConverges: forall a: Element; converges(neighbourhoodFilter(a), a)
+proof
+  @converges-means |
+    forall source_filter: Filter; forall b: Element;
+      converges(source_filter, b) iff isFinerThan(source_filter, neighbourhoodFilter(b))
+    [by definition converges]
+  @generalize-a |
+    fix a: Element {
+      @finer-than-itself |
+        isFinerThan(neighbourhoodFilter(a), neighbourhoodFilter(a))
+        [using specialize aFilterIsFinerThanItself(neighbourhoodFilter(a))]
+      @converges-at-a |
+        converges(neighbourhoodFilter(a), a) iff
+        isFinerThan(neighbourhoodFilter(a), neighbourhoodFilter(a))
+        [using specialize converges-means(neighbourhoodFilter(a), a)]
+      @conclusion-the-filter-converges |
+        converges(neighbourhoodFilter(a), a)
+        [using tautology converges-at-a finer-than-itself]
+    }
+  @conclusion |
+    forall a: Element; converges(neighbourhoodFilter(a), a)
+    [by generalize generalize-a]
+qed
+
+// Every neighbourhood of the limit is in the coarser filter, hence in the finer one.
+theorem aFinerFilterConvergesToTheSameLimit:
+  forall source_filter, target_filter: Filter; forall a: Element;
+    converges(source_filter, a) ->
+    isFinerThan(target_filter, source_filter) ->
+    converges(target_filter, a)
+proof
+  @converges-means |
+    forall other_source_filter: Filter; forall b: Element;
+      converges(other_source_filter, b) iff isFinerThan(other_source_filter, neighbourhoodFilter(b))
+    [by definition converges]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: Filter {
+          @generalize-a |
+            fix a: Element {
+              @given-set-x-converges |
+                assume converges(source_filter, a) {
+                  @set-x-converges |
+                    converges(source_filter, a)
+                    [by hypothesis given-set-x-converges]
+                  @converges-at-set-x |
+                    converges(source_filter, a) iff
+                    isFinerThan(source_filter, neighbourhoodFilter(a))
+                    [using specialize converges-means(source_filter, a)]
+                  @set-x-is-finer-than-the-neighbourhoods |
+                    isFinerThan(source_filter, neighbourhoodFilter(a))
+                    [using tautology converges-at-set-x set-x-converges]
+                  @given-set-y-is-finer-than-set-x |
+                    assume isFinerThan(target_filter, source_filter) {
+                      @set-y-is-finer-than-set-x |
+                        isFinerThan(target_filter, source_filter)
+                        [by hypothesis given-set-y-is-finer-than-set-x]
+                      @set-y-is-finer-than-the-neighbourhoods |
+                        isFinerThan(target_filter, neighbourhoodFilter(a))
+                        [using specialize aFinerFilterOfAFinerFilterIsFiner(target_filter,
+                          source_filter, neighbourhoodFilter(a)) set-y-is-finer-than-set-x
+                          set-x-is-finer-than-the-neighbourhoods]
+                      @converges-at-set-y |
+                        converges(target_filter, a) iff
+                        isFinerThan(target_filter, neighbourhoodFilter(a))
+                        [using specialize converges-means(target_filter, a)]
+                      @conclusion-set-y-converges |
+                        converges(target_filter, a)
+                        [using tautology converges-at-set-y set-y-is-finer-than-the-neighbourhoods]
+                    }
+                  @set-y-finer-implies-set-y-converges |
+                    isFinerThan(target_filter, source_filter) -> converges(target_filter, a)
+                    [by discharge given-set-y-is-finer-than-set-x]
+                }
+              @conclusion-set-x-converges-implies-set-y-converges |
+                converges(source_filter, a) ->
+                isFinerThan(target_filter, source_filter) ->
+                converges(target_filter, a)
+                [by discharge given-set-x-converges]
+            }
+          @discharge-a |
+            forall a: Element;
+              converges(source_filter, a) ->
+              isFinerThan(target_filter, source_filter) ->
+              converges(target_filter, a)
+            [by generalize generalize-a]
+        }
+      @discharge-target-filter |
+        forall target_filter: Filter; forall a: Element;
+          converges(source_filter, a) ->
+          isFinerThan(target_filter, source_filter) ->
+          converges(target_filter, a)
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter, target_filter: Filter; forall a: Element;
+      converges(source_filter, a) ->
+      isFinerThan(target_filter, source_filter) ->
+      converges(target_filter, a)
+    [by generalize generalize-source-filter]
+qed
+
+// The set contains itself.
+theorem aSetBelongsToItsPrincipalFilter: forall A: Set; inFilter(A, principal(A))
+proof
+  @generalize-set-a |
+    fix A: Set {
+      @a-contains-a |
+        topology.subset(A, A)
+        [using specialize topology.aSetIsASubsetOfItself(A)]
+      @membership-at-a |
+        inFilter(A, principal(A)) iff topology.subset(A, A)
+        [using specialize aSetIsInThePrincipalFilterIffItContainsTheSet(A, A)]
+      @conclusion-a-is-large |
+        inFilter(A, principal(A))
+        [using tautology membership-at-a a-contains-a]
+    }
+  @conclusion |
+    forall A: Set; inFilter(A, principal(A))
+    [by generalize generalize-set-a]
+qed
+
+// A set containing the larger set contains the smaller one.
+theorem aSmallerSetHasAFinerPrincipalFilter:
+  forall A, B: Set; topology.subset(A, B) -> isFinerThan(principal(A), principal(B))
+proof
+  @finer-means |
+    forall source_filter, target_filter: Filter;
+      isFinerThan(source_filter, target_filter) iff
+      (forall A2: Set; inFilter(A2, target_filter) -> inFilter(A2, source_filter))
+    [by definition isFinerThan]
+  @generalize-set-a |
+    fix A: Set {
+      @generalize-set-b |
+        fix B: Set {
+          @given-a-in-b |
+            assume topology.subset(A, B) {
+              @a-in-b |
+                topology.subset(A, B)
+                [by hypothesis given-a-in-b]
+              @generalize-set-a2 |
+                fix A2: Set {
+                  @given-set-a2-is-large-for-b |
+                    assume inFilter(A2, principal(B)) {
+                      @set-a2-is-large-for-b |
+                        inFilter(A2, principal(B))
+                        [by hypothesis given-set-a2-is-large-for-b]
+                      @membership-at-b |
+                        inFilter(A2, principal(B)) iff topology.subset(B, A2)
+                        [using specialize aSetIsInThePrincipalFilterIffItContainsTheSet(B, A2)]
+                      @b-in-set-a2 |
+                        topology.subset(B, A2)
+                        [using tautology membership-at-b set-a2-is-large-for-b]
+                      @a-in-set-a2 |
+                        topology.subset(A, A2)
+                        [using specialize topology.subsetsCompose(A, B, A2) a-in-b b-in-set-a2]
+                      @membership-at-a2 |
+                        inFilter(A2, principal(A)) iff topology.subset(A, A2)
+                        [using specialize aSetIsInThePrincipalFilterIffItContainsTheSet(A, A2)]
+                      @conclusion-set-a2-is-large-for-a |
+                        inFilter(A2, principal(A))
+                        [using tautology membership-at-a2 a-in-set-a2]
+                    }
+                  @conclusion-large-for-b-implies-large-for-a |
+                    inFilter(A2, principal(B)) -> inFilter(A2, principal(A))
+                    [by discharge given-set-a2-is-large-for-b]
+                }
+              @every-set-large-for-b-is-large-for-a |
+                forall A2: Set; inFilter(A2, principal(B)) -> inFilter(A2, principal(A))
+                [by generalize generalize-set-a2]
+              @finer-at-the-principal-filters |
+                isFinerThan(principal(A), principal(B)) iff
+                (forall A2: Set; inFilter(A2, principal(B)) -> inFilter(A2, principal(A)))
+                [using specialize finer-means(principal(A), principal(B))]
+              @conclusion-the-filter-of-a-is-finer |
+                isFinerThan(principal(A), principal(B))
+                [using tautology finer-at-the-principal-filters
+                  every-set-large-for-b-is-large-for-a]
+            }
+          @conclusion-a-in-b-implies-finer |
+            topology.subset(A, B) -> isFinerThan(principal(A), principal(B))
+            [by discharge given-a-in-b]
+        }
+      @discharge-set-b |
+        forall B: Set; topology.subset(A, B) -> isFinerThan(principal(A), principal(B))
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A, B: Set; topology.subset(A, B) -> isFinerThan(principal(A), principal(B))
+    [by generalize generalize-set-a]
+qed
+
+// The empty set is not a neighbourhood of a point, since a neighbourhood contains the point.
+theorem theNeighbourhoodFilterIsProper: forall a: Element; isProper(neighbourhoodFilter(a))
+proof
+  @proper-means |
+    forall source_filter: Filter;
+      isProper(source_filter) iff (not inFilter(EMPTY_SET, source_filter))
+    [by definition isProper]
+  @generalize-a |
+    fix a: Element {
+      @given-the-empty-set-is-large |
+        assume inFilter(EMPTY_SET, neighbourhoodFilter(a)) {
+          @the-empty-set-is-large |
+            inFilter(EMPTY_SET, neighbourhoodFilter(a))
+            [by hypothesis given-the-empty-set-is-large]
+          @membership-of-the-empty-set |
+            inFilter(EMPTY_SET, neighbourhoodFilter(a)) iff isNeighbourhood(EMPTY_SET, a)
+            [using specialize inNeighbourhoodFilterIffNeighbourhood(a, EMPTY_SET)]
+          @the-empty-set-is-a-neighbourhood |
+            isNeighbourhood(EMPTY_SET, a)
+            [using tautology membership-of-the-empty-set the-empty-set-is-large]
+          @x-in-the-empty-set |
+            member(a, EMPTY_SET)
+            [using specialize topology.aNeighbourhoodContainsItsPoint(EMPTY_SET, a)
+              the-empty-set-is-a-neighbourhood]
+          @conclusion-x-not-in-the-empty-set |
+            not member(a, EMPTY_SET)
+            [using specialize topology.emptySetMember(a)]
+        }
+      @the-empty-set-is-not-large |
+        not inFilter(EMPTY_SET, neighbourhoodFilter(a))
+        [by contradiction given-the-empty-set-is-large x-in-the-empty-set
+          conclusion-x-not-in-the-empty-set]
+      @proper-at-the-neighbourhood-filter |
+        isProper(neighbourhoodFilter(a)) iff (not inFilter(EMPTY_SET, neighbourhoodFilter(a)))
+        [using specialize proper-means(neighbourhoodFilter(a))]
+      @conclusion-the-filter-is-proper |
+        isProper(neighbourhoodFilter(a))
+        [using tautology proper-at-the-neighbourhood-filter the-empty-set-is-not-large]
+    }
+  @conclusion |
+    forall a: Element; isProper(neighbourhoodFilter(a))
+    [by generalize generalize-a]
+qed
+
+// A set of the filter meets each neighbourhood, because their intersection is in the proper
+// filter and so nonempty.
+theorem aConvergentProperFilterClustersAtItsLimit:
+  forall source_filter: Filter; forall a: Element;
+    isProper(source_filter) -> converges(source_filter, a) -> isClusterPoint(a, source_filter)
+proof
+  @converges-means |
+    forall target_filter: Filter; forall b: Element;
+      converges(target_filter, b) iff isFinerThan(target_filter, neighbourhoodFilter(b))
+    [by definition converges]
+  @finer-means |
+    forall other_source_filter, other_target_filter: Filter;
+      isFinerThan(other_source_filter, other_target_filter) iff
+      (forall A: Set; inFilter(A, other_target_filter) -> inFilter(A, other_source_filter))
+    [by definition isFinerThan]
+  @cluster-means |
+    forall b: Element; forall target_filter: Filter;
+      isClusterPoint(b, target_filter) iff
+      (forall A: Set; inFilter(A, target_filter) -> member(b, closure(A)))
+    [by definition isClusterPoint]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-a |
+        fix a: Element {
+          @given-set-x-is-proper |
+            assume isProper(source_filter) {
+              @set-x-is-proper |
+                isProper(source_filter)
+                [by hypothesis given-set-x-is-proper]
+              @given-set-x-converges |
+                assume converges(source_filter, a) {
+                  @set-x-converges |
+                    converges(source_filter, a)
+                    [by hypothesis given-set-x-converges]
+                  @converges-at-set-x |
+                    converges(source_filter, a) iff
+                    isFinerThan(source_filter, neighbourhoodFilter(a))
+                    [using specialize converges-means(source_filter, a)]
+                  @set-x-is-finer-than-the-neighbourhoods |
+                    isFinerThan(source_filter, neighbourhoodFilter(a))
+                    [using tautology converges-at-set-x set-x-converges]
+                  @finer-at-set-x |
+                    isFinerThan(source_filter, neighbourhoodFilter(a)) iff
+                    (forall A: Set;
+                       inFilter(A, neighbourhoodFilter(a)) -> inFilter(A, source_filter))
+                    [using specialize finer-means(source_filter, neighbourhoodFilter(a))]
+                  @neighbourhoods-are-large |
+                    forall A: Set; inFilter(A, neighbourhoodFilter(a)) -> inFilter(A, source_filter)
+                    [using tautology finer-at-set-x set-x-is-finer-than-the-neighbourhoods]
+                  @generalize-set-a |
+                    fix A: Set {
+                      @given-a-is-large |
+                        assume inFilter(A, source_filter) {
+                          @a-is-large |
+                            inFilter(A, source_filter)
+                            [by hypothesis given-a-is-large]
+                          @closure-membership |
+                            member(a, closure(A)) iff
+                            (forall Neighbourhood: Set;
+                               isNeighbourhood(Neighbourhood, a) ->
+                               exists b: Element; member(b, Neighbourhood) and member(b, A))
+                            [using specialize topology.aPointIsInTheClosureIffAllNeighbourhoodsMeet(
+                              A, a)]
+                          @generalize-neighbourhood |
+                            fix Neighbourhood: Set {
+                              @given-neighbourhood-is-a-neighbourhood |
+                                assume isNeighbourhood(Neighbourhood, a) {
+                                  @neighbourhood-is-a-neighbourhood |
+                                    isNeighbourhood(Neighbourhood, a)
+                                    [by hypothesis given-neighbourhood-is-a-neighbourhood]
+                                  @neighbourhood-in-the-neighbourhood-filter |
+                                    inFilter(Neighbourhood, neighbourhoodFilter(a)) iff
+                                    isNeighbourhood(Neighbourhood, a)
+                                    [using specialize inNeighbourhoodFilterIffNeighbourhood(a,
+                                      Neighbourhood)]
+                                  @neighbourhood-is-in-the-neighbourhood-filter |
+                                    inFilter(Neighbourhood, neighbourhoodFilter(a))
+                                    [using tautology neighbourhood-in-the-neighbourhood-filter
+                                      neighbourhood-is-a-neighbourhood]
+                                  @neighbourhood-is-large |
+                                    inFilter(Neighbourhood, source_filter)
+                                    [using specialize neighbourhoods-are-large(Neighbourhood)
+                                      neighbourhood-is-in-the-neighbourhood-filter]
+                                  @the-meet-is-large |
+                                    inFilter(intersection(Neighbourhood, A), source_filter)
+                                    [using specialize theIntersectionOfFilterSetsIsInTheFilter(
+                                      source_filter, Neighbourhood, A) neighbourhood-is-large
+                                      a-is-large]
+                                  @the-meet-has-a-point-exists |
+                                    exists b: Element; member(b, intersection(Neighbourhood, A))
+                                    [using specialize aProperFilterHasOnlyNonemptySets(
+                                      source_filter, intersection(Neighbourhood, A)) set-x-is-proper
+                                      the-meet-is-large]
+                                  @with-point-b |
+                                    unpack b: Element from the-meet-has-a-point-exists {
+                                      @y-in-the-meet |
+                                        member(b, intersection(Neighbourhood, A))
+                                        [by hypothesis with-point-b]
+                                      @meet-membership |
+                                        member(b, intersection(Neighbourhood, A)) iff
+                                        (member(b, Neighbourhood) and member(b, A))
+                                        [using specialize topology.intersectionMember(Neighbourhood,
+                                          A, b)]
+                                      @y-in-neighbourhood-and-a |
+                                        member(b, Neighbourhood) and member(b, A)
+                                        [using tautology meet-membership y-in-the-meet]
+                                      @conclusion-neighbourhood-meets-a-inner |
+                                        exists c: Element; member(c, Neighbourhood) and member(c, A)
+                                        [by witness(b) y-in-neighbourhood-and-a]
+                                    }
+                                  @conclusion-neighbourhood-meets-a |
+                                    exists c: Element; member(c, Neighbourhood) and member(c, A)
+                                    [by unpacked with-point-b]
+                                }
+                              @conclusion-neighbourhood-meets-a |
+                                isNeighbourhood(Neighbourhood, a) ->
+                                exists c: Element; member(c, Neighbourhood) and member(c, A)
+                                [by discharge given-neighbourhood-is-a-neighbourhood]
+                            }
+                          @every-neighbourhood-meets-a |
+                            forall Neighbourhood: Set;
+                              isNeighbourhood(Neighbourhood, a) ->
+                              exists c: Element; member(c, Neighbourhood) and member(c, A)
+                            [by generalize generalize-neighbourhood]
+                          @conclusion-x-in-the-closure |
+                            member(a, closure(A))
+                            [using tautology closure-membership every-neighbourhood-meets-a]
+                        }
+                      @conclusion-large-implies-in-the-closure |
+                        inFilter(A, source_filter) -> member(a, closure(A))
+                        [by discharge given-a-is-large]
+                    }
+                  @x-is-in-the-closure-of-every-large-set |
+                    forall A: Set; inFilter(A, source_filter) -> member(a, closure(A))
+                    [by generalize generalize-set-a]
+                  @cluster-at-a |
+                    isClusterPoint(a, source_filter) iff
+                    (forall A: Set; inFilter(A, source_filter) -> member(a, closure(A)))
+                    [using specialize cluster-means(a, source_filter)]
+                  @conclusion-x-is-a-cluster-point |
+                    isClusterPoint(a, source_filter)
+                    [using tautology cluster-at-a x-is-in-the-closure-of-every-large-set]
+                }
+              @conclusion-converges-implies-cluster-point |
+                converges(source_filter, a) -> isClusterPoint(a, source_filter)
+                [by discharge given-set-x-converges]
+            }
+          @conclusion-proper-implies-converges-implies-cluster-point |
+            isProper(source_filter) ->
+            converges(source_filter, a) ->
+            isClusterPoint(a, source_filter)
+            [by discharge given-set-x-is-proper]
+        }
+      @discharge-a |
+        forall a: Element;
+          isProper(source_filter) -> converges(source_filter, a) -> isClusterPoint(a, source_filter)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall a: Element;
+      isProper(source_filter) -> converges(source_filter, a) -> isClusterPoint(a, source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// Disjoint open sets about two limits are both in the filter, so their empty intersection would
+// be too, against properness.
+theorem aProperFilterConvergesToAtMostOnePointInAHausdorffSpace:
+  isHausdorff() ->
+  (forall source_filter: Filter; forall a, b: Element;
+     isProper(source_filter) -> converges(source_filter, a) -> converges(source_filter, b) -> a = b)
+proof
+  @hausdorff-means |
+    isHausdorff() iff
+    (forall c, a2: Element;
+       c != a2 ->
+       exists FirstNeighbourhood: Set; exists SecondNeighbourhood: Set;
+         topology.isOpen(FirstNeighbourhood) and
+         topology.isOpen(SecondNeighbourhood) and
+         member(c, FirstNeighbourhood) and
+         member(a2, SecondNeighbourhood) and
+         intersection(FirstNeighbourhood, SecondNeighbourhood) = EMPTY_SET)
+    [by definition isHausdorff]
+  @converges-means |
+    forall target_filter: Filter; forall b2: Element;
+      converges(target_filter, b2) iff isFinerThan(target_filter, neighbourhoodFilter(b2))
+    [by definition converges]
+  @finer-means |
+    forall other_source_filter, other_target_filter: Filter;
+      isFinerThan(other_source_filter, other_target_filter) iff
+      (forall A: Set; inFilter(A, other_target_filter) -> inFilter(A, other_source_filter))
+    [by definition isFinerThan]
+  @proper-means |
+    forall target_filter: Filter;
+      isProper(target_filter) iff (not inFilter(EMPTY_SET, target_filter))
+    [by definition isProper]
+  @given-the-space-is-hausdorff |
+    assume isHausdorff() {
+      @the-space-is-hausdorff |
+        isHausdorff()
+        [by hypothesis given-the-space-is-hausdorff]
+      @distinct-points-are-separated |
+        forall c, a2: Element;
+          c != a2 ->
+          exists FirstNeighbourhood: Set; exists SecondNeighbourhood: Set;
+            topology.isOpen(FirstNeighbourhood) and
+            topology.isOpen(SecondNeighbourhood) and
+            member(c, FirstNeighbourhood) and
+            member(a2, SecondNeighbourhood) and
+            intersection(FirstNeighbourhood, SecondNeighbourhood) = EMPTY_SET
+        [using tautology hausdorff-means the-space-is-hausdorff]
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @generalize-a |
+            fix a: Element {
+              @generalize-b |
+                fix b: Element {
+                  @given-set-x-is-proper |
+                    assume isProper(source_filter) {
+                      @set-x-is-proper |
+                        isProper(source_filter)
+                        [by hypothesis given-set-x-is-proper]
+                      @proper-at-set-x |
+                        isProper(source_filter) iff (not inFilter(EMPTY_SET, source_filter))
+                        [using specialize proper-means(source_filter)]
+                      @the-empty-set-is-not-large |
+                        not inFilter(EMPTY_SET, source_filter)
+                        [using tautology proper-at-set-x set-x-is-proper]
+                      @given-set-x-converges-to-x |
+                        assume converges(source_filter, a) {
+                          @set-x-converges-to-x |
+                            converges(source_filter, a)
+                            [by hypothesis given-set-x-converges-to-x]
+                          @converges-at-a |
+                            converges(source_filter, a) iff
+                            isFinerThan(source_filter, neighbourhoodFilter(a))
+                            [using specialize converges-means(source_filter, a)]
+                          @set-x-is-finer-than-the-neighbourhoods-of-x |
+                            isFinerThan(source_filter, neighbourhoodFilter(a))
+                            [using tautology converges-at-a set-x-converges-to-x]
+                          @finer-at-a |
+                            isFinerThan(source_filter, neighbourhoodFilter(a)) iff
+                            (forall A: Set;
+                               inFilter(A, neighbourhoodFilter(a)) -> inFilter(A, source_filter))
+                            [using specialize finer-means(source_filter, neighbourhoodFilter(a))]
+                          @neighbourhoods-of-x-are-large |
+                            forall A: Set;
+                              inFilter(A, neighbourhoodFilter(a)) -> inFilter(A, source_filter)
+                            [using tautology finer-at-a set-x-is-finer-than-the-neighbourhoods-of-x]
+                          @given-set-x-converges-to-y |
+                            assume converges(source_filter, b) {
+                              @set-x-converges-to-y |
+                                converges(source_filter, b)
+                                [by hypothesis given-set-x-converges-to-y]
+                              @converges-at-b |
+                                converges(source_filter, b) iff
+                                isFinerThan(source_filter, neighbourhoodFilter(b))
+                                [using specialize converges-means(source_filter, b)]
+                              @set-x-is-finer-than-the-neighbourhoods-of-y |
+                                isFinerThan(source_filter, neighbourhoodFilter(b))
+                                [using tautology converges-at-b set-x-converges-to-y]
+                              @finer-at-b |
+                                isFinerThan(source_filter, neighbourhoodFilter(b)) iff
+                                (forall A: Set;
+                                   inFilter(A, neighbourhoodFilter(b)) ->
+                                   inFilter(A, source_filter))
+                                [using specialize finer-means(source_filter,
+                                  neighbourhoodFilter(b))]
+                              @neighbourhoods-of-y-are-large |
+                                forall A: Set;
+                                  inFilter(A, neighbourhoodFilter(b)) -> inFilter(A, source_filter)
+                                [using tautology finer-at-b
+                                  set-x-is-finer-than-the-neighbourhoods-of-y]
+                              @equal-or-distinct |
+                                a = b or (not (a = b))
+                                [using tautology]
+                              @when-equal |
+                                assume a = b {
+                                  @conclusion-x-equals-y |
+                                    a = b
+                                    [by hypothesis when-equal]
+                                }
+                              @when-distinct |
+                                assume not (a = b) {
+                                  @not-equal |
+                                    not (a = b)
+                                    [by hypothesis when-distinct]
+                                  @x-differs-from-y |
+                                    a != b
+                                    [using tautology not-equal]
+                                  @two-open-sets-exists |
+                                    exists FirstNeighbourhood: Set; exists SecondNeighbourhood: Set;
+                                      topology.isOpen(FirstNeighbourhood) and
+                                      topology.isOpen(SecondNeighbourhood) and
+                                      member(a, FirstNeighbourhood) and
+                                      member(b, SecondNeighbourhood) and
+                                      intersection(FirstNeighbourhood, SecondNeighbourhood) =
+                                        EMPTY_SET
+                                    [using specialize distinct-points-are-separated(a, b)
+                                      x-differs-from-y]
+                                  @with-open-set-first-neighbourhood |
+                                    unpack FirstNeighbourhood: Set from two-open-sets-exists {
+                                      @a-second-open-set-exists |
+                                        exists SecondNeighbourhood: Set;
+                                          topology.isOpen(FirstNeighbourhood) and
+                                          topology.isOpen(SecondNeighbourhood) and
+                                          member(a, FirstNeighbourhood) and
+                                          member(b, SecondNeighbourhood) and
+                                          intersection(FirstNeighbourhood, SecondNeighbourhood) =
+                                            EMPTY_SET
+                                        [by hypothesis with-open-set-first-neighbourhood]
+                                      @with-open-set-second-neighbourhood |
+                                        unpack SecondNeighbourhood: Set from a-second-open-set-exists {
+                                          @neighbourhood-and-second-neighbourhood-separate |
+                                            topology.isOpen(FirstNeighbourhood) and
+                                            topology.isOpen(SecondNeighbourhood) and
+                                            member(a, FirstNeighbourhood) and
+                                            member(b, SecondNeighbourhood) and
+                                            intersection(FirstNeighbourhood, SecondNeighbourhood) =
+                                              EMPTY_SET
+                                            [by hypothesis with-open-set-second-neighbourhood]
+                                          @neighbourhood-is-open |
+                                            topology.isOpen(FirstNeighbourhood)
+                                            [using tautology
+                                              neighbourhood-and-second-neighbourhood-separate]
+                                          @second-neighbourhood-is-open |
+                                            topology.isOpen(SecondNeighbourhood)
+                                            [using tautology
+                                              neighbourhood-and-second-neighbourhood-separate]
+                                          @x-in-neighbourhood |
+                                            member(a, FirstNeighbourhood)
+                                            [using tautology
+                                              neighbourhood-and-second-neighbourhood-separate]
+                                          @y-in-second-neighbourhood |
+                                            member(b, SecondNeighbourhood)
+                                            [using tautology
+                                              neighbourhood-and-second-neighbourhood-separate]
+                                          @neighbourhood-and-second-neighbourhood-are-disjoint |
+                                            intersection(FirstNeighbourhood, SecondNeighbourhood) =
+                                              EMPTY_SET
+                                            [using tautology
+                                              neighbourhood-and-second-neighbourhood-separate]
+                                          @neighbourhood-is-a-neighbourhood-of-x |
+                                            isNeighbourhood(FirstNeighbourhood, a)
+                                            [using specialize topology.openIsNeighbourhoodOfItsPoints(
+                                              FirstNeighbourhood, a) neighbourhood-is-open
+                                              x-in-neighbourhood]
+                                          @second-neighbourhood-is-a-neighbourhood-of-y |
+                                            isNeighbourhood(SecondNeighbourhood, b)
+                                            [using specialize topology.openIsNeighbourhoodOfItsPoints(
+                                              SecondNeighbourhood, b) second-neighbourhood-is-open
+                                              y-in-second-neighbourhood]
+                                          @neighbourhood-membership |
+                                            inFilter(FirstNeighbourhood, neighbourhoodFilter(a)) iff
+                                            isNeighbourhood(FirstNeighbourhood, a)
+                                            [using specialize inNeighbourhoodFilterIffNeighbourhood(a,
+                                              FirstNeighbourhood)]
+                                          @second-neighbourhood-membership |
+                                            inFilter(SecondNeighbourhood, neighbourhoodFilter(b)) iff
+                                            isNeighbourhood(SecondNeighbourhood, b)
+                                            [using specialize inNeighbourhoodFilterIffNeighbourhood(b,
+                                              SecondNeighbourhood)]
+                                          @neighbourhood-is-in-the-neighbourhood-filter |
+                                            inFilter(FirstNeighbourhood, neighbourhoodFilter(a))
+                                            [using tautology neighbourhood-membership
+                                              neighbourhood-is-a-neighbourhood-of-x]
+                                          @second-neighbourhood-is-in-the-neighbourhood-filter |
+                                            inFilter(SecondNeighbourhood, neighbourhoodFilter(b))
+                                            [using tautology second-neighbourhood-membership
+                                              second-neighbourhood-is-a-neighbourhood-of-y]
+                                          @neighbourhood-is-large |
+                                            inFilter(FirstNeighbourhood, source_filter)
+                                            [using specialize neighbourhoods-of-x-are-large(
+                                              FirstNeighbourhood)
+                                              neighbourhood-is-in-the-neighbourhood-filter]
+                                          @second-neighbourhood-is-large |
+                                            inFilter(SecondNeighbourhood, source_filter)
+                                            [using specialize neighbourhoods-of-y-are-large(
+                                              SecondNeighbourhood)
+                                              second-neighbourhood-is-in-the-neighbourhood-filter]
+                                          @the-meet-is-large |
+                                            inFilter(
+                                              intersection(FirstNeighbourhood, SecondNeighbourhood),
+                                              source_filter)
+                                            [using specialize theIntersectionOfFilterSetsIsInTheFilter(
+                                              source_filter, FirstNeighbourhood, SecondNeighbourhood)
+                                              neighbourhood-is-large second-neighbourhood-is-large]
+                                          @the-empty-set-is-large |
+                                            inFilter(EMPTY_SET, source_filter)
+                                            [by rewrite
+                                              neighbourhood-and-second-neighbourhood-are-disjoint
+                                              the-meet-is-large]
+                                          @the-empty-set-is-not-large-again |
+                                            not inFilter(EMPTY_SET, source_filter)
+                                            [using tautology the-empty-set-is-not-large]
+                                          @conclusion-x-equals-y-innermost |
+                                            a = b
+                                            [by ex_falso the-empty-set-is-large
+                                              the-empty-set-is-not-large-again]
+                                        }
+                                      @conclusion-x-equals-y-inner |
+                                        a = b
+                                        [by unpacked with-open-set-second-neighbourhood]
+                                    }
+                                  @conclusion-x-equals-y-when-distinct |
+                                    a = b
+                                    [by unpacked with-open-set-first-neighbourhood]
+                                }
+                              @conclusion-x-equals-y |
+                                a = b
+                                [by common_conclusion equal-or-distinct when-equal when-distinct]
+                            }
+                          @conclusion-y-converges-implies-equal |
+                            converges(source_filter, b) -> a = b
+                            [by discharge given-set-x-converges-to-y]
+                        }
+                      @conclusion-x-converges-implies-y-converges-implies-equal |
+                        converges(source_filter, a) -> converges(source_filter, b) -> a = b
+                        [by discharge given-set-x-converges-to-x]
+                    }
+                  @conclusion-proper-implies-the-rest |
+                    isProper(source_filter) ->
+                    converges(source_filter, a) ->
+                    converges(source_filter, b) ->
+                    a = b
+                    [by discharge given-set-x-is-proper]
+                }
+              @discharge-b |
+                forall b: Element;
+                  isProper(source_filter) ->
+                  converges(source_filter, a) ->
+                  converges(source_filter, b) ->
+                  a = b
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Element;
+              isProper(source_filter) ->
+              converges(source_filter, a) ->
+              converges(source_filter, b) ->
+              a = b
+            [by generalize generalize-a]
+        }
+      @conclusion-all-filters |
+        forall source_filter: Filter; forall a, b: Element;
+          isProper(source_filter) ->
+          converges(source_filter, a) ->
+          converges(source_filter, b) ->
+          a = b
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    isHausdorff() ->
+    (forall source_filter: Filter; forall a, b: Element;
+       isProper(source_filter) ->
+       converges(source_filter, a) ->
+       converges(source_filter, b) ->
+       a = b)
+    [by discharge given-the-space-is-hausdorff]
+qed
+
+// -- tendsto ----------------------------------------------------------------------------------
+theorem theIdentityTendsFromAFilterToItself:
+  forall source_filter: Filter; tendsto(IDENTITY_FN, source_filter, source_filter)
+proof
+  @tendsto-means |
+    forall f: Fn; forall target_filter, other_source_filter: Filter;
+      tendsto(f, target_filter, other_source_filter) iff
+      (forall B: Set; inFilter(B, other_source_filter) -> inFilter(preimage(f, B), target_filter))
+    [by definition tendsto]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-set-b |
+        fix B: Set {
+          @given-b-is-large |
+            assume inFilter(B, source_filter) {
+              @b-is-large |
+                inFilter(B, source_filter)
+                [by hypothesis given-b-is-large]
+              @the-preimage-is-b |
+                preimage(IDENTITY_FN, B) = B
+                [using specialize topology.thePreimageUnderTheIdentityIsTheSet(B)]
+              @conclusion-the-preimage-is-large |
+                inFilter(preimage(IDENTITY_FN, B), source_filter)
+                [by rewrite the-preimage-is-b b-is-large]
+            }
+          @conclusion-large-implies-preimage-large |
+            inFilter(B, source_filter) -> inFilter(preimage(IDENTITY_FN, B), source_filter)
+            [by discharge given-b-is-large]
+        }
+      @every-large-set-pulls-back |
+        forall B: Set;
+          inFilter(B, source_filter) -> inFilter(preimage(IDENTITY_FN, B), source_filter)
+        [by generalize generalize-set-b]
+      @tendsto-at-the-identity |
+        tendsto(IDENTITY_FN, source_filter, source_filter) iff
+        (forall B: Set;
+           inFilter(B, source_filter) -> inFilter(preimage(IDENTITY_FN, B), source_filter))
+        [using specialize tendsto-means(IDENTITY_FN, source_filter, source_filter)]
+      @conclusion-the-identity-tends |
+        tendsto(IDENTITY_FN, source_filter, source_filter)
+        [using tautology tendsto-at-the-identity every-large-set-pulls-back]
+    }
+  @conclusion |
+    forall source_filter: Filter; tendsto(IDENTITY_FN, source_filter, source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// A set of the final filter has a preimage in the middle filter, whose preimage is in the first.
+theorem aCompositeTendsAlongTheTwoFilters:
+  forall f, g: Fn; forall source_filter, target_filter, final_filter: Filter;
+    tendsto(f, source_filter, target_filter) ->
+    tendsto(g, target_filter, final_filter) ->
+    tendsto(compose(g, f), source_filter, final_filter)
+proof
+  @tendsto-means |
+    forall h: Fn; forall other_target_filter, third_source_filter: Filter;
+      tendsto(h, other_target_filter, third_source_filter) iff
+      (forall B: Set;
+         inFilter(B, third_source_filter) -> inFilter(preimage(h, B), other_target_filter))
+    [by definition tendsto]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-source-filter |
+            fix source_filter: Filter {
+              @generalize-target-filter |
+                fix target_filter: Filter {
+                  @generalize-final-filter |
+                    fix final_filter: Filter {
+                      @given-set-x-tends |
+                        assume tendsto(f, source_filter, target_filter) {
+                          @set-x-tends |
+                            tendsto(f, source_filter, target_filter)
+                            [by hypothesis given-set-x-tends]
+                          @tendsto-at-set-x |
+                            tendsto(f, source_filter, target_filter) iff
+                            (forall B: Set;
+                               inFilter(B, target_filter) ->
+                               inFilter(preimage(f, B), source_filter))
+                            [using specialize tendsto-means(f, source_filter, target_filter)]
+                          @set-x-pulls-back-large-sets |
+                            forall B: Set;
+                              inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter)
+                            [using tautology tendsto-at-set-x set-x-tends]
+                          @given-set-y-tends |
+                            assume tendsto(g, target_filter, final_filter) {
+                              @set-y-tends |
+                                tendsto(g, target_filter, final_filter)
+                                [by hypothesis given-set-y-tends]
+                              @tendsto-at-set-y |
+                                tendsto(g, target_filter, final_filter) iff
+                                (forall B: Set;
+                                   inFilter(B, final_filter) ->
+                                   inFilter(preimage(g, B), target_filter))
+                                [using specialize tendsto-means(g, target_filter, final_filter)]
+                              @set-y-pulls-back-large-sets |
+                                forall B: Set;
+                                  inFilter(B, final_filter) ->
+                                  inFilter(preimage(g, B), target_filter)
+                                [using tautology tendsto-at-set-y set-y-tends]
+                              @generalize-set-b |
+                                fix B: Set {
+                                  @given-b-is-large |
+                                    assume inFilter(B, final_filter) {
+                                      @b-is-large |
+                                        inFilter(B, final_filter)
+                                        [by hypothesis given-b-is-large]
+                                      @the-preimage-under-set-y-is-large |
+                                        inFilter(preimage(g, B), target_filter)
+                                        [using specialize set-y-pulls-back-large-sets(B) b-is-large]
+                                      @the-preimage-of-that-under-set-x-is-large |
+                                        inFilter(preimage(f, preimage(g, B)), source_filter)
+                                        [using specialize set-x-pulls-back-large-sets(
+                                          preimage(g, B)) the-preimage-under-set-y-is-large]
+                                      @preimage-under-the-composite |
+                                        preimage(compose(g, f), B) = preimage(f, preimage(g, B))
+                                        [using specialize topology.theCompositeOfTwoMapsPullsBackASetInTwoSteps(
+                                          g, f, B)]
+                                      @conclusion-the-composite-preimage-is-large |
+                                        inFilter(preimage(compose(g, f), B), source_filter)
+                                        [by rewrite preimage-under-the-composite
+                                          the-preimage-of-that-under-set-x-is-large]
+                                    }
+                                  @conclusion-large-implies-composite-preimage-large |
+                                    inFilter(B, final_filter) ->
+                                    inFilter(preimage(compose(g, f), B), source_filter)
+                                    [by discharge given-b-is-large]
+                                }
+                              @composite-pulls-back-large-sets |
+                                forall B: Set;
+                                  inFilter(B, final_filter) ->
+                                  inFilter(preimage(compose(g, f), B), source_filter)
+                                [by generalize generalize-set-b]
+                              @tendsto-at-the-composite |
+                                tendsto(compose(g, f), source_filter, final_filter) iff
+                                (forall B: Set;
+                                   inFilter(B, final_filter) ->
+                                   inFilter(preimage(compose(g, f), B), source_filter))
+                                [using specialize tendsto-means(compose(g, f), source_filter,
+                                  final_filter)]
+                              @conclusion-the-composite-tends |
+                                tendsto(compose(g, f), source_filter, final_filter)
+                                [using tautology tendsto-at-the-composite
+                                  composite-pulls-back-large-sets]
+                            }
+                          @set-y-tends-implies-composite-tends |
+                            tendsto(g, target_filter, final_filter) ->
+                            tendsto(compose(g, f), source_filter, final_filter)
+                            [by discharge given-set-y-tends]
+                        }
+                      @conclusion-set-x-tends-implies-composite-tends |
+                        tendsto(f, source_filter, target_filter) ->
+                        tendsto(g, target_filter, final_filter) ->
+                        tendsto(compose(g, f), source_filter, final_filter)
+                        [by discharge given-set-x-tends]
+                    }
+                  @discharge-final-filter |
+                    forall final_filter: Filter;
+                      tendsto(f, source_filter, target_filter) ->
+                      tendsto(g, target_filter, final_filter) ->
+                      tendsto(compose(g, f), source_filter, final_filter)
+                    [by generalize generalize-final-filter]
+                }
+              @discharge-target-filter |
+                forall target_filter, final_filter: Filter;
+                  tendsto(f, source_filter, target_filter) ->
+                  tendsto(g, target_filter, final_filter) ->
+                  tendsto(compose(g, f), source_filter, final_filter)
+                [by generalize generalize-target-filter]
+            }
+          @discharge-source-filter |
+            forall source_filter, target_filter, final_filter: Filter;
+              tendsto(f, source_filter, target_filter) ->
+              tendsto(g, target_filter, final_filter) ->
+              tendsto(compose(g, f), source_filter, final_filter)
+            [by generalize generalize-source-filter]
+        }
+      @discharge-g |
+        forall g: Fn; forall source_filter, target_filter, final_filter: Filter;
+          tendsto(f, source_filter, target_filter) ->
+          tendsto(g, target_filter, final_filter) ->
+          tendsto(compose(g, f), source_filter, final_filter)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; forall source_filter, target_filter, final_filter: Filter;
+      tendsto(f, source_filter, target_filter) ->
+      tendsto(g, target_filter, final_filter) ->
+      tendsto(compose(g, f), source_filter, final_filter)
+    [by generalize generalize-f]
+qed
+
+// Both sides say that each set of the target filter has a preimage in the source filter.
+theorem aMapTendsFromFToGIffTheImageFilterIsFinerThanG:
+  forall f: Fn; forall source_filter, target_filter: Filter;
+    tendsto(f, source_filter, target_filter) iff
+    isFinerThan(mapFilter(f, source_filter), target_filter)
+proof
+  @tendsto-means |
+    forall h: Fn; forall other_source_filter, other_target_filter: Filter;
+      tendsto(h, other_source_filter, other_target_filter) iff
+      (forall B: Set;
+         inFilter(B, other_target_filter) -> inFilter(preimage(h, B), other_source_filter))
+    [by definition tendsto]
+  @finer-means |
+    forall other_source_filter, other_target_filter: Filter;
+      isFinerThan(other_source_filter, other_target_filter) iff
+      (forall B: Set; inFilter(B, other_target_filter) -> inFilter(B, other_source_filter))
+    [by definition isFinerThan]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @generalize-target-filter |
+            fix target_filter: Filter {
+              @tendsto-at-set-x |
+                tendsto(f, source_filter, target_filter) iff
+                (forall B: Set;
+                   inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter))
+                [using specialize tendsto-means(f, source_filter, target_filter)]
+              @finer-at-the-image-filter |
+                isFinerThan(mapFilter(f, source_filter), target_filter) iff
+                (forall B: Set;
+                   inFilter(B, target_filter) -> inFilter(B, mapFilter(f, source_filter)))
+                [using specialize finer-means(mapFilter(f, source_filter), target_filter)]
+              @generalize-set-b |
+                fix B: Set {
+                  @image-filter-membership |
+                    inFilter(B, mapFilter(f, source_filter)) iff
+                    inFilter(preimage(f, B), source_filter)
+                    [using specialize definition(mapFilter)(f, source_filter, B)]
+                  @conclusion-same-statement-at-b |
+                    (inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter)) iff
+                    (inFilter(B, target_filter) -> inFilter(B, mapFilter(f, source_filter)))
+                    [using tautology image-filter-membership]
+                }
+              @discharge-set-b |
+                forall B: Set;
+                  (inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter)) iff
+                  (inFilter(B, target_filter) -> inFilter(B, mapFilter(f, source_filter)))
+                [by generalize generalize-set-b]
+              @given-set-x-tends |
+                assume tendsto(f, source_filter, target_filter) {
+                  @set-x-tends |
+                    tendsto(f, source_filter, target_filter)
+                    [by hypothesis given-set-x-tends]
+                  @large-sets-pull-back |
+                    forall B: Set;
+                      inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter)
+                    [using tautology tendsto-at-set-x set-x-tends]
+                  @generalize-set-a |
+                    fix A: Set {
+                      @discharge-at-set-a |
+                        (inFilter(A, target_filter) -> inFilter(preimage(f, A), source_filter)) iff
+                        (inFilter(A, target_filter) -> inFilter(A, mapFilter(f, source_filter)))
+                        [using specialize discharge-set-b(A)]
+                      @pulls-back-at-set-a |
+                        inFilter(A, target_filter) -> inFilter(preimage(f, A), source_filter)
+                        [using specialize large-sets-pull-back(A)]
+                      @conclusion-large-implies-in-the-image-filter |
+                        inFilter(A, target_filter) -> inFilter(A, mapFilter(f, source_filter))
+                        [using tautology discharge-at-set-a pulls-back-at-set-a]
+                    }
+                  @every-large-set-is-in-the-image-filter |
+                    forall B: Set;
+                      inFilter(B, target_filter) -> inFilter(B, mapFilter(f, source_filter))
+                    [by generalize generalize-set-a]
+                  @conclusion-the-image-filter-is-finer |
+                    isFinerThan(mapFilter(f, source_filter), target_filter)
+                    [using tautology finer-at-the-image-filter
+                      every-large-set-is-in-the-image-filter]
+                }
+              @set-x-tends-implies-the-image-filter-is-finer |
+                tendsto(f, source_filter, target_filter) ->
+                isFinerThan(mapFilter(f, source_filter), target_filter)
+                [by discharge given-set-x-tends]
+              @given-the-image-filter-is-finer |
+                assume isFinerThan(mapFilter(f, source_filter), target_filter) {
+                  @the-image-filter-is-finer |
+                    isFinerThan(mapFilter(f, source_filter), target_filter)
+                    [by hypothesis given-the-image-filter-is-finer]
+                  @large-sets-are-in-the-image-filter |
+                    forall B: Set;
+                      inFilter(B, target_filter) -> inFilter(B, mapFilter(f, source_filter))
+                    [using tautology finer-at-the-image-filter the-image-filter-is-finer]
+                  @generalize-set-b2 |
+                    fix B2: Set {
+                      @discharge-at-set-b2 |
+                        (inFilter(B2, target_filter) ->
+                         inFilter(preimage(f, B2), source_filter)) iff
+                        (inFilter(B2, target_filter) -> inFilter(B2, mapFilter(f, source_filter)))
+                        [using specialize discharge-set-b(B2)]
+                      @in-the-image-filter-at-set-b2 |
+                        inFilter(B2, target_filter) -> inFilter(B2, mapFilter(f, source_filter))
+                        [using specialize large-sets-are-in-the-image-filter(B2)]
+                      @conclusion-large-implies-preimage-large |
+                        inFilter(B2, target_filter) -> inFilter(preimage(f, B2), source_filter)
+                        [using tautology discharge-at-set-b2 in-the-image-filter-at-set-b2]
+                    }
+                  @every-large-set-pulls-back |
+                    forall B: Set;
+                      inFilter(B, target_filter) -> inFilter(preimage(f, B), source_filter)
+                    [by generalize generalize-set-b2]
+                  @conclusion-set-x-tends |
+                    tendsto(f, source_filter, target_filter)
+                    [using tautology tendsto-at-set-x every-large-set-pulls-back]
+                }
+              @the-image-filter-is-finer-implies-set-x-tends |
+                isFinerThan(mapFilter(f, source_filter), target_filter) ->
+                tendsto(f, source_filter, target_filter)
+                [by discharge given-the-image-filter-is-finer]
+              @conclusion-the-equivalence |
+                tendsto(f, source_filter, target_filter) iff
+                isFinerThan(mapFilter(f, source_filter), target_filter)
+                [by make_equivalence set-x-tends-implies-the-image-filter-is-finer
+                  the-image-filter-is-finer-implies-set-x-tends]
+            }
+          @discharge-target-filter |
+            forall target_filter: Filter;
+              tendsto(f, source_filter, target_filter) iff
+              isFinerThan(mapFilter(f, source_filter), target_filter)
+            [by generalize generalize-target-filter]
+        }
+      @discharge-source-filter |
+        forall source_filter, target_filter: Filter;
+          tendsto(f, source_filter, target_filter) iff
+          isFinerThan(mapFilter(f, source_filter), target_filter)
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    forall f: Fn; forall source_filter, target_filter: Filter;
+      tendsto(f, source_filter, target_filter) iff
+      isFinerThan(mapFilter(f, source_filter), target_filter)
+    [by generalize generalize-f]
+qed
+
+// Both sides say that preimages of neighbourhoods of the image are neighbourhoods of the point.
+theorem aMapIsContinuousAtAPointIffItTendsAlongNeighbourhoodFilters:
+  forall f: Fn; forall a: Element;
+    isContinuousAt(f, a) iff tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+proof
+  @continuous-at-means |
+    forall h: Fn; forall b: Element;
+      isContinuousAt(h, b) iff
+      (forall NeighbourhoodOfTheImage: Set;
+         isNeighbourhood(NeighbourhoodOfTheImage, apply(h, b)) ->
+         isNeighbourhood(preimage(h, NeighbourhoodOfTheImage), b))
+    [by definition isContinuousAt]
+  @tendsto-means |
+    forall h: Fn; forall source_filter, target_filter: Filter;
+      tendsto(h, source_filter, target_filter) iff
+      (forall B: Set; inFilter(B, target_filter) -> inFilter(preimage(h, B), source_filter))
+    [by definition tendsto]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Element {
+          @continuous-at-a |
+            isContinuousAt(f, a) iff
+            (forall NeighbourhoodOfTheImage: Set;
+               isNeighbourhood(NeighbourhoodOfTheImage, apply(f, a)) ->
+               isNeighbourhood(preimage(f, NeighbourhoodOfTheImage), a))
+            [using specialize continuous-at-means(f, a)]
+          @tendsto-at-the-neighbourhood-filters |
+            tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))) iff
+            (forall B: Set;
+               inFilter(B, neighbourhoodFilter(apply(f, a))) ->
+               inFilter(preimage(f, B), neighbourhoodFilter(a)))
+            [using specialize tendsto-means(f, neighbourhoodFilter(a),
+              neighbourhoodFilter(apply(f, a)))]
+          @generalize-set-b |
+            fix B: Set {
+              @membership-at-the-image |
+                inFilter(B, neighbourhoodFilter(apply(f, a))) iff isNeighbourhood(B, apply(f, a))
+                [using specialize inNeighbourhoodFilterIffNeighbourhood(apply(f, a), B)]
+              @membership-of-the-preimage |
+                inFilter(preimage(f, B), neighbourhoodFilter(a)) iff
+                isNeighbourhood(preimage(f, B), a)
+                [using specialize inNeighbourhoodFilterIffNeighbourhood(a, preimage(f, B))]
+              @conclusion-same-statement-at-b |
+                (isNeighbourhood(B, apply(f, a)) -> isNeighbourhood(preimage(f, B), a)) iff
+                (inFilter(B, neighbourhoodFilter(apply(f, a))) ->
+                 inFilter(preimage(f, B), neighbourhoodFilter(a)))
+                [using tautology membership-at-the-image membership-of-the-preimage]
+            }
+          @discharge-set-b |
+            forall B: Set;
+              (isNeighbourhood(B, apply(f, a)) -> isNeighbourhood(preimage(f, B), a)) iff
+              (inFilter(B, neighbourhoodFilter(apply(f, a))) ->
+               inFilter(preimage(f, B), neighbourhoodFilter(a)))
+            [by generalize generalize-set-b]
+          @given-f-is-continuous-at-a |
+            assume isContinuousAt(f, a) {
+              @f-is-continuous-at-a |
+                isContinuousAt(f, a)
+                [by hypothesis given-f-is-continuous-at-a]
+              @neighbourhoods-pull-back |
+                forall NeighbourhoodOfTheImage: Set;
+                  isNeighbourhood(NeighbourhoodOfTheImage, apply(f, a)) ->
+                  isNeighbourhood(preimage(f, NeighbourhoodOfTheImage), a)
+                [using tautology continuous-at-a f-is-continuous-at-a]
+              @generalize-neighbourhood |
+                fix Neighbourhood: Set {
+                  @same-statement-at-neighbourhood |
+                    (isNeighbourhood(Neighbourhood, apply(f, a)) ->
+                     isNeighbourhood(preimage(f, Neighbourhood), a)) iff
+                    (inFilter(Neighbourhood, neighbourhoodFilter(apply(f, a))) ->
+                     inFilter(preimage(f, Neighbourhood), neighbourhoodFilter(a)))
+                    [using specialize discharge-set-b(Neighbourhood)]
+                  @pulls-back-at-neighbourhood |
+                    isNeighbourhood(Neighbourhood, apply(f, a)) ->
+                    isNeighbourhood(preimage(f, Neighbourhood), a)
+                    [using specialize neighbourhoods-pull-back(Neighbourhood)]
+                  @conclusion-large-pulls-back-at-neighbourhood |
+                    inFilter(Neighbourhood, neighbourhoodFilter(apply(f, a))) ->
+                    inFilter(preimage(f, Neighbourhood), neighbourhoodFilter(a))
+                    [using tautology same-statement-at-neighbourhood pulls-back-at-neighbourhood]
+                }
+              @large-sets-pull-back |
+                forall B: Set;
+                  inFilter(B, neighbourhoodFilter(apply(f, a))) ->
+                  inFilter(preimage(f, B), neighbourhoodFilter(a))
+                [by generalize generalize-neighbourhood]
+              @conclusion-f-tends |
+                tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+                [using tautology tendsto-at-the-neighbourhood-filters large-sets-pull-back]
+            }
+          @f-is-continuous-at-a-implies-f-tends |
+            isContinuousAt(f, a) ->
+            tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+            [by discharge given-f-is-continuous-at-a]
+          @given-f-tends |
+            assume tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))) {
+              @f-tends |
+                tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+                [by hypothesis given-f-tends]
+              @large-sets-pull-back-again |
+                forall B: Set;
+                  inFilter(B, neighbourhoodFilter(apply(f, a))) ->
+                  inFilter(preimage(f, B), neighbourhoodFilter(a))
+                [using tautology tendsto-at-the-neighbourhood-filters f-tends]
+              @generalize-neighbourhood2 |
+                fix Neighbourhood2: Set {
+                  @same-statement-at-neighbourhood2 |
+                    (isNeighbourhood(Neighbourhood2, apply(f, a)) ->
+                     isNeighbourhood(preimage(f, Neighbourhood2), a)) iff
+                    (inFilter(Neighbourhood2, neighbourhoodFilter(apply(f, a))) ->
+                     inFilter(preimage(f, Neighbourhood2), neighbourhoodFilter(a)))
+                    [using specialize discharge-set-b(Neighbourhood2)]
+                  @large-pulls-back-at-neighbourhood2 |
+                    inFilter(Neighbourhood2, neighbourhoodFilter(apply(f, a))) ->
+                    inFilter(preimage(f, Neighbourhood2), neighbourhoodFilter(a))
+                    [using specialize large-sets-pull-back-again(Neighbourhood2)]
+                  @conclusion-neighbourhood-pulls-back-at-neighbourhood2 |
+                    isNeighbourhood(Neighbourhood2, apply(f, a)) ->
+                    isNeighbourhood(preimage(f, Neighbourhood2), a)
+                    [using tautology same-statement-at-neighbourhood2
+                      large-pulls-back-at-neighbourhood2]
+                }
+              @neighbourhoods-pull-back-again |
+                forall NeighbourhoodOfTheImage: Set;
+                  isNeighbourhood(NeighbourhoodOfTheImage, apply(f, a)) ->
+                  isNeighbourhood(preimage(f, NeighbourhoodOfTheImage), a)
+                [by generalize generalize-neighbourhood2]
+              @conclusion-f-is-continuous-at-a |
+                isContinuousAt(f, a)
+                [using tautology continuous-at-a neighbourhoods-pull-back-again]
+            }
+          @f-tends-implies-f-is-continuous-at-a |
+            tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))) ->
+            isContinuousAt(f, a)
+            [by discharge given-f-tends]
+          @conclusion-the-equivalence |
+            isContinuousAt(f, a) iff
+            tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+            [by make_equivalence f-is-continuous-at-a-implies-f-tends
+              f-tends-implies-f-is-continuous-at-a]
+        }
+      @discharge-a |
+        forall a: Element;
+          isContinuousAt(f, a) iff
+          tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a: Element;
+      isContinuousAt(f, a) iff tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+    [by generalize generalize-f]
+qed
+
+// A set of the target filter has a preimage in the coarser filter, hence in the finer one.
+theorem aMapTendingFromAFilterTendsFromAnyFinerFilter:
+  forall f: Fn; forall source_filter, target_filter, final_filter: Filter;
+    tendsto(f, source_filter, final_filter) ->
+    isFinerThan(target_filter, source_filter) ->
+    tendsto(f, target_filter, final_filter)
+proof
+  @tendsto-means |
+    forall h: Fn; forall other_target_filter, third_source_filter: Filter;
+      tendsto(h, other_target_filter, third_source_filter) iff
+      (forall B: Set;
+         inFilter(B, third_source_filter) -> inFilter(preimage(h, B), other_target_filter))
+    [by definition tendsto]
+  @finer-means |
+    forall other_target_filter, third_source_filter: Filter;
+      isFinerThan(other_target_filter, third_source_filter) iff
+      (forall A: Set; inFilter(A, third_source_filter) -> inFilter(A, other_target_filter))
+    [by definition isFinerThan]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @generalize-target-filter |
+            fix target_filter: Filter {
+              @generalize-final-filter |
+                fix final_filter: Filter {
+                  @given-set-x-tends |
+                    assume tendsto(f, source_filter, final_filter) {
+                      @set-x-tends |
+                        tendsto(f, source_filter, final_filter)
+                        [by hypothesis given-set-x-tends]
+                      @tendsto-at-set-x |
+                        tendsto(f, source_filter, final_filter) iff
+                        (forall B: Set;
+                           inFilter(B, final_filter) -> inFilter(preimage(f, B), source_filter))
+                        [using specialize tendsto-means(f, source_filter, final_filter)]
+                      @set-x-pulls-back-large-sets |
+                        forall B: Set;
+                          inFilter(B, final_filter) -> inFilter(preimage(f, B), source_filter)
+                        [using tautology tendsto-at-set-x set-x-tends]
+                      @given-set-y-is-finer |
+                        assume isFinerThan(target_filter, source_filter) {
+                          @set-y-is-finer |
+                            isFinerThan(target_filter, source_filter)
+                            [by hypothesis given-set-y-is-finer]
+                          @finer-at-set-y |
+                            isFinerThan(target_filter, source_filter) iff
+                            (forall A: Set;
+                               inFilter(A, source_filter) -> inFilter(A, target_filter))
+                            [using specialize finer-means(target_filter, source_filter)]
+                          @set-x-large-sets-are-set-y-large |
+                            forall A: Set; inFilter(A, source_filter) -> inFilter(A, target_filter)
+                            [using tautology finer-at-set-y set-y-is-finer]
+                          @generalize-set-b |
+                            fix B: Set {
+                              @target-filter-large-implies-preimage-set-x-large |
+                                inFilter(B, final_filter) -> inFilter(preimage(f, B), source_filter)
+                                [using specialize set-x-pulls-back-large-sets(B)]
+                              @preimage-set-x-large-implies-set-y-large |
+                                inFilter(preimage(f, B), source_filter) ->
+                                inFilter(preimage(f, B), target_filter)
+                                [using specialize set-x-large-sets-are-set-y-large(preimage(f, B))]
+                              @conclusion-target-filter-large-implies-preimage-set-y-large |
+                                inFilter(B, final_filter) -> inFilter(preimage(f, B), target_filter)
+                                [using tautology target-filter-large-implies-preimage-set-x-large
+                                  preimage-set-x-large-implies-set-y-large]
+                            }
+                          @set-y-pulls-back-large-sets |
+                            forall B: Set;
+                              inFilter(B, final_filter) -> inFilter(preimage(f, B), target_filter)
+                            [by generalize generalize-set-b]
+                          @tendsto-at-set-y |
+                            tendsto(f, target_filter, final_filter) iff
+                            (forall B: Set;
+                               inFilter(B, final_filter) -> inFilter(preimage(f, B), target_filter))
+                            [using specialize tendsto-means(f, target_filter, final_filter)]
+                          @conclusion-set-x-tends-from-set-y |
+                            tendsto(f, target_filter, final_filter)
+                            [using tautology tendsto-at-set-y set-y-pulls-back-large-sets]
+                        }
+                      @set-y-finer-implies-tends |
+                        isFinerThan(target_filter, source_filter) ->
+                        tendsto(f, target_filter, final_filter)
+                        [by discharge given-set-y-is-finer]
+                    }
+                  @conclusion-set-x-tends-implies-finer-tends |
+                    tendsto(f, source_filter, final_filter) ->
+                    isFinerThan(target_filter, source_filter) ->
+                    tendsto(f, target_filter, final_filter)
+                    [by discharge given-set-x-tends]
+                }
+              @discharge-final-filter |
+                forall final_filter: Filter;
+                  tendsto(f, source_filter, final_filter) ->
+                  isFinerThan(target_filter, source_filter) ->
+                  tendsto(f, target_filter, final_filter)
+                [by generalize generalize-final-filter]
+            }
+          @discharge-target-filter |
+            forall target_filter, final_filter: Filter;
+              tendsto(f, source_filter, final_filter) ->
+              isFinerThan(target_filter, source_filter) ->
+              tendsto(f, target_filter, final_filter)
+            [by generalize generalize-target-filter]
+        }
+      @discharge-source-filter |
+        forall source_filter, target_filter, final_filter: Filter;
+          tendsto(f, source_filter, final_filter) ->
+          isFinerThan(target_filter, source_filter) ->
+          tendsto(f, target_filter, final_filter)
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    forall f: Fn; forall source_filter, target_filter, final_filter: Filter;
+      tendsto(f, source_filter, final_filter) ->
+      isFinerThan(target_filter, source_filter) ->
+      tendsto(f, target_filter, final_filter)
+    [by generalize generalize-f]
+qed
+
+// The preimage of a neighbourhood of the image is a neighbourhood of the point, which is in the
+// convergent filter.
+theorem aContinuousMapCarriesAConvergentFilterToTheImagePoint:
+  forall f: Fn; forall source_filter: Filter; forall a: Element;
+    isContinuousAt(f, a) ->
+    converges(source_filter, a) ->
+    tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+proof
+  @converges-means |
+    forall target_filter: Filter; forall b: Element;
+      converges(target_filter, b) iff isFinerThan(target_filter, neighbourhoodFilter(b))
+    [by definition converges]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @generalize-a |
+            fix a: Element {
+              @given-set-x-is-continuous-at-a |
+                assume isContinuousAt(f, a) {
+                  @set-x-is-continuous-at-a |
+                    isContinuousAt(f, a)
+                    [by hypothesis given-set-x-is-continuous-at-a]
+                  @continuity-as-tendsto |
+                    isContinuousAt(f, a) iff
+                    tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+                    [using specialize aMapIsContinuousAtAPointIffItTendsAlongNeighbourhoodFilters(f,
+                      a)]
+                  @set-x-tends-along-the-neighbourhood-filters |
+                    tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+                    [using tautology continuity-as-tendsto set-x-is-continuous-at-a]
+                  @given-set-x-filter-converges |
+                    assume converges(source_filter, a) {
+                      @set-x-filter-converges |
+                        converges(source_filter, a)
+                        [by hypothesis given-set-x-filter-converges]
+                      @converges-at-set-x-filter |
+                        converges(source_filter, a) iff
+                        isFinerThan(source_filter, neighbourhoodFilter(a))
+                        [using specialize converges-means(source_filter, a)]
+                      @set-x-filter-is-finer |
+                        isFinerThan(source_filter, neighbourhoodFilter(a))
+                        [using tautology converges-at-set-x-filter set-x-filter-converges]
+                      @conclusion-set-x-tends-from-the-filter |
+                        tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+                        [using specialize aMapTendingFromAFilterTendsFromAnyFinerFilter(f,
+                          neighbourhoodFilter(a), source_filter, neighbourhoodFilter(apply(f, a)))
+                          set-x-tends-along-the-neighbourhood-filters set-x-filter-is-finer]
+                    }
+                  @converges-implies-tends |
+                    converges(source_filter, a) ->
+                    tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+                    [by discharge given-set-x-filter-converges]
+                }
+              @conclusion-continuous-implies-converges-implies-tends |
+                isContinuousAt(f, a) ->
+                converges(source_filter, a) ->
+                tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+                [by discharge given-set-x-is-continuous-at-a]
+            }
+          @discharge-a |
+            forall a: Element;
+              isContinuousAt(f, a) ->
+              converges(source_filter, a) ->
+              tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+            [by generalize generalize-a]
+        }
+      @discharge-source-filter |
+        forall source_filter: Filter; forall a: Element;
+          isContinuousAt(f, a) ->
+          converges(source_filter, a) ->
+          tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+        [by generalize generalize-source-filter]
+    }
+  @conclusion |
+    forall f: Fn; forall source_filter: Filter; forall a: Element;
+      isContinuousAt(f, a) ->
+      converges(source_filter, a) ->
+      tendsto(f, source_filter, neighbourhoodFilter(apply(f, a)))
+    [by generalize generalize-f]
+qed
+
+// Continuity is continuity at every point, and each pointwise condition is the tendsto statement.
+theorem aMapIsContinuousIffItTendsAlongTheNeighbourhoodFiltersAtEveryPoint:
+  forall f: Fn;
+    isContinuous(f) iff
+    (forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @continuous-at-every-point |
+        isContinuous(f) iff (forall a: Element; isContinuousAt(f, a))
+        [using specialize topology.aMapIsContinuousIffItIsContinuousAtEveryPoint(f)]
+      @generalize-a |
+        fix a: Element {
+          @conclusion-pointwise-link |
+            isContinuousAt(f, a) iff
+            tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+            [using specialize aMapIsContinuousAtAPointIffItTendsAlongNeighbourhoodFilters(f, a)]
+        }
+      @pointwise-links |
+        forall a: Element;
+          isContinuousAt(f, a) iff
+          tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+        [by generalize generalize-a]
+      @given-f-is-continuous |
+        assume isContinuous(f) {
+          @f-is-continuous |
+            isContinuous(f)
+            [by hypothesis given-f-is-continuous]
+          @continuous-at-every-point-from-continuity |
+            forall a: Element; isContinuousAt(f, a)
+            [using tautology continuous-at-every-point f-is-continuous]
+          @generalize-a2 |
+            fix a2: Element {
+              @link-at-a2 |
+                isContinuousAt(f, a2) iff
+                tendsto(f, neighbourhoodFilter(a2), neighbourhoodFilter(apply(f, a2)))
+                [using specialize pointwise-links(a2)]
+              @continuous-at-a2 |
+                isContinuousAt(f, a2)
+                [using specialize continuous-at-every-point-from-continuity(a2)]
+              @conclusion-f-tends-at-a2 |
+                tendsto(f, neighbourhoodFilter(a2), neighbourhoodFilter(apply(f, a2)))
+                [using tautology link-at-a2 continuous-at-a2]
+            }
+          @conclusion-f-tends-at-every-point |
+            forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+            [by generalize generalize-a2]
+        }
+      @f-is-continuous-implies-f-tends-at-every-point |
+        isContinuous(f) ->
+        (forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))))
+        [by discharge given-f-is-continuous]
+      @given-f-tends-at-every-point |
+        assume forall a: Element;
+            tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))) {
+          @f-tends-at-every-point |
+            forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))
+            [by hypothesis given-f-tends-at-every-point]
+          @generalize-a3 |
+            fix a3: Element {
+              @link-at-a3 |
+                isContinuousAt(f, a3) iff
+                tendsto(f, neighbourhoodFilter(a3), neighbourhoodFilter(apply(f, a3)))
+                [using specialize pointwise-links(a3)]
+              @tends-at-a3 |
+                tendsto(f, neighbourhoodFilter(a3), neighbourhoodFilter(apply(f, a3)))
+                [using specialize f-tends-at-every-point(a3)]
+              @conclusion-continuous-at-a3 |
+                isContinuousAt(f, a3)
+                [using tautology link-at-a3 tends-at-a3]
+            }
+          @continuous-at-every-point-from-tendsto |
+            forall a: Element; isContinuousAt(f, a)
+            [by generalize generalize-a3]
+          @conclusion-f-is-continuous |
+            isContinuous(f)
+            [using tautology continuous-at-every-point continuous-at-every-point-from-tendsto]
+        }
+      @f-tends-at-every-point-implies-f-is-continuous |
+        (forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a)))) ->
+        isContinuous(f)
+        [by discharge given-f-tends-at-every-point]
+      @conclusion-the-equivalence |
+        isContinuous(f) iff
+        (forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))))
+        [by make_equivalence f-is-continuous-implies-f-tends-at-every-point
+          f-tends-at-every-point-implies-f-is-continuous]
+    }
+  @conclusion |
+    forall f: Fn;
+      isContinuous(f) iff
+      (forall a: Element; tendsto(f, neighbourhoodFilter(a), neighbourhoodFilter(apply(f, a))))
+    [by generalize generalize-f]
+qed
