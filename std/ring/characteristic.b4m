@@ -1,0 +1,865 @@
+// std/ring/characteristic.b4m — the CHARACTERISTIC of a commutative ring.
+//
+// `hasCharacteristic(n)` says that the natural numbers a ring's `embedNat` sends to zero are
+// exactly the multiples of n: `embedNat(m) = 0` iff n divides m. At n = 0 only m = 0 vanishes, at
+// n > 0 the least positive vanishing m is n. The characteristic is stated as a relation, not an
+// operation, so no term names the characteristic of a ring before it is shown to exist.
+//
+// A ring has one: `aCharacteristicExists` takes the least positive m with `embedNat(m) = 0` when
+// there is one, and zero otherwise; the division algorithm shows the vanishing m are its
+// multiples. It is unique, and n·a = 0 for every a when n is the characteristic.
+//
+// The characteristic of a domain being zero or prime, and the Frobenius map in prime
+// characteristic, need the prime vocabulary of `std/primes.b4m`, which is stated over ℤ.
+
+theory peano <<< "std/peano.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory scaling <<< "std/ring/scaling.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper addNat = peano.add
+oper mulNat = peano.mul
+oper divNat = peano.div
+oper modNat = peano.mod
+
+pred lessThanNat = peano.lessThan
+
+macro lessOrEqualNat(a, b) = peano.lessOrEqual(a, b)
+macro dividesNat(divisor, multiple) = peano.divides(divisor, multiple)
+
+sort Ring = commutative.Ring
+
+const ZERO = commutative.ZERO
+
+oper add = commutative.add
+oper mul = commutative.mul
+oper embedNat = scaling.embedNat
+oper scale = scaling.scale
+
+fact mulZeroLeft = commutative.mulZeroLeft
+fact addZeroLeft = commutative.addZeroLeft
+fact embedNatZero = scaling.natEmbedZero
+fact scaleIsProduct = scaling.scaleIsProduct
+fact theEmbeddingIsAdditive = scaling.theEmbeddingIsAdditive
+fact theEmbeddingIsMultiplicative = scaling.theEmbeddingIsMultiplicative
+fact mulNatZeroLeft = peano.mulZeroLeft
+fact mulNatOneRight = peano.mulOneRight
+fact mulNatIsAssociative = peano.mulIsAssociative
+fact addNatZeroRight = peano.addZeroRight
+fact mulNatCancelLeft = peano.mulCancelLeft
+fact zeroOrPositiveNat = peano.zeroOrPositive
+fact aStrictBoundGivesADisequalityNat = peano.aStrictBoundGivesADisequality
+fact lessOrEqualNatBlocksTheConverse = peano.lessOrEqualBlocksTheConverse
+fact divNatModNatProperty = peano.divModProperty
+fact modNatBound = peano.modBound
+fact dividesNatOneIsOne = peano.dividesOneIsOne
+
+pred hasCharacteristic(n: Nat) iff forall m: Nat; (embedNat(m) = ZERO iff dividesNat(n, m))
+
+// What this file proves:
+
+intheory aCharacteristicExists
+intheory theCharacteristicIsUnique
+intheory theCharacteristicAnnihilates
+
+// Natural numbers that divide each other are equal: from b = a·j and a = b·k, zero is its own
+// only multiple, and otherwise a = a·(j·k) cancels to j·k = 1, so j = 1.
+lemma naturalsThatDivideEachOtherAreEqual:
+  forall a, b: Nat; dividesNat(a, b) -> dividesNat(b, a) -> a = b
+proof
+  @generalize-a |
+    fix a: Nat {
+      @generalize-b |
+        fix b: Nat {
+          @given-a-divides-b |
+            assume dividesNat(a, b) {
+              @given-b-divides-a |
+                assume dividesNat(b, a) {
+                  @a-divides-b-exists |
+                    dividesNat(a, b)
+                    [by hypothesis given-a-divides-b]
+                  @b-divides-a-exists |
+                    dividesNat(b, a)
+                    [by hypothesis given-b-divides-a]
+                  @a-is-zero-or-positive |
+                    a = ZERO_NAT or lessThanNat(ZERO_NAT, a)
+                    [using specialize zeroOrPositiveNat(a)]
+                  @with-witness-first-cofactor |
+                    unpack first_cofactor: Nat from a-divides-b-exists {
+                      @b-is-a-times-j |
+                        b = mulNat(a, first_cofactor)
+                        [by hypothesis with-witness-first-cofactor]
+                      @with-witness-second-cofactor |
+                        unpack second_cofactor: Nat from b-divides-a-exists {
+                          @a-is-b-times-k |
+                            a = mulNat(b, second_cofactor)
+                            [by hypothesis with-witness-second-cofactor]
+                          @when-zero |
+                            assume a = ZERO_NAT {
+                              @a-is-zero |
+                                a = ZERO_NAT
+                                [by hypothesis when-zero]
+                              @zero-times-j |
+                                mulNat(ZERO_NAT, first_cofactor) = ZERO_NAT
+                                [using specialize mulNatZeroLeft(first_cofactor)]
+                              @b-is-zero |
+                                b = ZERO_NAT
+                                [using simplify b-is-a-times-j a-is-zero zero-times-j]
+                              @conclusion-equal-when-zero |
+                                a = b
+                                [using chain a-is-zero b-is-zero]
+                            }
+                          @when-positive |
+                            assume lessThanNat(ZERO_NAT, a) {
+                              @a-is-positive |
+                                lessThanNat(ZERO_NAT, a)
+                                [by hypothesis when-positive]
+                              @a-is-nonzero |
+                                a != ZERO_NAT
+                                [using specialize aStrictBoundGivesADisequalityNat(ZERO_NAT, a)
+                                  a-is-positive]
+                              @the-product-regroups |
+                                mulNat(mulNat(a, first_cofactor), second_cofactor) =
+                                  mulNat(a, mulNat(first_cofactor, second_cofactor))
+                                [using specialize mulNatIsAssociative(a, first_cofactor,
+                                  second_cofactor)]
+                              @a-is-a-times-j-k |
+                                a = mulNat(a, mulNat(first_cofactor, second_cofactor))
+                                [using chain a-is-b-times-k b-is-a-times-j the-product-regroups]
+                              @a-times-one-is-a |
+                                mulNat(a, ONE_NAT) = a
+                                [using specialize mulNatOneRight(a)]
+                              @a-times-one-is-a-times-j-k |
+                                mulNat(a, ONE_NAT) =
+                                  mulNat(a, mulNat(first_cofactor, second_cofactor))
+                                [using chain a-times-one-is-a a-is-a-times-j-k]
+                              @one-is-j-times-k |
+                                ONE_NAT = mulNat(first_cofactor, second_cofactor)
+                                [using specialize mulNatCancelLeft(a, ONE_NAT,
+                                  mulNat(first_cofactor, second_cofactor)) a-is-nonzero
+                                  a-times-one-is-a-times-j-k]
+                              @j-divides-one |
+                                dividesNat(first_cofactor, ONE_NAT)
+                                [by witness(second_cofactor) one-is-j-times-k]
+                              @j-is-one |
+                                first_cofactor = ONE_NAT
+                                [using specialize dividesNatOneIsOne(first_cofactor) j-divides-one]
+                              @b-is-a-times-one |
+                                b = mulNat(a, ONE_NAT)
+                                [using simplify b-is-a-times-j j-is-one]
+                              @conclusion-equal-when-positive |
+                                a = b
+                                [using chain a-times-one-is-a b-is-a-times-one]
+                            }
+                          @conclusion-equal-after-second-cofactor |
+                            a = b
+                            [by common_conclusion a-is-zero-or-positive when-zero when-positive]
+                        }
+                      @conclusion-equal-after-second-cofactor |
+                        a = b
+                        [by unpacked with-witness-second-cofactor]
+                    }
+                  @conclusion-a-equals-b |
+                    a = b
+                    [by unpacked with-witness-first-cofactor]
+                }
+              @b-divides-a-implies-equal |
+                dividesNat(b, a) -> a = b
+                [by discharge given-b-divides-a]
+            }
+          @a-divides-b-implies-the-rest |
+            dividesNat(a, b) -> dividesNat(b, a) -> a = b
+            [by discharge given-a-divides-b]
+        }
+      @discharge-b |
+        forall b: Nat; dividesNat(a, b) -> dividesNat(b, a) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Nat; dividesNat(a, b) -> dividesNat(b, a) -> a = b
+    [by generalize generalize-a]
+qed
+
+// n divides itself, with cofactor one.
+lemma aNaturalDividesItself: forall n: Nat; dividesNat(n, n)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @n-times-one |
+        mulNat(n, ONE_NAT) = n
+        [using specialize mulNatOneRight(n)]
+      @n-times-one-flipped |
+        n = mulNat(n, ONE_NAT)
+        [by symmetry n-times-one]
+      @conclusion-n-divides-n |
+        dividesNat(n, n)
+        [by witness(ONE_NAT) n-times-one-flipped]
+    }
+  @conclusion |
+    forall n: Nat; dividesNat(n, n)
+    [by generalize generalize-n]
+qed
+
+// The characteristic is itself a multiple of the characteristic, so it vanishes.
+lemma theCharacteristicVanishes:
+  forall characteristic: Nat; hasCharacteristic(characteristic) -> embedNat(characteristic) = ZERO
+proof
+  @has-characteristic-iff-vanishing-are-multiples |
+    forall n: Nat;
+      hasCharacteristic(n) iff (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(n, m)))
+    [by definition hasCharacteristic]
+  @generalize-characteristic |
+    fix characteristic: Nat {
+      @given-characteristic-is-the-characteristic |
+        assume hasCharacteristic(characteristic) {
+          @characteristic-is-the-characteristic |
+            hasCharacteristic(characteristic)
+            [by hypothesis given-characteristic-is-the-characteristic]
+          @has-characteristic-iff-at-characteristic |
+            hasCharacteristic(characteristic) iff
+            (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(characteristic, m)))
+            [using specialize has-characteristic-iff-vanishing-are-multiples(characteristic)]
+          @the-vanishing-numbers-are-the-multiples |
+            forall m: Nat; (embedNat(m) = ZERO iff dividesNat(characteristic, m))
+            [using tautology has-characteristic-iff-at-characteristic
+              characteristic-is-the-characteristic]
+          @at-characteristic |
+            embedNat(characteristic) = ZERO iff dividesNat(characteristic, characteristic)
+            [using specialize the-vanishing-numbers-are-the-multiples(characteristic)]
+          @characteristic-divides-characteristic |
+            dividesNat(characteristic, characteristic)
+            [using specialize aNaturalDividesItself(characteristic)]
+          @conclusion-characteristic-vanishes |
+            embedNat(characteristic) = ZERO
+            [using tautology at-characteristic characteristic-divides-characteristic]
+        }
+      @characteristic-implies-vanishing |
+        hasCharacteristic(characteristic) -> embedNat(characteristic) = ZERO
+        [by discharge given-characteristic-is-the-characteristic]
+    }
+  @conclusion |
+    forall characteristic: Nat; hasCharacteristic(characteristic) -> embedNat(characteristic) = ZERO
+    [by generalize generalize-characteristic]
+qed
+
+// Whatever vanishes is a multiple of the characteristic.
+lemma aVanishingNumberIsAMultipleOfTheCharacteristic:
+  forall characteristic, m: Nat;
+    hasCharacteristic(characteristic) -> embedNat(m) = ZERO -> dividesNat(characteristic, m)
+proof
+  @has-characteristic-iff-vanishing-are-multiples |
+    forall n: Nat;
+      hasCharacteristic(n) iff (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(n, m)))
+    [by definition hasCharacteristic]
+  @generalize-characteristic |
+    fix characteristic: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @given-characteristic-is-the-characteristic |
+            assume hasCharacteristic(characteristic) {
+              @given-m-vanishes |
+                assume embedNat(m) = ZERO {
+                  @characteristic-is-the-characteristic |
+                    hasCharacteristic(characteristic)
+                    [by hypothesis given-characteristic-is-the-characteristic]
+                  @m-vanishes |
+                    embedNat(m) = ZERO
+                    [by hypothesis given-m-vanishes]
+                  @has-characteristic-iff-at-characteristic |
+                    hasCharacteristic(characteristic) iff
+                    (forall n: Nat; (embedNat(n) = ZERO iff dividesNat(characteristic, n)))
+                    [using specialize has-characteristic-iff-vanishing-are-multiples(
+                      characteristic)]
+                  @the-vanishing-numbers-are-the-multiples |
+                    forall n: Nat; (embedNat(n) = ZERO iff dividesNat(characteristic, n))
+                    [using tautology has-characteristic-iff-at-characteristic
+                      characteristic-is-the-characteristic]
+                  @at-m |
+                    embedNat(m) = ZERO iff dividesNat(characteristic, m)
+                    [using specialize the-vanishing-numbers-are-the-multiples(m)]
+                  @conclusion-characteristic-divides-m |
+                    dividesNat(characteristic, m)
+                    [using tautology at-m m-vanishes]
+                }
+              @vanishing-implies-multiple |
+                embedNat(m) = ZERO -> dividesNat(characteristic, m)
+                [by discharge given-m-vanishes]
+            }
+          @characteristic-implies-the-rest |
+            hasCharacteristic(characteristic) -> embedNat(m) = ZERO -> dividesNat(characteristic, m)
+            [by discharge given-characteristic-is-the-characteristic]
+        }
+      @discharge-m |
+        forall m: Nat;
+          hasCharacteristic(characteristic) -> embedNat(m) = ZERO -> dividesNat(characteristic, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall characteristic, m: Nat;
+      hasCharacteristic(characteristic) -> embedNat(m) = ZERO -> dividesNat(characteristic, m)
+    [by generalize generalize-characteristic]
+qed
+
+// Two characteristics each vanish, so each divides the other, so they are equal.
+theorem theCharacteristicIsUnique:
+  forall characteristic, other_characteristic: Nat;
+    hasCharacteristic(characteristic) ->
+    hasCharacteristic(other_characteristic) ->
+    characteristic = other_characteristic
+proof
+  @generalize-characteristic |
+    fix characteristic: Nat {
+      @generalize-other-characteristic |
+        fix other_characteristic: Nat {
+          @given-characteristic-is-a-characteristic |
+            assume hasCharacteristic(characteristic) {
+              @given-other-characteristic-is-a-characteristic |
+                assume hasCharacteristic(other_characteristic) {
+                  @characteristic-is-a-characteristic |
+                    hasCharacteristic(characteristic)
+                    [by hypothesis given-characteristic-is-a-characteristic]
+                  @other-characteristic-is-a-characteristic |
+                    hasCharacteristic(other_characteristic)
+                    [by hypothesis given-other-characteristic-is-a-characteristic]
+                  @characteristic-vanishes |
+                    embedNat(characteristic) = ZERO
+                    [using specialize theCharacteristicVanishes(characteristic)
+                      characteristic-is-a-characteristic]
+                  @other-characteristic-vanishes |
+                    embedNat(other_characteristic) = ZERO
+                    [using specialize theCharacteristicVanishes(other_characteristic)
+                      other-characteristic-is-a-characteristic]
+                  @other-characteristic-divides-characteristic |
+                    dividesNat(other_characteristic, characteristic)
+                    [using specialize aVanishingNumberIsAMultipleOfTheCharacteristic(
+                      other_characteristic, characteristic) other-characteristic-is-a-characteristic
+                      characteristic-vanishes]
+                  @characteristic-divides-other-characteristic |
+                    dividesNat(characteristic, other_characteristic)
+                    [using specialize aVanishingNumberIsAMultipleOfTheCharacteristic(characteristic,
+                      other_characteristic) characteristic-is-a-characteristic
+                      other-characteristic-vanishes]
+                  @conclusion-characteristic-equals-other-characteristic |
+                    characteristic = other_characteristic
+                    [using specialize naturalsThatDivideEachOtherAreEqual(characteristic,
+                      other_characteristic) characteristic-divides-other-characteristic
+                      other-characteristic-divides-characteristic]
+                }
+              @other-the-characteristic-implies-equal |
+                hasCharacteristic(other_characteristic) -> characteristic = other_characteristic
+                [by discharge given-other-characteristic-is-a-characteristic]
+            }
+          @the-characteristic-implies-the-rest |
+            hasCharacteristic(characteristic) ->
+            hasCharacteristic(other_characteristic) ->
+            characteristic = other_characteristic
+            [by discharge given-characteristic-is-a-characteristic]
+        }
+      @discharge-other-characteristic |
+        forall other_characteristic: Nat;
+          hasCharacteristic(characteristic) ->
+          hasCharacteristic(other_characteristic) ->
+          characteristic = other_characteristic
+        [by generalize generalize-other-characteristic]
+    }
+  @conclusion |
+    forall characteristic, other_characteristic: Nat;
+      hasCharacteristic(characteristic) ->
+      hasCharacteristic(other_characteristic) ->
+      characteristic = other_characteristic
+    [by generalize generalize-characteristic]
+qed
+
+// n·a = embedNat(n)·a, and embedNat(characteristic) = 0.
+theorem theCharacteristicAnnihilates:
+  forall characteristic: Nat;
+    hasCharacteristic(characteristic) -> forall a: Ring; scale(characteristic, a) = ZERO
+proof
+  @generalize-characteristic |
+    fix characteristic: Nat {
+      @given-characteristic-is-the-characteristic |
+        assume hasCharacteristic(characteristic) {
+          @characteristic-is-the-characteristic |
+            hasCharacteristic(characteristic)
+            [by hypothesis given-characteristic-is-the-characteristic]
+          @characteristic-vanishes |
+            embedNat(characteristic) = ZERO
+            [using specialize theCharacteristicVanishes(characteristic)
+              characteristic-is-the-characteristic]
+          @generalize-a |
+            fix a: Ring {
+              @scale-is-the-product |
+                scale(characteristic, a) = mul(embedNat(characteristic), a)
+                [using specialize scaleIsProduct(a, characteristic)]
+              @zero-times-a |
+                mul(ZERO, a) = ZERO
+                [using specialize mulZeroLeft(a)]
+              @conclusion-the-multiple-vanishes |
+                scale(characteristic, a) = ZERO
+                [using simplify scale-is-the-product characteristic-vanishes zero-times-a]
+            }
+          @discharge-a |
+            forall a: Ring; scale(characteristic, a) = ZERO
+            [by generalize generalize-a]
+        }
+      @characteristic-implies-annihilation |
+        hasCharacteristic(characteristic) -> forall a: Ring; scale(characteristic, a) = ZERO
+        [by discharge given-characteristic-is-the-characteristic]
+    }
+  @conclusion |
+    forall characteristic: Nat;
+      hasCharacteristic(characteristic) -> forall a: Ring; scale(characteristic, a) = ZERO
+    [by generalize generalize-characteristic]
+qed
+
+// The least positive vanishing number characteristic has the multiples of characteristic as its
+// vanishing numbers. A multiple characteristic·k vanishes because embedNat(characteristic) does.
+// Conversely m = characteristic·q + r with r < characteristic, and the vanishing of m and of
+// characteristic·q leaves embedNat(r) = 0, so r = 0 by minimality.
+lemma theLeastPositiveVanishingNumberIsTheCharacteristic:
+  forall characteristic: Nat;
+    lessThanNat(ZERO_NAT, characteristic) ->
+    embedNat(characteristic) = ZERO ->
+    (forall m: Nat;
+       lessThanNat(ZERO_NAT, m) -> embedNat(m) = ZERO -> lessOrEqualNat(characteristic, m)) ->
+    hasCharacteristic(characteristic)
+proof
+  @has-characteristic-iff-vanishing-are-multiples |
+    forall n: Nat;
+      hasCharacteristic(n) iff (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(n, m)))
+    [by definition hasCharacteristic]
+  @generalize-characteristic |
+    fix characteristic: Nat {
+      @given-characteristic-is-positive |
+        assume lessThanNat(ZERO_NAT, characteristic) {
+          @given-characteristic-vanishes |
+            assume embedNat(characteristic) = ZERO {
+              @given-characteristic-is-least |
+                assume forall m: Nat;
+                    lessThanNat(ZERO_NAT, m) ->
+                    embedNat(m) = ZERO ->
+                    lessOrEqualNat(characteristic, m) {
+                  @characteristic-is-positive |
+                    lessThanNat(ZERO_NAT, characteristic)
+                    [by hypothesis given-characteristic-is-positive]
+                  @characteristic-vanishes |
+                    embedNat(characteristic) = ZERO
+                    [by hypothesis given-characteristic-vanishes]
+                  @characteristic-is-least |
+                    forall m: Nat;
+                      lessThanNat(ZERO_NAT, m) ->
+                      embedNat(m) = ZERO ->
+                      lessOrEqualNat(characteristic, m)
+                    [by hypothesis given-characteristic-is-least]
+                  @characteristic-is-nonzero |
+                    characteristic != ZERO_NAT
+                    [using specialize aStrictBoundGivesADisequalityNat(ZERO_NAT, characteristic)
+                      characteristic-is-positive]
+                  @generalize-m |
+                    fix m: Nat {
+                      @given-m-vanishes |
+                        assume embedNat(m) = ZERO {
+                          @m-vanishes |
+                            embedNat(m) = ZERO
+                            [by hypothesis given-m-vanishes]
+                          @m-decomposes |
+                            addNat(mulNat(characteristic, divNat(m, characteristic)),
+                              modNat(m, characteristic)) =
+                              m
+                            [using specialize divNatModNatProperty(characteristic, m)
+                              characteristic-is-nonzero]
+                          @the-remainder-is-below-characteristic |
+                            lessThanNat(modNat(m, characteristic), characteristic)
+                            [using specialize modNatBound(characteristic, m)
+                              characteristic-is-nonzero]
+                          @the-image-of-the-decomposition |
+                            embedNat(
+                              addNat(mulNat(characteristic, divNat(m, characteristic)),
+                                modNat(m, characteristic))) =
+                              add(embedNat(mulNat(characteristic, divNat(m, characteristic))),
+                                embedNat(modNat(m, characteristic)))
+                            [using specialize theEmbeddingIsAdditive(modNat(m, characteristic),
+                              mulNat(characteristic, divNat(m, characteristic)))]
+                          @the-image-of-the-multiple |
+                            embedNat(mulNat(characteristic, divNat(m, characteristic))) =
+                              mul(embedNat(characteristic), embedNat(divNat(m, characteristic)))
+                            [using specialize theEmbeddingIsMultiplicative(
+                              divNat(m, characteristic), characteristic)]
+                          @zero-times-the-quotient |
+                            mul(ZERO, embedNat(divNat(m, characteristic))) = ZERO
+                            [using specialize mulZeroLeft(embedNat(divNat(m, characteristic)))]
+                          @zero-plus-the-remainder |
+                            add(ZERO, embedNat(modNat(m, characteristic))) =
+                              embedNat(modNat(m, characteristic))
+                            [using specialize addZeroLeft(embedNat(modNat(m, characteristic)))]
+                          @the-image-of-the-sum-vanishes |
+                            embedNat(
+                              addNat(mulNat(characteristic, divNat(m, characteristic)),
+                                modNat(m, characteristic))) =
+                              ZERO
+                            [using simplify m-decomposes m-vanishes]
+                          @the-image-of-the-multiple-vanishes |
+                            embedNat(mulNat(characteristic, divNat(m, characteristic))) = ZERO
+                            [using simplify the-image-of-the-multiple characteristic-vanishes
+                              zero-times-the-quotient]
+                          @the-sum-of-the-images-vanishes |
+                            add(embedNat(mulNat(characteristic, divNat(m, characteristic))),
+                              embedNat(modNat(m, characteristic))) =
+                              ZERO
+                            [using chain the-image-of-the-decomposition
+                              the-image-of-the-sum-vanishes]
+                          @the-remainder-vanishes |
+                            embedNat(modNat(m, characteristic)) = ZERO
+                            [using chain zero-plus-the-remainder the-image-of-the-multiple-vanishes
+                              the-sum-of-the-images-vanishes]
+                          @the-remainder-is-zero-or-positive |
+                            modNat(m, characteristic) = ZERO_NAT or
+                            lessThanNat(ZERO_NAT, modNat(m, characteristic))
+                            [using specialize zeroOrPositiveNat(modNat(m, characteristic))]
+                          @when-the-remainder-is-zero |
+                            assume modNat(m, characteristic) = ZERO_NAT {
+                              @conclusion-the-remainder-is-zero |
+                                modNat(m, characteristic) = ZERO_NAT
+                                [by hypothesis when-the-remainder-is-zero]
+                            }
+                          @when-the-remainder-is-positive |
+                            assume lessThanNat(ZERO_NAT, modNat(m, characteristic)) {
+                              @the-remainder-is-positive |
+                                lessThanNat(ZERO_NAT, modNat(m, characteristic))
+                                [by hypothesis when-the-remainder-is-positive]
+                              @characteristic-is-at-most-the-remainder |
+                                lessOrEqualNat(characteristic, modNat(m, characteristic))
+                                [using specialize characteristic-is-least(modNat(m, characteristic))
+                                  the-remainder-is-positive the-remainder-vanishes]
+                              @the-remainder-is-not-below-characteristic |
+                                not lessThanNat(modNat(m, characteristic), characteristic)
+                                [using specialize lessOrEqualNatBlocksTheConverse(characteristic,
+                                  modNat(m, characteristic))
+                                  characteristic-is-at-most-the-remainder]
+                              @conclusion-the-remainder-is-zero-after-all |
+                                modNat(m, characteristic) = ZERO_NAT
+                                [using tautology the-remainder-is-not-below-characteristic
+                                  the-remainder-is-below-characteristic]
+                            }
+                          @the-remainder-is-zero-either-way |
+                            modNat(m, characteristic) = ZERO_NAT
+                            [by common_conclusion the-remainder-is-zero-or-positive
+                              when-the-remainder-is-zero when-the-remainder-is-positive]
+                          @the-multiple-plus-zero |
+                            addNat(mulNat(characteristic, divNat(m, characteristic)), ZERO_NAT) =
+                              mulNat(characteristic, divNat(m, characteristic))
+                            [using specialize addNatZeroRight(
+                              mulNat(characteristic, divNat(m, characteristic)))]
+                          @m-is-a-multiple |
+                            m = mulNat(characteristic, divNat(m, characteristic))
+                            [using chain m-decomposes the-remainder-is-zero-either-way
+                              the-multiple-plus-zero]
+                          @conclusion-characteristic-divides-m |
+                            dividesNat(characteristic, m)
+                            [by witness(divNat(m, characteristic)) m-is-a-multiple]
+                        }
+                      @vanishing-implies-multiple |
+                        embedNat(m) = ZERO -> dividesNat(characteristic, m)
+                        [by discharge given-m-vanishes]
+                      @given-characteristic-divides-m |
+                        assume dividesNat(characteristic, m) {
+                          @characteristic-divides-m-exists |
+                            dividesNat(characteristic, m)
+                            [by hypothesis given-characteristic-divides-m]
+                          @with-witness-cofactor |
+                            unpack cofactor: Nat from characteristic-divides-m-exists {
+                              @m-is-characteristic-times-k |
+                                m = mulNat(characteristic, cofactor)
+                                [by hypothesis with-witness-cofactor]
+                              @the-image-of-characteristic-times-k |
+                                embedNat(mulNat(characteristic, cofactor)) =
+                                  mul(embedNat(characteristic), embedNat(cofactor))
+                                [using specialize theEmbeddingIsMultiplicative(cofactor,
+                                  characteristic)]
+                              @zero-times-the-cofactor |
+                                mul(ZERO, embedNat(cofactor)) = ZERO
+                                [using specialize mulZeroLeft(embedNat(cofactor))]
+                              @conclusion-the-multiple-vanishes |
+                                embedNat(m) = ZERO
+                                [using simplify m-is-characteristic-times-k
+                                  the-image-of-characteristic-times-k characteristic-vanishes
+                                  zero-times-the-cofactor]
+                            }
+                          @conclusion-the-multiple-vanishes |
+                            embedNat(m) = ZERO
+                            [by unpacked with-witness-cofactor]
+                        }
+                      @multiple-implies-vanishing |
+                        dividesNat(characteristic, m) -> embedNat(m) = ZERO
+                        [by discharge given-characteristic-divides-m]
+                      @conclusion-vanishing-iff-multiple |
+                        embedNat(m) = ZERO iff dividesNat(characteristic, m)
+                        [by make_equivalence vanishing-implies-multiple multiple-implies-vanishing]
+                    }
+                  @discharge-m |
+                    forall m: Nat; (embedNat(m) = ZERO iff dividesNat(characteristic, m))
+                    [by generalize generalize-m]
+                  @has-characteristic-iff-at-characteristic |
+                    hasCharacteristic(characteristic) iff
+                    (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(characteristic, m)))
+                    [using specialize has-characteristic-iff-vanishing-are-multiples(
+                      characteristic)]
+                  @conclusion-characteristic-is-the-characteristic |
+                    hasCharacteristic(characteristic)
+                    [using tautology has-characteristic-iff-at-characteristic discharge-m]
+                }
+              @least-implies-characteristic |
+                (forall m: Nat;
+                   lessThanNat(ZERO_NAT, m) ->
+                   embedNat(m) = ZERO ->
+                   lessOrEqualNat(characteristic, m)) ->
+                hasCharacteristic(characteristic)
+                [by discharge given-characteristic-is-least]
+            }
+          @vanishing-implies-the-rest |
+            embedNat(characteristic) = ZERO ->
+            (forall m: Nat;
+               lessThanNat(ZERO_NAT, m) ->
+               embedNat(m) = ZERO ->
+               lessOrEqualNat(characteristic, m)) ->
+            hasCharacteristic(characteristic)
+            [by discharge given-characteristic-vanishes]
+        }
+      @positive-implies-the-rest |
+        lessThanNat(ZERO_NAT, characteristic) ->
+        embedNat(characteristic) = ZERO ->
+        (forall m: Nat;
+           lessThanNat(ZERO_NAT, m) -> embedNat(m) = ZERO -> lessOrEqualNat(characteristic, m)) ->
+        hasCharacteristic(characteristic)
+        [by discharge given-characteristic-is-positive]
+    }
+  @conclusion |
+    forall characteristic: Nat;
+      lessThanNat(ZERO_NAT, characteristic) ->
+      embedNat(characteristic) = ZERO ->
+      (forall m: Nat;
+         lessThanNat(ZERO_NAT, m) -> embedNat(m) = ZERO -> lessOrEqualNat(characteristic, m)) ->
+      hasCharacteristic(characteristic)
+    [by generalize generalize-characteristic]
+qed
+
+// When no positive number vanishes, only zero does, and zero divides only itself.
+lemma zeroIsTheCharacteristicWhenNoPositiveNumberVanishes:
+  (not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO)) ->
+  hasCharacteristic(ZERO_NAT)
+proof
+  @has-characteristic-iff-vanishing-are-multiples |
+    forall n: Nat;
+      hasCharacteristic(n) iff (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(n, m)))
+    [by definition hasCharacteristic]
+  @given-no-positive-number-vanishes |
+    assume not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO) {
+      @no-positive-number-vanishes |
+        not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO)
+        [by hypothesis given-no-positive-number-vanishes]
+      @generalize-m |
+        fix m: Nat {
+          @given-m-vanishes |
+            assume embedNat(m) = ZERO {
+              @m-vanishes |
+                embedNat(m) = ZERO
+                [by hypothesis given-m-vanishes]
+              @m-is-zero-or-positive |
+                m = ZERO_NAT or lessThanNat(ZERO_NAT, m)
+                [using specialize zeroOrPositiveNat(m)]
+              @when-m-is-zero |
+                assume m = ZERO_NAT {
+                  @conclusion-m-is-zero |
+                    m = ZERO_NAT
+                    [by hypothesis when-m-is-zero]
+                }
+              @when-m-is-positive |
+                assume lessThanNat(ZERO_NAT, m) {
+                  @m-is-positive |
+                    lessThanNat(ZERO_NAT, m)
+                    [by hypothesis when-m-is-positive]
+                  @m-is-positive-and-vanishes |
+                    lessThanNat(ZERO_NAT, m) and embedNat(m) = ZERO
+                    [by both m-is-positive m-vanishes]
+                  @a-positive-number-vanishes |
+                    exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO
+                    [by witness(m) m-is-positive-and-vanishes]
+                  @conclusion-m-is-zero-after-all |
+                    m = ZERO_NAT
+                    [using tautology no-positive-number-vanishes a-positive-number-vanishes]
+                }
+              @m-is-zero-either-way |
+                m = ZERO_NAT
+                [by common_conclusion m-is-zero-or-positive when-m-is-zero when-m-is-positive]
+              @zero-times-zero |
+                mulNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                [using specialize mulNatZeroLeft(ZERO_NAT)]
+              @m-is-zero-times-zero |
+                m = mulNat(ZERO_NAT, ZERO_NAT)
+                [using chain m-is-zero-either-way zero-times-zero]
+              @conclusion-zero-divides-m |
+                dividesNat(ZERO_NAT, m)
+                [by witness(ZERO_NAT) m-is-zero-times-zero]
+            }
+          @vanishing-implies-multiple |
+            embedNat(m) = ZERO -> dividesNat(ZERO_NAT, m)
+            [by discharge given-m-vanishes]
+          @given-zero-divides-m |
+            assume dividesNat(ZERO_NAT, m) {
+              @zero-divides-m-exists |
+                dividesNat(ZERO_NAT, m)
+                [by hypothesis given-zero-divides-m]
+              @with-witness-cofactor |
+                unpack cofactor: Nat from zero-divides-m-exists {
+                  @m-is-zero-times-k |
+                    m = mulNat(ZERO_NAT, cofactor)
+                    [by hypothesis with-witness-cofactor]
+                  @zero-times-k |
+                    mulNat(ZERO_NAT, cofactor) = ZERO_NAT
+                    [using specialize mulNatZeroLeft(cofactor)]
+                  @m-is-zero |
+                    m = ZERO_NAT
+                    [using chain m-is-zero-times-k zero-times-k]
+                  @zero-embeds-to-zero |
+                    embedNat(ZERO_NAT) = ZERO
+                    [by cite embedNatZero]
+                  @conclusion-the-image-of-m-vanishes |
+                    embedNat(m) = ZERO
+                    [using simplify m-is-zero zero-embeds-to-zero]
+                }
+              @conclusion-m-vanishes |
+                embedNat(m) = ZERO
+                [by unpacked with-witness-cofactor]
+            }
+          @multiple-implies-vanishing |
+            dividesNat(ZERO_NAT, m) -> embedNat(m) = ZERO
+            [by discharge given-zero-divides-m]
+          @conclusion-vanishing-iff-multiple |
+            embedNat(m) = ZERO iff dividesNat(ZERO_NAT, m)
+            [by make_equivalence vanishing-implies-multiple multiple-implies-vanishing]
+        }
+      @discharge-m |
+        forall m: Nat; (embedNat(m) = ZERO iff dividesNat(ZERO_NAT, m))
+        [by generalize generalize-m]
+      @has-characteristic-iff-at-zero |
+        hasCharacteristic(ZERO_NAT) iff
+        (forall m: Nat; (embedNat(m) = ZERO iff dividesNat(ZERO_NAT, m)))
+        [using specialize has-characteristic-iff-vanishing-are-multiples(ZERO_NAT)]
+      @conclusion-zero-is-the-characteristic |
+        hasCharacteristic(ZERO_NAT)
+        [using tautology has-characteristic-iff-at-zero discharge-m]
+    }
+  @conclusion |
+    (not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO)) ->
+    hasCharacteristic(ZERO_NAT)
+    [by discharge given-no-positive-number-vanishes]
+qed
+
+// A positive vanishing number has a least one, by well-ordering; with none, the characteristic is
+// zero.
+theorem aCharacteristicExists: exists characteristic: Nat; hasCharacteristic(characteristic)
+proof
+  @a-positive-number-vanishes-or-none |
+    (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO) or
+    (not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO))
+    [using tautology]
+  @when-a-positive-number-vanishes |
+    assume exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO {
+      @a-positive-number-vanishes |
+        exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO
+        [by hypothesis when-a-positive-number-vanishes]
+      @a-least-one-exists |
+        exists least: Nat;
+          (lessThanNat(ZERO_NAT, least) and embedNat(least) = ZERO) and
+          (forall m: Nat;
+             (lessThanNat(ZERO_NAT, m) and embedNat(m) = ZERO) -> lessOrEqualNat(least, m))
+        [using instantiation peano.wellOrdering(
+          (fun n: Nat => lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO))
+          a-positive-number-vanishes]
+      @with-least-characteristic |
+        unpack characteristic: Nat from a-least-one-exists {
+          @characteristic-is-least-positive-vanishing |
+            (lessThanNat(ZERO_NAT, characteristic) and embedNat(characteristic) = ZERO) and
+            (forall m: Nat;
+               (lessThanNat(ZERO_NAT, m) and embedNat(m) = ZERO) ->
+               lessOrEqualNat(characteristic, m))
+            [by hypothesis with-least-characteristic]
+          @characteristic-is-positive-and-vanishes |
+            lessThanNat(ZERO_NAT, characteristic) and embedNat(characteristic) = ZERO
+            [by and_lhs characteristic-is-least-positive-vanishing]
+          @characteristic-is-positive |
+            lessThanNat(ZERO_NAT, characteristic)
+            [by and_lhs characteristic-is-positive-and-vanishes]
+          @characteristic-vanishes |
+            embedNat(characteristic) = ZERO
+            [by and_rhs characteristic-is-positive-and-vanishes]
+          @characteristic-is-least-pairwise |
+            forall m: Nat;
+              (lessThanNat(ZERO_NAT, m) and embedNat(m) = ZERO) -> lessOrEqualNat(characteristic, m)
+            [by and_rhs characteristic-is-least-positive-vanishing]
+          @generalize-m |
+            fix m: Nat {
+              @given-m-is-positive |
+                assume lessThanNat(ZERO_NAT, m) {
+                  @given-m-vanishes |
+                    assume embedNat(m) = ZERO {
+                      @m-is-positive |
+                        lessThanNat(ZERO_NAT, m)
+                        [by hypothesis given-m-is-positive]
+                      @m-vanishes |
+                        embedNat(m) = ZERO
+                        [by hypothesis given-m-vanishes]
+                      @m-is-positive-and-vanishes |
+                        lessThanNat(ZERO_NAT, m) and embedNat(m) = ZERO
+                        [by both m-is-positive m-vanishes]
+                      @conclusion-characteristic-is-at-most-m |
+                        lessOrEqualNat(characteristic, m)
+                        [using specialize characteristic-is-least-pairwise(m)
+                          m-is-positive-and-vanishes]
+                    }
+                  @vanishing-implies-at-most |
+                    embedNat(m) = ZERO -> lessOrEqualNat(characteristic, m)
+                    [by discharge given-m-vanishes]
+                }
+              @positive-implies-the-rest |
+                lessThanNat(ZERO_NAT, m) -> embedNat(m) = ZERO -> lessOrEqualNat(characteristic, m)
+                [by discharge given-m-is-positive]
+            }
+          @discharge-m |
+            forall m: Nat;
+              lessThanNat(ZERO_NAT, m) -> embedNat(m) = ZERO -> lessOrEqualNat(characteristic, m)
+            [by generalize generalize-m]
+          @characteristic-is-the-characteristic |
+            hasCharacteristic(characteristic)
+            [using specialize theLeastPositiveVanishingNumberIsTheCharacteristic(characteristic)
+              characteristic-is-positive characteristic-vanishes discharge-m]
+          @conclusion-a-characteristic-exists-under-characteristic |
+            exists other_characteristic: Nat; hasCharacteristic(other_characteristic)
+            [by witness(characteristic) characteristic-is-the-characteristic]
+        }
+      @conclusion-a-characteristic-exists-when-one-vanishes |
+        exists other_characteristic: Nat; hasCharacteristic(other_characteristic)
+        [by unpacked with-least-characteristic]
+    }
+  @when-no-positive-number-vanishes |
+    assume not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO) {
+      @no-positive-number-vanishes |
+        not (exists n: Nat; lessThanNat(ZERO_NAT, n) and embedNat(n) = ZERO)
+        [by hypothesis when-no-positive-number-vanishes]
+      @zero-is-the-characteristic |
+        hasCharacteristic(ZERO_NAT)
+        [using specialize zeroIsTheCharacteristicWhenNoPositiveNumberVanishes
+          no-positive-number-vanishes]
+      @conclusion-a-characteristic-exists-under-zero |
+        exists other_characteristic: Nat; hasCharacteristic(other_characteristic)
+        [by witness(ZERO_NAT) zero-is-the-characteristic]
+    }
+  @conclusion |
+    exists characteristic: Nat; hasCharacteristic(characteristic)
+    [by common_conclusion a-positive-number-vanishes-or-none when-a-positive-number-vanishes
+      when-no-positive-number-vanishes]
+qed
