@@ -1,0 +1,957 @@
+// std/ring/module/quotient.b4m — the QUOTIENT MODULE Module/A of the ambient module by a submodule.
+//
+// std/ring/module.b4m's single `Module` is the ambient module and
+// std/ring/module/submodule-lattice.b4m's `Submodule` is the sort of its submodules. The quotient
+// by A is the module of classes v + A. The quotient varies with A, so it is ONE sort `Quotient`
+// of classes whose elements carry their modulus as the oper `modulus`; the operations are guarded
+// on equal moduli, the way a matrix's operations are guarded on equal shapes.
+//
+// The construction is std/group/factor.b4m's. `coset(A, v)` is the class of v modulo A, every
+// quotient element is a class, and two classes of A coincide exactly when v − u lies in A, which is
+// what makes the operations well defined. The operations are POSITED as class-map homomorphisms:
+// the class of a sum is the sum of the classes, and likewise for the negation and the scaling.
+// The quotient laws are then THEOREMS, each proved by pushing the module's law through the class
+// map. A guard `modulus(a) = modulus(b)` on an addition is met by the moduli of the classes.
+//
+// The laws are stated for the classes of one A, which are all its elements: every element of the
+// quotient is a class of its own modulus.
+
+theory module <<< "std/ring/module.b4m"
+theory submodule_lattice <<< "std/ring/module/submodule-lattice.b4m"
+
+sort Module = module.Module
+sort Scalar = module.Scalar
+sort Submodule = submodule_lattice.Submodule
+
+const ZERO_MODULE = module.ZERO
+const ONE_SCALAR = module.ONE_SCALAR
+
+oper addModule = module.add
+oper negModule = module.neg
+oper subModule = module.sub
+oper scaleModule = module.scale
+oper addScalar = module.addScalar
+oper mulScalar = module.mulScalar
+
+pred inSubmodule = submodule_lattice.inSubmodule
+
+fact addModuleIsAssociative = module.addIsAssociative
+fact addModuleZeroLeft = module.addZeroLeft
+fact addModuleZeroRight = module.addZeroRight
+fact addModuleNegLeft = module.addNegLeft
+fact addModuleIsCommutative = module.addIsCommutative
+fact scaleModuleByOne = module.scaleByOne
+fact scaleModuleByAProduct = module.scaleByAProduct
+fact scaleModuleDistributesOverAddModule = module.scaleDistributesOverAdd
+fact scaleModuleDistributesOverAddScalar = module.aSumOfScalarsDistributes
+
+sort Quotient
+
+oper modulus(b: Quotient) => Submodule
+oper coset(A: Submodule, v: Module) => Quotient
+oper zero(A: Submodule) => Quotient = coset(A, ZERO_MODULE)
+oper neg(b: Quotient) => Quotient
+oper scale(lambda: Scalar, b: Quotient) => Quotient
+oper add(a: Quotient, b: Quotient) => Quotient requires modulus(a) = modulus(b)
+
+axiom modulusOfCoset: forall A: Submodule; forall v: Module; modulus(coset(A, v)) = A
+
+axiom cosetIsSurjective: forall a: Quotient; exists v: Module; a = coset(modulus(a), v)
+
+// Two classes of A coincide exactly when their representatives differ by an element of A.
+axiom cosetsAreEqualIffCongruent:
+  forall A: Submodule; forall u, v: Module;
+    coset(A, u) = coset(A, v) iff inSubmodule(subModule(u, v), A)
+
+axiom negOfCoset: forall A: Submodule; forall v: Module; neg(coset(A, v)) = coset(A, negModule(v))
+
+axiom scaleOfCoset:
+  forall A: Submodule; forall lambda: Scalar; forall v: Module;
+    scale(lambda, coset(A, v)) = coset(A, scaleModule(lambda, v))
+
+axiom addOfCosets:
+  forall A: Submodule; forall u, v: Module;
+    add(coset(A, u), coset(A, v)) = coset(A, addModule(u, v))
+
+// What this file proves:
+
+intheory theClassesOfOneModulusShareIt
+intheory theZeroClassHasItsModulus
+intheory theKernelOfTheClassMapIsTheSubmodule
+intheory addIsCommutative
+intheory addIsCommutativeOnElements
+intheory addIsAssociative
+intheory addZeroLeft
+intheory addNegLeft
+intheory addZeroRight
+intheory addNegRight
+intheory scaleByOne
+intheory scaleByAProduct
+intheory scaleDistributesOverAdd
+intheory aSumOfScalarsDistributesOverScale
+
+// Two classes of the same A carry the same modulus: the guard of every sum of such classes.
+theorem theClassesOfOneModulusShareIt:
+  forall A: Submodule; forall u, v: Module; modulus(coset(A, u)) = modulus(coset(A, v))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-u |
+        fix u: Module {
+          @generalize-v |
+            fix v: Module {
+              @modulus-u |
+                modulus(coset(A, u)) = A
+                [using specialize modulusOfCoset(A, u)]
+              @modulus-v |
+                modulus(coset(A, v)) = A
+                [using specialize modulusOfCoset(A, v)]
+              @conclusion-same |
+                modulus(coset(A, u)) = modulus(coset(A, v))
+                [by rewrite modulus-v modulus-u]
+            }
+          @discharge-v |
+            forall v: Module; modulus(coset(A, u)) = modulus(coset(A, v))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: Module; modulus(coset(A, u)) = modulus(coset(A, v))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall A: Submodule; forall u, v: Module; modulus(coset(A, u)) = modulus(coset(A, v))
+    [by generalize generalize-A]
+qed
+
+theorem theZeroClassHasItsModulus: forall A: Submodule; modulus(zero(A)) = A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @zero-is-the-class |
+        zero(A) = coset(A, ZERO_MODULE)
+        [using specialize definition(zero)(A)]
+      @modulus-of-the-class |
+        modulus(coset(A, ZERO_MODULE)) = A
+        [using specialize modulusOfCoset(A, ZERO_MODULE)]
+      @conclusion-modulus-of-zero |
+        modulus(zero(A)) = A
+        [by rewrite zero-is-the-class modulus-of-the-class]
+    }
+  @conclusion |
+    forall A: Submodule; modulus(zero(A)) = A
+    [by generalize generalize-A]
+qed
+
+theorem addIsCommutative:
+  forall A: Submodule; forall u, v: Module;
+    add(coset(A, u), coset(A, v)) = add(coset(A, v), coset(A, u))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-u |
+        fix u: Module {
+          @generalize-v |
+            fix v: Module {
+              @guard-uv |
+                modulus(coset(A, u)) = modulus(coset(A, v))
+                [using specialize theClassesOfOneModulusShareIt(A, u, v)]
+              @guard-vu |
+                modulus(coset(A, v)) = modulus(coset(A, u))
+                [using specialize theClassesOfOneModulusShareIt(A, v, u)]
+              @class-map-uv |
+                add(coset(A, u), coset(A, v)) = coset(A, addModule(u, v))
+                [using specialize addOfCosets(A, u, v)]
+              @class-map-vu |
+                add(coset(A, v), coset(A, u)) = coset(A, addModule(v, u))
+                [using specialize addOfCosets(A, v, u)]
+              @commute |
+                addModule(u, v) = addModule(v, u)
+                [using specialize addModuleIsCommutative(u, v)]
+              @sum-vu |
+                add(coset(A, u), coset(A, v)) = coset(A, addModule(v, u))
+                [by rewrite commute class-map-uv]
+              @conclusion-equal |
+                add(coset(A, u), coset(A, v)) = add(coset(A, v), coset(A, u))
+                [by rewrite class-map-vu sum-vu]
+            }
+          @discharge-v |
+            forall v: Module; add(coset(A, u), coset(A, v)) = add(coset(A, v), coset(A, u))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: Module; add(coset(A, u), coset(A, v)) = add(coset(A, v), coset(A, u))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall A: Submodule; forall u, v: Module;
+      add(coset(A, u), coset(A, v)) = add(coset(A, v), coset(A, u))
+    [by generalize generalize-A]
+qed
+
+theorem addIsAssociative:
+  forall A: Submodule; forall u, v, w: Module;
+    add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+      add(coset(A, u), add(coset(A, v), coset(A, w)))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-u |
+        fix u: Module {
+          @generalize-v |
+            fix v: Module {
+              @generalize-w |
+                fix w: Module {
+                  @guard-uv |
+                    modulus(coset(A, u)) = modulus(coset(A, v))
+                    [using specialize theClassesOfOneModulusShareIt(A, u, v)]
+                  @guard-vw |
+                    modulus(coset(A, v)) = modulus(coset(A, w))
+                    [using specialize theClassesOfOneModulusShareIt(A, v, w)]
+                  @class-map-uv |
+                    add(coset(A, u), coset(A, v)) = coset(A, addModule(u, v))
+                    [using specialize addOfCosets(A, u, v)]
+                  @class-map-vw |
+                    add(coset(A, v), coset(A, w)) = coset(A, addModule(v, w))
+                    [using specialize addOfCosets(A, v, w)]
+                  @modulus-u |
+                    modulus(coset(A, u)) = A
+                    [using specialize modulusOfCoset(A, u)]
+                  @modulus-w |
+                    modulus(coset(A, w)) = A
+                    [using specialize modulusOfCoset(A, w)]
+                  @modulus-uv-sum-class |
+                    modulus(coset(A, addModule(u, v))) = A
+                    [using specialize modulusOfCoset(A, addModule(u, v))]
+                  @modulus-vw-sum-class |
+                    modulus(coset(A, addModule(v, w))) = A
+                    [using specialize modulusOfCoset(A, addModule(v, w))]
+                  @modulus-uv-sum |
+                    modulus(add(coset(A, u), coset(A, v))) = A
+                    [by rewrite class-map-uv modulus-uv-sum-class]
+                  @modulus-vw-sum |
+                    modulus(add(coset(A, v), coset(A, w))) = A
+                    [by rewrite class-map-vw modulus-vw-sum-class]
+                  @guard-left |
+                    modulus(add(coset(A, u), coset(A, v))) = modulus(coset(A, w))
+                    [by rewrite modulus-w modulus-uv-sum]
+                  @guard-right-reversed |
+                    modulus(add(coset(A, v), coset(A, w))) = modulus(coset(A, u))
+                    [by rewrite modulus-u modulus-vw-sum]
+                  @guard-right-reversed-flipped |
+                    modulus(coset(A, u)) = modulus(add(coset(A, v), coset(A, w)))
+                    [by symmetry guard-right-reversed]
+                  @guard-sum-w |
+                    modulus(coset(A, addModule(u, v))) = modulus(coset(A, w))
+                    [using specialize theClassesOfOneModulusShareIt(A, addModule(u, v), w)]
+                  @guard-u-sum |
+                    modulus(coset(A, u)) = modulus(coset(A, addModule(v, w)))
+                    [using specialize theClassesOfOneModulusShareIt(A, u, addModule(v, w))]
+                  @class-map-sum-w |
+                    add(coset(A, addModule(u, v)), coset(A, w)) =
+                      coset(A, addModule(addModule(u, v), w))
+                    [using specialize addOfCosets(A, addModule(u, v), w)]
+                  @class-map-u-sum |
+                    add(coset(A, u), coset(A, addModule(v, w))) =
+                      coset(A, addModule(u, addModule(v, w)))
+                    [using specialize addOfCosets(A, u, addModule(v, w))]
+                  @left |
+                    add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+                      coset(A, addModule(addModule(u, v), w))
+                    [by rewrite class-map-uv class-map-sum-w]
+                  @right |
+                    add(coset(A, u), add(coset(A, v), coset(A, w))) =
+                      coset(A, addModule(u, addModule(v, w)))
+                    [by rewrite class-map-vw class-map-u-sum]
+                  @associate |
+                    addModule(addModule(u, v), w) = addModule(u, addModule(v, w))
+                    [using specialize addModuleIsAssociative(u, v, w)]
+                  @left-reassociated |
+                    add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+                      coset(A, addModule(u, addModule(v, w)))
+                    [by rewrite associate left]
+                  @conclusion-equal |
+                    add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+                      add(coset(A, u), add(coset(A, v), coset(A, w)))
+                    [by rewrite right left-reassociated]
+                }
+              @discharge-w |
+                forall w: Module;
+                  add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+                    add(coset(A, u), add(coset(A, v), coset(A, w)))
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: Module;
+              add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+                add(coset(A, u), add(coset(A, v), coset(A, w)))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v, w: Module;
+          add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+            add(coset(A, u), add(coset(A, v), coset(A, w)))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall A: Submodule; forall u, v, w: Module;
+      add(add(coset(A, u), coset(A, v)), coset(A, w)) =
+        add(coset(A, u), add(coset(A, v), coset(A, w)))
+    [by generalize generalize-A]
+qed
+
+theorem addZeroLeft: forall A: Submodule; forall v: Module; add(zero(A), coset(A, v)) = coset(A, v)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @zero-is-the-class |
+            zero(A) = coset(A, ZERO_MODULE)
+            [using specialize definition(zero)(A)]
+          @modulus-of-zero |
+            modulus(zero(A)) = A
+            [using specialize theZeroClassHasItsModulus(A)]
+          @modulus-v |
+            modulus(coset(A, v)) = A
+            [using specialize modulusOfCoset(A, v)]
+          @guard-zero |
+            modulus(zero(A)) = modulus(coset(A, v))
+            [by rewrite modulus-v modulus-of-zero]
+          @guard-classes |
+            modulus(coset(A, ZERO_MODULE)) = modulus(coset(A, v))
+            [using specialize theClassesOfOneModulusShareIt(A, ZERO_MODULE, v)]
+          @class-map |
+            add(coset(A, ZERO_MODULE), coset(A, v)) = coset(A, addModule(ZERO_MODULE, v))
+            [using specialize addOfCosets(A, ZERO_MODULE, v)]
+          @zero-sum |
+            add(zero(A), coset(A, v)) = coset(A, addModule(ZERO_MODULE, v))
+            [by rewrite zero-is-the-class class-map]
+          @zero-plus-v |
+            addModule(ZERO_MODULE, v) = v
+            [using specialize addModuleZeroLeft(v)]
+          @conclusion-equal |
+            add(zero(A), coset(A, v)) = coset(A, v)
+            [by rewrite zero-plus-v zero-sum]
+        }
+      @discharge-v |
+        forall v: Module; add(zero(A), coset(A, v)) = coset(A, v)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; add(zero(A), coset(A, v)) = coset(A, v)
+    [by generalize generalize-A]
+qed
+
+theorem addNegLeft:
+  forall A: Submodule; forall v: Module; add(neg(coset(A, v)), coset(A, v)) = zero(A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @neg-class-map |
+            neg(coset(A, v)) = coset(A, negModule(v))
+            [using specialize negOfCoset(A, v)]
+          @modulus-neg-class |
+            modulus(coset(A, negModule(v))) = A
+            [using specialize modulusOfCoset(A, negModule(v))]
+          @modulus-neg |
+            modulus(neg(coset(A, v))) = A
+            [by rewrite neg-class-map modulus-neg-class]
+          @modulus-v |
+            modulus(coset(A, v)) = A
+            [using specialize modulusOfCoset(A, v)]
+          @guard-neg |
+            modulus(neg(coset(A, v))) = modulus(coset(A, v))
+            [by rewrite modulus-v modulus-neg]
+          @guard-classes |
+            modulus(coset(A, negModule(v))) = modulus(coset(A, v))
+            [using specialize theClassesOfOneModulusShareIt(A, negModule(v), v)]
+          @class-map |
+            add(coset(A, negModule(v)), coset(A, v)) = coset(A, addModule(negModule(v), v))
+            [using specialize addOfCosets(A, negModule(v), v)]
+          @sum |
+            add(neg(coset(A, v)), coset(A, v)) = coset(A, addModule(negModule(v), v))
+            [by rewrite neg-class-map class-map]
+          @cancel |
+            addModule(negModule(v), v) = ZERO_MODULE
+            [using specialize addModuleNegLeft(v)]
+          @sum-is-the-zero-class |
+            add(neg(coset(A, v)), coset(A, v)) = coset(A, ZERO_MODULE)
+            [by rewrite cancel sum]
+          @zero-is-the-class |
+            zero(A) = coset(A, ZERO_MODULE)
+            [using specialize definition(zero)(A)]
+          @conclusion-equal |
+            add(neg(coset(A, v)), coset(A, v)) = zero(A)
+            [by rewrite zero-is-the-class sum-is-the-zero-class]
+        }
+      @discharge-v |
+        forall v: Module; add(neg(coset(A, v)), coset(A, v)) = zero(A)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; add(neg(coset(A, v)), coset(A, v)) = zero(A)
+    [by generalize generalize-A]
+qed
+
+// The zero class is a right identity: commute, then use the left identity.
+theorem addZeroRight: forall A: Submodule; forall v: Module; add(coset(A, v), zero(A)) = coset(A, v)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @zero-is-the-class |
+            zero(A) = coset(A, ZERO_MODULE)
+            [using specialize definition(zero)(A)]
+          @guard-v-zero |
+            modulus(coset(A, v)) = modulus(coset(A, ZERO_MODULE))
+            [using specialize theClassesOfOneModulusShareIt(A, v, ZERO_MODULE)]
+          @guard-zero-v |
+            modulus(coset(A, ZERO_MODULE)) = modulus(coset(A, v))
+            [using specialize theClassesOfOneModulusShareIt(A, ZERO_MODULE, v)]
+          @classes-commute |
+            add(coset(A, v), coset(A, ZERO_MODULE)) = add(coset(A, ZERO_MODULE), coset(A, v))
+            [using specialize addIsCommutative(A, v, ZERO_MODULE)]
+          @modulus-of-zero |
+            modulus(zero(A)) = A
+            [using specialize theZeroClassHasItsModulus(A)]
+          @modulus-v |
+            modulus(coset(A, v)) = A
+            [using specialize modulusOfCoset(A, v)]
+          @guard-zero |
+            modulus(zero(A)) = modulus(coset(A, v))
+            [by rewrite modulus-v modulus-of-zero]
+          @zero-class-added-on-the-left |
+            add(zero(A), coset(A, v)) = coset(A, v)
+            [using specialize addZeroLeft(A, v)]
+          @zero-class-as-a-coset-added-on-the-left |
+            add(coset(A, ZERO_MODULE), coset(A, v)) = coset(A, v)
+            [by rewrite zero-is-the-class zero-class-added-on-the-left]
+          @sum-with-the-zero-class |
+            add(coset(A, v), coset(A, ZERO_MODULE)) = coset(A, v)
+            [by rewrite classes-commute zero-class-as-a-coset-added-on-the-left]
+          @guard-zero-flipped |
+            modulus(coset(A, v)) = modulus(zero(A))
+            [by symmetry guard-zero]
+          @conclusion-class-plus-zero |
+            add(coset(A, v), zero(A)) = coset(A, v)
+            [by rewrite zero-is-the-class sum-with-the-zero-class]
+        }
+      @discharge-v |
+        forall v: Module; add(coset(A, v), zero(A)) = coset(A, v)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; add(coset(A, v), zero(A)) = coset(A, v)
+    [by generalize generalize-A]
+qed
+
+// The negative of a class is a right inverse: commute, then use the left inverse.
+theorem addNegRight:
+  forall A: Submodule; forall v: Module; add(coset(A, v), neg(coset(A, v))) = zero(A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @negative-is-a-class |
+            neg(coset(A, v)) = coset(A, negModule(v))
+            [using specialize negOfCoset(A, v)]
+          @guard-v-negative |
+            modulus(coset(A, v)) = modulus(coset(A, negModule(v)))
+            [using specialize theClassesOfOneModulusShareIt(A, v, negModule(v))]
+          @guard-negative-v |
+            modulus(coset(A, negModule(v))) = modulus(coset(A, v))
+            [using specialize theClassesOfOneModulusShareIt(A, negModule(v), v)]
+          @classes-commute |
+            add(coset(A, v), coset(A, negModule(v))) = add(coset(A, negModule(v)), coset(A, v))
+            [using specialize addIsCommutative(A, v, negModule(v))]
+          @modulus-negative-class |
+            modulus(coset(A, negModule(v))) = A
+            [using specialize modulusOfCoset(A, negModule(v))]
+          @modulus-negative |
+            modulus(neg(coset(A, v))) = A
+            [by rewrite negative-is-a-class modulus-negative-class]
+          @modulus-v |
+            modulus(coset(A, v)) = A
+            [using specialize modulusOfCoset(A, v)]
+          @guard-negative |
+            modulus(neg(coset(A, v))) = modulus(coset(A, v))
+            [by rewrite modulus-v modulus-negative]
+          @negative-added-on-the-left |
+            add(neg(coset(A, v)), coset(A, v)) = zero(A)
+            [using specialize addNegLeft(A, v)]
+          @negative-class-added-on-the-left |
+            add(coset(A, negModule(v)), coset(A, v)) = zero(A)
+            [by rewrite negative-is-a-class negative-added-on-the-left]
+          @sum-with-the-negative-class |
+            add(coset(A, v), coset(A, negModule(v))) = zero(A)
+            [by rewrite classes-commute negative-class-added-on-the-left]
+          @guard-negative-flipped |
+            modulus(coset(A, v)) = modulus(neg(coset(A, v)))
+            [by symmetry guard-negative]
+          @conclusion-class-plus-negative |
+            add(coset(A, v), neg(coset(A, v))) = zero(A)
+            [by rewrite negative-is-a-class sum-with-the-negative-class]
+        }
+      @discharge-v |
+        forall v: Module; add(coset(A, v), neg(coset(A, v))) = zero(A)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; add(coset(A, v), neg(coset(A, v))) = zero(A)
+    [by generalize generalize-A]
+qed
+
+theorem scaleByOne:
+  forall A: Submodule; forall v: Module; scale(ONE_SCALAR, coset(A, v)) = coset(A, v)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @class-map |
+            scale(ONE_SCALAR, coset(A, v)) = coset(A, scaleModule(ONE_SCALAR, v))
+            [using specialize scaleOfCoset(A, ONE_SCALAR, v)]
+          @one-times-v |
+            scaleModule(ONE_SCALAR, v) = v
+            [using specialize scaleModuleByOne(v)]
+          @conclusion-equal |
+            scale(ONE_SCALAR, coset(A, v)) = coset(A, v)
+            [by rewrite one-times-v class-map]
+        }
+      @discharge-v |
+        forall v: Module; scale(ONE_SCALAR, coset(A, v)) = coset(A, v)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; scale(ONE_SCALAR, coset(A, v)) = coset(A, v)
+    [by generalize generalize-A]
+qed
+
+theorem scaleByAProduct:
+  forall A: Submodule; forall lambda1, lambda2: Scalar; forall v: Module;
+    scale(mulScalar(lambda1, lambda2), coset(A, v)) = scale(lambda1, scale(lambda2, coset(A, v)))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-lambda1 |
+        fix lambda1: Scalar {
+          @generalize-lambda2 |
+            fix lambda2: Scalar {
+              @generalize-v |
+                fix v: Module {
+                  @class-map-product |
+                    scale(mulScalar(lambda1, lambda2), coset(A, v)) =
+                      coset(A, scaleModule(mulScalar(lambda1, lambda2), v))
+                    [using specialize scaleOfCoset(A, mulScalar(lambda1, lambda2), v)]
+                  @class-map-lambda2 |
+                    scale(lambda2, coset(A, v)) = coset(A, scaleModule(lambda2, v))
+                    [using specialize scaleOfCoset(A, lambda2, v)]
+                  @class-map-lambda1 |
+                    scale(lambda1, coset(A, scaleModule(lambda2, v))) =
+                      coset(A, scaleModule(lambda1, scaleModule(lambda2, v)))
+                    [using specialize scaleOfCoset(A, lambda1, scaleModule(lambda2, v))]
+                  @inner |
+                    scale(lambda1, scale(lambda2, coset(A, v))) =
+                      coset(A, scaleModule(lambda1, scaleModule(lambda2, v)))
+                    [by rewrite class-map-lambda2 class-map-lambda1]
+                  @associate |
+                    scaleModule(mulScalar(lambda1, lambda2), v) =
+                      scaleModule(lambda1, scaleModule(lambda2, v))
+                    [using specialize scaleModuleByAProduct(lambda1, lambda2, v)]
+                  @product-reassociated |
+                    scale(mulScalar(lambda1, lambda2), coset(A, v)) =
+                      coset(A, scaleModule(lambda1, scaleModule(lambda2, v)))
+                    [by rewrite associate class-map-product]
+                  @conclusion-equal |
+                    scale(mulScalar(lambda1, lambda2), coset(A, v)) =
+                      scale(lambda1, scale(lambda2, coset(A, v)))
+                    [by rewrite inner product-reassociated]
+                }
+              @discharge-v |
+                forall v: Module;
+                  scale(mulScalar(lambda1, lambda2), coset(A, v)) =
+                    scale(lambda1, scale(lambda2, coset(A, v)))
+                [by generalize generalize-v]
+            }
+          @discharge-lambda2 |
+            forall lambda2: Scalar; forall v: Module;
+              scale(mulScalar(lambda1, lambda2), coset(A, v)) =
+                scale(lambda1, scale(lambda2, coset(A, v)))
+            [by generalize generalize-lambda2]
+        }
+      @discharge-lambda1 |
+        forall lambda1, lambda2: Scalar; forall v: Module;
+          scale(mulScalar(lambda1, lambda2), coset(A, v)) =
+            scale(lambda1, scale(lambda2, coset(A, v)))
+        [by generalize generalize-lambda1]
+    }
+  @conclusion |
+    forall A: Submodule; forall lambda1, lambda2: Scalar; forall v: Module;
+      scale(mulScalar(lambda1, lambda2), coset(A, v)) = scale(lambda1, scale(lambda2, coset(A, v)))
+    [by generalize generalize-A]
+qed
+
+theorem scaleDistributesOverAdd:
+  forall A: Submodule; forall lambda: Scalar; forall u, v: Module;
+    scale(lambda, add(coset(A, u), coset(A, v))) =
+      add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v)))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-lambda |
+        fix lambda: Scalar {
+          @generalize-u |
+            fix u: Module {
+              @generalize-v |
+                fix v: Module {
+                  @guard-uv |
+                    modulus(coset(A, u)) = modulus(coset(A, v))
+                    [using specialize theClassesOfOneModulusShareIt(A, u, v)]
+                  @class-map-uv |
+                    add(coset(A, u), coset(A, v)) = coset(A, addModule(u, v))
+                    [using specialize addOfCosets(A, u, v)]
+                  @scale-u |
+                    scale(lambda, coset(A, u)) = coset(A, scaleModule(lambda, u))
+                    [using specialize scaleOfCoset(A, lambda, u)]
+                  @scale-v |
+                    scale(lambda, coset(A, v)) = coset(A, scaleModule(lambda, v))
+                    [using specialize scaleOfCoset(A, lambda, v)]
+                  @modulus-scale-u-class |
+                    modulus(coset(A, scaleModule(lambda, u))) = A
+                    [using specialize modulusOfCoset(A, scaleModule(lambda, u))]
+                  @modulus-scale-v-class |
+                    modulus(coset(A, scaleModule(lambda, v))) = A
+                    [using specialize modulusOfCoset(A, scaleModule(lambda, v))]
+                  @modulus-scale-u |
+                    modulus(scale(lambda, coset(A, u))) = A
+                    [by rewrite scale-u modulus-scale-u-class]
+                  @modulus-scale-v |
+                    modulus(scale(lambda, coset(A, v))) = A
+                    [by rewrite scale-v modulus-scale-v-class]
+                  @guard-scalings |
+                    modulus(scale(lambda, coset(A, u))) = modulus(scale(lambda, coset(A, v)))
+                    [by rewrite modulus-scale-v modulus-scale-u]
+                  @guard-scaled-classes |
+                    modulus(coset(A, scaleModule(lambda, u))) =
+                      modulus(coset(A, scaleModule(lambda, v)))
+                    [using specialize theClassesOfOneModulusShareIt(A, scaleModule(lambda, u),
+                      scaleModule(lambda, v))]
+                  @guard-mixed |
+                    modulus(scale(lambda, coset(A, u))) = modulus(coset(A, scaleModule(lambda, v)))
+                    [by rewrite modulus-scale-v-class modulus-scale-u]
+                  @class-map-scaled |
+                    add(coset(A, scaleModule(lambda, u)), coset(A, scaleModule(lambda, v))) =
+                      coset(A, addModule(scaleModule(lambda, u), scaleModule(lambda, v)))
+                    [using specialize addOfCosets(A, scaleModule(lambda, u),
+                      scaleModule(lambda, v))]
+                  @scale-sum |
+                    scale(lambda, coset(A, addModule(u, v))) =
+                      coset(A, scaleModule(lambda, addModule(u, v)))
+                    [using specialize scaleOfCoset(A, lambda, addModule(u, v))]
+                  @left |
+                    scale(lambda, add(coset(A, u), coset(A, v))) =
+                      coset(A, scaleModule(lambda, addModule(u, v)))
+                    [by rewrite class-map-uv scale-sum]
+                  @right-half |
+                    add(scale(lambda, coset(A, u)), coset(A, scaleModule(lambda, v))) =
+                      coset(A, addModule(scaleModule(lambda, u), scaleModule(lambda, v)))
+                    [by rewrite scale-u class-map-scaled]
+                  @right |
+                    add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v))) =
+                      coset(A, addModule(scaleModule(lambda, u), scaleModule(lambda, v)))
+                    [by rewrite scale-v right-half]
+                  @distribute |
+                    scaleModule(lambda, addModule(u, v)) =
+                      addModule(scaleModule(lambda, u), scaleModule(lambda, v))
+                    [using specialize scaleModuleDistributesOverAddModule(lambda, u, v)]
+                  @left-distributed |
+                    scale(lambda, add(coset(A, u), coset(A, v))) =
+                      coset(A, addModule(scaleModule(lambda, u), scaleModule(lambda, v)))
+                    [by rewrite distribute left]
+                  @conclusion-equal |
+                    scale(lambda, add(coset(A, u), coset(A, v))) =
+                      add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v)))
+                    [by rewrite right left-distributed]
+                }
+              @discharge-v |
+                forall v: Module;
+                  scale(lambda, add(coset(A, u), coset(A, v))) =
+                    add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v)))
+                [by generalize generalize-v]
+            }
+          @discharge-u |
+            forall u, v: Module;
+              scale(lambda, add(coset(A, u), coset(A, v))) =
+                add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v)))
+            [by generalize generalize-u]
+        }
+      @discharge-lambda |
+        forall lambda: Scalar; forall u, v: Module;
+          scale(lambda, add(coset(A, u), coset(A, v))) =
+            add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v)))
+        [by generalize generalize-lambda]
+    }
+  @conclusion |
+    forall A: Submodule; forall lambda: Scalar; forall u, v: Module;
+      scale(lambda, add(coset(A, u), coset(A, v))) =
+        add(scale(lambda, coset(A, u)), scale(lambda, coset(A, v)))
+    [by generalize generalize-A]
+qed
+
+theorem aSumOfScalarsDistributesOverScale:
+  forall A: Submodule; forall lambda1, lambda2: Scalar; forall v: Module;
+    scale(addScalar(lambda1, lambda2), coset(A, v)) =
+      add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v)))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-lambda1 |
+        fix lambda1: Scalar {
+          @generalize-lambda2 |
+            fix lambda2: Scalar {
+              @generalize-v |
+                fix v: Module {
+                  @scale-lambda1 |
+                    scale(lambda1, coset(A, v)) = coset(A, scaleModule(lambda1, v))
+                    [using specialize scaleOfCoset(A, lambda1, v)]
+                  @scale-lambda2 |
+                    scale(lambda2, coset(A, v)) = coset(A, scaleModule(lambda2, v))
+                    [using specialize scaleOfCoset(A, lambda2, v)]
+                  @scale-sum |
+                    scale(addScalar(lambda1, lambda2), coset(A, v)) =
+                      coset(A, scaleModule(addScalar(lambda1, lambda2), v))
+                    [using specialize scaleOfCoset(A, addScalar(lambda1, lambda2), v)]
+                  @modulus-scale-lambda1-class |
+                    modulus(coset(A, scaleModule(lambda1, v))) = A
+                    [using specialize modulusOfCoset(A, scaleModule(lambda1, v))]
+                  @modulus-scale-lambda2-class |
+                    modulus(coset(A, scaleModule(lambda2, v))) = A
+                    [using specialize modulusOfCoset(A, scaleModule(lambda2, v))]
+                  @modulus-scale-lambda1 |
+                    modulus(scale(lambda1, coset(A, v))) = A
+                    [by rewrite scale-lambda1 modulus-scale-lambda1-class]
+                  @modulus-scale-lambda2 |
+                    modulus(scale(lambda2, coset(A, v))) = A
+                    [by rewrite scale-lambda2 modulus-scale-lambda2-class]
+                  @guard-scalings |
+                    modulus(scale(lambda1, coset(A, v))) = modulus(scale(lambda2, coset(A, v)))
+                    [by rewrite modulus-scale-lambda2 modulus-scale-lambda1]
+                  @guard-scaled-classes |
+                    modulus(coset(A, scaleModule(lambda1, v))) =
+                      modulus(coset(A, scaleModule(lambda2, v)))
+                    [using specialize theClassesOfOneModulusShareIt(A, scaleModule(lambda1, v),
+                      scaleModule(lambda2, v))]
+                  @guard-mixed |
+                    modulus(scale(lambda1, coset(A, v))) =
+                      modulus(coset(A, scaleModule(lambda2, v)))
+                    [by rewrite modulus-scale-lambda2-class modulus-scale-lambda1]
+                  @class-map-scaled |
+                    add(coset(A, scaleModule(lambda1, v)), coset(A, scaleModule(lambda2, v))) =
+                      coset(A, addModule(scaleModule(lambda1, v), scaleModule(lambda2, v)))
+                    [using specialize addOfCosets(A, scaleModule(lambda1, v),
+                      scaleModule(lambda2, v))]
+                  @right-half |
+                    add(scale(lambda1, coset(A, v)), coset(A, scaleModule(lambda2, v))) =
+                      coset(A, addModule(scaleModule(lambda1, v), scaleModule(lambda2, v)))
+                    [by rewrite scale-lambda1 class-map-scaled]
+                  @right |
+                    add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v))) =
+                      coset(A, addModule(scaleModule(lambda1, v), scaleModule(lambda2, v)))
+                    [by rewrite scale-lambda2 right-half]
+                  @distribute |
+                    scaleModule(addScalar(lambda1, lambda2), v) =
+                      addModule(scaleModule(lambda1, v), scaleModule(lambda2, v))
+                    [using specialize scaleModuleDistributesOverAddScalar(lambda1, lambda2, v)]
+                  @left-distributed |
+                    scale(addScalar(lambda1, lambda2), coset(A, v)) =
+                      coset(A, addModule(scaleModule(lambda1, v), scaleModule(lambda2, v)))
+                    [by rewrite distribute scale-sum]
+                  @conclusion-equal |
+                    scale(addScalar(lambda1, lambda2), coset(A, v)) =
+                      add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v)))
+                    [by rewrite right left-distributed]
+                }
+              @discharge-v |
+                forall v: Module;
+                  scale(addScalar(lambda1, lambda2), coset(A, v)) =
+                    add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v)))
+                [by generalize generalize-v]
+            }
+          @discharge-lambda2 |
+            forall lambda2: Scalar; forall v: Module;
+              scale(addScalar(lambda1, lambda2), coset(A, v)) =
+                add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v)))
+            [by generalize generalize-lambda2]
+        }
+      @discharge-lambda1 |
+        forall lambda1, lambda2: Scalar; forall v: Module;
+          scale(addScalar(lambda1, lambda2), coset(A, v)) =
+            add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v)))
+        [by generalize generalize-lambda1]
+    }
+  @conclusion |
+    forall A: Submodule; forall lambda1, lambda2: Scalar; forall v: Module;
+      scale(addScalar(lambda1, lambda2), coset(A, v)) =
+        add(scale(lambda1, coset(A, v)), scale(lambda2, coset(A, v)))
+    [by generalize generalize-A]
+qed
+
+// The class of v is zero exactly when v lies in A: A is the kernel of the class map.
+theorem theKernelOfTheClassMapIsTheSubmodule:
+  forall A: Submodule; forall v: Module; coset(A, v) = zero(A) iff inSubmodule(v, A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-v |
+        fix v: Module {
+          @congruent |
+            coset(A, v) = coset(A, ZERO_MODULE) iff inSubmodule(subModule(v, ZERO_MODULE), A)
+            [using specialize cosetsAreEqualIffCongruent(A, v, ZERO_MODULE)]
+          @difference-is-the-sum |
+            subModule(v, ZERO_MODULE) = addModule(v, negModule(ZERO_MODULE))
+            [using specialize definition(module.sub)(v, ZERO_MODULE)]
+          @negation-cancels |
+            addModule(negModule(ZERO_MODULE), ZERO_MODULE) = ZERO_MODULE
+            [using specialize addModuleNegLeft(ZERO_MODULE)]
+          @negation-adds-zero |
+            addModule(negModule(ZERO_MODULE), ZERO_MODULE) = negModule(ZERO_MODULE)
+            [using specialize addModuleZeroRight(negModule(ZERO_MODULE))]
+          @zero-is-the-negation |
+            ZERO_MODULE = negModule(ZERO_MODULE)
+            [by rewrite negation-cancels negation-adds-zero]
+          @difference-is-v-plus-zero |
+            subModule(v, ZERO_MODULE) = addModule(v, ZERO_MODULE)
+            [by rewrite zero-is-the-negation difference-is-the-sum]
+          @v-plus-zero |
+            addModule(v, ZERO_MODULE) = v
+            [using specialize addModuleZeroRight(v)]
+          @difference-is-v |
+            subModule(v, ZERO_MODULE) = v
+            [by rewrite v-plus-zero difference-is-v-plus-zero]
+          @congruent-simplified |
+            coset(A, v) = coset(A, ZERO_MODULE) iff inSubmodule(v, A)
+            [by rewrite difference-is-v congruent]
+          @zero-is-the-class |
+            zero(A) = coset(A, ZERO_MODULE)
+            [using specialize definition(zero)(A)]
+          @conclusion-at-v |
+            coset(A, v) = zero(A) iff inSubmodule(v, A)
+            [by rewrite zero-is-the-class congruent-simplified]
+        }
+      @discharge-v |
+        forall v: Module; coset(A, v) = zero(A) iff inSubmodule(v, A)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall A: Submodule; forall v: Module; coset(A, v) = zero(A) iff inSubmodule(v, A)
+    [by generalize generalize-A]
+qed
+
+// Every element of the quotient is a class of its own modulus, so commutativity of the classes is
+// commutativity of any two elements of one modulus.
+theorem addIsCommutativeOnElements:
+  forall A: Submodule; forall a, b: Quotient;
+    modulus(a) = A -> modulus(b) = A -> add(a, b) = add(b, a)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-a |
+        fix a: Quotient {
+          @generalize-b |
+            fix b: Quotient {
+              @given-a-modulus |
+                assume modulus(a) = A {
+                  @given-b-modulus |
+                    assume modulus(b) = A {
+                      @a-modulus |
+                        modulus(a) = A
+                        [by hypothesis given-a-modulus]
+                      @b-modulus |
+                        modulus(b) = A
+                        [by hypothesis given-b-modulus]
+                      @guard-a-b |
+                        modulus(a) = modulus(b)
+                        [by rewrite b-modulus a-modulus]
+                      @guard-b-a |
+                        modulus(b) = modulus(a)
+                        [by rewrite a-modulus b-modulus]
+                      @a-representative-exists |
+                        exists u: Module; a = coset(modulus(a), u)
+                        [using specialize cosetIsSurjective(a)]
+                      @b-representative-exists |
+                        exists v: Module; b = coset(modulus(b), v)
+                        [using specialize cosetIsSurjective(b)]
+                      @with-representative-u |
+                        unpack u: Module from a-representative-exists {
+                          @a-is-lambda-class-of-its-modulus |
+                            a = coset(modulus(a), u)
+                            [by hypothesis with-representative-u]
+                          @a-is-lambda-class |
+                            a = coset(A, u)
+                            [by rewrite a-modulus a-is-lambda-class-of-its-modulus]
+                          @with-representative-v |
+                            unpack v: Module from b-representative-exists {
+                              @b-is-lambda-class-of-its-modulus |
+                                b = coset(modulus(b), v)
+                                [by hypothesis with-representative-v]
+                              @b-is-lambda-class |
+                                b = coset(A, v)
+                                [by rewrite b-modulus b-is-lambda-class-of-its-modulus]
+                              @guard-uv |
+                                modulus(coset(A, u)) = modulus(coset(A, v))
+                                [using specialize theClassesOfOneModulusShareIt(A, u, v)]
+                              @guard-vu |
+                                modulus(coset(A, v)) = modulus(coset(A, u))
+                                [using specialize theClassesOfOneModulusShareIt(A, v, u)]
+                              @classes-commute |
+                                add(coset(A, u), coset(A, v)) = add(coset(A, v), coset(A, u))
+                                [using specialize addIsCommutative(A, u, v)]
+                              @modulus-v |
+                                modulus(coset(A, v)) = A
+                                [using specialize modulusOfCoset(A, v)]
+                              @guard-a-v |
+                                modulus(a) = modulus(coset(A, v))
+                                [by rewrite modulus-v a-modulus]
+                              @guard-a-v-flipped |
+                                modulus(coset(A, v)) = modulus(a)
+                                [by symmetry guard-a-v]
+                              @classes-commute-at-a |
+                                add(a, coset(A, v)) = add(coset(A, v), a)
+                                [by rewrite a-is-lambda-class classes-commute]
+                              @conclusion-equal |
+                                add(a, b) = add(b, a)
+                                [by rewrite b-is-lambda-class classes-commute-at-a]
+                            }
+                          @conclusion-after-v |
+                            add(a, b) = add(b, a)
+                            [by unpacked with-representative-v]
+                        }
+                      @conclusion-after-u |
+                        add(a, b) = add(b, a)
+                        [by unpacked with-representative-u]
+                    }
+                  @conclusion-b-in-modulus-implies-sum-commutes |
+                    modulus(b) = A -> add(a, b) = add(b, a)
+                    [by discharge given-b-modulus]
+                }
+              @conclusion-a-in-modulus-implies-b-in-modulus-implies-sum-commutes |
+                modulus(a) = A -> modulus(b) = A -> add(a, b) = add(b, a)
+                [by discharge given-a-modulus]
+            }
+          @discharge-b |
+            forall b: Quotient; modulus(a) = A -> modulus(b) = A -> add(a, b) = add(b, a)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Quotient; modulus(a) = A -> modulus(b) = A -> add(a, b) = add(b, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall A: Submodule; forall a, b: Quotient;
+      modulus(a) = A -> modulus(b) = A -> add(a, b) = add(b, a)
+    [by generalize generalize-A]
+qed
