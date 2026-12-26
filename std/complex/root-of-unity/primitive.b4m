@@ -1,0 +1,775 @@
+// std/complex/root-of-unity/primitive.b4m — cis θ is a primitive n-th root of unity when n θ is a
+// full turn.
+//
+// `std/complex/root-of-unity.b4m` shows that cis θ is an n-th root of unity when n θ = 2π. Here the
+// order is exactly n: no smaller positive power of cis θ is one. By De Moivre cis θ to the j is
+// cis(j θ), and for 0 < j < n the angle j θ lies strictly between 0 and 2π, where the cosine is
+// not one (`std/real/trig/pi.b4m`), so cis(j θ) is not one.
+//
+// `std/complex.b4m` does not forward `CStar` or the integer power on it, so the file imports
+// `std/complex/power.b4m` for them.
+
+theory root_of_unity <<< "std/complex/root-of-unity.b4m"
+theory complex_power <<< "std/complex/power.b4m"
+theory complex <<< "std/complex.b4m"
+theory pi <<< "std/real/trig/pi.b4m"
+theory real <<< "std/real.b4m"
+theory integer <<< "std/integer.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Real = real.Real
+sort Complex = complex.Complex
+sort CStar = complex_power.CStar
+sort Nat = peano.Nat
+sort Int = integer.Int
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+const ONE = complex.ONE
+const i = complex.i
+const ZERO_NAT = peano.ZERO
+const ZERO_INT = integer.ZERO
+
+oper addReal = real.add
+oper mulReal = real.mul
+oper cosReal = pi.cos
+oper sinReal = pi.sin
+oper scaleReal = real.scale
+oper toReal = real.toReal
+oper add = complex.add
+oper mul = complex.mul
+oper fromReal = complex.fromReal
+oper re = complex.re
+oper power = complex_power.power
+oper powerAtNatural = complex_power.powerAtNatural
+oper succNat = peano.succ
+oper toInt = integer.toInt
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+pred nonzero = complex.nonzero
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+pred lessThanInt = integer.lessThan
+pred nonnegInt = integer.nonneg
+
+// What this file proves:
+
+intheory aFullTurnOverNIsAPositiveAngle
+intheory aMultipleOfAnNthOfATurnLiesInsideTheTurn
+intheory cisOfAFullTurnOverNIsPrimitive
+
+// -- the multiples of an n-th of a turn ----------------------------------------------------------
+
+// The real part of cis θ is cos θ: the imaginary term contributes nothing.
+lemma theRealPartOfCis: forall theta: Real; re(complex.cis(theta)) = cosReal(theta)
+proof
+  @the-real-part-adds |
+    forall z1, z2: Complex; re(add(z1, z2)) = addReal(re(z1), re(z2))
+    [using theory(complex) reAdd]
+  @the-real-part-of-a-real |
+    forall x: Real; re(fromReal(x)) = x
+    [using theory(complex) reOfReal]
+  @the-imaginary-term-has-no-real-part |
+    forall x: Real; re(mul(fromReal(x), i)) = ZERO_REAL
+    [using theory(complex) reOfImaginaryTerm]
+  @a-sum-with-zero |
+    forall x: Real; addReal(x, ZERO_REAL) = x
+    [using theory(real) addZeroRight]
+  @generalize-theta |
+    fix theta: Real {
+      @the-sum-parts |
+        re(add(fromReal(cosReal(theta)), mul(fromReal(sinReal(theta)), i))) =
+          addReal(re(fromReal(cosReal(theta))), re(mul(fromReal(sinReal(theta)), i)))
+        [using specialize the-real-part-adds(fromReal(cosReal(theta)),
+          mul(fromReal(sinReal(theta)), i))]
+      @the-real-part-of-the-cosine-term |
+        re(fromReal(cosReal(theta))) = cosReal(theta)
+        [using specialize the-real-part-of-a-real(cosReal(theta))]
+      @the-real-part-of-the-sine-term |
+        re(mul(fromReal(sinReal(theta)), i)) = ZERO_REAL
+        [using specialize the-imaginary-term-has-no-real-part(sinReal(theta))]
+      @the-sum-with-the-cosine |
+        re(add(fromReal(cosReal(theta)), mul(fromReal(sinReal(theta)), i))) =
+          addReal(cosReal(theta), re(mul(fromReal(sinReal(theta)), i)))
+        [by rewrite the-real-part-of-the-cosine-term the-sum-parts]
+      @the-sum-with-the-parts |
+        re(add(fromReal(cosReal(theta)), mul(fromReal(sinReal(theta)), i))) =
+          addReal(cosReal(theta), ZERO_REAL)
+        [by rewrite the-real-part-of-the-sine-term the-sum-with-the-cosine]
+      @the-cosine-plus-zero |
+        addReal(cosReal(theta), ZERO_REAL) = cosReal(theta)
+        [using specialize a-sum-with-zero(cosReal(theta))]
+      @conclusion-the-real-part-of-cis |
+        re(complex.cis(theta)) = cosReal(theta)
+        [using chain the-sum-with-the-parts the-cosine-plus-zero]
+    }
+  @conclusion |
+    forall theta: Real; re(complex.cis(theta)) = cosReal(theta)
+    [by generalize generalize-theta]
+qed
+
+// The angle is positive: its n-th multiple is the positive full turn, and a nonpositive angle
+// has a nonpositive multiple.
+theorem aFullTurnOverNIsAPositiveAngle:
+  forall m: Nat; forall theta: Real;
+    scaleReal(succNat(m), theta) = real.twoPi -> lessThanReal(ZERO_REAL, theta)
+proof
+  @the-scale-is-a-product |
+    forall x: Real; forall n: Nat; scaleReal(n, x) = mulReal(toReal(n), x)
+    [using theory(real) scaleIsProduct]
+  @the-embedding-is-nonnegative |
+    forall n: Nat; lessOrEqualReal(ZERO_REAL, toReal(n))
+    [using theory(real) toRealNonneg]
+  @a-nonnegative-factor-keeps-the-order |
+    forall x1, x2, factor: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessOrEqualReal(ZERO_REAL, factor) ->
+      lessOrEqualReal(mulReal(x1, factor), mulReal(x2, factor))
+    [using theory(real) lessOrEqualMulNonnegativeRight]
+  @not-below-gives-at-least |
+    forall x1, x2: Real; (not lessThanReal(x1, x2)) -> lessOrEqualReal(x2, x1)
+    [using theory(real) notLessThanImpliesLessOrEqual]
+  @at-most-is-not-greater |
+    forall x1, x2: Real; lessOrEqualReal(x1, x2) iff (not lessThanReal(x2, x1))
+    [using theory(real) lessOrEqualIsNotGreater]
+  @pi-is-positive |
+    lessThanReal(ZERO_REAL, pi.pi())
+    [using theory(pi) piIsPositive]
+  @sums-of-positives |
+    forall x1, x2, y1, y2: Real;
+      lessThanReal(x1, x2) -> lessThanReal(y1, y2) -> lessThanReal(addReal(x1, y1), addReal(x2, y2))
+    [using theory(real) lessThanAddBoth]
+  @zero-doubled-is-zero |
+    addReal(ZERO_REAL, ZERO_REAL) = ZERO_REAL
+    [using polynomial(real)]
+  @the-full-turn-is-positive-before |
+    lessThanReal(addReal(ZERO_REAL, ZERO_REAL), addReal(pi.pi(), pi.pi()))
+    [using specialize sums-of-positives(ZERO_REAL, pi.pi(), ZERO_REAL, pi.pi()) pi-is-positive
+      pi-is-positive]
+  @the-full-turn-is-positive |
+    lessThanReal(ZERO_REAL, real.twoPi)
+    [by rewrite zero-doubled-is-zero the-full-turn-is-positive-before]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-theta |
+        fix theta: Real {
+          @given-full-turn |
+            assume scaleReal(succNat(m), theta) = real.twoPi {
+              @full-turn |
+                scaleReal(succNat(m), theta) = real.twoPi
+                [by hypothesis given-full-turn]
+              @the-scale-is-a-product-at-the-count |
+                scaleReal(succNat(m), theta) = mulReal(toReal(succNat(m)), theta)
+                [using specialize the-scale-is-a-product(theta, succNat(m))]
+              @the-product-is-the-full-turn |
+                mulReal(toReal(succNat(m)), theta) = real.twoPi
+                [by rewrite the-scale-is-a-product-at-the-count full-turn]
+              @given-nonpositive |
+                assume not lessThanReal(ZERO_REAL, theta) {
+                  @nonpositive |
+                    not lessThanReal(ZERO_REAL, theta)
+                    [by hypothesis given-nonpositive]
+                  @the-angle-is-at-most-zero |
+                    lessOrEqualReal(theta, ZERO_REAL)
+                    [using specialize not-below-gives-at-least(ZERO_REAL, theta) nonpositive]
+                  @the-count-is-nonnegative |
+                    lessOrEqualReal(ZERO_REAL, toReal(succNat(m)))
+                    [using specialize the-embedding-is-nonnegative(succNat(m))]
+                  @the-multiple-is-at-most-zero-before |
+                    lessOrEqualReal(mulReal(theta, toReal(succNat(m))),
+                      mulReal(ZERO_REAL, toReal(succNat(m))))
+                    [using specialize a-nonnegative-factor-keeps-the-order(theta, ZERO_REAL,
+                      toReal(succNat(m))) the-angle-is-at-most-zero the-count-is-nonnegative]
+                  @the-multiple-commutes |
+                    mulReal(theta, toReal(succNat(m))) = mulReal(toReal(succNat(m)), theta)
+                    [using polynomial(real)]
+                  @a-zero-multiple-is-zero |
+                    mulReal(ZERO_REAL, toReal(succNat(m))) = ZERO_REAL
+                    [using polynomial(real)]
+                  @the-multiple-is-at-most-zero-with-zero |
+                    lessOrEqualReal(mulReal(theta, toReal(succNat(m))), ZERO_REAL)
+                    [by rewrite a-zero-multiple-is-zero the-multiple-is-at-most-zero-before]
+                  @the-multiple-is-at-most-zero-reordered |
+                    lessOrEqualReal(mulReal(toReal(succNat(m)), theta), ZERO_REAL)
+                    [by rewrite the-multiple-commutes the-multiple-is-at-most-zero-with-zero]
+                  @the-full-turn-is-at-most-zero |
+                    lessOrEqualReal(real.twoPi, ZERO_REAL)
+                    [by rewrite the-product-is-the-full-turn the-multiple-is-at-most-zero-reordered]
+                  @the-full-turn-is-at-most-zero-unfolded |
+                    lessOrEqualReal(real.twoPi, ZERO_REAL) iff
+                    (not lessThanReal(ZERO_REAL, real.twoPi))
+                    [using specialize at-most-is-not-greater(real.twoPi, ZERO_REAL)]
+                  @conclusion-the-full-turn-is-not-positive |
+                    not lessThanReal(ZERO_REAL, real.twoPi)
+                    [using tautology the-full-turn-is-at-most-zero-unfolded
+                      the-full-turn-is-at-most-zero]
+                }
+              @the-angle-is-not-nonpositive |
+                not not lessThanReal(ZERO_REAL, theta)
+                [by contradiction given-nonpositive the-full-turn-is-positive
+                  conclusion-the-full-turn-is-not-positive]
+              @conclusion-the-angle-is-positive |
+                lessThanReal(ZERO_REAL, theta)
+                [by double_negation the-angle-is-not-nonpositive]
+            }
+          @full-turn-implies-the-angle-is-positive |
+            scaleReal(succNat(m), theta) = real.twoPi -> lessThanReal(ZERO_REAL, theta)
+            [by discharge given-full-turn]
+        }
+      @discharge-theta |
+        forall theta: Real;
+          scaleReal(succNat(m), theta) = real.twoPi -> lessThanReal(ZERO_REAL, theta)
+        [by generalize generalize-theta]
+    }
+  @conclusion |
+    forall m: Nat; forall theta: Real;
+      scaleReal(succNat(m), theta) = real.twoPi -> lessThanReal(ZERO_REAL, theta)
+    [by generalize generalize-m]
+qed
+
+// The embedding of the naturals into the reals is strictly increasing, by induction on the larger
+// count: a count below n + 1 is below n or equal to n, and the embedding of n + 1 is one more than
+// that of n.
+lemma theEmbeddingIsStrictlyIncreasing:
+  forall n: Nat; forall j: Nat; lessThanNat(j, n) -> lessThanReal(toReal(j), toReal(n))
+proof
+  @nothing-is-below-zero |
+    forall j: Nat; not lessThanNat(j, ZERO_NAT)
+    [using theory(peano) notLessThanZero]
+  @a-bound-below-a-successor-splits |
+    forall n1, n2: Nat; lessThanNat(n1, succNat(n2)) -> (lessThanNat(n1, n2) or n1 = n2)
+    [using theory(peano) lessThanSuccSplit]
+  @the-embedding-of-a-successor |
+    forall n: Nat; toReal(succNat(n)) = addReal(toReal(n), ONE_REAL)
+    [using theory(real) toRealSucc]
+  @a-value-is-below-its-successor |
+    forall x: Real; lessThanReal(x, addReal(x, ONE_REAL))
+    [using theory(real) aValueIsBelowItsSuccessorValue]
+  @transitivity |
+    forall x1, x2, x3: Real; lessThanReal(x1, x2) -> lessThanReal(x2, x3) -> lessThanReal(x1, x3)
+    [using theory(real) lessThanTransitive]
+  @base-case-proof |
+    fix j2: Nat {
+      @given-below-zero |
+        assume lessThanNat(j2, ZERO_NAT) {
+          @below-zero |
+            lessThanNat(j2, ZERO_NAT)
+            [by hypothesis given-below-zero]
+          @nothing-below-zero-at-j2 |
+            not lessThanNat(j2, ZERO_NAT)
+            [using specialize nothing-is-below-zero(j2)]
+          @conclusion-the-vacuous-case |
+            lessThanReal(toReal(j2), toReal(ZERO_NAT))
+            [by ex_falso below-zero nothing-below-zero-at-j2]
+        }
+      @below-zero-implies-the-embedding-is-below |
+        lessThanNat(j2, ZERO_NAT) -> lessThanReal(toReal(j2), toReal(ZERO_NAT))
+        [by discharge given-below-zero]
+    }
+  @base-case |
+    forall j: Nat; lessThanNat(j, ZERO_NAT) -> lessThanReal(toReal(j), toReal(ZERO_NAT))
+    [by generalize base-case-proof]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall j: Nat; lessThanNat(j, k) -> lessThanReal(toReal(j), toReal(k)) {
+          @inductive-hypothesis |
+            forall j: Nat; lessThanNat(j, k) -> lessThanReal(toReal(j), toReal(k))
+            [by hypothesis given-inductive-hypothesis]
+          @the-embedding-of-the-next |
+            toReal(succNat(k)) = addReal(toReal(k), ONE_REAL)
+            [using specialize the-embedding-of-a-successor(k)]
+          @the-embedding-of-the-next-flipped |
+            addReal(toReal(k), ONE_REAL) = toReal(succNat(k))
+            [by symmetry the-embedding-of-the-next]
+          @the-embedding-is-below-the-sum |
+            lessThanReal(toReal(k), addReal(toReal(k), ONE_REAL))
+            [using specialize a-value-is-below-its-successor(toReal(k))]
+          @the-embedding-is-below-the-next |
+            lessThanReal(toReal(k), toReal(succNat(k)))
+            [by rewrite the-embedding-of-the-next-flipped the-embedding-is-below-the-sum]
+          @generalize-j |
+            fix j: Nat {
+              @given-below-the-next |
+                assume lessThanNat(j, succNat(k)) {
+                  @below-the-next |
+                    lessThanNat(j, succNat(k))
+                    [by hypothesis given-below-the-next]
+                  @below-or-equal |
+                    lessThanNat(j, k) or j = k
+                    [using specialize a-bound-below-a-successor-splits(j, k) below-the-next]
+                  @when-below |
+                    assume lessThanNat(j, k) {
+                      @below |
+                        lessThanNat(j, k)
+                        [by hypothesis when-below]
+                      @the-embedding-is-below |
+                        lessThanReal(toReal(j), toReal(k))
+                        [using specialize inductive-hypothesis(j) below]
+                      @conclusion-the-embedding-is-below-the-next |
+                        lessThanReal(toReal(j), toReal(succNat(k)))
+                        [using specialize transitivity(toReal(j), toReal(k), toReal(succNat(k)))
+                          the-embedding-is-below the-embedding-is-below-the-next]
+                    }
+                  @when-equal |
+                    assume j = k {
+                      @equal |
+                        j = k
+                        [by hypothesis when-equal]
+                      @equal-flipped |
+                        k = j
+                        [by symmetry equal]
+                      @conclusion-the-equal-embedding-is-below-the-next |
+                        lessThanReal(toReal(j), toReal(succNat(k)))
+                        [by rewrite equal-flipped the-embedding-is-below-the-next]
+                    }
+                  @conclusion-below-the-next |
+                    lessThanReal(toReal(j), toReal(succNat(k)))
+                    [by common_conclusion below-or-equal when-below when-equal]
+                }
+              @below-the-next-implies-the-embedding-is-below |
+                lessThanNat(j, succNat(k)) -> lessThanReal(toReal(j), toReal(succNat(k)))
+                [by discharge given-below-the-next]
+            }
+          @conclusion-the-step-holds |
+            forall j: Nat; lessThanNat(j, succNat(k)) -> lessThanReal(toReal(j), toReal(succNat(k)))
+            [by generalize generalize-j]
+        }
+      @induction-step-at-k |
+        (forall j: Nat; lessThanNat(j, k) -> lessThanReal(toReal(j), toReal(k))) ->
+        (forall j: Nat; lessThanNat(j, succNat(k)) -> lessThanReal(toReal(j), toReal(succNat(k))))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall j: Nat; lessThanNat(j, k) -> lessThanReal(toReal(j), toReal(k))) ->
+      (forall j: Nat; lessThanNat(j, succNat(k)) -> lessThanReal(toReal(j), toReal(succNat(k))))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall j: Nat; lessThanNat(j, n) -> lessThanReal(toReal(j), toReal(n))
+    [using instantiation peano.induction(
+      (fun k: Nat => forall j: Nat; lessThanNat(j, k) -> lessThanReal(toReal(j), toReal(k))))
+      base-case induction-step-for-all-k]
+qed
+
+// A proper positive multiple of an n-th of a turn lies strictly inside the turn: the count j is a
+// positive natural below n, so its embedding lies strictly between 0 and n, and the angle is
+// positive.
+theorem aMultipleOfAnNthOfATurnLiesInsideTheTurn:
+  forall m: Nat; forall theta: Real;
+    scaleReal(succNat(m), theta) = real.twoPi ->
+    forall j: Nat;
+      lessThanNat(ZERO_NAT, j) ->
+      lessThanNat(j, succNat(m)) ->
+      (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+       lessThanReal(scaleReal(j, theta), real.twoPi))
+proof
+  @the-scale-is-a-product |
+    forall x: Real; forall n: Nat; scaleReal(n, x) = mulReal(toReal(n), x)
+    [using theory(real) scaleIsProduct]
+  @the-angle-is-positive |
+    forall n: Nat; forall x: Real;
+      scaleReal(succNat(n), x) = real.twoPi -> lessThanReal(ZERO_REAL, x)
+    [by cite aFullTurnOverNIsAPositiveAngle]
+  @the-embedding-is-strictly-increasing |
+    forall n: Nat; forall j: Nat; lessThanNat(j, n) -> lessThanReal(toReal(j), toReal(n))
+    [by cite theEmbeddingIsStrictlyIncreasing]
+  @a-positive-factor-keeps-the-order |
+    forall x1, x2, factor: Real;
+      lessThanReal(x1, x2) ->
+      lessThanReal(ZERO_REAL, factor) ->
+      lessThanReal(mulReal(x1, factor), mulReal(x2, factor))
+    [using theory(real) lessThanMulPositiveRight]
+  @a-product-of-positives-is-positive |
+    forall x1, x2: Real;
+      lessThanReal(ZERO_REAL, x1) ->
+      lessThanReal(ZERO_REAL, x2) ->
+      lessThanReal(ZERO_REAL, mulReal(x1, x2))
+    [using theory(real) positiveProduct]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-theta |
+        fix theta: Real {
+          @given-full-turn |
+            assume scaleReal(succNat(m), theta) = real.twoPi {
+              @full-turn |
+                scaleReal(succNat(m), theta) = real.twoPi
+                [by hypothesis given-full-turn]
+              @the-angle-is-positive-here |
+                lessThanReal(ZERO_REAL, theta)
+                [using specialize the-angle-is-positive(m, theta) full-turn]
+              @the-turn-as-a-product |
+                scaleReal(succNat(m), theta) = mulReal(toReal(succNat(m)), theta)
+                [using specialize the-scale-is-a-product(theta, succNat(m))]
+              @the-product-is-the-full-turn |
+                mulReal(toReal(succNat(m)), theta) = real.twoPi
+                [by rewrite the-turn-as-a-product full-turn]
+              @generalize-j |
+                fix j: Nat {
+                  @given-positive-count |
+                    assume lessThanNat(ZERO_NAT, j) {
+                      @given-proper-count |
+                        assume lessThanNat(j, succNat(m)) {
+                          @positive-count |
+                            lessThanNat(ZERO_NAT, j)
+                            [by hypothesis given-positive-count]
+                          @proper-count |
+                            lessThanNat(j, succNat(m))
+                            [by hypothesis given-proper-count]
+                          // the embedding of j lies strictly between 0 and n
+                          @the-embedding-of-zero-below-the-count |
+                            lessThanReal(toReal(ZERO_NAT), toReal(j))
+                            [using specialize the-embedding-is-strictly-increasing(j, ZERO_NAT)
+                              positive-count]
+                          @the-embedding-of-zero |
+                            toReal(ZERO_NAT) = ZERO_REAL
+                            [using theory(real) toRealZero]
+                          @the-count-embeds-positively |
+                            lessThanReal(ZERO_REAL, toReal(j))
+                            [by rewrite the-embedding-of-zero the-embedding-of-zero-below-the-count]
+                          @the-count-embeds-below-the-turn-count |
+                            lessThanReal(toReal(j), toReal(succNat(m)))
+                            [using specialize the-embedding-is-strictly-increasing(succNat(m), j)
+                              proper-count]
+                          // so the multiple is positive and below the full turn
+                          @the-multiple-as-a-product |
+                            scaleReal(j, theta) = mulReal(toReal(j), theta)
+                            [using specialize the-scale-is-a-product(theta, j)]
+                          @the-multiple-is-positive-before |
+                            lessThanReal(ZERO_REAL, mulReal(toReal(j), theta))
+                            [using specialize a-product-of-positives-is-positive(toReal(j), theta)
+                              the-count-embeds-positively the-angle-is-positive-here]
+                          @the-multiple-is-positive |
+                            lessThanReal(ZERO_REAL, scaleReal(j, theta))
+                            [by rewrite the-multiple-as-a-product the-multiple-is-positive-before]
+                          @the-multiple-is-below-the-turn-before |
+                            lessThanReal(mulReal(toReal(j), theta),
+                              mulReal(toReal(succNat(m)), theta))
+                            [using specialize a-positive-factor-keeps-the-order(toReal(j),
+                              toReal(succNat(m)), theta) the-count-embeds-below-the-turn-count
+                              the-angle-is-positive-here]
+                          @the-multiple-is-below-the-turn-as-a-product |
+                            lessThanReal(mulReal(toReal(j), theta), real.twoPi)
+                            [by rewrite the-product-is-the-full-turn
+                              the-multiple-is-below-the-turn-before]
+                          @the-multiple-is-below-the-turn |
+                            lessThanReal(scaleReal(j, theta), real.twoPi)
+                            [by rewrite the-multiple-as-a-product
+                              the-multiple-is-below-the-turn-as-a-product]
+                          @conclusion-the-multiple-is-inside-the-turn |
+                            (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+                             lessThanReal(scaleReal(j, theta), real.twoPi))
+                            [by both the-multiple-is-positive the-multiple-is-below-the-turn]
+                        }
+                      @proper-count-implies-inside |
+                        lessThanNat(j, succNat(m)) ->
+                        (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+                         lessThanReal(scaleReal(j, theta), real.twoPi))
+                        [by discharge given-proper-count]
+                    }
+                  @positive-count-implies-inside |
+                    lessThanNat(ZERO_NAT, j) ->
+                    lessThanNat(j, succNat(m)) ->
+                    (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+                     lessThanReal(scaleReal(j, theta), real.twoPi))
+                    [by discharge given-positive-count]
+                }
+              @discharge-j |
+                forall j: Nat;
+                  lessThanNat(ZERO_NAT, j) ->
+                  lessThanNat(j, succNat(m)) ->
+                  (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+                   lessThanReal(scaleReal(j, theta), real.twoPi))
+                [by generalize generalize-j]
+            }
+          @full-turn-implies-every-proper-multiple-is-inside |
+            scaleReal(succNat(m), theta) = real.twoPi ->
+            forall j: Nat;
+              lessThanNat(ZERO_NAT, j) ->
+              lessThanNat(j, succNat(m)) ->
+              (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+               lessThanReal(scaleReal(j, theta), real.twoPi))
+            [by discharge given-full-turn]
+        }
+      @discharge-theta |
+        forall theta: Real;
+          scaleReal(succNat(m), theta) = real.twoPi ->
+          forall j: Nat;
+            lessThanNat(ZERO_NAT, j) ->
+            lessThanNat(j, succNat(m)) ->
+            (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+             lessThanReal(scaleReal(j, theta), real.twoPi))
+        [by generalize generalize-theta]
+    }
+  @conclusion |
+    forall m: Nat; forall theta: Real;
+      scaleReal(succNat(m), theta) = real.twoPi ->
+      forall j: Nat;
+        lessThanNat(ZERO_NAT, j) ->
+        lessThanNat(j, succNat(m)) ->
+        (lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+         lessThanReal(scaleReal(j, theta), real.twoPi))
+    [by generalize generalize-m]
+qed
+
+// cis θ is a primitive n-th root of unity when n θ is a full turn: its n-th power is one by De
+// Moivre, and a smaller positive power is cis(j θ) at an angle inside the turn, where the cosine
+// is not one.
+theorem cisOfAFullTurnOverNIsPrimitive:
+  forall m: Nat; forall theta: Real;
+    scaleReal(succNat(m), theta) = real.twoPi ->
+    root_of_unity.isPrimitiveRoot(complex.cis(theta), toInt(succNat(m)))
+proof
+  @the-unit-circle-is-nonzero |
+    forall x: Real; nonzero(complex.cis(x))
+    [using specialize root_of_unity.theUnitCircleElementsAreNonzero]
+  @a-full-turn-makes-an-nth-root |
+    forall n: Nat; forall x: Real;
+      scaleReal(succNat(n), x) = real.twoPi -> powerAtNatural(complex.cis(x), succNat(n)) = ONE
+    [using theory(root_of_unity) aFullTurnOverNMakesCisAnNthRoot]
+  @a-natural-power-is-an-integer-power |
+    forall a: CStar; forall n: Nat; powerAtNatural(a, n) = power(a, toInt(n))
+    [using theory(root_of_unity) theNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent]
+  @de-moivre |
+    forall x: Real; forall n: Nat; powerAtNatural(complex.cis(x), n) = complex.cis(scaleReal(n, x))
+    [using theory(complex) deMoivresTheorem]
+  @the-multiples-are-inside-the-turn |
+    forall n: Nat; forall x: Real;
+      scaleReal(succNat(n), x) = real.twoPi ->
+      forall j: Nat;
+        lessThanNat(ZERO_NAT, j) ->
+        lessThanNat(j, succNat(n)) ->
+        (lessThanReal(ZERO_REAL, scaleReal(j, x)) and lessThanReal(scaleReal(j, x), real.twoPi))
+    [by cite aMultipleOfAnNthOfATurnLiesInsideTheTurn]
+  @the-cosine-is-not-one-inside-the-turn |
+    forall x: Real;
+      lessThanReal(ZERO_REAL, x) -> lessThanReal(x, real.twoPi) -> cosReal(x) != ONE_REAL
+    [using theory(pi) theCosineIsNotOneBetweenZeroAndTwoPi]
+  @the-real-part-of-cis |
+    forall x: Real; re(complex.cis(x)) = cosReal(x)
+    [by cite theRealPartOfCis]
+  @the-real-part-of-one |
+    re(ONE) = ONE_REAL
+    [using theory(complex_power) reOfOne]
+  @zero-is-below-a-successor |
+    forall n: Nat; lessThanNat(ZERO_NAT, succNat(n))
+    [using theory(peano) zeroBelowSucc]
+  @the-embedding-preserves-order |
+    forall n1, n2: Nat; lessThanNat(n1, n2) -> lessThanInt(toInt(n1), toInt(n2))
+    [using theory(integer) toIntPreservesOrder]
+  @the-embedding-reflects-order |
+    forall n1, n2: Nat; lessThanInt(toInt(n1), toInt(n2)) -> lessThanNat(n1, n2)
+    [using theory(integer) toIntReflectsOrder]
+  @the-embedding-of-zero |
+    toInt(ZERO_NAT) = ZERO_INT
+    [using theory(integer) toIntZero]
+  @a-positive-is-nonnegative |
+    forall k: Int; lessThanInt(ZERO_INT, k) -> nonnegInt(k)
+    [using theory(integer) positiveIsNonneg]
+  @a-nonnegative-is-an-embedding |
+    forall k: Int; nonnegInt(k) -> exists j: Nat; toInt(j) = k
+    [using theory(integer) everyNonnegIsAnImage]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-theta |
+        fix theta: Real {
+          @given-full-turn |
+            assume scaleReal(succNat(m), theta) = real.twoPi {
+              @full-turn |
+                scaleReal(succNat(m), theta) = real.twoPi
+                [by hypothesis given-full-turn]
+              @cis-is-nonzero |
+                nonzero(complex.cis(theta))
+                [using specialize the-unit-circle-is-nonzero(theta)]
+              // the order is positive
+              @the-count-is-above-zero |
+                lessThanNat(ZERO_NAT, succNat(m))
+                [using specialize zero-is-below-a-successor(m)]
+              @the-order-is-positive-before |
+                lessThanInt(toInt(ZERO_NAT), toInt(succNat(m)))
+                [using specialize the-embedding-preserves-order(ZERO_NAT, succNat(m))
+                  the-count-is-above-zero]
+              @the-order-is-positive |
+                lessThanInt(ZERO_INT, toInt(succNat(m)))
+                [by rewrite the-embedding-of-zero the-order-is-positive-before]
+              // the n-th power is one
+              @the-natural-power-is-one |
+                powerAtNatural(complex.cis(theta), succNat(m)) = ONE
+                [using specialize a-full-turn-makes-an-nth-root(m, theta) full-turn]
+              @defined-at-the-order |
+                nonzero(complex.cis(theta)) or nonnegInt(toInt(succNat(m)))
+                [using tautology cis-is-nonzero]
+              @the-natural-power-is-the-integer-power |
+                powerAtNatural(complex.cis(theta), succNat(m)) =
+                  power(complex.cis(theta), toInt(succNat(m)))
+                [using specialize a-natural-power-is-an-integer-power(complex.cis(theta),
+                  succNat(m))]
+              @the-order-power-is-one |
+                power(complex.cis(theta), toInt(succNat(m))) = ONE
+                [by rewrite the-natural-power-is-the-integer-power the-natural-power-is-one]
+              // no smaller positive power is one
+              @generalize-k |
+                fix k: Int {
+                  @defined-at-k |
+                    nonzero(complex.cis(theta)) or nonnegInt(k)
+                    [using tautology cis-is-nonzero]
+                  @given-positive-exponent |
+                    assume lessThanInt(ZERO_INT, k) {
+                      @given-proper-exponent |
+                        assume lessThanInt(k, toInt(succNat(m))) {
+                          @positive-exponent |
+                            lessThanInt(ZERO_INT, k)
+                            [by hypothesis given-positive-exponent]
+                          @proper-exponent |
+                            lessThanInt(k, toInt(succNat(m)))
+                            [by hypothesis given-proper-exponent]
+                          @exponent-is-nonnegative |
+                            nonnegInt(k)
+                            [using specialize a-positive-is-nonnegative(k) positive-exponent]
+                          @exponent-is-an-embedding-exists |
+                            exists j: Nat; toInt(j) = k
+                            [using specialize a-nonnegative-is-an-embedding(k)
+                              exponent-is-nonnegative]
+                          @with-count-j |
+                            unpack j: Nat from exponent-is-an-embedding-exists {
+                              @exponent-is-the-embedding |
+                                toInt(j) = k
+                                [by hypothesis with-count-j]
+                              @the-embedding-is-positive-before |
+                                lessThanInt(ZERO_INT, toInt(j))
+                                [by rewrite exponent-is-the-embedding-flipped positive-exponent]
+                              @exponent-is-the-embedding-flipped |
+                                k = toInt(j)
+                                [by symmetry exponent-is-the-embedding]
+                              @the-embedding-is-positive-with-zero |
+                                lessThanInt(toInt(ZERO_NAT), toInt(j))
+                                [by rewrite the-embedding-of-zero-flipped
+                                  the-embedding-is-positive-before]
+                              @the-embedding-of-zero-flipped |
+                                ZERO_INT = toInt(ZERO_NAT)
+                                [by symmetry the-embedding-of-zero]
+                              @the-count-is-positive |
+                                lessThanNat(ZERO_NAT, j)
+                                [using specialize the-embedding-reflects-order(ZERO_NAT, j)
+                                  the-embedding-is-positive-with-zero]
+                              @the-count-is-proper-before |
+                                lessThanInt(toInt(j), toInt(succNat(m)))
+                                [by rewrite exponent-is-the-embedding-flipped proper-exponent]
+                              @the-count-is-proper |
+                                lessThanNat(j, succNat(m))
+                                [using specialize the-embedding-reflects-order(j, succNat(m))
+                                  the-count-is-proper-before]
+                              @the-angle-is-inside-the-turn |
+                                lessThanReal(ZERO_REAL, scaleReal(j, theta)) and
+                                lessThanReal(scaleReal(j, theta), real.twoPi)
+                                [using specialize the-multiples-are-inside-the-turn(m, theta, j)
+                                  full-turn the-count-is-positive the-count-is-proper]
+                              @the-angle-is-positive |
+                                lessThanReal(ZERO_REAL, scaleReal(j, theta))
+                                [by and_lhs the-angle-is-inside-the-turn]
+                              @the-angle-is-below-the-turn |
+                                lessThanReal(scaleReal(j, theta), real.twoPi)
+                                [by and_rhs the-angle-is-inside-the-turn]
+                              @the-angle-cosine-is-not-one |
+                                cosReal(scaleReal(j, theta)) != ONE_REAL
+                                [using specialize the-cosine-is-not-one-inside-the-turn(
+                                  scaleReal(j, theta)) the-angle-is-positive
+                                  the-angle-is-below-the-turn]
+                              // the power is cis of that angle
+                              @defined-at-the-count |
+                                nonzero(complex.cis(theta)) or nonnegInt(toInt(j))
+                                [using tautology cis-is-nonzero]
+                              @the-count-power-is-an-integer-power |
+                                powerAtNatural(complex.cis(theta), j) =
+                                  power(complex.cis(theta), toInt(j))
+                                [using specialize a-natural-power-is-an-integer-power(
+                                  complex.cis(theta), j)]
+                              @the-count-power-is-cis |
+                                powerAtNatural(complex.cis(theta), j) =
+                                  complex.cis(scaleReal(j, theta))
+                                [using specialize de-moivre(theta, j)]
+                              @the-integer-power-is-cis |
+                                power(complex.cis(theta), toInt(j)) =
+                                  complex.cis(scaleReal(j, theta))
+                                [by rewrite the-count-power-is-an-integer-power
+                                  the-count-power-is-cis]
+                              @the-exponent-power-is-cis |
+                                power(complex.cis(theta), k) = complex.cis(scaleReal(j, theta))
+                                [by rewrite exponent-is-the-embedding the-integer-power-is-cis]
+                              @given-the-power-is-one |
+                                assume power(complex.cis(theta), k) = ONE {
+                                  @the-power-is-one |
+                                    power(complex.cis(theta), k) = ONE
+                                    [by hypothesis given-the-power-is-one]
+                                  @the-exponent-power-is-cis-flipped |
+                                    complex.cis(scaleReal(j, theta)) = power(complex.cis(theta), k)
+                                    [by symmetry the-exponent-power-is-cis]
+                                  @the-cis-is-one |
+                                    complex.cis(scaleReal(j, theta)) = ONE
+                                    [using chain the-exponent-power-is-cis-flipped the-power-is-one]
+                                  @the-real-part-at-the-angle |
+                                    re(complex.cis(scaleReal(j, theta))) =
+                                      cosReal(scaleReal(j, theta))
+                                    [using specialize the-real-part-of-cis(scaleReal(j, theta))]
+                                  @the-real-part-of-one-is-the-cosine |
+                                    re(ONE) = cosReal(scaleReal(j, theta))
+                                    [by rewrite the-cis-is-one the-real-part-at-the-angle]
+                                  @the-real-part-of-one-is-the-cosine-flipped |
+                                    cosReal(scaleReal(j, theta)) = re(ONE)
+                                    [by symmetry the-real-part-of-one-is-the-cosine]
+                                  @conclusion-the-cosine-is-one |
+                                    cosReal(scaleReal(j, theta)) = ONE_REAL
+                                    [using chain the-real-part-of-one-is-the-cosine-flipped
+                                      the-real-part-of-one]
+                                }
+                              @conclusion-the-power-is-not-one |
+                                power(complex.cis(theta), k) != ONE
+                                [by contradiction given-the-power-is-one
+                                  conclusion-the-cosine-is-one the-angle-cosine-is-not-one]
+                            }
+                          @conclusion-after-the-count |
+                            power(complex.cis(theta), k) != ONE
+                            [by unpacked with-count-j]
+                        }
+                      @proper-exponent-implies-not-one |
+                        lessThanInt(k, toInt(succNat(m))) -> power(complex.cis(theta), k) != ONE
+                        [by discharge given-proper-exponent]
+                    }
+                  @positive-exponent-implies-not-one |
+                    lessThanInt(ZERO_INT, k) ->
+                    lessThanInt(k, toInt(succNat(m))) ->
+                    power(complex.cis(theta), k) != ONE
+                    [by discharge given-positive-exponent]
+                }
+              @every-smaller-power-is-not-one |
+                forall k: Int;
+                  lessThanInt(ZERO_INT, k) ->
+                  lessThanInt(k, toInt(succNat(m))) ->
+                  power(complex.cis(theta), k) != ONE
+                [by generalize generalize-k]
+              @the-order-facts |
+                lessThanInt(ZERO_INT, toInt(succNat(m))) and
+                power(complex.cis(theta), toInt(succNat(m))) = ONE
+                [by both the-order-is-positive the-order-power-is-one]
+              @conclusion-cis-is-primitive |
+                root_of_unity.isPrimitiveRoot(complex.cis(theta), toInt(succNat(m)))
+                [by both the-order-facts every-smaller-power-is-not-one]
+            }
+          @full-turn-implies-cis-is-primitive |
+            scaleReal(succNat(m), theta) = real.twoPi ->
+            root_of_unity.isPrimitiveRoot(complex.cis(theta), toInt(succNat(m)))
+            [by discharge given-full-turn]
+        }
+      @discharge-theta |
+        forall theta: Real;
+          scaleReal(succNat(m), theta) = real.twoPi ->
+          root_of_unity.isPrimitiveRoot(complex.cis(theta), toInt(succNat(m)))
+        [by generalize generalize-theta]
+    }
+  @conclusion |
+    forall m: Nat; forall theta: Real;
+      scaleReal(succNat(m), theta) = real.twoPi ->
+      root_of_unity.isPrimitiveRoot(complex.cis(theta), toInt(succNat(m)))
+    [by generalize generalize-m]
+qed

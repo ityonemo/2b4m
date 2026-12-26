@@ -89,9 +89,9 @@ Nothing remains.
 
 ## Then: std: roots of unity
 
-Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form) and `std/complex/root-of-unity.b4m` (the ℂ instance by model) and `std/complex/root-of-unity/geometric-sum.b4m` (the geometric sum over the powers of a root of unity, vanishing at every exponent the order does not divide). Unlocks: about 13 rows (`field/roots-of-unity`).
+Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form), `std/complex/root-of-unity.b4m` (the ℂ instance by model), `std/complex/root-of-unity/geometric-sum.b4m` (the geometric sum over the powers of a root of unity, vanishing at every exponent the order does not divide), `std/complex/root-of-unity/divisible-sum.b4m` (the sum is n at an exponent the order divides) and `std/complex/root-of-unity/primitive.b4m` (cis θ is a primitive n-th root when n θ is a full turn, from `cos x ≠ 1` on (0, 2π) in `std/real/trig/pi.b4m`, which also exports `cos > 0` on [0, π/2)). Unlocks: about 13 rows (`field/roots-of-unity`).
 
-Remaining: cis(2π/n) is a root of order exactly n (needs cos > 0 on [0, π/2) as an exported fact of `std/real/trig/pi.b4m`, then cis θ ≠ 1 on (0, 2π) by the repeated-multiple argument), the roots of Xⁿ−1, an injective ring map preserving primitive roots, and the link to ℤ_n.
+Remaining: the roots of Xⁿ−1 as exactly the powers of a primitive root (needs the bound that a nonzero polynomial has at most as many roots as its degree, absent from std), an injective ring map preserving primitive roots (needs power-preservation for ring maps, which `std/ring/homomorphism/preserves.b4m` lacks), and the link to ℤ_n.
 
 ## Then: std: commutative-ring divisibility, units and ring-map laws
 
