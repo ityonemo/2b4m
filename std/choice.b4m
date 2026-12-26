@@ -1,0 +1,101 @@
+// std/choice.b4m — the axiom of choice, the well-ordering theorem and Zorn's lemma.
+//
+// The three are equivalent over the rest of set theory. Each is stated here as an axiom, so a
+// proof cites whichever shape is easiest to use. A file that imports this one carries choice,
+// and `--axioms` lists exactly which theorems depend on it.
+//
+// THE AXIOM OF CHOICE is a choice operator on sets: a nonempty set has a chosen member. The
+// operator is guarded by nonemptiness, so choosing from the empty set is not a term.
+//
+// THE WELL-ORDERING THEOREM says every set carries a relation that is a strict total order on
+// it, in which every nonempty subset has a least element. This is the well-order of an arbitrary
+// set, not the well-ordering of the natural numbers.
+//
+// ZORN'S LEMMA says a partial order in which every chain has an upper bound has a maximal
+// element. The empty chain has an upper bound exactly when the set is nonempty, so the lemma
+// needs no separate nonemptiness hypothesis.
+
+theory set <<< "std/set.b4m"
+theory homogeneous <<< "std/relation/homogeneous.b4m"
+
+sort Element = set.Element
+sort Set = set.Set
+sort PointRelation = homogeneous.PointRelation
+
+pred member = set.member
+pred relatesPoints = homogeneous.relatesPoints
+
+oper choice(A: Set) => Element requires exists a: Element; member(a, A)
+
+pred isASubsetOf(B: Set, A: Set) iff forall b: Element; member(b, B) -> member(b, A)
+
+// `binary_relation` orders `A` strictly and totally, and every nonempty subset of `A` has a
+// least member.
+
+pred wellOrders(binary_relation: PointRelation, A: Set) iff
+  (forall a: Element; member(a, A) -> (not relatesPoints(binary_relation, a, a))) and
+  (forall a, b, c: Element;
+     member(a, A) ->
+     member(b, A) ->
+     member(c, A) ->
+     relatesPoints(binary_relation, a, b) ->
+     relatesPoints(binary_relation, b, c) ->
+     relatesPoints(binary_relation, a, c)) and
+  (forall a, b: Element;
+     member(a, A) ->
+     member(b, A) ->
+     (relatesPoints(binary_relation, a, b) or a = b or relatesPoints(binary_relation, b, a))) and
+  (forall B: Set;
+     isASubsetOf(B, A) ->
+     (exists b: Element; member(b, B)) ->
+     exists least: Element;
+       member(least, B) and
+       (forall b: Element; member(b, B) -> (least = b or relatesPoints(binary_relation, least, b))))
+
+// `binary_relation` is a reflexive, antisymmetric and transitive relation on the members of `A`.
+
+pred isAPartialOrderOn(binary_relation: PointRelation, A: Set) iff
+  (forall a: Element; member(a, A) -> relatesPoints(binary_relation, a, a)) and
+  (forall a, b: Element;
+     member(a, A) ->
+     member(b, A) ->
+     relatesPoints(binary_relation, a, b) ->
+     relatesPoints(binary_relation, b, a) ->
+     a = b) and
+  (forall a, b, c: Element;
+     member(a, A) ->
+     member(b, A) ->
+     member(c, A) ->
+     relatesPoints(binary_relation, a, b) ->
+     relatesPoints(binary_relation, b, c) ->
+     relatesPoints(binary_relation, a, c))
+
+// `Chain` is a subset of `A` any two members of which `binary_relation` compares.
+
+pred isAChainIn(Chain: Set, binary_relation: PointRelation, A: Set) iff
+  isASubsetOf(Chain, A) and
+  (forall a, b: Element;
+     member(a, Chain) ->
+     member(b, Chain) ->
+     (relatesPoints(binary_relation, a, b) or relatesPoints(binary_relation, b, a)))
+pred isAnUpperBoundOf(upper_bound: Element, Chain: Set, binary_relation: PointRelation) iff
+  forall c: Element; member(c, Chain) -> relatesPoints(binary_relation, c, upper_bound)
+pred isMaximalIn(maximal: Element, binary_relation: PointRelation, A: Set) iff
+  member(maximal, A) and
+  (forall a: Element; member(a, A) -> relatesPoints(binary_relation, maximal, a) -> a = maximal)
+
+// -- the three principles ---------------------------------------------------------------------
+axiom aChosenElementIsAMember:
+  forall A: Set; (exists a: Element; member(a, A)) -> member(choice(A), A)
+
+axiom everySetCanBeWellOrdered:
+  forall A: Set; exists binary_relation: PointRelation; wellOrders(binary_relation, A)
+
+axiom zornsLemma:
+  forall A: Set; forall binary_relation: PointRelation;
+    isAPartialOrderOn(binary_relation, A) ->
+    (forall Chain: Set;
+       isAChainIn(Chain, binary_relation, A) ->
+       exists upper_bound: Element;
+         member(upper_bound, A) and isAnUpperBoundOf(upper_bound, Chain, binary_relation)) ->
+    exists maximal: Element; isMaximalIn(maximal, binary_relation, A)
