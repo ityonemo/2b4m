@@ -326,8 +326,8 @@ load.
 
 - `std/choice.b4m`: three axioms, the axiom of choice, the well-ordering theorem (every set
   carries a well-order; named apart from the well-ordering of ℕ already in std) and Zorn's lemma.
-  They are equivalent, so state each as an axiom and consider proving the equivalences, which would
-  leave one. Only files that import `choice` carry it, and `--axioms` discloses the use. The
+  They are equivalent, and all three are stated as axioms so a proof can cite whichever shape
+  is easiest; proving the equivalences would leave one axiom and is optional. Only files that import `choice` carry it, and `--axioms` discloses the use. The
   Lebesgue theory imports it where it needs countable or dependent choice.
 - The gauge integral is a second carrier of the abstract integral theory
   (`ABSTRACT-INTEGRAL-PLAN.md`), with its Fubini, dominated convergence and change of variables.
