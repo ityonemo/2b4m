@@ -85,7 +85,7 @@ Remaining: see `std: the topology remnants`.
 
 Wave 0. Built: `std/group/index.b4m`, the index of a subgroup and its multiplicativity, and the element-order facts it uses in `std/group/order.b4m`; `std/group/index-subgroup.b4m`, the index of one subgroup in another as the quotient of their sizes (existence, uniqueness, multiplicativity along a chain, index one is equality); `std/group/order-additive.b4m`, the additive order of a ring element through the ring's abelian group; `std/group/order-homomorphism.b4m`, a homomorphism carrying powers to powers and finite order to finite order, with the order of the image dividing the order. Unlocks: about 27 rows (`group/index`, `group/order`).
 
-Also built: `std/group/index-cosets.b4m`, the index through coset representatives (`isACosetTransversal`, `hasCosetIndexIn`) proved equal to the size-based `hasIndexIn`, with the coset lemmas of `std/group/size.b4m` restated because they are file-local there; `std/group/order-injective.b4m`, an injective homomorphism sends an element of order n to one of order n.
+Also built: `std/group/index-cosets.b4m`, the index through coset representatives (`isACosetTransversal`, `hasCosetIndexIn`) proved equal to the size-based `hasIndexIn`; `std/group/order-injective.b4m`, an injective homomorphism sends an element of order n to one of order n.
 
 Nothing remains.
 
@@ -199,7 +199,7 @@ A product of two sets is a set of pairs, and a pair is not an `Element`, so std 
 Resolve the table, and the reduplication that follows from it:
 
 - decide whether level 2 stays a copy of level 1 (a model of each theory at `PointPair`) or collapses into level 1 by an injective pairing `Element × Element → Element` (one axiom on every model of `std/set.b4m`);
-- the reduplication to resolve: `PairFn`, `PointRelation` as a `Set`, `pair-finite` and `pair-sum` copy `Fn`, `Set`, the finite-set theory and the sum theory; the set algebra is restated at `PairSet` and `PlaceSet` and the six entourage laws at `PlaceCoupleSet`; the row-sum law stands over `Element`, over ring maps and over pairs; `std/group/index-cosets.b4m` copies five lemmas of `std/group/size.b4m`, which that file could export;
+- the reduplication to resolve: `PairFn`, `PointRelation` as a `Set`, `pair-finite` and `pair-sum` copy `Fn`, `Set`, the finite-set theory and the sum theory; the set algebra is restated at `PairSet` and `PlaceSet` and the six entourage laws at `PlaceCoupleSet`; the row-sum law stands over `Element`, over ring maps and over pairs;
 - the bridge from a sum over the pairs of a product relation to the iterated sum over the points of its factors (a generic reindex of a set sum along an injective map, or the product as the image of its factors under `pair`);
 - relate `Pair` and `Relation` to `PointPair` and `PointRelation`, or retire one pair.
 
