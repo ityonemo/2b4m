@@ -318,6 +318,7 @@ load.
   They are equivalent, and all three are stated as axioms so a proof can cite whichever shape
   is easiest; proving the equivalences would leave one axiom and is optional. Only files that import `choice` carry it, and `--axioms` discloses the use. The
   Lebesgue theory imports it where it needs countable or dependent choice.
+- The cycle of equivalences, as exercises in `std/choice/examples.b4m`: well-ordering gives choice (choose the least member), choice gives Zorn (a Bourbaki–Witt fixed-point argument built from `setFromPredicate`), and Zorn gives well-ordering (Zorn on the well-ordered subsets under end-extension). Each exercise is checked with `--axioms` to rest on its premise axiom alone. Once proved, two of the three can become theorems, leaving one axiom; settle which with the user first. The order is the one in this sentence. Stating the arrows needs a form of choice that is not the `choice` operator, since an exercise that assumes the operator already has choice: a theorem that says a family of nonempty sets has a choice function, as a set of pairs, is the target of well-ordering gives choice and the source of choice gives Zorn.
 - The gauge integral is a second carrier of the abstract integral theory
   (`ABSTRACT-INTEGRAL-PLAN.md`), with its Fubini, dominated convergence and change of variables.
 - The Haar and Riesz integrals, and a content on compact open sets for the p-adic and adelic
