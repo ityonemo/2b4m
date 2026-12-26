@@ -1,0 +1,358 @@
+// std/field/polynomial/root-count.b4m — a polynomial over a field has no zero beyond as many
+// DISTINCT zeros as its degree allows.
+//
+// `std/field/polynomial/zero-count.b4m` bounds the zeros of a nonzero polynomial as a set of
+// labelled elements. This file states the bound on the elements themselves, for the zeros that
+// are the powers of one element: if p is nonzero of degree at most j, its zeros include the j
+// distinct powers `root^0, ..., root^(j-1)`, then p has no other zero.
+//
+// The induction is on j, with p and the other zero quantified inside the property. A zero
+// `root^k` peels off a linear factor, p = (X - root^k) · q with q nonzero of degree at most k;
+// every other zero of p, `root^i` below k and the extra one alike, differs from `root^k` and so
+// is a zero of q.
+
+theory zero_count <<< "std/field/polynomial/zero-count.b4m"
+theory field_poly <<< "std/field/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+const ZERO_POLY = field_poly.ZERO
+
+oper power = field_poly.power
+oper succNat = peano.succ
+oper mul = field_poly.mul
+
+pred lessThanNat = peano.lessThan
+pred isZeroOf = field_poly.isZeroOf
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+
+fact aNonzeroConstantHasNoZeros = zero_count.aNonzeroConstantHasNoZeros
+fact anotherZeroIsAZeroOfTheCofactor = zero_count.anotherZeroIsAZeroOfTheCofactor
+fact aZeroPeelsOffALinearFactor = zero_count.aZeroPeelsOffALinearFactor
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanTransitiveNat = peano.lessThanTransitive
+
+// The powers of root below j are distinct, and are zeros of p.
+
+macro hasDistinctPowersBelow(root, j) =
+  forall i, k: Nat; lessThanNat(i, k) -> lessThanNat(k, j) -> power(root, i) != power(root, k)
+macro hasZerosAtThePowersBelow(p, root, j) =
+  forall i: Nat; lessThanNat(i, j) -> isZeroOf(power(root, i), p)
+macro avoidsThePowersBelow(a, root, j) = forall i: Nat; lessThanNat(i, j) -> a != power(root, i)
+
+// What this file proves:
+
+intheory aPolynomialHasNoZeroBeyondItsDistinctPowerZeros
+
+// A polynomial that is nonzero, of degree at most j, vanishes at the first j powers of root,
+// which are distinct, has no zero at an element that is none of them.
+
+macro isBeyondTheReachOfThePowers(root, j, p, a) =
+  p != ZERO_POLY ->
+  hasDegreeAtMost(p, j) ->
+  hasZerosAtThePowersBelow(p, root, j) ->
+  hasDistinctPowersBelow(root, j) ->
+  avoidsThePowersBelow(a, root, j) ->
+  (not isZeroOf(a, p))
+
+// By induction on j: the base is a nonzero constant, which has no zeros; the step peels off the
+// linear factor at root^k.
+theorem aPolynomialHasNoZeroBeyondItsDistinctPowerZeros:
+  forall root: Field; forall j: Nat; forall p: Poly; forall a: Field;
+    isBeyondTheReachOfThePowers(root, j, p, a)
+proof
+  @generalize-root |
+    fix root: Field {
+      @base-case-proof |
+        fix p2: Poly {
+          @generalize-base-a |
+            fix a2: Field {
+              @a-constant-has-no-zeros |
+                p2 != ZERO_POLY -> hasDegreeAtMost(p2, ZERO_NAT) -> (not isZeroOf(a2, p2))
+                [using specialize aNonzeroConstantHasNoZeros(p2, a2)]
+              @conclusion-base-at-p-a |
+                isBeyondTheReachOfThePowers(root, ZERO_NAT, p2, a2)
+                [using tautology a-constant-has-no-zeros]
+            }
+          @discharge-base-a |
+            forall a2: Field; isBeyondTheReachOfThePowers(root, ZERO_NAT, p2, a2)
+            [by generalize generalize-base-a]
+        }
+      @base-case |
+        forall p2: Poly; forall a2: Field; isBeyondTheReachOfThePowers(root, ZERO_NAT, p2, a2)
+        [by generalize base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, k, p, a) {
+              @inductive-hypothesis |
+                forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, k, p, a)
+                [by hypothesis given-inductive-hypothesis]
+              @k-is-below-its-successor |
+                lessThanNat(k, succNat(k))
+                [using specialize lessThanSelfNat(k)]
+              @generalize-p |
+                fix p: Poly {
+                  @generalize-a |
+                    fix a: Field {
+                      @given-p-is-nonzero |
+                        assume p != ZERO_POLY {
+                          @p-is-nonzero |
+                            p != ZERO_POLY
+                            [by hypothesis given-p-is-nonzero]
+                          @given-degree-bound |
+                            assume hasDegreeAtMost(p, succNat(k)) {
+                              @degree-bound |
+                                hasDegreeAtMost(p, succNat(k))
+                                [by hypothesis given-degree-bound]
+                              @given-p-vanishes-at-the-powers |
+                                assume hasZerosAtThePowersBelow(p, root, succNat(k)) {
+                                  @p-vanishes-at-the-powers |
+                                    hasZerosAtThePowersBelow(p, root, succNat(k))
+                                    [by hypothesis given-p-vanishes-at-the-powers]
+                                  @given-the-powers-are-distinct |
+                                    assume hasDistinctPowersBelow(root, succNat(k)) {
+                                      @the-powers-are-distinct |
+                                        hasDistinctPowersBelow(root, succNat(k))
+                                        [by hypothesis given-the-powers-are-distinct]
+                                      @given-a-avoids-the-powers |
+                                        assume avoidsThePowersBelow(a, root, succNat(k)) {
+                                          @a-avoids-the-powers |
+                                            avoidsThePowersBelow(a, root, succNat(k))
+                                            [by hypothesis given-a-avoids-the-powers]
+                                          @p-vanishes-at-the-kth-power |
+                                            isZeroOf(power(root, k), p)
+                                            [using specialize p-vanishes-at-the-powers(k)
+                                              k-is-below-its-successor]
+                                          @a-differs-from-the-kth-power |
+                                            a != power(root, k)
+                                            [using specialize a-avoids-the-powers(k)
+                                              k-is-below-its-successor]
+                                          @the-factor-exists |
+                                            exists q: Poly;
+                                              q != ZERO_POLY and
+                                              hasDegreeAtMost(q, k) and
+                                              p = mul(field_poly.linear(power(root, k)), q)
+                                            [using specialize aZeroPeelsOffALinearFactor(p,
+                                              power(root, k), k) p-is-nonzero degree-bound
+                                              p-vanishes-at-the-kth-power]
+                                          @with-cofactor-q |
+                                            unpack q: Poly from the-factor-exists {
+                                              @cofactor-facts |
+                                                q != ZERO_POLY and
+                                                hasDegreeAtMost(q, k) and
+                                                p = mul(field_poly.linear(power(root, k)), q)
+                                                [by hypothesis with-cofactor-q]
+                                              @q-is-nonzero |
+                                                q != ZERO_POLY
+                                                [using tautology cofactor-facts]
+                                              @q-has-the-bound |
+                                                hasDegreeAtMost(q, k)
+                                                [using tautology cofactor-facts]
+                                              @p-is-the-product |
+                                                p = mul(field_poly.linear(power(root, k)), q)
+                                                [using tautology cofactor-facts]
+                                              @generalize-i |
+                                                fix i: Nat {
+                                                  @given-i-is-below-k |
+                                                    assume lessThanNat(i, k) {
+                                                      @i-is-below-k |
+                                                        lessThanNat(i, k)
+                                                        [by hypothesis given-i-is-below-k]
+                                                      @i-is-below-the-successor |
+                                                        lessThanNat(i, succNat(k))
+                                                        [using specialize lessThanTransitiveNat(i, k, succNat(k))
+                                                          i-is-below-k k-is-below-its-successor]
+                                                      @p-vanishes-at-the-ith-power |
+                                                        isZeroOf(power(root, i), p)
+                                                        [using specialize p-vanishes-at-the-powers(i)
+                                                          i-is-below-the-successor]
+                                                      @the-ith-power-differs-from-the-kth |
+                                                        power(root, i) != power(root, k)
+                                                        [using specialize the-powers-are-distinct(i, k) i-is-below-k
+                                                          k-is-below-its-successor]
+                                                      @the-product-vanishes-at-the-ith-power |
+                                                        isZeroOf(power(root, i),
+                                                          mul(field_poly.linear(power(root, k)), q))
+                                                        [by rewrite p-is-the-product p-vanishes-at-the-ith-power]
+                                                      @conclusion-q-vanishes-at-the-ith-power |
+                                                        isZeroOf(power(root, i), q)
+                                                        [using specialize anotherZeroIsAZeroOfTheCofactor(q,
+                                                          power(root, k), power(root, i)) q-is-nonzero
+                                                          the-ith-power-differs-from-the-kth
+                                                          the-product-vanishes-at-the-ith-power]
+                                                    }
+                                                  @i-below-k-implies-q-vanishes |
+                                                    lessThanNat(i, k) -> isZeroOf(power(root, i), q)
+                                                    [by discharge given-i-is-below-k]
+                                                }
+                                              @discharge-i |
+                                                forall i: Nat;
+                                                  lessThanNat(i, k) -> isZeroOf(power(root, i), q)
+                                                [by generalize generalize-i]
+                                              @q-vanishes-at-the-powers |
+                                                hasZerosAtThePowersBelow(q, root, k)
+                                                [using tautology discharge-i]
+                                              @generalize-lower-i |
+                                                fix i2: Nat {
+                                                  @generalize-lower-k |
+                                                    fix lower_index: Nat {
+                                                      @given-i-is-below-the-lower-index |
+                                                        assume lessThanNat(i2, lower_index) {
+                                                          @i-is-below-the-lower-index |
+                                                            lessThanNat(i2, lower_index)
+                                                            [by hypothesis given-i-is-below-the-lower-index]
+                                                          @given-the-lower-index-is-below-k |
+                                                            assume lessThanNat(lower_index, k) {
+                                                              @the-lower-index-is-below-k |
+                                                                lessThanNat(lower_index, k)
+                                                                [by hypothesis given-the-lower-index-is-below-k]
+                                                              @the-lower-index-is-below-the-successor |
+                                                                lessThanNat(lower_index, succNat(k))
+                                                                [using specialize lessThanTransitiveNat(lower_index, k,
+                                                                  succNat(k)) the-lower-index-is-below-k
+                                                                  k-is-below-its-successor]
+                                                              @conclusion-the-powers-differ |
+                                                                power(root, i2) != power(root, lower_index)
+                                                                [using specialize the-powers-are-distinct(i2, lower_index)
+                                                                  i-is-below-the-lower-index
+                                                                  the-lower-index-is-below-the-successor]
+                                                            }
+                                                          @lower-index-below-k-implies-the-powers-differ |
+                                                            lessThanNat(lower_index, k) ->
+                                                            power(root, i2) != power(root, lower_index)
+                                                            [by discharge given-the-lower-index-is-below-k]
+                                                        }
+                                                      @i-below-the-lower-index-implies-the-powers-differ |
+                                                        lessThanNat(i2, lower_index) ->
+                                                        lessThanNat(lower_index, k) ->
+                                                        power(root, i2) != power(root, lower_index)
+                                                        [by discharge given-i-is-below-the-lower-index]
+                                                    }
+                                                  @discharge-lower-index |
+                                                    forall lower_index: Nat;
+                                                      lessThanNat(i2, lower_index) ->
+                                                      lessThanNat(lower_index, k) ->
+                                                      power(root, i2) != power(root, lower_index)
+                                                    [by generalize generalize-lower-k]
+                                                }
+                                              @the-lower-powers-are-distinct |
+                                                hasDistinctPowersBelow(root, k)
+                                                [by generalize generalize-lower-i]
+                                              @generalize-avoided-i |
+                                                fix i3: Nat {
+                                                  @given-i-is-below-k-for-a |
+                                                    assume lessThanNat(i3, k) {
+                                                      @i-is-below-k-for-a |
+                                                        lessThanNat(i3, k)
+                                                        [by hypothesis given-i-is-below-k-for-a]
+                                                      @i-is-below-the-successor-for-a |
+                                                        lessThanNat(i3, succNat(k))
+                                                        [using specialize lessThanTransitiveNat(i3, k, succNat(k))
+                                                          i-is-below-k-for-a k-is-below-its-successor]
+                                                      @conclusion-a-differs-from-the-ith-power |
+                                                        a != power(root, i3)
+                                                        [using specialize a-avoids-the-powers(i3)
+                                                          i-is-below-the-successor-for-a]
+                                                    }
+                                                  @i-below-k-implies-a-differs |
+                                                    lessThanNat(i3, k) -> a != power(root, i3)
+                                                    [by discharge given-i-is-below-k-for-a]
+                                                }
+                                              @a-avoids-the-lower-powers |
+                                                avoidsThePowersBelow(a, root, k)
+                                                [by generalize generalize-avoided-i]
+                                              @q-has-no-zero-at-a |
+                                                (not isZeroOf(a, q))
+                                                [using specialize inductive-hypothesis(q, a) q-is-nonzero
+                                                  q-has-the-bound q-vanishes-at-the-powers
+                                                  the-lower-powers-are-distinct a-avoids-the-lower-powers]
+                                              @given-p-vanishes-at-a |
+                                                assume isZeroOf(a, p) {
+                                                  @p-vanishes-at-a |
+                                                    isZeroOf(a, p)
+                                                    [by hypothesis given-p-vanishes-at-a]
+                                                  @the-product-vanishes-at-a |
+                                                    isZeroOf(a, mul(field_poly.linear(power(root, k)), q))
+                                                    [by rewrite p-is-the-product p-vanishes-at-a]
+                                                  @conclusion-q-vanishes-at-a |
+                                                    isZeroOf(a, q)
+                                                    [using specialize anotherZeroIsAZeroOfTheCofactor(q,
+                                                      power(root, k), a) q-is-nonzero a-differs-from-the-kth-power
+                                                      the-product-vanishes-at-a]
+                                                }
+                                              @p-vanishing-at-a-implies-q-vanishing |
+                                                isZeroOf(a, p) -> isZeroOf(a, q)
+                                                [by discharge given-p-vanishes-at-a]
+                                              @conclusion-p-does-not-vanish-at-a-through-the-factor |
+                                                (not isZeroOf(a, p))
+                                                [using tautology p-vanishing-at-a-implies-q-vanishing
+                                                  q-has-no-zero-at-a]
+                                            }
+                                          @conclusion-p-does-not-vanish-at-a |
+                                            (not isZeroOf(a, p))
+                                            [by unpacked with-cofactor-q]
+                                        }
+                                      @a-avoiding-implies-p-does-not-vanish |
+                                        avoidsThePowersBelow(a, root, succNat(k)) ->
+                                        (not isZeroOf(a, p))
+                                        [by discharge given-a-avoids-the-powers]
+                                    }
+                                  @distinct-implies-a-avoiding |
+                                    hasDistinctPowersBelow(root, succNat(k)) ->
+                                    avoidsThePowersBelow(a, root, succNat(k)) ->
+                                    (not isZeroOf(a, p))
+                                    [by discharge given-the-powers-are-distinct]
+                                }
+                              @vanishing-implies-distinct |
+                                hasZerosAtThePowersBelow(p, root, succNat(k)) ->
+                                hasDistinctPowersBelow(root, succNat(k)) ->
+                                avoidsThePowersBelow(a, root, succNat(k)) ->
+                                (not isZeroOf(a, p))
+                                [by discharge given-p-vanishes-at-the-powers]
+                            }
+                          @degree-implies-vanishing |
+                            hasDegreeAtMost(p, succNat(k)) ->
+                            hasZerosAtThePowersBelow(p, root, succNat(k)) ->
+                            hasDistinctPowersBelow(root, succNat(k)) ->
+                            avoidsThePowersBelow(a, root, succNat(k)) ->
+                            (not isZeroOf(a, p))
+                            [by discharge given-degree-bound]
+                        }
+                      @p-nonzero-implies-degree |
+                        isBeyondTheReachOfThePowers(root, succNat(k), p, a)
+                        [by discharge given-p-is-nonzero]
+                    }
+                  @discharge-a |
+                    forall a: Field; isBeyondTheReachOfThePowers(root, succNat(k), p, a)
+                    [by generalize generalize-a]
+                }
+              @conclusion-successor-case |
+                forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, succNat(k), p, a)
+                [by generalize generalize-p]
+            }
+          @induction-step-at-k |
+            (forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, k, p, a)) ->
+            forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, succNat(k), p, a)
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, k, p, a)) ->
+          forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, succNat(k), p, a)
+        [by generalize induction-step]
+      @conclusion-every-j |
+        forall j: Nat; forall p: Poly; forall a: Field; isBeyondTheReachOfThePowers(root, j, p, a)
+        [using instantiation peano.induction(
+          (fun k: Nat => forall p: Poly; forall a: Field;
+             isBeyondTheReachOfThePowers(root, k, p, a))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall root: Field; forall j: Nat; forall p: Poly; forall a: Field;
+      isBeyondTheReachOfThePowers(root, j, p, a)
+    [by generalize generalize-root]
+qed

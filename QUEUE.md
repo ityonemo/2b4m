@@ -250,13 +250,15 @@ Splitting fields, the cyclotomic polynomials, and the roots of a polynomial as a
 
 ## Then: std: the roots-of-unity remnants
 
-Wave 1. Depends on: roots of unity, polynomial roots (a nonzero polynomial over a field has at most as many roots as its degree: absent from std today). Unlocks: the cyclotomic and splitting-field entries' use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
+Wave 1. Depends on: roots of unity. Unlocks: the cyclotomic and splitting-field entries' use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Files: `std/ring/homomorphism/power.b4m`, `std/field/polynomial/root-count.b4m`, `std/field/root-of-unity/cyclic.b4m`.
+Built: `std/ring/homomorphism/power.b4m` (a ring map carries natural powers to powers) and `power-primitive-root.b4m` (an injective ring map carries a primitive root of order n to one of order n), `std/field/polynomial/root-count.b4m` (a nonzero polynomial of degree at most j with zeros at j distinct powers of one element has no other zero), `std/field/root-of-unity/{power-minus-one,roots}.b4m` (the zeros of Xⁿ−1 are exactly the powers of a primitive n-th root) and `cyclic.b4m` (ℤ_N ≅ the group of powers of a primitive root, stated as the four facts, at the fixed modulus of `std/integer/mod-n.b4m`).
 
-- ring maps preserve integer and natural powers, then an injective ring map preserves primitive roots of unity (`std/ring/homomorphism/preserves.b4m` has multiples, inverses and casts but no powers);
-- a nonzero polynomial over a field has at most as many roots as its degree, then the roots of Xⁿ−1 are exactly the powers of a primitive n-th root;
-- the cyclic group of the powers of a primitive n-th root is isomorphic to ℤ_n (`ZnIsAGroup` exists).
+Remaining:
+
+- the integer-exponent form of the primitive-root preservation for the `FStar`/`Int` predicate of `std/field/root-of-unity.b4m` (the built form has natural exponents, which covers fields; integer powers need inverses);
+- the isomorphism at a particular modulus n, by a model of the fixed-modulus template, where a consumer needs one;
+- a bound on the number of zeros of a nonzero polynomial as a set of labelled elements without the power hypothesis (`std/field/polynomial/zero-count.b4m` bounds a labelled family through a non-injective `embedField`).
 
 ## Then: std: the topology remnants
 

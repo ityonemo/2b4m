@@ -1,0 +1,864 @@
+// std/field/root-of-unity/cyclic.b4m — the group of the powers of a primitive n-th root of unity
+// is isomorphic to ℤ_n.
+//
+// The map takes the class of an exponent e to the power `root^e`. As the four facts the
+// isomorphism abbreviates: it is well defined (congruent exponents give equal powers), it
+// preserves the operation (the class of a sum goes to the product of the powers), it is injective
+// (equal powers have congruent exponents), and it is surjective onto the powers. The modulus is
+// the file-level `N` of `std/integer/mod-n.b4m`, a template modelled at a particular n, and the
+// root is a primitive N-th root: the classes of ℤ_n and the order of the root are the same n. The
+// map is the relation `hasRootPower`, the graph of `class of e ↦ root^e`, which is functional by
+// the first fact.
+
+theory mod_n <<< "std/integer/mod-n.b4m"
+theory root_of_unity <<< "std/field/root-of-unity.b4m"
+
+sort Field = root_of_unity.Field
+sort FStar = root_of_unity.FStar
+sort Int = root_of_unity.Int
+sort Zn = mod_n.Zn
+
+const ONE = root_of_unity.ONE
+const ZERO_ZN = mod_n.ZERO
+const ZERO_INT = root_of_unity.ZERO_INT
+const MODULUS = mod_n.N
+
+oper mul = root_of_unity.mul
+oper power = root_of_unity.power
+oper clsZn = mod_n.cls
+oper addZn = mod_n.add
+oper addInt = root_of_unity.addInt
+oper subInt = root_of_unity.subInt
+
+pred nonzero = root_of_unity.nonzero
+pred nonnegInt = root_of_unity.nonnegInt
+
+macro isPrimitiveRoot(root, n) = root_of_unity.isPrimitiveRoot(root, n)
+macro dividesInt(d, n) = root_of_unity.dividesInt(d, n)
+
+fact clsSurjective = mod_n.clsSurjective
+fact clsCongruent = mod_n.clsCongruent
+fact addHom = mod_n.addHom
+fact zeroIsClsZero = mod_n.zeroIsClsZero
+fact powersAgreeExactlyWhenTheExponentsAreCongruent = root_of_unity.powersAgreeExactlyWhenTheExponentsAreCongruent
+fact powerAdd = root_of_unity.powerAdd
+fact powerZero = root_of_unity.powerZero
+
+// a is the image of the class c: a is root^e for an exponent e in the class.
+
+pred hasRootPower(root: FStar, first_class: Zn, a: Field) iff
+  exists exponent: Int; first_class = clsZn(exponent) and a = power(root, exponent)
+
+// What this file proves:
+
+intheory theRootPowerMapIsWellDefined
+intheory theRootPowerMapIsTotal
+intheory theRootPowerMapPreservesTheOperation
+intheory theRootPowerMapIsInjective
+intheory theRootPowerMapIsOntoThePowers
+intheory theRootPowerMapSendsZeroToOne
+
+// Exponents are congruent modulo N exactly when their powers agree: both say N divides the
+// difference.
+lemma congruentExponentsGiveEqualPowersAndConversely:
+  forall root: FStar;
+    isPrimitiveRoot(root, MODULUS) ->
+    forall first_exponent, second_exponent: Int;
+      (clsZn(first_exponent) = clsZn(second_exponent) iff
+       power(root, first_exponent) = power(root, second_exponent))
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @the-power-is-defined |
+        nonzero(root) or nonnegInt(MODULUS)
+        [using tautology root-is-nonzero]
+      @given-root-is-primitive |
+        assume isPrimitiveRoot(root, MODULUS) {
+          @root-is-primitive |
+            isPrimitiveRoot(root, MODULUS)
+            [by hypothesis given-root-is-primitive]
+          @powers-agree-when-congruent |
+            forall first_exponent, second_exponent: Int;
+              (power(root, first_exponent) = power(root, second_exponent) iff
+               dividesInt(MODULUS, subInt(first_exponent, second_exponent)))
+            [using specialize powersAgreeExactlyWhenTheExponentsAreCongruent(root, MODULUS)
+              root-is-primitive]
+          @classes-agree-when-congruent |
+            forall first_exponent, second_exponent: Int;
+              (clsZn(first_exponent) = clsZn(second_exponent) iff
+               dividesInt(MODULUS, subInt(first_exponent, second_exponent)))
+            [by cite clsCongruent]
+          @generalize-first-exponent |
+            fix first_exponent: Int {
+              @generalize-second-exponent |
+                fix second_exponent: Int {
+                  @the-first-power-is-defined |
+                    nonzero(root) or nonnegInt(first_exponent)
+                    [using tautology root-is-nonzero]
+                  @the-second-power-is-defined |
+                    nonzero(root) or nonnegInt(second_exponent)
+                    [using tautology root-is-nonzero]
+                  @powers-at-the-exponents |
+                    power(root, first_exponent) = power(root, second_exponent) iff
+                    dividesInt(MODULUS, subInt(first_exponent, second_exponent))
+                    [using specialize powers-agree-when-congruent(first_exponent, second_exponent)]
+                  @classes-at-the-exponents |
+                    clsZn(first_exponent) = clsZn(second_exponent) iff
+                    dividesInt(MODULUS, subInt(first_exponent, second_exponent))
+                    [using specialize classes-agree-when-congruent(first_exponent, second_exponent)]
+                  @conclusion-classes-agree-iff-powers-agree |
+                    clsZn(first_exponent) = clsZn(second_exponent) iff
+                    power(root, first_exponent) = power(root, second_exponent)
+                    [using tautology powers-at-the-exponents classes-at-the-exponents]
+                }
+              @discharge-second-exponent |
+                forall second_exponent: Int;
+                  (clsZn(first_exponent) = clsZn(second_exponent) iff
+                   power(root, first_exponent) = power(root, second_exponent))
+                [by generalize generalize-second-exponent]
+            }
+          @discharge-first-exponent |
+            forall first_exponent, second_exponent: Int;
+              (clsZn(first_exponent) = clsZn(second_exponent) iff
+               power(root, first_exponent) = power(root, second_exponent))
+            [by generalize generalize-first-exponent]
+        }
+      @conclusion-primitive-implies-classes-agree-iff-powers-agree |
+        isPrimitiveRoot(root, MODULUS) ->
+        forall first_exponent, second_exponent: Int;
+          (clsZn(first_exponent) = clsZn(second_exponent) iff
+           power(root, first_exponent) = power(root, second_exponent))
+        [by discharge given-root-is-primitive]
+    }
+  @conclusion |
+    forall root: FStar;
+      isPrimitiveRoot(root, MODULUS) ->
+      forall first_exponent, second_exponent: Int;
+        (clsZn(first_exponent) = clsZn(second_exponent) iff
+         power(root, first_exponent) = power(root, second_exponent))
+    [by generalize generalize-root]
+qed
+
+// Two images of one class are equal: their exponents are congruent, so their powers agree.
+theorem theRootPowerMapIsWellDefined:
+  forall root: FStar;
+    isPrimitiveRoot(root, MODULUS) ->
+    forall first_class: Zn; forall a, b: Field;
+      hasRootPower(root, first_class, a) -> hasRootPower(root, first_class, b) -> a = b
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @the-power-is-defined |
+        nonzero(root) or nonnegInt(MODULUS)
+        [using tautology root-is-nonzero]
+      @given-root-is-primitive |
+        assume isPrimitiveRoot(root, MODULUS) {
+          @root-is-primitive |
+            isPrimitiveRoot(root, MODULUS)
+            [by hypothesis given-root-is-primitive]
+          @classes-and-powers |
+            forall first_exponent, second_exponent: Int;
+              (clsZn(first_exponent) = clsZn(second_exponent) iff
+               power(root, first_exponent) = power(root, second_exponent))
+            [using specialize congruentExponentsGiveEqualPowersAndConversely(root)
+              root-is-primitive]
+          @generalize-first-class |
+            fix first_class: Zn {
+              @generalize-a |
+                fix a: Field {
+                  @generalize-b |
+                    fix b: Field {
+                      @given-a-is-an-image |
+                        assume hasRootPower(root, first_class, a) {
+                          @a-is-an-image |
+                            hasRootPower(root, first_class, a)
+                            [by hypothesis given-a-is-an-image]
+                          @given-b-is-an-image |
+                            assume hasRootPower(root, first_class, b) {
+                              @b-is-an-image |
+                                hasRootPower(root, first_class, b)
+                                [by hypothesis given-b-is-an-image]
+                              @a-unfolds |
+                                hasRootPower(root, first_class, a) iff
+                                (exists exponent: Int;
+                                   first_class = clsZn(exponent) and a = power(root, exponent))
+                                [using specialize definition(hasRootPower)(root, first_class, a)]
+                              @an-exponent-of-a-exists |
+                                exists exponent: Int;
+                                  first_class = clsZn(exponent) and a = power(root, exponent)
+                                [using tautology a-unfolds a-is-an-image]
+                              @b-unfolds |
+                                hasRootPower(root, first_class, b) iff
+                                (exists exponent: Int;
+                                   first_class = clsZn(exponent) and b = power(root, exponent))
+                                [using specialize definition(hasRootPower)(root, first_class, b)]
+                              @an-exponent-of-b-exists |
+                                exists exponent: Int;
+                                  first_class = clsZn(exponent) and b = power(root, exponent)
+                                [using tautology b-unfolds b-is-an-image]
+                              @with-exponent-a-exponent |
+                                unpack a_exponent: Int from an-exponent-of-a-exists {
+                                  @the-power-is-defined-at-the-exponent-of-a |
+                                    nonzero(root) or nonnegInt(a_exponent)
+                                    [using tautology root-is-nonzero]
+                                  @a-exponent-facts |
+                                    first_class = clsZn(a_exponent) and a = power(root, a_exponent)
+                                    [by hypothesis with-exponent-a-exponent]
+                                  @with-exponent-b-exponent |
+                                    unpack b_exponent: Int from an-exponent-of-b-exists {
+                                      @the-power-is-defined-at-the-exponent-of-b |
+                                        nonzero(root) or nonnegInt(b_exponent)
+                                        [using tautology root-is-nonzero]
+                                      @b-exponent-facts |
+                                        first_class = clsZn(b_exponent) and
+                                        b = power(root, b_exponent)
+                                        [by hypothesis with-exponent-b-exponent]
+                                      @a-exponent-class |
+                                        first_class = clsZn(a_exponent)
+                                        [using tautology a-exponent-facts]
+                                      @b-exponent-class |
+                                        first_class = clsZn(b_exponent)
+                                        [using tautology b-exponent-facts]
+                                      @a-is-its-power |
+                                        a = power(root, a_exponent)
+                                        [using tautology a-exponent-facts]
+                                      @b-is-its-power |
+                                        b = power(root, b_exponent)
+                                        [using tautology b-exponent-facts]
+                                      @the-exponents-have-one-class |
+                                        clsZn(a_exponent) = clsZn(b_exponent)
+                                        [by rewrite a-exponent-class b-exponent-class]
+                                      @b-is-its-power-flipped |
+                                        power(root, b_exponent) = b
+                                        [by symmetry b-is-its-power]
+                                      @classes-and-powers-at-the-exponents |
+                                        clsZn(a_exponent) = clsZn(b_exponent) iff
+                                        power(root, a_exponent) = power(root, b_exponent)
+                                        [using specialize classes-and-powers(a_exponent,
+                                          b_exponent)]
+                                      @the-powers-agree |
+                                        power(root, a_exponent) = power(root, b_exponent)
+                                        [using tautology classes-and-powers-at-the-exponents
+                                          the-exponents-have-one-class]
+                                      @conclusion-the-images-are-equal |
+                                        a = b
+                                        [using chain a-is-its-power the-powers-agree
+                                          b-is-its-power-flipped]
+                                    }
+                                  @conclusion-images-are-equal-at-b |
+                                    a = b
+                                    [by unpacked with-exponent-b-exponent]
+                                }
+                              @conclusion-the-images-are-equal-overall |
+                                a = b
+                                [by unpacked with-exponent-a-exponent]
+                            }
+                          @b-image-implies-the-images-are-equal |
+                            hasRootPower(root, first_class, b) -> a = b
+                            [by discharge given-b-is-an-image]
+                        }
+                      @a-image-implies-b-image-implies-equal |
+                        hasRootPower(root, first_class, a) ->
+                        hasRootPower(root, first_class, b) ->
+                        a = b
+                        [by discharge given-a-is-an-image]
+                    }
+                  @discharge-b |
+                    forall b: Field;
+                      hasRootPower(root, first_class, a) ->
+                      hasRootPower(root, first_class, b) ->
+                      a = b
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Field;
+                  hasRootPower(root, first_class, a) -> hasRootPower(root, first_class, b) -> a = b
+                [by generalize generalize-a]
+            }
+          @discharge-first-class |
+            forall first_class: Zn; forall a, b: Field;
+              hasRootPower(root, first_class, a) -> hasRootPower(root, first_class, b) -> a = b
+            [by generalize generalize-first-class]
+        }
+      @conclusion-primitive-implies-well-defined |
+        isPrimitiveRoot(root, MODULUS) ->
+        forall first_class: Zn; forall a, b: Field;
+          hasRootPower(root, first_class, a) -> hasRootPower(root, first_class, b) -> a = b
+        [by discharge given-root-is-primitive]
+    }
+  @conclusion |
+    forall root: FStar;
+      isPrimitiveRoot(root, MODULUS) ->
+      forall first_class: Zn; forall a, b: Field;
+        hasRootPower(root, first_class, a) -> hasRootPower(root, first_class, b) -> a = b
+    [by generalize generalize-root]
+qed
+
+// A power is the image of the class of its exponent.
+lemma aPowerIsTheImageOfTheClassOfItsExponent:
+  forall root: FStar; forall exponent: Int;
+    hasRootPower(root, clsZn(exponent), power(root, exponent))
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-exponent |
+        fix exponent: Int {
+          @the-power-is-defined |
+            nonzero(root) or nonnegInt(exponent)
+            [using tautology root-is-nonzero]
+          @the-image-unfolds |
+            hasRootPower(root, clsZn(exponent), power(root, exponent)) iff
+            (exists witness_exponent: Int;
+               clsZn(exponent) = clsZn(witness_exponent) and
+               power(root, exponent) = power(root, witness_exponent))
+            [using specialize definition(hasRootPower)(root, clsZn(exponent),
+              power(root, exponent))]
+          @the-class-is-itself |
+            clsZn(exponent) = clsZn(exponent)
+            [by reflexivity]
+          @the-power-is-itself |
+            power(root, exponent) = power(root, exponent)
+            [by reflexivity]
+          @the-exponent-witnesses-itself |
+            clsZn(exponent) = clsZn(exponent) and power(root, exponent) = power(root, exponent)
+            [by both the-class-is-itself the-power-is-itself]
+          @conclusion-the-image-exists |
+            exists witness_exponent: Int;
+              clsZn(exponent) = clsZn(witness_exponent) and
+              power(root, exponent) = power(root, witness_exponent)
+            [by witness(exponent) the-exponent-witnesses-itself]
+          @conclusion-the-power-is-the-image |
+            hasRootPower(root, clsZn(exponent), power(root, exponent))
+            [using tautology the-image-unfolds conclusion-the-image-exists]
+        }
+      @discharge-exponent |
+        forall exponent: Int; hasRootPower(root, clsZn(exponent), power(root, exponent))
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall root: FStar; forall exponent: Int;
+      hasRootPower(root, clsZn(exponent), power(root, exponent))
+    [by generalize generalize-root]
+qed
+
+// Every class has an image: a representative's power.
+theorem theRootPowerMapIsTotal:
+  forall root: FStar; forall first_class: Zn; exists a: Field; hasRootPower(root, first_class, a)
+proof
+  @the-power-is-the-image |
+    forall root: FStar; forall exponent: Int;
+      hasRootPower(root, clsZn(exponent), power(root, exponent))
+    [by cite aPowerIsTheImageOfTheClassOfItsExponent]
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-first-class |
+        fix first_class: Zn {
+          @a-representative-of-the-class-exists |
+            exists representative: Int; first_class = clsZn(representative)
+            [using specialize clsSurjective(first_class)]
+          @with-representative-representative |
+            unpack representative: Int from a-representative-of-the-class-exists {
+              @the-representative-class |
+                first_class = clsZn(representative)
+                [by hypothesis with-representative-representative]
+              @the-power-is-defined-at-the-representative |
+                nonzero(root) or nonnegInt(representative)
+                [using tautology root-is-nonzero]
+              @the-representative-image |
+                hasRootPower(root, clsZn(representative), power(root, representative))
+                [using specialize the-power-is-the-image(root, representative)]
+              @the-class-image |
+                hasRootPower(root, first_class, power(root, representative))
+                [by rewrite the-representative-class the-representative-image]
+              @conclusion-the-class-has-an-image |
+                exists a: Field; hasRootPower(root, first_class, a)
+                [by witness(power(root, representative)) the-class-image]
+            }
+          @conclusion-the-image-exists |
+            exists a: Field; hasRootPower(root, first_class, a)
+            [by unpacked with-representative-representative]
+        }
+      @discharge-first-class |
+        forall first_class: Zn; exists a: Field; hasRootPower(root, first_class, a)
+        [by generalize generalize-first-class]
+    }
+  @conclusion |
+    forall root: FStar; forall first_class: Zn; exists a: Field; hasRootPower(root, first_class, a)
+    [by generalize generalize-root]
+qed
+
+// The class of a sum goes to the product of the powers: root^(e + f) = root^e · root^f.
+theorem theRootPowerMapPreservesTheOperation:
+  forall root: FStar; forall first_class, second_class: Zn; forall a, b: Field;
+    hasRootPower(root, first_class, a) ->
+    hasRootPower(root, second_class, b) ->
+    hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+proof
+  @the-power-is-the-image |
+    forall root: FStar; forall exponent: Int;
+      hasRootPower(root, clsZn(exponent), power(root, exponent))
+    [by cite aPowerIsTheImageOfTheClassOfItsExponent]
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @the-powers-add |
+        forall first_exponent, second_exponent: Int;
+          mul(power(root, first_exponent), power(root, second_exponent)) =
+            power(root, addInt(first_exponent, second_exponent))
+        [using specialize powerAdd(root) root-is-nonzero]
+      @generalize-first-class |
+        fix first_class: Zn {
+          @generalize-second-class |
+            fix second_class: Zn {
+              @generalize-a |
+                fix a: Field {
+                  @generalize-b |
+                    fix b: Field {
+                      @given-a-is-the-image-of-first-class |
+                        assume hasRootPower(root, first_class, a) {
+                          @a-is-the-image-of-first-class |
+                            hasRootPower(root, first_class, a)
+                            [by hypothesis given-a-is-the-image-of-first-class]
+                          @given-b-is-the-image-of-second-class |
+                            assume hasRootPower(root, second_class, b) {
+                              @b-is-the-image-of-second-class |
+                                hasRootPower(root, second_class, b)
+                                [by hypothesis given-b-is-the-image-of-second-class]
+                              @a-unfolds |
+                                hasRootPower(root, first_class, a) iff
+                                (exists exponent: Int;
+                                   first_class = clsZn(exponent) and a = power(root, exponent))
+                                [using specialize definition(hasRootPower)(root, first_class, a)]
+                              @an-exponent-of-a-exists |
+                                exists exponent: Int;
+                                  first_class = clsZn(exponent) and a = power(root, exponent)
+                                [using tautology a-unfolds a-is-the-image-of-first-class]
+                              @b-unfolds |
+                                hasRootPower(root, second_class, b) iff
+                                (exists exponent: Int;
+                                   second_class = clsZn(exponent) and b = power(root, exponent))
+                                [using specialize definition(hasRootPower)(root, second_class, b)]
+                              @an-exponent-of-b-exists |
+                                exists exponent: Int;
+                                  second_class = clsZn(exponent) and b = power(root, exponent)
+                                [using tautology b-unfolds b-is-the-image-of-second-class]
+                              @with-exponent-a-exponent |
+                                unpack a_exponent: Int from an-exponent-of-a-exists {
+                                  @the-power-is-defined-at-the-exponent-of-a |
+                                    nonzero(root) or nonnegInt(a_exponent)
+                                    [using tautology root-is-nonzero]
+                                  @a-exponent-facts |
+                                    first_class = clsZn(a_exponent) and a = power(root, a_exponent)
+                                    [by hypothesis with-exponent-a-exponent]
+                                  @with-exponent-b-exponent |
+                                    unpack b_exponent: Int from an-exponent-of-b-exists {
+                                      @the-power-is-defined-at-the-exponent-of-b |
+                                        nonzero(root) or nonnegInt(b_exponent)
+                                        [using tautology root-is-nonzero]
+                                      @b-exponent-facts |
+                                        second_class = clsZn(b_exponent) and
+                                        b = power(root, b_exponent)
+                                        [by hypothesis with-exponent-b-exponent]
+                                      @a-exponent-class |
+                                        first_class = clsZn(a_exponent)
+                                        [using tautology a-exponent-facts]
+                                      @a-is-its-power |
+                                        a = power(root, a_exponent)
+                                        [using tautology a-exponent-facts]
+                                      @b-exponent-class |
+                                        second_class = clsZn(b_exponent)
+                                        [using tautology b-exponent-facts]
+                                      @b-is-its-power |
+                                        b = power(root, b_exponent)
+                                        [using tautology b-exponent-facts]
+                                      @the-sum-exponent-is-defined |
+                                        nonzero(root) or nonnegInt(addInt(a_exponent, b_exponent))
+                                        [using tautology root-is-nonzero]
+                                      @the-classes-add |
+                                        addZn(clsZn(a_exponent), clsZn(b_exponent)) =
+                                          clsZn(addInt(a_exponent, b_exponent))
+                                        [using specialize addHom(a_exponent, b_exponent)]
+                                      @the-class-with-a-replaced |
+                                        addZn(first_class, clsZn(b_exponent)) =
+                                          clsZn(addInt(a_exponent, b_exponent))
+                                        [by rewrite a-exponent-class the-classes-add]
+                                      @the-class-of-the-sum |
+                                        addZn(first_class, second_class) =
+                                          clsZn(addInt(a_exponent, b_exponent))
+                                        [by rewrite b-exponent-class the-class-with-a-replaced]
+                                      @the-product-of-the-powers |
+                                        mul(power(root, a_exponent), power(root, b_exponent)) =
+                                          power(root, addInt(a_exponent, b_exponent))
+                                        [using specialize the-powers-add(a_exponent, b_exponent)]
+                                      @the-product-of-the-images |
+                                        mul(a, power(root, b_exponent)) =
+                                          power(root, addInt(a_exponent, b_exponent))
+                                        [by rewrite a-is-its-power the-product-of-the-powers]
+                                      @the-product-is-the-sum-power |
+                                        mul(a, b) = power(root, addInt(a_exponent, b_exponent))
+                                        [by rewrite b-is-its-power the-product-of-the-images]
+                                      @the-sum-power-is-the-image |
+                                        hasRootPower(root, clsZn(addInt(a_exponent, b_exponent)),
+                                          power(root, addInt(a_exponent, b_exponent)))
+                                        [using specialize the-power-is-the-image(root,
+                                          addInt(a_exponent, b_exponent))]
+                                      @the-sum-image-with-class |
+                                        hasRootPower(root, addZn(first_class, second_class),
+                                          power(root, addInt(a_exponent, b_exponent)))
+                                        [by rewrite the-class-of-the-sum the-sum-power-is-the-image]
+                                      @conclusion-the-sum-image-at-the-exponents |
+                                        hasRootPower(root, addZn(first_class, second_class),
+                                          mul(a, b))
+                                        [by rewrite the-product-is-the-sum-power
+                                          the-sum-image-with-class]
+                                    }
+                                  @conclusion-the-sum-image-at-b |
+                                    hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+                                    [by unpacked with-exponent-b-exponent]
+                                }
+                              @conclusion-the-sum-image |
+                                hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+                                [by unpacked with-exponent-a-exponent]
+                            }
+                          @b-image-implies-the-sum-image |
+                            hasRootPower(root, second_class, b) ->
+                            hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+                            [by discharge given-b-is-the-image-of-second-class]
+                        }
+                      @a-image-implies-the-sum-image |
+                        hasRootPower(root, first_class, a) ->
+                        hasRootPower(root, second_class, b) ->
+                        hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+                        [by discharge given-a-is-the-image-of-first-class]
+                    }
+                  @discharge-b |
+                    forall b: Field;
+                      hasRootPower(root, first_class, a) ->
+                      hasRootPower(root, second_class, b) ->
+                      hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Field;
+                  hasRootPower(root, first_class, a) ->
+                  hasRootPower(root, second_class, b) ->
+                  hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+                [by generalize generalize-a]
+            }
+          @discharge-second-class |
+            forall second_class: Zn; forall a, b: Field;
+              hasRootPower(root, first_class, a) ->
+              hasRootPower(root, second_class, b) ->
+              hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+            [by generalize generalize-second-class]
+        }
+      @discharge-first-class |
+        forall first_class, second_class: Zn; forall a, b: Field;
+          hasRootPower(root, first_class, a) ->
+          hasRootPower(root, second_class, b) ->
+          hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+        [by generalize generalize-first-class]
+    }
+  @conclusion |
+    forall root: FStar; forall first_class, second_class: Zn; forall a, b: Field;
+      hasRootPower(root, first_class, a) ->
+      hasRootPower(root, second_class, b) ->
+      hasRootPower(root, addZn(first_class, second_class), mul(a, b))
+    [by generalize generalize-root]
+qed
+
+// Two classes with a common image are equal: the powers agree, so the exponents are congruent.
+theorem theRootPowerMapIsInjective:
+  forall root: FStar;
+    isPrimitiveRoot(root, MODULUS) ->
+    forall first_class, second_class: Zn; forall a: Field;
+      hasRootPower(root, first_class, a) ->
+      hasRootPower(root, second_class, a) ->
+      first_class = second_class
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @the-power-is-defined |
+        nonzero(root) or nonnegInt(MODULUS)
+        [using tautology root-is-nonzero]
+      @given-root-is-primitive |
+        assume isPrimitiveRoot(root, MODULUS) {
+          @root-is-primitive |
+            isPrimitiveRoot(root, MODULUS)
+            [by hypothesis given-root-is-primitive]
+          @classes-and-powers |
+            forall first_exponent, second_exponent: Int;
+              (clsZn(first_exponent) = clsZn(second_exponent) iff
+               power(root, first_exponent) = power(root, second_exponent))
+            [using specialize congruentExponentsGiveEqualPowersAndConversely(root)
+              root-is-primitive]
+          @generalize-first-class |
+            fix first_class: Zn {
+              @generalize-second-class |
+                fix second_class: Zn {
+                  @generalize-a |
+                    fix a: Field {
+                      @given-first-class-has-the-image |
+                        assume hasRootPower(root, first_class, a) {
+                          @first-class-has-the-image |
+                            hasRootPower(root, first_class, a)
+                            [by hypothesis given-first-class-has-the-image]
+                          @given-second-class-has-the-image |
+                            assume hasRootPower(root, second_class, a) {
+                              @second-class-has-the-image |
+                                hasRootPower(root, second_class, a)
+                                [by hypothesis given-second-class-has-the-image]
+                              @first-class-unfolds |
+                                hasRootPower(root, first_class, a) iff
+                                (exists exponent: Int;
+                                   first_class = clsZn(exponent) and a = power(root, exponent))
+                                [using specialize definition(hasRootPower)(root, first_class, a)]
+                              @an-exponent-of-first-class-exists |
+                                exists exponent: Int;
+                                  first_class = clsZn(exponent) and a = power(root, exponent)
+                                [using tautology first-class-unfolds first-class-has-the-image]
+                              @second-class-unfolds |
+                                hasRootPower(root, second_class, a) iff
+                                (exists exponent: Int;
+                                   second_class = clsZn(exponent) and a = power(root, exponent))
+                                [using specialize definition(hasRootPower)(root, second_class, a)]
+                              @an-exponent-of-second-class-exists |
+                                exists exponent: Int;
+                                  second_class = clsZn(exponent) and a = power(root, exponent)
+                                [using tautology second-class-unfolds second-class-has-the-image]
+                              @with-exponent-first-exponent-of-class |
+                                unpack first_exponent_of_class: Int from an-exponent-of-first-class-exists {
+                                  @the-power-is-defined-at-the-exponent-of-first-class |
+                                    nonzero(root) or nonnegInt(first_exponent_of_class)
+                                    [using tautology root-is-nonzero]
+                                  @first-class-exponent-facts |
+                                    first_class = clsZn(first_exponent_of_class) and
+                                    a = power(root, first_exponent_of_class)
+                                    [by hypothesis with-exponent-first-exponent-of-class]
+                                  @with-exponent-second-exponent-of-class |
+                                    unpack second_exponent_of_class: Int from an-exponent-of-second-class-exists {
+                                      @the-power-is-defined-at-the-exponent-of-second-class |
+                                        nonzero(root) or nonnegInt(second_exponent_of_class)
+                                        [using tautology root-is-nonzero]
+                                      @second-class-exponent-facts |
+                                        second_class = clsZn(second_exponent_of_class) and
+                                        a = power(root, second_exponent_of_class)
+                                        [by hypothesis with-exponent-second-exponent-of-class]
+                                      @first-class-exponent-class |
+                                        first_class = clsZn(first_exponent_of_class)
+                                        [using tautology first-class-exponent-facts]
+                                      @second-class-exponent-class |
+                                        second_class = clsZn(second_exponent_of_class)
+                                        [using tautology second-class-exponent-facts]
+                                      @a-is-the-first-class-power |
+                                        a = power(root, first_exponent_of_class)
+                                        [using tautology first-class-exponent-facts]
+                                      @a-is-the-second-class-power |
+                                        a = power(root, second_exponent_of_class)
+                                        [using tautology second-class-exponent-facts]
+                                      @a-is-the-first-class-power-flipped |
+                                        power(root, first_exponent_of_class) = a
+                                        [by symmetry a-is-the-first-class-power]
+                                      @the-powers-agree |
+                                        power(root, first_exponent_of_class) =
+                                          power(root, second_exponent_of_class)
+                                        [using chain a-is-the-first-class-power-flipped
+                                          a-is-the-second-class-power]
+                                      @classes-and-powers-at-the-exponents |
+                                        clsZn(first_exponent_of_class) =
+                                          clsZn(second_exponent_of_class) iff
+                                        power(root, first_exponent_of_class) =
+                                          power(root, second_exponent_of_class)
+                                        [using specialize classes-and-powers(
+                                          first_exponent_of_class, second_exponent_of_class)]
+                                      @the-exponent-classes-agree |
+                                        clsZn(first_exponent_of_class) =
+                                          clsZn(second_exponent_of_class)
+                                        [using tautology classes-and-powers-at-the-exponents
+                                          the-powers-agree]
+                                      @first-class-class-flipped |
+                                        clsZn(first_exponent_of_class) = first_class
+                                        [by symmetry first-class-exponent-class]
+                                      @first-class-agrees-with-the-second-class-class |
+                                        first_class = clsZn(second_exponent_of_class)
+                                        [by rewrite first-class-class-flipped
+                                          the-exponent-classes-agree]
+                                      @conclusion-the-classes-are-equal |
+                                        first_class = second_class
+                                        [by rewrite second-class-exponent-class
+                                          first-class-agrees-with-the-second-class-class]
+                                    }
+                                  @conclusion-the-classes-are-equal-at-second-class |
+                                    first_class = second_class
+                                    [by unpacked with-exponent-second-exponent-of-class]
+                                }
+                              @conclusion-the-classes-are-equal-overall |
+                                first_class = second_class
+                                [by unpacked with-exponent-first-exponent-of-class]
+                            }
+                          @second-class-image-implies-the-classes-are-equal |
+                            hasRootPower(root, second_class, a) -> first_class = second_class
+                            [by discharge given-second-class-has-the-image]
+                        }
+                      @first-class-image-implies-the-classes-are-equal |
+                        hasRootPower(root, first_class, a) ->
+                        hasRootPower(root, second_class, a) ->
+                        first_class = second_class
+                        [by discharge given-first-class-has-the-image]
+                    }
+                  @discharge-a |
+                    forall a: Field;
+                      hasRootPower(root, first_class, a) ->
+                      hasRootPower(root, second_class, a) ->
+                      first_class = second_class
+                    [by generalize generalize-a]
+                }
+              @discharge-second-class |
+                forall second_class: Zn; forall a: Field;
+                  hasRootPower(root, first_class, a) ->
+                  hasRootPower(root, second_class, a) ->
+                  first_class = second_class
+                [by generalize generalize-second-class]
+            }
+          @discharge-first-class |
+            forall first_class, second_class: Zn; forall a: Field;
+              hasRootPower(root, first_class, a) ->
+              hasRootPower(root, second_class, a) ->
+              first_class = second_class
+            [by generalize generalize-first-class]
+        }
+      @conclusion-primitive-implies-the-classes-are-equal |
+        isPrimitiveRoot(root, MODULUS) ->
+        forall first_class, second_class: Zn; forall a: Field;
+          hasRootPower(root, first_class, a) ->
+          hasRootPower(root, second_class, a) ->
+          first_class = second_class
+        [by discharge given-root-is-primitive]
+    }
+  @conclusion |
+    forall root: FStar;
+      isPrimitiveRoot(root, MODULUS) ->
+      forall first_class, second_class: Zn; forall a: Field;
+        hasRootPower(root, first_class, a) ->
+        hasRootPower(root, second_class, a) ->
+        first_class = second_class
+    [by generalize generalize-root]
+qed
+
+// Every power of the root is the image of a class: the class of its exponent.
+theorem theRootPowerMapIsOntoThePowers:
+  forall root: FStar; forall a: Field;
+    (exists exponent: Int; a = power(root, exponent)) ->
+    exists first_class: Zn; hasRootPower(root, first_class, a)
+proof
+  @the-power-is-the-image |
+    forall root: FStar; forall exponent: Int;
+      hasRootPower(root, clsZn(exponent), power(root, exponent))
+    [by cite aPowerIsTheImageOfTheClassOfItsExponent]
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-a |
+        fix a: Field {
+          @given-a-is-a-power |
+            assume exists exponent: Int; a = power(root, exponent) {
+              @a-is-a-power-exists |
+                exists exponent: Int; a = power(root, exponent)
+                [by hypothesis given-a-is-a-power]
+              @with-exponent-exponent |
+                unpack exponent: Int from a-is-a-power-exists {
+                  @the-power-is-defined |
+                    nonzero(root) or nonnegInt(exponent)
+                    [using tautology root-is-nonzero]
+                  @a-is-the-power |
+                    a = power(root, exponent)
+                    [by hypothesis with-exponent-exponent]
+                  @the-exponent-image |
+                    hasRootPower(root, clsZn(exponent), power(root, exponent))
+                    [using specialize the-power-is-the-image(root, exponent)]
+                  @a-is-the-power-flipped |
+                    power(root, exponent) = a
+                    [by symmetry a-is-the-power]
+                  @the-class-image |
+                    hasRootPower(root, clsZn(exponent), a)
+                    [by rewrite a-is-the-power-flipped the-exponent-image]
+                  @conclusion-the-class-has-the-image |
+                    exists first_class: Zn; hasRootPower(root, first_class, a)
+                    [by witness(clsZn(exponent)) the-class-image]
+                }
+              @conclusion-the-image-exists |
+                exists first_class: Zn; hasRootPower(root, first_class, a)
+                [by unpacked with-exponent-exponent]
+            }
+          @power-implies-an-image |
+            (exists exponent: Int; a = power(root, exponent)) ->
+            exists first_class: Zn; hasRootPower(root, first_class, a)
+            [by discharge given-a-is-a-power]
+        }
+      @discharge-a |
+        forall a: Field;
+          (exists exponent: Int; a = power(root, exponent)) ->
+          exists first_class: Zn; hasRootPower(root, first_class, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall root: FStar; forall a: Field;
+      (exists exponent: Int; a = power(root, exponent)) ->
+      exists first_class: Zn; hasRootPower(root, first_class, a)
+    [by generalize generalize-root]
+qed
+
+// The zero class goes to one.
+theorem theRootPowerMapSendsZeroToOne: forall root: FStar; hasRootPower(root, ZERO_ZN, ONE)
+proof
+  @the-power-is-the-image |
+    forall root: FStar; forall exponent: Int;
+      hasRootPower(root, clsZn(exponent), power(root, exponent))
+    [by cite aPowerIsTheImageOfTheClassOfItsExponent]
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @the-zero-power-is-defined |
+        nonzero(root) or nonnegInt(ZERO_INT)
+        [using tautology root-is-nonzero]
+      @the-zero-power-is-one |
+        power(root, ZERO_INT) = ONE
+        [using specialize powerZero(root)]
+      @the-zero-image |
+        hasRootPower(root, clsZn(ZERO_INT), power(root, ZERO_INT))
+        [using specialize the-power-is-the-image(root, ZERO_INT)]
+      @the-zero-class |
+        ZERO_ZN = clsZn(ZERO_INT)
+        [by cite zeroIsClsZero]
+      @the-image-of-the-zero-class |
+        hasRootPower(root, ZERO_ZN, power(root, ZERO_INT))
+        [by rewrite the-zero-class the-zero-image]
+      @conclusion-the-zero-class-goes-to-one |
+        hasRootPower(root, ZERO_ZN, ONE)
+        [by rewrite the-zero-power-is-one the-image-of-the-zero-class]
+    }
+  @conclusion |
+    forall root: FStar; hasRootPower(root, ZERO_ZN, ONE)
+    [by generalize generalize-root]
+qed

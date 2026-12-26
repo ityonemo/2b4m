@@ -1,0 +1,858 @@
+// std/field/root-of-unity/roots.b4m — the zeros of Xⁿ − 1 are exactly the powers of a primitive
+// n-th root of unity.
+//
+// A primitive n-th root has n distinct powers `root^0, ..., root^(n-1)`
+// (`std/field/root-of-unity.b4m`), each a zero of Xⁿ − 1, and a polynomial of degree n has no
+// zero beyond n distinct ones (`std/field/polynomial/root-count.b4m`). The zeros are stated on
+// the polynomial side, at a natural exponent `order_nat` with `toInt(order_nat) = n`, and the powers there are the
+// natural powers `powerAtNatural` of the field, which the lemma below reads as the integer powers
+// of `std/field/power.b4m` at an embedded exponent.
+
+theory power_minus_one <<< "std/field/root-of-unity/power-minus-one.b4m"
+theory root_count <<< "std/field/polynomial/root-count.b4m"
+theory root_of_unity <<< "std/field/root-of-unity.b4m"
+theory field_power <<< "std/field/power.b4m"
+theory field <<< "std/field.b4m"
+theory integer <<< "std/integer.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field.Field
+sort FStar = field_power.FStar
+
+const ONE = field_power.ONE
+const ZERO_NAT = peano.ZERO
+
+oper mul = field_power.mul
+oper power = field_power.power
+oper powerAtNatural = field.powerAtNatural
+oper toInt = integer.toInt
+oper succNat = peano.succ
+
+sort Nat = peano.Nat
+sort Int = field_power.Int
+
+pred lessThanNat = peano.lessThan
+pred nonzero = field_power.nonzero
+pred lessThanInt = field_power.lessThanInt
+pred lessOrEqualInt = integer.lessOrEqual
+pred nonnegInt = field_power.nonnegInt
+pred isZeroOf = root_count.isZeroOf
+pred hasDegreeAtMost = root_count.hasDegreeAtMost
+
+const ZERO_INT = field_power.ZERO_INT
+const ZERO_POLY = root_count.ZERO_POLY
+
+oper subInt = integer.sub
+oper addInt = integer.add
+oper negInt = integer.neg
+
+macro isPrimitiveRoot(root, n) = root_of_unity.isPrimitiveRoot(root, n)
+macro powerMinusOne(n) = power_minus_one.powerMinusOne(n)
+
+fact everyPowerOfAPrimitiveRootIsAnNthRoot = root_of_unity.everyPowerOfAPrimitiveRootIsAnNthRoot
+fact thePowersBelowTheOrderAreDistinct = root_of_unity.thePowersBelowTheOrderAreDistinct
+fact thePowerMinusOneIsNonzero = power_minus_one.thePowerMinusOneIsNonzero
+fact thePowerMinusOneHasTheDegreeBound = power_minus_one.thePowerMinusOneHasTheDegreeBound
+fact aZeroOfThePowerMinusOneHasItsPowerEqualToOne = power_minus_one.aZeroOfThePowerMinusOneHasItsPowerEqualToOne
+fact aPolynomialHasNoZeroBeyondItsDistinctPowerZeros = root_count.aPolynomialHasNoZeroBeyondItsDistinctPowerZeros
+fact toIntNonneg = integer.toIntNonneg
+fact additionPreservesOrderInt = integer.additionPreservesOrder
+fact lessOrEqualThenLessThanInt = integer.lessOrEqualThenLessThan
+fact lessOrEqualIsGapExistentialInt = integer.lessOrEqualIsGapExistential
+fact toIntZero = integer.toIntZero
+fact toIntPreservesOrder = integer.toIntPreservesOrder
+fact lessThanIrreflexiveInt = integer.lessThanIrreflexive
+fact powerAtNaturalZero = field.powerAtNaturalZero
+fact powerAtNaturalSucc = field.powerAtNaturalSucc
+fact thePowerAtTheNaturalZeroIsOne = field_power.thePowerAtTheNaturalZeroIsOne
+fact aPowerAtANaturalSteps = field_power.aPowerAtANaturalSteps
+
+// What this file proves:
+
+intheory theZerosOfThePowerMinusOneAreThePowersOfAPrimitiveRoot
+
+// The natural power at k is the integer power at the embedded exponent, by induction on k.
+lemma aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent:
+  forall b: Field; forall k: Nat; powerAtNatural(b, k) = power(b, toInt(k))
+proof
+  @generalize-b |
+    fix b: Field {
+      @the-zero-exponent-is-nonnegative |
+        nonnegInt(toInt(ZERO_NAT))
+        [using specialize toIntNonneg(ZERO_NAT)]
+      @the-power-is-defined-at-zero |
+        nonzero(b) or nonnegInt(toInt(ZERO_NAT))
+        [using tautology the-zero-exponent-is-nonnegative]
+      @the-zeroth-natural-power |
+        powerAtNatural(b, ZERO_NAT) = ONE
+        [using specialize powerAtNaturalZero(b)]
+      @the-zeroth-integer-power |
+        power(b, toInt(ZERO_NAT)) = ONE
+        [using specialize thePowerAtTheNaturalZeroIsOne(b)]
+      @base-case |
+        powerAtNatural(b, ZERO_NAT) = power(b, toInt(ZERO_NAT))
+        [using simplify the-zeroth-natural-power the-zeroth-integer-power]
+      @induction-step |
+        fix k: Nat {
+          @the-exponent-is-nonnegative |
+            nonnegInt(toInt(k))
+            [using specialize toIntNonneg(k)]
+          @the-power-is-defined-at-k |
+            nonzero(b) or nonnegInt(toInt(k))
+            [using tautology the-exponent-is-nonnegative]
+          @the-successor-exponent-is-nonnegative |
+            nonnegInt(toInt(succNat(k)))
+            [using specialize toIntNonneg(succNat(k))]
+          @the-power-is-defined-at-the-successor |
+            nonzero(b) or nonnegInt(toInt(succNat(k)))
+            [using tautology the-successor-exponent-is-nonnegative]
+          @given-inductive-hypothesis |
+            assume powerAtNatural(b, k) = power(b, toInt(k)) {
+              @inductive-hypothesis |
+                powerAtNatural(b, k) = power(b, toInt(k))
+                [by hypothesis given-inductive-hypothesis]
+              @the-natural-successor |
+                powerAtNatural(b, succNat(k)) = mul(powerAtNatural(b, k), b)
+                [using specialize powerAtNaturalSucc(b, k)]
+              @the-integer-successor |
+                power(b, toInt(succNat(k))) = mul(power(b, toInt(k)), b)
+                [using specialize aPowerAtANaturalSteps(b, k)]
+              @conclusion-successor-case |
+                powerAtNatural(b, succNat(k)) = power(b, toInt(succNat(k)))
+                [using simplify the-natural-successor the-integer-successor inductive-hypothesis]
+            }
+          @induction-step-at-k |
+            powerAtNatural(b, k) = power(b, toInt(k)) ->
+            powerAtNatural(b, succNat(k)) = power(b, toInt(succNat(k)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          powerAtNatural(b, k) = power(b, toInt(k)) ->
+          powerAtNatural(b, succNat(k)) = power(b, toInt(succNat(k)))
+        [by generalize induction-step]
+      @conclusion-every-k |
+        forall k: Nat; powerAtNatural(b, k) = power(b, toInt(k))
+        [using instantiation peano.induction(
+          (fun k: Nat => powerAtNatural(b, k) = power(b, toInt(k)))) base-case
+          induction-step-for-all-k]
+    }
+  @conclusion |
+    forall b: Field; forall k: Nat; powerAtNatural(b, k) = power(b, toInt(k))
+    [by generalize generalize-b]
+qed
+
+// Every power below the order is a zero: its `order_nat`-th power is one.
+lemma everyPowerBelowTheOrderIsAZeroOfThePowerMinusOne:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall order_nat: Nat;
+      toInt(order_nat) = n ->
+      order_nat != ZERO_NAT ->
+      forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+proof
+  @the-natural-powers-are-integer-powers |
+    forall b: Field; forall k: Nat; powerAtNatural(b, k) = power(b, toInt(k))
+    [by cite aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent]
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @the-power-is-defined |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-is-nonzero]
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-nth-roots |
+                forall k: Int; power(power(root, k), n) = ONE
+                [using specialize everyPowerOfAPrimitiveRootIsAnNthRoot(root, n) root-is-primitive]
+              @generalize-order-nat |
+                fix order_nat: Nat {
+                  @given-order-nat-embeds-to-n |
+                    assume toInt(order_nat) = n {
+                      @order-nat-embeds-to-n |
+                        toInt(order_nat) = n
+                        [by hypothesis given-order-nat-embeds-to-n]
+                      @given-order-nat-is-nonzero |
+                        assume order_nat != ZERO_NAT {
+                          @order-nat-is-nonzero |
+                            order_nat != ZERO_NAT
+                            [by hypothesis given-order-nat-is-nonzero]
+                          @the-zeros-are-the-nth-roots |
+                            forall a: Field;
+                              (isZeroOf(a, powerMinusOne(order_nat)) iff
+                               powerAtNatural(a, order_nat) = ONE)
+                            [using specialize aZeroOfThePowerMinusOneHasItsPowerEqualToOne(
+                              order_nat) order-nat-is-nonzero]
+                          @generalize-k |
+                            fix k: Nat {
+                              @the-embedding-of-k-is-nonnegative |
+                                nonnegInt(toInt(k))
+                                [using specialize toIntNonneg(k)]
+                              @the-power-is-defined-at-k |
+                                nonzero(root) or nonnegInt(toInt(k))
+                                [using tautology the-embedding-of-k-is-nonnegative]
+                              @the-embedding-of-order-nat-is-nonnegative |
+                                nonnegInt(toInt(order_nat))
+                                [using specialize toIntNonneg(order_nat)]
+                              @the-outer-power-is-defined |
+                                nonzero(powerAtNatural(root, k)) or nonnegInt(toInt(order_nat))
+                                [using tautology the-embedding-of-order-nat-is-nonnegative]
+                              @n-is-nonnegative |
+                                nonnegInt(n)
+                                [by rewrite order-nat-embeds-to-n
+                                  the-embedding-of-order-nat-is-nonnegative]
+                              @the-power-is-defined-at-n |
+                                nonzero(power(root, toInt(k))) or nonnegInt(n)
+                                [using tautology n-is-nonnegative]
+                              @the-power-at-the-embedded-exponent |
+                                powerAtNatural(root, k) = power(root, toInt(k))
+                                [using specialize the-natural-powers-are-integer-powers(root, k)]
+                              @the-outer-power |
+                                powerAtNatural(powerAtNatural(root, k), order_nat) =
+                                  power(powerAtNatural(root, k), toInt(order_nat))
+                                [using specialize the-natural-powers-are-integer-powers(
+                                  powerAtNatural(root, k), order_nat)]
+                              @the-nth-root-at-k |
+                                power(power(root, toInt(k)), n) = ONE
+                                [using specialize the-nth-roots(toInt(k))]
+                              @the-outer-power-is-defined-at-n |
+                                nonzero(powerAtNatural(root, k)) or nonnegInt(n)
+                                [using tautology n-is-nonnegative]
+                              @the-outer-power-at-n |
+                                powerAtNatural(powerAtNatural(root, k), order_nat) =
+                                  power(powerAtNatural(root, k), n)
+                                [by rewrite order-nat-embeds-to-n the-outer-power]
+                              @the-outer-power-at-the-integer-power |
+                                powerAtNatural(power(root, toInt(k)), order_nat) =
+                                  power(power(root, toInt(k)), n)
+                                [by rewrite the-power-at-the-embedded-exponent the-outer-power-at-n]
+                              @the-integer-outer-power-is-one |
+                                powerAtNatural(power(root, toInt(k)), order_nat) = ONE
+                                [using chain the-outer-power-at-the-integer-power the-nth-root-at-k]
+                              @the-power-is-one |
+                                powerAtNatural(powerAtNatural(root, k), order_nat) = ONE
+                                [by rewrite the-power-at-the-embedded-exponent
+                                  the-integer-outer-power-is-one]
+                              @the-zero-condition-at-the-power |
+                                isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat)) iff
+                                powerAtNatural(powerAtNatural(root, k), order_nat) = ONE
+                                [using specialize the-zeros-are-the-nth-roots(
+                                  powerAtNatural(root, k))]
+                              @conclusion-the-power-is-a-zero |
+                                isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                                [using tautology the-zero-condition-at-the-power the-power-is-one]
+                            }
+                          @discharge-k |
+                            forall k: Nat;
+                              isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                            [by generalize generalize-k]
+                        }
+                      @order-nat-nonzero-implies-every-power-is-a-zero |
+                        order_nat != ZERO_NAT ->
+                        forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                        [by discharge given-order-nat-is-nonzero]
+                    }
+                  @order-nat-embeds-implies-every-power-is-a-zero |
+                    toInt(order_nat) = n ->
+                    order_nat != ZERO_NAT ->
+                    forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                    [by discharge given-order-nat-embeds-to-n]
+                }
+              @discharge-order-nat |
+                forall order_nat: Nat;
+                  toInt(order_nat) = n ->
+                  order_nat != ZERO_NAT ->
+                  forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                [by generalize generalize-order-nat]
+            }
+          @primitive-implies-every-power-is-a-zero |
+            isPrimitiveRoot(root, n) ->
+            forall order_nat: Nat;
+              toInt(order_nat) = n ->
+              order_nat != ZERO_NAT ->
+              forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall order_nat: Nat;
+            toInt(order_nat) = n ->
+            order_nat != ZERO_NAT ->
+            forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall order_nat: Nat;
+        toInt(order_nat) = n ->
+        order_nat != ZERO_NAT ->
+        forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+    [by generalize generalize-root]
+qed
+
+// Two powers below the order are distinct: the difference of their exponents is positive and
+// below the order.
+lemma thePowersBelowTheOrderAreDistinctAtNaturalExponents:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall order_nat: Nat;
+      toInt(order_nat) = n ->
+      forall i, k: Nat;
+        lessThanNat(i, k) ->
+        lessThanNat(k, order_nat) ->
+        powerAtNatural(root, i) != powerAtNatural(root, k)
+proof
+  @the-natural-powers-are-integer-powers |
+    forall b: Field; forall k: Nat; powerAtNatural(b, k) = power(b, toInt(k))
+    [by cite aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent]
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @the-power-is-defined |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-is-nonzero]
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-powers-are-distinct |
+                forall first_exponent, second_exponent: Int;
+                  lessThanInt(ZERO_INT, subInt(second_exponent, first_exponent)) ->
+                  lessThanInt(subInt(second_exponent, first_exponent), n) ->
+                  power(root, first_exponent) != power(root, second_exponent)
+                [using specialize thePowersBelowTheOrderAreDistinct(root, n) root-is-primitive]
+              @generalize-order-nat |
+                fix order_nat: Nat {
+                  @given-order-nat-embeds-to-n |
+                    assume toInt(order_nat) = n {
+                      @order-nat-embeds-to-n |
+                        toInt(order_nat) = n
+                        [by hypothesis given-order-nat-embeds-to-n]
+                      @generalize-i |
+                        fix i: Nat {
+                          @generalize-k |
+                            fix k: Nat {
+                              @given-i-is-below-k |
+                                assume lessThanNat(i, k) {
+                                  @i-is-below-k |
+                                    lessThanNat(i, k)
+                                    [by hypothesis given-i-is-below-k]
+                                  @given-k-is-below-order-nat |
+                                    assume lessThanNat(k, order_nat) {
+                                      @k-is-below-order-nat |
+                                        lessThanNat(k, order_nat)
+                                        [by hypothesis given-k-is-below-order-nat]
+                                      @the-embedding-keeps-i-below-k |
+                                        lessThanInt(toInt(i), toInt(k))
+                                        [using specialize toIntPreservesOrder(i, k) i-is-below-k]
+                                      @the-embedding-keeps-k-below-order-nat |
+                                        lessThanInt(toInt(k), toInt(order_nat))
+                                        [using specialize toIntPreservesOrder(k, order_nat)
+                                          k-is-below-order-nat]
+                                      @the-embedding-of-i-is-nonnegative |
+                                        nonnegInt(toInt(i))
+                                        [using specialize toIntNonneg(i)]
+                                      @the-difference-is-positive |
+                                        lessThanInt(ZERO_INT, subInt(toInt(k), toInt(i)))
+                                        [using specialize aGapGivesAPositiveDifference(toInt(i),
+                                          toInt(k)) the-embedding-keeps-i-below-k]
+                                      @the-embedding-keeps-k-below-n |
+                                        lessThanInt(toInt(k), n)
+                                        [by rewrite order-nat-embeds-to-n
+                                          the-embedding-keeps-k-below-order-nat]
+                                      @the-difference-is-below-n |
+                                        lessThanInt(subInt(toInt(k), toInt(i)), n)
+                                        [using specialize aDifferenceFromANonnegativeStaysBelowTheBound(
+                                          toInt(i), toInt(k), n) the-embedding-of-i-is-nonnegative
+                                          the-embedding-keeps-k-below-n]
+                                      @the-embedding-of-k-is-nonnegative |
+                                        nonnegInt(toInt(k))
+                                        [using specialize toIntNonneg(k)]
+                                      @the-power-is-defined-at-i |
+                                        nonzero(root) or nonnegInt(toInt(i))
+                                        [using tautology the-embedding-of-i-is-nonnegative]
+                                      @the-power-is-defined-at-k |
+                                        nonzero(root) or nonnegInt(toInt(k))
+                                        [using tautology the-embedding-of-k-is-nonnegative]
+                                      @the-integer-powers-differ |
+                                        power(root, toInt(i)) != power(root, toInt(k))
+                                        [using specialize the-powers-are-distinct(toInt(i),
+                                          toInt(k)) the-difference-is-positive
+                                          the-difference-is-below-n]
+                                      @the-power-at-i |
+                                        powerAtNatural(root, i) = power(root, toInt(i))
+                                        [using specialize the-natural-powers-are-integer-powers(
+                                          root, i)]
+                                      @the-power-at-k |
+                                        powerAtNatural(root, k) = power(root, toInt(k))
+                                        [using specialize the-natural-powers-are-integer-powers(
+                                          root, k)]
+                                      @the-natural-power-at-i-differs |
+                                        powerAtNatural(root, i) != power(root, toInt(k))
+                                        [by rewrite the-power-at-i the-integer-powers-differ]
+                                      @conclusion-the-natural-powers-differ |
+                                        powerAtNatural(root, i) != powerAtNatural(root, k)
+                                        [by rewrite the-power-at-k the-natural-power-at-i-differs]
+                                    }
+                                  @k-below-order-nat-implies-the-powers-differ |
+                                    lessThanNat(k, order_nat) ->
+                                    powerAtNatural(root, i) != powerAtNatural(root, k)
+                                    [by discharge given-k-is-below-order-nat]
+                                }
+                              @i-below-k-implies-the-powers-differ |
+                                lessThanNat(i, k) ->
+                                lessThanNat(k, order_nat) ->
+                                powerAtNatural(root, i) != powerAtNatural(root, k)
+                                [by discharge given-i-is-below-k]
+                            }
+                          @discharge-k |
+                            forall k: Nat;
+                              lessThanNat(i, k) ->
+                              lessThanNat(k, order_nat) ->
+                              powerAtNatural(root, i) != powerAtNatural(root, k)
+                            [by generalize generalize-k]
+                        }
+                      @discharge-i |
+                        forall i, k: Nat;
+                          lessThanNat(i, k) ->
+                          lessThanNat(k, order_nat) ->
+                          powerAtNatural(root, i) != powerAtNatural(root, k)
+                        [by generalize generalize-i]
+                    }
+                  @order-nat-embeds-implies-the-powers-differ |
+                    toInt(order_nat) = n ->
+                    forall i, k: Nat;
+                      lessThanNat(i, k) ->
+                      lessThanNat(k, order_nat) ->
+                      powerAtNatural(root, i) != powerAtNatural(root, k)
+                    [by discharge given-order-nat-embeds-to-n]
+                }
+              @discharge-order-nat |
+                forall order_nat: Nat;
+                  toInt(order_nat) = n ->
+                  forall i, k: Nat;
+                    lessThanNat(i, k) ->
+                    lessThanNat(k, order_nat) ->
+                    powerAtNatural(root, i) != powerAtNatural(root, k)
+                [by generalize generalize-order-nat]
+            }
+          @primitive-implies-the-powers-differ |
+            isPrimitiveRoot(root, n) ->
+            forall order_nat: Nat;
+              toInt(order_nat) = n ->
+              forall i, k: Nat;
+                lessThanNat(i, k) ->
+                lessThanNat(k, order_nat) ->
+                powerAtNatural(root, i) != powerAtNatural(root, k)
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall order_nat: Nat;
+            toInt(order_nat) = n ->
+            forall i, k: Nat;
+              lessThanNat(i, k) ->
+              lessThanNat(k, order_nat) ->
+              powerAtNatural(root, i) != powerAtNatural(root, k)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall order_nat: Nat;
+        toInt(order_nat) = n ->
+        forall i, k: Nat;
+          lessThanNat(i, k) ->
+          lessThanNat(k, order_nat) ->
+          powerAtNatural(root, i) != powerAtNatural(root, k)
+    [by generalize generalize-root]
+qed
+
+// The zeros of Xᴺ − 1 are the powers `root^k` with k below `order_nat`, the order as a natural number.
+theorem theZerosOfThePowerMinusOneAreThePowersOfAPrimitiveRoot:
+  forall root: FStar; forall n: Int;
+    isPrimitiveRoot(root, n) ->
+    forall order_nat: Nat;
+      toInt(order_nat) = n ->
+      forall a: Field;
+        (isZeroOf(a, powerMinusOne(order_nat)) iff
+         (exists k: Nat; lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+proof
+  @generalize-root |
+    fix root: FStar {
+      @root-is-nonzero |
+        nonzero(root)
+        [by predicate generalize-root]
+      @generalize-n |
+        fix n: Int {
+          @the-power-is-defined |
+            nonzero(root) or nonnegInt(n)
+            [using tautology root-is-nonzero]
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @n-is-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology root-is-primitive]
+              @generalize-order-nat |
+                fix order_nat: Nat {
+                  @given-order-nat-embeds-to-n |
+                    assume toInt(order_nat) = n {
+                      @order-nat-embeds-to-n |
+                        toInt(order_nat) = n
+                        [by hypothesis given-order-nat-embeds-to-n]
+                      @given-order-nat-is-zero |
+                        assume order_nat = ZERO_NAT {
+                          @order-nat-is-zero |
+                            order_nat = ZERO_NAT
+                            [by hypothesis given-order-nat-is-zero]
+                          @zero-embeds-to-zero |
+                            toInt(ZERO_NAT) = ZERO_INT
+                            [by cite toIntZero]
+                          @the-embedding-of-order-nat-is-the-embedding-of-zero |
+                            toInt(ZERO_NAT) = n
+                            [by rewrite order-nat-is-zero order-nat-embeds-to-n]
+                          @zero-is-n |
+                            ZERO_INT = n
+                            [by rewrite zero-embeds-to-zero
+                              the-embedding-of-order-nat-is-the-embedding-of-zero]
+                          @n-is-zero-flipped |
+                            n = ZERO_INT
+                            [by symmetry zero-is-n]
+                          @zero-is-positive |
+                            lessThanInt(ZERO_INT, ZERO_INT)
+                            [by rewrite n-is-zero-flipped n-is-positive]
+                          @conclusion-zero-is-not-positive |
+                            not lessThanInt(ZERO_INT, ZERO_INT)
+                            [using specialize lessThanIrreflexiveInt(ZERO_INT)]
+                        }
+                      @order-nat-is-nonzero |
+                        order_nat != ZERO_NAT
+                        [by contradiction given-order-nat-is-zero zero-is-positive
+                          conclusion-zero-is-not-positive]
+                      @every-power-is-a-zero |
+                        forall k: Nat; isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                        [using specialize everyPowerBelowTheOrderIsAZeroOfThePowerMinusOne(root, n,
+                          order_nat) root-is-primitive order-nat-embeds-to-n order-nat-is-nonzero]
+                      @the-powers-differ |
+                        forall i, k: Nat;
+                          lessThanNat(i, k) ->
+                          lessThanNat(k, order_nat) ->
+                          powerAtNatural(root, i) != powerAtNatural(root, k)
+                        [using specialize thePowersBelowTheOrderAreDistinctAtNaturalExponents(root,
+                          n, order_nat) root-is-primitive order-nat-embeds-to-n]
+                      @the-difference-is-nonzero |
+                        powerMinusOne(order_nat) != ZERO_POLY
+                        [using specialize thePowerMinusOneIsNonzero(order_nat) order-nat-is-nonzero]
+                      @the-difference-is-bounded |
+                        hasDegreeAtMost(powerMinusOne(order_nat), order_nat)
+                        [using specialize thePowerMinusOneHasTheDegreeBound(order_nat)]
+                      @generalize-zero-index |
+                        fix zero_index: Nat {
+                          @given-the-index-is-below-order-nat |
+                            assume lessThanNat(zero_index, order_nat) {
+                              @conclusion-the-index-power-is-a-zero |
+                                isZeroOf(powerAtNatural(root, zero_index), powerMinusOne(order_nat))
+                                [using specialize every-power-is-a-zero(zero_index)]
+                            }
+                          @the-index-below-order-nat-implies-a-zero |
+                            lessThanNat(zero_index, order_nat) ->
+                            isZeroOf(powerAtNatural(root, zero_index), powerMinusOne(order_nat))
+                            [by discharge given-the-index-is-below-order-nat]
+                        }
+                      @the-powers-below-order-nat-are-zeros |
+                        forall i: Nat;
+                          lessThanNat(i, order_nat) ->
+                          isZeroOf(powerAtNatural(root, i), powerMinusOne(order_nat))
+                        [by generalize generalize-zero-index]
+                      @generalize-a |
+                        fix a: Field {
+                          @given-a-is-a-zero |
+                            assume isZeroOf(a, powerMinusOne(order_nat)) {
+                              @a-is-a-zero |
+                                isZeroOf(a, powerMinusOne(order_nat))
+                                [by hypothesis given-a-is-a-zero]
+                              @given-no-power-is-a |
+                                assume not (exists k: Nat;
+                                     lessThanNat(k, order_nat) and a = powerAtNatural(root, k)) {
+                                  @no-power-is-a |
+                                    not (exists k: Nat;
+                                       lessThanNat(k, order_nat) and a = powerAtNatural(root, k))
+                                    [by hypothesis given-no-power-is-a]
+                                  @every-power-differs-from-a |
+                                    forall k: Nat;
+                                      not (lessThanNat(k, order_nat) and
+                                       a = powerAtNatural(root, k))
+                                    [using quantifier_negation no-power-is-a]
+                                  @generalize-avoided-index |
+                                    fix avoided_index: Nat {
+                                      @given-the-avoided-index-is-below-order-nat |
+                                        assume lessThanNat(avoided_index, order_nat) {
+                                          @the-avoided-index-is-below-order-nat |
+                                            lessThanNat(avoided_index, order_nat)
+                                            [by hypothesis given-the-avoided-index-is-below-order-nat]
+                                          @the-avoided-index-does-not-match |
+                                            not (lessThanNat(avoided_index, order_nat) and
+                                             a = powerAtNatural(root, avoided_index))
+                                            [using specialize every-power-differs-from-a(avoided_index)]
+                                          @conclusion-a-differs-from-the-indexed-power |
+                                            a != powerAtNatural(root, avoided_index)
+                                            [using tautology the-avoided-index-does-not-match
+                                              the-avoided-index-is-below-order-nat]
+                                        }
+                                      @the-avoided-index-below-order-nat-implies-a-differs |
+                                        lessThanNat(avoided_index, order_nat) ->
+                                        a != powerAtNatural(root, avoided_index)
+                                        [by discharge given-the-avoided-index-is-below-order-nat]
+                                    }
+                                  @a-avoids-the-powers |
+                                    forall i: Nat;
+                                      lessThanNat(i, order_nat) -> a != powerAtNatural(root, i)
+                                    [by generalize generalize-avoided-index]
+                                  @conclusion-a-is-not-a-zero |
+                                    (not isZeroOf(a, powerMinusOne(order_nat)))
+                                    [using specialize aPolynomialHasNoZeroBeyondItsDistinctPowerZeros(
+                                      root, order_nat, powerMinusOne(order_nat), a)
+                                      the-difference-is-nonzero the-difference-is-bounded
+                                      the-powers-below-order-nat-are-zeros the-powers-differ
+                                      a-avoids-the-powers]
+                                }
+                              @no-power-implies-a-is-not-a-zero |
+                                (not (exists k: Nat;
+                                    lessThanNat(k, order_nat) and a = powerAtNatural(root, k))) ->
+                                (not isZeroOf(a, powerMinusOne(order_nat)))
+                                [by discharge given-no-power-is-a]
+                              @conclusion-some-power-is-a |
+                                exists k: Nat;
+                                  lessThanNat(k, order_nat) and a = powerAtNatural(root, k)
+                                [using tautology no-power-implies-a-is-not-a-zero a-is-a-zero]
+                            }
+                          @a-zero-implies-a-power |
+                            isZeroOf(a, powerMinusOne(order_nat)) ->
+                            (exists k: Nat;
+                               lessThanNat(k, order_nat) and a = powerAtNatural(root, k))
+                            [by discharge given-a-is-a-zero]
+                          @given-a-is-a-power |
+                            assume exists k: Nat;
+                                lessThanNat(k, order_nat) and a = powerAtNatural(root, k) {
+                              @a-power-exists |
+                                exists k: Nat;
+                                  lessThanNat(k, order_nat) and a = powerAtNatural(root, k)
+                                [by hypothesis given-a-is-a-power]
+                              @with-exponent-k |
+                                unpack k: Nat from a-power-exists {
+                                  @the-exponent-facts |
+                                    lessThanNat(k, order_nat) and a = powerAtNatural(root, k)
+                                    [by hypothesis with-exponent-k]
+                                  @a-is-the-kth-power |
+                                    a = powerAtNatural(root, k)
+                                    [using tautology the-exponent-facts]
+                                  @the-kth-power-is-a-zero |
+                                    isZeroOf(powerAtNatural(root, k), powerMinusOne(order_nat))
+                                    [using specialize every-power-is-a-zero(k)]
+                                  @conclusion-a-is-a-zero |
+                                    isZeroOf(a, powerMinusOne(order_nat))
+                                    [by rewrite a-is-the-kth-power the-kth-power-is-a-zero]
+                                }
+                              @conclusion-the-power-is-a-zero |
+                                isZeroOf(a, powerMinusOne(order_nat))
+                                [by unpacked with-exponent-k]
+                            }
+                          @a-power-implies-a-zero |
+                            (exists k: Nat;
+                               lessThanNat(k, order_nat) and a = powerAtNatural(root, k)) ->
+                            isZeroOf(a, powerMinusOne(order_nat))
+                            [by discharge given-a-is-a-power]
+                          @conclusion-the-zeros-are-the-powers |
+                            isZeroOf(a, powerMinusOne(order_nat)) iff
+                            (exists k: Nat;
+                               lessThanNat(k, order_nat) and a = powerAtNatural(root, k))
+                            [using tautology a-zero-implies-a-power a-power-implies-a-zero]
+                        }
+                      @discharge-a |
+                        forall a: Field;
+                          (isZeroOf(a, powerMinusOne(order_nat)) iff
+                           (exists k: Nat;
+                              lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+                        [by generalize generalize-a]
+                    }
+                  @order-nat-embeds-implies-the-zeros-are-the-powers |
+                    toInt(order_nat) = n ->
+                    forall a: Field;
+                      (isZeroOf(a, powerMinusOne(order_nat)) iff
+                       (exists k: Nat; lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+                    [by discharge given-order-nat-embeds-to-n]
+                }
+              @discharge-order-nat |
+                forall order_nat: Nat;
+                  toInt(order_nat) = n ->
+                  forall a: Field;
+                    (isZeroOf(a, powerMinusOne(order_nat)) iff
+                     (exists k: Nat; lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+                [by generalize generalize-order-nat]
+            }
+          @primitive-implies-the-zeros-are-the-powers |
+            isPrimitiveRoot(root, n) ->
+            forall order_nat: Nat;
+              toInt(order_nat) = n ->
+              forall a: Field;
+                (isZeroOf(a, powerMinusOne(order_nat)) iff
+                 (exists k: Nat; lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Int;
+          isPrimitiveRoot(root, n) ->
+          forall order_nat: Nat;
+            toInt(order_nat) = n ->
+            forall a: Field;
+              (isZeroOf(a, powerMinusOne(order_nat)) iff
+               (exists k: Nat; lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: FStar; forall n: Int;
+      isPrimitiveRoot(root, n) ->
+      forall order_nat: Nat;
+        toInt(order_nat) = n ->
+        forall a: Field;
+          (isZeroOf(a, powerMinusOne(order_nat)) iff
+           (exists k: Nat; lessThanNat(k, order_nat) and a = powerAtNatural(root, k)))
+    [by generalize generalize-root]
+qed
+
+lemma aGapGivesAPositiveDifference:
+  forall lower, upper: Int; lessThanInt(lower, upper) -> lessThanInt(ZERO_INT, subInt(upper, lower))
+proof
+  @generalize-lower |
+    fix lower: Int {
+      @generalize-upper |
+        fix upper: Int {
+          @given-lower-is-below-upper |
+            assume lessThanInt(lower, upper) {
+              @lower-is-below-upper |
+                lessThanInt(lower, upper)
+                [by hypothesis given-lower-is-below-upper]
+              @the-shifted-order |
+                lessThanInt(addInt(negInt(lower), lower), addInt(negInt(lower), upper))
+                [using specialize additionPreservesOrderInt(lower, upper, negInt(lower))
+                  lower-is-below-upper]
+              @the-shifted-lower-is-zero |
+                addInt(negInt(lower), lower) = ZERO_INT
+                [using arithmetic(integer)]
+              @the-shifted-upper-is-the-difference |
+                addInt(negInt(lower), upper) = subInt(upper, lower)
+                [using arithmetic(integer)]
+              @the-zero-is-below-the-shifted-upper |
+                lessThanInt(ZERO_INT, addInt(negInt(lower), upper))
+                [by rewrite the-shifted-lower-is-zero the-shifted-order]
+              @conclusion-the-difference-is-positive |
+                lessThanInt(ZERO_INT, subInt(upper, lower))
+                [by rewrite the-shifted-upper-is-the-difference the-zero-is-below-the-shifted-upper]
+            }
+          @lower-below-upper-implies-the-difference-is-positive |
+            lessThanInt(lower, upper) -> lessThanInt(ZERO_INT, subInt(upper, lower))
+            [by discharge given-lower-is-below-upper]
+        }
+      @discharge-upper |
+        forall upper: Int; lessThanInt(lower, upper) -> lessThanInt(ZERO_INT, subInt(upper, lower))
+        [by generalize generalize-upper]
+    }
+  @conclusion |
+    forall lower, upper: Int;
+      lessThanInt(lower, upper) -> lessThanInt(ZERO_INT, subInt(upper, lower))
+    [by generalize generalize-lower]
+qed
+
+lemma aDifferenceFromANonnegativeStaysBelowTheBound:
+  forall lower, upper, bound: Int;
+    nonnegInt(lower) -> lessThanInt(upper, bound) -> lessThanInt(subInt(upper, lower), bound)
+proof
+  @the-gap-form |
+    forall n, m: Int;
+      lessOrEqualInt(n, m) iff (exists gap: Int; nonnegInt(gap) and addInt(n, gap) = m)
+    [by cite lessOrEqualIsGapExistentialInt]
+  @generalize-lower |
+    fix lower: Int {
+      @generalize-upper |
+        fix upper: Int {
+          @generalize-bound |
+            fix bound: Int {
+              @given-lower-is-nonnegative |
+                assume nonnegInt(lower) {
+                  @lower-is-nonnegative |
+                    nonnegInt(lower)
+                    [by hypothesis given-lower-is-nonnegative]
+                  @given-upper-is-below-bound |
+                    assume lessThanInt(upper, bound) {
+                      @upper-is-below-bound |
+                        lessThanInt(upper, bound)
+                        [by hypothesis given-upper-is-below-bound]
+                      @the-difference-plus-lower |
+                        addInt(subInt(upper, lower), lower) = upper
+                        [using arithmetic(integer)]
+                      @lower-witnesses-the-gap |
+                        nonnegInt(lower) and addInt(subInt(upper, lower), lower) = upper
+                        [using tautology lower-is-nonnegative the-difference-plus-lower]
+                      @the-gap-exists |
+                        exists gap: Int;
+                          nonnegInt(gap) and addInt(subInt(upper, lower), gap) = upper
+                        [by witness(lower) lower-witnesses-the-gap]
+                      @the-difference-is-at-most-the-upper-bound-exactly-when |
+                        lessOrEqualInt(subInt(upper, lower), upper) iff
+                        (exists gap: Int;
+                           nonnegInt(gap) and addInt(subInt(upper, lower), gap) = upper)
+                        [using specialize the-gap-form(subInt(upper, lower), upper)]
+                      @the-difference-is-at-most-upper |
+                        lessOrEqualInt(subInt(upper, lower), upper)
+                        [using tautology the-difference-is-at-most-the-upper-bound-exactly-when
+                          the-gap-exists]
+                      @conclusion-the-difference-is-below-bound |
+                        lessThanInt(subInt(upper, lower), bound)
+                        [using specialize lessOrEqualThenLessThanInt(subInt(upper, lower), upper,
+                          bound) the-difference-is-at-most-upper upper-is-below-bound]
+                    }
+                  @upper-below-bound-implies-the-difference-is-below-bound |
+                    lessThanInt(upper, bound) -> lessThanInt(subInt(upper, lower), bound)
+                    [by discharge given-upper-is-below-bound]
+                }
+              @lower-nonnegative-implies-the-difference-is-below-bound |
+                nonnegInt(lower) ->
+                lessThanInt(upper, bound) ->
+                lessThanInt(subInt(upper, lower), bound)
+                [by discharge given-lower-is-nonnegative]
+            }
+          @discharge-bound |
+            forall bound: Int;
+              nonnegInt(lower) ->
+              lessThanInt(upper, bound) ->
+              lessThanInt(subInt(upper, lower), bound)
+            [by generalize generalize-bound]
+        }
+      @discharge-upper |
+        forall upper, bound: Int;
+          nonnegInt(lower) -> lessThanInt(upper, bound) -> lessThanInt(subInt(upper, lower), bound)
+        [by generalize generalize-upper]
+    }
+  @conclusion |
+    forall lower, upper, bound: Int;
+      nonnegInt(lower) -> lessThanInt(upper, bound) -> lessThanInt(subInt(upper, lower), bound)
+    [by generalize generalize-lower]
+qed
