@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects |
+| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the two-level sort table |
 | 1 | the ℝ/ℂ topology refactor; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
@@ -170,6 +170,38 @@ After the naming sweep. The wave-0 triage restatement left macros weaker than th
 The audit: every way std and the engine express recursion, listed and compared. A recursive `oper` or `pred` as a definition block with `termination:`, a `…Zero` and `…Succ` pair of axioms, the long form `definition`, a recursive definition reached through a `model`, the `induction` and `strong_induction` tactics, schemas over a predicate (`prop(Nat)`), and the sequence-building postulates (`productUpTo`, `sumUpTo`, `at`). For each: how many uses std has, what `--axioms` reports, what the kernel and the consistency check owe, where the recursion argument sits, and whether a second route proves the same thing. Its output is one recommended form per case and the list of std files still on a weaker one.
 
 The conversion it orders: about 160 axioms in 40 files state a recursion as a `…Zero` and `…Succ` pair (`productUpTo`, the integer and power laws, `binomialSum`, `nested-sum`, `cauchy-product`). Convert each pair to a definition block with `termination:` where the block form fits, and to the long form `definition f(x): clause` at the least, so `--axioms` reports a definition and not an assumption. A citation `[by cite fZero]` becomes `[by definition(0) f]` and `[by definition(1) f]`; a model line `src.fZero <- fZero` pairs the two blocks arm for arm. Take one file at a time, base theories first (`std/peano`, `std/integer`, `std/real`, `std/power`, `std/group/product`), the way the naming sweep does.
+
+## Then: std: resolve the two-level sort table and the duplication it causes
+
+Wave 0, last. Depends on: nothing. Unlocks: a settled shape for every theory that needs pairs, before the wave 1 entries add more.
+
+A product of two sets is a set of pairs, and a pair is not an `Element`, so std has two levels of the same shapes:
+
+| | the sort | what it is |
+|---|---|---|
+| things | `Element` | the universe that sets hold |
+| | `Point` | another name for `Element`, used in the homogeneous files |
+| collections of things | `Set` | a set of `Element`s |
+| functions on things | `Fn` | a function `Point → Point` |
+| pairs of things | `PointPair` | an ordered pair of two `Point`s |
+| collections of pairs | `PointRelation` | a set of `PointPair`s (a relation on points) |
+| functions on pairs | `PairFn` | a function `PointPair → PointPair` |
+| outliers | `Pair`, `Relation` | the older two-sorted versions in `std/pair.b4m` and `std/relation.b4m`, with a Left sort and a Right sort |
+
+| | level 1: things | level 2: pairs of things |
+|---|---|---|
+| the item | `Point` (= `Element`) | `PointPair` |
+| a collection of items | `Set` | `PointRelation` |
+| a function on items | `Fn` | `PairFn` |
+
+Resolve the table, and the reduplication that follows from it:
+
+- decide whether level 2 stays a copy of level 1 (a model of each theory at `PointPair`) or collapses into level 1 by an injective pairing `Element × Element → Element` (one axiom on every model of `std/set.b4m`);
+- the reduplication to resolve: `PairFn`, `PointRelation` as a `Set`, `pair-finite` and `pair-sum` copy `Fn`, `Set`, the finite-set theory and the sum theory; the set algebra is restated at `PairSet` and `PlaceSet` and the six entourage laws at `PlaceCoupleSet`; the row-sum law stands over `Element`, over ring maps and over pairs; `std/group/index-cosets.b4m` copies five lemmas of `std/group/size.b4m`, which that file could export;
+- the bridge from a sum over the pairs of a product relation to the iterated sum over the points of its factors (a generic reindex of a set sum along an injective map, or the product as the image of its factors under `pair`);
+- relate `Pair` and `Relation` to `PointPair` and `PointRelation`, or retire one pair.
+
+The names are settled separately (`PINNED.md`, "Names of the sorts").
 
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 

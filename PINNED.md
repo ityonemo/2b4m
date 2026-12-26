@@ -352,3 +352,12 @@ Options, smallest first:
 
 Settle which the GRH call sites need by reading the three proofs before choosing; a reading
 that finds only the bounded step-function case needs the first option alone.
+
+## 24. Names of the sorts
+
+Settle the names after the two-level sort table is resolved (`QUEUE.md`, "resolve the two-level sort table"). Raised and not decided:
+
+- `Element` and `Point` are one sort with two names (`sort Point = element.Element` in `std/function/homogeneous.b4m` and `std/relation/homogeneous.b4m`). The user would rename it to `Element` everywhere except the point-set-topology theories (`metric`, `map`, `compact`, `open`, `product`, `continuity`, `differentiable`, `holomorphic`), which keep `Point`. The group-action theories declare their own `Point` and are outside the alias.
+- `PointPair`, `PointRelation` and `PairFn` carry `Point` and `Pair` as prefix or suffix inconsistently, and `PointRelation` is a set of pairs, not a relation on a point. They name the parts and not the role.
+- Plural sort names (`Elements`, `Points`, `Sets`) were considered and set aside: a sort names what one inhabitant is (`g: Group`, `A: Set`), the operation suffix rule (`addRing`, `unionPointRelation`) would read as operations on collections, and the change touches most of the library.
+- A more specific name for the universe than `Element` (`Item`, `Atom`), or a comment at the sort's declaration, would address `Element` also being the word for any member of any set.
