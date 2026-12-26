@@ -316,9 +316,30 @@ Files: `std/mat/column.b4m`.
 
 `asColumn(v)` is the matrix with `cols = 1` whose entries are the vector's, and `apply(A, v) requires cols(A) = len(v)` is the column product. The matrix of a linear map between `Vec where len = n` instances, eigenvectors, and the matrix as a linear map of a free module.
 
+## Then: std: a choice file, and the gauge, Haar and Riesz route beside Lebesgue
+
+Direction (user, 2026-12-25): the Lebesgue entry below stays in the plan and is built. Alongside it,
+go as far as possible with a choice-free route: a gauge (Henstock–Kurzweil) integral, Haar integrals
+on second-countable groups, and a Riesz-style integral from a positive functional on compactly
+supported continuous functions. If that route proves intractable the choiceful version carries the
+load.
+
+- `std/choice.b4m`: three axioms, the axiom of choice, the well-ordering theorem (every set
+  carries a well-order; named apart from the well-ordering of ℕ already in std) and Zorn's lemma.
+  They are equivalent, so state each as an axiom and consider proving the equivalences, which would
+  leave one. Only files that import `choice` carry it, and `--axioms` discloses the use. The
+  Lebesgue theory imports it where it needs countable or dependent choice.
+- The gauge integral is a second carrier of the abstract integral theory
+  (`ABSTRACT-INTEGRAL-PLAN.md`), with its Fubini, dominated convergence and change of variables.
+- The Haar and Riesz integrals, and a content on compact open sets for the p-adic and adelic
+  statements.
+- An `integrable` guard on every integral whose Lean form relies on Mathlib's total value 0.
+
+The survey in `ABSTRACT-INTEGRAL-PLAN.md` gives the statement counts per class.
+
 ## Then: std: measure and the Lebesgue integral
 
-Wave 2. Depends on: unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
+Wave 2. Depends on: `std/choice.b4m` where choice is needed, unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
 
 Files: `std/measure.b4m` with `std/measure/{basic,measurable,lebesgue,integrable,convergence}.b4m`.
 

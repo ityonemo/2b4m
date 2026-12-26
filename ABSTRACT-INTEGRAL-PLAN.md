@@ -98,6 +98,86 @@ So a measure theory does not displace `vector.b4m`; the connections are theorems
 between them, and the files coexist. This is the reason `std/real/integral.b4m` and a bare
 `integral.b4m` stay unclaimed — see memory `normed-belongs-under-real`.
 
+## The gauge integral as the measure-free integral for the GRH path
+
+**Status: DIRECTION, not built.
+here.** The Lean reference assumes Lebesgue integration, and Lebesgue theory needs countable or
+dependent choice (and full choice only for non-measurable sets). This corpus is choice-free
+(`std/real/continuity/extreme-value.b4m` is routed to avoid even countable choice), so the
+measure integral is the one place the GRH path would introduce a choice principle. The
+alternative is a **gauge (Henstock–Kurzweil) integral** as a second carrier of the abstract
+theory above, with the improper Riemann integral as a special case.
+
+### What it covers
+
+| machinery | gauge suitability |
+|---|---|
+| Fourier transforms of Schwartz functions | excellent |
+| Poisson summation | excellent |
+| Gaussian integrals | excellent |
+| Mellin transforms | excellent, under convergence conditions |
+| Fourier inversion for smooth functions | excellent |
+| Plancherel | possible, with further development |
+| Haar integration | see below |
+| automorphic representation theory | not assessed |
+
+**Poisson summation** for a Schwartz function `f`, `Σ f(n) = Σ f̂(n)` with
+`f̂(ξ) = ∫ f(x) e^{-2πixξ} dx`, follows from uniform convergence of the periodisation,
+integration by parts, absolute convergence of numerical series, Fourier series of smooth
+periodic functions and elementary estimates on rapidly decreasing functions. None of these needs
+Lebesgue integration or choice; the improper Riemann integral already suffices. Whether the
+GRH argument reaches its Fourier-analytic step through Poisson summation (instead of the sieve
+that `GlobalSieve` transliterates) is to be checked against the proof text before the plan
+relies on it.
+
+### Riemann–Lebesgue is not needed in its general form
+
+The Riemann–Lebesgue lemma fails for arbitrary Henstock–Kurzweil integrable functions. For a
+Schwartz function, `k` integrations by parts give
+
+    f̂(ξ) = (2πiξ)^{-k} ∫ f^{(k)}(x) e^{-2πixξ} dx,    |f̂(ξ)| ≤ ‖f^{(k)}‖₁ / (2π|ξ|)^k,
+
+so the transform decays faster than every inverse power, which is stronger than the lemma's
+conclusion on this class. Every integral in that argument is a gauge (indeed improper Riemann)
+integral.
+
+### Haar measure does not need choice here
+
+Haar's construction on a second-countable group needs no full choice, and every group on the
+GRH path is of that kind. On a profinite group or a p-adic field the Haar integral of a locally
+constant compactly supported function is a finite sum over cosets. On the matrix and unitary
+groups it is an explicit density in a chart (the Lean development already works in the Cayley
+chart), integrated by a gauge integral on ℝⁿ. The general existence theorem for arbitrary
+locally compact groups does use choice, and is not needed.
+
+### Survey of the GRH statements
+
+A keyword classification of 948 integral or measure statements (about 18% of all GRH statements,
+150 files; precision of the classes roughly 70-80%, so counts are good to about 10 points):
+
+| class | statements | gauge verdict |
+|---|---|---|
+| continuous, Schwartz, Gaussian, Mellin, Fourier on ℝⁿ | 64 | transfers |
+| generic integral calculus (linearity, monotonicity, series) | 214 | transfers, with an integrability hypothesis added |
+| Lebesgue machinery (a.e., Fubini, dominated convergence, L^p, Plancherel) | 60 | most transfer at an integrable majorant or absolute integrability; about 20 (L^p completeness, convergence in measure) have no substitute |
+| adelic and p-adic | 129 | locally constant compactly supported functions: finite sums over a content on compact opens |
+| Haar on real Lie groups | 169 | charts plus a Jacobian, stated now over an abstract group measure, so restated |
+| Haar on abstract locally compact groups | 167 | needs a positive-functional integral, not a gauge integral on ℝⁿ |
+| measure of sets only | 56 | separate content theory |
+| unclear | 89 | unresolved |
+
+Riemann–Lebesgue in its general form is used by no statement. About 60 statements quote a Bochner
+integral with no integrability hypothesis and so rely on Mathlib's value 0 for a non-integrable
+function; each needs an `integrable` guard.
+
+### What is lost, and how it is disclosed
+
+The general Riemann–Lebesgue lemma, `L²` as a complete quotient space, and convergence theorems
+for sequences of merely measurable functions are not available from a gauge integral. A GRH
+statement that states one of these in its Lean form is restated at the weaker hypothesis and
+carries a `// lost:` line (see memory `restated-specialized-convention`). That list is the
+account of how the choice-free development deviates from the Lean reference.
+
 ## Open
 
 * Whether the abstract theory's parameter is the INTEGRAND sort or a function sort — our
