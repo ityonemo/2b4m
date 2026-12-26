@@ -105,7 +105,7 @@ Wave 0: built. `std/real/power/order.b4m`, `std/real/infimum.b4m` and `std/real/
 
 Wave 0. Built: `std/ring/module/{submodule-lattice,quotient,span}.b4m`. Unlocks: about 30 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/submodule-as-object`).
 
-Remaining: the quotient module reached at each instance through a model, and equality of spans.
+Built also: `std/ring/module/quotient/fixed.b4m`, the quotient module at the fixed submodule as a module (the model `FixedQuotientsAreAModule`, so the module theory transfers to the classes of `FIXED_SUBMODULE`), and the equality of spans in `span.b4m` (two spans coincide exactly when each set lies in the other's span). Nothing remains.
 
 ## Matrix convention (settled)
 
