@@ -93,16 +93,19 @@ axioms. A proof does not use one unless it absolutely must.
 
 - **Look for a choice-free route first.** Most uses of choice have one: well-order the
   degrees instead of picking a point for each, take the least element of a nonempty set of
-  naturals, use a countable construction that names its choices. `std/real/continuity/extreme-value.b4m`
-  is the model.
+  naturals, use a countable construction that names its choices.
+  `std/real/continuity/extreme-value.b4m` is the model.
 - **A file that imports `std/choice.b4m`, or cites one of its three axioms, says why in its
-  header**: which theorem needs choice, and why no choice-free proof of it is known to exist.
-  A diff that adds such an import or citation without that header is a defect.
+  header**: which theorem needs choice, and the known mathematics that shows it (the theorem is
+  equivalent to choice or to a weaker form of it, or is known to fail without it). Necessity is
+  judged against that known mathematics and nothing else. If the theorem is frontier mathematics,
+  so that nothing is known about whether it needs choice, the header says so and necessity is
+  not assessed. A diff that adds such an import or citation without that header is a defect.
 - **The weakest form wins.** If countable or dependent choice, or a choice from a family
   with a canonical member, is enough, state and use that, and leave the full axioms to a proof
   that cannot do without them.
-- **Never in `std/` by convenience.** A proof reaches for choice because it is short, not
-  because it is needed, is the case this rule is for. `--axioms` lists exactly which theorems
+- **Never in `std/` by convenience.** The case this rule is for is a proof that reaches for
+  choice because that is short, not because it is needed. `--axioms` lists exactly which theorems
   rest on choice; a growing list is a signal to look for the route that avoids it.
 
 ## Literate `.md` structure
