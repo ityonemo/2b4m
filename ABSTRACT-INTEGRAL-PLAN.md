@@ -171,6 +171,30 @@ Riemann–Lebesgue in its general form is used by no statement. About 60 stateme
 integral with no integrability hypothesis and so rely on Mathlib's value 0 for a non-integrable
 function; each needs an `integrable` guard.
 
+### Survey of the adelic statements
+
+Read from `examples/grh-lean/2b4m/lib` (adelic, weil, class-field, general/measure,
+discrete-series/cusp-kernel). About 120 statement headers were read closely and about 300 more
+classified from their names only, so the counts are approximate.
+
+| bin | statements | note |
+|---|---|---|
+| compact space or cocompact quotient | ~35 | definite groups; finite volume follows from cocompactness |
+| finite sums at finite places, class sums, volumes of compact opens | ~55 | `classIntegral_eq_classSum`, `setIntegral_eq_finsum` |
+| archimedean place only | ~40 | Gaussian and theta integrals, convolutions at the real group |
+| abstract Haar on second-countable locally compact groups | ~85 | stated second countable in the abstract layer |
+| genuinely non-compact adelic | ~16 | the risk |
+
+The non-compact residue sits in the theta-lift files (`weil/dual-pair`, `mixed-model`, `lift`,
+`periods`, `reduction`), where the signature is arbitrary and the quotient is non-compact. Every
+sum-integral interchange in them carries an integrable or summable majorant, usually rapid decay,
+which is the hypothesis the gauge dominated convergence theorem needs. No general finite-volume
+theorem for G(Q)\G(A) is stated, and second countability of G(A) is assumed, not proved.
+
+Two costs to disclose. `quotMean` and the class sums pick representatives with `Quotient.out`, so
+choice enters at the statement level. The Mathlib measure layer (Haar existence, Bochner integral)
+is assumed throughout, so an alternative construction must supply that interface.
+
 ### What is lost, and how it is disclosed
 
 The general Riemann–Lebesgue lemma, `L²` as a complete quotient space, and convergence theorems
