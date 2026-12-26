@@ -1,0 +1,617 @@
+// std/ring/frobenius/choose.b4m — a prime divides its inner binomial coefficients: p | C(p, k)
+// for 0 < k < p.
+//
+// Primality is `std/primes.b4m`'s `isPrimeInt`, stated over ℤ, so a natural number p is prime when
+// `toInt(p)` is. The argument runs in ℕ: k!·(p−k)!·C(p, k) = p! is a multiple of p, and p divides
+// no factorial below it because it divides none of the factors, by Euclid's lemma, which is
+// carried across the embedding ℕ → ℤ.
+
+theory peano <<< "std/peano.b4m"
+theory binomial <<< "std/peano/binomial.b4m"
+theory integer <<< "std/integer.b4m"
+theory primes <<< "std/primes.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+const ZERO_INT = integer.ZERO
+const ONE_INT = integer.ONE
+
+oper succNat = peano.succ
+oper addNat = peano.add
+oper mulNat = peano.mul
+oper monusNat = peano.monus
+oper factorialNat = peano.factorial
+oper chooseNat = binomial.choose
+oper mulInt = integer.mul
+oper toInt = integer.toInt
+
+pred lessThanNat = peano.lessThan
+pred lessThanInt = integer.lessThan
+
+macro lessOrEqualNat(a, b) = peano.lessOrEqual(a, b)
+macro dividesNat(divisor, multiple) = peano.divides(divisor, multiple)
+macro dividesInt(divisor, multiple) = integer.divides(divisor, multiple)
+macro isPrimeInt(p) = primes.isPrime(p)
+
+fact zeroLessThanOneInt = integer.zeroLessThanOne
+fact lessThanIntTransitive = integer.lessThanTransitive
+fact lessThanIntIrreflexive = integer.lessThanIrreflexive
+fact toIntZero = integer.toIntZero
+fact toIntSucc = integer.toIntSucc
+fact toIntMul = integer.toIntMul
+fact oneIsSuccZeroNat = peano.oneIsSuccZero
+fact oneIsSuccZeroInt = integer.oneIsSuccZero
+fact dividesTransports = integer.dividesTransports
+fact dividesReflects = integer.dividesReflects
+fact aPositiveDivisorIsAtMostWhatItDivides = integer.aPositiveDivisorIsAtMostWhatItDivides
+fact euclidsLemmaInt = primes.euclidsLemma
+fact dividesNatOneIsOne = peano.dividesOneIsOne
+fact factorialNatZero = peano.factorialZero
+fact factorialNatSucc = peano.factorialSucc
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact additionPreservesOrderNat = peano.additionPreservesOrder
+fact addNatZeroRight = peano.addZeroRight
+fact inductionNat = peano.induction
+fact theFactorialFormulaForChoose = binomial.theFactorialFormulaForChoose
+fact monusNatThenAddRecoversTheMinuend = peano.monusThenAddRecoversTheMinuend
+
+// What this file proves:
+
+intheory aPrimeDividesItsInnerBinomialCoefficients
+intheory aPrimeIsNotZero
+
+// A prime's image exceeds 1, so the prime is not 0 (0 maps to 0, and 1 < 0 with 0 < 1 is a cycle).
+theorem aPrimeIsNotZero: forall p: Nat; isPrimeInt(toInt(p)) -> p != ZERO_NAT
+proof
+  @generalize-p |
+    fix p: Nat {
+      @given-p-is-prime |
+        assume isPrimeInt(toInt(p)) {
+          @p-is-prime |
+            isPrimeInt(toInt(p))
+            [by hypothesis given-p-is-prime]
+          @image-exceeds-one |
+            lessThanInt(ONE_INT, toInt(p))
+            [by and_lhs p-is-prime]
+          @given-p-is-zero |
+            assume p = ZERO_NAT {
+              @p-is-zero |
+                p = ZERO_NAT
+                [by hypothesis given-p-is-zero]
+              @zero-maps-to-zero |
+                toInt(ZERO_NAT) = ZERO_INT
+                [by cite toIntZero]
+              @image-is-zero |
+                toInt(p) = ZERO_INT
+                [using simplify p-is-zero zero-maps-to-zero]
+              @one-is-below-zero |
+                lessThanInt(ONE_INT, ZERO_INT)
+                [by rewrite image-is-zero image-exceeds-one]
+              @zero-is-below-one |
+                lessThanInt(ZERO_INT, ONE_INT)
+                [by cite zeroLessThanOneInt]
+              @zero-is-below-zero |
+                lessThanInt(ZERO_INT, ZERO_INT)
+                [using specialize lessThanIntTransitive(ZERO_INT, ONE_INT, ZERO_INT)
+                  zero-is-below-one one-is-below-zero]
+              @conclusion-zero-is-not-below-zero |
+                not lessThanInt(ZERO_INT, ZERO_INT)
+                [using specialize lessThanIntIrreflexive(ZERO_INT)]
+            }
+          @conclusion-p-is-nonzero |
+            p != ZERO_NAT
+            [by contradiction given-p-is-zero zero-is-below-zero conclusion-zero-is-not-below-zero]
+        }
+      @prime-implies-nonzero |
+        isPrimeInt(toInt(p)) -> p != ZERO_NAT
+        [by discharge given-p-is-prime]
+    }
+  @conclusion |
+    forall p: Nat; isPrimeInt(toInt(p)) -> p != ZERO_NAT
+    [by generalize generalize-p]
+qed
+
+// Euclid's lemma at naturals: p | a·b is p | toInt(a)·toInt(b), so p | toInt(a) or p | toInt(b),
+// and each reflects back.
+lemma aPrimeDividingAProductDividesAFactor:
+  forall p, a, b: Nat;
+    isPrimeInt(toInt(p)) -> dividesNat(p, mulNat(a, b)) -> (dividesNat(p, a) or dividesNat(p, b))
+proof
+  @generalize-p |
+    fix p: Nat {
+      @generalize-a |
+        fix a: Nat {
+          @generalize-b |
+            fix b: Nat {
+              @given-p-is-prime |
+                assume isPrimeInt(toInt(p)) {
+                  @given-p-divides-the-product |
+                    assume dividesNat(p, mulNat(a, b)) {
+                      @p-is-prime |
+                        isPrimeInt(toInt(p))
+                        [by hypothesis given-p-is-prime]
+                      @p-divides-the-product |
+                        dividesNat(p, mulNat(a, b))
+                        [by hypothesis given-p-divides-the-product]
+                      @p-is-nonzero |
+                        p != ZERO_NAT
+                        [using specialize aPrimeIsNotZero(p) p-is-prime]
+                      @p-divides-the-product-in-int |
+                        dividesInt(toInt(p), toInt(mulNat(a, b)))
+                        [using specialize dividesTransports(p, mulNat(a, b)) p-divides-the-product]
+                      @the-image-of-the-product |
+                        toInt(mulNat(a, b)) = mulInt(toInt(a), toInt(b))
+                        [using specialize toIntMul(a, b)]
+                      @p-divides-the-product-of-images |
+                        dividesInt(toInt(p), mulInt(toInt(a), toInt(b)))
+                        [by rewrite the-image-of-the-product p-divides-the-product-in-int]
+                      @p-divides-an-image |
+                        dividesInt(toInt(p), toInt(a)) or dividesInt(toInt(p), toInt(b))
+                        [using specialize euclidsLemmaInt(toInt(a), toInt(b), toInt(p)) p-is-prime
+                          p-divides-the-product-of-images]
+                      @when-p-divides-the-first-image |
+                        assume dividesInt(toInt(p), toInt(a)) {
+                          @p-divides-the-first-image |
+                            dividesInt(toInt(p), toInt(a))
+                            [by hypothesis when-p-divides-the-first-image]
+                          @p-divides-a |
+                            dividesNat(p, a)
+                            [using specialize dividesReflects(p, a) p-is-nonzero
+                              p-divides-the-first-image]
+                          @conclusion-p-divides-a-or-b-from-a |
+                            dividesNat(p, a) or dividesNat(p, b)
+                            [by either_lhs p-divides-a]
+                        }
+                      @when-p-divides-the-second-image |
+                        assume dividesInt(toInt(p), toInt(b)) {
+                          @p-divides-the-second-image |
+                            dividesInt(toInt(p), toInt(b))
+                            [by hypothesis when-p-divides-the-second-image]
+                          @p-divides-b |
+                            dividesNat(p, b)
+                            [using specialize dividesReflects(p, b) p-is-nonzero
+                              p-divides-the-second-image]
+                          @conclusion-p-divides-a-or-b-from-b |
+                            dividesNat(p, a) or dividesNat(p, b)
+                            [by either_rhs p-divides-b]
+                        }
+                      @conclusion-p-divides-a-or-b |
+                        dividesNat(p, a) or dividesNat(p, b)
+                        [by common_conclusion p-divides-an-image when-p-divides-the-first-image
+                          when-p-divides-the-second-image]
+                    }
+                  @product-divisibility-implies-a-factor |
+                    dividesNat(p, mulNat(a, b)) -> (dividesNat(p, a) or dividesNat(p, b))
+                    [by discharge given-p-divides-the-product]
+                }
+              @prime-implies-the-rest |
+                isPrimeInt(toInt(p)) ->
+                dividesNat(p, mulNat(a, b)) ->
+                (dividesNat(p, a) or dividesNat(p, b))
+                [by discharge given-p-is-prime]
+            }
+          @discharge-b |
+            forall b: Nat;
+              isPrimeInt(toInt(p)) ->
+              dividesNat(p, mulNat(a, b)) ->
+              (dividesNat(p, a) or dividesNat(p, b))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Nat;
+          isPrimeInt(toInt(p)) ->
+          dividesNat(p, mulNat(a, b)) ->
+          (dividesNat(p, a) or dividesNat(p, b))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall p, a, b: Nat;
+      isPrimeInt(toInt(p)) -> dividesNat(p, mulNat(a, b)) -> (dividesNat(p, a) or dividesNat(p, b))
+    [by generalize generalize-p]
+qed
+
+// Induction on m: p | (m+1)! = (m+1)·m! gives p | m+1, impossible for 0 < m+1 < p, or p | m!.
+// At m = 0, p | 1 makes p = 1, which is not above 1.
+lemma aPrimeDividesNoFactorialBelowIt:
+  forall p: Nat;
+    isPrimeInt(toInt(p)) -> forall m: Nat; lessThanNat(m, p) -> (not dividesNat(p, factorialNat(m)))
+proof
+  @generalize-p |
+    fix p: Nat {
+      @given-p-is-prime |
+        assume isPrimeInt(toInt(p)) {
+          @p-is-prime |
+            isPrimeInt(toInt(p))
+            [by hypothesis given-p-is-prime]
+          @image-exceeds-one |
+            lessThanInt(ONE_INT, toInt(p))
+            [by and_lhs p-is-prime]
+          @one-maps-to-one |
+            toInt(ONE_NAT) = ONE_INT
+            [using simplify oneIsSuccZeroNat oneIsSuccZeroInt toIntSucc toIntZero]
+          @zero-factorial |
+            factorialNat(ZERO_NAT) = ONE_NAT
+            [by cite factorialNatZero]
+          @given-p-divides-zero-factorial |
+            assume dividesNat(p, factorialNat(ZERO_NAT)) {
+              @p-divides-zero-factorial |
+                dividesNat(p, factorialNat(ZERO_NAT))
+                [by hypothesis given-p-divides-zero-factorial]
+              @p-divides-one |
+                dividesNat(p, ONE_NAT)
+                [by rewrite zero-factorial p-divides-zero-factorial]
+              @p-is-one |
+                p = ONE_NAT
+                [using specialize dividesNatOneIsOne(p) p-divides-one]
+              @image-is-one |
+                toInt(p) = ONE_INT
+                [using simplify p-is-one one-maps-to-one]
+              @one-is-below-one |
+                lessThanInt(ONE_INT, ONE_INT)
+                [by rewrite image-is-one image-exceeds-one]
+              @conclusion-one-is-not-below-one |
+                not lessThanInt(ONE_INT, ONE_INT)
+                [using specialize lessThanIntIrreflexive(ONE_INT)]
+            }
+          @p-does-not-divide-zero-factorial |
+            not dividesNat(p, factorialNat(ZERO_NAT))
+            [by contradiction given-p-divides-zero-factorial one-is-below-one
+              conclusion-one-is-not-below-one]
+          @base-case |
+            lessThanNat(ZERO_NAT, p) -> (not dividesNat(p, factorialNat(ZERO_NAT)))
+            [using tautology p-does-not-divide-zero-factorial]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k))) {
+                  @inductive-hypothesis |
+                    lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k)))
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-successor-is-below-p |
+                    assume lessThanNat(succNat(k), p) {
+                      @successor-is-below-p |
+                        lessThanNat(succNat(k), p)
+                        [by hypothesis given-successor-is-below-p]
+                      @k-is-below-p |
+                        lessThanNat(k, p)
+                        [using arithmetic(peano) successor-is-below-p]
+                      @p-does-not-divide-k-factorial |
+                        not dividesNat(p, factorialNat(k))
+                        [using tautology inductive-hypothesis k-is-below-p]
+                      @successor-factorial |
+                        factorialNat(succNat(k)) = mulNat(succNat(k), factorialNat(k))
+                        [using specialize factorialNatSucc(k)]
+                      @given-p-divides-successor-factorial |
+                        assume dividesNat(p, factorialNat(succNat(k))) {
+                          @p-divides-successor-factorial |
+                            dividesNat(p, factorialNat(succNat(k)))
+                            [by hypothesis given-p-divides-successor-factorial]
+                          @p-divides-the-product |
+                            dividesNat(p, mulNat(succNat(k), factorialNat(k)))
+                            [by rewrite successor-factorial p-divides-successor-factorial]
+                          @p-divides-a-factor |
+                            dividesNat(p, succNat(k)) or dividesNat(p, factorialNat(k))
+                            [using specialize aPrimeDividingAProductDividesAFactor(p, succNat(k),
+                              factorialNat(k)) p-is-prime p-divides-the-product]
+                          @when-p-divides-successor |
+                            assume dividesNat(p, succNat(k)) {
+                              @p-divides-successor |
+                                dividesNat(p, succNat(k))
+                                [by hypothesis when-p-divides-successor]
+                              @p-is-positive |
+                                lessThanNat(ZERO_NAT, p)
+                                [using arithmetic(peano) successor-is-below-p]
+                              @successor-is-positive |
+                                lessThanNat(ZERO_NAT, succNat(k))
+                                [using arithmetic(peano)]
+                              @p-is-at-most-the-successor |
+                                lessThanNat(p, succNat(k)) or p = succNat(k)
+                                [using specialize aPositiveDivisorIsAtMostWhatItDivides(p,
+                                  succNat(k)) p-is-positive successor-is-positive
+                                  p-divides-successor]
+                              @p-is-not-below-the-successor |
+                                not lessThanNat(p, succNat(k))
+                                [using arithmetic(peano) successor-is-below-p]
+                              @p-is-not-the-successor |
+                                p != succNat(k)
+                                [using arithmetic(peano) successor-is-below-p]
+                              @when-p-is-below-the-successor |
+                                assume lessThanNat(p, succNat(k)) {
+                                  @p-is-below-the-successor |
+                                    lessThanNat(p, succNat(k))
+                                    [by hypothesis when-p-is-below-the-successor]
+                                  @conclusion-from-below |
+                                    dividesNat(p, factorialNat(k))
+                                    [by ex_falso p-is-below-the-successor
+                                      p-is-not-below-the-successor]
+                                }
+                              @when-p-is-the-successor |
+                                assume p = succNat(k) {
+                                  @p-is-the-successor |
+                                    p = succNat(k)
+                                    [by hypothesis when-p-is-the-successor]
+                                  @conclusion-from-equal |
+                                    dividesNat(p, factorialNat(k))
+                                    [by ex_falso p-is-the-successor p-is-not-the-successor]
+                                }
+                              @conclusion-p-divides-k-factorial-from-successor |
+                                dividesNat(p, factorialNat(k))
+                                [by common_conclusion p-is-at-most-the-successor
+                                  when-p-is-below-the-successor when-p-is-the-successor]
+                            }
+                          @when-conclusion-p-divides-k-factorial |
+                            assume dividesNat(p, factorialNat(k)) {
+                              @conclusion-p-divides-k-factorial-from-itself |
+                                dividesNat(p, factorialNat(k))
+                                [by hypothesis when-conclusion-p-divides-k-factorial]
+                            }
+                          @conclusion-p-divides-k-factorial |
+                            dividesNat(p, factorialNat(k))
+                            [by common_conclusion p-divides-a-factor when-p-divides-successor
+                              when-conclusion-p-divides-k-factorial]
+                        }
+                      @conclusion-p-does-not-divide-successor-factorial |
+                        not dividesNat(p, factorialNat(succNat(k)))
+                        [by contradiction given-p-divides-successor-factorial
+                          conclusion-p-divides-k-factorial p-does-not-divide-k-factorial]
+                    }
+                  @successor-is-below-p-implies-no-division |
+                    lessThanNat(succNat(k), p) -> (not dividesNat(p, factorialNat(succNat(k))))
+                    [by discharge given-successor-is-below-p]
+                }
+              @induction-step-at-k |
+                (lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k)))) ->
+                (lessThanNat(succNat(k), p) -> (not dividesNat(p, factorialNat(succNat(k)))))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k)))) ->
+              (lessThanNat(succNat(k), p) -> (not dividesNat(p, factorialNat(succNat(k)))))
+            [by generalize induction-step]
+          @conclusion-no-factorial-below-p |
+            forall k: Nat; lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k)))
+            [using instantiation inductionNat(
+              (fun k: Nat => lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k))))) base-case
+              induction-step-for-all-k]
+        }
+      @prime-implies-no-factorial-below-p |
+        isPrimeInt(toInt(p)) ->
+        forall m: Nat; lessThanNat(m, p) -> (not dividesNat(p, factorialNat(m)))
+        [by discharge given-p-is-prime]
+    }
+  @conclusion |
+    forall p: Nat;
+      isPrimeInt(toInt(p)) ->
+      forall m: Nat; lessThanNat(m, p) -> (not dividesNat(p, factorialNat(m)))
+    [by generalize generalize-p]
+qed
+
+// A sum with a positive summand exceeds the other summand.
+lemma aPositiveSummandRaisesTheSum:
+  forall m, k, n: Nat; addNat(m, k) = n -> lessThanNat(ZERO_NAT, k) -> lessThanNat(m, n)
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-n |
+            fix n: Nat {
+              @given-the-sum |
+                assume addNat(m, k) = n {
+                  @given-k-is-positive |
+                    assume lessThanNat(ZERO_NAT, k) {
+                      @the-sum |
+                        addNat(m, k) = n
+                        [by hypothesis given-the-sum]
+                      @k-is-positive |
+                        lessThanNat(ZERO_NAT, k)
+                        [by hypothesis given-k-is-positive]
+                      @sum-is-above-the-summand |
+                        lessThanNat(addNat(m, ZERO_NAT), addNat(m, k))
+                        [using specialize additionPreservesOrderNat(ZERO_NAT, k, m) k-is-positive]
+                      @adding-zero-changes-nothing |
+                        addNat(m, ZERO_NAT) = m
+                        [using specialize addNatZeroRight(m)]
+                      @m-is-below-the-sum |
+                        lessThanNat(m, addNat(m, k))
+                        [by rewrite adding-zero-changes-nothing sum-is-above-the-summand]
+                      @conclusion-m-is-below-n |
+                        lessThanNat(m, n)
+                        [by rewrite the-sum m-is-below-the-sum]
+                    }
+                  @positive-implies-below |
+                    lessThanNat(ZERO_NAT, k) -> lessThanNat(m, n)
+                    [by discharge given-k-is-positive]
+                }
+              @sum-implies-the-rest |
+                addNat(m, k) = n -> lessThanNat(ZERO_NAT, k) -> lessThanNat(m, n)
+                [by discharge given-the-sum]
+            }
+          @discharge-n |
+            forall n: Nat; addNat(m, k) = n -> lessThanNat(ZERO_NAT, k) -> lessThanNat(m, n)
+            [by generalize generalize-n]
+        }
+      @discharge-k |
+        forall k, n: Nat; addNat(m, k) = n -> lessThanNat(ZERO_NAT, k) -> lessThanNat(m, n)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall m, k, n: Nat; addNat(m, k) = n -> lessThanNat(ZERO_NAT, k) -> lessThanNat(m, n)
+    [by generalize generalize-m]
+qed
+
+// k!·(p−k)!·C(p, k) = p! is a multiple of p. By Euclid's lemma p divides C(p, k), k! or (p−k)!,
+// and p divides neither factorial, since k and p−k are below p.
+theorem aPrimeDividesItsInnerBinomialCoefficients:
+  forall p, k: Nat;
+    isPrimeInt(toInt(p)) ->
+    lessThanNat(ZERO_NAT, k) ->
+    lessThanNat(k, p) ->
+    dividesNat(p, chooseNat(p, k))
+proof
+  @generalize-p |
+    fix p: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @given-p-is-prime |
+            assume isPrimeInt(toInt(p)) {
+              @given-k-is-positive |
+                assume lessThanNat(ZERO_NAT, k) {
+                  @given-k-is-below-p |
+                    assume lessThanNat(k, p) {
+                      @p-is-prime |
+                        isPrimeInt(toInt(p))
+                        [by hypothesis given-p-is-prime]
+                      @k-is-positive |
+                        lessThanNat(ZERO_NAT, k)
+                        [by hypothesis given-k-is-positive]
+                      @k-is-below-p |
+                        lessThanNat(k, p)
+                        [by hypothesis given-k-is-below-p]
+                      @k-is-at-most-p |
+                        lessOrEqualNat(k, p)
+                        [using arithmetic(peano) k-is-below-p]
+                      @the-factorial-formula |
+                        mulNat(chooseNat(p, k),
+                          mulNat(factorialNat(k), factorialNat(monusNat(p, k)))) =
+                          factorialNat(p)
+                        [using specialize theFactorialFormulaForChoose(p, k) k-is-at-most-p]
+                      @p-is-nonzero |
+                        p != ZERO_NAT
+                        [using specialize aPrimeIsNotZero(p) p-is-prime]
+                      @p-is-zero-or-a-successor |
+                        p = ZERO_NAT or (exists predecessor: Nat; p = succNat(predecessor))
+                        [using specialize zeroOrSuccNat(p)]
+                      @when-p-is-zero |
+                        assume p = ZERO_NAT {
+                          @p-is-zero |
+                            p = ZERO_NAT
+                            [by hypothesis when-p-is-zero]
+                          @conclusion-divides-when-p-is-zero |
+                            dividesNat(p, chooseNat(p, k))
+                            [by ex_falso p-is-zero p-is-nonzero]
+                        }
+                      @when-p-is-a-successor |
+                        assume exists predecessor: Nat; p = succNat(predecessor) {
+                          @a-predecessor-of-p-exists |
+                            exists predecessor: Nat; p = succNat(predecessor)
+                            [by hypothesis when-p-is-a-successor]
+                          @with-witness-predecessor |
+                            unpack predecessor: Nat from a-predecessor-of-p-exists {
+                              @p-is-the-successor-of-predecessor |
+                                p = succNat(predecessor)
+                                [by hypothesis with-witness-predecessor]
+                              @successor-factorial |
+                                factorialNat(succNat(predecessor)) =
+                                  mulNat(succNat(predecessor), factorialNat(predecessor))
+                                [using specialize factorialNatSucc(predecessor)]
+                              @p-factorial-is-p-times-predecessor-factorial |
+                                factorialNat(p) = mulNat(p, factorialNat(predecessor))
+                                [by rewrite p-is-the-successor-of-predecessor successor-factorial]
+                              @p-divides-p-factorial |
+                                dividesNat(p, factorialNat(p))
+                                [by witness(factorialNat(predecessor))
+                                  p-factorial-is-p-times-predecessor-factorial]
+                              @p-divides-the-product |
+                                dividesNat(p,
+                                  mulNat(chooseNat(p, k),
+                                    mulNat(factorialNat(k), factorialNat(monusNat(p, k)))))
+                                [by rewrite the-factorial-formula p-divides-p-factorial]
+                              @p-divides-a-factor |
+                                dividesNat(p, chooseNat(p, k)) or
+                                dividesNat(p, mulNat(factorialNat(k), factorialNat(monusNat(p, k))))
+                                [using specialize aPrimeDividingAProductDividesAFactor(p,
+                                  chooseNat(p, k),
+                                  mulNat(factorialNat(k), factorialNat(monusNat(p, k)))) p-is-prime
+                                  p-divides-the-product]
+                              @when-p-divides-choose |
+                                assume dividesNat(p, chooseNat(p, k)) {
+                                  @conclusion-divides-from-choose |
+                                    dividesNat(p, chooseNat(p, k))
+                                    [by hypothesis when-p-divides-choose]
+                                }
+                              @when-p-divides-the-factorials |
+                                assume dividesNat(p,
+                                    mulNat(factorialNat(k), factorialNat(monusNat(p, k)))) {
+                                  @p-divides-the-factorials |
+                                    dividesNat(p,
+                                      mulNat(factorialNat(k), factorialNat(monusNat(p, k))))
+                                    [by hypothesis when-p-divides-the-factorials]
+                                  @p-divides-a-factorial |
+                                    dividesNat(p, factorialNat(k)) or
+                                    dividesNat(p, factorialNat(monusNat(p, k)))
+                                    [using specialize aPrimeDividingAProductDividesAFactor(p,
+                                      factorialNat(k), factorialNat(monusNat(p, k))) p-is-prime
+                                      p-divides-the-factorials]
+                                  @p-does-not-divide-k-factorial |
+                                    lessThanNat(k, p) -> (not dividesNat(p, factorialNat(k)))
+                                    [using specialize aPrimeDividesNoFactorialBelowIt(p, k)
+                                      p-is-prime]
+                                  @the-complement-recovers-p |
+                                    addNat(monusNat(p, k), k) = p
+                                    [using specialize monusNatThenAddRecoversTheMinuend(k, p)
+                                      k-is-at-most-p]
+                                  @the-complement-is-below-p |
+                                    lessThanNat(monusNat(p, k), p)
+                                    [using specialize aPositiveSummandRaisesTheSum(monusNat(p, k),
+                                      k, p) the-complement-recovers-p k-is-positive]
+                                  @p-does-not-divide-the-complement-factorial |
+                                    lessThanNat(monusNat(p, k), p) ->
+                                    (not dividesNat(p, factorialNat(monusNat(p, k))))
+                                    [using specialize aPrimeDividesNoFactorialBelowIt(p,
+                                      monusNat(p, k)) p-is-prime]
+                                  @conclusion-divides-from-factorials |
+                                    dividesNat(p, chooseNat(p, k))
+                                    [using tautology p-divides-a-factorial
+                                      p-does-not-divide-k-factorial k-is-below-p
+                                      p-does-not-divide-the-complement-factorial
+                                      the-complement-is-below-p]
+                                }
+                              @conclusion-divides-from-successor |
+                                dividesNat(p, chooseNat(p, k))
+                                [by common_conclusion p-divides-a-factor when-p-divides-choose
+                                  when-p-divides-the-factorials]
+                            }
+                          @conclusion-divides-when-p-is-a-successor |
+                            dividesNat(p, chooseNat(p, k))
+                            [by unpacked with-witness-predecessor]
+                        }
+                      @conclusion-p-divides-choose |
+                        dividesNat(p, chooseNat(p, k))
+                        [by common_conclusion p-is-zero-or-a-successor when-p-is-zero
+                          when-p-is-a-successor]
+                    }
+                  @below-p-implies-divides |
+                    lessThanNat(k, p) -> dividesNat(p, chooseNat(p, k))
+                    [by discharge given-k-is-below-p]
+                }
+              @positive-implies-the-rest |
+                lessThanNat(ZERO_NAT, k) -> lessThanNat(k, p) -> dividesNat(p, chooseNat(p, k))
+                [by discharge given-k-is-positive]
+            }
+          @prime-implies-the-rest |
+            isPrimeInt(toInt(p)) ->
+            lessThanNat(ZERO_NAT, k) ->
+            lessThanNat(k, p) ->
+            dividesNat(p, chooseNat(p, k))
+            [by discharge given-p-is-prime]
+        }
+      @discharge-k |
+        forall k: Nat;
+          isPrimeInt(toInt(p)) ->
+          lessThanNat(ZERO_NAT, k) ->
+          lessThanNat(k, p) ->
+          dividesNat(p, chooseNat(p, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall p, k: Nat;
+      isPrimeInt(toInt(p)) ->
+      lessThanNat(ZERO_NAT, k) ->
+      lessThanNat(k, p) ->
+      dividesNat(p, chooseNat(p, k))
+    [by generalize generalize-p]
+qed

@@ -1,0 +1,582 @@
+// std/ring/frobenius.b4m — the FROBENIUS MAP x ↦ xᵖ of a commutative ring of prime characteristic p.
+//
+// `frobenius(p, a)` is the p-th power of a. When p is the characteristic of the ring and p is prime
+// (`std/primes.b4m`'s `isPrime`, stated over ℤ, so p is prime when `toInt(p)` is), the map is
+// additive: the binomial expansion of (a + b)ᵖ has the inner coefficients C(p, k), 0 < k < p, all
+// multiples of p, so those terms vanish and only aᵖ and bᵖ remain. It is multiplicative and fixes 1
+// in every commutative ring, whatever the characteristic.
+
+theory characteristic <<< "std/ring/characteristic.b4m"
+theory ring_power <<< "std/ring/power.b4m"
+theory ring_binomial <<< "std/ring/binomial.b4m"
+theory binomial <<< "std/peano/binomial.b4m"
+theory choose <<< "std/ring/frobenius/choose.b4m"
+theory scaling <<< "std/ring/scaling.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory integer <<< "std/integer.b4m"
+theory primes <<< "std/primes.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = characteristic.Nat
+sort Ring = characteristic.Ring
+
+const ZERO_NAT = characteristic.ZERO_NAT
+const ONE_NAT = characteristic.ONE_NAT
+const ZERO = characteristic.ZERO
+const ONE = commutative.ONE
+
+oper succNat = peano.succ
+oper monusNat = peano.monus
+oper chooseNat = binomial.choose
+oper toInt = integer.toInt
+oper add = characteristic.add
+oper mul = characteristic.mul
+oper embedNat = characteristic.embedNat
+oper scale = characteristic.scale
+oper power = ring_power.power
+oper binomialSum = ring_binomial.binomialSum
+oper frobenius(p: Nat, a: Ring) => Ring = power(a, p)
+
+pred hasCharacteristic = characteristic.hasCharacteristic
+pred lessThanNat = characteristic.lessThanNat
+
+macro dividesNat(divisor, multiple) = characteristic.dividesNat(divisor, multiple)
+macro isPrime(p) = primes.isPrime(p)
+
+fact addIsCommutative = commutative.addIsCommutative
+fact mulZeroLeft = commutative.mulZeroLeft
+fact mulOneLeft = commutative.mulOneLeft
+fact addZeroLeft = commutative.addZeroLeft
+fact scaleIsProduct = scaling.scaleIsProduct
+fact aSingleTermIsItsOwnScaling = scaling.aSingleTermIsItsOwnScaling
+fact powerZero = ring_power.powerZero
+fact powerOfProduct = ring_power.powerOfProduct
+fact powerOfOne = ring_power.powerOfOne
+fact binomialSumZero = ring_binomial.binomialSumZero
+fact binomialSumSucc = ring_binomial.binomialSumSucc
+fact binomialTheorem = ring_binomial.binomialTheorem
+fact chooseZeroRightNat = binomial.chooseZeroRight
+fact chooseOnTheDiagonalIsOneNat = binomial.chooseOnTheDiagonalIsOne
+fact monusAtZeroNat = peano.monusAtZero
+fact monusSelfVanishesNat = peano.monusSelfVanishes
+fact oneIsSuccZeroNat = peano.oneIsSuccZero
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact inductionNat = peano.induction
+fact aPrimeDividesItsInnerBinomialCoefficients = choose.aPrimeDividesItsInnerBinomialCoefficients
+fact aPrimeIsNotZero = choose.aPrimeIsNotZero
+fact addZeroRight = commutative.addZeroRight
+fact mulOneRight = commutative.mulOneRight
+fact lessThanSuccessorNat = peano.lessThanSelf
+
+// What this file proves:
+
+intheory frobeniusIsAdditive
+intheory frobeniusIsMultiplicative
+intheory frobeniusFixesOne
+
+// p divides C(p, k) and p is the characteristic, so embedNat(C(p, k)) = 0 and the multiple
+// C(p, k)·x = embedNat(C(p, k))·x vanishes.
+lemma anInnerBinomialMultipleVanishes:
+  forall p, k: Nat;
+    hasCharacteristic(p) ->
+    isPrime(toInt(p)) ->
+    lessThanNat(ZERO_NAT, k) ->
+    lessThanNat(k, p) ->
+    forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+proof
+  @has-characteristic-iff-vanishing-are-multiples |
+    forall m: Nat;
+      hasCharacteristic(m) iff
+      (forall vanishing_count: Nat;
+         (embedNat(vanishing_count) = ZERO iff dividesNat(m, vanishing_count)))
+    [by definition hasCharacteristic]
+  @generalize-p |
+    fix p: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @given-p-is-the-characteristic |
+            assume hasCharacteristic(p) {
+              @given-p-is-prime |
+                assume isPrime(toInt(p)) {
+                  @given-k-is-positive |
+                    assume lessThanNat(ZERO_NAT, k) {
+                      @given-k-is-below-p |
+                        assume lessThanNat(k, p) {
+                          @p-is-the-characteristic |
+                            hasCharacteristic(p)
+                            [by hypothesis given-p-is-the-characteristic]
+                          @p-is-prime |
+                            isPrime(toInt(p))
+                            [by hypothesis given-p-is-prime]
+                          @k-is-positive |
+                            lessThanNat(ZERO_NAT, k)
+                            [by hypothesis given-k-is-positive]
+                          @k-is-below-p |
+                            lessThanNat(k, p)
+                            [by hypothesis given-k-is-below-p]
+                          @characteristic-iff-at-p |
+                            hasCharacteristic(p) iff
+                            (forall vanishing_count: Nat;
+                               (embedNat(vanishing_count) = ZERO iff
+                                dividesNat(p, vanishing_count)))
+                            [using specialize has-characteristic-iff-vanishing-are-multiples(p)]
+                          @vanishing-iff-multiple |
+                            forall vanishing_count: Nat;
+                              (embedNat(vanishing_count) = ZERO iff dividesNat(p, vanishing_count))
+                            [using tautology characteristic-iff-at-p p-is-the-characteristic]
+                          @p-divides-the-coefficient |
+                            dividesNat(p, chooseNat(p, k))
+                            [using specialize aPrimeDividesItsInnerBinomialCoefficients(p, k)
+                              p-is-prime k-is-positive k-is-below-p]
+                          @vanishing-iff-multiple-at-the-coefficient |
+                            embedNat(chooseNat(p, k)) = ZERO iff dividesNat(p, chooseNat(p, k))
+                            [using specialize vanishing-iff-multiple(chooseNat(p, k))]
+                          @the-coefficient-vanishes |
+                            embedNat(chooseNat(p, k)) = ZERO
+                            [using tautology vanishing-iff-multiple-at-the-coefficient
+                              p-divides-the-coefficient]
+                          @generalize-x |
+                            fix x: Ring {
+                              @the-multiple-is-a-product |
+                                scale(chooseNat(p, k), x) = mul(embedNat(chooseNat(p, k)), x)
+                                [using specialize scaleIsProduct(x, chooseNat(p, k))]
+                              @zero-times-x |
+                                mul(ZERO, x) = ZERO
+                                [using specialize mulZeroLeft(x)]
+                              @conclusion-the-multiple-vanishes |
+                                scale(chooseNat(p, k), x) = ZERO
+                                [using simplify the-multiple-is-a-product the-coefficient-vanishes
+                                  zero-times-x]
+                            }
+                          @conclusion-every-multiple-vanishes |
+                            forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+                            [by generalize generalize-x]
+                        }
+                      @below-p-implies-vanishing |
+                        lessThanNat(k, p) -> forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+                        [by discharge given-k-is-below-p]
+                    }
+                  @positive-implies-the-rest |
+                    lessThanNat(ZERO_NAT, k) ->
+                    lessThanNat(k, p) ->
+                    forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+                    [by discharge given-k-is-positive]
+                }
+              @prime-implies-the-rest |
+                isPrime(toInt(p)) ->
+                lessThanNat(ZERO_NAT, k) ->
+                lessThanNat(k, p) ->
+                forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+                [by discharge given-p-is-prime]
+            }
+          @characteristic-implies-the-rest |
+            hasCharacteristic(p) ->
+            isPrime(toInt(p)) ->
+            lessThanNat(ZERO_NAT, k) ->
+            lessThanNat(k, p) ->
+            forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+            [by discharge given-p-is-the-characteristic]
+        }
+      @discharge-k |
+        forall k: Nat;
+          hasCharacteristic(p) ->
+          isPrime(toInt(p)) ->
+          lessThanNat(ZERO_NAT, k) ->
+          lessThanNat(k, p) ->
+          forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall p, k: Nat;
+      hasCharacteristic(p) ->
+      isPrime(toInt(p)) ->
+      lessThanNat(ZERO_NAT, k) ->
+      lessThanNat(k, p) ->
+      forall x: Ring; scale(chooseNat(p, k), x) = ZERO
+    [by generalize generalize-p]
+qed
+
+// The p-th power of a product is the product of the p-th powers, by commutativity.
+theorem frobeniusIsMultiplicative:
+  forall p: Nat; forall a, b: Ring; frobenius(p, mul(a, b)) = mul(frobenius(p, a), frobenius(p, b))
+proof
+  @frobenius-is-a-power |
+    forall p2: Nat; forall a2: Ring; frobenius(p2, a2) = power(a2, p2)
+    [by definition frobenius]
+  @generalize-p |
+    fix p: Nat {
+      @generalize-a |
+        fix a: Ring {
+          @generalize-b |
+            fix b: Ring {
+              @product-is-a-power |
+                frobenius(p, mul(a, b)) = power(mul(a, b), p)
+                [using specialize frobenius-is-a-power(p, mul(a, b))]
+              @first-is-a-power |
+                frobenius(p, a) = power(a, p)
+                [using specialize frobenius-is-a-power(p, a)]
+              @second-is-a-power |
+                frobenius(p, b) = power(b, p)
+                [using specialize frobenius-is-a-power(p, b)]
+              @the-power-of-the-product |
+                power(mul(a, b), p) = mul(power(a, p), power(b, p))
+                [using specialize powerOfProduct(a, b, p)]
+              @conclusion-frobenius-multiplies |
+                frobenius(p, mul(a, b)) = mul(frobenius(p, a), frobenius(p, b))
+                [using simplify product-is-a-power first-is-a-power second-is-a-power
+                  the-power-of-the-product]
+            }
+          @discharge-b |
+            forall b: Ring; frobenius(p, mul(a, b)) = mul(frobenius(p, a), frobenius(p, b))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Ring; frobenius(p, mul(a, b)) = mul(frobenius(p, a), frobenius(p, b))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall p: Nat; forall a, b: Ring;
+      frobenius(p, mul(a, b)) = mul(frobenius(p, a), frobenius(p, b))
+    [by generalize generalize-p]
+qed
+
+// Every power of 1 is 1.
+theorem frobeniusFixesOne: forall p: Nat; frobenius(p, ONE) = ONE
+proof
+  @frobenius-is-a-power |
+    forall p2: Nat; forall a2: Ring; frobenius(p2, a2) = power(a2, p2)
+    [by definition frobenius]
+  @generalize-p |
+    fix p: Nat {
+      @one-is-a-power |
+        frobenius(p, ONE) = power(ONE, p)
+        [using specialize frobenius-is-a-power(p, ONE)]
+      @the-power-of-one |
+        power(ONE, p) = ONE
+        [using specialize powerOfOne(p)]
+      @conclusion-frobenius-fixes-one |
+        frobenius(p, ONE) = ONE
+        [using chain one-is-a-power the-power-of-one]
+    }
+  @conclusion |
+    forall p: Nat; frobenius(p, ONE) = ONE
+    [by generalize generalize-p]
+qed
+
+// The expansion of (a + b)ᵖ keeps only its first term b^p while the inner coefficients, which are
+// multiples of the characteristic, vanish: induction on the number of terms past the first.
+lemma theInnerTermsOfTheExpansionVanish:
+  forall p: Nat;
+    hasCharacteristic(p) ->
+    isPrime(toInt(p)) ->
+    forall a, b: Ring; forall i: Nat;
+      lessThanNat(i, p) -> binomialSum(succNat(i), a, b, p) = power(b, p)
+proof
+  @one-is-the-successor-of-zero |
+    ONE_NAT = succNat(ZERO_NAT)
+    [by cite oneIsSuccZeroNat]
+  @generalize-p |
+    fix p: Nat {
+      @given-p-is-the-characteristic |
+        assume hasCharacteristic(p) {
+          @given-p-is-prime |
+            assume isPrime(toInt(p)) {
+              @p-is-the-characteristic |
+                hasCharacteristic(p)
+                [by hypothesis given-p-is-the-characteristic]
+              @p-is-prime |
+                isPrime(toInt(p))
+                [by hypothesis given-p-is-prime]
+              @generalize-a |
+                fix a: Ring {
+                  @generalize-b |
+                    fix b: Ring {
+                      @one-term-sum |
+                        binomialSum(succNat(ZERO_NAT), a, b, p) =
+                          add(binomialSum(ZERO_NAT, a, b, p),
+                            scale(chooseNat(p, ZERO_NAT),
+                              mul(power(a, ZERO_NAT), power(b, monusNat(p, ZERO_NAT)))))
+                        [using specialize binomialSumSucc(a, b, p, ZERO_NAT)]
+                      @empty-sum |
+                        binomialSum(ZERO_NAT, a, b, p) = ZERO
+                        [using specialize binomialSumZero(a, b, p)]
+                      @choose-at-zero |
+                        chooseNat(p, ZERO_NAT) = ONE_NAT
+                        [using specialize chooseZeroRightNat(p)]
+                      @power-of-a-at-zero |
+                        power(a, ZERO_NAT) = ONE
+                        [using specialize powerZero(a)]
+                      @monus-at-zero |
+                        monusNat(p, ZERO_NAT) = p
+                        [using specialize monusAtZeroNat(p)]
+                      @the-term-is-b-to-the-p |
+                        mul(ONE, power(b, p)) = power(b, p)
+                        [using specialize mulOneLeft(power(b, p))]
+                      @a-single-term-scales-to-itself |
+                        scale(succNat(ZERO_NAT), power(b, p)) = power(b, p)
+                        [using specialize aSingleTermIsItsOwnScaling(power(b, p))]
+                      @base-value |
+                        binomialSum(succNat(ZERO_NAT), a, b, p) = power(b, p)
+                        [using simplify one-term-sum empty-sum choose-at-zero power-of-a-at-zero
+                          monus-at-zero the-term-is-b-to-the-p a-single-term-scales-to-itself
+                          one-is-the-successor-of-zero addZeroLeft]
+                      @base-case |
+                        lessThanNat(ZERO_NAT, p) ->
+                        binomialSum(succNat(ZERO_NAT), a, b, p) = power(b, p)
+                        [using tautology base-value]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume lessThanNat(k, p) ->
+                              binomialSum(succNat(k), a, b, p) = power(b, p) {
+                              @inductive-hypothesis |
+                                lessThanNat(k, p) -> binomialSum(succNat(k), a, b, p) = power(b, p)
+                                [by hypothesis given-inductive-hypothesis]
+                              @given-successor-is-below-p |
+                                assume lessThanNat(succNat(k), p) {
+                                  @successor-is-below-p |
+                                    lessThanNat(succNat(k), p)
+                                    [by hypothesis given-successor-is-below-p]
+                                  @k-is-below-p |
+                                    lessThanNat(k, p)
+                                    [using arithmetic(peano) successor-is-below-p]
+                                  @successor-is-positive |
+                                    lessThanNat(ZERO_NAT, succNat(k))
+                                    [using arithmetic(peano)]
+                                  @the-expansion-so-far |
+                                    binomialSum(succNat(k), a, b, p) = power(b, p)
+                                    [using tautology inductive-hypothesis k-is-below-p]
+                                  @the-next-term |
+                                    binomialSum(succNat(succNat(k)), a, b, p) =
+                                      add(binomialSum(succNat(k), a, b, p),
+                                        scale(chooseNat(p, succNat(k)),
+                                          mul(power(a, succNat(k)),
+                                            power(b, monusNat(p, succNat(k))))))
+                                    [using specialize binomialSumSucc(a, b, p, succNat(k))]
+                                  @the-next-term-vanishes |
+                                    scale(chooseNat(p, succNat(k)),
+                                      mul(power(a, succNat(k)),
+                                        power(b, monusNat(p, succNat(k))))) =
+                                      ZERO
+                                    [using specialize anInnerBinomialMultipleVanishes(p, succNat(k),
+                                      mul(power(a, succNat(k)), power(b, monusNat(p, succNat(k)))))
+                                      p-is-the-characteristic p-is-prime successor-is-positive
+                                      successor-is-below-p]
+                                  @adding-zero-changes-nothing |
+                                    add(power(b, p), ZERO) = power(b, p)
+                                    [using specialize addZeroRight(power(b, p))]
+                                  @conclusion-the-expansion-is-unchanged |
+                                    binomialSum(succNat(succNat(k)), a, b, p) = power(b, p)
+                                    [using simplify the-next-term the-next-term-vanishes
+                                      the-expansion-so-far adding-zero-changes-nothing]
+                                }
+                              @successor-is-below-p-implies-the-expansion |
+                                lessThanNat(succNat(k), p) ->
+                                binomialSum(succNat(succNat(k)), a, b, p) = power(b, p)
+                                [by discharge given-successor-is-below-p]
+                            }
+                          @induction-step-at-k |
+                            (lessThanNat(k, p) -> binomialSum(succNat(k), a, b, p) = power(b, p)) ->
+                            (lessThanNat(succNat(k), p) ->
+                             binomialSum(succNat(succNat(k)), a, b, p) = power(b, p))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          (lessThanNat(k, p) -> binomialSum(succNat(k), a, b, p) = power(b, p)) ->
+                          (lessThanNat(succNat(k), p) ->
+                           binomialSum(succNat(succNat(k)), a, b, p) = power(b, p))
+                        [by generalize induction-step]
+                      @conclusion-every-expansion-keeps-b-to-the-p |
+                        forall k: Nat;
+                          lessThanNat(k, p) -> binomialSum(succNat(k), a, b, p) = power(b, p)
+                        [using instantiation inductionNat(
+                          (fun k: Nat =>
+                             lessThanNat(k, p) -> binomialSum(succNat(k), a, b, p) = power(b, p)))
+                          base-case induction-step-for-all-k]
+                    }
+                  @discharge-b |
+                    forall b: Ring; forall i: Nat;
+                      lessThanNat(i, p) -> binomialSum(succNat(i), a, b, p) = power(b, p)
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Ring; forall i: Nat;
+                  lessThanNat(i, p) -> binomialSum(succNat(i), a, b, p) = power(b, p)
+                [by generalize generalize-a]
+            }
+          @prime-implies-the-rest |
+            isPrime(toInt(p)) ->
+            forall a, b: Ring; forall i: Nat;
+              lessThanNat(i, p) -> binomialSum(succNat(i), a, b, p) = power(b, p)
+            [by discharge given-p-is-prime]
+        }
+      @characteristic-implies-the-rest |
+        hasCharacteristic(p) ->
+        isPrime(toInt(p)) ->
+        forall a, b: Ring; forall i: Nat;
+          lessThanNat(i, p) -> binomialSum(succNat(i), a, b, p) = power(b, p)
+        [by discharge given-p-is-the-characteristic]
+    }
+  @conclusion |
+    forall p: Nat;
+      hasCharacteristic(p) ->
+      isPrime(toInt(p)) ->
+      forall a, b: Ring; forall i: Nat;
+        lessThanNat(i, p) -> binomialSum(succNat(i), a, b, p) = power(b, p)
+    [by generalize generalize-p]
+qed
+
+// (a + b)ᵖ is the expansion with p + 1 terms. Its first p terms sum to bᵖ, and the last term is
+// C(p, p)·aᵖ·b⁰ = aᵖ.
+theorem frobeniusIsAdditive:
+  forall p: Nat;
+    hasCharacteristic(p) ->
+    isPrime(toInt(p)) ->
+    forall a, b: Ring; frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+proof
+  @frobenius-is-a-power |
+    forall p2: Nat; forall a2: Ring; frobenius(p2, a2) = power(a2, p2)
+    [by definition frobenius]
+  @one-is-the-successor-of-zero |
+    ONE_NAT = succNat(ZERO_NAT)
+    [by cite oneIsSuccZeroNat]
+  @generalize-p |
+    fix p: Nat {
+      @given-p-is-the-characteristic |
+        assume hasCharacteristic(p) {
+          @given-p-is-prime |
+            assume isPrime(toInt(p)) {
+              @p-is-the-characteristic |
+                hasCharacteristic(p)
+                [by hypothesis given-p-is-the-characteristic]
+              @p-is-prime |
+                isPrime(toInt(p))
+                [by hypothesis given-p-is-prime]
+              @p-is-nonzero |
+                p != ZERO_NAT
+                [using specialize aPrimeIsNotZero(p) p-is-prime]
+              @p-is-zero-or-a-successor |
+                p = ZERO_NAT or (exists predecessor: Nat; p = succNat(predecessor))
+                [using specialize zeroOrSuccNat(p)]
+              @generalize-a |
+                fix a: Ring {
+                  @generalize-b |
+                    fix b: Ring {
+                      @when-p-is-zero |
+                        assume p = ZERO_NAT {
+                          @p-is-zero |
+                            p = ZERO_NAT
+                            [by hypothesis when-p-is-zero]
+                          @conclusion-additive-when-p-is-zero |
+                            frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+                            [by ex_falso p-is-zero p-is-nonzero]
+                        }
+                      @when-p-is-a-successor |
+                        assume exists predecessor: Nat; p = succNat(predecessor) {
+                          @a-predecessor-of-p-exists |
+                            exists predecessor: Nat; p = succNat(predecessor)
+                            [by hypothesis when-p-is-a-successor]
+                          @with-witness-predecessor |
+                            unpack predecessor: Nat from a-predecessor-of-p-exists {
+                              @p-is-the-successor-of-predecessor |
+                                p = succNat(predecessor)
+                                [by hypothesis with-witness-predecessor]
+                              @predecessor-is-below-its-successor |
+                                lessThanNat(predecessor, succNat(predecessor))
+                                [using specialize lessThanSuccessorNat(predecessor)]
+                              @predecessor-is-below-p |
+                                lessThanNat(predecessor, p)
+                                [by rewrite p-is-the-successor-of-predecessor
+                                  predecessor-is-below-its-successor]
+                              @the-first-p-terms |
+                                binomialSum(succNat(predecessor), a, b, p) = power(b, p)
+                                [using specialize theInnerTermsOfTheExpansionVanish(p, a, b,
+                                  predecessor) p-is-the-characteristic p-is-prime
+                                  predecessor-is-below-p]
+                              @the-first-p-terms-at-p |
+                                binomialSum(p, a, b, p) = power(b, p)
+                                [by rewrite p-is-the-successor-of-predecessor the-first-p-terms]
+                              @the-sum-is-the-binomial-expansion |
+                                power(add(a, b), p) = binomialSum(succNat(p), a, b, p)
+                                [using specialize binomialTheorem(a, b, p)]
+                              @the-last-term |
+                                binomialSum(succNat(p), a, b, p) =
+                                  add(binomialSum(p, a, b, p),
+                                    scale(chooseNat(p, p),
+                                      mul(power(a, p), power(b, monusNat(p, p)))))
+                                [using specialize binomialSumSucc(a, b, p, p)]
+                              @choose-on-the-diagonal |
+                                chooseNat(p, p) = ONE_NAT
+                                [using specialize chooseOnTheDiagonalIsOneNat(p)]
+                              @monus-of-p-by-p |
+                                monusNat(p, p) = ZERO_NAT
+                                [using specialize monusSelfVanishesNat(p)]
+                              @power-of-b-at-zero |
+                                power(b, ZERO_NAT) = ONE
+                                [using specialize powerZero(b)]
+                              @a-to-the-p-times-one |
+                                mul(power(a, p), ONE) = power(a, p)
+                                [using specialize mulOneRight(power(a, p))]
+                              @a-single-term-scales-to-itself |
+                                scale(succNat(ZERO_NAT), power(a, p)) = power(a, p)
+                                [using specialize aSingleTermIsItsOwnScaling(power(a, p))]
+                              @the-expansion-is-b-to-the-p-plus-a-to-the-p |
+                                power(add(a, b), p) = add(power(b, p), power(a, p))
+                                [using simplify the-sum-is-the-binomial-expansion the-last-term
+                                  the-first-p-terms-at-p choose-on-the-diagonal monus-of-p-by-p
+                                  power-of-b-at-zero a-to-the-p-times-one
+                                  a-single-term-scales-to-itself one-is-the-successor-of-zero]
+                              @the-two-powers-commute |
+                                add(power(b, p), power(a, p)) = add(power(a, p), power(b, p))
+                                [using specialize addIsCommutative(power(b, p), power(a, p))]
+                              @sum-is-a-power |
+                                frobenius(p, add(a, b)) = power(add(a, b), p)
+                                [using specialize frobenius-is-a-power(p, add(a, b))]
+                              @first-is-a-power |
+                                frobenius(p, a) = power(a, p)
+                                [using specialize frobenius-is-a-power(p, a)]
+                              @second-is-a-power |
+                                frobenius(p, b) = power(b, p)
+                                [using specialize frobenius-is-a-power(p, b)]
+                              @conclusion-additive-when-p-is-a-successor |
+                                frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+                                [using simplify sum-is-a-power first-is-a-power second-is-a-power
+                                  the-expansion-is-b-to-the-p-plus-a-to-the-p
+                                  the-two-powers-commute]
+                            }
+                          @conclusion-additive-from-a-successor |
+                            frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+                            [by unpacked with-witness-predecessor]
+                        }
+                      @conclusion-frobenius-adds |
+                        frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+                        [by common_conclusion p-is-zero-or-a-successor when-p-is-zero
+                          when-p-is-a-successor]
+                    }
+                  @discharge-b |
+                    forall b: Ring; frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Ring; frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+                [by generalize generalize-a]
+            }
+          @prime-implies-the-rest |
+            isPrime(toInt(p)) ->
+            forall a, b: Ring; frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+            [by discharge given-p-is-prime]
+        }
+      @characteristic-implies-the-rest |
+        hasCharacteristic(p) ->
+        isPrime(toInt(p)) ->
+        forall a, b: Ring; frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+        [by discharge given-p-is-the-characteristic]
+    }
+  @conclusion |
+    forall p: Nat;
+      hasCharacteristic(p) ->
+      isPrime(toInt(p)) ->
+      forall a, b: Ring; frobenius(p, add(a, b)) = add(frobenius(p, a), frobenius(p, b))
+    [by generalize generalize-p]
+qed

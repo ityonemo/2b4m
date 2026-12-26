@@ -93,9 +93,9 @@ Remaining: cis(2π/n) is a root of order exactly n, the roots of Xⁿ−1, the g
 
 ## Then: std: commutative-ring divisibility, units and ring-map laws
 
-Wave 0. Built: `std/ring/commutative/divisibility.b4m`, `std/ring/units.b4m`, `std/ring/homomorphism/preserves.b4m` and `std/ring/characteristic.b4m`. Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
+Wave 0. Built: `std/ring/commutative/divisibility.b4m`, `std/ring/units.b4m`, `std/ring/homomorphism/preserves.b4m`, `std/ring/characteristic.b4m`, `std/ring/characteristic/domain.b4m` (the characteristic of a domain is zero or prime, prime stated as `isPrime(toInt(n))`), `std/ring/frobenius/choose.b4m` (p divides C(p, k) for 0 < k < p) and `std/ring/frobenius.b4m` (x ↦ xᵖ is additive in prime characteristic, multiplicative and fixes 1). Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
 
-Remaining: the characteristic of a domain is zero or prime, and the Frobenius map in prime characteristic (both need the prime vocabulary of `std/primes.b4m`, stated over ℤ).
+Nothing remains.
 
 ## Then: std: real power order, infimum and the small real-analysis gaps
 
