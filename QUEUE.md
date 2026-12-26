@@ -83,7 +83,9 @@ Remaining: the restricted-product topology. Std's compactness for metric spaces 
 
 Wave 0. Built: `std/group/index.b4m`, the index of a subgroup and its multiplicativity, and the element-order facts it uses in `std/group/order.b4m`; `std/group/index-subgroup.b4m`, the index of one subgroup in another as the quotient of their sizes (existence, uniqueness, multiplicativity along a chain, index one is equality); `std/group/order-additive.b4m`, the additive order of a ring element through the ring's abelian group; `std/group/order-homomorphism.b4m`, a homomorphism carrying powers to powers and finite order to finite order, with the order of the image dividing the order. Unlocks: about 27 rows (`group/index`, `group/order`).
 
-Remaining: an explicit listing of coset representatives inside the larger subgroup (the index is stated through sizes), and that an injective homomorphism preserves the order exactly.
+Also built: `std/group/index-cosets.b4m`, the index through coset representatives (`isACosetTransversal`, `hasCosetIndexIn`) proved equal to the size-based `hasIndexIn`, with the coset lemmas of `std/group/size.b4m` restated because they are file-local there; `std/group/order-injective.b4m`, an injective homomorphism sends an element of order n to one of order n.
+
+Nothing remains.
 
 ## Then: std: roots of unity
 
