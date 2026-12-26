@@ -1,0 +1,136 @@
+// std/set/monoid/natural/sum.b4m — THE SUM OVER AN INITIAL SEGMENT OF NATURALS is the partial sum.
+//
+// The bridge from `std/set/monoid/natural.b4m`'s sum over a finite set to the partial sum
+// `sumUpTo` of a sequence of naturals in `std/peano/sum.b4m`: when a map reads at `numeral(i)` the
+// entry of the sequence at `i`, its sum over the segment of length `k` is the sum of the
+// sequence's first `k` entries.
+
+theory natural <<< "std/set/monoid/natural.b4m"
+theory monoid <<< "std/set/monoid.b4m"
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+theory sum <<< "std/peano/sum.b4m"
+
+sort Nat = peano.Nat
+sort NatMap = natural.NatMap
+sort NatSeq = sum.NatSeq
+
+const ZERO = peano.ZERO
+
+oper add = peano.add
+oper valueAt = natural.valueAt
+oper setSum = natural.setSum
+oper numeral = set.numeral
+oper segment = set.segment
+oper succ = peano.succ
+oper at = sum.at
+oper sumUpTo = sum.sumUpTo
+
+macro isFinite(A) = set.isFinite(A)
+
+fact induction = peano.induction
+fact theNextSegmentAddsTheTopTerm = monoid.theSumOverTheNextSegmentAddsTheTopTerm
+fact sumUpToZero = sum.sumUpToZero
+fact sumUpToSucc = sum.sumUpToSucc
+
+// What this file proves:
+
+intheory theSumOverASegmentIsAPartialSumOfNaturals
+
+// The sum over the initial segment of length `k` of a map reading a sequence's entries is the
+// partial sum.
+theorem theSumOverASegmentIsAPartialSumOfNaturals:
+  forall s: NatSeq; forall f: NatMap;
+    (forall i: Nat; valueAt(f, numeral(i)) = at(s, i)) ->
+    forall k: Nat; setSum(segment(k), f) = sumUpTo(s, k)
+proof
+  @the-empty-segment-is-finite |
+    isFinite(segment(ZERO))
+    [using specialize monoid.aSegmentIsFinite(ZERO)]
+  @the-empty-segments |
+    forall f: NatMap; setSum(segment(ZERO), f) = ZERO
+    [using model(natural.NatMapHasSetSums) monoid.theSumOverTheEmptySegmentIsTheIdentity]
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-f |
+        fix f: NatMap {
+          @given-the-map-reads-the-terms |
+            assume forall i: Nat; valueAt(f, numeral(i)) = at(s, i) {
+              @the-map-reads-the-terms |
+                forall i: Nat; valueAt(f, numeral(i)) = at(s, i)
+                [by hypothesis given-the-map-reads-the-terms]
+              @the-empty-segment |
+                setSum(segment(ZERO), f) = ZERO
+                [using specialize the-empty-segments(f)]
+              @the-empty-sum |
+                sumUpTo(s, ZERO) = ZERO
+                [using specialize sumUpToZero(s)]
+              @base-case |
+                setSum(segment(ZERO), f) = sumUpTo(s, ZERO)
+                [using simplify the-empty-segment the-empty-sum]
+              @induction-step |
+                fix k: Nat {
+                  @the-segment-is-finite |
+                    isFinite(segment(k))
+                    [using specialize monoid.aSegmentIsFinite(k)]
+                  @the-next-segment-is-finite |
+                    isFinite(segment(succ(k)))
+                    [using specialize monoid.aSegmentIsFinite(succ(k))]
+                  @given-inductive-hypothesis |
+                    assume setSum(segment(k), f) = sumUpTo(s, k) {
+                      @inductive-hypothesis |
+                        setSum(segment(k), f) = sumUpTo(s, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-next-segments |
+                        forall f2: NatMap; forall n: Nat;
+                          setSum(segment(succ(n)), f2) =
+                            add(setSum(segment(n), f2), valueAt(f2, numeral(n)))
+                        [using model(natural.NatMapHasSetSums) theNextSegmentAddsTheTopTerm]
+                      @the-next-segment |
+                        setSum(segment(succ(k)), f) =
+                          add(setSum(segment(k), f), valueAt(f, numeral(k)))
+                        [using specialize the-next-segments(f, k)]
+                      @the-top-term |
+                        valueAt(f, numeral(k)) = at(s, k)
+                        [using specialize the-map-reads-the-terms(k)]
+                      @the-partial-sum |
+                        sumUpTo(s, succ(k)) = add(sumUpTo(s, k), at(s, k))
+                        [using specialize sumUpToSucc(s, k)]
+                      @conclusion-the-next-segment-sum |
+                        setSum(segment(succ(k)), f) = sumUpTo(s, succ(k))
+                        [using simplify the-next-segment the-top-term the-partial-sum
+                          inductive-hypothesis]
+                    }
+                  @induction-step-at-k |
+                    setSum(segment(k), f) = sumUpTo(s, k) ->
+                    setSum(segment(succ(k)), f) = sumUpTo(s, succ(k))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  setSum(segment(k), f) = sumUpTo(s, k) ->
+                  setSum(segment(succ(k)), f) = sumUpTo(s, succ(k))
+                [by generalize induction-step]
+              @conclusion-the-segment-sums |
+                forall k: Nat; setSum(segment(k), f) = sumUpTo(s, k)
+                [using instantiation induction(
+                  (fun k: Nat => setSum(segment(k), f) = sumUpTo(s, k))) base-case
+                  induction-step-for-all-k]
+            }
+          @the-map-reads-the-terms-implies-the-segment-sums |
+            (forall i: Nat; valueAt(f, numeral(i)) = at(s, i)) ->
+            forall k: Nat; setSum(segment(k), f) = sumUpTo(s, k)
+            [by discharge given-the-map-reads-the-terms]
+        }
+      @discharge-f |
+        forall f: NatMap;
+          (forall i: Nat; valueAt(f, numeral(i)) = at(s, i)) ->
+          forall k: Nat; setSum(segment(k), f) = sumUpTo(s, k)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall s: NatSeq; forall f: NatMap;
+      (forall i: Nat; valueAt(f, numeral(i)) = at(s, i)) ->
+      forall k: Nat; setSum(segment(k), f) = sumUpTo(s, k)
+    [by generalize generalize-s]
+qed

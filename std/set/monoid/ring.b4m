@@ -1,0 +1,351 @@
+// std/set/monoid/ring.b4m — SUMS AND PRODUCTS OVER A FINITE SET AT A COMMUTATIVE RING.
+//
+// `std/set/monoid.b4m` at the carrier of a commutative ring, under addition and under
+// multiplication. A `RingMap` is a family of ring elements: a `Ring` at each `Element`, read by
+// `valueAt`, and `ringMapFromSpec` realizes a map from a specification. The additive fold
+// `listingSum` and sum `setSum` and the multiplicative fold `listingProduct` and product
+// `setProduct` are two models of the one finite-sum theory, `RingMapHasSetSums` and
+// `RingMapHasSetProducts`, so every theorem of that theory, and of its product-of-sets law, holds
+// for both.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory commutative <<< "std/monoid/commutative.b4m"
+theory ring_commutative <<< "std/ring/commutative.b4m"
+theory cartesian <<< "std/set/monoid/cartesian.b4m"
+
+sort Nat = peano.Nat
+sort Ring = ring_commutative.Ring
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+sort RingMap
+
+const ZERO_RING = ring_commutative.ZERO
+const ONE_RING = ring_commutative.ONE
+const EMPTY_SET = set.EMPTY_SET
+const ZERO = peano.ZERO
+
+oper addRing = ring_commutative.add
+oper mulRing = ring_commutative.mul
+oper apply = homogeneous.apply
+oper numeral = set.numeral
+oper segment = set.segment
+oper succ = peano.succ
+
+pred member = set.member
+
+fact addIsAssociative = ring_commutative.addIsAssociative
+fact addZeroLeft = ring_commutative.addZeroLeft
+fact addZeroRight = ring_commutative.addZeroRight
+fact addIsCommutative = ring_commutative.addIsCommutative
+fact mulIsAssociative = ring_commutative.mulIsAssociative
+fact mulOneLeft = ring_commutative.mulOneLeft
+fact mulOneRight = ring_commutative.mulOneRight
+fact mulIsCommutative = ring_commutative.mulIsCommutative
+fact induction = peano.induction
+
+macro isFinite(A) = set.isFinite(A)
+macro isProductOf(Product, A, B, first, second) =
+  cartesian.isProductOf(Product, A, B, first, second)
+macro isListing(h, n, A) = set_monoid.isListing(h, n, A)
+
+// What this file proves:
+
+intheory aSumOverAProductIsTheSumOfItsRows
+intheory aProductOverAProductIsTheProductOfItsRows
+
+oper valueAt(f: RingMap, x: Element) => Ring
+
+// `listingSum(n, f, h)` adds the first `n` entries of the listing `h`, left to right.
+
+oper listingSum(n: Nat, f: RingMap, h: Fn) => Ring:
+  listingSum(ZERO, f, h) = ZERO_RING;
+  listingSum(n, f, h) =
+      addRing(listingSum(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+// `listingProduct(n, f, h)` multiplies the first `n` entries of the listing `h`, left to right.
+
+oper listingProduct(n: Nat, f: RingMap, h: Fn) => Ring:
+  listingProduct(ZERO, f, h) = ONE_RING;
+  listingProduct(n, f, h) =
+      mulRing(listingProduct(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO.
+  termination(peano): _, {listingProductIsGrounded, listingProductGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+macro hasSetProduct(A, f, product_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingProduct(length, f, listing) = product_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: RingMap) => Ring requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: aRingSumExistsWhereTheSetIsFinite,
+  uniqueness: aRingSetHasAtMostOneSum
+
+// `setProduct(A, f)` is the product of `f` over the finite set `A`.
+
+oper setProduct(A: Set, f: RingMap) => Ring requires isFinite(A):
+  hasSetProduct(A, f, setProduct(A, f)) when isFinite(A).
+  existence: aRingProductExistsWhereTheSetIsFinite,
+  uniqueness: aRingSetHasAtMostOneProduct
+
+// A spec picking exactly one ring element at each element is realized by a map.
+axiom ringMapFromSpec(spec(Element, Ring)):
+  (forall x: Element; exists value: Ring;
+     spec(x, value) and (forall value2: Ring; spec(x, value2) -> value = value2)) ->
+  (exists f: RingMap; forall x: Element; spec(x, valueAt(f, x)))
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: RingMap; forall h: Fn; n != ZERO -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(peano.prev(n)) or peano.prev(n) = ZERO)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO -> listingSumGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RingMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RingMap; forall h: Fn; n != ZERO -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RingMap; forall h: Fn; n != ZERO -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma listingProductIsGrounded:
+  forall n: Nat; forall f: RingMap; forall h: Fn; n != ZERO -> listingProductGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingProductGrounded(n) iff (listingProductGrounded(peano.prev(n)) or peano.prev(n) = ZERO)
+    [by definition listingProductGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO -> listingProductGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingProductGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RingMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO -> listingProductGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO -> listingProductGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RingMap; forall h: Fn; n != ZERO -> listingProductGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RingMap; forall h: Fn; n != ZERO -> listingProductGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model RingMapHasListingSums {
+  monoid.Monoid: Ring
+  monoid.E: ZERO_RING
+  monoid.op: addRing
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: RingMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- ringMapFromSpec
+}
+
+model RingMapHasListingProducts {
+  monoid.Monoid: Ring
+  monoid.E: ONE_RING
+  monoid.op: mulRing
+  monoid.opIsAssociative <- mulIsAssociative
+  monoid.opIdentityLeft <- mulOneLeft
+  monoid.opIdentityRight <- mulOneRight
+  commutative.opIsCommutative <- mulIsCommutative
+  set_monoid.Family: RingMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.familyFromSpec <- ringMapFromSpec
+}
+
+lemma aRingSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RingMap;
+    isFinite(A) -> isFinite(A) -> exists sum_value: Ring; hasSetSum(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMap;
+      isFinite(A) -> isFinite(A) -> exists sum_value: Ring; hasSetSum(A, f, sum_value)
+    [using model(RingMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRingSetHasAtMostOneSum:
+  forall A: Set; forall f: RingMap; forall first_value: Ring; forall second_value: Ring;
+    hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMap; forall first_value: Ring; forall second_value: Ring;
+      hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+    [using model(RingMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+lemma aRingProductExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RingMap;
+    isFinite(A) -> isFinite(A) -> exists product_value: Ring; hasSetProduct(A, f, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMap;
+      isFinite(A) -> isFinite(A) -> exists product_value: Ring; hasSetProduct(A, f, product_value)
+    [using model(RingMapHasListingProducts) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRingSetHasAtMostOneProduct:
+  forall A: Set; forall f: RingMap; forall first_value: Ring; forall second_value: Ring;
+    hasSetProduct(A, f, first_value) ->
+    hasSetProduct(A, f, second_value) ->
+    first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMap; forall first_value: Ring; forall second_value: Ring;
+      hasSetProduct(A, f, first_value) ->
+      hasSetProduct(A, f, second_value) ->
+      first_value = second_value
+    [using model(RingMapHasListingProducts) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model RingMapHasSetSums {
+  monoid.Monoid: Ring
+  monoid.E: ZERO_RING
+  monoid.op: addRing
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: RingMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.setSum <- setSum
+  set_monoid.familyFromSpec <- ringMapFromSpec
+}
+
+model RingMapHasSetProducts {
+  monoid.Monoid: Ring
+  monoid.E: ONE_RING
+  monoid.op: mulRing
+  monoid.opIsAssociative <- mulIsAssociative
+  monoid.opIdentityLeft <- mulOneLeft
+  monoid.opIdentityRight <- mulOneRight
+  commutative.opIsCommutative <- mulIsCommutative
+  set_monoid.Family: RingMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.setSum <- setProduct
+  set_monoid.familyFromSpec <- ringMapFromSpec
+}
+
+// The sum over a product of two finite sets is the sum of the row sums: the finite-sum theory over
+// a product of sets, transferred through the additive model.
+theorem aSumOverAProductIsTheSumOfItsRows:
+  forall A: Set; forall B: Set; forall Product: Set; forall first: Fn; forall second: Fn;
+  forall f: RingMap; forall row_sums: RingMap;
+    isFinite(A) ->
+    isFinite(B) ->
+    isProductOf(Product, A, B, first, second) ->
+    (forall x: Element;
+       member(x, A) ->
+       exists row_terms: RingMap;
+         (forall entry: Element;
+            member(entry, Product) ->
+            apply(first, entry) = x ->
+            valueAt(f, entry) = valueAt(row_terms, apply(second, entry))) and
+         hasSetSum(B, row_terms, valueAt(row_sums, x))) ->
+    exists sum_value: Ring; hasSetSum(Product, f, sum_value) and hasSetSum(A, row_sums, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall B: Set; forall Product: Set; forall first: Fn; forall second: Fn;
+    forall f: RingMap; forall row_sums: RingMap;
+      isFinite(A) ->
+      isFinite(B) ->
+      isProductOf(Product, A, B, first, second) ->
+      (forall x: Element;
+         member(x, A) ->
+         exists row_terms: RingMap;
+           (forall entry: Element;
+              member(entry, Product) ->
+              apply(first, entry) = x ->
+              valueAt(f, entry) = valueAt(row_terms, apply(second, entry))) and
+           hasSetSum(B, row_terms, valueAt(row_sums, x))) ->
+      exists sum_value: Ring; hasSetSum(Product, f, sum_value) and hasSetSum(A, row_sums, sum_value)
+    [using model(RingMapHasSetSums) cartesian.aSumOverAProductIsTheSumOfItsRows]
+qed
+
+// The product over a product of two finite sets is the product of the row products: the same
+// theory transferred through the multiplicative model.
+theorem aProductOverAProductIsTheProductOfItsRows:
+  forall A: Set; forall B: Set; forall Product: Set; forall first: Fn; forall second: Fn;
+  forall f: RingMap; forall row_products: RingMap;
+    isFinite(A) ->
+    isFinite(B) ->
+    isProductOf(Product, A, B, first, second) ->
+    (forall x: Element;
+       member(x, A) ->
+       exists row_terms: RingMap;
+         (forall entry: Element;
+            member(entry, Product) ->
+            apply(first, entry) = x ->
+            valueAt(f, entry) = valueAt(row_terms, apply(second, entry))) and
+         hasSetProduct(B, row_terms, valueAt(row_products, x))) ->
+    exists product_value: Ring;
+      hasSetProduct(Product, f, product_value) and hasSetProduct(A, row_products, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall B: Set; forall Product: Set; forall first: Fn; forall second: Fn;
+    forall f: RingMap; forall row_products: RingMap;
+      isFinite(A) ->
+      isFinite(B) ->
+      isProductOf(Product, A, B, first, second) ->
+      (forall x: Element;
+         member(x, A) ->
+         exists row_terms: RingMap;
+           (forall entry: Element;
+              member(entry, Product) ->
+              apply(first, entry) = x ->
+              valueAt(f, entry) = valueAt(row_terms, apply(second, entry))) and
+           hasSetProduct(B, row_terms, valueAt(row_products, x))) ->
+      exists product_value: Ring;
+        hasSetProduct(Product, f, product_value) and hasSetProduct(A, row_products, product_value)
+    [using model(RingMapHasSetProducts) cartesian.aSumOverAProductIsTheSumOfItsRows]
+qed
