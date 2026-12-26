@@ -37,7 +37,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 | 1 | the ℝ/ℂ topology refactor; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
-| 4 | the abstract integral; the Riemann–Lebesgue bridge |
+| 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
 The settled matrix and vector convention gates the vector and matrices entries. A swarm of one wave
 follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an agent that needs a change
@@ -184,7 +184,7 @@ the refactor makes redundant are deleted, and `check std --library` stays green.
 
 ## Then: std: ideals as objects
 
-Wave 1. Depends on: submodules as objects (an ideal is a submodule of the ring over itself). Unlocks: about 55 rows (`ring/ideal-objects`, `ring/ideal-lattice`, `ring/ideal-maximal-prime`).
+Wave 1. Depends on: submodules as objects (an ideal is a submodule of the ring over itself). Unlocks: about 55 rows (`ring/ideal/objects`, `ring/ideal/lattice`, `ring/ideal/maximal-prime`).
 
 Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,prime,maximal,quotient}.b4m`.
 
@@ -393,15 +393,16 @@ that stays per integral. The existing linearity proof in `std/real/vector/integr
 `<-` obligation, not rewritten. The plan's reason for scheduling it last (one integral gives the layer
 nothing to earn) no longer holds once the Bochner integral exists.
 
-## Then: std: the Riemann integral agrees with the Lebesgue and Bochner integrals
+## Then: std: the Riemann, Lebesgue and gauge integrals agree
 
-Wave 4. Depends on: the Bochner integral, product measures and Lp spaces. Unlocks: GRH statements about the
-Lebesgue and Bochner integrals talking to the existing Riemann-based real and complex analysis.
+Wave 4. Depends on: the Bochner integral, product measures and Lp spaces, and the gauge integral of the choice-free
+route (`std: a choice file, and the gauge, Haar and Riesz route beside Lebesgue`). Unlocks: GRH statements about the
+Lebesgue, Bochner and gauge integrals talking to the existing Riemann-based real and complex analysis.
 
 Files: `std/measure/riemann.b4m`.
 
 Comparison theorems, not a refactor: a Riemann-integrable function on an interval is Lebesgue-integrable
-with the same value, and a contour integral is the Bochner integral of the pullback along the path. The
+with the same value, a Lebesgue-integrable function is gauge-integrable with the same value (the gauge integral is the more general of the two on an interval, and agrees with Lebesgue on absolutely integrable functions), and a contour integral is the Bochner integral of the pullback along the path. The
 Riemann theory stays as it is, and a consumer moves off it only when it needs to.
 
 ## Then: GRH phase 3 — prove the internals, in parallel
