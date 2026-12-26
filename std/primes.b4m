@@ -7,7 +7,7 @@
 //
 // The engine is `coprimeBezout` (std/integer/divides.b4m); the finite-product /
 // sequence machinery is std/integer/product.b4m. We reuse that file's
-// `Seq`/`at`/`productUpTo`/`inSeqBefore` and its `doesDivide`/`lessThan`/
+// `Seq`/`at`/`productUpTo`/`inSeqBefore` and its `dividesInt`/`lessThan`/
 // `lessOrEqual` macros so everything composes.
 
 theory integer <<< "std/integer.b4m"
@@ -18,33 +18,33 @@ theory peano <<< "std/peano.b4m"
 //    the divisibility/order macros line up) ----------------------------------
 
 sort Int = integer.Int
-
-const ZERO = integer.ZERO
-const ONE = integer.ONE
-
-oper succ = integer.succ
-oper add = integer.add
-oper mul = integer.mul
-oper sub = integer.sub
-oper neg = integer.neg
-
-pred isNonneg = integer.nonneg
-
 sort NonNegInts = integer.NonNegInts
+sort Seq = integer.Seq
+sort Nat = peano.Nat
 
-pred lessThan = integer.lessThan
+const ZERO_INT = integer.ZERO
+const ONE_INT = integer.ONE
+const ZERO_NAT = peano.ZERO
 
-macro lessOrEqual(a, b) = integer.lessOrEqual(a, b)
-macro doesDivide(d, n) = integer.divides(d, n)
+oper succInt = integer.succ
+oper addInt = integer.add
+oper mulInt = integer.mul
+oper subInt = integer.sub
+oper negInt = integer.neg
+oper succNat = peano.succ
+oper powerInt = integer_power.power
+
+pred nonnegInt = integer.nonneg
+pred lessThanInt = integer.lessThan
+pred lessOrEqualInt = integer.lessOrEqual
+pred dividesInt = integer.divides
 
 // -- sequences and finite products (reused from std/integer/product.b4m) ------
 
-sort Seq = integer.Seq
+oper atIntSeq = integer.at
+oper productUpToInt = integer.productUpTo
 
-oper at = integer.at
-oper productUpTo = integer.productUpTo
-
-pred inSeqBefore = integer.inSeqBefore
+pred inSeqBeforeInt = integer.inSeqBefore
 
 fact productUpToZero = integer.productUpToZero
 fact productUpToSucc = integer.productUpToSucc
@@ -124,13 +124,6 @@ fact mulLeftSwap = integer.mulLeftSwap
 
 // -- natural powers, for the divisors of a prime power -------------------------
 
-sort Nat = peano.Nat
-
-const ZERO_NAT = peano.ZERO
-
-oper succNat = peano.succ
-oper power = integer_power.power
-
 fact powerZero = integer_power.powerZero
 fact powerSucc = integer_power.powerSucc
 fact inductionNat = peano.induction
@@ -140,6 +133,7 @@ fact inductionNat = peano.induction
 // layer.
 
 fact addLeftSwap = integer.addLeftSwap
+fact positiveOfNegative = integer.negativeNegIsPositive
 
 // ---------------------------------------------------------------------------
 // PRIMALITY
@@ -149,7 +143,8 @@ fact addLeftSwap = integer.addLeftSwap
 // itself. Transparent, so downstream proofs unfold it and see the conjunction.
 
 macro isPrime(p) =
-  lessThan(ONE, p) and (forall d: Int; lessThan(ZERO, d) -> doesDivide(d, p) -> (d = ONE or d = p))
+  lessThanInt(ONE_INT, p) and
+  (forall d: Int; lessThanInt(ZERO_INT, d) -> dividesInt(d, p) -> (d = ONE_INT or d = p))
 
 // What this file proves:
 
@@ -163,96 +158,91 @@ intheory primeDoesNotDivideOne
 intheory infinitudeOfPrimes
 intheory aDivisorOfAPrimePowerIsOneOrAMultipleOfThePrime
 
-// `doesDivide` IS the multiple existential, so its eliminator is the identity.
+// `dividesInt` IS the multiple existential, so its eliminator is the identity.
 theorem divisibilityHasACofactor:
-  forall d, m: Int; doesDivide(d, m) -> exists cofactor: Int; m = mul(d, cofactor)
+  forall d, m: Int; dividesInt(d, m) -> exists cofactor: Int; m = mulInt(d, cofactor)
 proof
   @generalize-d |
     fix d: Int {
       @generalize-m |
         fix m: Int {
           @given-d-divides-m |
-            assume doesDivide(d, m) {
-              @the-multiple-existential |
-                exists cofactor: Int; m = mul(d, cofactor)
+            assume dividesInt(d, m) {
+              @conclusion-the-multiple-exists |
+                exists cofactor: Int; m = mulInt(d, cofactor)
                 [by hypothesis given-d-divides-m]
             }
-          @divides-gives-multiple |
-            doesDivide(d, m) -> exists cofactor: Int; m = mul(d, cofactor)
+          @divides-implies-a-multiple |
+            dividesInt(d, m) -> exists cofactor: Int; m = mulInt(d, cofactor)
             [by discharge given-d-divides-m]
         }
       @discharge-m |
-        forall m: Int; doesDivide(d, m) -> exists cofactor: Int; m = mul(d, cofactor)
+        forall m: Int; dividesInt(d, m) -> exists cofactor: Int; m = mulInt(d, cofactor)
         [by generalize generalize-m]
     }
   @conclusion |
-    forall d, m: Int; doesDivide(d, m) -> exists cofactor: Int; m = mul(d, cofactor)
+    forall d, m: Int; dividesInt(d, m) -> exists cofactor: Int; m = mulInt(d, cofactor)
     [by generalize generalize-d]
 qed
 
 // Divisibility ignores sign of the divisor: if d | n then (-d) | n, since
 // n = d·cofactor = (-d)·(-cofactor).
-lemma negDivides: forall d, n: Int; doesDivide(d, n) -> doesDivide(neg(d), n)
+lemma negDivides: forall d, n: Int; dividesInt(d, n) -> dividesInt(negInt(d), n)
 proof
   @generalize-d |
     fix d: Int {
       @generalize-n |
         fix n: Int {
           @given-d-divides-n |
-            assume doesDivide(d, n) {
+            assume dividesInt(d, n) {
               @d-divides-n |
-                doesDivide(d, n)
+                dividesInt(d, n)
                 [by hypothesis given-d-divides-n]
               @exact-quotient-exists |
-                exists cofactor: Int; n = mul(d, cofactor)
+                exists cofactor: Int; n = mulInt(d, cofactor)
                 [using specialize divisibilityHasACofactor(d, n) d-divides-n]
               @with-cofactor |
                 unpack cofactor: Int from exact-quotient-exists {
                   @n-is-d-times-cofactor |
-                    n = mul(d, cofactor)
+                    n = mulInt(d, cofactor)
                     [by hypothesis with-cofactor]
                   @negation-leaves-the-first-factor |
-                    mul(neg(d), neg(cofactor)) = neg(mul(d, neg(cofactor)))
-                    [using specialize mulNegLeft(d, neg(cofactor))]
+                    mulInt(negInt(d), negInt(cofactor)) = negInt(mulInt(d, negInt(cofactor)))
+                    [using specialize mulNegLeft(d, negInt(cofactor))]
                   @negation-leaves-the-second-factor |
-                    mul(d, neg(cofactor)) = neg(mul(d, cofactor))
+                    mulInt(d, negInt(cofactor)) = negInt(mulInt(d, cofactor))
                     [using specialize mulNegRight(d, cofactor)]
                   @two-negations-cancel |
-                    neg(neg(mul(d, cofactor))) = mul(d, cofactor)
-                    [using specialize negNeg(mul(d, cofactor))]
+                    negInt(negInt(mulInt(d, cofactor))) = mulInt(d, cofactor)
+                    [using specialize negNeg(mulInt(d, cofactor))]
                   @d-times-cofactor-is-neg-d-times-neg-cofactor |
-                    mul(d, cofactor) = mul(neg(d), neg(cofactor))
+                    mulInt(d, cofactor) = mulInt(negInt(d), negInt(cofactor))
                     [using chain negation-leaves-the-first-factor negation-leaves-the-second-factor
                       two-negations-cancel]
                   @n-is-neg-d-times-neg-cofactor |
-                    n = mul(neg(d), neg(cofactor))
+                    n = mulInt(negInt(d), negInt(cofactor))
                     [by rewrite d-times-cofactor-is-neg-d-times-neg-cofactor n-is-d-times-cofactor]
                   @conclusion-neg-d-divides-n |
-                    doesDivide(neg(d), n)
-                    [using specialize aCofactorShowsDivisibility(n, neg(d), neg(cofactor))
+                    dividesInt(negInt(d), n)
+                    [using specialize aCofactorShowsDivisibility(n, negInt(d), negInt(cofactor))
                       n-is-neg-d-times-neg-cofactor]
                 }
               @neg-d-divides-n |
-                doesDivide(neg(d), n)
+                dividesInt(negInt(d), n)
                 [by unpacked with-cofactor]
             }
           @d-divides-implies-neg-d-divides |
-            doesDivide(d, n) -> doesDivide(neg(d), n)
+            dividesInt(d, n) -> dividesInt(negInt(d), n)
             [by discharge given-d-divides-n]
         }
       @discharge-n |
-        forall n: Int; doesDivide(d, n) -> doesDivide(neg(d), n)
+        forall n: Int; dividesInt(d, n) -> dividesInt(negInt(d), n)
         [by generalize generalize-n]
     }
   @conclusion |
-    forall d, n: Int; doesDivide(d, n) -> doesDivide(neg(d), n)
+    forall d, n: Int; dividesInt(d, n) -> dividesInt(negInt(d), n)
     [by generalize generalize-d]
 qed
-
-// A negative integer negates to a positive one — reused from integer-divides under
-// a name local to the coprimality argument.
-
-fact positiveOfNegative = integer.negativeNegIsPositive
 
 // Divisibility by a positive integer is decidable. Run the Division Algorithm
 // `a = d·quotient + remainder`, `0 ≤ remainder < d`, and split
@@ -260,167 +250,170 @@ fact positiveOfNegative = integer.negativeNegIsPositive
 // `remainder > 0` forces `d ∤ a` (were `d | a`, uniqueness of the Division Algorithm would make
 // `remainder = 0`).
 theorem dividesDecidable:
-  forall d, a: Int; lessThan(ZERO, d) -> (doesDivide(d, a) or (not doesDivide(d, a)))
+  forall d, a: Int; lessThanInt(ZERO_INT, d) -> (dividesInt(d, a) or (not dividesInt(d, a)))
 proof
   @generalize-d |
     fix d: Int {
       @generalize-a |
         fix a: Int {
           @given-d-positive |
-            assume lessThan(ZERO, d) {
+            assume lessThanInt(ZERO_INT, d) {
               @d-positive |
-                lessThan(ZERO, d)
+                lessThanInt(ZERO_INT, d)
                 [by hypothesis given-d-positive]
-              @quotient-remainder-exist |
+              @quotient-and-remainder-exists |
                 exists quotient: Int; exists remainder: Int;
-                  a = add(mul(d, quotient), remainder) and
-                  isNonneg(remainder) and
-                  lessThan(remainder, d)
+                  a = addInt(mulInt(d, quotient), remainder) and
+                  nonnegInt(remainder) and
+                  lessThanInt(remainder, d)
                 [using specialize divisionAlgorithmExists(a, d) d-positive]
               @with-quotient |
-                unpack quotient: Int from quotient-remainder-exist {
+                unpack quotient: Int from quotient-and-remainder-exists {
                   @remainder-exists |
                     exists remainder: Int;
-                      a = add(mul(d, quotient), remainder) and
-                      isNonneg(remainder) and
-                      lessThan(remainder, d)
+                      a = addInt(mulInt(d, quotient), remainder) and
+                      nonnegInt(remainder) and
+                      lessThanInt(remainder, d)
                     [by hypothesis with-quotient]
                   @with-remainder |
                     unpack remainder: Int from remainder-exists {
                       @decomposition-and-bounds |
-                        a = add(mul(d, quotient), remainder) and
-                        isNonneg(remainder) and
-                        lessThan(remainder, d)
+                        a = addInt(mulInt(d, quotient), remainder) and
+                        nonnegInt(remainder) and
+                        lessThanInt(remainder, d)
                         [by hypothesis with-remainder]
                       @decomposition-and-remainder-nonneg |
-                        a = add(mul(d, quotient), remainder) and isNonneg(remainder)
+                        a = addInt(mulInt(d, quotient), remainder) and nonnegInt(remainder)
                         [by and_lhs decomposition-and-bounds]
                       @decomposition |
-                        a = add(mul(d, quotient), remainder)
+                        a = addInt(mulInt(d, quotient), remainder)
                         [by and_lhs decomposition-and-remainder-nonneg]
                       @remainder-nonneg |
-                        isNonneg(remainder)
+                        nonnegInt(remainder)
                         [by and_rhs decomposition-and-remainder-nonneg]
-                      @remainder-less_than-p |
-                        lessThan(remainder, d)
+                      @remainder-less-than-p |
+                        lessThanInt(remainder, d)
                         [by and_rhs decomposition-and-bounds]
                       @remainder-against-zero |
-                        lessThan(remainder, ZERO) or remainder = ZERO or lessThan(ZERO, remainder)
-                        [using specialize trichotomy(remainder, ZERO)]
+                        lessThanInt(remainder, ZERO_INT) or
+                        remainder = ZERO_INT or
+                        lessThanInt(ZERO_INT, remainder)
+                        [using specialize trichotomy(remainder, ZERO_INT)]
                       @divides-decidable |
-                        doesDivide(d, a) or (not doesDivide(d, a))
+                        dividesInt(d, a) or (not dividesInt(d, a))
                         case remainder-against-zero {
                           @when-remainder-negative |
-                            assume lessThan(remainder, ZERO) {
+                            assume lessThanInt(remainder, ZERO_INT) {
                               @remainder-negative |
-                                lessThan(remainder, ZERO)
+                                lessThanInt(remainder, ZERO_INT)
                                 [by hypothesis when-remainder-negative]
                               @remainder-not-negative |
-                                not lessThan(remainder, ZERO)
+                                not lessThanInt(remainder, ZERO_INT)
                                 [using specialize nonnegNotLessThanZero(remainder) remainder-nonneg]
                               @conclusion-decidable-vacuous |
-                                doesDivide(d, a) or (not doesDivide(d, a))
+                                dividesInt(d, a) or (not dividesInt(d, a))
                                 [by ex_falso remainder-negative remainder-not-negative]
                             }
                           @when-remainder-zero |
-                            assume remainder = ZERO {
+                            assume remainder = ZERO_INT {
                               @remainder-zero |
-                                remainder = ZERO
+                                remainder = ZERO_INT
                                 [by hypothesis when-remainder-zero]
                               @product-plus-zero |
-                                add(mul(d, quotient), ZERO) = mul(d, quotient)
-                                [using specialize addZeroRight(mul(d, quotient))]
+                                addInt(mulInt(d, quotient), ZERO_INT) = mulInt(d, quotient)
+                                [using specialize addZeroRight(mulInt(d, quotient))]
                               @a-is-d-times-quotient |
-                                a = mul(d, quotient)
+                                a = mulInt(d, quotient)
                                 [using chain decomposition remainder-zero product-plus-zero]
                               @d-divides-a |
-                                doesDivide(d, a)
+                                dividesInt(d, a)
                                 [using specialize aCofactorShowsDivisibility(a, d, quotient)
                                   a-is-d-times-quotient]
                               @conclusion-d-divides |
-                                doesDivide(d, a) or (not doesDivide(d, a))
+                                dividesInt(d, a) or (not dividesInt(d, a))
                                 [by either_lhs d-divides-a]
                             }
                           @when-remainder-positive |
-                            assume lessThan(ZERO, remainder) {
+                            assume lessThanInt(ZERO_INT, remainder) {
                               @remainder-positive |
-                                lessThan(ZERO, remainder)
+                                lessThanInt(ZERO_INT, remainder)
                                 [by hypothesis when-remainder-positive]
                               @given-d-divides-a |
-                                assume doesDivide(d, a) {
+                                assume dividesInt(d, a) {
                                   @d-divides-a |
-                                    doesDivide(d, a)
+                                    dividesInt(d, a)
                                     [by hypothesis given-d-divides-a]
                                   @exact-quotient-exists |
-                                    exists cofactor: Int; a = mul(d, cofactor)
+                                    exists cofactor: Int; a = mulInt(d, cofactor)
                                     [using specialize divisibilityHasACofactor(d, a) d-divides-a]
                                   @with-exact-quotient |
                                     unpack exact_quotient: Int from exact-quotient-exists {
                                       @a-is-d-times-exact-quotient |
-                                        a = mul(d, exact_quotient)
+                                        a = mulInt(d, exact_quotient)
                                         [by hypothesis with-exact-quotient]
                                       @product-exact-quotient-plus-zero |
-                                        add(mul(d, exact_quotient), ZERO) = mul(d, exact_quotient)
-                                        [using specialize addZeroRight(mul(d, exact_quotient))]
+                                        addInt(mulInt(d, exact_quotient), ZERO_INT) =
+                                          mulInt(d, exact_quotient)
+                                        [using specialize addZeroRight(mulInt(d, exact_quotient))]
                                       @a-is-d-times-exact-quotient-plus-zero |
-                                        a = add(mul(d, exact_quotient), ZERO)
+                                        a = addInt(mulInt(d, exact_quotient), ZERO_INT)
                                         [using chain a-is-d-times-exact-quotient
                                           product-exact-quotient-plus-zero]
                                       @zero-is-nonneg |
-                                        isNonneg(ZERO)
+                                        nonnegInt(ZERO_INT)
                                         [by cite nonnegZero]
                                       @quotient-and-remainder-agree |
-                                        quotient = exact_quotient and remainder = ZERO
+                                        quotient = exact_quotient and remainder = ZERO_INT
                                         [using specialize divisionAlgorithmUnique(a, d, quotient,
-                                          remainder, exact_quotient, ZERO) d-positive decomposition
-                                          remainder-nonneg remainder-less_than-p
+                                          remainder, exact_quotient, ZERO_INT) d-positive
+                                          decomposition remainder-nonneg remainder-less-than-p
                                           a-is-d-times-exact-quotient-plus-zero zero-is-nonneg
                                           d-positive]
                                       @remainder-is-zero |
-                                        remainder = ZERO
+                                        remainder = ZERO_INT
                                         [by and_rhs quotient-and-remainder-agree]
-                                      @zero-less_than-zero |
-                                        lessThan(ZERO, ZERO)
+                                      @zero-less-than-zero |
+                                        lessThanInt(ZERO_INT, ZERO_INT)
                                         [by rewrite remainder-is-zero remainder-positive]
-                                      @zero-not-less_than-zero |
-                                        not lessThan(ZERO, ZERO)
-                                        [using specialize lessThanIrreflexive(ZERO)]
+                                      @zero-not-less-than-zero |
+                                        not lessThanInt(ZERO_INT, ZERO_INT)
+                                        [using specialize lessThanIrreflexive(ZERO_INT)]
                                       @conclusion-not-divides |
-                                        not doesDivide(d, a)
-                                        [by ex_falso zero-less_than-zero zero-not-less_than-zero]
+                                        not dividesInt(d, a)
+                                        [by ex_falso zero-less-than-zero zero-not-less-than-zero]
                                     }
-                                  @d-does-not-divide-a-inner |
-                                    not doesDivide(d, a)
+                                  @conclusion-d-does-not-divide-a |
+                                    not dividesInt(d, a)
                                     [by unpacked with-exact-quotient]
                                 }
                               @d-does-not-divide-a |
-                                not doesDivide(d, a)
+                                not dividesInt(d, a)
                                 [by contradiction given-d-divides-a d-divides-a
-                                  d-does-not-divide-a-inner]
+                                  conclusion-d-does-not-divide-a]
                               @conclusion-not-divides |
-                                doesDivide(d, a) or (not doesDivide(d, a))
+                                dividesInt(d, a) or (not dividesInt(d, a))
                                 [by either_rhs d-does-not-divide-a]
                             }
                         }
                     }
                   @divides-decidable |
-                    doesDivide(d, a) or (not doesDivide(d, a))
+                    dividesInt(d, a) or (not dividesInt(d, a))
                     [by unpacked with-remainder]
                 }
               @divides-decidable |
-                doesDivide(d, a) or (not doesDivide(d, a))
+                dividesInt(d, a) or (not dividesInt(d, a))
                 [by unpacked with-quotient]
             }
-          @positive-d-gives-decidable |
-            lessThan(ZERO, d) -> (doesDivide(d, a) or (not doesDivide(d, a)))
+          @d-positive-implies-divisibility-decidable |
+            lessThanInt(ZERO_INT, d) -> (dividesInt(d, a) or (not dividesInt(d, a)))
             [by discharge given-d-positive]
         }
       @discharge-a |
-        forall a: Int; lessThan(ZERO, d) -> (doesDivide(d, a) or (not doesDivide(d, a)))
+        forall a: Int; lessThanInt(ZERO_INT, d) -> (dividesInt(d, a) or (not dividesInt(d, a)))
         [by generalize generalize-a]
     }
   @conclusion |
-    forall d, a: Int; lessThan(ZERO, d) -> (doesDivide(d, a) or (not doesDivide(d, a)))
+    forall d, a: Int; lessThanInt(ZERO_INT, d) -> (dividesInt(d, a) or (not dividesInt(d, a)))
     [by generalize generalize-d]
 qed
 
@@ -432,9 +425,11 @@ qed
 theorem coprimalityFromPrime:
   forall p, a: Int;
     isPrime(p) ->
-    (not doesDivide(p, a)) ->
+    (not dividesInt(p, a)) ->
     (forall common: Int;
-       doesDivide(common, a) -> doesDivide(common, p) -> (common = ONE or common = neg(ONE)))
+       dividesInt(common, a) ->
+       dividesInt(common, p) ->
+       (common = ONE_INT or common = negInt(ONE_INT)))
 proof
   @generalize-p |
     fix p: Int {
@@ -443,165 +438,170 @@ proof
           @given-p-prime |
             assume isPrime(p) {
               @given-p-not-divide-a |
-                assume not doesDivide(p, a) {
+                assume not dividesInt(p, a) {
                   @p-prime |
                     isPrime(p)
                     [by hypothesis given-p-prime]
-                  @one-less_than-p |
-                    lessThan(ONE, p)
+                  @one-less-than-p |
+                    lessThanInt(ONE_INT, p)
                     [by and_lhs p-prime]
                   @only-positive-divisors-are-one-and-p |
-                    forall d: Int; lessThan(ZERO, d) -> doesDivide(d, p) -> (d = ONE or d = p)
+                    forall d: Int;
+                      lessThanInt(ZERO_INT, d) -> dividesInt(d, p) -> (d = ONE_INT or d = p)
                     [by and_rhs p-prime]
-                  @zero-less_than-p-if-chained |
-                    lessThan(ZERO, ONE) -> lessThan(ONE, p) -> lessThan(ZERO, p)
-                    [using specialize lessThanTransitive(ZERO, ONE, p)]
-                  @zero-less_than-one |
-                    lessThan(ZERO, ONE)
+                  @zero-less-than-p-if-chained |
+                    lessThanInt(ZERO_INT, ONE_INT) ->
+                    lessThanInt(ONE_INT, p) ->
+                    lessThanInt(ZERO_INT, p)
+                    [using specialize lessThanTransitive(ZERO_INT, ONE_INT, p)]
+                  @zero-less-than-one |
+                    lessThanInt(ZERO_INT, ONE_INT)
                     [by cite zeroLessThanOne]
                   @p-positive |
-                    lessThan(ZERO, p)
-                    [using tautology zero-less_than-p-if-chained zero-less_than-one one-less_than-p]
+                    lessThanInt(ZERO_INT, p)
+                    [using tautology zero-less-than-p-if-chained zero-less-than-one one-less-than-p]
                   @p-does-not-divide-a |
-                    not doesDivide(p, a)
+                    not dividesInt(p, a)
                     [by hypothesis given-p-not-divide-a]
                   @common-divisors-are-units |
                     fix common: Int {
                       @given-common-divides-a |
-                        assume doesDivide(common, a) {
+                        assume dividesInt(common, a) {
                           @given-common-divides-p |
-                            assume doesDivide(common, p) {
+                            assume dividesInt(common, p) {
                               @common-divides-a |
-                                doesDivide(common, a)
+                                dividesInt(common, a)
                                 [by hypothesis given-common-divides-a]
                               @common-divides-p |
-                                doesDivide(common, p)
+                                dividesInt(common, p)
                                 [by hypothesis given-common-divides-p]
                               @common-against-zero |
-                                lessThan(common, ZERO) or common = ZERO or lessThan(ZERO, common)
-                                [using specialize trichotomy(common, ZERO)]
+                                lessThanInt(common, ZERO_INT) or
+                                common = ZERO_INT or
+                                lessThanInt(ZERO_INT, common)
+                                [using specialize trichotomy(common, ZERO_INT)]
                               @common-is-unit |
-                                common = ONE or common = neg(ONE)
+                                common = ONE_INT or common = negInt(ONE_INT)
                                 case common-against-zero {
                                   @when-common-negative |
-                                    assume lessThan(common, ZERO) {
+                                    assume lessThanInt(common, ZERO_INT) {
                                       @common-negative |
-                                        lessThan(common, ZERO)
+                                        lessThanInt(common, ZERO_INT)
                                         [by hypothesis when-common-negative]
                                       @neg-common-is-positive |
-                                        lessThan(ZERO, neg(common))
+                                        lessThanInt(ZERO_INT, negInt(common))
                                         [using specialize positiveOfNegative(common)
                                           common-negative]
                                       @neg-common-divides-p |
-                                        doesDivide(neg(common), p)
+                                        dividesInt(negInt(common), p)
                                         [using specialize negDivides(common, p) common-divides-p]
                                       @neg-common-divides-a |
-                                        doesDivide(neg(common), a)
+                                        dividesInt(negInt(common), a)
                                         [using specialize negDivides(common, a) common-divides-a]
                                       @primality-at-neg-common |
-                                        lessThan(ZERO, neg(common)) ->
-                                        doesDivide(neg(common), p) ->
-                                        (neg(common) = ONE or neg(common) = p)
-                                        [by apply_at(neg(common))
+                                        lessThanInt(ZERO_INT, negInt(common)) ->
+                                        dividesInt(negInt(common), p) ->
+                                        (negInt(common) = ONE_INT or negInt(common) = p)
+                                        [by apply_at(negInt(common))
                                           only-positive-divisors-are-one-and-p]
                                       @neg-common-is-one-or-p |
-                                        neg(common) = ONE or neg(common) = p
+                                        negInt(common) = ONE_INT or negInt(common) = p
                                         [using tautology primality-at-neg-common
                                           neg-common-is-positive neg-common-divides-p]
                                       @common-is-unit |
-                                        common = ONE or common = neg(ONE)
+                                        common = ONE_INT or common = negInt(ONE_INT)
                                         case neg-common-is-one-or-p {
                                           @when-neg-common-is-one |
-                                            assume neg(common) = ONE {
+                                            assume negInt(common) = ONE_INT {
                                               @neg-common-is-one |
-                                                neg(common) = ONE
+                                                negInt(common) = ONE_INT
                                                 [by hypothesis when-neg-common-is-one]
                                               @common-is-neg-neg-common |
-                                                neg(neg(common)) = common
+                                                negInt(negInt(common)) = common
                                                 [using specialize negNeg(common)]
                                               @common-is-neg-one |
-                                                common = neg(ONE)
+                                                common = negInt(ONE_INT)
                                                 [using chain common-is-neg-neg-common neg-common-is-one]
                                               @conclusion-common-is-neg-one |
-                                                common = ONE or common = neg(ONE)
+                                                common = ONE_INT or common = negInt(ONE_INT)
                                                 [by either_rhs common-is-neg-one]
                                             }
                                           @when-neg-common-is-p |
-                                            assume neg(common) = p {
+                                            assume negInt(common) = p {
                                               @neg-common-is-p |
-                                                neg(common) = p
+                                                negInt(common) = p
                                                 [by hypothesis when-neg-common-is-p]
                                               @p-divides-a |
-                                                doesDivide(p, a)
+                                                dividesInt(p, a)
                                                 [by rewrite neg-common-is-p neg-common-divides-a]
-                                              @conclusion-p-divides-ex_falso |
-                                                common = ONE or common = neg(ONE)
+                                              @conclusion-common-is-a-unit |
+                                                common = ONE_INT or common = negInt(ONE_INT)
                                                 [by ex_falso p-divides-a p-does-not-divide-a]
                                             }
                                         }
                                     }
                                   @when-common-zero |
-                                    assume common = ZERO {
+                                    assume common = ZERO_INT {
                                       @common-is-zero |
-                                        common = ZERO
+                                        common = ZERO_INT
                                         [by hypothesis when-common-zero]
                                       @zero-divides-p |
-                                        doesDivide(ZERO, p)
+                                        dividesInt(ZERO_INT, p)
                                         [by rewrite common-is-zero common-divides-p]
                                       @zero-quotient-exists |
-                                        exists cofactor: Int; p = mul(ZERO, cofactor)
-                                        [using specialize divisibilityHasACofactor(ZERO, p)
+                                        exists cofactor: Int; p = mulInt(ZERO_INT, cofactor)
+                                        [using specialize divisibilityHasACofactor(ZERO_INT, p)
                                           zero-divides-p]
                                       @with-zero-cofactor |
                                         unpack cofactor: Int from zero-quotient-exists {
                                           @p-is-zero-times-cofactor |
-                                            p = mul(ZERO, cofactor)
+                                            p = mulInt(ZERO_INT, cofactor)
                                             [by hypothesis with-zero-cofactor]
                                           @zero-times-cofactor-is-zero |
-                                            mul(ZERO, cofactor) = ZERO
+                                            mulInt(ZERO_INT, cofactor) = ZERO_INT
                                             [using specialize mulZeroLeft(cofactor)]
                                           @p-is-zero |
-                                            p = ZERO
+                                            p = ZERO_INT
                                             [by rewrite zero-times-cofactor-is-zero
                                               p-is-zero-times-cofactor]
                                           @zero-is-positive |
-                                            lessThan(ZERO, ZERO)
+                                            lessThanInt(ZERO_INT, ZERO_INT)
                                             [by rewrite p-is-zero p-positive]
-                                          @zero-not-less_than-zero |
-                                            not lessThan(ZERO, ZERO)
-                                            [using specialize lessThanIrreflexive(ZERO)]
-                                          @conclusion-zero-divisor-ex_falso |
-                                            common = ONE or common = neg(ONE)
-                                            [by ex_falso zero-is-positive zero-not-less_than-zero]
+                                          @zero-not-less-than-zero |
+                                            not lessThanInt(ZERO_INT, ZERO_INT)
+                                            [using specialize lessThanIrreflexive(ZERO_INT)]
+                                          @conclusion-common-is-a-unit-from-zero |
+                                            common = ONE_INT or common = negInt(ONE_INT)
+                                            [by ex_falso zero-is-positive zero-not-less-than-zero]
                                         }
                                       @conclusion-zero-divisor |
-                                        common = ONE or common = neg(ONE)
+                                        common = ONE_INT or common = negInt(ONE_INT)
                                         [by unpacked with-zero-cofactor]
                                     }
                                   @when-common-positive |
-                                    assume lessThan(ZERO, common) {
+                                    assume lessThanInt(ZERO_INT, common) {
                                       @common-positive |
-                                        lessThan(ZERO, common)
+                                        lessThanInt(ZERO_INT, common)
                                         [by hypothesis when-common-positive]
                                       @primality-at-common |
-                                        lessThan(ZERO, common) ->
-                                        doesDivide(common, p) ->
-                                        (common = ONE or common = p)
+                                        lessThanInt(ZERO_INT, common) ->
+                                        dividesInt(common, p) ->
+                                        (common = ONE_INT or common = p)
                                         [by apply_at(common) only-positive-divisors-are-one-and-p]
                                       @common-is-one-or-p |
-                                        common = ONE or common = p
+                                        common = ONE_INT or common = p
                                         [using tautology primality-at-common common-positive
                                           common-divides-p]
                                       @common-is-unit |
-                                        common = ONE or common = neg(ONE)
+                                        common = ONE_INT or common = negInt(ONE_INT)
                                         case common-is-one-or-p {
                                           @when-common-is-one |
-                                            assume common = ONE {
+                                            assume common = ONE_INT {
                                               @common-is-one |
-                                                common = ONE
+                                                common = ONE_INT
                                                 [by hypothesis when-common-is-one]
                                               @conclusion-common-is-one |
-                                                common = ONE or common = neg(ONE)
+                                                common = ONE_INT or common = negInt(ONE_INT)
                                                 [by either_lhs common-is-one]
                                             }
                                           @when-common-is-p |
@@ -610,64 +610,68 @@ proof
                                                 common = p
                                                 [by hypothesis when-common-is-p]
                                               @p-divides-a |
-                                                doesDivide(p, a)
+                                                dividesInt(p, a)
                                                 [by rewrite common-is-p common-divides-a]
-                                              @conclusion-e-is-p-ex_falso |
-                                                common = ONE or common = neg(ONE)
+                                              @conclusion-common-is-a-unit-from-p |
+                                                common = ONE_INT or common = negInt(ONE_INT)
                                                 [by ex_falso p-divides-a p-does-not-divide-a]
                                             }
                                         }
                                     }
                                 }
                             }
-                          @common-divides-p-gives-unit |
-                            doesDivide(common, p) -> (common = ONE or common = neg(ONE))
+                          @common-divides-p-implies-a-unit |
+                            dividesInt(common, p) -> (common = ONE_INT or common = negInt(ONE_INT))
                             [by discharge given-common-divides-p]
                         }
-                      @common-divides-a-gives-unit |
-                        doesDivide(common, a) ->
-                        doesDivide(common, p) ->
-                        (common = ONE or common = neg(ONE))
+                      @common-divides-a-implies-a-unit |
+                        dividesInt(common, a) ->
+                        dividesInt(common, p) ->
+                        (common = ONE_INT or common = negInt(ONE_INT))
                         [by discharge given-common-divides-a]
                     }
                   @common-divisors-are-units-for-all |
                     forall common: Int;
-                      doesDivide(common, a) ->
-                      doesDivide(common, p) ->
-                      (common = ONE or common = neg(ONE))
+                      dividesInt(common, a) ->
+                      dividesInt(common, p) ->
+                      (common = ONE_INT or common = negInt(ONE_INT))
                     [by generalize common-divisors-are-units]
                 }
-              @not-divide-gives-coprime |
-                (not doesDivide(p, a)) ->
+              @not-divide-implies-coprime |
+                (not dividesInt(p, a)) ->
                 (forall common: Int;
-                   doesDivide(common, a) ->
-                   doesDivide(common, p) ->
-                   (common = ONE or common = neg(ONE)))
+                   dividesInt(common, a) ->
+                   dividesInt(common, p) ->
+                   (common = ONE_INT or common = negInt(ONE_INT)))
                 [by discharge given-p-not-divide-a]
             }
-          @prime-gives-coprime |
+          @prime-implies-coprime |
             isPrime(p) ->
-            (not doesDivide(p, a)) ->
+            (not dividesInt(p, a)) ->
             (forall common: Int;
-               doesDivide(common, a) ->
-               doesDivide(common, p) ->
-               (common = ONE or common = neg(ONE)))
+               dividesInt(common, a) ->
+               dividesInt(common, p) ->
+               (common = ONE_INT or common = negInt(ONE_INT)))
             [by discharge given-p-prime]
         }
       @discharge-a |
         forall a: Int;
           isPrime(p) ->
-          (not doesDivide(p, a)) ->
+          (not dividesInt(p, a)) ->
           (forall common: Int;
-             doesDivide(common, a) -> doesDivide(common, p) -> (common = ONE or common = neg(ONE)))
+             dividesInt(common, a) ->
+             dividesInt(common, p) ->
+             (common = ONE_INT or common = negInt(ONE_INT)))
         [by generalize generalize-a]
     }
   @conclusion |
     forall p, a: Int;
       isPrime(p) ->
-      (not doesDivide(p, a)) ->
+      (not dividesInt(p, a)) ->
       (forall common: Int;
-         doesDivide(common, a) -> doesDivide(common, p) -> (common = ONE or common = neg(ONE)))
+         dividesInt(common, a) ->
+         dividesInt(common, p) ->
+         (common = ONE_INT or common = negInt(ONE_INT)))
     [by generalize generalize-p]
 qed
 
@@ -678,7 +682,7 @@ qed
 // `polynomial`), and `p` divides both summands, hence `b`.
 theorem euclidsLemma:
   forall a, b, p: Int;
-    isPrime(p) -> doesDivide(p, mul(a, b)) -> (doesDivide(p, a) or doesDivide(p, b))
+    isPrime(p) -> dividesInt(p, mulInt(a, b)) -> (dividesInt(p, a) or dividesInt(p, b))
 proof
   @generalize-a |
     fix a: Int {
@@ -689,199 +693,209 @@ proof
               @given-p-prime |
                 assume isPrime(p) {
                   @given-p-divides-product |
-                    assume doesDivide(p, mul(a, b)) {
+                    assume dividesInt(p, mulInt(a, b)) {
                       @p-prime |
                         isPrime(p)
                         [by hypothesis given-p-prime]
-                      @one-less_than-p |
-                        lessThan(ONE, p)
+                      @one-less-than-p |
+                        lessThanInt(ONE_INT, p)
                         [by and_lhs p-prime]
                       @p-divides-product |
-                        doesDivide(p, mul(a, b))
+                        dividesInt(p, mulInt(a, b))
                         [by hypothesis given-p-divides-product]
                       // p > 0, from 0 < 1 < p.
-                      @zero-less_than-p-if-chained |
-                        lessThan(ZERO, ONE) -> lessThan(ONE, p) -> lessThan(ZERO, p)
-                        [using specialize lessThanTransitive(ZERO, ONE, p)]
-                      @zero-less_than-one |
-                        lessThan(ZERO, ONE)
+                      @zero-less-than-p-if-chained |
+                        lessThanInt(ZERO_INT, ONE_INT) ->
+                        lessThanInt(ONE_INT, p) ->
+                        lessThanInt(ZERO_INT, p)
+                        [using specialize lessThanTransitive(ZERO_INT, ONE_INT, p)]
+                      @zero-less-than-one |
+                        lessThanInt(ZERO_INT, ONE_INT)
                         [by cite zeroLessThanOne]
                       @p-positive |
-                        lessThan(ZERO, p)
-                        [using tautology zero-less_than-p-if-chained zero-less_than-one
-                          one-less_than-p]
+                        lessThanInt(ZERO_INT, p)
+                        [using tautology zero-less-than-p-if-chained zero-less-than-one
+                          one-less-than-p]
                       // decide whether p | a.
                       @p-divides-a-or-not |
-                        doesDivide(p, a) or (not doesDivide(p, a))
+                        dividesInt(p, a) or (not dividesInt(p, a))
                         [using specialize dividesDecidable(p, a) p-positive]
                       @p-divides-a-or-b |
-                        doesDivide(p, a) or doesDivide(p, b)
+                        dividesInt(p, a) or dividesInt(p, b)
                         case p-divides-a-or-not {
                           @when-p-divides-a |
-                            assume doesDivide(p, a) {
+                            assume dividesInt(p, a) {
                               @p-divides-a |
-                                doesDivide(p, a)
+                                dividesInt(p, a)
                                 [by hypothesis when-p-divides-a]
                               @conclusion-p-divides-a |
-                                doesDivide(p, a) or doesDivide(p, b)
+                                dividesInt(p, a) or dividesInt(p, b)
                                 [by either_lhs p-divides-a]
                             }
                           @when-p-does-not-divide-a |
-                            assume not doesDivide(p, a) {
+                            assume not dividesInt(p, a) {
                               @p-does-not-divide-a |
-                                not doesDivide(p, a)
+                                not dividesInt(p, a)
                                 [by hypothesis when-p-does-not-divide-a]
                               // a != 0: else p | 0 = a, against the branch.
                               @given-a-zero |
-                                assume a = ZERO {
+                                assume a = ZERO_INT {
                                   @a-is-zero |
-                                    a = ZERO
+                                    a = ZERO_INT
                                     [by hypothesis given-a-zero]
                                   @zero-is-p-times-zero |
-                                    ZERO = mul(p, ZERO)
+                                    ZERO_INT = mulInt(p, ZERO_INT)
                                     [using simplify mulZeroRight]
                                   @a-is-p-times-zero |
-                                    a = mul(p, ZERO)
+                                    a = mulInt(p, ZERO_INT)
                                     [by rewrite zero-is-p-times-zero a-is-zero]
                                   @p-divides-a |
-                                    doesDivide(p, a)
-                                    [using specialize aCofactorShowsDivisibility(a, p, ZERO)
+                                    dividesInt(p, a)
+                                    [using specialize aCofactorShowsDivisibility(a, p, ZERO_INT)
                                       a-is-p-times-zero]
-                                  @a-not-zero-inner |
-                                    a != ZERO
+                                  @conclusion-a-is-nonzero |
+                                    a != ZERO_INT
                                     [by ex_falso p-divides-a p-does-not-divide-a]
                                 }
                               @a-not-zero |
-                                a != ZERO
-                                [by contradiction given-a-zero a-is-zero a-not-zero-inner]
+                                a != ZERO_INT
+                                [by contradiction given-a-zero a-is-zero conclusion-a-is-nonzero]
                               // p != 0, from p > 0.
                               @p-not-zero |
-                                p != ZERO
+                                p != ZERO_INT
                                 [using arithmetic(integer) p-positive]
                               // a and p are coprime.
                               @a-and-p-coprime |
                                 forall common: Int;
-                                  doesDivide(common, a) ->
-                                  doesDivide(common, p) ->
-                                  (common = ONE or common = neg(ONE))
+                                  dividesInt(common, a) ->
+                                  dividesInt(common, p) ->
+                                  (common = ONE_INT or common = negInt(ONE_INT))
                                 [using specialize coprimalityFromPrime(p, a) p-prime
                                   p-does-not-divide-a]
-                              // Bezout: a*a_coefficient + p*p_coefficient = 1.
+                              // Coprime integers combine to one (Bezout), which is what lets b be multiplied through.
                               @bezout-coefficients-exist |
                                 exists a_coefficient: Int; exists p_coefficient: Int;
-                                  add(mul(a, a_coefficient), mul(p, p_coefficient)) = ONE
+                                  addInt(mulInt(a, a_coefficient), mulInt(p, p_coefficient)) =
+                                    ONE_INT
                                 [using specialize coprimeBezout(a, p) a-not-zero p-not-zero
                                   a-and-p-coprime]
                               @with-bezout-a-coefficient |
                                 unpack a_coefficient: Int from bezout-coefficients-exist {
                                   @bezout-p-coefficient-exists |
                                     exists p_coefficient: Int;
-                                      add(mul(a, a_coefficient), mul(p, p_coefficient)) = ONE
+                                      addInt(mulInt(a, a_coefficient), mulInt(p, p_coefficient)) =
+                                        ONE_INT
                                     [by hypothesis with-bezout-a-coefficient]
                                   @with-bezout-p-coefficient |
                                     unpack p_coefficient: Int from bezout-p-coefficient-exists {
                                       @bezout-holds |
-                                        add(mul(a, a_coefficient), mul(p, p_coefficient)) = ONE
+                                        addInt(mulInt(a, a_coefficient), mulInt(p, p_coefficient)) =
+                                          ONE_INT
                                         [by hypothesis with-bezout-p-coefficient]
-                                      // b = b*1 = b*(a*a_coefficient + p*p_coefficient) = (a*b)*a_coefficient + p*(b*p_coefficient).
+                                      // Multiply the combination by b, so that the divisibility of a·b and of p·b carries over to b.
                                       @b-times-one-is-b |
-                                        mul(b, ONE) = b
+                                        mulInt(b, ONE_INT) = b
                                         [using specialize mulOneRight(b)]
                                       @b-distributes |
-                                        mul(b, add(mul(a, a_coefficient), mul(p, p_coefficient))) =
-                                          add(mul(b, mul(a, a_coefficient)),
-                                            mul(b, mul(p, p_coefficient)))
+                                        mulInt(b,
+                                          addInt(mulInt(a, a_coefficient),
+                                            mulInt(p, p_coefficient))) =
+                                          addInt(mulInt(b, mulInt(a, a_coefficient)),
+                                            mulInt(b, mulInt(p, p_coefficient)))
                                         [using specialize mulDistributesOverAddLeft(b,
-                                          mul(a, a_coefficient), mul(p, p_coefficient))]
+                                          mulInt(a, a_coefficient), mulInt(p, p_coefficient))]
                                       @b-moves-past-a |
-                                        mul(b, mul(a, a_coefficient)) =
-                                          mul(a, mul(b, a_coefficient))
+                                        mulInt(b, mulInt(a, a_coefficient)) =
+                                          mulInt(a, mulInt(b, a_coefficient))
                                         [using specialize mulLeftSwap(b, a, a_coefficient)]
                                       @a-and-b-regroup |
-                                        mul(mul(a, b), a_coefficient) =
-                                          mul(a, mul(b, a_coefficient))
+                                        mulInt(mulInt(a, b), a_coefficient) =
+                                          mulInt(a, mulInt(b, a_coefficient))
                                         [using specialize mulIsAssociative(a, b, a_coefficient)]
                                       @b-moves-past-p |
-                                        mul(b, mul(p, p_coefficient)) =
-                                          mul(p, mul(b, p_coefficient))
+                                        mulInt(b, mulInt(p, p_coefficient)) =
+                                          mulInt(p, mulInt(b, p_coefficient))
                                         [using specialize mulLeftSwap(b, p, p_coefficient)]
                                       @product-distributes |
-                                        mul(b, add(mul(a, a_coefficient), mul(p, p_coefficient))) =
-                                          add(mul(mul(a, b), a_coefficient),
-                                            mul(p, mul(b, p_coefficient)))
+                                        mulInt(b,
+                                          addInt(mulInt(a, a_coefficient),
+                                            mulInt(p, p_coefficient))) =
+                                          addInt(mulInt(mulInt(a, b), a_coefficient),
+                                            mulInt(p, mulInt(b, p_coefficient)))
                                         [using chain b-distributes b-moves-past-a a-and-b-regroup
                                           b-moves-past-p]
                                       @b-splits-into-product-and-p-multiple |
                                         b =
-                                          add(mul(mul(a, b), a_coefficient),
-                                            mul(p, mul(b, p_coefficient)))
+                                          addInt(mulInt(mulInt(a, b), a_coefficient),
+                                            mulInt(p, mulInt(b, p_coefficient)))
                                         [using chain b-times-one-is-b bezout-holds
                                           product-distributes]
                                       // p | (a*b)*a_coefficient, since p | a*b.
                                       @p-divides-product-times-a-coefficient-if |
-                                        doesDivide(p, mul(a, b)) ->
-                                        doesDivide(p, mul(mul(a, b), a_coefficient))
-                                        [using specialize dividesMul(p, mul(a, b), a_coefficient)]
+                                        dividesInt(p, mulInt(a, b)) ->
+                                        dividesInt(p, mulInt(mulInt(a, b), a_coefficient))
+                                        [using specialize dividesMul(p, mulInt(a, b),
+                                          a_coefficient)]
                                       @p-divides-product-times-a-coefficient |
-                                        doesDivide(p, mul(mul(a, b), a_coefficient))
+                                        dividesInt(p, mulInt(mulInt(a, b), a_coefficient))
                                         [by modus_ponens p-divides-product-times-a-coefficient-if
                                           p-divides-product]
                                       // p | p*(b*p_coefficient), since p | p.
                                       @p-divides-p |
-                                        doesDivide(p, p)
+                                        dividesInt(p, p)
                                         [using specialize dividesRefl(p)]
                                       @p-divides-p-times-bs |
-                                        doesDivide(p, mul(p, mul(b, p_coefficient)))
-                                        [using specialize dividesMul(p, p, mul(b, p_coefficient))
+                                        dividesInt(p, mulInt(p, mulInt(b, p_coefficient)))
+                                        [using specialize dividesMul(p, p, mulInt(b, p_coefficient))
                                           p-divides-p]
                                       // p | their sum, which is b.
                                       @p-divides-sum |
-                                        doesDivide(p,
-                                          add(mul(mul(a, b), a_coefficient),
-                                            mul(p, mul(b, p_coefficient))))
+                                        dividesInt(p,
+                                          addInt(mulInt(mulInt(a, b), a_coefficient),
+                                            mulInt(p, mulInt(b, p_coefficient))))
                                         [using specialize dividesAdd(p,
-                                          mul(mul(a, b), a_coefficient),
-                                          mul(p, mul(b, p_coefficient)))
+                                          mulInt(mulInt(a, b), a_coefficient),
+                                          mulInt(p, mulInt(b, p_coefficient)))
                                           p-divides-product-times-a-coefficient p-divides-p-times-bs]
                                       @p-divides-b |
-                                        doesDivide(p, b)
+                                        dividesInt(p, b)
                                         [by rewrite b-splits-into-product-and-p-multiple
                                           p-divides-sum]
                                       @conclusion-p-divides-b |
-                                        doesDivide(p, a) or doesDivide(p, b)
+                                        dividesInt(p, a) or dividesInt(p, b)
                                         [by either_rhs p-divides-b]
                                     }
-                                  @p-divides-a-or-b |
-                                    doesDivide(p, a) or doesDivide(p, b)
+                                  @conclusion-p-divides-a-or-b |
+                                    dividesInt(p, a) or dividesInt(p, b)
                                     [by unpacked with-bezout-p-coefficient]
                                 }
                               @p-divides-a-or-b |
-                                doesDivide(p, a) or doesDivide(p, b)
+                                dividesInt(p, a) or dividesInt(p, b)
                                 [by unpacked with-bezout-a-coefficient]
                             }
                         }
                     }
                   @product-implies-divides-factor |
-                    doesDivide(p, mul(a, b)) -> (doesDivide(p, a) or doesDivide(p, b))
+                    dividesInt(p, mulInt(a, b)) -> (dividesInt(p, a) or dividesInt(p, b))
                     [by discharge given-p-divides-product]
                 }
               @prime-implies-divides-factor |
-                isPrime(p) -> doesDivide(p, mul(a, b)) -> (doesDivide(p, a) or doesDivide(p, b))
+                isPrime(p) -> dividesInt(p, mulInt(a, b)) -> (dividesInt(p, a) or dividesInt(p, b))
                 [by discharge given-p-prime]
             }
           @discharge-p |
             forall p: Int;
-              isPrime(p) -> doesDivide(p, mul(a, b)) -> (doesDivide(p, a) or doesDivide(p, b))
+              isPrime(p) -> dividesInt(p, mulInt(a, b)) -> (dividesInt(p, a) or dividesInt(p, b))
             [by generalize generalize-p]
         }
       @discharge-b |
         forall b, p: Int;
-          isPrime(p) -> doesDivide(p, mul(a, b)) -> (doesDivide(p, a) or doesDivide(p, b))
+          isPrime(p) -> dividesInt(p, mulInt(a, b)) -> (dividesInt(p, a) or dividesInt(p, b))
         [by generalize generalize-b]
     }
   @conclusion |
     forall a, b, p: Int;
-      isPrime(p) -> doesDivide(p, mul(a, b)) -> (doesDivide(p, a) or doesDivide(p, b))
+      isPrime(p) -> dividesInt(p, mulInt(a, b)) -> (dividesInt(p, a) or dividesInt(p, b))
     [by generalize generalize-a]
 qed
 
@@ -893,15 +907,15 @@ qed
 // witness i < k < succ(k) or p divides the new last entry (witness i = k).
 theorem primeDividesProductImpliesMember:
   forall k: Int;
-    isNonneg(k) ->
+    nonnegInt(k) ->
     forall s: Seq; forall p: Int;
       isPrime(p) ->
-      doesDivide(p, productUpTo(s, k)) ->
-      (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i))))
+      dividesInt(p, productUpToInt(s, k)) ->
+      (exists i: Int; nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))
 proof
   // base case: k = 0 — the empty product is ONE, which no prime divides.
   @base-case-proof |
-    assume isNonneg(ZERO) {
+    assume nonnegInt(ZERO_INT) {
       @generalize-s-base |
         fix s: Seq {
           @generalize-p-base |
@@ -909,414 +923,454 @@ proof
               @given-prime-base |
                 assume isPrime(p) {
                   @given-p-divides-empty-product |
-                    assume doesDivide(p, productUpTo(s, ZERO)) {
+                    assume dividesInt(p, productUpToInt(s, ZERO_INT)) {
                       @prime-p-base |
                         isPrime(p)
                         [by hypothesis given-prime-base]
-                      @one-is-less_than-p |
-                        lessThan(ONE, p)
+                      @one-is-less-than-p |
+                        lessThanInt(ONE_INT, p)
                         [by and_lhs prime-p-base]
                       @empty-product-is-one |
-                        productUpTo(s, ZERO) = ONE
+                        productUpToInt(s, ZERO_INT) = ONE_INT
                         [using specialize productUpToZero(s)]
                       @p-divides-empty-product |
-                        doesDivide(p, productUpTo(s, ZERO))
+                        dividesInt(p, productUpToInt(s, ZERO_INT))
                         [by hypothesis given-p-divides-empty-product]
                       @p-divides-one |
-                        doesDivide(p, ONE)
+                        dividesInt(p, ONE_INT)
                         [by rewrite empty-product-is-one p-divides-empty-product]
-                      @zero-less_than-one-less_than-p |
-                        lessThan(ZERO, ONE) -> lessThan(ONE, p) -> lessThan(ZERO, p)
-                        [using specialize lessThanTransitive(ZERO, ONE, p)]
-                      @zero-less_than-one |
-                        lessThan(ZERO, ONE)
+                      @zero-less-than-one-less-than-p |
+                        lessThanInt(ZERO_INT, ONE_INT) ->
+                        lessThanInt(ONE_INT, p) ->
+                        lessThanInt(ZERO_INT, p)
+                        [using specialize lessThanTransitive(ZERO_INT, ONE_INT, p)]
+                      @zero-less-than-one |
+                        lessThanInt(ZERO_INT, ONE_INT)
                         [by cite zeroLessThanOne]
-                      @zero-less_than-p |
-                        lessThan(ZERO, p)
-                        [using tautology zero-less_than-one-less_than-p zero-less_than-one
-                          one-is-less_than-p]
+                      @zero-less-than-p |
+                        lessThanInt(ZERO_INT, p)
+                        [using tautology zero-less-than-one-less-than-p zero-less-than-one
+                          one-is-less-than-p]
                       @p-at-most-one |
-                        lessOrEqual(p, ONE)
-                        [using specialize divisorAtMost(p, ONE) zero-less_than-p zero-less_than-one
-                          p-divides-one]
-                      @p-less_than-one-or-equals-one |
-                        lessThan(p, ONE) or p = ONE
-                        [using specialize lessOrEqualSplit(p, ONE) p-at-most-one]
-                      @one-not-less_than-one |
-                        not lessThan(ONE, ONE)
-                        [using specialize lessThanIrreflexive(ONE)]
-                      // both branches contradict less_than(ONE, p).
-                      @when-p-less_than-one |
-                        assume lessThan(p, ONE) {
-                          @p-less_than-one |
-                            lessThan(p, ONE)
-                            [by hypothesis when-p-less_than-one]
-                          @one-less_than-p-less_than-one |
-                            lessThan(ONE, p) -> lessThan(p, ONE) -> lessThan(ONE, ONE)
-                            [using specialize lessThanTransitive(ONE, p, ONE)]
-                          @one-less_than-one |
-                            lessThan(ONE, ONE)
-                            [using tautology one-less_than-p-less_than-one one-is-less_than-p
-                              p-less_than-one]
+                        lessOrEqualInt(p, ONE_INT)
+                        [using specialize divisorAtMost(p, ONE_INT) zero-less-than-p
+                          zero-less-than-one p-divides-one]
+                      @p-less-than-one-or-equals-one |
+                        lessThanInt(p, ONE_INT) or p = ONE_INT
+                        [using specialize lessOrEqualSplit(p, ONE_INT) p-at-most-one]
+                      @one-not-less-than-one |
+                        not lessThanInt(ONE_INT, ONE_INT)
+                        [using specialize lessThanIrreflexive(ONE_INT)]
+                      // both branches contradict lessThan(ONE, p).
+                      @when-p-less-than-one |
+                        assume lessThanInt(p, ONE_INT) {
+                          @p-less-than-one |
+                            lessThanInt(p, ONE_INT)
+                            [by hypothesis when-p-less-than-one]
+                          @one-less-than-p-less-than-one |
+                            lessThanInt(ONE_INT, p) ->
+                            lessThanInt(p, ONE_INT) ->
+                            lessThanInt(ONE_INT, ONE_INT)
+                            [using specialize lessThanTransitive(ONE_INT, p, ONE_INT)]
+                          @one-less-than-one |
+                            lessThanInt(ONE_INT, ONE_INT)
+                            [using tautology one-less-than-p-less-than-one one-is-less-than-p
+                              p-less-than-one]
                           @conclusion-empty-witness-below |
                             exists i: Int;
-                              isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i)))
-                            [by ex_falso one-less_than-one one-not-less_than-one]
+                              nonnegInt(i) and
+                              (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i)))
+                            [by ex_falso one-less-than-one one-not-less-than-one]
                         }
                       @when-p-equals-one |
-                        assume p = ONE {
+                        assume p = ONE_INT {
                           @p-equals-one |
-                            p = ONE
+                            p = ONE_INT
                             [by hypothesis when-p-equals-one]
-                          @one-less_than-one-from-p |
-                            lessThan(ONE, ONE)
-                            [by rewrite p-equals-one one-is-less_than-p]
+                          @one-less-than-one-from-p |
+                            lessThanInt(ONE_INT, ONE_INT)
+                            [by rewrite p-equals-one one-is-less-than-p]
                           @conclusion-empty-witness-equal |
                             exists i: Int;
-                              isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i)))
-                            [by ex_falso one-less_than-one-from-p one-not-less_than-one]
+                              nonnegInt(i) and
+                              (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i)))
+                            [by ex_falso one-less-than-one-from-p one-not-less-than-one]
                         }
-                      @some-entry-below-zero-divides |
+                      @conclusion-an-entry-below-zero-divides |
                         exists i: Int;
-                          isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i)))
-                        [by common_conclusion p-less_than-one-or-equals-one when-p-less_than-one
+                          nonnegInt(i) and
+                          (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i)))
+                        [by common_conclusion p-less-than-one-or-equals-one when-p-less-than-one
                           when-p-equals-one]
                     }
-                  @p-divides-empty-gives-witness |
-                    doesDivide(p, productUpTo(s, ZERO)) ->
-                    (exists i: Int; isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i))))
+                  @p-divides-empty-product-implies-a-witness |
+                    dividesInt(p, productUpToInt(s, ZERO_INT)) ->
+                    (exists i: Int;
+                       nonnegInt(i) and
+                       (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i))))
                     [by discharge given-p-divides-empty-product]
                 }
-              @prime-gives-empty-witness |
+              @prime-implies-an-empty-product-witness |
                 isPrime(p) ->
-                doesDivide(p, productUpTo(s, ZERO)) ->
-                (exists i: Int; isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i))))
+                dividesInt(p, productUpToInt(s, ZERO_INT)) ->
+                (exists i: Int;
+                   nonnegInt(i) and (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i))))
                 [by discharge given-prime-base]
             }
-          @empty-product-claim-for-all-p |
+          @discharge-p-base |
             forall p: Int;
               isPrime(p) ->
-              doesDivide(p, productUpTo(s, ZERO)) ->
-              (exists i: Int; isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i))))
+              dividesInt(p, productUpToInt(s, ZERO_INT)) ->
+              (exists i: Int;
+                 nonnegInt(i) and (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i))))
             [by generalize generalize-p-base]
         }
-      @empty-product-claim-for-all-s |
+      @discharge-s-base |
         forall s: Seq; forall p: Int;
           isPrime(p) ->
-          doesDivide(p, productUpTo(s, ZERO)) ->
-          (exists i: Int; isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i))))
+          dividesInt(p, productUpToInt(s, ZERO_INT)) ->
+          (exists i: Int;
+             nonnegInt(i) and (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i))))
         [by generalize generalize-s-base]
     }
   @base-case |
-    isNonneg(ZERO) ->
+    nonnegInt(ZERO_INT) ->
     (forall s: Seq; forall p: Int;
        isPrime(p) ->
-       doesDivide(p, productUpTo(s, ZERO)) ->
-       (exists i: Int; isNonneg(i) and (lessThan(i, ZERO) and doesDivide(p, at(s, i)))))
+       dividesInt(p, productUpToInt(s, ZERO_INT)) ->
+       (exists i: Int;
+          nonnegInt(i) and (lessThanInt(i, ZERO_INT) and dividesInt(p, atIntSeq(s, i)))))
     [by discharge base-case-proof]
   // inductive step: from the claim at k, derive it at succ(k).
   @induction-step |
     fix k: Int {
       @given-k-nonneg |
-        assume isNonneg(k) {
+        assume nonnegInt(k) {
           @k-nonneg |
-            isNonneg(k)
+            nonnegInt(k)
             [by hypothesis given-k-nonneg]
           @given-inductive-hypothesis |
-            assume isNonneg(k) ->
+            assume nonnegInt(k) ->
               (forall s: Seq; forall p: Int;
                  isPrime(p) ->
-                 doesDivide(p, productUpTo(s, k)) ->
-                 (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i))))) {
+                 dividesInt(p, productUpToInt(s, k)) ->
+                 (exists i: Int;
+                    nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))) {
               @guarded-inductive-hypothesis |
-                isNonneg(k) ->
+                nonnegInt(k) ->
                 (forall s: Seq; forall p: Int;
                    isPrime(p) ->
-                   doesDivide(p, productUpTo(s, k)) ->
-                   (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))))
+                   dividesInt(p, productUpToInt(s, k)) ->
+                   (exists i: Int;
+                      nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i)))))
                 [by hypothesis given-inductive-hypothesis]
               @inductive-hypothesis |
                 forall s: Seq; forall p: Int;
                   isPrime(p) ->
-                  doesDivide(p, productUpTo(s, k)) ->
-                  (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i))))
+                  dividesInt(p, productUpToInt(s, k)) ->
+                  (exists i: Int;
+                     nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))
                 [by modus_ponens guarded-inductive-hypothesis k-nonneg]
-              @k-less_than-succ-k |
-                lessThan(k, succ(k))
+              @k-less-than-succ-k |
+                lessThanInt(k, succInt(k))
                 [using specialize lessThanSelf(k)]
               @given-succ-k-nonneg |
-                assume isNonneg(succ(k)) {
-                  @claim-at-succ-k |
-                    fix s: Seq {
-                      @generalize-p-step |
-                        fix p: Int {
+                assume nonnegInt(succInt(k)) {
+                  @generalize-s2-step |
+                    fix s2: Seq {
+                      @generalize-p2-step |
+                        fix p2: Int {
                           @given-prime-step |
-                            assume isPrime(p) {
-                              @prime-p |
-                                isPrime(p)
+                            assume isPrime(p2) {
+                              @prime-p2 |
+                                isPrime(p2)
                                 [by hypothesis given-prime-step]
-                              @given-p-divides-succ-product |
-                                assume doesDivide(p, productUpTo(s, succ(k))) {
-                                  @p-divides-succ-product |
-                                    doesDivide(p, productUpTo(s, succ(k)))
-                                    [by hypothesis given-p-divides-succ-product]
+                              @given-p2-divides-succ-product |
+                                assume dividesInt(p2, productUpToInt(s2, succInt(k))) {
+                                  @p2-divides-succ-product |
+                                    dividesInt(p2, productUpToInt(s2, succInt(k)))
+                                    [by hypothesis given-p2-divides-succ-product]
                                   @successor-product-splits |
-                                    productUpTo(s, succ(k)) = mul(productUpTo(s, k), at(s, k))
-                                    [using specialize productUpToSucc(s, k) k-nonneg]
-                                  @p-divides-product-times-last |
-                                    doesDivide(p, mul(productUpTo(s, k), at(s, k)))
-                                    [by rewrite successor-product-splits p-divides-succ-product]
-                                  @p-divides-product-or-last |
-                                    doesDivide(p, productUpTo(s, k)) or doesDivide(p, at(s, k))
-                                    [using specialize euclidsLemma(productUpTo(s, k), at(s, k), p)
-                                      prime-p p-divides-product-times-last]
-                                  // case 1: p divides the length-k product — the IH gives i < k < succ(k).
-                                  @when-p-divides-product |
-                                    assume doesDivide(p, productUpTo(s, k)) {
-                                      @p-divides-product |
-                                        doesDivide(p, productUpTo(s, k))
-                                        [by hypothesis when-p-divides-product]
-                                      @inductive-hypothesis-at-s-p |
-                                        isPrime(p) ->
-                                        doesDivide(p, productUpTo(s, k)) ->
+                                    productUpToInt(s2, succInt(k)) =
+                                      mulInt(productUpToInt(s2, k), atIntSeq(s2, k))
+                                    [using specialize productUpToSucc(s2, k) k-nonneg]
+                                  @p2-divides-product-times-last |
+                                    dividesInt(p2, mulInt(productUpToInt(s2, k), atIntSeq(s2, k)))
+                                    [by rewrite successor-product-splits p2-divides-succ-product]
+                                  @p2-divides-product-or-last |
+                                    dividesInt(p2, productUpToInt(s2, k)) or
+                                    dividesInt(p2, atIntSeq(s2, k))
+                                    [using specialize euclidsLemma(productUpToInt(s2, k),
+                                      atIntSeq(s2, k), p2) prime-p2 p2-divides-product-times-last]
+                                  // case 1: p2 divides the length-k product — the IH gives i < k < succ(k).
+                                  @when-p2-divides-product |
+                                    assume dividesInt(p2, productUpToInt(s2, k)) {
+                                      @p2-divides-product |
+                                        dividesInt(p2, productUpToInt(s2, k))
+                                        [by hypothesis when-p2-divides-product]
+                                      @inductive-hypothesis-at-s2-p2 |
+                                        isPrime(p2) ->
+                                        dividesInt(p2, productUpToInt(s2, k)) ->
                                         (exists i: Int;
-                                           isNonneg(i) and
-                                           (lessThan(i, k) and doesDivide(p, at(s, i))))
-                                        [by apply_at(s, p) inductive-hypothesis]
+                                           nonnegInt(i) and
+                                           (lessThanInt(i, k) and dividesInt(p2, atIntSeq(s2, i))))
+                                        [by apply_at(s2, p2) inductive-hypothesis]
                                       @earlier-entry-exists |
                                         exists i: Int;
-                                          isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))
-                                        [using tautology inductive-hypothesis-at-s-p prime-p
-                                          p-divides-product]
+                                          nonnegInt(i) and
+                                          (lessThanInt(i, k) and dividesInt(p2, atIntSeq(s2, i)))
+                                        [using tautology inductive-hypothesis-at-s2-p2 prime-p2
+                                          p2-divides-product]
                                       @with-earlier-entry-index |
                                         unpack earlier: Int from earlier-entry-exists {
-                                          @entry-earlier-nonneg-less_than-k-divides |
-                                            isNonneg(earlier) and
-                                            (lessThan(earlier, k) and doesDivide(p, at(s, earlier)))
+                                          @entry-earlier-nonneg-less-than-k-divides |
+                                            nonnegInt(earlier) and
+                                            (lessThanInt(earlier, k) and
+                                             dividesInt(p2, atIntSeq(s2, earlier)))
                                             [by hypothesis with-earlier-entry-index]
-                                          @earlier-less_than-k |
-                                            lessThan(earlier, k)
-                                            [using tautology entry-earlier-nonneg-less_than-k-divides]
-                                          @earlier-less_than-succ-k |
-                                            lessThan(earlier, succ(k))
+                                          @earlier-less-than-k |
+                                            lessThanInt(earlier, k)
+                                            [using tautology entry-earlier-nonneg-less-than-k-divides]
+                                          @earlier-less-than-succ-k |
+                                            lessThanInt(earlier, succInt(k))
                                             [using specialize lessThanSuccRight(earlier, k)
-                                              earlier-less_than-k]
-                                          @entry-earlier-nonneg-less_than-succ-k-divides |
-                                            isNonneg(earlier) and
-                                            (lessThan(earlier, succ(k)) and
-                                             doesDivide(p, at(s, earlier)))
-                                            [using tautology entry-earlier-nonneg-less_than-k-divides
-                                              earlier-less_than-succ-k]
+                                              earlier-less-than-k]
+                                          @entry-earlier-nonneg-less-than-succ-k-divides |
+                                            nonnegInt(earlier) and
+                                            (lessThanInt(earlier, succInt(k)) and
+                                             dividesInt(p2, atIntSeq(s2, earlier)))
+                                            [using tautology entry-earlier-nonneg-less-than-k-divides
+                                              earlier-less-than-succ-k]
                                           @conclusion-earlier-witness |
                                             exists i: Int;
-                                              isNonneg(i) and
-                                              (lessThan(i, succ(k)) and doesDivide(p, at(s, i)))
+                                              nonnegInt(i) and
+                                              (lessThanInt(i, succInt(k)) and
+                                               dividesInt(p2, atIntSeq(s2, i)))
                                             [by witness(earlier)
-                                              entry-earlier-nonneg-less_than-succ-k-divides]
+                                              entry-earlier-nonneg-less-than-succ-k-divides]
                                         }
-                                      @earlier-entry-less_than-succ-k |
+                                      @conclusion-an-earlier-entry-divides |
                                         exists i: Int;
-                                          isNonneg(i) and
-                                          (lessThan(i, succ(k)) and doesDivide(p, at(s, i)))
+                                          nonnegInt(i) and
+                                          (lessThanInt(i, succInt(k)) and
+                                           dividesInt(p2, atIntSeq(s2, i)))
                                         [by unpacked with-earlier-entry-index]
                                     }
-                                  // case 2: p divides the new last entry — witness i = k.
-                                  @when-p-divides-last |
-                                    assume doesDivide(p, at(s, k)) {
-                                      @p-divides-last |
-                                        doesDivide(p, at(s, k))
-                                        [by hypothesis when-p-divides-last]
-                                      @k-nonneg-less_than-succ-k-divides |
-                                        isNonneg(k) and
-                                        (lessThan(k, succ(k)) and doesDivide(p, at(s, k)))
-                                        [using tautology k-nonneg k-less_than-succ-k p-divides-last]
+                                  // case 2: p2 divides the new last entry — witness i = k.
+                                  @when-p2-divides-last |
+                                    assume dividesInt(p2, atIntSeq(s2, k)) {
+                                      @p2-divides-last |
+                                        dividesInt(p2, atIntSeq(s2, k))
+                                        [by hypothesis when-p2-divides-last]
+                                      @k-nonneg-less-than-succ-k-divides |
+                                        nonnegInt(k) and
+                                        (lessThanInt(k, succInt(k)) and
+                                         dividesInt(p2, atIntSeq(s2, k)))
+                                        [using tautology k-nonneg k-less-than-succ-k
+                                          p2-divides-last]
                                       @conclusion-last-entry-witness |
                                         exists i: Int;
-                                          isNonneg(i) and
-                                          (lessThan(i, succ(k)) and doesDivide(p, at(s, i)))
-                                        [by witness(k) k-nonneg-less_than-succ-k-divides]
+                                          nonnegInt(i) and
+                                          (lessThanInt(i, succInt(k)) and
+                                           dividesInt(p2, atIntSeq(s2, i)))
+                                        [by witness(k) k-nonneg-less-than-succ-k-divides]
                                     }
-                                  @entry-less_than-succ-k-divides |
+                                  @conclusion-entry-less-than-succ-k-divides |
                                     exists i: Int;
-                                      isNonneg(i) and
-                                      (lessThan(i, succ(k)) and doesDivide(p, at(s, i)))
-                                    [by common_conclusion p-divides-product-or-last
-                                      when-p-divides-product when-p-divides-last]
+                                      nonnegInt(i) and
+                                      (lessThanInt(i, succInt(k)) and
+                                       dividesInt(p2, atIntSeq(s2, i)))
+                                    [by common_conclusion p2-divides-product-or-last
+                                      when-p2-divides-product when-p2-divides-last]
                                 }
-                              @p-divides-succ-product-gives-witness |
-                                doesDivide(p, productUpTo(s, succ(k))) ->
+                              @p2-divides-succ-product-implies-a-witness |
+                                dividesInt(p2, productUpToInt(s2, succInt(k))) ->
                                 (exists i: Int;
-                                   isNonneg(i) and
-                                   (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))
-                                [by discharge given-p-divides-succ-product]
+                                   nonnegInt(i) and
+                                   (lessThanInt(i, succInt(k)) and dividesInt(p2, atIntSeq(s2, i))))
+                                [by discharge given-p2-divides-succ-product]
                             }
-                          @prime-gives-succ-witness |
-                            isPrime(p) ->
-                            doesDivide(p, productUpTo(s, succ(k))) ->
+                          @prime-implies-a-succ-witness |
+                            isPrime(p2) ->
+                            dividesInt(p2, productUpToInt(s2, succInt(k))) ->
                             (exists i: Int;
-                               isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))
+                               nonnegInt(i) and
+                               (lessThanInt(i, succInt(k)) and dividesInt(p2, atIntSeq(s2, i))))
                             [by discharge given-prime-step]
                         }
-                      @succ-product-claim-for-all-p |
-                        forall p: Int;
-                          isPrime(p) ->
-                          doesDivide(p, productUpTo(s, succ(k))) ->
+                      @discharge-p2-step |
+                        forall p2: Int;
+                          isPrime(p2) ->
+                          dividesInt(p2, productUpToInt(s2, succInt(k))) ->
                           (exists i: Int;
-                             isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))
-                        [by generalize generalize-p-step]
+                             nonnegInt(i) and
+                             (lessThanInt(i, succInt(k)) and dividesInt(p2, atIntSeq(s2, i))))
+                        [by generalize generalize-p2-step]
                     }
-                  @claim-at-succ-k-for-all-s |
+                  @discharge-s2-step |
                     forall s: Seq; forall p: Int;
                       isPrime(p) ->
-                      doesDivide(p, productUpTo(s, succ(k))) ->
+                      dividesInt(p, productUpToInt(s, succInt(k))) ->
                       (exists i: Int;
-                         isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))
-                    [by generalize claim-at-succ-k]
+                         nonnegInt(i) and
+                         (lessThanInt(i, succInt(k)) and dividesInt(p, atIntSeq(s, i))))
+                    [by generalize generalize-s2-step]
                 }
               @guarded-claim-at-succ-k |
-                isNonneg(succ(k)) ->
+                nonnegInt(succInt(k)) ->
                 (forall s: Seq; forall p: Int;
                    isPrime(p) ->
-                   doesDivide(p, productUpTo(s, succ(k))) ->
+                   dividesInt(p, productUpToInt(s, succInt(k))) ->
                    (exists i: Int;
-                      isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i)))))
+                      nonnegInt(i) and
+                      (lessThanInt(i, succInt(k)) and dividesInt(p, atIntSeq(s, i)))))
                 [by discharge given-succ-k-nonneg]
             }
-          @hypothesis-at-k-gives-claim-at-succ-k |
-            (isNonneg(k) ->
+          @hypothesis-at-k-implies-claim-at-succ-k |
+            (nonnegInt(k) ->
              (forall s: Seq; forall p: Int;
                 isPrime(p) ->
-                doesDivide(p, productUpTo(s, k)) ->
-                (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))))) ->
-            (isNonneg(succ(k)) ->
-             (forall s: Seq; forall p: Int;
-                isPrime(p) ->
-                doesDivide(p, productUpTo(s, succ(k))) ->
+                dividesInt(p, productUpToInt(s, k)) ->
                 (exists i: Int;
-                   isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))))
+                   nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i)))))) ->
+            (nonnegInt(succInt(k)) ->
+             (forall s: Seq; forall p: Int;
+                isPrime(p) ->
+                dividesInt(p, productUpToInt(s, succInt(k))) ->
+                (exists i: Int;
+                   nonnegInt(i) and
+                   (lessThanInt(i, succInt(k)) and dividesInt(p, atIntSeq(s, i))))))
             [by discharge given-inductive-hypothesis]
         }
       @induction-step-at-k |
-        isNonneg(k) ->
-        (isNonneg(k) ->
+        nonnegInt(k) ->
+        (nonnegInt(k) ->
          (forall s: Seq; forall p: Int;
             isPrime(p) ->
-            doesDivide(p, productUpTo(s, k)) ->
-            (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))))) ->
-        (isNonneg(succ(k)) ->
+            dividesInt(p, productUpToInt(s, k)) ->
+            (exists i: Int;
+               nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i)))))) ->
+        (nonnegInt(succInt(k)) ->
          (forall s: Seq; forall p: Int;
             isPrime(p) ->
-            doesDivide(p, productUpTo(s, succ(k))) ->
-            (exists i: Int; isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))))
+            dividesInt(p, productUpToInt(s, succInt(k))) ->
+            (exists i: Int;
+               nonnegInt(i) and (lessThanInt(i, succInt(k)) and dividesInt(p, atIntSeq(s, i))))))
         [by discharge given-k-nonneg]
     }
   @induction-step-for-all-k |
     forall k: Int;
-      isNonneg(k) ->
-      (isNonneg(k) ->
+      nonnegInt(k) ->
+      (nonnegInt(k) ->
        (forall s: Seq; forall p: Int;
           isPrime(p) ->
-          doesDivide(p, productUpTo(s, k)) ->
-          (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))))) ->
-      (isNonneg(succ(k)) ->
+          dividesInt(p, productUpToInt(s, k)) ->
+          (exists i: Int;
+             nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i)))))) ->
+      (nonnegInt(succInt(k)) ->
        (forall s: Seq; forall p: Int;
           isPrime(p) ->
-          doesDivide(p, productUpTo(s, succ(k))) ->
-          (exists i: Int; isNonneg(i) and (lessThan(i, succ(k)) and doesDivide(p, at(s, i))))))
+          dividesInt(p, productUpToInt(s, succInt(k))) ->
+          (exists i: Int;
+             nonnegInt(i) and (lessThanInt(i, succInt(k)) and dividesInt(p, atIntSeq(s, i))))))
     [by generalize induction-step]
   // nonnegInduction on the guard-inclusive predicate yields, for nonneg k, the
   // guarded predicate is_nonneg(k) -> BODY[k]; a nonneg k discharges the guard.
   @guarded-claim-on-nonnegs |
     forall k: Int;
-      isNonneg(k) ->
-      (isNonneg(k) ->
+      nonnegInt(k) ->
+      (nonnegInt(k) ->
        (forall s: Seq; forall p: Int;
           isPrime(p) ->
-          doesDivide(p, productUpTo(s, k)) ->
-          (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i))))))
+          dividesInt(p, productUpToInt(s, k)) ->
+          (exists i: Int; nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))))
     [using instantiation nonnegInduction(
       (fun k: Int =>
-         isNonneg(k) ->
+         nonnegInt(k) ->
          (forall s: Seq; forall p: Int;
             isPrime(p) ->
-            doesDivide(p, productUpTo(s, k)) ->
-            (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))))))
-      base-case induction-step-for-all-k]
-  @collapse-double-guard |
+            dividesInt(p, productUpToInt(s, k)) ->
+            (exists i: Int;
+               nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))))) base-case
+      induction-step-for-all-k]
+  @generalize-k-final |
     fix k: Int {
       @given-k-nonneg-final |
-        assume isNonneg(k) {
+        assume nonnegInt(k) {
           @k-nonneg-final |
-            isNonneg(k)
+            nonnegInt(k)
             [by hypothesis given-k-nonneg-final]
           @claim-at-k |
             forall s: Seq; forall p: Int;
               isPrime(p) ->
-              doesDivide(p, productUpTo(s, k)) ->
-              (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i))))
+              dividesInt(p, productUpToInt(s, k)) ->
+              (exists i: Int;
+                 nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))
             [using specialize guarded-claim-on-nonnegs(k) k-nonneg-final k-nonneg-final]
         }
-      @k-nonneg-gives-claim |
-        isNonneg(k) ->
+      @k-nonneg-implies-claim |
+        nonnegInt(k) ->
         (forall s: Seq; forall p: Int;
            isPrime(p) ->
-           doesDivide(p, productUpTo(s, k)) ->
-           (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i)))))
+           dividesInt(p, productUpToInt(s, k)) ->
+           (exists i: Int; nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i)))))
         [by discharge given-k-nonneg-final]
     }
   @conclusion |
     forall k: Int;
-      isNonneg(k) ->
+      nonnegInt(k) ->
       forall s: Seq; forall p: Int;
         isPrime(p) ->
-        doesDivide(p, productUpTo(s, k)) ->
-        (exists i: Int; isNonneg(i) and (lessThan(i, k) and doesDivide(p, at(s, i))))
-    [by generalize collapse-double-guard]
+        dividesInt(p, productUpToInt(s, k)) ->
+        (exists i: Int; nonnegInt(i) and (lessThanInt(i, k) and dividesInt(p, atIntSeq(s, i))))
+    [by generalize generalize-k-final]
 qed
 
 // Every integer greater than one has a prime factor — re-exported from the
 // sequence library (proved there by strong induction), restated with `isPrime`.
 theorem primeFactorExists:
-  forall n: Int; lessThan(ONE, n) -> exists p: Int; isPrime(p) and doesDivide(p, n)
+  forall n: Int; lessThanInt(ONE_INT, n) -> exists p: Int; isPrime(p) and dividesInt(p, n)
 proof
   @generalize-n |
     fix n: Int {
-      @given-one-less_than-n |
-        assume lessThan(ONE, n) {
-          @one-less_than-n |
-            lessThan(ONE, n)
-            [by hypothesis given-one-less_than-n]
+      @given-one-less-than-n |
+        assume lessThanInt(ONE_INT, n) {
+          @one-less-than-n |
+            lessThanInt(ONE_INT, n)
+            [by hypothesis given-one-less-than-n]
           @sequence-prime-factor |
             forall m: Int;
-              lessThan(ONE, m) ->
+              lessThanInt(ONE_INT, m) ->
               exists p: Int;
-                (lessThan(ONE, p) and
-                 (forall d: Int; lessThan(ZERO, d) -> doesDivide(d, p) -> (d = ONE or d = p))) and
-                doesDivide(p, m)
+                (lessThanInt(ONE_INT, p) and
+                 (forall d: Int;
+                    lessThanInt(ZERO_INT, d) -> dividesInt(d, p) -> (d = ONE_INT or d = p))) and
+                dividesInt(p, m)
             [by cite sequencePrimeFactorExists]
-          @prime-factor-of-n-if |
-            lessThan(ONE, n) ->
+          @sequence-prime-factor-exists-at-n |
+            lessThanInt(ONE_INT, n) ->
             exists p: Int;
-              (lessThan(ONE, p) and
-               (forall d: Int; lessThan(ZERO, d) -> doesDivide(d, p) -> (d = ONE or d = p))) and
-              doesDivide(p, n)
+              (lessThanInt(ONE_INT, p) and
+               (forall d: Int;
+                  lessThanInt(ZERO_INT, d) -> dividesInt(d, p) -> (d = ONE_INT or d = p))) and
+              dividesInt(p, n)
             [by apply_at(n) sequence-prime-factor]
           @prime-factor-of-n |
-            exists p: Int; isPrime(p) and doesDivide(p, n)
-            [by modus_ponens prime-factor-of-n-if one-less_than-n]
+            exists p: Int; isPrime(p) and dividesInt(p, n)
+            [by modus_ponens sequence-prime-factor-exists-at-n one-less-than-n]
         }
-      @one-less_than-n-gives-factor |
-        lessThan(ONE, n) -> exists p: Int; isPrime(p) and doesDivide(p, n)
-        [by discharge given-one-less_than-n]
+      @one-less-than-n-implies-a-factor |
+        lessThanInt(ONE_INT, n) -> exists p: Int; isPrime(p) and dividesInt(p, n)
+        [by discharge given-one-less-than-n]
     }
   @conclusion |
-    forall n: Int; lessThan(ONE, n) -> exists p: Int; isPrime(p) and doesDivide(p, n)
+    forall n: Int; lessThanInt(ONE_INT, n) -> exists p: Int; isPrime(p) and dividesInt(p, n)
     [by generalize generalize-n]
 qed
 
 // A prime cannot divide one: if p | 1 with p > 1 then p ≤ 1 (divisorAtMost),
 // which either puts p below one or equal to one — both contradict p > 1.
-theorem primeDoesNotDivideOne: forall p: Int; isPrime(p) -> (not doesDivide(p, ONE))
+theorem primeDoesNotDivideOne: forall p: Int; isPrime(p) -> (not dividesInt(p, ONE_INT))
 proof
   @generalize-p |
     fix p: Int {
@@ -1325,76 +1379,80 @@ proof
           @p-prime |
             isPrime(p)
             [by hypothesis given-p-prime]
-          @one-less_than-p |
-            lessThan(ONE, p)
+          @one-less-than-p |
+            lessThanInt(ONE_INT, p)
             [by and_lhs p-prime]
-          @assume-p-divides-one |
-            assume doesDivide(p, ONE) {
+          @given-p-divides-one |
+            assume dividesInt(p, ONE_INT) {
               @p-divides-one |
-                doesDivide(p, ONE)
-                [by hypothesis assume-p-divides-one]
-              @zero-less_than-one-less_than-p |
-                lessThan(ZERO, ONE) -> lessThan(ONE, p) -> lessThan(ZERO, p)
-                [using specialize lessThanTransitive(ZERO, ONE, p)]
-              @zero-less_than-one |
-                lessThan(ZERO, ONE)
+                dividesInt(p, ONE_INT)
+                [by hypothesis given-p-divides-one]
+              @zero-less-than-one-less-than-p |
+                lessThanInt(ZERO_INT, ONE_INT) ->
+                lessThanInt(ONE_INT, p) ->
+                lessThanInt(ZERO_INT, p)
+                [using specialize lessThanTransitive(ZERO_INT, ONE_INT, p)]
+              @zero-less-than-one |
+                lessThanInt(ZERO_INT, ONE_INT)
                 [by cite zeroLessThanOne]
-              @zero-less_than-p |
-                lessThan(ZERO, p)
-                [using tautology zero-less_than-one-less_than-p zero-less_than-one one-less_than-p]
+              @zero-less-than-p |
+                lessThanInt(ZERO_INT, p)
+                [using tautology zero-less-than-one-less-than-p zero-less-than-one one-less-than-p]
               @p-at-most-one |
-                lessOrEqual(p, ONE)
-                [using specialize divisorAtMost(p, ONE) zero-less_than-p zero-less_than-one
+                lessOrEqualInt(p, ONE_INT)
+                [using specialize divisorAtMost(p, ONE_INT) zero-less-than-p zero-less-than-one
                   p-divides-one]
-              @p-less_than-one-or-equals-one |
-                lessThan(p, ONE) or p = ONE
-                [using specialize lessOrEqualSplit(p, ONE) p-at-most-one]
-              @one-not-less_than-one |
-                not lessThan(ONE, ONE)
-                [using specialize lessThanIrreflexive(ONE)]
-              // both branches contradict less_than(ONE, p).
-              @when-p-less_than-one |
-                assume lessThan(p, ONE) {
-                  @p-less_than-one |
-                    lessThan(p, ONE)
-                    [by hypothesis when-p-less_than-one]
-                  @one-less_than-p-less_than-one |
-                    lessThan(ONE, p) -> lessThan(p, ONE) -> lessThan(ONE, ONE)
-                    [using specialize lessThanTransitive(ONE, p, ONE)]
+              @p-less-than-one-or-equals-one |
+                lessThanInt(p, ONE_INT) or p = ONE_INT
+                [using specialize lessOrEqualSplit(p, ONE_INT) p-at-most-one]
+              @one-not-less-than-one |
+                not lessThanInt(ONE_INT, ONE_INT)
+                [using specialize lessThanIrreflexive(ONE_INT)]
+              // both branches contradict lessThan(ONE, p).
+              @when-p-less-than-one |
+                assume lessThanInt(p, ONE_INT) {
+                  @p-less-than-one |
+                    lessThanInt(p, ONE_INT)
+                    [by hypothesis when-p-less-than-one]
+                  @one-less-than-p-less-than-one |
+                    lessThanInt(ONE_INT, p) ->
+                    lessThanInt(p, ONE_INT) ->
+                    lessThanInt(ONE_INT, ONE_INT)
+                    [using specialize lessThanTransitive(ONE_INT, p, ONE_INT)]
                   @conclusion-below-one |
-                    lessThan(ONE, ONE)
-                    [using tautology one-less_than-p-less_than-one one-less_than-p p-less_than-one]
+                    lessThanInt(ONE_INT, ONE_INT)
+                    [using tautology one-less-than-p-less-than-one one-less-than-p p-less-than-one]
                 }
               @when-p-equals-one |
-                assume p = ONE {
+                assume p = ONE_INT {
                   @p-equals-one |
-                    p = ONE
+                    p = ONE_INT
                     [by hypothesis when-p-equals-one]
                   @conclusion-equal-one |
-                    lessThan(ONE, ONE)
-                    [by rewrite p-equals-one one-less_than-p]
+                    lessThanInt(ONE_INT, ONE_INT)
+                    [by rewrite p-equals-one one-less-than-p]
                 }
-              @one-less_than-one-either-way |
-                lessThan(ONE, ONE)
-                [by common_conclusion p-less_than-one-or-equals-one when-p-less_than-one
+              @one-less-than-one-either-way |
+                lessThanInt(ONE_INT, ONE_INT)
+                [by common_conclusion p-less-than-one-or-equals-one when-p-less-than-one
                   when-p-equals-one]
-              @contradiction |
-                not doesDivide(p, ONE)
-                [by ex_falso one-less_than-one-either-way one-not-less_than-one]
+              @conclusion-p-does-not-divide-one |
+                not dividesInt(p, ONE_INT)
+                [by ex_falso one-less-than-one-either-way one-not-less-than-one]
             }
-          @p-does-not-divide-one |
-            doesDivide(p, ONE) -> (not doesDivide(p, ONE))
-            [by discharge assume-p-divides-one]
+          @p-divides-one-implies-p-does-not-divide-one |
+            dividesInt(p, ONE_INT) -> (not dividesInt(p, ONE_INT))
+            [by discharge given-p-divides-one]
           @not-p-divides-one |
-            not doesDivide(p, ONE)
-            [using tautology p-does-not-divide-one]
+            not dividesInt(p, ONE_INT)
+            [using tautology p-divides-one-implies-p-does-not-divide-one]
         }
       @prime-implies-not-divides-one |
-        isPrime(p) -> (not doesDivide(p, ONE))
+        isPrime(p) -> (not dividesInt(p, ONE_INT))
         [by discharge given-p-prime]
     }
   @conclusion |
-    forall p: Int; isPrime(p) -> (not doesDivide(p, ONE))
+    forall p: Int; isPrime(p) -> (not dividesInt(p, ONE_INT))
     [by generalize generalize-p]
 qed
 
@@ -1405,171 +1463,185 @@ qed
 // against p > 1. We state the honest side condition (product > 0) as a hypothesis.
 theorem infinitudeOfPrimes:
   forall primes: Seq; forall count: Int;
-    isNonneg(count) ->
-    lessThan(ZERO, productUpTo(primes, count)) ->
-    (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
+    nonnegInt(count) ->
+    lessThanInt(ZERO_INT, productUpToInt(primes, count)) ->
+    (not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)))
 proof
   @the-subtraction-clause |
-    forall minuend, subtrahend: Int; sub(minuend, subtrahend) = add(minuend, neg(subtrahend))
-    [by definition(0) sub]
+    forall minuend, subtrahend: Int;
+      subInt(minuend, subtrahend) = addInt(minuend, negInt(subtrahend))
+    [by definition(0) subInt]
   @generalize-primes |
     fix primes: Seq {
       @generalize-count |
         fix count: Int {
           @given-count-nonneg |
-            assume isNonneg(count) {
+            assume nonnegInt(count) {
               @given-product-positive |
-                assume lessThan(ZERO, productUpTo(primes, count)) {
+                assume lessThanInt(ZERO_INT, productUpToInt(primes, count)) {
                   @product-positive |
-                    lessThan(ZERO, productUpTo(primes, count))
+                    lessThanInt(ZERO_INT, productUpToInt(primes, count))
                     [by hypothesis given-product-positive]
                   @count-nonneg |
-                    isNonneg(count)
+                    nonnegInt(count)
                     [by hypothesis given-count-nonneg]
                   // Suppose `primes` (up to `count`) enumerates every prime.
                   @given-list-is-complete |
-                    assume forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count) {
+                    assume forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count) {
                       @list-is-complete |
-                        forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)
+                        forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)
                         [by hypothesis given-list-is-complete]
                       // P = product + 1 exceeds 1: product ≥ 1 and product < product + 1.
                       @one-at-most-product-if |
-                        lessThan(ZERO, productUpTo(primes, count)) ->
-                        lessOrEqual(ONE, productUpTo(primes, count))
-                        [using specialize oneAtMostPositive(productUpTo(primes, count))]
+                        lessThanInt(ZERO_INT, productUpToInt(primes, count)) ->
+                        lessOrEqualInt(ONE_INT, productUpToInt(primes, count))
+                        [using specialize oneAtMostPositive(productUpToInt(primes, count))]
                       @one-at-most-product |
-                        lessOrEqual(ONE, productUpTo(primes, count))
+                        lessOrEqualInt(ONE_INT, productUpToInt(primes, count))
                         [by modus_ponens one-at-most-product-if product-positive]
-                      @product-less_than-succ-product |
-                        lessThan(productUpTo(primes, count), succ(productUpTo(primes, count)))
-                        [using specialize lessThanSelf(productUpTo(primes, count))]
+                      @product-less-than-succ-product |
+                        lessThanInt(productUpToInt(primes, count),
+                          succInt(productUpToInt(primes, count)))
+                        [using specialize lessThanSelf(productUpToInt(primes, count))]
                       @succ-product-is-product-plus-one |
-                        succ(productUpTo(primes, count)) = add(productUpTo(primes, count), ONE)
+                        succInt(productUpToInt(primes, count)) =
+                          addInt(productUpToInt(primes, count), ONE_INT)
                         [using simplify oneIsSuccZero addSuccRight addZeroRight]
-                      @product-less_than-big-number |
-                        lessThan(productUpTo(primes, count), add(productUpTo(primes, count), ONE))
-                        [by rewrite succ-product-is-product-plus-one product-less_than-succ-product]
-                      @one-less_than-big-number |
-                        lessThan(ONE, add(productUpTo(primes, count), ONE))
-                        [using specialize lessOrEqualThenLessThan(ONE, productUpTo(primes, count),
-                          add(productUpTo(primes, count), ONE)) one-at-most-product
-                          product-less_than-big-number]
+                      @product-less-than-big-number |
+                        lessThanInt(productUpToInt(primes, count),
+                          addInt(productUpToInt(primes, count), ONE_INT))
+                        [by rewrite succ-product-is-product-plus-one product-less-than-succ-product]
+                      @one-less-than-big-number |
+                        lessThanInt(ONE_INT, addInt(productUpToInt(primes, count), ONE_INT))
+                        [using specialize lessOrEqualThenLessThan(ONE_INT,
+                          productUpToInt(primes, count),
+                          addInt(productUpToInt(primes, count), ONE_INT)) one-at-most-product
+                          product-less-than-big-number]
                       // P has a prime factor p.
                       @big-number-has-prime-factor-if |
-                        lessThan(ONE, add(productUpTo(primes, count), ONE)) ->
+                        lessThanInt(ONE_INT, addInt(productUpToInt(primes, count), ONE_INT)) ->
                         exists p: Int;
-                          isPrime(p) and doesDivide(p, add(productUpTo(primes, count), ONE))
-                        [using specialize primeFactorExists(add(productUpTo(primes, count), ONE))]
-                      @big-number-has-prime-factor |
+                          isPrime(p) and
+                          dividesInt(p, addInt(productUpToInt(primes, count), ONE_INT))
+                        [using specialize primeFactorExists(
+                          addInt(productUpToInt(primes, count), ONE_INT))]
+                      @big-number-has-prime-factor-exists |
                         exists p: Int;
-                          isPrime(p) and doesDivide(p, add(productUpTo(primes, count), ONE))
-                        [by modus_ponens big-number-has-prime-factor-if one-less_than-big-number]
+                          isPrime(p) and
+                          dividesInt(p, addInt(productUpToInt(primes, count), ONE_INT))
+                        [by modus_ponens big-number-has-prime-factor-if one-less-than-big-number]
                       @with-prime-factor-p |
-                        unpack p: Int from big-number-has-prime-factor {
+                        unpack p: Int from big-number-has-prime-factor-exists {
                           @p-prime-and-divides-big-number |
-                            isPrime(p) and doesDivide(p, add(productUpTo(primes, count), ONE))
+                            isPrime(p) and
+                            dividesInt(p, addInt(productUpToInt(primes, count), ONE_INT))
                             [by hypothesis with-prime-factor-p]
                           @p-is-prime |
                             isPrime(p)
                             [by and_lhs p-prime-and-divides-big-number]
                           @p-divides-big-number |
-                            doesDivide(p, add(productUpTo(primes, count), ONE))
+                            dividesInt(p, addInt(productUpToInt(primes, count), ONE_INT))
                             [by and_rhs p-prime-and-divides-big-number]
                           @p-above-one |
-                            lessThan(ONE, p)
+                            lessThanInt(ONE_INT, p)
                             [by and_lhs p-is-prime]
                           // p is one of the listed primes, so p | product.
                           @p-in-list |
-                            inSeqBefore(p, primes, count)
+                            inSeqBeforeInt(p, primes, count)
                             [using specialize list-is-complete(p) p-is-prime]
                           @p-divides-product |
-                            doesDivide(p, productUpTo(primes, count))
+                            dividesInt(p, productUpToInt(primes, count))
                             [using specialize memberDividesProduct(primes, count, p) count-nonneg
                               p-in-list]
                           // p | P and p | product give p | (P − product) = p | 1.
                           @p-divides-difference |
-                            doesDivide(p,
-                              sub(add(productUpTo(primes, count), ONE), productUpTo(primes, count)))
+                            dividesInt(p,
+                              subInt(addInt(productUpToInt(primes, count), ONE_INT),
+                                productUpToInt(primes, count)))
                             [using specialize dividesSubtracts(p,
-                              add(productUpTo(primes, count), ONE), productUpTo(primes, count))
-                              p-divides-big-number p-divides-product]
+                              addInt(productUpToInt(primes, count), ONE_INT),
+                              productUpToInt(primes, count)) p-divides-big-number p-divides-product]
                           // (product + 1) − product = 1: the one elided linear identity.
                           // `simplify` closes it from oriented (terminating) ring
                           // rules — unfold `sub`, the one needed commutation as a
                           // ground fact, reassociate, cancel `product + (−product)`.
                           @product-plus-one-commuted |
-                            add(productUpTo(primes, count), ONE) =
-                              add(ONE, productUpTo(primes, count))
-                            [using specialize addIsCommutative(productUpTo(primes, count), ONE)]
+                            addInt(productUpToInt(primes, count), ONE_INT) =
+                              addInt(ONE_INT, productUpToInt(primes, count))
+                            [using specialize addIsCommutative(productUpToInt(primes, count),
+                              ONE_INT)]
                           @difference-is-one |
-                            sub(add(productUpTo(primes, count), ONE), productUpTo(primes, count)) =
-                              ONE
+                            subInt(addInt(productUpToInt(primes, count), ONE_INT),
+                              productUpToInt(primes, count)) =
+                              ONE_INT
                             [using simplify the-subtraction-clause product-plus-one-commuted
                               addIsAssociative addNegRight addZeroRight]
                           @p-divides-one |
-                            doesDivide(p, ONE)
+                            dividesInt(p, ONE_INT)
                             [by rewrite difference-is-one p-divides-difference]
-                          // p | 1 with p > 1 is impossible: p ≤ 1 < p is less_than itself.
-                          @zero-less_than-p-if-chained |
-                            lessThan(ZERO, ONE) -> lessThan(ONE, p) -> lessThan(ZERO, p)
-                            [using specialize lessThanTransitive(ZERO, ONE, p)]
-                          @zero-less_than-one |
-                            lessThan(ZERO, ONE)
+                          // p | 1 with p > 1 is impossible: p ≤ 1 < p is lessThan itself.
+                          @zero-less-than-p-if-chained |
+                            lessThanInt(ZERO_INT, ONE_INT) ->
+                            lessThanInt(ONE_INT, p) ->
+                            lessThanInt(ZERO_INT, p)
+                            [using specialize lessThanTransitive(ZERO_INT, ONE_INT, p)]
+                          @zero-less-than-one |
+                            lessThanInt(ZERO_INT, ONE_INT)
                             [by cite zeroLessThanOne]
                           @p-positive |
-                            lessThan(ZERO, p)
-                            [using tautology zero-less_than-p-if-chained zero-less_than-one
+                            lessThanInt(ZERO_INT, p)
+                            [using tautology zero-less-than-p-if-chained zero-less-than-one
                               p-above-one]
                           @p-at-most-one |
-                            lessOrEqual(p, ONE)
-                            [using specialize divisorAtMost(p, ONE) p-positive zero-less_than-one
-                              p-divides-one]
-                          @p-less_than-itself |
-                            lessThan(p, p)
-                            [using specialize lessOrEqualThenLessThan(p, ONE, p) p-at-most-one
+                            lessOrEqualInt(p, ONE_INT)
+                            [using specialize divisorAtMost(p, ONE_INT) p-positive
+                              zero-less-than-one p-divides-one]
+                          @p-less-than-itself |
+                            lessThanInt(p, p)
+                            [using specialize lessOrEqualThenLessThan(p, ONE_INT, p) p-at-most-one
                               p-above-one]
-                          @p-not-less_than-itself |
-                            not lessThan(p, p)
+                          @p-not-less-than-itself |
+                            not lessThanInt(p, p)
                             [using specialize lessThanIrreflexive(p)]
                           @contradiction |
-                            not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count))
-                            [by ex_falso p-less_than-itself p-not-less_than-itself]
+                            not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count))
+                            [by ex_falso p-less-than-itself p-not-less-than-itself]
                         }
                       @contradiction |
-                        not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count))
+                        not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count))
                         [by unpacked with-prime-factor-p]
                     }
-                  @list-complete-is-ex_falso |
-                    (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)) ->
-                    (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
+                  @list-complete-implies-a-contradiction |
+                    (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)) ->
+                    (not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)))
                     [by discharge given-list-is-complete]
                   @no-complete-finite-list |
-                    not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count))
-                    [using tautology list-complete-is-ex_falso]
+                    not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count))
+                    [using tautology list-complete-implies-a-contradiction]
                 }
               @product-positive-implies-no-complete-list |
-                lessThan(ZERO, productUpTo(primes, count)) ->
-                (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
+                lessThanInt(ZERO_INT, productUpToInt(primes, count)) ->
+                (not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)))
                 [by discharge given-product-positive]
             }
           @count-nonneg-implies-no-complete-list |
-            isNonneg(count) ->
-            lessThan(ZERO, productUpTo(primes, count)) ->
-            (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
+            nonnegInt(count) ->
+            lessThanInt(ZERO_INT, productUpToInt(primes, count)) ->
+            (not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)))
             [by discharge given-count-nonneg]
         }
       @discharge-count |
         forall count: Int;
-          isNonneg(count) ->
-          lessThan(ZERO, productUpTo(primes, count)) ->
-          (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
+          nonnegInt(count) ->
+          lessThanInt(ZERO_INT, productUpToInt(primes, count)) ->
+          (not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)))
         [by generalize generalize-count]
     }
   @conclusion |
     forall primes: Seq; forall count: Int;
-      isNonneg(count) ->
-      lessThan(ZERO, productUpTo(primes, count)) ->
-      (not (forall q: Int; isPrime(q) -> inSeqBefore(q, primes, count)))
+      nonnegInt(count) ->
+      lessThanInt(ZERO_INT, productUpToInt(primes, count)) ->
+      (not (forall q: Int; isPrime(q) -> inSeqBeforeInt(q, primes, count)))
     [by generalize generalize-primes]
 qed
 
@@ -1582,13 +1654,13 @@ theorem aDivisorOfAPrimePowerIsOneOrAMultipleOfThePrime:
   forall p: Int;
     isPrime(p) ->
     forall e: Nat; forall d: Int;
-      isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+      nonnegInt(d) -> dividesInt(d, powerInt(p, e)) -> (d = ONE_INT or dividesInt(p, d))
 proof
   @minus-one-is-negative |
-    lessThan(neg(ONE), ZERO)
+    lessThanInt(negInt(ONE_INT), ZERO_INT)
     [by cite negOneLessThanZero]
   @zero-is-below-one |
-    lessThan(ZERO, ONE)
+    lessThanInt(ZERO_INT, ONE_INT)
     [by cite zeroLessThanOne]
   @generalize-p |
     fix p: Int {
@@ -1598,218 +1670,237 @@ proof
             isPrime(p)
             [by hypothesis given-p-prime]
           @p-exceeds-one |
-            lessThan(ONE, p)
+            lessThanInt(ONE_INT, p)
             [by and_lhs p-is-prime]
           @p-is-positive |
-            lessThan(ZERO, p)
-            [using specialize lessThanTransitive(ZERO, ONE, p) zero-is-below-one p-exceeds-one]
+            lessThanInt(ZERO_INT, p)
+            [using specialize lessThanTransitive(ZERO_INT, ONE_INT, p) zero-is-below-one
+              p-exceeds-one]
           @p-to-the-zero-is-one |
-            power(p, ZERO_NAT) = ONE
+            powerInt(p, ZERO_NAT) = ONE_INT
             [using specialize powerZero(p)]
           @base-case-proof |
             fix d: Int {
               @given-d-nonneg |
-                assume isNonneg(d) {
+                assume nonnegInt(d) {
                   @d-is-nonneg |
-                    isNonneg(d)
+                    nonnegInt(d)
                     [by hypothesis given-d-nonneg]
                   @d-is-not-negative |
-                    not lessThan(d, ZERO)
+                    not lessThanInt(d, ZERO_INT)
                     [using specialize nonnegNotLessThanZero(d) d-is-nonneg]
                   @given-d-divides-one |
-                    assume doesDivide(d, power(p, ZERO_NAT)) {
+                    assume dividesInt(d, powerInt(p, ZERO_NAT)) {
                       @d-divides-p-to-the-zero |
-                        doesDivide(d, power(p, ZERO_NAT))
+                        dividesInt(d, powerInt(p, ZERO_NAT))
                         [by hypothesis given-d-divides-one]
                       @d-divides-one |
-                        doesDivide(d, ONE)
+                        dividesInt(d, ONE_INT)
                         [by rewrite p-to-the-zero-is-one d-divides-p-to-the-zero]
                       @d-is-a-unit |
-                        d = ONE or d = neg(ONE)
+                        d = ONE_INT or d = negInt(ONE_INT)
                         [using specialize dividesOneImpliesUnit(d) d-divides-one]
                       @given-d-minus-one |
-                        assume d = neg(ONE) {
+                        assume d = negInt(ONE_INT) {
                           @d-is-minus-one |
-                            d = neg(ONE)
+                            d = negInt(ONE_INT)
                             [by hypothesis given-d-minus-one]
                           @d-is-negative |
-                            lessThan(d, ZERO)
+                            lessThanInt(d, ZERO_INT)
                             [by rewrite d-is-minus-one minus-one-is-negative]
                         }
                       @d-is-not-minus-one |
-                        d != neg(ONE)
+                        d != negInt(ONE_INT)
                         [by contradiction given-d-minus-one d-is-negative d-is-not-negative]
                       @conclusion-base-at-d |
-                        d = ONE or doesDivide(p, d)
+                        d = ONE_INT or dividesInt(p, d)
                         [using tautology d-is-a-unit d-is-not-minus-one]
                     }
                   @divides-one-implies-one |
-                    doesDivide(d, power(p, ZERO_NAT)) -> (d = ONE or doesDivide(p, d))
+                    dividesInt(d, powerInt(p, ZERO_NAT)) -> (d = ONE_INT or dividesInt(p, d))
                     [by discharge given-d-divides-one]
                 }
               @nonneg-implies-base |
-                isNonneg(d) -> doesDivide(d, power(p, ZERO_NAT)) -> (d = ONE or doesDivide(p, d))
+                nonnegInt(d) ->
+                dividesInt(d, powerInt(p, ZERO_NAT)) ->
+                (d = ONE_INT or dividesInt(p, d))
                 [by discharge given-d-nonneg]
             }
           @base-case |
             forall d: Int;
-              isNonneg(d) -> doesDivide(d, power(p, ZERO_NAT)) -> (d = ONE or doesDivide(p, d))
+              nonnegInt(d) ->
+              dividesInt(d, powerInt(p, ZERO_NAT)) ->
+              (d = ONE_INT or dividesInt(p, d))
             [by generalize base-case-proof]
           @induction-step |
             fix k: Nat {
               @given-inductive-hypothesis |
                 assume forall d: Int;
-                    isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d)) {
+                    nonnegInt(d) ->
+                    dividesInt(d, powerInt(p, k)) ->
+                    (d = ONE_INT or dividesInt(p, d)) {
                   @inductive-hypothesis |
                     forall d: Int;
-                      isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d))
+                      nonnegInt(d) ->
+                      dividesInt(d, powerInt(p, k)) ->
+                      (d = ONE_INT or dividesInt(p, d))
                     [by hypothesis given-inductive-hypothesis]
                   @next-power |
-                    power(p, succNat(k)) = mul(power(p, k), p)
+                    powerInt(p, succNat(k)) = mulInt(powerInt(p, k), p)
                     [using specialize powerSucc(p, k)]
                   @power-commuted |
-                    mul(power(p, k), p) = mul(p, power(p, k))
-                    [using specialize mulIsCommutative(power(p, k), p)]
-                  @generalize-d |
-                    fix d: Int {
-                      @given-d-nonneg |
-                        assume isNonneg(d) {
-                          @d-is-nonneg |
-                            isNonneg(d)
-                            [by hypothesis given-d-nonneg]
-                          @given-d-divides-next-power |
-                            assume doesDivide(d, power(p, succNat(k))) {
-                              @d-divides-next-power |
-                                doesDivide(d, power(p, succNat(k)))
-                                [by hypothesis given-d-divides-next-power]
-                              @given-p-not-dividing-d |
-                                assume not doesDivide(p, d) {
-                                  @p-does-not-divide-d |
-                                    not doesDivide(p, d)
-                                    [by hypothesis given-p-not-dividing-d]
+                    mulInt(powerInt(p, k), p) = mulInt(p, powerInt(p, k))
+                    [using specialize mulIsCommutative(powerInt(p, k), p)]
+                  @generalize-d2 |
+                    fix d2: Int {
+                      @given-d2-nonneg |
+                        assume nonnegInt(d2) {
+                          @d2-is-nonneg |
+                            nonnegInt(d2)
+                            [by hypothesis given-d2-nonneg]
+                          @given-d2-divides-next-power |
+                            assume dividesInt(d2, powerInt(p, succNat(k))) {
+                              @the-cofactor-of-d2-exists |
+                                dividesInt(d2, powerInt(p, succNat(k)))
+                                [by hypothesis given-d2-divides-next-power]
+                              @given-p-not-dividing-d2 |
+                                assume not dividesInt(p, d2) {
+                                  @p-does-not-divide-d2 |
+                                    not dividesInt(p, d2)
+                                    [by hypothesis given-p-not-dividing-d2]
                                   @with-cofactor |
-                                    unpack cofactor: Int from d-divides-next-power {
-                                      @next-power-is-d-times-cofactor |
-                                        power(p, succNat(k)) = mul(d, cofactor)
+                                    unpack cofactor: Int from the-cofactor-of-d2-exists {
+                                      @next-power-is-d2-times-cofactor |
+                                        powerInt(p, succNat(k)) = mulInt(d2, cofactor)
                                         [by hypothesis with-cofactor]
-                                      @p-times-power-is-d-times-cofactor |
-                                        mul(p, power(p, k)) = mul(d, cofactor)
+                                      @p-times-power-is-d2-times-cofactor |
+                                        mulInt(p, powerInt(p, k)) = mulInt(d2, cofactor)
                                         [using chain power-commuted next-power
-                                          next-power-is-d-times-cofactor]
-                                      @d-times-cofactor-is-p-times-power |
-                                        mul(d, cofactor) = mul(p, power(p, k))
-                                        [by symmetry p-times-power-is-d-times-cofactor]
-                                      @p-divides-d-times-cofactor |
-                                        doesDivide(p, mul(d, cofactor))
+                                          next-power-is-d2-times-cofactor]
+                                      @p-times-power-is-d2-times-cofactor-flipped |
+                                        mulInt(d2, cofactor) = mulInt(p, powerInt(p, k))
+                                        [by symmetry p-times-power-is-d2-times-cofactor]
+                                      @p-divides-d2-times-cofactor |
+                                        dividesInt(p, mulInt(d2, cofactor))
                                         [using specialize aCofactorShowsDivisibility(
-                                          mul(d, cofactor), p, power(p, k))
-                                          d-times-cofactor-is-p-times-power]
-                                      @p-divides-d-or-cofactor |
-                                        doesDivide(p, d) or doesDivide(p, cofactor)
-                                        [using specialize euclidsLemma(d, cofactor, p) p-is-prime
-                                          p-divides-d-times-cofactor]
+                                          mulInt(d2, cofactor), p, powerInt(p, k))
+                                          p-times-power-is-d2-times-cofactor-flipped]
+                                      @p-divides-d2-or-cofactor |
+                                        dividesInt(p, d2) or dividesInt(p, cofactor)
+                                        [using specialize euclidsLemma(d2, cofactor, p) p-is-prime
+                                          p-divides-d2-times-cofactor]
                                       @p-divides-cofactor |
-                                        doesDivide(p, cofactor)
-                                        [using tautology p-divides-d-or-cofactor
-                                          p-does-not-divide-d]
+                                        dividesInt(p, cofactor)
+                                        [using tautology p-divides-d2-or-cofactor
+                                          p-does-not-divide-d2]
                                       @with-reduced-cofactor |
                                         unpack reduced: Int from p-divides-cofactor {
                                           @cofactor-is-p-times-reduced |
-                                            cofactor = mul(p, reduced)
+                                            cofactor = mulInt(p, reduced)
                                             [by hypothesis with-reduced-cofactor]
-                                          @p-times-power-is-d-times-p-times-reduced |
-                                            mul(p, power(p, k)) = mul(d, mul(p, reduced))
+                                          @p-times-power-is-d2-times-p-times-reduced |
+                                            mulInt(p, powerInt(p, k)) = mulInt(d2, mulInt(p, reduced))
                                             [by rewrite cofactor-is-p-times-reduced
-                                              p-times-power-is-d-times-cofactor]
-                                          @d-times-p-times-reduced-regrouped |
-                                            mul(d, mul(p, reduced)) = mul(p, mul(d, reduced))
-                                            [using specialize mulLeftSwap(d, p, reduced)]
-                                          @p-times-power-is-p-times-d-times-reduced |
-                                            mul(p, power(p, k)) = mul(p, mul(d, reduced))
-                                            [using chain p-times-power-is-d-times-p-times-reduced
-                                              d-times-p-times-reduced-regrouped]
-                                          @power-is-d-times-reduced |
-                                            power(p, k) = mul(d, reduced)
-                                            [using specialize mulCancelLeft(p, power(p, k),
-                                              mul(d, reduced)) p-is-positive
-                                              p-times-power-is-p-times-d-times-reduced]
-                                          @d-divides-power |
-                                            doesDivide(d, power(p, k))
-                                            [by witness(reduced) power-is-d-times-reduced]
-                                          @d-is-one-or-a-multiple |
-                                            d = ONE or doesDivide(p, d)
-                                            [using specialize inductive-hypothesis(d) d-is-nonneg
-                                              d-divides-power]
+                                              p-times-power-is-d2-times-cofactor]
+                                          @d2-times-p-times-reduced-regrouped |
+                                            mulInt(d2, mulInt(p, reduced)) =
+                                              mulInt(p, mulInt(d2, reduced))
+                                            [using specialize mulLeftSwap(d2, p, reduced)]
+                                          @p-times-power-is-p-times-d2-times-reduced |
+                                            mulInt(p, powerInt(p, k)) = mulInt(p, mulInt(d2, reduced))
+                                            [using chain p-times-power-is-d2-times-p-times-reduced
+                                              d2-times-p-times-reduced-regrouped]
+                                          @power-is-d2-times-reduced |
+                                            powerInt(p, k) = mulInt(d2, reduced)
+                                            [using specialize mulCancelLeft(p, powerInt(p, k),
+                                              mulInt(d2, reduced)) p-is-positive
+                                              p-times-power-is-p-times-d2-times-reduced]
+                                          @d2-divides-power |
+                                            dividesInt(d2, powerInt(p, k))
+                                            [by witness(reduced) power-is-d2-times-reduced]
+                                          @d2-is-one-or-a-multiple |
+                                            d2 = ONE_INT or dividesInt(p, d2)
+                                            [using specialize inductive-hypothesis(d2) d2-is-nonneg
+                                              d2-divides-power]
                                           @conclusion-with-reduced-cofactor |
-                                            d = ONE
-                                            [using tautology d-is-one-or-a-multiple p-does-not-divide-d]
+                                            d2 = ONE_INT
+                                            [using tautology d2-is-one-or-a-multiple
+                                              p-does-not-divide-d2]
                                         }
                                       @conclusion-with-cofactor |
-                                        d = ONE
+                                        d2 = ONE_INT
                                         [by unpacked with-reduced-cofactor]
                                     }
-                                  @conclusion-d-is-one |
-                                    d = ONE
+                                  @conclusion-d2-is-one |
+                                    d2 = ONE_INT
                                     [by unpacked with-cofactor]
                                 }
                               @not-a-multiple-implies-one |
-                                (not doesDivide(p, d)) -> d = ONE
-                                [by discharge given-p-not-dividing-d]
-                              @conclusion-step-at-d |
-                                d = ONE or doesDivide(p, d)
+                                (not dividesInt(p, d2)) -> d2 = ONE_INT
+                                [by discharge given-p-not-dividing-d2]
+                              @conclusion-step-at-d2 |
+                                d2 = ONE_INT or dividesInt(p, d2)
                                 [using tautology not-a-multiple-implies-one]
                             }
-                          @divides-next-power-implies |
-                            doesDivide(d, power(p, succNat(k))) -> (d = ONE or doesDivide(p, d))
-                            [by discharge given-d-divides-next-power]
+                          @d2-divides-next-power-implies-one-or-multiple |
+                            dividesInt(d2, powerInt(p, succNat(k))) ->
+                            (d2 = ONE_INT or dividesInt(p, d2))
+                            [by discharge given-d2-divides-next-power]
                         }
                       @nonneg-implies-step |
-                        isNonneg(d) ->
-                        doesDivide(d, power(p, succNat(k))) ->
-                        (d = ONE or doesDivide(p, d))
-                        [by discharge given-d-nonneg]
+                        nonnegInt(d2) ->
+                        dividesInt(d2, powerInt(p, succNat(k))) ->
+                        (d2 = ONE_INT or dividesInt(p, d2))
+                        [by discharge given-d2-nonneg]
                     }
                   @conclusion-step |
                     forall d: Int;
-                      isNonneg(d) ->
-                      doesDivide(d, power(p, succNat(k))) ->
-                      (d = ONE or doesDivide(p, d))
-                    [by generalize generalize-d]
+                      nonnegInt(d) ->
+                      dividesInt(d, powerInt(p, succNat(k))) ->
+                      (d = ONE_INT or dividesInt(p, d))
+                    [by generalize generalize-d2]
                 }
               @induction-step-at-k |
                 (forall d: Int;
-                   isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d))) ->
+                   nonnegInt(d) ->
+                   dividesInt(d, powerInt(p, k)) ->
+                   (d = ONE_INT or dividesInt(p, d))) ->
                 forall d: Int;
-                  isNonneg(d) ->
-                  doesDivide(d, power(p, succNat(k))) ->
-                  (d = ONE or doesDivide(p, d))
+                  nonnegInt(d) ->
+                  dividesInt(d, powerInt(p, succNat(k))) ->
+                  (d = ONE_INT or dividesInt(p, d))
                 [by discharge given-inductive-hypothesis]
             }
           @induction-step-for-all-k |
             forall k: Nat;
               (forall d: Int;
-                 isNonneg(d) -> doesDivide(d, power(p, k)) -> (d = ONE or doesDivide(p, d))) ->
+                 nonnegInt(d) ->
+                 dividesInt(d, powerInt(p, k)) ->
+                 (d = ONE_INT or dividesInt(p, d))) ->
               forall d: Int;
-                isNonneg(d) -> doesDivide(d, power(p, succNat(k))) -> (d = ONE or doesDivide(p, d))
+                nonnegInt(d) ->
+                dividesInt(d, powerInt(p, succNat(k))) ->
+                (d = ONE_INT or dividesInt(p, d))
             [by generalize induction-step]
           @conclusion-for-all-e |
             forall e: Nat; forall d: Int;
-              isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+              nonnegInt(d) -> dividesInt(d, powerInt(p, e)) -> (d = ONE_INT or dividesInt(p, d))
             [using instantiation inductionNat(
               (fun e: Nat => forall d: Int;
-                 isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))))
-              base-case induction-step-for-all-k]
+                 nonnegInt(d) ->
+                 dividesInt(d, powerInt(p, e)) ->
+                 (d = ONE_INT or dividesInt(p, d)))) base-case induction-step-for-all-k]
         }
       @prime-implies-divisors |
         isPrime(p) ->
         forall e: Nat; forall d: Int;
-          isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+          nonnegInt(d) -> dividesInt(d, powerInt(p, e)) -> (d = ONE_INT or dividesInt(p, d))
         [by discharge given-p-prime]
     }
   @conclusion |
     forall p: Int;
       isPrime(p) ->
       forall e: Nat; forall d: Int;
-        isNonneg(d) -> doesDivide(d, power(p, e)) -> (d = ONE or doesDivide(p, d))
+        nonnegInt(d) -> dividesInt(d, powerInt(p, e)) -> (d = ONE_INT or dividesInt(p, d))
     [by generalize generalize-p]
 qed
