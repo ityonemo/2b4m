@@ -230,11 +230,13 @@ Files: `std/ring/homomorphism/power.b4m`, `std/field/polynomial/root-count.b4m`,
 
 Wave 1. Depends on: general topology and filters. Unlocks: the restricted-product topology rows (adelic groups) and the uniform and quotient rows that need the root `isOpen`.
 
-Files: `std/topology/restricted-product.b4m`, `std/topology/uniform/topology.b4m`, `std/topology/quotient/space.b4m`.
+Built: `std/topology/restricted-product.b4m` (the two-factor restricted product: its integral part, a rectangle of two open sets, and the basic rectangles inside it), `std/topology/uniform/topology.b4m` (the uniform topology as a model of the root over a fresh point sort, and a uniformly continuous self-map is continuous) and `std/topology/quotient/space.b4m` (the universal property of a quotient into a third space, which carries no topology laws of its own).
 
-- the restricted-product topology, on the product theory of `std/topology/product/topology.b4m`;
-- the uniform topology as a model of the root over a fresh point sort (as `std/real/metric/topology.b4m` does for a metric space), so that a uniformly continuous map is `isContinuousMap` and not only a map pulling uniformly open sets back to uniformly open sets. About 1000 lines;
-- the target of a quotient as a space of its own, so that the universal property for maps out of a quotient reaches a third space other than the ambient one. About 1000 lines;
+Remaining:
+
+- the restricted product of a FAMILY of spaces over different point sorts: std has no vocabulary for such a family, so only the two-factor case is stated;
+- a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself and not the same clause restated at one sort. It needs the filter theory (`Filter` and `PointFilter`) at two sorts, which is the filter file's five-axiom group at a new sort plus existence lemmas;
+- the third space of a quotient as a model of the root `std/topology.b4m`, if a consumer needs laws on it;
 - std's compactness for metric spaces is still the separate metric one.
 
 ## Then: std: residue classes that carry their modulus
