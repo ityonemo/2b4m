@@ -67,12 +67,9 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
 
 ## Then: std: finite sums and products over a finite set
 
-Wave 0. Built: `std/set/monoid.b4m` and `std/set/monoid/{interval,reindex,natural,exchange}.b4m`, the sum over a finite set of a commutative monoid with its interval, reindexing, ℕ-valued and pairwise-exchange laws. Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
+Wave 0. Built: `std/set/monoid.b4m` and `std/set/monoid/{interval,reindex,natural,exchange,cartesian,real}.b4m`, the sum over a finite set of a commutative monoid with its interval, reindexing, ℕ-valued and pairwise-exchange laws; the sum over a product of two finite sets (`cartesian`: a set is the product of two sets along two projections, with no pair sort, and its sum is the sum of the row sums); and the carrier ℝ under addition and under multiplication (`real`: `RealMapHasSetSums` and `RealMapHasSetProducts`, the sum over an initial segment equal to the series partial sum `sumUpTo` and the product over one equal to `productUpTo`). Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
 
-Remaining:
-- sums over a product of two finite sets;
-- the multiplicative form, by model onto the additive one;
-- the bridge from the set sum to `sumUpTo` and `productUpTo`.
+Remaining: the multiplicative form at a general commutative ring (it is built at ℝ), the bridge to the ℕ and ℤ `sumUpTo` and the ℤ `productUpTo`, and the existence of the product set of two sets (a caller with a pairing supplies the projections).
 
 `finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
 

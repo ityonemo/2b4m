@@ -1,0 +1,504 @@
+// std/set/monoid/real.b4m — SUMS AND PRODUCTS OF REALS OVER A FINITE SET.
+//
+// `std/set/monoid.b4m` at the carrier ℝ, under addition and under multiplication. A `RealMap` is
+// a family of reals: a `Real` at each `Element`, read by `valueAt`, and `realMapFromSpec` realizes
+// a map from a specification. The additive fold `listingSum` and sum `setSum` and the
+// multiplicative fold `listingProduct` and product `setProduct` are two models of the one
+// finite-sum theory, `RealMapHasSetSums` and `RealMapHasSetProducts`, so every theorem of that
+// theory holds for both.
+//
+// The sum over an initial segment is the series partial sum, and the product over an initial
+// segment is the finite product of a real sequence: `theSumOverASegmentIsAPartialSum` and
+// `theProductOverASegmentIsAFiniteProduct`.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory commutative <<< "std/monoid/commutative.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory product <<< "std/real/abs/product.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+sort Seq = sequence.Seq
+sort Series = series.Series
+sort RealMap
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+const EMPTY_SET = set.EMPTY_SET
+const ZERO_NAT = peano.ZERO
+
+oper addReal = real.add
+oper mulReal = real.mul
+oper apply = homogeneous.apply
+oper numeral = set.numeral
+oper segment = set.segment
+oper succNat = peano.succ
+oper atReal = sequence.at
+oper termReal = series.term
+oper sumUpToReal = series.sumUpTo
+oper productUpToReal = product.productUpTo
+
+macro isFinite(A) = set.isFinite(A)
+macro isListing(h, n, A) = set_monoid.isListing(h, n, A)
+
+fact addIsAssociative = real.addIsAssociative
+fact addZeroLeft = real.addZeroLeft
+fact addZeroRight = real.addZeroRight
+fact addIsCommutative = real.addIsCommutative
+fact mulIsAssociative = real.mulIsAssociative
+fact mulOneLeft = real.mulOneLeft
+fact mulOneRight = real.mulOneRight
+fact mulIsCommutative = real.mulIsCommutative
+fact theEmptySumIsZero = series.theEmptySumIsZero
+fact aPartialSumAppendsTheNextTerm = series.aPartialSumAppendsTheNextTerm
+fact induction = peano.induction
+
+oper valueAt(f: RealMap, x: Element) => Real
+
+// `listingSum(n, f, h)` adds the first `n` entries of the listing `h`, left to right.
+
+oper listingSum(n: Nat, f: RealMap, h: Fn) => Real:
+  listingSum(ZERO_NAT, f, h) = ZERO_REAL;
+  listingSum(n, f, h) =
+      addReal(listingSum(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+// `listingProduct(n, f, h)` multiplies the first `n` entries of the listing `h`, left to right.
+
+oper listingProduct(n: Nat, f: RealMap, h: Fn) => Real:
+  listingProduct(ZERO_NAT, f, h) = ONE_REAL;
+  listingProduct(n, f, h) =
+      mulReal(listingProduct(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingProductIsGrounded, listingProductGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+macro hasSetProduct(A, f, product_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingProduct(length, f, listing) = product_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: RealMap) => Real requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: aRealSumExistsWhereTheSetIsFinite,
+  uniqueness: aRealSetHasAtMostOneSum
+
+// `setProduct(A, f)` is the product of `f` over the finite set `A`.
+
+oper setProduct(A: Set, f: RealMap) => Real requires isFinite(A):
+  hasSetProduct(A, f, setProduct(A, f)) when isFinite(A).
+  existence: aRealProductExistsWhereTheSetIsFinite,
+  uniqueness: aRealSetHasAtMostOneProduct
+
+// A spec picking exactly one real at each element is realized by a map.
+axiom realMapFromSpec(spec(Element, Real)):
+  (forall x: Element; exists value: Real;
+     spec(x, value) and (forall value2: Real; spec(x, value2) -> value = value2)) ->
+  (exists f: RealMap; forall x: Element; spec(x, valueAt(f, x)))
+
+// What this file proves:
+
+intheory theSumOverASegmentIsAPartialSum
+intheory theProductOverASegmentIsAFiniteProduct
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: RealMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RealMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RealMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma listingProductIsGrounded:
+  forall n: Nat; forall f: RealMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingProductGrounded(n) iff
+      (listingProductGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingProductGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingProductGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingProductGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingProductGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RealMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RealMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model RealMapHasListingSums {
+  monoid.Monoid: Real
+  monoid.E: ZERO_REAL
+  monoid.op: addReal
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: RealMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- realMapFromSpec
+}
+
+model RealMapHasListingProducts {
+  monoid.Monoid: Real
+  monoid.E: ONE_REAL
+  monoid.op: mulReal
+  monoid.opIsAssociative <- mulIsAssociative
+  monoid.opIdentityLeft <- mulOneLeft
+  monoid.opIdentityRight <- mulOneRight
+  commutative.opIsCommutative <- mulIsCommutative
+  set_monoid.Family: RealMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.familyFromSpec <- realMapFromSpec
+}
+
+lemma aRealSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RealMap;
+    isFinite(A) -> isFinite(A) -> exists sum_value: Real; hasSetSum(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RealMap;
+      isFinite(A) -> isFinite(A) -> exists sum_value: Real; hasSetSum(A, f, sum_value)
+    [using model(RealMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRealSetHasAtMostOneSum:
+  forall A: Set; forall f: RealMap; forall first_value: Real; forall second_value: Real;
+    hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall first_value: Real; forall second_value: Real;
+      hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+    [using model(RealMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+lemma aRealProductExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RealMap;
+    isFinite(A) -> isFinite(A) -> exists product_value: Real; hasSetProduct(A, f, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RealMap;
+      isFinite(A) -> isFinite(A) -> exists product_value: Real; hasSetProduct(A, f, product_value)
+    [using model(RealMapHasListingProducts) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRealSetHasAtMostOneProduct:
+  forall A: Set; forall f: RealMap; forall first_value: Real; forall second_value: Real;
+    hasSetProduct(A, f, first_value) ->
+    hasSetProduct(A, f, second_value) ->
+    first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall first_value: Real; forall second_value: Real;
+      hasSetProduct(A, f, first_value) ->
+      hasSetProduct(A, f, second_value) ->
+      first_value = second_value
+    [using model(RealMapHasListingProducts) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model RealMapHasSetSums {
+  monoid.Monoid: Real
+  monoid.E: ZERO_REAL
+  monoid.op: addReal
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: RealMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.setSum <- setSum
+  set_monoid.familyFromSpec <- realMapFromSpec
+}
+
+model RealMapHasSetProducts {
+  monoid.Monoid: Real
+  monoid.E: ONE_REAL
+  monoid.op: mulReal
+  monoid.opIsAssociative <- mulIsAssociative
+  monoid.opIdentityLeft <- mulOneLeft
+  monoid.opIdentityRight <- mulOneRight
+  commutative.opIsCommutative <- mulIsCommutative
+  set_monoid.Family: RealMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.setSum <- setProduct
+  set_monoid.familyFromSpec <- realMapFromSpec
+}
+
+// The sum over the initial segment of length `k` of a map reading a series' terms is the series'
+// partial sum.
+theorem theSumOverASegmentIsAPartialSum:
+  forall s: Series; forall f: RealMap;
+    (forall i: Nat; valueAt(f, numeral(i)) = termReal(s, i)) ->
+    forall k: Nat; setSum(segment(k), f) = sumUpToReal(s, k)
+proof
+  @the-empty-segment-is-finite |
+    isFinite(segment(ZERO_NAT))
+    [using specialize set_monoid.aSegmentIsFinite(ZERO_NAT)]
+  @the-empty-segments |
+    forall f: RealMap; setSum(segment(ZERO_NAT), f) = ZERO_REAL
+    [using model(RealMapHasSetSums) set_monoid.theSumOverTheEmptySegmentIsTheIdentity]
+  @generalize-s |
+    fix s: Series {
+      @generalize-f |
+        fix f: RealMap {
+          @given-the-map-reads-the-terms |
+            assume forall i: Nat; valueAt(f, numeral(i)) = termReal(s, i) {
+              @the-map-reads-the-terms |
+                forall i: Nat; valueAt(f, numeral(i)) = termReal(s, i)
+                [by hypothesis given-the-map-reads-the-terms]
+              @the-empty-segment |
+                setSum(segment(ZERO_NAT), f) = ZERO_REAL
+                [using specialize the-empty-segments(f)]
+              @the-empty-sum |
+                sumUpToReal(s, ZERO_NAT) = ZERO_REAL
+                [using specialize theEmptySumIsZero(s)]
+              @base-case |
+                setSum(segment(ZERO_NAT), f) = sumUpToReal(s, ZERO_NAT)
+                [using simplify the-empty-segment the-empty-sum]
+              @induction-step |
+                fix k: Nat {
+                  @the-segment-is-finite |
+                    isFinite(segment(k))
+                    [using specialize set_monoid.aSegmentIsFinite(k)]
+                  @the-next-segment-is-finite |
+                    isFinite(segment(succNat(k)))
+                    [using specialize set_monoid.aSegmentIsFinite(succNat(k))]
+                  @given-inductive-hypothesis |
+                    assume setSum(segment(k), f) = sumUpToReal(s, k) {
+                      @inductive-hypothesis |
+                        setSum(segment(k), f) = sumUpToReal(s, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-next-segments |
+                        forall f2: RealMap; forall n: Nat;
+                          setSum(segment(succNat(n)), f2) =
+                            addReal(setSum(segment(n), f2), valueAt(f2, numeral(n)))
+                        [using model(RealMapHasSetSums) set_monoid.theSumOverTheNextSegmentAddsTheTopTerm]
+                      @the-next-segment |
+                        setSum(segment(succNat(k)), f) =
+                          addReal(setSum(segment(k), f), valueAt(f, numeral(k)))
+                        [using specialize the-next-segments(f, k)]
+                      @the-top-term |
+                        valueAt(f, numeral(k)) = termReal(s, k)
+                        [using specialize the-map-reads-the-terms(k)]
+                      @the-partial-sum |
+                        sumUpToReal(s, succNat(k)) = addReal(sumUpToReal(s, k), termReal(s, k))
+                        [using specialize aPartialSumAppendsTheNextTerm(s, k)]
+                      @conclusion-the-next-segment-sum |
+                        setSum(segment(succNat(k)), f) = sumUpToReal(s, succNat(k))
+                        [using simplify the-next-segment the-top-term the-partial-sum
+                          inductive-hypothesis]
+                    }
+                  @induction-step-at-k |
+                    setSum(segment(k), f) = sumUpToReal(s, k) ->
+                    setSum(segment(succNat(k)), f) = sumUpToReal(s, succNat(k))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  setSum(segment(k), f) = sumUpToReal(s, k) ->
+                  setSum(segment(succNat(k)), f) = sumUpToReal(s, succNat(k))
+                [by generalize induction-step]
+              @conclusion-the-segment-sums |
+                forall k: Nat; setSum(segment(k), f) = sumUpToReal(s, k)
+                [using instantiation induction(
+                  (fun k: Nat => setSum(segment(k), f) = sumUpToReal(s, k))) base-case
+                  induction-step-for-all-k]
+            }
+          @the-map-reads-the-terms-implies-the-segment-sums |
+            (forall i: Nat; valueAt(f, numeral(i)) = termReal(s, i)) ->
+            forall k: Nat; setSum(segment(k), f) = sumUpToReal(s, k)
+            [by discharge given-the-map-reads-the-terms]
+        }
+      @discharge-f |
+        forall f: RealMap;
+          (forall i: Nat; valueAt(f, numeral(i)) = termReal(s, i)) ->
+          forall k: Nat; setSum(segment(k), f) = sumUpToReal(s, k)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall s: Series; forall f: RealMap;
+      (forall i: Nat; valueAt(f, numeral(i)) = termReal(s, i)) ->
+      forall k: Nat; setSum(segment(k), f) = sumUpToReal(s, k)
+    [by generalize generalize-s]
+qed
+
+// The product over the initial segment of length `k` of a map reading a sequence's entries is the
+// finite product of the sequence's first `k` entries.
+theorem theProductOverASegmentIsAFiniteProduct:
+  forall s: Seq; forall f: RealMap;
+    (forall i: Nat; valueAt(f, numeral(i)) = atReal(s, i)) ->
+    forall k: Nat; setProduct(segment(k), f) = productUpToReal(k, s)
+proof
+  @the-empty-segment-is-finite |
+    isFinite(segment(ZERO_NAT))
+    [using specialize set_monoid.aSegmentIsFinite(ZERO_NAT)]
+  @the-empty-segments |
+    forall f: RealMap; setProduct(segment(ZERO_NAT), f) = ONE_REAL
+    [using model(RealMapHasSetProducts) set_monoid.theSumOverTheEmptySegmentIsTheIdentity]
+  @a-nonzero-product-peels-its-last-entry |
+    forall k: Nat; forall s: Seq;
+      k != ZERO_NAT ->
+      productUpToReal(k, s) = mulReal(productUpToReal(peano.prev(k), s), atReal(s, peano.prev(k)))
+    [by definition(1) productUpToReal]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-f |
+        fix f: RealMap {
+          @given-the-map-reads-the-entries |
+            assume forall i: Nat; valueAt(f, numeral(i)) = atReal(s, i) {
+              @the-map-reads-the-entries |
+                forall i: Nat; valueAt(f, numeral(i)) = atReal(s, i)
+                [by hypothesis given-the-map-reads-the-entries]
+              @the-empty-segment |
+                setProduct(segment(ZERO_NAT), f) = ONE_REAL
+                [using specialize the-empty-segments(f)]
+              @the-empty-products |
+                forall s2: Seq; productUpToReal(ZERO_NAT, s2) = ONE_REAL
+                [by definition(0) productUpToReal]
+              @the-empty-product |
+                productUpToReal(ZERO_NAT, s) = ONE_REAL
+                [using specialize the-empty-products(s)]
+              @base-case |
+                setProduct(segment(ZERO_NAT), f) = productUpToReal(ZERO_NAT, s)
+                [using simplify the-empty-segment the-empty-product]
+              @induction-step |
+                fix k: Nat {
+                  @the-segment-is-finite |
+                    isFinite(segment(k))
+                    [using specialize set_monoid.aSegmentIsFinite(k)]
+                  @the-next-segment-is-finite |
+                    isFinite(segment(succNat(k)))
+                    [using specialize set_monoid.aSegmentIsFinite(succNat(k))]
+                  @given-inductive-hypothesis |
+                    assume setProduct(segment(k), f) = productUpToReal(k, s) {
+                      @inductive-hypothesis |
+                        setProduct(segment(k), f) = productUpToReal(k, s)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-next-segments |
+                        forall f2: RealMap; forall n: Nat;
+                          setProduct(segment(succNat(n)), f2) =
+                            mulReal(setProduct(segment(n), f2), valueAt(f2, numeral(n)))
+                        [using model(RealMapHasSetProducts) set_monoid.theSumOverTheNextSegmentAddsTheTopTerm]
+                      @the-next-segment |
+                        setProduct(segment(succNat(k)), f) =
+                          mulReal(setProduct(segment(k), f), valueAt(f, numeral(k)))
+                        [using specialize the-next-segments(f, k)]
+                      @the-top-entry |
+                        valueAt(f, numeral(k)) = atReal(s, k)
+                        [using specialize the-map-reads-the-entries(k)]
+                      @the-successor-is-nonzero |
+                        succNat(k) != ZERO_NAT
+                        [using specialize peano.succNotZero(k)]
+                      @the-product-at-the-successor |
+                        productUpToReal(succNat(k), s) =
+                          mulReal(productUpToReal(peano.prev(succNat(k)), s),
+                            atReal(s, peano.prev(succNat(k))))
+                        [using specialize a-nonzero-product-peels-its-last-entry(succNat(k), s)
+                          the-successor-is-nonzero]
+                      @the-predecessor-of-the-successor |
+                        peano.prev(succNat(k)) = k
+                        [using specialize peano.prevOfSuccIsIdentity(k)]
+                      @the-partial-product |
+                        productUpToReal(succNat(k), s) =
+                          mulReal(productUpToReal(k, s), atReal(s, k))
+                        [by rewrite the-predecessor-of-the-successor the-product-at-the-successor]
+                      @conclusion-the-next-segment-product |
+                        setProduct(segment(succNat(k)), f) = productUpToReal(succNat(k), s)
+                        [using simplify the-next-segment the-top-entry the-partial-product
+                          inductive-hypothesis]
+                    }
+                  @induction-step-at-k |
+                    setProduct(segment(k), f) = productUpToReal(k, s) ->
+                    setProduct(segment(succNat(k)), f) = productUpToReal(succNat(k), s)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  setProduct(segment(k), f) = productUpToReal(k, s) ->
+                  setProduct(segment(succNat(k)), f) = productUpToReal(succNat(k), s)
+                [by generalize induction-step]
+              @conclusion-the-segment-products |
+                forall k: Nat; setProduct(segment(k), f) = productUpToReal(k, s)
+                [using instantiation induction(
+                  (fun k: Nat => setProduct(segment(k), f) = productUpToReal(k, s))) base-case
+                  induction-step-for-all-k]
+            }
+          @the-map-reads-the-entries-implies-the-segment-products |
+            (forall i: Nat; valueAt(f, numeral(i)) = atReal(s, i)) ->
+            forall k: Nat; setProduct(segment(k), f) = productUpToReal(k, s)
+            [by discharge given-the-map-reads-the-entries]
+        }
+      @discharge-f |
+        forall f: RealMap;
+          (forall i: Nat; valueAt(f, numeral(i)) = atReal(s, i)) ->
+          forall k: Nat; setProduct(segment(k), f) = productUpToReal(k, s)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall s: Seq; forall f: RealMap;
+      (forall i: Nat; valueAt(f, numeral(i)) = atReal(s, i)) ->
+      forall k: Nat; setProduct(segment(k), f) = productUpToReal(k, s)
+    [by generalize generalize-s]
+qed
