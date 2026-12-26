@@ -27,23 +27,27 @@ theory real_power <<< "std/real/power.b4m"
 sort Real = real.Real
 sort Nat = peano.Nat
 
-oper monus = peano.monus
-
 const ZERO_REAL = real.ZERO
+const ZERO_NAT = peano.ZERO
 
+oper monusNat = peano.monus
 oper addReal = real.add
 oper negReal = real.neg
-
-const ZERO_NAT = peano.ZERO
 
 // -- ℝ[x] ----------------------------------------------------------------------------------
 
 sort RealPoly
 
-oper coeff(p: RealPoly, i: Nat) => Real
-
 const ZERO: RealPoly
 
+// The unit polynomial, as its OWN constant with its own coefficient axioms — the shape
+// `ring_poly.ONE` maps onto. F[x] instead derives it from `monomial(oneF, ZERO_REAL)`, which
+// makes its unit a defined expression; a model target must be a SYMBOL, so ℝ[x] declares the
+// constant directly, exactly as ℚ[x] does.
+
+const ONE: RealPoly
+
+oper coeff(p: RealPoly, i: Nat) => Real
 oper add(p: RealPoly, q: RealPoly) => RealPoly:
   coeff(add(p, q), i) = addReal(coeff(p, i), coeff(q, i)).
   existence: addExists,
@@ -61,10 +65,6 @@ oper monomial(coefficient: Real, k: Nat) => RealPoly:
   (not (i = k)) -> coeff(monomial(coefficient, k), i) = ZERO_REAL.
   existence: monomialExists,
   uniqueness: theRealMonomialIsDeterminedByItsCoefficients
-
-pred hasDegreeAtMost(p: RealPoly, n: Nat) iff
-  (forall i: Nat; peano.lessThan(n, i) -> coeff(p, i) = ZERO_REAL)
-
 oper degree(p: RealPoly) => Nat
 
 // Descends by `peano.prev` on the SECOND index rather than matching `succ` on the left:
@@ -79,38 +79,6 @@ oper convolution(p: RealPoly, q: RealPoly, j: Nat, m: Nat) => Real:
       real.add(real.mul(coeff(p, j), coeff(q, m)), convolution(p, q, peano.succ(j), peano.prev(m)))
     when m != ZERO_NAT.
   termination(peano): _, {convolutionIsGrounded, convolutionRealPolyGrounded}
-
-// the coefficient equations: ℝ[x]'s own primitives
-axiom realPolyExtensionality:
-  forall p, q: RealPoly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
-
-// ℝ[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
-// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
-axiom addExists:
-  forall p: RealPoly; forall q: RealPoly; exists r: RealPoly; forall i: Nat;
-    (coeff(r, i) = real.add(coeff(p, i), coeff(q, i)))
-
-axiom negExists:
-  forall p: RealPoly; exists r: RealPoly; forall i: Nat; (coeff(r, i) = real.neg(coeff(p, i)))
-
-axiom mulExists:
-  forall p: RealPoly; forall q: RealPoly; exists r: RealPoly; forall i: Nat;
-    (coeff(r, i) = convolution(p, q, ZERO_NAT, i))
-
-// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
-// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
-// the checker matches.
-axiom monomialExists:
-  forall coefficient: Real; forall k: Nat; exists r: RealPoly; forall i: Nat;
-    coeff(r, k) = coefficient and ((not (i = k)) -> coeff(r, i) = ZERO_REAL)
-
-axiom zeroCoeff: forall i: Nat; coeff(ZERO, i) = ZERO_REAL
-
-axiom degreeIsALeadingIndex:
-  forall p: RealPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_REAL))
-
-axiom degreeBoundsTheCoefficients:
-  forall p: RealPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
 
 // the convolution, reindexed as F[x] states it: a BASE and a LENGTH whose sum is invariant,
 // so no index is ever subtracted.
@@ -138,13 +106,11 @@ oper evalUpTo(p: RealPoly, x: Real, k: Nat) => Real:
 
 macro evaluate(p, x) = evalUpTo(p, x, peano.succ(degree(p)))
 
-pred isZeroOf(root: Real, p: RealPoly) iff evaluate(p, root) = ZERO_REAL
-
 // -- the run families a transferred proof mentions -----------------------------------------
 // F[x] declares these because `std/commutative/polynomial.b4m`'s proofs induct on them (the sum
 // reversal behind commutativity, the triple sums behind associativity). A model must map
 // every symbol a transferred proof names, so ℝ[x] declares them too. The index
-// arithmetic the triple sums need is `monus`, which is total.
+// arithmetic the triple sums need is `monusNat`, which is total.
 // The recursion descends by `prev` on the FIRST index rather than matching `succ` on the
 // left, which the l-value rule requires of a recursive definition — every l-value argument
 // must be a parameter or a closed term, so the descent has to be readable on the RIGHT.
@@ -187,19 +153,19 @@ oper rsegmentOf(p: RealPoly, q: RealPoly, j: Nat, k: Nat, n: Nat) => Real:
 // l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
 // Every index is `peano.prev(n)` (a clause variable would denote the PREDECESSOR when the arm
 // matched `peano.succ(n)`), since the PARAMETER is what `peano.succ(n)` would be: the recursive
-// call, `coeff(q, ·)` and `monus(total, ·)` all take it.
-// `monus` is total, so it owes nothing beyond `peano.prev`'s own guard, which the arm's
+// call, `coeff(q, ·)` and `monusNat(total, ·)` all take it.
+// `monusNat` is total, so it owes nothing beyond `peano.prev`'s own guard, which the arm's
 // condition discharges.
 
 oper cappedRun(q: RealPoly, r: RealPoly, total: Nat, n: Nat) => Real:
   cappedRun(q, r, total, ZERO_NAT) = ZERO_REAL;
   cappedRun(q, r, total, n) =
       real.add(cappedRun(q, r, total, peano.prev(n)),
-        real.mul(coeff(q, peano.prev(n)), coeff(r, monus(total, peano.prev(n)))))
+        real.mul(coeff(q, peano.prev(n)), coeff(r, monusNat(total, peano.prev(n)))))
     when n != ZERO_NAT.
   termination(peano): _, {cappedRunIsGrounded, rcappedRunGrounded}
 oper tripleTerm(p: RealPoly, q: RealPoly, r: RealPoly, i: Nat, j: Nat, k: Nat) => Real =
-  real.mul(real.mul(coeff(p, j), coeff(q, k)), coeff(r, monus(monus(i, j), k)))
+  real.mul(real.mul(coeff(p, j), coeff(q, k)), coeff(r, monusNat(monusNat(i, j), k)))
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which
 // the l-value rule requires of a recursive definition — the descent must be readable on the
@@ -215,17 +181,17 @@ oper tripleRow(p: RealPoly, q: RealPoly, r: RealPoly, i: Nat, j: Nat, n: Nat) =>
 
 // The recursion descends by `peano.prev`, which the l-value rule requires — the descent must
 // be readable on the RIGHT. THREE `n`s are `peano.prev(n)`: the accumulated
-// sum, the term's own index, and the index inside `monus`. The parameter denotes what a
+// sum, the term's own index, and the index inside `monusNat`. The parameter denotes what a
 // matching arm would take as `peano.succ(n)`, so every one of them steps back.
 //
-// `monus` is TOTAL (it floors at zero), so `monus(m, peano.prev(n))` owes nothing beyond
+// `monusNat` is TOTAL (it floors at zero), so `monusNat(m, peano.prev(n))` owes nothing beyond
 // `peano.prev(n)`'s own `n != ZERO_NAT`, which the arm's guard supplies.
 
 oper tripleDiag(p: RealPoly, q: RealPoly, r: RealPoly, i: Nat, m: Nat, n: Nat) => Real:
   tripleDiag(p, q, r, i, m, ZERO_NAT) = ZERO_REAL;
   tripleDiag(p, q, r, i, m, n) =
       real.add(tripleDiag(p, q, r, i, m, peano.prev(n)),
-        tripleTerm(p, q, r, i, peano.prev(n), monus(m, peano.prev(n))))
+        tripleTerm(p, q, r, i, peano.prev(n), monusNat(m, peano.prev(n))))
     when n != ZERO_NAT.
   termination(peano): _, {tripleDiagIsGrounded, tripleDiagRealPolyGrounded}
 
@@ -244,27 +210,56 @@ oper tripleTri(p: RealPoly, q: RealPoly, r: RealPoly, i: Nat, n: Nat) => Real:
 
 // The recursion descends by `peano.prev`, which the l-value rule requires. NOTE the descent is
 // on `m`, the FIFTH of six arguments — `n` rides through AFTER it, so the base arm's pattern
-// sits mid-list and the generated predicate narrows that slot. Three former bare `m`s became
-// `peano.prev(m)`: the accumulated rows, the row index, and the index `monus` subtracts from.
+// sits mid-list and the generated predicate narrows that slot. `peano.prev(m)` stands in three
+// places: the accumulated rows, the row index, and the index `monusNat` subtracts from.
 
 oper tripleRows(p: RealPoly, q: RealPoly, r: RealPoly, i: Nat, m: Nat, n: Nat) => Real:
   tripleRows(p, q, r, i, ZERO_NAT, n) = ZERO_REAL;
   tripleRows(p, q, r, i, m, n) =
       real.add(tripleRows(p, q, r, i, peano.prev(m), n),
-        tripleRow(p, q, r, i, peano.prev(m), monus(n, peano.prev(m))))
+        tripleRow(p, q, r, i, peano.prev(m), monusNat(n, peano.prev(m))))
     when m != ZERO_NAT.
   termination(peano): _, {tripleRowsIsGrounded, tripleRowsRealPolyGrounded}
 
-// The unit polynomial, as its OWN constant with its own coefficient axioms — the shape
-// `ring_poly.ONE` maps onto. F[x] instead derives it from `monomial(oneF, ZERO_REAL)`, which
-// makes its unit a defined expression; a model target must be a SYMBOL, so ℝ[x] declares the
-// constant directly, exactly as ℚ[x] does.
-
-const ONE: RealPoly
+pred hasDegreeAtMost(p: RealPoly, n: Nat) iff
+  (forall i: Nat; peano.lessThan(n, i) -> coeff(p, i) = ZERO_REAL)
+pred isZeroOf(root: Real, p: RealPoly) iff evaluate(p, root) = ZERO_REAL
 
 axiom oneCoeffZero: coeff(ONE, ZERO_NAT) = real.ONE
 
 axiom oneCoeffHigher: forall i: Nat; coeff(ONE, peano.succ(i)) = ZERO_REAL
+
+// the coefficient equations: ℝ[x]'s own primitives
+axiom realPolyExtensionality:
+  forall p, q: RealPoly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
+
+// ℝ[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
+axiom addExists:
+  forall p: RealPoly; forall q: RealPoly; exists r: RealPoly; forall i: Nat;
+    (coeff(r, i) = real.add(coeff(p, i), coeff(q, i)))
+
+axiom negExists:
+  forall p: RealPoly; exists r: RealPoly; forall i: Nat; (coeff(r, i) = real.neg(coeff(p, i)))
+
+axiom mulExists:
+  forall p: RealPoly; forall q: RealPoly; exists r: RealPoly; forall i: Nat;
+    (coeff(r, i) = convolution(p, q, ZERO_NAT, i))
+
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
+axiom monomialExists:
+  forall coefficient: Real; forall k: Nat; exists r: RealPoly; forall i: Nat;
+    coeff(r, k) = coefficient and ((not (i = k)) -> coeff(r, i) = ZERO_REAL)
+
+axiom zeroCoeff: forall i: Nat; coeff(ZERO, i) = ZERO_REAL
+
+axiom degreeIsALeadingIndex:
+  forall p: RealPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_REAL))
+
+axiom degreeBoundsTheCoefficients:
+  forall p: RealPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
 
 // What this file proves:
 
@@ -1062,7 +1057,8 @@ proof
           (forall i: Nat; coeff(first_negation, i) = real.neg(coeff(p, i))) ->
           (forall i: Nat; coeff(second_negation, i) = real.neg(coeff(p, i))) ->
           first_negation = second_negation
-        [using model(RealPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => real.neg(coeff(p, i))))]
+        [using model(RealPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+            (fun i: Nat => real.neg(coeff(p, i))))]
     }
   @conclusion |
     forall p: RealPoly; forall first_negation, second_negation: RealPoly;
@@ -1140,12 +1136,12 @@ proof
                         assume forall i: Nat;
                             coeff(second_monomial, k) = coefficient and
                             ((not (i = k)) -> coeff(second_monomial, i) = ZERO_REAL) {
-                          @first-spec |
+                          @first-specification |
                             forall i: Nat;
                               coeff(first_monomial, k) = coefficient and
                               ((not (i = k)) -> coeff(first_monomial, i) = ZERO_REAL)
                             [by hypothesis given-first]
-                          @second-spec |
+                          @second-specification |
                             forall i: Nat;
                               coeff(second_monomial, k) = coefficient and
                               ((not (i = k)) -> coeff(second_monomial, i) = ZERO_REAL)
@@ -1155,11 +1151,11 @@ proof
                               @first-here |
                                 coeff(first_monomial, k) = coefficient and
                                 ((not (i = k)) -> coeff(first_monomial, i) = ZERO_REAL)
-                                [using specialize first-spec(i)]
+                                [using specialize first-specification(i)]
                               @second-here |
                                 coeff(second_monomial, k) = coefficient and
                                 ((not (i = k)) -> coeff(second_monomial, i) = ZERO_REAL)
-                                [using specialize second-spec(i)]
+                                [using specialize second-specification(i)]
                               @index-splits |
                                 i = k or (not (i = k))
                                 [using tautology]

@@ -10,8 +10,8 @@
 // by `RatPolyIsAFieldPoly` below. What makes that work is mapping the whole POLYNOMIAL layer
 // (`Poly`, `coeff`, `ZEROP`, the operations), not just the coefficient field: a transfer
 // re-checks the source PROOF, and those proofs mention `coeff`, whose result sort is F.
-// Mapping only the field leaves `coeff` at the abstract sort and the transfer fails with
-// `expected sort 'Rat', got 'Field'`.
+// Mapping only the field leaves `coeff` at the abstract sort, which a transferred proof cannot
+// use at ℚ.
 //
 // Each axiom of F[x] that a transferred proof reaches must be restated here and discharged.
 // They are restated as axioms rather than derived because they are ℚ[x]'s own primitives —
@@ -33,7 +33,7 @@ theory ring <<< "std/ring.b4m"
 theory commutative <<< "std/ring/commutative.b4m"
 theory gauss <<< "std/rational/polynomial/gauss.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
-theory ring_mono <<< "std/ring/polynomial/monomial.b4m"
+theory polynomial_monomial <<< "std/ring/polynomial/monomial.b4m"
 theory leading <<< "std/ring/polynomial/leading.b4m"
 
 sort Rat = rational.Rat
@@ -53,10 +53,9 @@ pred isInteger = rational.isInteger
 
 sort RatPoly
 
-oper coeff(p: RatPoly, i: Nat) => Rat
-
 const ZERO: RatPoly
 
+oper coeff(p: RatPoly, i: Nat) => Rat
 oper add(p: RatPoly, q: RatPoly) => RatPoly:
   coeff(add(p, q), i) = addRat(coeff(p, i), coeff(q, i)).
   existence: addExists,
@@ -202,7 +201,7 @@ intheory theClearedSumSplitsOffTheConstantTerm
 intheory theClearedSumSplitsOffTheLeadingTerm
 intheory mulIsAssociative
 intheory theOneMonomialIsTheIdentity
-intheory theProductOfConstantMonomials
+intheory theProductOfConstantMonomialsIsTheMonomialOfTheProduct
 intheory aNonzeroScalingReflectsTheDegreeBound
 intheory addCoeff
 intheory negCoeff
@@ -347,7 +346,7 @@ qed
 
 // NOT transferable without more mapping: `polyAddIsCommutative`. F[x] proves it by its own
 // `model(PolyIsARingPoly)`, so carrying it here re-checks that INNER transfer and
-// demands std/ring/polynomial.b4m's layer as well — `expected sort 'Field', got 'Rat'`.
+// demands std/ring/polynomial.b4m's layer as well.
 // Chained transfers need every link mapped, and this file maps one link. A consumer needing
 // the ring laws at ℚ[x] should map `ring_poly`'s layer too, or restate the law directly.
 
@@ -506,9 +505,9 @@ proof
                                        ZERO_NAT), q))
                                 [using specialize definition(isTheIntegerDecomposition)(p, q,
                                   numerator, denominator, n)]
-                              // explicit elimination rather than `tautology`: the tactic's
-                              // GENERATED intermediate terms did not discharge a guard a step
-                              // in scope has proved.
+                              // explicit elimination rather than `tautology`, whose generated
+                              // intermediate terms do not discharge a guard that a step in scope
+                              // has proved.
                               @the-definition-forward |
                                 isTheIntegerDecomposition(p, q, numerator, denominator, n) ->
                                 (isInteger(numerator) and
@@ -549,7 +548,7 @@ proof
                                   ZERO_NAT), q)
                             [by discharge given-the-decomposition]
                         }
-                      @s-nonzero-implies |
+                      @denominator-is-nonzero-implies-the-decomposition |
                         rational.nonzero(denominator) ->
                         isTheIntegerDecomposition(p, q, numerator, denominator, n) ->
                         p =
@@ -656,7 +655,7 @@ proof
   @conclusion |
     forall q: RatPoly; forall scale: Rat; forall i: Nat;
       coeff(mul(monomial(scale, ZERO_NAT), q), i) = rational.mul(scale, coeff(q, i))
-    [using model(RatPolyIsARingPoly) ring_mono.aConstantScalesEveryCoefficient]
+    [using model(RatPolyIsARingPoly) polynomial_monomial.aConstantScalesEveryCoefficient]
 qed
 
 // -- THE PRODUCT'S DEGREE AND LEADING COEFFICIENT ----------------------------------------
@@ -667,8 +666,7 @@ qed
 // `std/field/polynomial.b4m` for F[x] — but F[x]'s version is NOT transferable here, because
 // it is itself a model-transfer through `PolyIsARingPoly`, and 2b4m RE-CHECKS an
 // inner transfer rather than composing models. Going through F[x] would therefore demand ℚ
-// be mapped onto `commutative.Ring` as a nested step, which fails with
-// `std/ring.b4m:143: expected sort 'Field', got 'Rat'`.
+// be mapped onto `commutative.Ring` as a nested step.
 //
 // So map ℚ[x] onto `ring_poly` DIRECTLY — one transfer, not two. The extra cost is that
 // `ring_poly` carries a ONE polynomial that ℚ[x] does not declare. A model maps a CONST to a
@@ -707,7 +705,7 @@ model RatPolyIsARingPoly {
   ring_poly.coeff: coeff
   ring_poly.ZERO: ZERO
   ring_poly.ONE: ONE
-  ring_mono.monomial <- monomial
+  polynomial_monomial.monomial <- monomial
   ring_poly.cappedRun <- cappedRun
   ring_poly.tripleTerm <- tripleTerm
   ring_poly.tripleRow <- tripleRow
@@ -755,7 +753,7 @@ theorem theNegationIsTheMinusOneScaling:
 proof
   @conclusion |
     forall p: RatPoly; neg(p) = mul(monomial(rational.neg(rational.ONE), peano.ZERO), p)
-    [using model(RatPolyIsARingPoly) ring_mono.negationIsTheMinusOneScaling]
+    [using model(RatPolyIsARingPoly) polynomial_monomial.negationIsTheMinusOneScaling]
 qed
 
 // -- EVALUATION ----------------------------------------------------------------------------
@@ -918,7 +916,7 @@ proof
             fix denominator: Rat {
               @given-denominator-nonzero |
                 assume rational.nonzero(denominator) {
-                  @s-nonzero |
+                  @denominator-is-nonzero |
                     rational.nonzero(denominator)
                     [by hypothesis given-denominator-nonzero]
                   // base: denominator^0 · 0 = 0
@@ -993,14 +991,12 @@ proof
                                 power(rational.recip(denominator), n)) =
                                 rational.ONE
                             [using specialize rational.powerAtNaturalCancelsThePowerOfTheReciprocal(
-                              denominator) s-nonzero]
+                              denominator) denominator-is-nonzero]
                           @the-powers-cancel |
                             rational.mul(power(denominator, k),
                               power(rational.recip(denominator), k)) =
                               rational.ONE
                             [using specialize the-powers-cancel-at-every-exponent(k)]
-                          // denominator^(k+1) · eval(k+1)
-                          //   = denominator·(denominator^k·eval k) + denominator·(denominator^k·recip(denominator)^k)·a_k·numerator^k
                           @the-product-expanded |
                             rational.mul(power(denominator, peano.succ(k)),
                               evalUpTo(p, rational.mul(numerator, rational.recip(denominator)),
@@ -1130,7 +1126,7 @@ proof
                 fix k: peano.Nat {
                   @given-denominator-nonzero-again |
                     assume rational.nonzero(denominator) {
-                      @s-nonzero-again |
+                      @denominator-is-nonzero-again |
                         rational.nonzero(denominator)
                         [by hypothesis given-denominator-nonzero-again]
                       @all-bounds-here |
@@ -1138,7 +1134,7 @@ proof
                           rational.mul(power(denominator, k2),
                             evalUpTo(p, rational.mul(numerator, rational.recip(denominator)), k2)) =
                             clearedSum(p, numerator, denominator, k2)
-                        [by modus_ponens nonzero-implies s-nonzero-again]
+                        [by modus_ponens nonzero-implies denominator-is-nonzero-again]
                       @conclusion-at-k |
                         rational.mul(power(denominator, k),
                           evalUpTo(p, rational.mul(numerator, rational.recip(denominator)), k)) =
@@ -1288,10 +1284,10 @@ proof
                     rational.isInteger(denominator) and
                     (forall i: peano.Nat; rational.isInteger(coeff(p, i)))
                     [by hypothesis given-the-integrality]
-                  @r-is-an-integer |
+                  @numerator-is-an-integer |
                     rational.isInteger(numerator)
                     [using tautology the-integrality]
-                  @s-is-an-integer |
+                  @denominator-is-an-integer |
                     rational.isInteger(denominator)
                     [using tautology the-integrality]
                   @the-coefficients-are-integers |
@@ -1350,11 +1346,11 @@ proof
                       rational.mul(denominator, rational.ONE)
                     [using chain the-first-power-is-one-times-denominator the-one-products-agree]
                   // numerator·0 = 0, so the remainder slot takes the witness 0
-                  @r-times-zero |
+                  @numerator-times-zero |
                     rational.mul(numerator, ZERO_RAT) = ZERO_RAT
                     [using specialize rational.mulZeroRight(numerator)]
                   // collapse the right side's own zero first: denominator·(0 + a_0·1) = denominator·a_0
-                  @s-times-zero |
+                  @denominator-times-zero |
                     rational.mul(denominator, ZERO_RAT) = ZERO_RAT
                     [using specialize rational.mulZeroRight(denominator)]
                   @the-right-side-collapses |
@@ -1367,7 +1363,7 @@ proof
                     rational.mul(denominator,
                       rational.add(ZERO_RAT, rational.mul(coeff(p, peano.ZERO), rational.ONE))) =
                       rational.add(ZERO_RAT, rational.mul(denominator, coeff(p, peano.ZERO)))
-                    [by rewrite s-times-zero the-right-side-collapses]
+                    [by rewrite denominator-times-zero the-right-side-collapses]
                   @the-base-target-without-numerator |
                     rational.add(
                       rational.mul(rational.mul(denominator, rational.ONE), coeff(p, peano.ZERO)),
@@ -1387,7 +1383,7 @@ proof
                       rational.mul(numerator, ZERO_RAT)) =
                       rational.mul(denominator,
                         rational.add(ZERO_RAT, rational.mul(coeff(p, peano.ZERO), rational.ONE)))
-                    [by rewrite r-times-zero the-base-target-through-the-right]
+                    [by rewrite numerator-times-zero the-base-target-through-the-right]
                   @the-base-equation |
                     clearedSum(p, numerator, denominator, peano.succ(peano.ZERO)) =
                       rational.add(
@@ -1446,7 +1442,7 @@ proof
                                     rational.mul(power(denominator, peano.succ(k)),
                                       coeff(p, peano.ZERO)), rational.mul(numerator, cofactor))
                                 [by hypothesis conclusion-the-step]
-                              @t-is-an-integer |
+                              @cofactor-is-an-integer |
                                 rational.isInteger(cofactor)
                                 [by and_lhs the-split-at-k]
                               @the-sum-at-k |
@@ -1549,7 +1545,7 @@ proof
                               @the-powers-of-numerator-are-integers |
                                 forall j: peano.Nat; rational.isInteger(power(numerator, j))
                                 [using specialize everyPowerOfAnIntegerIsAnInteger(numerator)
-                                  r-is-an-integer]
+                                  numerator-is-an-integer]
                               @the-k-th-power-is-an-integer |
                                 rational.isInteger(power(numerator, k))
                                 [using specialize the-powers-of-numerator-are-integers(k)]
@@ -1568,7 +1564,7 @@ proof
                                     rational.mul(coeff(p, peano.succ(k)), power(numerator, k))))
                                 [using specialize the-integer-sums(cofactor,
                                   rational.mul(coeff(p, peano.succ(k)), power(numerator, k)))
-                                  t-is-an-integer the-new-term-is-an-integer]
+                                  cofactor-is-an-integer the-new-term-is-an-integer]
                               @the-new-witness-is-an-integer |
                                 rational.isInteger(
                                   rational.mul(denominator,
@@ -1577,7 +1573,7 @@ proof
                                 [using specialize the-integer-products(denominator,
                                   rational.add(cofactor,
                                     rational.mul(coeff(p, peano.succ(k)), power(numerator, k))))
-                                  s-is-an-integer the-new-sum-is-an-integer]
+                                  denominator-is-an-integer the-new-sum-is-an-integer]
                               @the-new-witness-works |
                                 rational.isInteger(
                                   rational.mul(denominator,
@@ -1946,19 +1942,19 @@ theorem theOneMonomialIsTheIdentity: forall p: RatPoly; mul(monomial(rational.ON
 proof
   @conclusion |
     forall p: RatPoly; mul(monomial(rational.ONE, ZERO_NAT), p) = p
-    [using model(RatPolyIsARingPoly) ring_mono.theOneMonomialIsTheIdentity]
+    [using model(RatPolyIsARingPoly) polynomial_monomial.theOneMonomialIsTheIdentity]
 qed
 
 // -- COMBINING TWO CONSTANT SCALINGS -------------------------------------------------------
 // Two constant monomials multiply to the constant monomial of the product.
-theorem theProductOfConstantMonomials:
+theorem theProductOfConstantMonomialsIsTheMonomialOfTheProduct:
   forall x, y: Rat;
     mul(monomial(x, ZERO_NAT), monomial(y, ZERO_NAT)) = monomial(rational.mul(x, y), ZERO_NAT)
 proof
   @conclusion |
     forall x, y: Rat;
       mul(monomial(x, ZERO_NAT), monomial(y, ZERO_NAT)) = monomial(rational.mul(x, y), ZERO_NAT)
-    [using model(RatPolyIsARingPoly) ring_mono.theProductOfConstantMonomials]
+    [using model(RatPolyIsARingPoly) polynomial_monomial.theProductOfConstantMonomialsIsTheMonomialOfTheProduct]
 qed
 
 // -- A NONZERO SCALING REFLECTS A DEGREE BOUND ----------------------------------------------
@@ -2881,26 +2877,26 @@ proof
                         assume forall i: Nat;
                             coeff(other_candidate, k) = coefficient and
                             ((not (i = k)) -> coeff(other_candidate, i) = ZERO_RAT) {
-                          @v-spec |
+                          @candidate-specification |
                             forall i: Nat;
                               coeff(candidate, k) = coefficient and
                               ((not (i = k)) -> coeff(candidate, i) = ZERO_RAT)
                             [by hypothesis given-candidate]
-                          @w-spec |
+                          @other-candidate-specification |
                             forall i: Nat;
                               coeff(other_candidate, k) = coefficient and
                               ((not (i = k)) -> coeff(other_candidate, i) = ZERO_RAT)
                             [by hypothesis given-other-candidate]
                           @generalize-index |
                             fix i: Nat {
-                              @v-here |
+                              @candidate-here |
                                 coeff(candidate, k) = coefficient and
                                 ((not (i = k)) -> coeff(candidate, i) = ZERO_RAT)
-                                [using specialize v-spec(i)]
-                              @w-here |
+                                [using specialize candidate-specification(i)]
+                              @other-candidate-here |
                                 coeff(other_candidate, k) = coefficient and
                                 ((not (i = k)) -> coeff(other_candidate, i) = ZERO_RAT)
-                                [using specialize w-spec(i)]
+                                [using specialize other-candidate-specification(i)]
                               @index-splits |
                                 i = k or (not (i = k))
                                 [using tautology]
@@ -2911,46 +2907,46 @@ proof
                                     [by hypothesis when-at-k]
                                   @candidate-at-k |
                                     coeff(candidate, k) = coefficient
-                                    [using tautology v-here]
+                                    [using tautology candidate-here]
                                   @other-candidate-at-k |
                                     coeff(other_candidate, k) = coefficient
-                                    [using tautology w-here]
+                                    [using tautology other-candidate-here]
                                   @candidate-at-i |
                                     coeff(candidate, i) = coefficient
                                     [by rewrite is-k candidate-at-k]
                                   @other-candidate-at-i |
                                     coeff(other_candidate, i) = coefficient
                                     [by rewrite is-k other-candidate-at-k]
-                                  @w-flipped |
+                                  @other-candidate-at-i-flipped |
                                     coefficient = coeff(other_candidate, i)
                                     [by symmetry other-candidate-at-i]
                                   @conclusion-when-at-k |
                                     coeff(candidate, i) = coeff(other_candidate, i)
-                                    [using chain candidate-at-i w-flipped]
+                                    [using chain candidate-at-i other-candidate-at-i-flipped]
                                 }
                               @when-away |
                                 assume not (i = k) {
                                   @not-k |
                                     not (i = k)
                                     [by hypothesis when-away]
-                                  @v-away |
+                                  @candidate-away |
                                     (not (i = k)) -> coeff(candidate, i) = ZERO_RAT
-                                    [using tautology v-here]
-                                  @w-away |
+                                    [using tautology candidate-here]
+                                  @other-candidate-away |
                                     (not (i = k)) -> coeff(other_candidate, i) = ZERO_RAT
-                                    [using tautology w-here]
-                                  @v-zero |
+                                    [using tautology other-candidate-here]
+                                  @candidate-zero |
                                     coeff(candidate, i) = ZERO_RAT
-                                    [using tautology v-away not-k]
-                                  @w-zero |
+                                    [using tautology candidate-away not-k]
+                                  @other-candidate-zero |
                                     coeff(other_candidate, i) = ZERO_RAT
-                                    [using tautology w-away not-k]
-                                  @w-zero-flipped |
+                                    [using tautology other-candidate-away not-k]
+                                  @other-candidate-zero-flipped |
                                     ZERO_RAT = coeff(other_candidate, i)
-                                    [by symmetry w-zero]
+                                    [by symmetry other-candidate-zero]
                                   @conclusion-when-away |
                                     coeff(candidate, i) = coeff(other_candidate, i)
-                                    [using chain v-zero w-zero-flipped]
+                                    [using chain candidate-zero other-candidate-zero-flipped]
                                 }
                               @discharge-index |
                                 coeff(candidate, i) = coeff(other_candidate, i)
