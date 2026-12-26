@@ -33,13 +33,13 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the matrix design |
+| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects |
 | 1 | the ℝ/ℂ topology refactor; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann–Lebesgue bridge |
 
-The matrix and vector design is a wave-0 design task and gates the vector and matrices entries. A swarm of one wave
+The settled matrix and vector convention gates the vector and matrices entries. A swarm of one wave
 follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an agent that needs a change
 in a file another entry owns appends to an append-only coordination file and messages the owner. Every
 entry owns its own files, and the finite-sum core (`std/set/monoid.b4m`, whose well-definedness theorem
@@ -110,36 +110,11 @@ Wave 0. Built: `std/ring/module/{submodule-lattice,quotient,span}.b4m`. Unlocks:
 
 Remaining: the quotient module reached at each instance through a model, and equality of spans.
 
-## Then: design a matrix theory
+## Matrix convention (settled)
 
-Wave 0 (a design with no dependencies; it gates the matrix entries).
+The design is settled; the convention below gates the matrix and vector entries.
 
 **The convention.** A matrix is one sort `Mat` whose elements carry their shape: `rows(A)` and `cols(A)` are opers, entries are `entry(A, i, j) requires i < rows(A) and j < cols(A)`, and `add`, `mul`, `det` and `trace` are guarded on the shapes they need. `Vec` is the abstract vector space over a cartesian product, its own sort in `std/vec.b4m`: the n-tuples of scalars of an abstract ring `Scalar`, whose elements carry their length the way a matrix carries its shape: `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. No dimension is a pinned constant. `Vec where len = n` is a model of the fully abstract `Vector` at each n, reached by a model per instance, and the fixed-size matrix ring M_n(R) is `Mat where rows = n and cols = n`. A matrix acts on a vector through `asColumn(v)`, the matrix with `cols = 1`, with `apply(A, v) requires cols(A) = len(v)`. The same convention gives `Residue` its modulus.
-
-§7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
-and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std; both aata
-sites are recorded as prose meanwhile. The work is the DESIGN: matrices were deferred during
-Chapter 4 because no good shape had been worked out (user, 2026-11-20), and settling that shape
-comes before any file is written.
-
-**It is NOT blocked on a missing mechanism.** Parameterization is done THROUGH `model`
-(`[[sort-parameterization-via-model]]`, user ruling 2026-10-21: "models are already
-parametrized"), and both patterns a matrix theory needs already exist:
-  - a sort over a SORT is a model with the theory's axioms restated — `std/collection.b4m`
-    (`set.Element: Set`, `set.Set: Collection`) IS `Set(Set)`;
-  - a sort over a VALUE is `const n` + a reading `pred` + `sort … where …`, then a GUARDED
-    model runs any theory inside it (the balloon's test 3).
-
-So `Matrix(n, m, R)` is expressible: fix the dimensions as consts, refine a sort by a
-reading predicate, and let a guarded model carry the ring axioms into it. What is missing is
-the DESIGN — which of those two shapes matrix entries want, how `det`/`GL` are stated so one
-theory serves several dimensions, and whether the entries live in the one-universe
-`Element` style std already half-uses or in a many-sorted style. That is a modelling
-decision, not a kernel feature.
-
-The one genuinely new ground in that memory is a parameter that is a BOUND variable (no
-model targets a `fix`-block eigenvariable). A matrix theory over FIXED dimension consts does
-not need it; a theorem quantifying "for all n" over dimensions would.
 
 **The motivating consumer will probably not be aata.** Formalizing Masullo's GRH manuscript
 (`examples/music-of-primes/`) would need linear algebra at a different altitude: its 21 uses
@@ -244,7 +219,7 @@ Splitting fields, the cyclotomic polynomials, and the roots of a polynomial as a
 
 ## Then: std: residue classes that carry their modulus
 
-Wave 1. Depends on: the matrix design (it fixes the convention), `std/integer/mod-n` (exists). Unlocks: the
+Wave 1. Depends on: the matrix convention (it fixes the convention), `std/integer/mod-n` (exists). Unlocks: the
 residue, Dirichlet-character and unit-group rows that quantify over the modulus (`ZMod`, `MulChar`, the
 Chinese remainder product), and Dirichlet characters at every modulus at once.
 
@@ -254,7 +229,7 @@ One sort of residues whose elements carry their modulus: `modulus(x)` is an oper
 require `modulus(x) = modulus(y)`. `std/integer/mod-n.b4m` and everything built on it stay as they are, the
 theory of ℤ_n at one fixed n. The fixed-n template is reached from the bag as the refined sort
 `Residue where modulus = n`, by a model per instance, so each theory serves its own use: one modulus
-at a time, or "for all n". The convention is the matrix design's: a parameterized structure is a bag sort
+at a time, or "for all n". The convention is the matrix convention's: a parameterized structure is a bag sort
 whose elements carry the parameter, with guarded operations where parameters must agree.
 
 ## Then: std: unconditional sums and the extended nonnegative reals
@@ -275,7 +250,7 @@ Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. Th
 
 ## Then: std: vectors that carry their length
 
-Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/ring/module` and `std/field/vector` exist). Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
+Wave 1. Depends on: the matrix convention, finite sums and products over a finite set (`std/ring/module` and `std/field/vector` exist). Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
 Files: `std/tuple.b4m` (the container, over any sort) and `std/vec.b4m` (the abstract vector space over a cartesian product: the layer over `Tuple` where `Scalar` is an abstract ring, and the model of the fully abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
 
@@ -283,11 +258,11 @@ Files: `std/tuple.b4m` (the container, over any sort) and `std/vec.b4m` (the abs
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
-Wave 1. Depends on: the matrix design, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
+Wave 1. Depends on: the matrix convention, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
 
 Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`.
 
-Built after the matrix design above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
+Built after the matrix convention above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
 
 ## Then: std: infinite Galois theory and profinite groups
 
