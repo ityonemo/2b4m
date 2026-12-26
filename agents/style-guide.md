@@ -341,7 +341,7 @@ A descriptive name may take an index when the variables are interchangeable memb
 family, indistinguishable by any property the proof uses: `max1`, `max2`, `max3` for the three
 components of a 3-vector. Never index a name for variables that the proof tells apart by a
 property, such as one that is nearer or earlier or already fixed. Name each by that property
-(`nearby_point`, `first_point`) rather than `other_point` and `other_point2`.
+(`nearby_point`, `further_point`) rather than `other_point1` and `other_point2`.
 
 When generic variables fall into meaningful groups, give each group its own allowed letter
 and index within it: `x1`, `x2`, `y1`, `y2` for two pairs of reals. Group the way the
