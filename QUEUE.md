@@ -34,7 +34,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 | wave | entries |
 |---|---|
 | 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects |
-| 1 | the ℝ/ℂ topology refactor; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
+| 1 | the ℝ/ℂ topology refactor; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -77,7 +77,7 @@ Remaining: the product of two sets exists as a `PointRelation` (`std/set/monoid/
 
 Wave 0. Built: `std/topology.b4m` (open, closed and neighbourhoods, interior and closure, Hausdorff), `std/topology/filter.b4m` (filters, neighbourhood filters, `Tendsto`), `std/topology/compact.b4m` (compact sets), `std/topology/map.b4m` (continuous maps), `std/topology/compact/image.b4m` (the image of a compact set under a continuous map is compact), `std/topology/product.b4m` (the product of the ambient space with the map target space, its open rectangles and projections), `std/topology/group.b4m` (topological groups, continuous translations and inversion, neighbourhood transport), `std/topology/product/topology.b4m` (the pairs as a model of the root topology, with the set algebra on pairs and a basis of open rectangles), `std/topology/product/hausdorff.b4m` (the product of two Hausdorff spaces is Hausdorff), `std/topology/ring.b4m` (a topological ring: continuous addition, negation and multiplication, with continuous translations and multiplications by a fixed element), `std/topology/quotient.b4m` (the quotient topology: open and closed sets by preimage, the quotient map continuous, the universal property for maps out of a quotient into the ambient space), `std/topology/uniform.b4m` (uniform spaces by a base of entourages: the induced uniformly open sets satisfy the open-set laws, uniformly continuous maps pull uniformly open sets back) and `std/real/metric/topology.b4m` (a metric space as a model of the root). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
 
-Remaining: the restricted-product topology. Std's compactness for metric spaces is still the separate metric one. The quotient and uniform topologies are stated by their own predicates (`isQuotientMap`, `isUniformlyOpen`): identifying the uniform topology with the root `isOpen` of a space, or the target of a quotient with a third space other than the ambient one, needs a model over a fresh point sort.
+Remaining: see `std: the topology remnants`.
 
 ## Then: std: subgroup index and the remaining group-order facts
 
@@ -91,7 +91,7 @@ Nothing remains.
 
 Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form), `std/complex/root-of-unity.b4m` (the ℂ instance by model), `std/complex/root-of-unity/geometric-sum.b4m` (the geometric sum over the powers of a root of unity, vanishing at every exponent the order does not divide), `std/complex/root-of-unity/divisible-sum.b4m` (the sum is n at an exponent the order divides) and `std/complex/root-of-unity/primitive.b4m` (cis θ is a primitive n-th root when n θ is a full turn, from `cos x ≠ 1` on (0, 2π) in `std/real/trig/pi.b4m`, which also exports `cos > 0` on [0, π/2)). Unlocks: about 13 rows (`field/roots-of-unity`).
 
-Remaining: the roots of Xⁿ−1 as exactly the powers of a primitive root (needs the bound that a nonzero polynomial has at most as many roots as its degree, absent from std), an injective ring map preserving primitive roots (needs power-preservation for ring maps, which `std/ring/homomorphism/preserves.b4m` lacks), and the link to ℤ_n.
+Remaining: see `std: the roots-of-unity remnants`.
 
 ## Then: std: commutative-ring divisibility, units and ring-map laws
 
@@ -215,6 +215,27 @@ Wave 1. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splittin
 Files: `std/field/polynomial/{splitting,cyclotomic,roots}.b4m`.
 
 Splitting fields, the cyclotomic polynomials, and the roots of a polynomial as a multiset with multiplicity.
+
+## Then: std: the roots-of-unity remnants
+
+Wave 1. Depends on: roots of unity, polynomial roots (a nonzero polynomial over a field has at most as many roots as its degree: absent from std today). Unlocks: the cyclotomic and splitting-field entries' use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
+
+Files: `std/ring/homomorphism/power.b4m`, `std/field/polynomial/root-count.b4m`, `std/field/root-of-unity/cyclic.b4m`.
+
+- ring maps preserve integer and natural powers, then an injective ring map preserves primitive roots of unity (`std/ring/homomorphism/preserves.b4m` has multiples, inverses and casts but no powers);
+- a nonzero polynomial over a field has at most as many roots as its degree, then the roots of Xⁿ−1 are exactly the powers of a primitive n-th root;
+- the cyclic group of the powers of a primitive n-th root is isomorphic to ℤ_n (`ZnIsAGroup` exists).
+
+## Then: std: the topology remnants
+
+Wave 1. Depends on: general topology and filters. Unlocks: the restricted-product topology rows (adelic groups) and the uniform and quotient rows that need the root `isOpen`.
+
+Files: `std/topology/restricted-product.b4m`, `std/topology/uniform/topology.b4m`, `std/topology/quotient/space.b4m`.
+
+- the restricted-product topology, on the product theory of `std/topology/product/topology.b4m`;
+- the uniform topology as a model of the root over a fresh point sort (as `std/real/metric/topology.b4m` does for a metric space), so that a uniformly continuous map is `isContinuousMap` and not only a map pulling uniformly open sets back to uniformly open sets. About 1000 lines;
+- the target of a quotient as a space of its own, so that the universal property for maps out of a quotient reaches a third space other than the ambient one. About 1000 lines;
+- std's compactness for metric spaces is still the separate metric one.
 
 ## Then: std: residue classes that carry their modulus
 
