@@ -81,9 +81,9 @@ Remaining: `std/topology/{product,quotient,uniform,group,ring}.b4m` (product, qu
 
 ## Then: std: subgroup index and the remaining group-order facts
 
-Wave 0. Built: `std/group/index.b4m`, the index of a subgroup and its multiplicativity, and the element-order facts it uses in `std/group/order.b4m`. Unlocks: about 27 rows (`group/index`, `group/order`).
+Wave 0. Built: `std/group/index.b4m`, the index of a subgroup and its multiplicativity, and the element-order facts it uses in `std/group/order.b4m`; `std/group/index-subgroup.b4m`, the index of one subgroup in another as the quotient of their sizes (existence, uniqueness, multiplicativity along a chain, index one is equality); `std/group/order-additive.b4m`, the additive order of a ring element through the ring's abelian group; `std/group/order-homomorphism.b4m`, a homomorphism carrying powers to powers and finite order to finite order, with the order of the image dividing the order. Unlocks: about 27 rows (`group/index`, `group/order`).
 
-Remaining: the coset-level index [H:K], the additive-order forms through the abelian model, and a homomorphism preserving finite order.
+Remaining: an explicit listing of coset representatives inside the larger subgroup (the index is stated through sizes), and that an injective homomorphism preserves the order exactly.
 
 ## Then: std: roots of unity
 

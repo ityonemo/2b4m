@@ -1,0 +1,399 @@
+// std/group/order-additive.b4m — the ADDITIVE ORDER of a ring element.
+//
+// The additive structure of a ring is an abelian group (`std/ring.b4m`), written with `add`,
+// `ZERO` and `neg`; the integer power of that group is the integer MULTIPLE `multiple(a, n)` =
+// n·a. This file declares the multiple by the clauses of `std/group/power.b4m` and maps the
+// group, its commutativity and its power onto the ring's, so that the order theory of
+// `std/group/order.b4m` reads additively: n·a = 0 exactly when the additive order of a divides n,
+// negation preserves the order, the sum of two elements of finite order has finite order.
+//
+// `hasAdditiveOrder(a, n)` says n is the least positive integer with n·a = 0. An element has
+// FINITE additive order when some positive n kills it.
+//
+// `abelian` and `power` are imported where they are declared: the model below maps their own
+// primitives and laws, and a model names the origin of a symbol, not an alias of it.
+
+theory ring <<< "std/ring.b4m"
+theory group <<< "std/group.b4m"
+theory abelian <<< "std/group/abelian.b4m"
+theory power <<< "std/group/power.b4m"
+theory integer <<< "std/integer.b4m"
+
+sort Ring = ring.Ring
+sort Int = integer.Int
+
+const ZERO = ring.ZERO
+const ZERO_INT = integer.ZERO
+
+oper add = ring.add
+oper neg = ring.neg
+oper succInt = integer.succ
+oper prevInt = integer.prev
+
+pred nonzero = ring.nonzero
+pred lessThanInt = integer.lessThan
+
+fact addIsAssociative = ring.addIsAssociative
+fact addZeroLeft = ring.addZeroLeft
+fact addNegLeft = ring.addNegLeft
+fact addIsCommutative = ring.addIsCommutative
+fact lessThanIrreflexiveInt = integer.lessThanIrreflexive
+fact signTrichotomyInt = integer.signTrichotomy
+
+// the integer multiple n·a, by the clauses of the integer power
+
+oper multiple(a: Ring, n: Int) => Ring:
+  multiple(a, ZERO_INT) = ZERO;
+  multiple(a, n) = add(multiple(a, prevInt(n)), a) when lessThanInt(ZERO_INT, n);
+  multiple(a, n) = add(multiple(a, succInt(n)), neg(a)) when lessThanInt(n, ZERO_INT).
+  consistency(integer): multipleZeroAndPositiveArmsAgree, multipleZeroAndNegativeArmsAgree,
+    multiplePositiveAndNegativeArmsAgree
+  totality(integer): multipleCovers
+  termination(integer): _, {multipleIsGroundedAbove, multipleGrounded},
+    {multipleIsGroundedBelow, multipleGrounded}
+
+macro dividesInt(d, n) = integer.divides(d, n)
+
+// n is the additive order of a: positive, kills a, and no smaller positive multiple does.
+
+macro hasAdditiveOrder(a, n) =
+  lessThanInt(ZERO_INT, n) and
+  multiple(a, n) = ZERO and
+  (forall m: Int; lessThanInt(ZERO_INT, m) -> lessThanInt(m, n) -> multiple(a, m) != ZERO)
+macro hasFiniteAdditiveOrder(a) = exists n: Int; lessThanInt(ZERO_INT, n) and multiple(a, n) = ZERO
+
+// What this file proves:
+
+intheory multipleZero
+intheory multipleIsZeroIffTheAdditiveOrderDivides
+intheory negationHasTheSameAdditiveOrder
+intheory zeroHasAdditiveOrderOne
+intheory zeroHasFiniteAdditiveOrder
+intheory negationHasFiniteAdditiveOrder
+intheory sumHasFiniteAdditiveOrder
+
+// multiple has its three arms disjoint: zero is neither above nor below itself, and no exponent is
+// both above and below zero.
+lemma multipleZeroAndPositiveArmsAgree:
+  forall a: Ring; forall n: Int;
+    (n = ZERO_INT and lessThanInt(ZERO_INT, n)) -> ZERO = add(multiple(a, prevInt(n)), a)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-n |
+        fix n: Int {
+          @given-zero-and-positive |
+            assume n = ZERO_INT and lessThanInt(ZERO_INT, n) {
+              @zero-and-positive |
+                n = ZERO_INT and lessThanInt(ZERO_INT, n)
+                [by hypothesis given-zero-and-positive]
+              @n-is-zero |
+                n = ZERO_INT
+                [using tautology zero-and-positive]
+              @n-is-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology zero-and-positive]
+              @zero-is-positive |
+                lessThanInt(ZERO_INT, ZERO_INT)
+                [by rewrite n-is-zero n-is-positive]
+              @zero-is-not-positive |
+                not lessThanInt(ZERO_INT, ZERO_INT)
+                [using specialize lessThanIrreflexiveInt(ZERO_INT)]
+              @conclusion-the-arms-agree |
+                ZERO = add(multiple(a, prevInt(n)), a)
+                [by ex_falso zero-is-positive zero-is-not-positive]
+            }
+          @overlap-implies-agreement |
+            (n = ZERO_INT and lessThanInt(ZERO_INT, n)) -> ZERO = add(multiple(a, prevInt(n)), a)
+            [by discharge given-zero-and-positive]
+        }
+      @discharge-n |
+        forall n: Int;
+          (n = ZERO_INT and lessThanInt(ZERO_INT, n)) -> ZERO = add(multiple(a, prevInt(n)), a)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      (n = ZERO_INT and lessThanInt(ZERO_INT, n)) -> ZERO = add(multiple(a, prevInt(n)), a)
+    [by generalize generalize-a]
+qed
+
+lemma multipleZeroAndNegativeArmsAgree:
+  forall a: Ring; forall n: Int;
+    (n = ZERO_INT and lessThanInt(n, ZERO_INT)) -> ZERO = add(multiple(a, succInt(n)), neg(a))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-n |
+        fix n: Int {
+          @given-zero-and-negative |
+            assume n = ZERO_INT and lessThanInt(n, ZERO_INT) {
+              @zero-and-negative |
+                n = ZERO_INT and lessThanInt(n, ZERO_INT)
+                [by hypothesis given-zero-and-negative]
+              @n-is-zero |
+                n = ZERO_INT
+                [using tautology zero-and-negative]
+              @n-is-negative |
+                lessThanInt(n, ZERO_INT)
+                [using tautology zero-and-negative]
+              @zero-is-negative |
+                lessThanInt(ZERO_INT, ZERO_INT)
+                [by rewrite n-is-zero n-is-negative]
+              @zero-is-not-negative |
+                not lessThanInt(ZERO_INT, ZERO_INT)
+                [using specialize lessThanIrreflexiveInt(ZERO_INT)]
+              @conclusion-the-arms-agree |
+                ZERO = add(multiple(a, succInt(n)), neg(a))
+                [by ex_falso zero-is-negative zero-is-not-negative]
+            }
+          @overlap-implies-agreement |
+            (n = ZERO_INT and lessThanInt(n, ZERO_INT)) ->
+            ZERO = add(multiple(a, succInt(n)), neg(a))
+            [by discharge given-zero-and-negative]
+        }
+      @discharge-n |
+        forall n: Int;
+          (n = ZERO_INT and lessThanInt(n, ZERO_INT)) -> ZERO = add(multiple(a, succInt(n)), neg(a))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      (n = ZERO_INT and lessThanInt(n, ZERO_INT)) -> ZERO = add(multiple(a, succInt(n)), neg(a))
+    [by generalize generalize-a]
+qed
+
+lemma multiplePositiveAndNegativeArmsAgree:
+  forall a: Ring; forall n: Int;
+    (lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)) ->
+    add(multiple(a, prevInt(n)), a) = add(multiple(a, succInt(n)), neg(a))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-n |
+        fix n: Int {
+          @given-positive-and-negative |
+            assume lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT) {
+              @positive-and-negative |
+                lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)
+                [by hypothesis given-positive-and-negative]
+              @n-is-positive |
+                lessThanInt(ZERO_INT, n)
+                [using tautology positive-and-negative]
+              @n-is-negative |
+                lessThanInt(n, ZERO_INT)
+                [using tautology positive-and-negative]
+              @n-is-not-negative |
+                not lessThanInt(n, ZERO_INT)
+                [using specialize integer.lessThanAsymmetric(ZERO_INT, n) n-is-positive]
+              @conclusion-the-arms-agree |
+                add(multiple(a, prevInt(n)), a) = add(multiple(a, succInt(n)), neg(a))
+                [by ex_falso n-is-negative n-is-not-negative]
+            }
+          @overlap-implies-agreement |
+            (lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)) ->
+            add(multiple(a, prevInt(n)), a) = add(multiple(a, succInt(n)), neg(a))
+            [by discharge given-positive-and-negative]
+        }
+      @discharge-n |
+        forall n: Int;
+          (lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)) ->
+          add(multiple(a, prevInt(n)), a) = add(multiple(a, succInt(n)), neg(a))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      (lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)) ->
+      add(multiple(a, prevInt(n)), a) = add(multiple(a, succInt(n)), neg(a))
+    [by generalize generalize-a]
+qed
+
+// every exponent is zero, above zero or below zero
+lemma multipleCovers:
+  forall a: Ring; forall n: Int;
+    n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-n |
+        fix n: Int {
+          @has-a-sign |
+            lessThanInt(ZERO_INT, n) or n = ZERO_INT or lessThanInt(n, ZERO_INT)
+            [using specialize signTrichotomyInt(n)]
+          @conclusion-at-n |
+            n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+            [using tautology has-a-sign]
+        }
+      @discharge-n |
+        forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+    [by generalize generalize-a]
+qed
+
+lemma multipleIsGroundedAbove:
+  forall a: Ring; forall n: Int; lessThanInt(ZERO_INT, n) -> multipleGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Int;
+      multipleGrounded(n) iff
+      ((lessThanInt(ZERO_INT, n) -> (multipleGrounded(prevInt(n)) or prevInt(n) = ZERO_INT)) and
+       (lessThanInt(n, ZERO_INT) -> (multipleGrounded(succInt(n)) or succInt(n) = ZERO_INT)))
+    [by definition multipleGrounded]
+  @grounded |
+    forall n: Int; multipleGrounded(n)
+    [using instantiation integer.aStepTowardZeroIsGrounded((fun k: Int => multipleGrounded(k)))
+      the-generated-clause]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-n |
+        fix n: Int {
+          @grounded-at-n |
+            multipleGrounded(n)
+            [using specialize grounded(n)]
+          @conclusion-at-n |
+            lessThanInt(ZERO_INT, n) -> multipleGrounded(n)
+            [using tautology grounded-at-n]
+        }
+      @discharge-n |
+        forall n: Int; lessThanInt(ZERO_INT, n) -> multipleGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Ring; forall n: Int; lessThanInt(ZERO_INT, n) -> multipleGrounded(n)
+    [by generalize generalize-a]
+qed
+
+lemma multipleIsGroundedBelow:
+  forall a: Ring; forall n: Int; lessThanInt(n, ZERO_INT) -> multipleGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Int;
+      multipleGrounded(n) iff
+      ((lessThanInt(ZERO_INT, n) -> (multipleGrounded(prevInt(n)) or prevInt(n) = ZERO_INT)) and
+       (lessThanInt(n, ZERO_INT) -> (multipleGrounded(succInt(n)) or succInt(n) = ZERO_INT)))
+    [by definition multipleGrounded]
+  @grounded |
+    forall n: Int; multipleGrounded(n)
+    [using instantiation integer.aStepTowardZeroIsGrounded((fun k: Int => multipleGrounded(k)))
+      the-generated-clause]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-n |
+        fix n: Int {
+          @grounded-at-n |
+            multipleGrounded(n)
+            [using specialize grounded(n)]
+          @conclusion-at-n |
+            lessThanInt(n, ZERO_INT) -> multipleGrounded(n)
+            [using tautology grounded-at-n]
+        }
+      @discharge-n |
+        forall n: Int; lessThanInt(n, ZERO_INT) -> multipleGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Ring; forall n: Int; lessThanInt(n, ZERO_INT) -> multipleGrounded(n)
+    [by generalize generalize-a]
+qed
+
+// the three clauses of multiple, as the model of `std/group/power.b4m` wants them
+theorem multipleZero: forall a: Ring; multiple(a, ZERO_INT) = ZERO
+proof
+  @conclusion |
+    forall a: Ring; multiple(a, ZERO_INT) = ZERO
+    [by definition(0) multiple]
+qed
+
+lemma multipleStepsAboveZero:
+  forall a: Ring; forall n: Int;
+    lessThanInt(ZERO_INT, n) -> multiple(a, n) = add(multiple(a, prevInt(n)), a)
+proof
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      lessThanInt(ZERO_INT, n) -> multiple(a, n) = add(multiple(a, prevInt(n)), a)
+    [by definition(1) multiple]
+qed
+
+lemma multipleStepsBelowZero:
+  forall a: Ring; forall n: Int;
+    lessThanInt(n, ZERO_INT) -> multiple(a, n) = add(multiple(a, succInt(n)), neg(a))
+proof
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      lessThanInt(n, ZERO_INT) -> multiple(a, n) = add(multiple(a, succInt(n)), neg(a))
+    [by definition(2) multiple]
+qed
+
+model RingHasMultiples {
+  group.Group: Ring
+  group.E: ZERO
+  group.op: add
+  group.inverse: neg
+  group.nonzero <- nonzero
+  group.opIsAssociative <- addIsAssociative
+  group.opIdentityLeft <- addZeroLeft
+  group.opInverseLeft <- addNegLeft
+  abelian.opIsCommutative <- addIsCommutative
+  power.power: multiple
+  power.powerZero <- multipleZero
+  power.powerStepsAboveZero <- multipleStepsAboveZero
+  power.powerStepsBelowZero <- multipleStepsBelowZero
+}
+
+// n·a = 0 exactly when the additive order of a divides n.
+theorem multipleIsZeroIffTheAdditiveOrderDivides:
+  forall a: Ring; forall n: Int;
+    hasAdditiveOrder(a, n) -> forall e: Int; (multiple(a, e) = ZERO iff dividesInt(n, e))
+proof
+  @conclusion |
+    forall a: Ring; forall n: Int;
+      hasAdditiveOrder(a, n) -> forall e: Int; (multiple(a, e) = ZERO iff dividesInt(n, e))
+    [using model(RingHasMultiples) group.killedIffOrderDivides]
+qed
+
+// -a has the additive order of a.
+theorem negationHasTheSameAdditiveOrder:
+  forall a: Ring; forall n: Int; hasAdditiveOrder(a, n) -> hasAdditiveOrder(neg(a), n)
+proof
+  @conclusion |
+    forall a: Ring; forall n: Int; hasAdditiveOrder(a, n) -> hasAdditiveOrder(neg(a), n)
+    [using model(RingHasMultiples) group.inverseHasSameOrder]
+qed
+
+// 0 has additive order one.
+theorem zeroHasAdditiveOrderOne: hasAdditiveOrder(ZERO, succInt(ZERO_INT))
+proof
+  @conclusion |
+    hasAdditiveOrder(ZERO, succInt(ZERO_INT))
+    [using model(RingHasMultiples) group.identityHasOrderOne]
+qed
+
+theorem zeroHasFiniteAdditiveOrder: hasFiniteAdditiveOrder(ZERO)
+proof
+  @conclusion |
+    hasFiniteAdditiveOrder(ZERO)
+    [using model(RingHasMultiples) group.identityHasFiniteOrder]
+qed
+
+theorem negationHasFiniteAdditiveOrder:
+  forall a: Ring; hasFiniteAdditiveOrder(a) -> hasFiniteAdditiveOrder(neg(a))
+proof
+  @conclusion |
+    forall a: Ring; hasFiniteAdditiveOrder(a) -> hasFiniteAdditiveOrder(neg(a))
+    [using model(RingHasMultiples) group.inverseHasFiniteOrder]
+qed
+
+// the sum of two elements of finite additive order has finite additive order.
+theorem sumHasFiniteAdditiveOrder:
+  forall a, b: Ring;
+    hasFiniteAdditiveOrder(a) -> hasFiniteAdditiveOrder(b) -> hasFiniteAdditiveOrder(add(a, b))
+proof
+  @conclusion |
+    forall a, b: Ring;
+      hasFiniteAdditiveOrder(a) -> hasFiniteAdditiveOrder(b) -> hasFiniteAdditiveOrder(add(a, b))
+    [using model(RingHasMultiples) group.productHasFiniteOrderAbelian]
+qed

@@ -1,0 +1,912 @@
+// std/group/index-subgroup.b4m — the INDEX [Larger : Subgroup] of one subgroup in another.
+//
+// `std/group/index.b4m` counts the cosets of a subgroup in the WHOLE group, by listings. Here the
+// ambient group is itself a subgroup: both are sets of the group of `std/group/size.b4m`, where
+// the larger subgroup is a union of the smaller one's cosets and Lagrange gives its size as a
+// multiple of the smaller's. `hasIndexIn(Subgroup, Larger, index)` says that the size of Larger is index
+// times the size of Subgroup, the index being the number of Subgroup-cosets Larger holds.
+//
+// What the finite case gives. A subgroup of a finite subgroup has an index
+// (`aSubgroupOfAFiniteSubgroupHasAnIndex`), the index is unique (`theIndexInIsUnique`), indices
+// multiply along a chain Subgroup ≤ Middle ≤ Larger (`theIndexInMultipliesAlongAChain`), and the
+// index is one exactly when the two subgroups are equal (`anIndexOfOneMakesTheSubgroupsEqual`,
+// `equalSubgroupsHaveIndexOne`). The whole group is the subgroup `complement(EMPTY_SET)`, so the
+// index in the whole group is the special case Larger = complement(EMPTY_SET).
+//
+// ABSENT: an explicit listing of coset representatives inside Larger. The index is the quotient
+// of the two sizes, and the cosets enter through the union-of-cosets form of Lagrange's theorem.
+
+theory size <<< "std/group/size.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = size.Element
+sort Set = size.Set
+
+pred member = size.member
+
+const E = size.E
+const EMPTY_SET = size.EMPTY_SET
+
+oper op = size.op
+oper inverse = size.inverse
+
+pred isSubgroup = size.isSubgroup
+
+macro subset(A, B) = size.subset(A, B)
+macro hasSize(A, n) = size.hasSize(A, n)
+
+sort Nat = size.Nat
+
+const ZERO = size.ZERO
+const ONE = peano.ONE
+
+oper mul = size.mul
+
+fact sizeZeroIsEmpty = size.sizeZeroIsEmpty
+fact emptySetMember = size.emptySetMember
+fact properSubsetIsSmaller = size.properSubsetIsSmaller
+fact hasSizeIsUnique = set.hasSizeIsUnique
+fact mulIsCommutative = peano.mulIsCommutative
+fact mulIsAssociative = peano.mulIsAssociative
+fact mulOneLeft = peano.mulOneLeft
+fact mulCancelLeft = peano.mulCancelLeft
+fact lessThanIrreflexive = peano.lessThanIrreflexive
+
+pred lessThan = size.lessThan
+
+// Subgroup has index index in Larger: the size of Larger is index times the size of Subgroup.
+
+pred hasIndexIn(Subgroup: Set, Larger: Set, index: Nat) iff
+  exists subgroup_size: Nat; exists larger_size: Nat;
+    hasSize(Subgroup, subgroup_size) and
+    hasSize(Larger, larger_size) and
+    larger_size = mul(index, subgroup_size)
+
+// What this file proves:
+
+intheory aSubgroupOfAFiniteSubgroupHasAnIndex
+intheory theIndexInIsUnique
+intheory theIndexInMultipliesAlongAChain
+intheory anIndexOfOneMakesTheSubgroupsEqual
+intheory equalSubgroupsHaveIndexOne
+
+// A subgroup holds the identity and the empty set holds nothing, so a subgroup's size is
+// nonzero.
+lemma aSubgroupSizeIsNonzero:
+  forall Subgroup: Set; forall m: Nat; isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-m |
+        fix m: Nat {
+          @given-subgroup-is-a-subgroup |
+            assume isSubgroup(Subgroup) {
+              @subgroup-is-a-subgroup |
+                isSubgroup(Subgroup)
+                [by hypothesis given-subgroup-is-a-subgroup]
+              @subgroup-unfolds |
+                isSubgroup(Subgroup) iff
+                (member(E, Subgroup) and
+                 (forall a, b: Element;
+                    member(a, Subgroup) -> member(b, Subgroup) -> member(op(a, b), Subgroup)) and
+                 (forall a: Element; member(a, Subgroup) -> member(inverse(a), Subgroup)))
+                [using specialize definition(isSubgroup)(Subgroup)]
+              @identity-in-subgroup |
+                member(E, Subgroup)
+                [using tautology subgroup-unfolds subgroup-is-a-subgroup]
+              @given-subgroup-has-size-m |
+                assume hasSize(Subgroup, m) {
+                  @subgroup-has-size-m |
+                    hasSize(Subgroup, m)
+                    [by hypothesis given-subgroup-has-size-m]
+                  @given-m-is-zero |
+                    assume m = ZERO {
+                      @m-is-zero |
+                        m = ZERO
+                        [by hypothesis given-m-is-zero]
+                      @subgroup-has-size-zero |
+                        hasSize(Subgroup, ZERO)
+                        [by rewrite m-is-zero subgroup-has-size-m]
+                      @subgroup-is-empty |
+                        Subgroup = EMPTY_SET
+                        [using specialize sizeZeroIsEmpty(Subgroup) subgroup-has-size-zero]
+                      @identity-in-the-empty-set |
+                        member(E, EMPTY_SET)
+                        [by rewrite subgroup-is-empty identity-in-subgroup]
+                      @conclusion-identity-not-in-the-empty-set |
+                        not member(E, EMPTY_SET)
+                        [using specialize emptySetMember(E)]
+                    }
+                  @conclusion-m-is-nonzero |
+                    m != ZERO
+                    [by contradiction given-m-is-zero identity-in-the-empty-set
+                      conclusion-identity-not-in-the-empty-set]
+                }
+              @size-implies-nonzero |
+                hasSize(Subgroup, m) -> m != ZERO
+                [by discharge given-subgroup-has-size-m]
+            }
+          @subgroup-implies-nonzero-size |
+            isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+            [by discharge given-subgroup-is-a-subgroup]
+        }
+      @discharge-m |
+        forall m: Nat; isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall m: Nat; isSubgroup(Subgroup) -> hasSize(Subgroup, m) -> m != ZERO
+    [by generalize generalize-subgroup]
+qed
+
+// Lagrange between two subgroups gives the quotient of the sizes.
+theorem aSubgroupOfAFiniteSubgroupHasAnIndex:
+  forall Subgroup: Set; forall Larger: Set; forall m: Nat; forall n: Nat;
+    isSubgroup(Subgroup) ->
+    isSubgroup(Larger) ->
+    subset(Subgroup, Larger) ->
+    hasSize(Subgroup, m) ->
+    hasSize(Larger, n) ->
+    exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-larger |
+        fix Larger: Set {
+          @generalize-m |
+            fix m: Nat {
+              @generalize-n |
+                fix n: Nat {
+                  @given-subgroup |
+                    assume isSubgroup(Subgroup) {
+                      @subgroup |
+                        isSubgroup(Subgroup)
+                        [by hypothesis given-subgroup]
+                      @given-larger |
+                        assume isSubgroup(Larger) {
+                          @larger |
+                            isSubgroup(Larger)
+                            [by hypothesis given-larger]
+                          @given-inclusion |
+                            assume subset(Subgroup, Larger) {
+                              @inclusion |
+                                subset(Subgroup, Larger)
+                                [by hypothesis given-inclusion]
+                              @given-subgroup-size |
+                                assume hasSize(Subgroup, m) {
+                                  @subgroup-size |
+                                    hasSize(Subgroup, m)
+                                    [by hypothesis given-subgroup-size]
+                                  @given-larger-size |
+                                    assume hasSize(Larger, n) {
+                                      @larger-size |
+                                        hasSize(Larger, n)
+                                        [by hypothesis given-larger-size]
+                                      @quotient-exists |
+                                        exists index: Nat; n = mul(index, m)
+                                        [using specialize size.theOrderOfASubgroupDividesTheOrderOfALargerOne(
+                                          Subgroup, Larger, m, n) subgroup larger inclusion
+                                          subgroup-size larger-size]
+                                      @with-witness-index-value |
+                                        unpack index_value: Nat from quotient-exists {
+                                          @quotient |
+                                            n = mul(index_value, m)
+                                            [by hypothesis with-witness-index-value]
+                                          @sizes-and-quotient |
+                                            hasSize(Subgroup, m) and
+                                            hasSize(Larger, n) and
+                                            n = mul(index_value, m)
+                                            [using tautology subgroup-size larger-size quotient]
+                                          @larger-size-witnessed |
+                                            exists larger_size: Nat;
+                                              hasSize(Subgroup, m) and
+                                              hasSize(Larger, larger_size) and
+                                              larger_size = mul(index_value, m)
+                                            [by witness(n) sizes-and-quotient]
+                                          @index-unfolds |
+                                            hasIndexIn(Subgroup, Larger, index_value) iff
+                                            (exists subgroup_size: Nat; exists larger_size: Nat;
+                                               hasSize(Subgroup, subgroup_size) and
+                                               hasSize(Larger, larger_size) and
+                                               larger_size = mul(index_value, subgroup_size))
+                                            [using specialize definition(hasIndexIn)(Subgroup, Larger,
+                                              index_value)]
+                                          @subgroup-size-witnessed |
+                                            exists subgroup_size: Nat; exists larger_size: Nat;
+                                              hasSize(Subgroup, subgroup_size) and
+                                              hasSize(Larger, larger_size) and
+                                              larger_size = mul(index_value, subgroup_size)
+                                            [by witness(m) larger-size-witnessed]
+                                          @index-holds |
+                                            hasIndexIn(Subgroup, Larger, index_value)
+                                            [using tautology index-unfolds subgroup-size-witnessed]
+                                          @conclusion-index-exists |
+                                            exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                                            [by witness(index_value) index-holds]
+                                        }
+                                      @conclusion-with-quotient |
+                                        exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                                        [by unpacked with-witness-index-value]
+                                    }
+                                  @larger-size-implies-index |
+                                    hasSize(Larger, n) ->
+                                    exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                                    [by discharge given-larger-size]
+                                }
+                              @subgroup-size-implies-index |
+                                hasSize(Subgroup, m) ->
+                                hasSize(Larger, n) ->
+                                exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                                [by discharge given-subgroup-size]
+                            }
+                          @inclusion-implies-index |
+                            subset(Subgroup, Larger) ->
+                            hasSize(Subgroup, m) ->
+                            hasSize(Larger, n) ->
+                            exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                            [by discharge given-inclusion]
+                        }
+                      @larger-implies-index |
+                        isSubgroup(Larger) ->
+                        subset(Subgroup, Larger) ->
+                        hasSize(Subgroup, m) ->
+                        hasSize(Larger, n) ->
+                        exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                        [by discharge given-larger]
+                    }
+                  @subgroup-implies-index |
+                    isSubgroup(Subgroup) ->
+                    isSubgroup(Larger) ->
+                    subset(Subgroup, Larger) ->
+                    hasSize(Subgroup, m) ->
+                    hasSize(Larger, n) ->
+                    exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                    [by discharge given-subgroup]
+                }
+              @discharge-n |
+                forall n: Nat;
+                  isSubgroup(Subgroup) ->
+                  isSubgroup(Larger) ->
+                  subset(Subgroup, Larger) ->
+                  hasSize(Subgroup, m) ->
+                  hasSize(Larger, n) ->
+                  exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+                [by generalize generalize-n]
+            }
+          @discharge-m |
+            forall m: Nat; forall n: Nat;
+              isSubgroup(Subgroup) ->
+              isSubgroup(Larger) ->
+              subset(Subgroup, Larger) ->
+              hasSize(Subgroup, m) ->
+              hasSize(Larger, n) ->
+              exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+            [by generalize generalize-m]
+        }
+      @discharge-larger |
+        forall Larger: Set; forall m: Nat; forall n: Nat;
+          isSubgroup(Subgroup) ->
+          isSubgroup(Larger) ->
+          subset(Subgroup, Larger) ->
+          hasSize(Subgroup, m) ->
+          hasSize(Larger, n) ->
+          exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+        [by generalize generalize-larger]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall Larger: Set; forall m: Nat; forall n: Nat;
+      isSubgroup(Subgroup) ->
+      isSubgroup(Larger) ->
+      subset(Subgroup, Larger) ->
+      hasSize(Subgroup, m) ->
+      hasSize(Larger, n) ->
+      exists index: Nat; hasIndexIn(Subgroup, Larger, index)
+    [by generalize generalize-subgroup]
+qed
+
+// The two sizes are determined, so the quotient is: cancel the nonzero size of Subgroup.
+theorem theIndexInIsUnique:
+  forall Subgroup: Set; forall Larger: Set; forall first_index: Nat; forall second_index: Nat;
+    isSubgroup(Subgroup) ->
+    hasIndexIn(Subgroup, Larger, first_index) ->
+    hasIndexIn(Subgroup, Larger, second_index) ->
+    first_index = second_index
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-larger |
+        fix Larger: Set {
+          @generalize-first-index |
+            fix first_index: Nat {
+              @generalize-second-index |
+                fix second_index: Nat {
+                  @given-subgroup |
+                    assume isSubgroup(Subgroup) {
+                      @subgroup |
+                        isSubgroup(Subgroup)
+                        [by hypothesis given-subgroup]
+                      @given-first-index |
+                        assume hasIndexIn(Subgroup, Larger, first_index) {
+                          @first-index |
+                            hasIndexIn(Subgroup, Larger, first_index)
+                            [by hypothesis given-first-index]
+                          @given-second-index |
+                            assume hasIndexIn(Subgroup, Larger, second_index) {
+                              @second-index |
+                                hasIndexIn(Subgroup, Larger, second_index)
+                                [by hypothesis given-second-index]
+                              @first-index-unfolds |
+                                hasIndexIn(Subgroup, Larger, first_index) iff
+                                (exists subgroup_size: Nat; exists larger_size: Nat;
+                                   hasSize(Subgroup, subgroup_size) and
+                                   hasSize(Larger, larger_size) and
+                                   larger_size = mul(first_index, subgroup_size))
+                                [using specialize definition(hasIndexIn)(Subgroup, Larger,
+                                  first_index)]
+                              @second-index-unfolds |
+                                hasIndexIn(Subgroup, Larger, second_index) iff
+                                (exists subgroup_size: Nat; exists larger_size: Nat;
+                                   hasSize(Subgroup, subgroup_size) and
+                                   hasSize(Larger, larger_size) and
+                                   larger_size = mul(second_index, subgroup_size))
+                                [using specialize definition(hasIndexIn)(Subgroup, Larger,
+                                  second_index)]
+                              @first-sizes-exists |
+                                exists subgroup_size: Nat; exists larger_size: Nat;
+                                  hasSize(Subgroup, subgroup_size) and
+                                  hasSize(Larger, larger_size) and
+                                  larger_size = mul(first_index, subgroup_size)
+                                [using tautology first-index-unfolds first-index]
+                              @second-sizes-exists |
+                                exists subgroup_size: Nat; exists larger_size: Nat;
+                                  hasSize(Subgroup, subgroup_size) and
+                                  hasSize(Larger, larger_size) and
+                                  larger_size = mul(second_index, subgroup_size)
+                                [using tautology second-index-unfolds second-index]
+                              @with-first-subgroup-size-m1 |
+                                unpack m1: Nat from first-sizes-exists {
+                                  @first-larger-size-exists |
+                                    exists larger_size: Nat;
+                                      hasSize(Subgroup, m1) and
+                                      hasSize(Larger, larger_size) and
+                                      larger_size = mul(first_index, m1)
+                                    [by hypothesis with-first-subgroup-size-m1]
+                                  @with-first-larger-size-n1 |
+                                    unpack n1: Nat from first-larger-size-exists {
+                                      @first-sizes |
+                                        hasSize(Subgroup, m1) and
+                                        hasSize(Larger, n1) and
+                                        n1 = mul(first_index, m1)
+                                        [by hypothesis with-first-larger-size-n1]
+                                      @with-second-subgroup-size-m2 |
+                                        unpack m2: Nat from second-sizes-exists {
+                                          @second-larger-size-exists |
+                                            exists larger_size: Nat;
+                                              hasSize(Subgroup, m2) and
+                                              hasSize(Larger, larger_size) and
+                                              larger_size = mul(second_index, m2)
+                                            [by hypothesis with-second-subgroup-size-m2]
+                                          @with-second-larger-size-n2 |
+                                            unpack n2: Nat from second-larger-size-exists {
+                                              @second-sizes |
+                                                hasSize(Subgroup, m2) and
+                                                hasSize(Larger, n2) and
+                                                n2 = mul(second_index, m2)
+                                                [by hypothesis with-second-larger-size-n2]
+                                              @subgroup-size-m1 |
+                                                hasSize(Subgroup, m1)
+                                                [using tautology first-sizes]
+                                              @subgroup-size-m2 |
+                                                hasSize(Subgroup, m2)
+                                                [using tautology second-sizes]
+                                              @larger-size-n1 |
+                                                hasSize(Larger, n1)
+                                                [using tautology first-sizes]
+                                              @larger-size-n2 |
+                                                hasSize(Larger, n2)
+                                                [using tautology second-sizes]
+                                              @first-quotient |
+                                                n1 = mul(first_index, m1)
+                                                [using tautology first-sizes]
+                                              @second-quotient |
+                                                n2 = mul(second_index, m2)
+                                                [using tautology second-sizes]
+                                              @subgroup-sizes-agree |
+                                                m1 = m2
+                                                [using specialize hasSizeIsUnique(Subgroup, m1, m2)
+                                                  subgroup-size-m1 subgroup-size-m2]
+                                              @larger-sizes-agree |
+                                                n1 = n2
+                                                [using specialize hasSizeIsUnique(Larger, n1, n2)
+                                                  larger-size-n1 larger-size-n2]
+                                              @second-quotient-at-m1 |
+                                                n2 = mul(second_index, m1)
+                                                [by rewrite subgroup-sizes-agree second-quotient]
+                                              @quotients-give-equal-products |
+                                                mul(first_index, m1) = mul(second_index, m1)
+                                                [using chain first-quotient-flipped larger-sizes-agree
+                                                  second-quotient-at-m1]
+                                              @first-quotient-flipped |
+                                                mul(first_index, m1) = n1
+                                                [by symmetry first-quotient]
+                                              @first-commutes |
+                                                mul(m1, first_index) = mul(first_index, m1)
+                                                [using specialize mulIsCommutative(m1, first_index)]
+                                              @second-commutes |
+                                                mul(second_index, m1) = mul(m1, second_index)
+                                                [using specialize mulIsCommutative(second_index, m1)]
+                                              @equal-multiples |
+                                                mul(m1, first_index) = mul(m1, second_index)
+                                                [using chain first-commutes quotients-give-equal-products
+                                                  second-commutes]
+                                              @subgroup-size-is-nonzero |
+                                                m1 != ZERO
+                                                [using specialize aSubgroupSizeIsNonzero(Subgroup, m1)
+                                                  subgroup subgroup-size-m1]
+                                              @conclusion-indices-equal |
+                                                first_index = second_index
+                                                [using specialize mulCancelLeft(m1, first_index,
+                                                  second_index) subgroup-size-is-nonzero equal-multiples]
+                                            }
+                                          @conclusion-with-second-larger-size |
+                                            first_index = second_index
+                                            [by unpacked with-second-larger-size-n2]
+                                        }
+                                      @conclusion-with-second-subgroup-size |
+                                        first_index = second_index
+                                        [by unpacked with-second-subgroup-size-m2]
+                                    }
+                                  @conclusion-with-first-larger-size |
+                                    first_index = second_index
+                                    [by unpacked with-first-larger-size-n1]
+                                }
+                              @conclusion-with-first-subgroup-size |
+                                first_index = second_index
+                                [by unpacked with-first-subgroup-size-m1]
+                            }
+                          @second-index-implies-equal |
+                            hasIndexIn(Subgroup, Larger, second_index) -> first_index = second_index
+                            [by discharge given-second-index]
+                        }
+                      @first-index-implies-equal |
+                        hasIndexIn(Subgroup, Larger, first_index) ->
+                        hasIndexIn(Subgroup, Larger, second_index) ->
+                        first_index = second_index
+                        [by discharge given-first-index]
+                    }
+                  @subgroup-implies-equal |
+                    isSubgroup(Subgroup) ->
+                    hasIndexIn(Subgroup, Larger, first_index) ->
+                    hasIndexIn(Subgroup, Larger, second_index) ->
+                    first_index = second_index
+                    [by discharge given-subgroup]
+                }
+              @discharge-second-index |
+                forall second_index: Nat;
+                  isSubgroup(Subgroup) ->
+                  hasIndexIn(Subgroup, Larger, first_index) ->
+                  hasIndexIn(Subgroup, Larger, second_index) ->
+                  first_index = second_index
+                [by generalize generalize-second-index]
+            }
+          @discharge-first-index |
+            forall first_index: Nat; forall second_index: Nat;
+              isSubgroup(Subgroup) ->
+              hasIndexIn(Subgroup, Larger, first_index) ->
+              hasIndexIn(Subgroup, Larger, second_index) ->
+              first_index = second_index
+            [by generalize generalize-first-index]
+        }
+      @discharge-larger |
+        forall Larger: Set; forall first_index: Nat; forall second_index: Nat;
+          isSubgroup(Subgroup) ->
+          hasIndexIn(Subgroup, Larger, first_index) ->
+          hasIndexIn(Subgroup, Larger, second_index) ->
+          first_index = second_index
+        [by generalize generalize-larger]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall Larger: Set; forall first_index: Nat; forall second_index: Nat;
+      isSubgroup(Subgroup) ->
+      hasIndexIn(Subgroup, Larger, first_index) ->
+      hasIndexIn(Subgroup, Larger, second_index) ->
+      first_index = second_index
+    [by generalize generalize-subgroup]
+qed
+
+// n = a·(b·m) = (a·b)·m along the chain, the middle size being determined.
+theorem theIndexInMultipliesAlongAChain:
+  forall Subgroup: Set; forall Middle: Set; forall Larger: Set; forall upper_index: Nat;
+  forall lower_index: Nat;
+    hasIndexIn(Subgroup, Middle, lower_index) ->
+    hasIndexIn(Middle, Larger, upper_index) ->
+    hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-middle |
+        fix Middle: Set {
+          @generalize-larger |
+            fix Larger: Set {
+              @generalize-upper-index |
+                fix upper_index: Nat {
+                  @generalize-lower-index |
+                    fix lower_index: Nat {
+                      @given-lower-index |
+                        assume hasIndexIn(Subgroup, Middle, lower_index) {
+                          @lower-index |
+                            hasIndexIn(Subgroup, Middle, lower_index)
+                            [by hypothesis given-lower-index]
+                          @given-upper-index |
+                            assume hasIndexIn(Middle, Larger, upper_index) {
+                              @upper-index |
+                                hasIndexIn(Middle, Larger, upper_index)
+                                [by hypothesis given-upper-index]
+                              @lower-unfolds |
+                                hasIndexIn(Subgroup, Middle, lower_index) iff
+                                (exists subgroup_size: Nat; exists larger_size: Nat;
+                                   hasSize(Subgroup, subgroup_size) and
+                                   hasSize(Middle, larger_size) and
+                                   larger_size = mul(lower_index, subgroup_size))
+                                [using specialize definition(hasIndexIn)(Subgroup, Middle,
+                                  lower_index)]
+                              @upper-unfolds |
+                                hasIndexIn(Middle, Larger, upper_index) iff
+                                (exists subgroup_size: Nat; exists larger_size: Nat;
+                                   hasSize(Middle, subgroup_size) and
+                                   hasSize(Larger, larger_size) and
+                                   larger_size = mul(upper_index, subgroup_size))
+                                [using specialize definition(hasIndexIn)(Middle, Larger,
+                                  upper_index)]
+                              @lower-sizes-exists |
+                                exists subgroup_size: Nat; exists larger_size: Nat;
+                                  hasSize(Subgroup, subgroup_size) and
+                                  hasSize(Middle, larger_size) and
+                                  larger_size = mul(lower_index, subgroup_size)
+                                [using tautology lower-unfolds lower-index]
+                              @upper-sizes-exists |
+                                exists subgroup_size: Nat; exists larger_size: Nat;
+                                  hasSize(Middle, subgroup_size) and
+                                  hasSize(Larger, larger_size) and
+                                  larger_size = mul(upper_index, subgroup_size)
+                                [using tautology upper-unfolds upper-index]
+                              @with-subgroup-size-m |
+                                unpack m: Nat from lower-sizes-exists {
+                                  @middle-size-exists |
+                                    exists larger_size: Nat;
+                                      hasSize(Subgroup, m) and
+                                      hasSize(Middle, larger_size) and
+                                      larger_size = mul(lower_index, m)
+                                    [by hypothesis with-subgroup-size-m]
+                                  @with-witness-middle-size |
+                                    unpack middle_size: Nat from middle-size-exists {
+                                      @lower-sizes |
+                                        hasSize(Subgroup, m) and
+                                        hasSize(Middle, middle_size) and
+                                        middle_size = mul(lower_index, m)
+                                        [by hypothesis with-witness-middle-size]
+                                      @with-witness-upper-middle-size |
+                                        unpack upper_middle_size: Nat from upper-sizes-exists {
+                                          @larger-size-exists |
+                                            exists larger_size: Nat;
+                                              hasSize(Middle, upper_middle_size) and
+                                              hasSize(Larger, larger_size) and
+                                              larger_size = mul(upper_index, upper_middle_size)
+                                            [by hypothesis with-witness-upper-middle-size]
+                                          @with-larger-size-n |
+                                            unpack n: Nat from larger-size-exists {
+                                              @upper-sizes |
+                                                hasSize(Middle, upper_middle_size) and
+                                                hasSize(Larger, n) and
+                                                n = mul(upper_index, upper_middle_size)
+                                                [by hypothesis with-larger-size-n]
+                                              @middle-size-below |
+                                                hasSize(Middle, middle_size)
+                                                [using tautology lower-sizes]
+                                              @middle-size-above |
+                                                hasSize(Middle, upper_middle_size)
+                                                [using tautology upper-sizes]
+                                              @middle-sizes-agree |
+                                                middle_size = upper_middle_size
+                                                [using specialize hasSizeIsUnique(Middle, middle_size,
+                                                  upper_middle_size) middle-size-below middle-size-above]
+                                              @middle-size-is-the-product |
+                                                upper_middle_size = mul(lower_index, m)
+                                                [by rewrite middle-sizes-agree
+                                                  middle-size-is-the-lower-product]
+                                              @middle-size-is-the-lower-product |
+                                                middle_size = mul(lower_index, m)
+                                                [using tautology lower-sizes]
+                                              @larger-is-the-upper-product |
+                                                n = mul(upper_index, upper_middle_size)
+                                                [using tautology upper-sizes]
+                                              @larger-in-terms-of-b-and-m |
+                                                n = mul(upper_index, mul(lower_index, m))
+                                                [by rewrite middle-size-is-the-product
+                                                  larger-is-the-upper-product]
+                                              @regrouped |
+                                                mul(mul(upper_index, lower_index), m) =
+                                                  mul(upper_index, mul(lower_index, m))
+                                                [using specialize mulIsAssociative(upper_index, lower_index,
+                                                  m)]
+                                              @regrouped-flipped |
+                                                mul(upper_index, mul(lower_index, m)) =
+                                                  mul(mul(upper_index, lower_index), m)
+                                                [by symmetry regrouped]
+                                              @larger-is-the-chain-product |
+                                                n = mul(mul(upper_index, lower_index), m)
+                                                [using chain larger-in-terms-of-b-and-m regrouped-flipped]
+                                              @subgroup-size-m |
+                                                hasSize(Subgroup, m)
+                                                [using tautology lower-sizes]
+                                              @larger-size-n |
+                                                hasSize(Larger, n)
+                                                [using tautology upper-sizes]
+                                              @sizes-and-product |
+                                                hasSize(Subgroup, m) and
+                                                hasSize(Larger, n) and
+                                                n = mul(mul(upper_index, lower_index), m)
+                                                [using tautology subgroup-size-m larger-size-n
+                                                  larger-is-the-chain-product]
+                                              @larger-size-witnessed |
+                                                exists larger_size: Nat;
+                                                  hasSize(Subgroup, m) and
+                                                  hasSize(Larger, larger_size) and
+                                                  larger_size = mul(mul(upper_index, lower_index), m)
+                                                [by witness(n) sizes-and-product]
+                                              @subgroup-size-witnessed |
+                                                exists subgroup_size: Nat; exists larger_size: Nat;
+                                                  hasSize(Subgroup, subgroup_size) and
+                                                  hasSize(Larger, larger_size) and
+                                                  larger_size =
+                                                    mul(mul(upper_index, lower_index), subgroup_size)
+                                                [by witness(m) larger-size-witnessed]
+                                              @chain-index-unfolds |
+                                                hasIndexIn(Subgroup, Larger,
+                                                  mul(upper_index, lower_index)) iff
+                                                (exists subgroup_size: Nat; exists larger_size: Nat;
+                                                   hasSize(Subgroup, subgroup_size) and
+                                                   hasSize(Larger, larger_size) and
+                                                   larger_size =
+                                                     mul(mul(upper_index, lower_index), subgroup_size))
+                                                [using specialize definition(hasIndexIn)(Subgroup, Larger,
+                                                  mul(upper_index, lower_index))]
+                                              @conclusion-chain-index |
+                                                hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                                                [using tautology chain-index-unfolds
+                                                  subgroup-size-witnessed]
+                                            }
+                                          @conclusion-with-larger-size |
+                                            hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                                            [by unpacked with-larger-size-n]
+                                        }
+                                      @conclusion-with-witness-upper-middle-size |
+                                        hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                                        [by unpacked with-witness-upper-middle-size]
+                                    }
+                                  @conclusion-with-witness-middle-size |
+                                    hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                                    [by unpacked with-witness-middle-size]
+                                }
+                              @conclusion-with-subgroup-size |
+                                hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                                [by unpacked with-subgroup-size-m]
+                            }
+                          @upper-index-implies-chain-index |
+                            hasIndexIn(Middle, Larger, upper_index) ->
+                            hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                            [by discharge given-upper-index]
+                        }
+                      @lower-index-implies-chain-index |
+                        hasIndexIn(Subgroup, Middle, lower_index) ->
+                        hasIndexIn(Middle, Larger, upper_index) ->
+                        hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                        [by discharge given-lower-index]
+                    }
+                  @discharge-lower-index |
+                    forall lower_index: Nat;
+                      hasIndexIn(Subgroup, Middle, lower_index) ->
+                      hasIndexIn(Middle, Larger, upper_index) ->
+                      hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                    [by generalize generalize-lower-index]
+                }
+              @discharge-upper-index |
+                forall upper_index: Nat; forall lower_index: Nat;
+                  hasIndexIn(Subgroup, Middle, lower_index) ->
+                  hasIndexIn(Middle, Larger, upper_index) ->
+                  hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+                [by generalize generalize-upper-index]
+            }
+          @discharge-larger |
+            forall Larger: Set; forall upper_index: Nat; forall lower_index: Nat;
+              hasIndexIn(Subgroup, Middle, lower_index) ->
+              hasIndexIn(Middle, Larger, upper_index) ->
+              hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+            [by generalize generalize-larger]
+        }
+      @discharge-middle |
+        forall Middle: Set; forall Larger: Set; forall upper_index: Nat; forall lower_index: Nat;
+          hasIndexIn(Subgroup, Middle, lower_index) ->
+          hasIndexIn(Middle, Larger, upper_index) ->
+          hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+        [by generalize generalize-middle]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall Middle: Set; forall Larger: Set; forall upper_index: Nat;
+    forall lower_index: Nat;
+      hasIndexIn(Subgroup, Middle, lower_index) ->
+      hasIndexIn(Middle, Larger, upper_index) ->
+      hasIndexIn(Subgroup, Larger, mul(upper_index, lower_index))
+    [by generalize generalize-subgroup]
+qed
+
+// Index one gives two sizes that agree, so a proper inclusion would put a size strictly below
+// itself.
+theorem anIndexOfOneMakesTheSubgroupsEqual:
+  forall Subgroup: Set; forall Larger: Set;
+    subset(Subgroup, Larger) -> hasIndexIn(Subgroup, Larger, ONE) -> Subgroup = Larger
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-larger |
+        fix Larger: Set {
+          @given-inclusion |
+            assume subset(Subgroup, Larger) {
+              @inclusion |
+                subset(Subgroup, Larger)
+                [by hypothesis given-inclusion]
+              @given-index-one |
+                assume hasIndexIn(Subgroup, Larger, ONE) {
+                  @index-one |
+                    hasIndexIn(Subgroup, Larger, ONE)
+                    [by hypothesis given-index-one]
+                  @index-unfolds |
+                    hasIndexIn(Subgroup, Larger, ONE) iff
+                    (exists subgroup_size: Nat; exists larger_size: Nat;
+                       hasSize(Subgroup, subgroup_size) and
+                       hasSize(Larger, larger_size) and
+                       larger_size = mul(ONE, subgroup_size))
+                    [using specialize definition(hasIndexIn)(Subgroup, Larger, ONE)]
+                  @sizes-exists |
+                    exists subgroup_size: Nat; exists larger_size: Nat;
+                      hasSize(Subgroup, subgroup_size) and
+                      hasSize(Larger, larger_size) and
+                      larger_size = mul(ONE, subgroup_size)
+                    [using tautology index-unfolds index-one]
+                  @with-subgroup-size-m |
+                    unpack m: Nat from sizes-exists {
+                      @larger-size-exists |
+                        exists larger_size: Nat;
+                          hasSize(Subgroup, m) and
+                          hasSize(Larger, larger_size) and
+                          larger_size = mul(ONE, m)
+                        [by hypothesis with-subgroup-size-m]
+                      @with-larger-size-n |
+                        unpack n: Nat from larger-size-exists {
+                          @sizes |
+                            hasSize(Subgroup, m) and hasSize(Larger, n) and n = mul(ONE, m)
+                            [by hypothesis with-larger-size-n]
+                          @subgroup-size |
+                            hasSize(Subgroup, m)
+                            [using tautology sizes]
+                          @larger-size |
+                            hasSize(Larger, n)
+                            [using tautology sizes]
+                          @larger-is-the-product |
+                            n = mul(ONE, m)
+                            [using tautology sizes]
+                          @one-times-m |
+                            mul(ONE, m) = m
+                            [using specialize mulOneLeft(m)]
+                          @the-sizes-are-equal |
+                            n = m
+                            [using chain larger-is-the-product one-times-m]
+                          @given-different |
+                            assume not (Subgroup = Larger) {
+                              @different |
+                                not (Subgroup = Larger)
+                                [by hypothesis given-different]
+                              @subgroup-is-smaller |
+                                lessThan(m, n)
+                                [using specialize properSubsetIsSmaller(Subgroup, Larger, m, n)
+                                  inclusion different subgroup-size larger-size]
+                              @m-is-below-itself |
+                                lessThan(m, m)
+                                [by rewrite the-sizes-are-equal subgroup-is-smaller]
+                              @conclusion-m-is-not-below-itself |
+                                not lessThan(m, m)
+                                [using specialize lessThanIrreflexive(m)]
+                            }
+                          @not-different |
+                            not (not (Subgroup = Larger))
+                            [by contradiction given-different m-is-below-itself
+                              conclusion-m-is-not-below-itself]
+                          @conclusion-subgroups-equal |
+                            Subgroup = Larger
+                            [by double_negation not-different]
+                        }
+                      @conclusion-with-larger-size |
+                        Subgroup = Larger
+                        [by unpacked with-larger-size-n]
+                    }
+                  @conclusion-with-subgroup-size |
+                    Subgroup = Larger
+                    [by unpacked with-subgroup-size-m]
+                }
+              @index-one-implies-equal |
+                hasIndexIn(Subgroup, Larger, ONE) -> Subgroup = Larger
+                [by discharge given-index-one]
+            }
+          @inclusion-implies-equal |
+            subset(Subgroup, Larger) -> hasIndexIn(Subgroup, Larger, ONE) -> Subgroup = Larger
+            [by discharge given-inclusion]
+        }
+      @discharge-larger |
+        forall Larger: Set;
+          subset(Subgroup, Larger) -> hasIndexIn(Subgroup, Larger, ONE) -> Subgroup = Larger
+        [by generalize generalize-larger]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall Larger: Set;
+      subset(Subgroup, Larger) -> hasIndexIn(Subgroup, Larger, ONE) -> Subgroup = Larger
+    [by generalize generalize-subgroup]
+qed
+
+// A finite set is of index one in itself.
+theorem equalSubgroupsHaveIndexOne:
+  forall Subgroup: Set; forall m: Nat; hasSize(Subgroup, m) -> hasIndexIn(Subgroup, Subgroup, ONE)
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-m |
+        fix m: Nat {
+          @given-subgroup-size |
+            assume hasSize(Subgroup, m) {
+              @subgroup-size |
+                hasSize(Subgroup, m)
+                [by hypothesis given-subgroup-size]
+              @one-times-m |
+                mul(ONE, m) = m
+                [using specialize mulOneLeft(m)]
+              @one-times-m-flipped |
+                m = mul(ONE, m)
+                [by symmetry one-times-m]
+              @sizes |
+                hasSize(Subgroup, m) and hasSize(Subgroup, m) and m = mul(ONE, m)
+                [using tautology subgroup-size one-times-m-flipped]
+              @larger-size-witnessed |
+                exists larger_size: Nat;
+                  hasSize(Subgroup, m) and
+                  hasSize(Subgroup, larger_size) and
+                  larger_size = mul(ONE, m)
+                [by witness(m) sizes]
+              @subgroup-size-witnessed |
+                exists subgroup_size: Nat; exists larger_size: Nat;
+                  hasSize(Subgroup, subgroup_size) and
+                  hasSize(Subgroup, larger_size) and
+                  larger_size = mul(ONE, subgroup_size)
+                [by witness(m) larger-size-witnessed]
+              @index-unfolds |
+                hasIndexIn(Subgroup, Subgroup, ONE) iff
+                (exists subgroup_size: Nat; exists larger_size: Nat;
+                   hasSize(Subgroup, subgroup_size) and
+                   hasSize(Subgroup, larger_size) and
+                   larger_size = mul(ONE, subgroup_size))
+                [using specialize definition(hasIndexIn)(Subgroup, Subgroup, ONE)]
+              @conclusion-index-one |
+                hasIndexIn(Subgroup, Subgroup, ONE)
+                [using tautology index-unfolds subgroup-size-witnessed]
+            }
+          @size-implies-index-one |
+            hasSize(Subgroup, m) -> hasIndexIn(Subgroup, Subgroup, ONE)
+            [by discharge given-subgroup-size]
+        }
+      @discharge-m |
+        forall m: Nat; hasSize(Subgroup, m) -> hasIndexIn(Subgroup, Subgroup, ONE)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall m: Nat; hasSize(Subgroup, m) -> hasIndexIn(Subgroup, Subgroup, ONE)
+    [by generalize generalize-subgroup]
+qed
