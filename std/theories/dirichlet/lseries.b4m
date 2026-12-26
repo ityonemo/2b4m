@@ -1,6 +1,6 @@
 // std/theories/dirichlet/lseries.b4m — the DIRICHLET L-SERIES L(χ, s) = Σ χ̃(n)/nˢ.
 //
-// Every piece is in place: `std/theories/dirichlet/extended.b4m` gives χ̃ on all of ℤ,
+// `std/theories/dirichlet/extended.b4m` gives χ̃ on all of ℤ,
 // `std/complex/exp.b4m` gives nˢ for a positive real base, and
 // `std/complex/sequence/series.b4m` gives the series sort with `sumsTo`/`summable`/`sum`.
 // This file assembles them.
@@ -67,6 +67,7 @@ oper im = complex.im
 sort Series = series.Series
 
 oper term = series.term
+oper powReal = analytic.pow
 
 // -- THE L-SERIES AS AN OPERATION -------------------------------------------------------------
 //
@@ -79,7 +80,11 @@ oper term = series.term
 // TOTAL, with nothing invented: the series exists at every s. Convergence is a separate
 // question, and it is `sum`'s guard that carries it.
 
-oper lSeries(s: Complex) => Series
+oper lSeries(s: Complex) => Series:
+  forall i: Nat;
+      term(lSeries(s), i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)).
+  existence: theLSeriesExists,
+  uniqueness: theLSeriesIsUnique
 
 // -- L(χ, s) ITSELF -----------------------------------------------------------------------
 //
@@ -89,19 +94,10 @@ oper lSeries(s: Complex) => Series
 // line the series diverges so no value could be named without inventing one.
 //
 // Mathlib's `LFunction` is the ANALYTIC CONTINUATION, which agrees with this on Re(s) > 1 and
-// extends past it. That continuation is step 5 of the GRH path and is not built; this is the
-// series half.
+// extends past it. This is the series half: it is defined on Re(s) > 1 only.
 
-oper lFunction(s: Complex) => Complex requires lessThanReal(real.ONE, re(s))
-
-axiom theLFunctionIsTheSeriesTotal:
-  forall s: Complex; lessThanReal(real.ONE, re(s)) -> lFunction(s) = series.sum(lSeries(s))
-
-axiom theLSeriesHasItsTerms:
-  forall s: Complex; forall i: Nat;
-    term(lSeries(s), i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
-
-oper powReal = analytic.pow
+oper lFunction(s: Complex) => Complex requires lessThanReal(real.ONE, re(s)):
+  lFunction(s) = series.sum(lSeries(s)).
 
 // What this file proves:
 
@@ -195,9 +191,8 @@ qed
 
 // -- the series ---------------------------------------------------------------------------------
 
-// THE L-SERIES EXISTS at every s: its terms `χ̃(i+1) / (i+1)ˢ` are prescribed. Stated as EXISTENCE
-// rather than as an `oper`, the way every builder in the sequence layer is — a consumer unpacks
-// the witness and names it.
+// THE L-SERIES EXISTS at every s: its terms `χ̃(i+1) / (i+1)ˢ` are prescribed. This is the
+// `existence:` section of `lSeries`'s definition.
 theorem theLSeriesExists:
   forall s: Complex; exists l_series: Series; forall i: Nat;
     term(l_series, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
@@ -213,6 +208,129 @@ proof
   @conclusion |
     forall s: Complex; exists l_series: Series; forall i: Nat;
       term(l_series, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+    [by generalize generalize-s]
+qed
+
+// THE L-SERIES IS UNIQUE: two series with the prescribed terms have the same terms, and
+// `seriesExtensionality` makes the terms determine the series.
+lemma theLSeriesIsUnique:
+  forall s: Complex; forall first_series, second_series: Series;
+    (forall i: Nat;
+       term(first_series, i) =
+         div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+    (forall i: Nat;
+       term(second_series, i) =
+         div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+    first_series = second_series
+proof
+  @a-series-is-its-terms |
+    forall x, y: Series; (forall i: Nat; term(x, i) = term(y, i)) -> x = y
+    [using theory(series) seriesExtensionality]
+  @generalize-s |
+    fix s: Complex {
+      @generalize-first-series |
+        fix first_series: Series {
+          @generalize-second-series |
+            fix second_series: Series {
+              @given-first-terms |
+                assume (forall i: Nat;
+                     term(first_series, i) =
+                       div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) {
+                  @the-first-terms |
+                    (forall i: Nat;
+                       term(first_series, i) =
+                         div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)))
+                    [by hypothesis given-first-terms]
+                  @given-second-terms |
+                    assume (forall i: Nat;
+                         term(second_series, i) =
+                           div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) {
+                      @the-second-terms |
+                        (forall i: Nat;
+                           term(second_series, i) =
+                             div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)))
+                        [by hypothesis given-second-terms]
+                      @generalize-i |
+                        fix i: Nat {
+                          @the-base-here-is-a-positive-real |
+                            im(fromReal(toReal(succ(i)))) = ZERO_REAL and
+                            lessThanReal(ZERO_REAL, re(fromReal(toReal(succ(i)))))
+                            [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+                          @the-power-is-nonzero |
+                            nonzero(pow(fromReal(toReal(succ(i))), s))
+                            [using specialize theIndexedPowerIsNonzero(i, s)]
+                          @the-first-term |
+                            term(first_series, i) =
+                              div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+                            [using specialize the-first-terms(i)]
+                          @the-second-term |
+                            term(second_series, i) =
+                              div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+                            [using specialize the-second-terms(i)]
+                          @the-second-term-flipped |
+                            div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) =
+                              term(second_series, i)
+                            [by symmetry the-second-term]
+                          @conclusion-the-terms-agree |
+                            term(first_series, i) = term(second_series, i)
+                            [using chain the-first-term the-second-term-flipped]
+                        }
+                      @the-terms-agree |
+                        forall i: Nat; term(first_series, i) = term(second_series, i)
+                        [by generalize generalize-i]
+                      @conclusion-the-series-agree |
+                        first_series = second_series
+                        [using specialize a-series-is-its-terms(first_series, second_series)
+                          the-terms-agree]
+                    }
+                  @second-terms-implies-the-series-agree |
+                    (forall i: Nat;
+                       term(second_series, i) =
+                         div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+                    first_series = second_series
+                    [by discharge given-second-terms]
+                }
+              @first-terms-implies-the-series-agree |
+                (forall i: Nat;
+                   term(first_series, i) =
+                     div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+                (forall i: Nat;
+                   term(second_series, i) =
+                     div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+                first_series = second_series
+                [by discharge given-first-terms]
+            }
+          @discharge-second-series |
+            forall second_series: Series;
+              (forall i: Nat;
+                 term(first_series, i) =
+                   div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+              (forall i: Nat;
+                 term(second_series, i) =
+                   div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+              first_series = second_series
+            [by generalize generalize-second-series]
+        }
+      @discharge-first-series |
+        forall first_series, second_series: Series;
+          (forall i: Nat;
+             term(first_series, i) =
+               div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+          (forall i: Nat;
+             term(second_series, i) =
+               div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+          first_series = second_series
+        [by generalize generalize-first-series]
+    }
+  @conclusion |
+    forall s: Complex; forall first_series, second_series: Series;
+      (forall i: Nat;
+         term(first_series, i) =
+           div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+      (forall i: Nat;
+         term(second_series, i) =
+           div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+      first_series = second_series
     [by generalize generalize-s]
 qed
 
@@ -245,7 +363,7 @@ proof
   @the-real-part-of-an-embedding |
     forall x: Real; re(fromReal(x)) = x
     [using theory(complex) reOfReal]
-  @generalize-i2 |
+  @generalize-i |
     fix i: Nat {
       @the-base-is-a-positive-real |
         im(fromReal(toReal(succ(i)))) = ZERO_REAL and
@@ -263,7 +381,7 @@ proof
             powReal(re(fromReal(toReal(succ(i)))), re(w))
         [using specialize the-modulus-of-a-complex-power(fromReal(toReal(succ(i))))
           the-base-is-a-positive-real]
-      @generalize-s2 |
+      @generalize-s |
         fix s: Complex {
           @the-modulus-of-the-power |
             modulus.abs(pow(fromReal(toReal(succ(i))), s)) =
@@ -294,7 +412,7 @@ proof
             real.nonzero(powReal(toReal(succ(i)), re(s)))
             [using specialize a-positive-real-is-nonzero(powReal(toReal(succ(i)), re(s)))
               the-real-power-here-is-positive]
-          @the-uniqueness-here |
+          @the-real-reciprocal-is-unique-at-the-power |
             real.nonzero(powReal(toReal(succ(i)), re(s))) ->
             real.mul(powReal(toReal(succ(i)), re(s)),
               modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) =
@@ -304,30 +422,23 @@ proof
             [by apply_at(powReal(toReal(succ(i)), re(s)),
               modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))))
               the-real-reciprocal-is-unique]
-          @the-uniqueness-given-nonzero |
-            real.mul(powReal(toReal(succ(i)), re(s)),
-              modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) =
-              real.ONE ->
-            modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) =
-              real.recip(powReal(toReal(succ(i)), re(s)))
-            [by modus_ponens the-uniqueness-here the-real-power-here-is-nonzero]
           @conclusion-the-reciprocal-modulus |
             modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) =
               real.recip(powReal(toReal(succ(i)), re(s)))
-            [by modus_ponens the-uniqueness-given-nonzero
-              the-real-power-times-the-reciprocal-modulus-is-one]
+            [using tautology the-real-reciprocal-is-unique-at-the-power
+              the-real-power-here-is-nonzero the-real-power-times-the-reciprocal-modulus-is-one]
         }
-      @discharge-s2 |
+      @discharge-s |
         forall s: Complex;
           modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) =
             real.recip(powReal(toReal(succ(i)), re(s)))
-        [by generalize generalize-s2]
+        [by generalize generalize-s]
     }
   @conclusion |
     forall i: Nat; forall s: Complex;
       modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) =
         real.recip(powReal(toReal(succ(i)), re(s)))
-    [by generalize generalize-i2]
+    [by generalize generalize-i]
 qed
 
 // EACH L-SERIES TERM IS UNDER THE p-SERIES TERM AT Re(s): |χ̃(n)/nˢ| <= 1/n^Re(s). The
@@ -373,7 +484,7 @@ proof
   @what-division-means |
     forall z, w: Complex; div(z, w) = complex.mul(z, complex.recip(w))
     [using theory(complex) definition(0) div]
-  @generalize-i3 |
+  @generalize-i |
     fix i: Nat {
       @the-base-is-positive |
         lessThanReal(ZERO_REAL, toReal(succ(i)))
@@ -382,7 +493,7 @@ proof
         im(fromReal(toReal(succ(i)))) = ZERO_REAL and
         lessThanReal(ZERO_REAL, re(fromReal(toReal(succ(i)))))
         [using specialize theEmbeddedBaseIsAPositiveReal(i)]
-      @generalize-s3 |
+      @generalize-s |
         fix s: Complex {
           @the-real-power-is-positive-here |
             lessThanReal(ZERO_REAL, powReal(toReal(succ(i)), re(s)))
@@ -395,7 +506,7 @@ proof
           @the-power-is-nonzero |
             nonzero(pow(fromReal(toReal(succ(i))), s))
             [using specialize theIndexedPowerIsNonzero(i, s)]
-          @the-quotient-is-a-product |
+          @the-quotient-is-a-product-at-the-character-and-the-power |
             div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) =
               complex.mul(extendedChi(toInt(succ(i))),
                 complex.recip(pow(fromReal(toReal(succ(i))), s)))
@@ -406,7 +517,7 @@ proof
               modulus.abs(
                 complex.mul(extendedChi(toInt(succ(i))),
                   complex.recip(pow(fromReal(toReal(succ(i))), s))))
-            [by rewrite the-quotient-is-a-product]
+            [by rewrite the-quotient-is-a-product-at-the-character-and-the-power]
           @the-moduli-split |
             modulus.abs(
               complex.mul(extendedChi(toInt(succ(i))),
@@ -475,19 +586,19 @@ proof
             [by rewrite the-modulus-is-the-character-times-the-reciprocal
               the-product-is-under-the-reciprocal]
         }
-      @discharge-s3 |
+      @discharge-s |
         forall s: Complex;
           real.lessOrEqual(
             modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))),
             real.recip(powReal(toReal(succ(i)), re(s))))
-        [by generalize generalize-s3]
+        [by generalize generalize-s]
     }
   @conclusion |
     forall i: Nat; forall s: Complex;
       real.lessOrEqual(
         modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))),
         real.recip(powReal(toReal(succ(i)), re(s))))
-    [by generalize generalize-i3]
+    [by generalize generalize-i]
 qed
 
 // THE L-SERIES CONVERGES FOR Re(s) > 1 — the headline, and what makes `sum(lSeries(s))`
@@ -557,7 +668,7 @@ proof
   @the-modulus-is-nonneg |
     forall z: Complex; real.lessOrEqual(ZERO_REAL, modulus.abs(z))
     [using theory(modulus) absNonneg]
-  @generalize-s4 |
+  @generalize-s |
     fix s: Complex {
       @generalize-l-series |
         fix l_series: Series {
@@ -583,15 +694,15 @@ proof
                                     div(extendedChi(toInt(succ(i))),
                                       pow(fromReal(toReal(succ(i))), s))
                                 [by hypothesis given-l-series-terms]
-                              @given-mag-terms |
+                              @given-magnitude-terms |
                                 assume (forall i: Nat;
                                      sequence_series.term(magnitudes, i) =
                                        modulus.abs(term(l_series, i))) {
-                                  @the-mag-terms |
+                                  @the-magnitude-terms |
                                     forall i: Nat;
                                       sequence_series.term(magnitudes, i) =
                                         modulus.abs(term(l_series, i))
-                                    [by hypothesis given-mag-terms]
+                                    [by hypothesis given-magnitude-terms]
                                   @given-majorant-terms |
                                     assume (forall i: Nat;
                                          sequence_series.term(majorant, i) =
@@ -624,17 +735,17 @@ proof
                                               the-condensation-terms the-condensation-here-is-summable]
                                           @the-magnitudes-are-nonneg |
                                             fix i: Nat {
-                                              @the-mag-term-is-the-modulus |
+                                              @the-magnitude-term-is-the-modulus |
                                                 sequence_series.term(magnitudes, i) =
                                                   modulus.abs(term(l_series, i))
-                                                [using specialize the-mag-terms(i)]
+                                                [using specialize the-magnitude-terms(i)]
                                               @the-modulus-here-is-nonneg |
                                                 real.lessOrEqual(ZERO_REAL, modulus.abs(term(l_series, i)))
                                                 [using specialize the-modulus-is-nonneg(term(l_series, i))]
-                                              @conclusion-mag-term-is-nonneg |
+                                              @conclusion-magnitude-term-is-nonneg |
                                                 real.lessOrEqual(ZERO_REAL,
                                                   sequence_series.term(magnitudes, i))
-                                                [by rewrite the-mag-term-is-the-modulus
+                                                [by rewrite the-magnitude-term-is-the-modulus
                                                   the-modulus-here-is-nonneg]
                                             }
                                           @every-magnitude-is-nonneg |
@@ -643,60 +754,62 @@ proof
                                                 sequence_series.term(magnitudes, i))
                                             [by generalize the-magnitudes-are-nonneg]
                                           @the-magnitudes-are-dominated |
-                                            fix i: Nat {
+                                            fix i2: Nat {
                                               @the-base-here-is-a-positive-real |
-                                                im(fromReal(toReal(succ(i)))) = ZERO_REAL and
-                                                lessThanReal(ZERO_REAL, re(fromReal(toReal(succ(i)))))
-                                                [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+                                                im(fromReal(toReal(succ(i2)))) = ZERO_REAL and
+                                                lessThanReal(ZERO_REAL, re(fromReal(toReal(succ(i2)))))
+                                                [using specialize theEmbeddedBaseIsAPositiveReal(i2)]
                                               @the-base-here-is-positive |
-                                                lessThanReal(ZERO_REAL, toReal(succ(i)))
-                                                [using specialize theIndexedBaseIsPositive(i)]
+                                                lessThanReal(ZERO_REAL, toReal(succ(i2)))
+                                                [using specialize theIndexedBaseIsPositive(i2)]
                                               @the-real-power-here-is-positive |
-                                                lessThanReal(ZERO_REAL, powReal(toReal(succ(i)), re(s)))
+                                                lessThanReal(ZERO_REAL, powReal(toReal(succ(i2)), re(s)))
                                                 [using specialize analytic.anAnalyticPowerIsPositive(
-                                                  toReal(succ(i)), re(s)) the-base-here-is-positive]
+                                                  toReal(succ(i2)), re(s)) the-base-here-is-positive]
                                               @the-real-power-here-is-nonzero |
-                                                real.nonzero(powReal(toReal(succ(i)), re(s)))
+                                                real.nonzero(powReal(toReal(succ(i2)), re(s)))
                                                 [using specialize real.aPositiveIsNonzero(
-                                                  powReal(toReal(succ(i)), re(s)))
+                                                  powReal(toReal(succ(i2)), re(s)))
                                                   the-real-power-here-is-positive]
                                               @the-complex-power-here-is-nonzero |
-                                                nonzero(pow(fromReal(toReal(succ(i))), s))
-                                                [using specialize theIndexedPowerIsNonzero(i, s)]
-                                              @the-mag-term-is-the-modulus-again |
-                                                sequence_series.term(magnitudes, i) =
-                                                  modulus.abs(term(l_series, i))
-                                                [using specialize the-mag-terms(i)]
+                                                nonzero(pow(fromReal(toReal(succ(i2))), s))
+                                                [using specialize theIndexedPowerIsNonzero(i2, s)]
+                                              @the-magnitude-term-is-the-modulus-again |
+                                                sequence_series.term(magnitudes, i2) =
+                                                  modulus.abs(term(l_series, i2))
+                                                [using specialize the-magnitude-terms(i2)]
                                               @the-l-series-term-is-the-quotient |
-                                                term(l_series, i) =
-                                                  div(extendedChi(toInt(succ(i))),
-                                                    pow(fromReal(toReal(succ(i))), s))
-                                                [using specialize the-l-series-terms(i)]
+                                                term(l_series, i2) =
+                                                  div(extendedChi(toInt(succ(i2))),
+                                                    pow(fromReal(toReal(succ(i2))), s))
+                                                [using specialize the-l-series-terms(i2)]
                                               @the-quotient-modulus-is-bounded |
                                                 real.lessOrEqual(
                                                   modulus.abs(
-                                                    div(extendedChi(toInt(succ(i))),
-                                                      pow(fromReal(toReal(succ(i))), s))),
-                                                  real.recip(powReal(toReal(succ(i)), re(s))))
-                                                [using specialize theIndexedTermIsUnderThePSeriesTerm(i, s)]
+                                                    div(extendedChi(toInt(succ(i2))),
+                                                      pow(fromReal(toReal(succ(i2))), s))),
+                                                  real.recip(powReal(toReal(succ(i2)), re(s))))
+                                                [using specialize theIndexedTermIsUnderThePSeriesTerm(i2,
+                                                  s)]
                                               @the-l-series-modulus-is-bounded |
-                                                real.lessOrEqual(modulus.abs(term(l_series, i)),
-                                                  real.recip(powReal(toReal(succ(i)), re(s))))
+                                                real.lessOrEqual(modulus.abs(term(l_series, i2)),
+                                                  real.recip(powReal(toReal(succ(i2)), re(s))))
                                                 [by rewrite the-l-series-term-is-the-quotient
                                                   the-quotient-modulus-is-bounded]
-                                              @the-mag-term-is-bounded |
-                                                real.lessOrEqual(sequence_series.term(magnitudes, i),
-                                                  real.recip(powReal(toReal(succ(i)), re(s))))
-                                                [by rewrite the-mag-term-is-the-modulus-again
+                                              @the-magnitude-term-is-bounded |
+                                                real.lessOrEqual(sequence_series.term(magnitudes, i2),
+                                                  real.recip(powReal(toReal(succ(i2)), re(s))))
+                                                [by rewrite the-magnitude-term-is-the-modulus-again
                                                   the-l-series-modulus-is-bounded]
                                               @the-majorant-term-here |
-                                                sequence_series.term(majorant, i) =
-                                                  real.recip(powReal(toReal(succ(i)), re(s)))
-                                                [using specialize the-majorant-terms(i)]
-                                              @conclusion-mag-term-is-under-the-p-term |
-                                                real.lessOrEqual(sequence_series.term(magnitudes, i),
-                                                  sequence_series.term(majorant, i))
-                                                [by rewrite the-majorant-term-here the-mag-term-is-bounded]
+                                                sequence_series.term(majorant, i2) =
+                                                  real.recip(powReal(toReal(succ(i2)), re(s)))
+                                                [using specialize the-majorant-terms(i2)]
+                                              @conclusion-magnitude-term-is-under-the-p-term |
+                                                real.lessOrEqual(sequence_series.term(magnitudes, i2),
+                                                  sequence_series.term(majorant, i2))
+                                                [by rewrite the-majorant-term-here
+                                                  the-magnitude-term-is-bounded]
                                             }
                                           @every-magnitude-is-under-the-p-term |
                                             forall i: Nat;
@@ -712,10 +825,10 @@ proof
                                           @conclusion-l-series-is-summable |
                                             series.summable(l_series)
                                             [using specialize summable-magnitudes-give-summability(
-                                              l_series, magnitudes) the-mag-terms
+                                              l_series, magnitudes) the-magnitude-terms
                                               the-magnitudes-are-summable]
                                         }
-                                      @conclusion-condensation-implies |
+                                      @condensation-terms-implies-the-l-series-is-summable |
                                         (forall j: Nat;
                                            sequence_series.term(condensation, j) =
                                              scaling.scale(p_series.twoTo(j),
@@ -723,7 +836,7 @@ proof
                                         series.summable(l_series)
                                         [by discharge given-condensation-terms]
                                     }
-                                  @conclusion-majorant-implies |
+                                  @majorant-terms-implies-the-l-series-is-summable |
                                     (forall i: Nat;
                                        sequence_series.term(majorant, i) =
                                          real.recip(powReal(toReal(succ(i)), re(s)))) ->
@@ -734,7 +847,7 @@ proof
                                     series.summable(l_series)
                                     [by discharge given-majorant-terms]
                                 }
-                              @conclusion-magnitudes-implies |
+                              @magnitude-terms-implies-the-l-series-is-summable |
                                 (forall i: Nat;
                                    sequence_series.term(magnitudes, i) =
                                      modulus.abs(term(l_series, i))) ->
@@ -746,9 +859,9 @@ proof
                                      scaling.scale(p_series.twoTo(j),
                                        sequence_series.term(majorant, p_series.blockStart(j)))) ->
                                 series.summable(l_series)
-                                [by discharge given-mag-terms]
+                                [by discharge given-magnitude-terms]
                             }
-                          @conclusion-l-series-terms-implies |
+                          @l-series-terms-implies-the-l-series-is-summable |
                             (forall i: Nat;
                                term(l_series, i) =
                                  div(extendedChi(toInt(succ(i))),
@@ -766,7 +879,7 @@ proof
                             series.summable(l_series)
                             [by discharge given-l-series-terms]
                         }
-                      @conclusion-above-one-implies |
+                      @above-one-implies-the-l-series-is-summable |
                         lessThanReal(real.ONE, re(s)) ->
                         (forall i: Nat;
                            term(l_series, i) =
@@ -866,7 +979,7 @@ proof
            scaling.scale(p_series.twoTo(j),
              sequence_series.term(majorant, p_series.blockStart(j)))) ->
       series.summable(l_series)
-    [by generalize generalize-s4]
+    [by generalize generalize-s]
 qed
 
 // L(χ, s) CONVERGES FOR Re(s) > 1 — the headline, with no series to supply.
@@ -915,79 +1028,79 @@ proof
   @the-l-series-has-its-terms |
     forall s2: Complex; forall i: Nat;
       term(lSeries(s2), i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s2))
-    [by cite theLSeriesHasItsTerms]
-  @generalize-s5 |
+    [by definition lSeries]
+  @generalize-s |
     fix s: Complex {
-      @given-above-one5 |
+      @given-above-one |
         assume lessThanReal(real.ONE, re(s)) {
           @the-real-part-is-above-one |
             lessThanReal(real.ONE, re(s))
-            [by hypothesis given-above-one5]
+            [by hypothesis given-above-one]
           @these-l-terms |
             forall i: Nat;
               term(lSeries(s), i) =
                 div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
             [using specialize the-l-series-has-its-terms(s)]
-          @a-magnitude-series-exists-here |
+          @the-magnitude-series-of-this-l-series-exists |
             exists magnitudes2: sequence_series.Series; forall i: Nat;
               sequence_series.term(magnitudes2, i) = modulus.abs(term(lSeries(s), i))
             [using specialize the-magnitude-series-exists(lSeries(s))]
-          @with-magnitudes |
-            unpack magnitudes: sequence_series.Series from a-magnitude-series-exists-here {
-              @these-mag-terms |
+          @with-witness-magnitudes |
+            unpack magnitudes: sequence_series.Series from the-magnitude-series-of-this-l-series-exists {
+              @these-magnitude-terms |
                 forall i: Nat;
                   sequence_series.term(magnitudes, i) = modulus.abs(term(lSeries(s), i))
-                [by hypothesis with-magnitudes]
-              @a-p-series-exists-here |
+                [by hypothesis with-witness-magnitudes]
+              @the-p-series-at-this-exponent-exists |
                 exists majorant: sequence_series.Series; forall i: Nat;
                   sequence_series.term(majorant, i) = real.recip(powReal(toReal(succ(i)), re(s)))
                 [using specialize the-p-series-exists(re(s))]
-              @with-p-series |
-                unpack majorant: sequence_series.Series from a-p-series-exists-here {
+              @with-p-series-majorant |
+                unpack majorant: sequence_series.Series from the-p-series-at-this-exponent-exists {
                   @these-majorant-terms |
                     forall i: Nat;
                       sequence_series.term(majorant, i) =
                         real.recip(powReal(toReal(succ(i)), re(s)))
-                    [by hypothesis with-p-series]
-                  @a-condensation-exists-here |
+                    [by hypothesis with-p-series-majorant]
+                  @the-condensation-of-this-majorant-exists |
                     exists condensation: sequence_series.Series; forall j: Nat;
                       sequence_series.term(condensation, j) =
                         scaling.scale(p_series.twoTo(j),
                           sequence_series.term(majorant, p_series.blockStart(j)))
                     [using specialize the-condensation-exists(majorant)]
-                  @with-condensation |
-                    unpack condensation: sequence_series.Series from a-condensation-exists-here {
+                  @with-witness-condensation |
+                    unpack condensation: sequence_series.Series from the-condensation-of-this-majorant-exists {
                       @these-condensation-terms |
                         forall j: Nat;
                           sequence_series.term(condensation, j) =
                             scaling.scale(p_series.twoTo(j),
                               sequence_series.term(majorant, p_series.blockStart(j)))
-                        [by hypothesis with-condensation]
+                        [by hypothesis with-witness-condensation]
                       @conclusion-summable-with-witnesses |
                         series.summable(lSeries(s))
                         [using specialize the-parameterized-form(s, lSeries(s), magnitudes,
                           majorant, condensation) the-real-part-is-above-one these-l-terms
-                          these-mag-terms these-majorant-terms these-condensation-terms]
+                          these-magnitude-terms these-majorant-terms these-condensation-terms]
                     }
                   @conclusion-summable-after-condensation |
                     series.summable(lSeries(s))
-                    [by unpacked with-condensation]
+                    [by unpacked with-witness-condensation]
                 }
               @conclusion-summable-after-majorant |
                 series.summable(lSeries(s))
-                [by unpacked with-p-series]
+                [by unpacked with-p-series-majorant]
             }
           @conclusion-summable-after-magnitudes |
             series.summable(lSeries(s))
-            [by unpacked with-magnitudes]
+            [by unpacked with-witness-magnitudes]
         }
-      @conclusion-above-one-implies |
+      @above-one-implies-the-series-is-summable |
         lessThanReal(real.ONE, re(s)) -> series.summable(lSeries(s))
-        [by discharge given-above-one5]
+        [by discharge given-above-one]
     }
   @conclusion |
     forall s: Complex; lessThanReal(real.ONE, re(s)) -> series.summable(lSeries(s))
-    [by generalize generalize-s5]
+    [by generalize generalize-s]
 qed
 
 // THE SERIES SUMS TO L(s) above the critical line — the fact a consumer of `lFunction` actually uses,
@@ -999,19 +1112,16 @@ proof
     forall any_series: Series;
       series.summable(any_series) -> series.sumsTo(any_series, series.sum(any_series))
     [using theory(series) theTotalIsSummedTo]
-  @l-is-the-total |
-    forall s2: Complex; lessThanReal(real.ONE, re(s2)) -> lFunction(s2) = series.sum(lSeries(s2))
-    [by cite theLFunctionIsTheSeriesTotal]
   @the-series-is-summable |
     forall s2: Complex; lessThanReal(real.ONE, re(s2)) -> series.summable(lSeries(s2))
     [by cite theLSeriesIsSummableAboveTheCriticalLine]
-  @generalize-s6 |
+  @generalize-s |
     fix s: Complex {
-      @given-above-one6 |
+      @given-above-one |
         assume lessThanReal(real.ONE, re(s)) {
           @the-real-part-is-above-one |
             lessThanReal(real.ONE, re(s))
-            [by hypothesis given-above-one6]
+            [by hypothesis given-above-one]
           @summable-here |
             series.summable(lSeries(s))
             [using specialize the-series-is-summable(s) the-real-part-is-above-one]
@@ -1020,16 +1130,16 @@ proof
             [using specialize the-total-is-summed-to(lSeries(s)) summable-here]
           @l-is-the-total-here |
             lFunction(s) = series.sum(lSeries(s))
-            [using specialize l-is-the-total(s) the-real-part-is-above-one]
+            [using specialize definition(lFunction)(s)]
           @conclusion-sums-to-l |
             series.sumsTo(lSeries(s), lFunction(s))
             [by rewrite l-is-the-total-here sums-to-its-total]
         }
-      @conclusion-above-one-implies |
+      @above-one-implies-the-series-sums-to-l |
         lessThanReal(real.ONE, re(s)) -> series.sumsTo(lSeries(s), lFunction(s))
-        [by discharge given-above-one6]
+        [by discharge given-above-one]
     }
   @conclusion |
     forall s: Complex; lessThanReal(real.ONE, re(s)) -> series.sumsTo(lSeries(s), lFunction(s))
-    [by generalize generalize-s6]
+    [by generalize generalize-s]
 qed
