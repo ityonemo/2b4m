@@ -322,3 +322,26 @@ mn). Two aata sites wait on it:
   Remainder Theorem") when aata reaches that section;
 - `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as prose; the ℤ form covers
   it.
+
+## 23. A Riemann–Stieltjes integral
+
+Partial summation expresses `∑ f(n)·g(n)` through an integral against a step function, and a
+Riemann–Stieltjes integral `∫f dg` states that directly: `g` is the partial sum of `f` and the
+integral is a finite sum over its jumps. `examples/grh-lean/2b4m/GAPS.md` lists it as wanted
+and absent. The GRH Lean sources name no Stieltjes integral. They use the Mathlib Abel
+summation lemma `sum_mul_eq_sub_integral_mul₀` in three places (the prime sum in a residue
+class, the Dirichlet series of `λ(n)`, and the growth bound on `𝖿_χ`), whose integrand
+`(∑ f)·g′` is a bounded function with finitely many jumps on a compact interval. The gauge
+integral covers that integrand (`ABSTRACT-INTEGRAL-PLAN.md`, "Stieltjes integrals and Abel
+summation").
+
+Options, smallest first:
+
+- Abel summation for a step function and a continuously differentiable `g`, stated with the
+  integral that exists, and no Stieltjes integral at all.
+- A Riemann–Stieltjes integral over a monotone `g`, by Riemann–Stieltjes sums and refinement,
+  as a further carrier of the abstract integral theory.
+- A Lebesgue–Stieltjes form by model onto a measure, for the monotone case.
+
+Settle which the GRH call sites need by reading the three proofs before choosing; a reading
+that finds only the bounded step-function case needs the first option alone.
