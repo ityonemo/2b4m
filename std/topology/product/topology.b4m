@@ -1,0 +1,766 @@
+// std/topology/product/topology.b4m — the PRODUCT as a topological space of its own: the pairs of
+// `std/topology/product.b4m` with their open sets are a model of the root `std/topology.b4m`.
+//
+// The points of the root are the pairs `Pair` and its sets are the pair sets `PairSet`. Product
+// gives a pair set only its members and its open sets, so the set algebra is added here: union,
+// intersection, difference, complement, the singleton and the empty set, each read by
+// `memberPairSet`, comprehension (the set of the pairs satisfying a formula) and extensionality.
+// They are primitives of the pair sets, constrained by their membership axioms.
+//
+// ONE MODEL BRINGS THE ROOT. `PairSetIsATopology` makes the pair sets a set algebra and a
+// topological space, so every theorem of `std/set.b4m` and `std/topology.b4m` holds of the product
+// without being proved again; a transferred fact has no bare local name, so a shim names it. The
+// three axioms of a topology are theorems of the product: the set of all pairs is open, two open
+// pair sets meet in an open one, and a pair set holding an open set about each of its pairs is
+// open. The model names the pair sort and its open sets through `product` itself, since a mapping
+// names the origin of a symbol.
+//
+// THE DEFINED NOTIONS are the root's, written at this sort so a model pairs each clause: a
+// neighbourhood holds an open set about the pair, the interior is the pairs of which a set is a
+// neighbourhood, the closure is the complement of the interior of the complement, and the whole
+// space is the complement of the empty set.
+//
+// RECTANGLES ARE A BASIS. A rectangle of open sets is open (`product.b4m`), and an open pair set
+// has about each of its pairs a rectangle of open sets inside it.
+
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory topology <<< "std/topology.b4m"
+theory product <<< "std/topology/product.b4m"
+
+sort Set = product.Set
+sort PointSet = product.PointSet
+sort Pair = product.Pair
+sort PairSet = product.PairSet
+
+oper first = product.first
+oper second = product.second
+
+pred member = product.member
+pred isOpen = product.isOpen
+pred memberPointSet = product.memberPointSet
+pred isOpenPointSet = product.isOpenPointSet
+pred memberPairSet = product.memberPairSet
+pred isOpenPairSet = product.isOpenPairSet
+pred isRectangle = product.isRectangle
+
+fact aLocallyOpenSetIsOpenPairSet = product.aLocallyOpenSetOfPairsIsOpen
+fact twoOpenSetsOfPairsMeetInAnOpenSet = product.twoOpenSetsOfPairsMeetInAnOpenSet
+fact theSetOfAllPairsIsOpen = product.theSetOfAllPairsIsOpen
+
+// -- the set algebra ----------------------------------------------------------------------------
+
+const EMPTY_PAIR_SET: PairSet
+const WHOLE_PAIR_SET: PairSet = complementPairSet(EMPTY_PAIR_SET)
+
+oper unionPairSet(A: PairSet, B: PairSet) => PairSet
+oper intersectionPairSet(A: PairSet, B: PairSet) => PairSet
+oper differencePairSet(A: PairSet, B: PairSet) => PairSet
+oper complementPairSet(A: PairSet) => PairSet
+oper singletonPairSet(a: Pair) => PairSet
+
+// The INTERIOR of `A`: the pairs of which `A` is a neighbourhood.
+
+oper interiorPairSet(A: PairSet) => PairSet:
+  forall a: Pair; memberPairSet(a, interiorPairSet(A)) iff isNeighbourhoodPairSet(A, a).
+  existence: theInteriorPairSetExists,
+  uniqueness: theInteriorPairSetIsDetermined
+
+// The CLOSURE of `A`: the complement of the interior of the complement.
+
+oper closurePairSet(A: PairSet) => PairSet = complementPairSet(
+    interiorPairSet(complementPairSet(A)))
+
+pred isClosedPairSet(A: PairSet) iff isOpenPairSet(complementPairSet(A))
+
+// `Neighbourhood` is a NEIGHBOURHOOD of `a`: an open set about `a` lies inside it.
+
+pred isNeighbourhoodPairSet(Neighbourhood: PairSet, a: Pair) iff
+  (exists OpenSet: PairSet;
+     isOpenPairSet(OpenSet) and
+     memberPairSet(a, OpenSet) and
+     (forall b: Pair; memberPairSet(b, OpenSet) -> memberPairSet(b, Neighbourhood)))
+
+// The product is HAUSDORFF: distinct pairs have disjoint open pair sets about them.
+
+pred isHausdorffPairSet() iff
+  (forall a, b: Pair;
+     a != b ->
+     exists FirstOpenSet: PairSet; exists SecondOpenSet: PairSet;
+       isOpenPairSet(FirstOpenSet) and
+       isOpenPairSet(SecondOpenSet) and
+       memberPairSet(a, FirstOpenSet) and
+       memberPairSet(b, SecondOpenSet) and
+       intersectionPairSet(FirstOpenSet, SecondOpenSet) = EMPTY_PAIR_SET)
+
+axiom unionMemberPairSet:
+  forall A, B: PairSet; forall a: Pair;
+    memberPairSet(a, unionPairSet(A, B)) iff (memberPairSet(a, A) or memberPairSet(a, B))
+
+axiom intersectionMemberPairSet:
+  forall A, B: PairSet; forall a: Pair;
+    memberPairSet(a, intersectionPairSet(A, B)) iff (memberPairSet(a, A) and memberPairSet(a, B))
+
+axiom differenceMemberPairSet:
+  forall A, B: PairSet; forall a: Pair;
+    memberPairSet(a, differencePairSet(A, B)) iff
+    (memberPairSet(a, A) and (not memberPairSet(a, B)))
+
+axiom complementMemberPairSet:
+  forall A: PairSet; forall a: Pair;
+    memberPairSet(a, complementPairSet(A)) iff (not memberPairSet(a, A))
+
+axiom emptySetMemberPairSet: forall a: Pair; not memberPairSet(a, EMPTY_PAIR_SET)
+
+axiom singletonMemberPairSet:
+  forall a: Pair; forall b: Pair; memberPairSet(b, singletonPairSet(a)) iff b = a
+
+axiom setFromPredicatePairSet(specification(Pair)):
+  exists A: PairSet; forall a: Pair; memberPairSet(a, A) iff specification(a)
+
+axiom extensionalityPairSet:
+  forall A, B: PairSet;
+    (forall a: Pair; memberPairSet(a, A) -> memberPairSet(a, B)) ->
+    (forall a: Pair; memberPairSet(a, B) -> memberPairSet(a, A)) ->
+    A = B
+
+// What this file proves:
+
+intheory aRectangleOfTwoSetsExists
+intheory anOpenSetOfPairsHasARectangleAboutEachOfItsPairs
+
+lemma theInteriorPairSetExists:
+  forall A: PairSet; exists B: PairSet; forall a: Pair;
+    memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)
+proof
+  @generalize-set-a |
+    fix A: PairSet {
+      @conclusion-the-set-exists |
+        exists B: PairSet; forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)
+        [using instantiation setFromPredicatePairSet((fun a: Pair => isNeighbourhoodPairSet(A, a)))]
+    }
+  @conclusion |
+    forall A: PairSet; exists B: PairSet; forall a: Pair;
+      memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)
+    [by generalize generalize-set-a]
+qed
+
+// Two sets with the same members are equal by extensionality.
+lemma sameMembersMeansEqualPairSet:
+  forall A, B: PairSet; (forall a: Pair; memberPairSet(a, A) iff memberPairSet(a, B)) -> A = B
+proof
+  @generalize-set-a |
+    fix A: PairSet {
+      @generalize-set-b |
+        fix B: PairSet {
+          @given-same-members |
+            assume forall a: Pair; memberPairSet(a, A) iff memberPairSet(a, B) {
+              @same-members |
+                forall a: Pair; memberPairSet(a, A) iff memberPairSet(a, B)
+                [by hypothesis given-same-members]
+              @generalize-a |
+                fix a: Pair {
+                  @target-membership-at-a |
+                    memberPairSet(a, A) iff memberPairSet(a, B)
+                    [using specialize same-members(a)]
+                  @conclusion-x-in-a-implies-x-in-b |
+                    memberPairSet(a, A) -> memberPairSet(a, B)
+                    [using tautology target-membership-at-a]
+                }
+              @discharge-a |
+                forall a: Pair; memberPairSet(a, A) -> memberPairSet(a, B)
+                [by generalize generalize-a]
+              @generalize-a2 |
+                fix a2: Pair {
+                  @target-membership-at-a2-again |
+                    memberPairSet(a2, A) iff memberPairSet(a2, B)
+                    [using specialize same-members(a2)]
+                  @conclusion-x2-in-b-implies-x2-in-a |
+                    memberPairSet(a2, B) -> memberPairSet(a2, A)
+                    [using tautology target-membership-at-a2-again]
+                }
+              @discharge-a2 |
+                forall a2: Pair; memberPairSet(a2, B) -> memberPairSet(a2, A)
+                [by generalize generalize-a2]
+              @conclusion-equal |
+                A = B
+                [using specialize extensionalityPairSet(A, B) discharge-a discharge-a2]
+            }
+          @conclusion-same-members-imply-equal |
+            (forall a: Pair; memberPairSet(a, A) iff memberPairSet(a, B)) -> A = B
+            [by discharge given-same-members]
+        }
+      @discharge-set-b |
+        forall B: PairSet; (forall a: Pair; memberPairSet(a, A) iff memberPairSet(a, B)) -> A = B
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A, B: PairSet; (forall a: Pair; memberPairSet(a, A) iff memberPairSet(a, B)) -> A = B
+    [by generalize generalize-set-a]
+qed
+
+// Two sets with the members of the interior are equal by extensionality.
+lemma theInteriorPairSetIsDetermined:
+  forall A: PairSet; forall B, B2: PairSet;
+    (forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)) ->
+    (forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)) ->
+    B = B2
+proof
+  @generalize-set-a |
+    fix A: PairSet {
+      @generalize-set-b |
+        fix B: PairSet {
+          @generalize-set-b2 |
+            fix B2: PairSet {
+              @given-b |
+                assume forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a) {
+                  @given-set-b2 |
+                    assume forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a) {
+                      @b-members |
+                        forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)
+                        [by hypothesis given-b]
+                      @set-b2-members |
+                        forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)
+                        [by hypothesis given-set-b2]
+                      @generalize-a |
+                        fix a: Pair {
+                          @b-at-a |
+                            memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)
+                            [using specialize b-members(a)]
+                          @set-b2-at-a |
+                            memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)
+                            [using specialize set-b2-members(a)]
+                          @conclusion-same-at-a |
+                            memberPairSet(a, B) iff memberPairSet(a, B2)
+                            [using tautology b-at-a set-b2-at-a]
+                        }
+                      @discharge-a |
+                        forall a: Pair; memberPairSet(a, B) iff memberPairSet(a, B2)
+                        [by generalize generalize-a]
+                      @conclusion-equal |
+                        B = B2
+                        [using specialize sameMembersMeansEqualPairSet(B, B2) discharge-a]
+                    }
+                  @conclusion-set-b2 |
+                    (forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)) ->
+                    B = B2
+                    [by discharge given-set-b2]
+                }
+              @conclusion-b |
+                (forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)) ->
+                (forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)) ->
+                B = B2
+                [by discharge given-b]
+            }
+          @discharge-set-b2 |
+            forall B2: PairSet;
+              (forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)) ->
+              (forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)) ->
+              B = B2
+            [by generalize generalize-set-b2]
+        }
+      @discharge-set-b |
+        forall B, B2: PairSet;
+          (forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)) ->
+          (forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)) ->
+          B = B2
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A: PairSet; forall B, B2: PairSet;
+      (forall a: Pair; memberPairSet(a, B) iff isNeighbourhoodPairSet(A, a)) ->
+      (forall a: Pair; memberPairSet(a, B2) iff isNeighbourhoodPairSet(A, a)) ->
+      B = B2
+    [by generalize generalize-set-a]
+qed
+
+// Every pair lies in the whole space, the complement of the empty set.
+lemma everyPairIsInTheWholePairSet: forall a: Pair; memberPairSet(a, WHOLE_PAIR_SET)
+proof
+  @whole-is-the-complement |
+    WHOLE_PAIR_SET = complementPairSet(EMPTY_PAIR_SET)
+    [by definition WHOLE_PAIR_SET]
+  @generalize-a |
+    fix a: Pair {
+      @a-is-not-in-the-empty-set |
+        not memberPairSet(a, EMPTY_PAIR_SET)
+        [using specialize emptySetMemberPairSet(a)]
+      @a-in-the-complement-iff |
+        memberPairSet(a, complementPairSet(EMPTY_PAIR_SET)) iff
+        (not memberPairSet(a, EMPTY_PAIR_SET))
+        [using specialize complementMemberPairSet(EMPTY_PAIR_SET, a)]
+      @a-is-in-the-complement |
+        memberPairSet(a, complementPairSet(EMPTY_PAIR_SET))
+        [using tautology a-in-the-complement-iff a-is-not-in-the-empty-set]
+      @conclusion-a-is-in-the-whole-space |
+        memberPairSet(a, WHOLE_PAIR_SET)
+        [by rewrite whole-is-the-complement a-is-in-the-complement]
+    }
+  @conclusion |
+    forall a: Pair; memberPairSet(a, WHOLE_PAIR_SET)
+    [by generalize generalize-a]
+qed
+
+// The whole space of pairs is open.
+lemma theWholeSpaceIsOpenPairSet: isOpenPairSet(WHOLE_PAIR_SET)
+proof
+  @every-pair-is-in-the-whole-space |
+    forall a: Pair; memberPairSet(a, WHOLE_PAIR_SET)
+    [by cite everyPairIsInTheWholePairSet]
+  @conclusion |
+    isOpenPairSet(WHOLE_PAIR_SET)
+    [using specialize theSetOfAllPairsIsOpen(WHOLE_PAIR_SET) every-pair-is-in-the-whole-space]
+qed
+
+// Two open sets of pairs meet in an open set.
+lemma openSetsMeetInAnOpenSetPairSet:
+  forall A, B: PairSet;
+    isOpenPairSet(A) -> isOpenPairSet(B) -> isOpenPairSet(intersectionPairSet(A, B))
+proof
+  @generalize-set-a |
+    fix A: PairSet {
+      @generalize-set-b |
+        fix B: PairSet {
+          @given-a-is-open |
+            assume isOpenPairSet(A) {
+              @a-is-open |
+                isOpenPairSet(A)
+                [by hypothesis given-a-is-open]
+              @given-b-is-open |
+                assume isOpenPairSet(B) {
+                  @b-is-open |
+                    isOpenPairSet(B)
+                    [by hypothesis given-b-is-open]
+                  @members-of-the-meet |
+                    forall a: Pair;
+                      memberPairSet(a, intersectionPairSet(A, B)) iff
+                      (memberPairSet(a, A) and memberPairSet(a, B))
+                    [using specialize intersectionMemberPairSet(A, B)]
+                  @conclusion-the-meet-is-open |
+                    isOpenPairSet(intersectionPairSet(A, B))
+                    [using specialize twoOpenSetsOfPairsMeetInAnOpenSet(A, B,
+                      intersectionPairSet(A, B)) a-is-open b-is-open members-of-the-meet]
+                }
+              @b-open-implies-meet-open |
+                isOpenPairSet(B) -> isOpenPairSet(intersectionPairSet(A, B))
+                [by discharge given-b-is-open]
+            }
+          @a-open-implies-meet-open |
+            isOpenPairSet(A) -> isOpenPairSet(B) -> isOpenPairSet(intersectionPairSet(A, B))
+            [by discharge given-a-is-open]
+        }
+      @discharge-set-b |
+        forall B: PairSet;
+          isOpenPairSet(A) -> isOpenPairSet(B) -> isOpenPairSet(intersectionPairSet(A, B))
+        [by generalize generalize-set-b]
+    }
+  @conclusion |
+    forall A, B: PairSet;
+      isOpenPairSet(A) -> isOpenPairSet(B) -> isOpenPairSet(intersectionPairSet(A, B))
+    [by generalize generalize-set-a]
+qed
+
+// Two sets, one of each factor, have a rectangle: the pairs with first part in one and second part in the other.
+theorem aRectangleOfTwoSetsExists:
+  forall FirstSet: Set; forall SecondSet: PointSet; exists Rectangle: PairSet;
+    isRectangle(Rectangle, FirstSet, SecondSet)
+proof
+  @rectangle-means |
+    forall A: PairSet; forall FirstSet2: Set; forall SecondSet2: PointSet;
+      isRectangle(A, FirstSet2, SecondSet2) iff
+      (forall the_pair: Pair;
+         memberPairSet(the_pair, A) iff
+         (member(first(the_pair), FirstSet2) and memberPointSet(second(the_pair), SecondSet2)))
+    [by definition isRectangle]
+  @generalize-first-set |
+    fix FirstSet: Set {
+      @generalize-second-set |
+        fix SecondSet: PointSet {
+          @a-set-of-the-pairs-exists |
+            exists Rectangle: PairSet; forall the_pair: Pair;
+              memberPairSet(the_pair, Rectangle) iff
+              (member(first(the_pair), FirstSet) and memberPointSet(second(the_pair), SecondSet))
+            [using instantiation setFromPredicatePairSet(
+              (fun the_pair: Pair =>
+                 member(first(the_pair), FirstSet) and
+                 memberPointSet(second(the_pair), SecondSet)))]
+          @with-witness-rectangle |
+            unpack Rectangle: PairSet from a-set-of-the-pairs-exists {
+              @rectangle-members |
+                forall the_pair: Pair;
+                  memberPairSet(the_pair, Rectangle) iff
+                  (member(first(the_pair), FirstSet) and
+                   memberPointSet(second(the_pair), SecondSet))
+                [by hypothesis with-witness-rectangle]
+              @rectangle-at-rectangle |
+                isRectangle(Rectangle, FirstSet, SecondSet) iff
+                (forall the_pair: Pair;
+                   memberPairSet(the_pair, Rectangle) iff
+                   (member(first(the_pair), FirstSet) and
+                    memberPointSet(second(the_pair), SecondSet)))
+                [using specialize rectangle-means(Rectangle, FirstSet, SecondSet)]
+              @it-is-a-rectangle |
+                isRectangle(Rectangle, FirstSet, SecondSet)
+                [using tautology rectangle-at-rectangle rectangle-members]
+              @conclusion-a-rectangle-exists |
+                exists Rectangle2: PairSet; isRectangle(Rectangle2, FirstSet, SecondSet)
+                [by witness(Rectangle) it-is-a-rectangle]
+            }
+          @conclusion-the-rectangle-exists |
+            exists Rectangle2: PairSet; isRectangle(Rectangle2, FirstSet, SecondSet)
+            [by unpacked with-witness-rectangle]
+        }
+      @discharge-second-set |
+        forall SecondSet: PointSet; exists Rectangle2: PairSet;
+          isRectangle(Rectangle2, FirstSet, SecondSet)
+        [by generalize generalize-second-set]
+    }
+  @conclusion |
+    forall FirstSet: Set; forall SecondSet: PointSet; exists Rectangle: PairSet;
+      isRectangle(Rectangle, FirstSet, SecondSet)
+    [by generalize generalize-first-set]
+qed
+
+// An open set of pairs has about each of its pairs a rectangle of open sets inside it.
+theorem anOpenSetOfPairsHasARectangleAboutEachOfItsPairs:
+  forall A: PairSet;
+    isOpenPairSet(A) ->
+    forall the_pair: Pair;
+      memberPairSet(the_pair, A) ->
+      exists Rectangle: PairSet; exists FirstSet: Set; exists SecondSet: PointSet;
+        isRectangle(Rectangle, FirstSet, SecondSet) and
+        isOpen(FirstSet) and
+        isOpenPointSet(SecondSet) and
+        memberPairSet(the_pair, Rectangle) and
+        (forall other_pair: Pair;
+           memberPairSet(other_pair, Rectangle) -> memberPairSet(other_pair, A))
+proof
+  @open-means |
+    forall A2: PairSet;
+      isOpenPairSet(A2) iff
+      (forall the_pair: Pair;
+         memberPairSet(the_pair, A2) ->
+         exists FirstSet2: Set; exists SecondSet2: PointSet;
+           isOpen(FirstSet2) and
+           isOpenPointSet(SecondSet2) and
+           member(first(the_pair), FirstSet2) and
+           memberPointSet(second(the_pair), SecondSet2) and
+           (forall other_pair: Pair;
+              (member(first(other_pair), FirstSet2) and
+               memberPointSet(second(other_pair), SecondSet2)) ->
+              memberPairSet(other_pair, A2)))
+    [by definition isOpenPairSet]
+  @rectangle-means |
+    forall A2: PairSet; forall FirstSet2: Set; forall SecondSet2: PointSet;
+      isRectangle(A2, FirstSet2, SecondSet2) iff
+      (forall the_pair: Pair;
+         memberPairSet(the_pair, A2) iff
+         (member(first(the_pair), FirstSet2) and memberPointSet(second(the_pair), SecondSet2)))
+    [by definition isRectangle]
+  @generalize-set-a |
+    fix A: PairSet {
+      @given-a-is-open |
+        assume isOpenPairSet(A) {
+          @a-is-open |
+            isOpenPairSet(A)
+            [by hypothesis given-a-is-open]
+          @a-is-open-means |
+            isOpenPairSet(A) iff
+            (forall the_pair: Pair;
+               memberPairSet(the_pair, A) ->
+               exists FirstSet2: Set; exists SecondSet2: PointSet;
+                 isOpen(FirstSet2) and
+                 isOpenPointSet(SecondSet2) and
+                 member(first(the_pair), FirstSet2) and
+                 memberPointSet(second(the_pair), SecondSet2) and
+                 (forall other_pair: Pair;
+                    (member(first(other_pair), FirstSet2) and
+                     memberPointSet(second(other_pair), SecondSet2)) ->
+                    memberPairSet(other_pair, A)))
+            [using specialize open-means(A)]
+          @each-pair-has-a-rectangle |
+            forall the_pair: Pair;
+              memberPairSet(the_pair, A) ->
+              exists FirstSet2: Set; exists SecondSet2: PointSet;
+                isOpen(FirstSet2) and
+                isOpenPointSet(SecondSet2) and
+                member(first(the_pair), FirstSet2) and
+                memberPointSet(second(the_pair), SecondSet2) and
+                (forall other_pair: Pair;
+                   (member(first(other_pair), FirstSet2) and
+                    memberPointSet(second(other_pair), SecondSet2)) ->
+                   memberPairSet(other_pair, A))
+            [using tautology a-is-open-means a-is-open]
+          @generalize-the-pair |
+            fix the_pair: Pair {
+              @given-the-pair-is-in-a |
+                assume memberPairSet(the_pair, A) {
+                  @the-pair-is-in-a |
+                    memberPairSet(the_pair, A)
+                    [by hypothesis given-the-pair-is-in-a]
+                  @a-first-side-exists |
+                    exists FirstSet2: Set; exists SecondSet2: PointSet;
+                      isOpen(FirstSet2) and
+                      isOpenPointSet(SecondSet2) and
+                      member(first(the_pair), FirstSet2) and
+                      memberPointSet(second(the_pair), SecondSet2) and
+                      (forall other_pair: Pair;
+                         (member(first(other_pair), FirstSet2) and
+                          memberPointSet(second(other_pair), SecondSet2)) ->
+                         memberPairSet(other_pair, A))
+                    [using specialize each-pair-has-a-rectangle(the_pair) the-pair-is-in-a]
+                  @with-witness-first-set |
+                    unpack FirstSet: Set from a-first-side-exists {
+                      @with-second-side-exists |
+                        exists SecondSet2: PointSet;
+                          isOpen(FirstSet) and
+                          isOpenPointSet(SecondSet2) and
+                          member(first(the_pair), FirstSet) and
+                          memberPointSet(second(the_pair), SecondSet2) and
+                          (forall other_pair: Pair;
+                             (member(first(other_pair), FirstSet) and
+                              memberPointSet(second(other_pair), SecondSet2)) ->
+                             memberPairSet(other_pair, A))
+                        [by hypothesis with-witness-first-set]
+                      @with-witness-second-set |
+                        unpack SecondSet: PointSet from with-second-side-exists {
+                          @the-sides-about-the-pair |
+                            isOpen(FirstSet) and
+                            isOpenPointSet(SecondSet) and
+                            member(first(the_pair), FirstSet) and
+                            memberPointSet(second(the_pair), SecondSet) and
+                            (forall other_pair: Pair;
+                               (member(first(other_pair), FirstSet) and
+                                memberPointSet(second(other_pair), SecondSet)) ->
+                               memberPairSet(other_pair, A))
+                            [by hypothesis with-witness-second-set]
+                          @a-rectangle-exists |
+                            exists Rectangle: PairSet; isRectangle(Rectangle, FirstSet, SecondSet)
+                            [using specialize aRectangleOfTwoSetsExists(FirstSet, SecondSet)]
+                          @with-witness-rectangle |
+                            unpack Rectangle: PairSet from a-rectangle-exists {
+                              @it-is-a-rectangle |
+                                isRectangle(Rectangle, FirstSet, SecondSet)
+                                [by hypothesis with-witness-rectangle]
+                              @rectangle-at-rectangle |
+                                isRectangle(Rectangle, FirstSet, SecondSet) iff
+                                (forall other_pair: Pair;
+                                   memberPairSet(other_pair, Rectangle) iff
+                                   (member(first(other_pair), FirstSet) and
+                                    memberPointSet(second(other_pair), SecondSet)))
+                                [using specialize rectangle-means(Rectangle, FirstSet, SecondSet)]
+                              @rectangle-members |
+                                forall other_pair: Pair;
+                                  memberPairSet(other_pair, Rectangle) iff
+                                  (member(first(other_pair), FirstSet) and
+                                   memberPointSet(second(other_pair), SecondSet))
+                                [using tautology rectangle-at-rectangle it-is-a-rectangle]
+                              @the-pair-at-the-rectangle |
+                                memberPairSet(the_pair, Rectangle) iff
+                                (member(first(the_pair), FirstSet) and
+                                 memberPointSet(second(the_pair), SecondSet))
+                                [using specialize rectangle-members(the_pair)]
+                              @the-pair-is-in-the-rectangle |
+                                memberPairSet(the_pair, Rectangle)
+                                [using tautology the-pair-at-the-rectangle the-sides-about-the-pair]
+                              @sides-lie-in-a |
+                                forall other_pair: Pair;
+                                  (member(first(other_pair), FirstSet) and
+                                   memberPointSet(second(other_pair), SecondSet)) ->
+                                  memberPairSet(other_pair, A)
+                                [using tautology the-sides-about-the-pair]
+                              @generalize-other-pair |
+                                fix other_pair: Pair {
+                                  @given-other-pair-is-in-the-rectangle |
+                                    assume memberPairSet(other_pair, Rectangle) {
+                                      @other-pair-at-the-rectangle |
+                                        memberPairSet(other_pair, Rectangle) iff
+                                        (member(first(other_pair), FirstSet) and
+                                         memberPointSet(second(other_pair), SecondSet))
+                                        [using specialize rectangle-members(other_pair)]
+                                      @other-pair-is-in-the-rectangle |
+                                        memberPairSet(other_pair, Rectangle)
+                                        [by hypothesis given-other-pair-is-in-the-rectangle]
+                                      @other-parts-are-in-the-sides |
+                                        member(first(other_pair), FirstSet) and
+                                        memberPointSet(second(other_pair), SecondSet)
+                                        [using tautology other-pair-at-the-rectangle
+                                          other-pair-is-in-the-rectangle]
+                                      @conclusion-other-pair-is-in-a |
+                                        memberPairSet(other_pair, A)
+                                        [using specialize sides-lie-in-a(other_pair)
+                                          other-parts-are-in-the-sides]
+                                    }
+                                  @rectangle-pair-implies-a-pair |
+                                    memberPairSet(other_pair, Rectangle) ->
+                                    memberPairSet(other_pair, A)
+                                    [by discharge given-other-pair-is-in-the-rectangle]
+                                }
+                              @discharge-other-pair |
+                                forall other_pair: Pair;
+                                  memberPairSet(other_pair, Rectangle) ->
+                                  memberPairSet(other_pair, A)
+                                [by generalize generalize-other-pair]
+                              @the-whole-claim-holds |
+                                isRectangle(Rectangle, FirstSet, SecondSet) and
+                                isOpen(FirstSet) and
+                                isOpenPointSet(SecondSet) and
+                                memberPairSet(the_pair, Rectangle) and
+                                (forall other_pair: Pair;
+                                   memberPairSet(other_pair, Rectangle) ->
+                                   memberPairSet(other_pair, A))
+                                [using tautology it-is-a-rectangle the-sides-about-the-pair
+                                  the-pair-is-in-the-rectangle discharge-other-pair]
+                              @second-set-exists |
+                                exists SecondSet2: PointSet;
+                                  isRectangle(Rectangle, FirstSet, SecondSet2) and
+                                  isOpen(FirstSet) and
+                                  isOpenPointSet(SecondSet2) and
+                                  memberPairSet(the_pair, Rectangle) and
+                                  (forall other_pair: Pair;
+                                     memberPairSet(other_pair, Rectangle) ->
+                                     memberPairSet(other_pair, A))
+                                [by witness(SecondSet) the-whole-claim-holds]
+                              @first-set-exists |
+                                exists FirstSet2: Set; exists SecondSet2: PointSet;
+                                  isRectangle(Rectangle, FirstSet2, SecondSet2) and
+                                  isOpen(FirstSet2) and
+                                  isOpenPointSet(SecondSet2) and
+                                  memberPairSet(the_pair, Rectangle) and
+                                  (forall other_pair: Pair;
+                                     memberPairSet(other_pair, Rectangle) ->
+                                     memberPairSet(other_pair, A))
+                                [by witness(FirstSet) second-set-exists]
+                              @conclusion-a-rectangle-exists |
+                                exists Rectangle2: PairSet; exists FirstSet2: Set;
+                                exists SecondSet2: PointSet;
+                                  isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+                                  isOpen(FirstSet2) and
+                                  isOpenPointSet(SecondSet2) and
+                                  memberPairSet(the_pair, Rectangle2) and
+                                  (forall other_pair: Pair;
+                                     memberPairSet(other_pair, Rectangle2) ->
+                                     memberPairSet(other_pair, A))
+                                [by witness(Rectangle) first-set-exists]
+                            }
+                          @conclusion-after-rectangle |
+                            exists Rectangle2: PairSet; exists FirstSet2: Set;
+                            exists SecondSet2: PointSet;
+                              isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+                              isOpen(FirstSet2) and
+                              isOpenPointSet(SecondSet2) and
+                              memberPairSet(the_pair, Rectangle2) and
+                              (forall other_pair: Pair;
+                                 memberPairSet(other_pair, Rectangle2) ->
+                                 memberPairSet(other_pair, A))
+                            [by unpacked with-witness-rectangle]
+                        }
+                      @conclusion-after-second-set |
+                        exists Rectangle2: PairSet; exists FirstSet2: Set;
+                        exists SecondSet2: PointSet;
+                          isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+                          isOpen(FirstSet2) and
+                          isOpenPointSet(SecondSet2) and
+                          memberPairSet(the_pair, Rectangle2) and
+                          (forall other_pair: Pair;
+                             memberPairSet(other_pair, Rectangle2) -> memberPairSet(other_pair, A))
+                        [by unpacked with-witness-second-set]
+                    }
+                  @conclusion-a-rectangle-about-the-pair |
+                    exists Rectangle2: PairSet; exists FirstSet2: Set; exists SecondSet2: PointSet;
+                      isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+                      isOpen(FirstSet2) and
+                      isOpenPointSet(SecondSet2) and
+                      memberPairSet(the_pair, Rectangle2) and
+                      (forall other_pair: Pair;
+                         memberPairSet(other_pair, Rectangle2) -> memberPairSet(other_pair, A))
+                    [by unpacked with-witness-first-set]
+                }
+              @pair-in-a-implies-rectangle |
+                memberPairSet(the_pair, A) ->
+                exists Rectangle2: PairSet; exists FirstSet2: Set; exists SecondSet2: PointSet;
+                  isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+                  isOpen(FirstSet2) and
+                  isOpenPointSet(SecondSet2) and
+                  memberPairSet(the_pair, Rectangle2) and
+                  (forall other_pair: Pair;
+                     memberPairSet(other_pair, Rectangle2) -> memberPairSet(other_pair, A))
+                [by discharge given-the-pair-is-in-a]
+            }
+          @conclusion-every-pair-has-a-rectangle |
+            forall the_pair: Pair;
+              memberPairSet(the_pair, A) ->
+              exists Rectangle2: PairSet; exists FirstSet2: Set; exists SecondSet2: PointSet;
+                isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+                isOpen(FirstSet2) and
+                isOpenPointSet(SecondSet2) and
+                memberPairSet(the_pair, Rectangle2) and
+                (forall other_pair: Pair;
+                   memberPairSet(other_pair, Rectangle2) -> memberPairSet(other_pair, A))
+            [by generalize generalize-the-pair]
+        }
+      @open-implies-rectangles |
+        isOpenPairSet(A) ->
+        forall the_pair: Pair;
+          memberPairSet(the_pair, A) ->
+          exists Rectangle2: PairSet; exists FirstSet2: Set; exists SecondSet2: PointSet;
+            isRectangle(Rectangle2, FirstSet2, SecondSet2) and
+            isOpen(FirstSet2) and
+            isOpenPointSet(SecondSet2) and
+            memberPairSet(the_pair, Rectangle2) and
+            (forall other_pair: Pair;
+               memberPairSet(other_pair, Rectangle2) -> memberPairSet(other_pair, A))
+        [by discharge given-a-is-open]
+    }
+  @conclusion |
+    forall A: PairSet;
+      isOpenPairSet(A) ->
+      forall the_pair: Pair;
+        memberPairSet(the_pair, A) ->
+        exists Rectangle: PairSet; exists FirstSet: Set; exists SecondSet: PointSet;
+          isRectangle(Rectangle, FirstSet, SecondSet) and
+          isOpen(FirstSet) and
+          isOpenPointSet(SecondSet) and
+          memberPairSet(the_pair, Rectangle) and
+          (forall other_pair: Pair;
+             memberPairSet(other_pair, Rectangle) -> memberPairSet(other_pair, A))
+    [by generalize generalize-set-a]
+qed
+
+model PairSetIsATopology {
+  element.Element: Pair
+  set.Set: PairSet
+  set.member: memberPairSet
+  set.EMPTY_SET: EMPTY_PAIR_SET
+  set.union: unionPairSet
+  set.intersection: intersectionPairSet
+  set.difference: differencePairSet
+  set.complement: complementPairSet
+  set.singleton: singletonPairSet
+  set.unionMember <- unionMemberPairSet
+  set.intersectionMember <- intersectionMemberPairSet
+  set.differenceMember <- differenceMemberPairSet
+  set.complementMember <- complementMemberPairSet
+  set.emptySetMember <- emptySetMemberPairSet
+  set.singletonMember <- singletonMemberPairSet
+  set.setFromPredicate <- setFromPredicatePairSet
+  set.extensionality <- extensionalityPairSet
+  topology.Element: Pair
+  topology.Set: PairSet
+  topology.member: memberPairSet
+  topology.EMPTY_SET: EMPTY_PAIR_SET
+  topology.union: unionPairSet
+  topology.intersection: intersectionPairSet
+  topology.complement: complementPairSet
+  topology.singleton: singletonPairSet
+  topology.isOpen: isOpenPairSet
+  topology.isClosed <- isClosedPairSet
+  topology.isNeighbourhood <- isNeighbourhoodPairSet
+  topology.interior <- interiorPairSet
+  topology.closure <- closurePairSet
+  topology.isHausdorff <- isHausdorffPairSet
+  topology.WHOLE_SPACE <- WHOLE_PAIR_SET
+  topology.theWholeSpaceIsOpen <- theWholeSpaceIsOpenPairSet
+  topology.openSetsMeetInAnOpenSet <- openSetsMeetInAnOpenSetPairSet
+  topology.aLocallyOpenSetIsOpen <- aLocallyOpenSetIsOpenPairSet
+}
