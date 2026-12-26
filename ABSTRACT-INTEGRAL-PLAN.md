@@ -125,10 +125,11 @@ theory above, with the improper Riemann integral as a special case.
 `f̂(ξ) = ∫ f(x) e^{-2πixξ} dx`, follows from uniform convergence of the periodisation,
 integration by parts, absolute convergence of numerical series, Fourier series of smooth
 periodic functions and elementary estimates on rapidly decreasing functions. None of these needs
-Lebesgue integration or choice; the improper Riemann integral already suffices. Whether the
-GRH argument reaches its Fourier-analytic step through Poisson summation (instead of the sieve
-that `GlobalSieve` transliterates) is to be checked against the proof text before the plan
-relies on it.
+Lebesgue integration or choice; the improper Riemann integral already suffices. The shortened proof
+the Lean development follows uses Poisson summation for its sieve estimate
+(`GlobalSieve`), so this step is on the path. Poisson summation also enters the Poincaré-series
+computation, where it is repeated and paired with local Bessel functions on real Lie groups;
+that use is a Haar integral on a group, not a Schwartz function on ℝ.
 
 ### Riemann–Lebesgue is not needed in its general form
 
