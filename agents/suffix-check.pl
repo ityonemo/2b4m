@@ -111,6 +111,8 @@ for my $file (@files) {
     my %family;                                  # root theory => [aliases]
     for my $a (@alias) {
         next unless exists $ns{$a->{ns}};
+        # the residue-class theories carry their own `Zn` suffix by hand
+        next if $nspath{$a->{ns}} =~ m{^std/integer/mod-n};
         (my $root = $ns{$a->{ns}}) =~ s{/.*}{};
         if ($SORT{$root} && $root ne $domain) { $a->{sort_root} = $root }
         elsif ($root eq $domain) {
