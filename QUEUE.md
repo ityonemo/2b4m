@@ -197,11 +197,6 @@ The audit: every way std and the engine express recursion, listed and compared. 
 
 The conversion it orders: about 160 axioms in 40 files state a recursion as a `…Zero` and `…Succ` pair (`productUpTo`, the integer and power laws, `binomialSum`, `nested-sum`, `cauchy-product`). Convert each pair to a definition block with `termination:` where the block form fits, and to the long form `definition f(x): clause` at the least, so `--axioms` reports a definition and not an assumption. A citation `[by cite fZero]` becomes `[by definition(0) f]` and `[by definition(1) f]`; a model line `src.fZero <- fZero` pairs the two blocks arm for arm. Take one file at a time, base theories first (`std/peano`, `std/integer`, `std/real`, `std/power`, `std/group/product`), the way the naming sweep does.
 
-## Then: the GRH files follow the renamed std aliases
-
-After the std naming sweep. The sweep renamed the aliases of visiting sorts in std (suffixed names such as `mulComplex`, `lessThanNat`, `ONE_REAL`), and the sweep tool skips `examples/grh-lean`. Check every file under `examples/grh-lean/2b4m` from the repo root with `2b4m check --draft`, fix each name that no longer resolves, commit in the submodule, then bump the pointer in the main repo.
-
-
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
 Wave 1. Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the
