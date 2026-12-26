@@ -335,8 +335,13 @@ for tolerances, `sigma` and `tau` for permutations, `rho` for a rotation, `phi` 
 for characters, `theta` for angles, `lambda` for scalars. Outside such a use, take a word.
 
 A truly generic list of variables, none of which has a role, may take the first allowed
-letter with an index: `x1`, `x2`, `x3`, `x4`; `a1` … `a4`; `z1` … `z4`. Never use an indexed
-name for a variable that has a role.
+letter with an index: `x1`, `x2`, `x3`, `x4`; `a1` … `a4`; `z1` … `z4`.
+
+A descriptive name may take an index when the variables are interchangeable members of one
+family, indistinguishable by any property the proof uses: `max1`, `max2`, `max3` for the three
+components of a 3-vector. Never index a name for variables that the proof tells apart by a
+property, such as one that is nearer or earlier or already fixed. Name each by that property
+(`nearby_point`, `first_point`) rather than `other_point` and `other_point2`.
 
 When generic variables fall into meaningful groups, give each group its own allowed letter
 and index within it: `x1`, `x2`, `y1`, `y2` for two pairs of reals. Group the way the
