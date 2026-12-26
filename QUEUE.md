@@ -75,9 +75,9 @@ Remaining: the multiplicative form at a general commutative ring (it is built at
 
 ## Then: std: general topology and filters
 
-Wave 0. Built: `std/topology.b4m` (open, closed and neighbourhoods, interior and closure, Hausdorff), `std/topology/filter.b4m` (filters, neighbourhood filters, `Tendsto`), `std/topology/compact.b4m` (compact sets) and `std/topology/map.b4m` (continuous maps). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
+Wave 0. Built: `std/topology.b4m` (open, closed and neighbourhoods, interior and closure, Hausdorff), `std/topology/filter.b4m` (filters, neighbourhood filters, `Tendsto`), `std/topology/compact.b4m` (compact sets), `std/topology/map.b4m` (continuous maps), `std/topology/compact/image.b4m` (the image of a compact set under a continuous map is compact), `std/topology/product.b4m` (the product of the ambient space with the map target space, its open rectangles and projections), `std/topology/group.b4m` (topological groups, continuous translations and inversion, neighbourhood transport) and `std/real/metric/topology.b4m` (a metric space as a model of the root). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
 
-Remaining: `std/topology/{product,quotient,uniform,group,ring}.b4m` (product, quotient and restricted-product topologies, uniform spaces, topological groups and rings), the compact image under a continuous map, and `std/real/metric` as a model of the root. Std's compactness for metric spaces is still the separate metric one.
+Remaining: `std/topology/{quotient,uniform,ring}.b4m` (quotient and restricted-product topologies, uniform spaces, topological rings), the root topology on the product (set algebra on pairs) and the Hausdorff product. Std's compactness for metric spaces is still the separate metric one.
 
 ## Then: std: subgroup index and the remaining group-order facts
 

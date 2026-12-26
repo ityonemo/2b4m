@@ -1,0 +1,1085 @@
+// std/real/metric/topology.b4m — the TOPOLOGY of a metric space: its open sets form a topological
+// space in the sense of `std/topology.b4m`.
+//
+// The points are the metric space's `Point` and its sets the `PointSet` of `std/real/metric/open.b4m`,
+// whose open sets are those holding a ball about each of their points. That file gives a set only
+// its members and its balls, so the set algebra is added here: union, intersection, difference,
+// complement, the singleton and the empty set, each read by `member`, and comprehension, the set of
+// the points satisfying a formula. Extensionality is the metric file's own assumption that sets with
+// the same members are equal.
+//
+// ONE MODEL BRINGS THE ROOT. `PointSetIsATopology` makes the point sets a set algebra and a
+// topological space, so every theorem of `std/set.b4m` and `std/topology.b4m` holds of a metric
+// space without being proved again; a transferred fact has no bare local name, so a shim names it.
+// The three axioms of a topology are theorems here: the whole space is open since the unit ball lies
+// in it, two open sets meet in an open set since the smaller of two radii serves, and a set holding
+// an open set about each of its points is open since a ball about the point lies in that open set.
+//
+// THE DEFINED NOTIONS are the root's, written at this sort so a model pairs each clause: a
+// neighbourhood holds an open set about the point, the interior is the points of which a set is a
+// neighbourhood, the closure is the complement of the interior of the complement, and the whole
+// space is the complement of the empty set.
+
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory topology <<< "std/topology.b4m"
+theory real <<< "std/real.b4m"
+theory metric <<< "std/real/metric.b4m"
+
+sort Real = real.Real
+sort Point = metric.Point
+sort PointSet = metric.PointSet
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+const EMPTY_SET: PointSet
+const WHOLE_SPACE: PointSet = complement(EMPTY_SET)
+
+oper dist = metric.dist
+
+// -- the set algebra ----------------------------------------------------------------------------
+
+oper union(A: PointSet, B: PointSet) => PointSet
+oper intersection(A: PointSet, B: PointSet) => PointSet
+oper difference(A: PointSet, B: PointSet) => PointSet
+oper complement(A: PointSet) => PointSet
+oper singleton(a: Point) => PointSet
+
+// The INTERIOR of `A`: the points of which `A` is a neighbourhood.
+
+oper interior(A: PointSet) => PointSet:
+  forall a: Point; member(a, interior(A)) iff isNeighbourhood(A, a).
+  existence: theInteriorExists,
+  uniqueness: theInteriorIsDetermined
+
+// The CLOSURE of `A`: the complement of the interior of the complement.
+
+oper closure(A: PointSet) => PointSet = complement(interior(complement(A)))
+
+pred lessThanReal = real.lessThan
+pred member = metric.member
+pred isOpen = metric.isOpen
+
+fact pointSetsWithTheSameMembersAreEqual = metric.pointSetsWithTheSameMembersAreEqual
+
+pred isClosed(A: PointSet) iff isOpen(complement(A))
+
+// `Neighbourhood` is a NEIGHBOURHOOD of `a`: an open set about `a` lies inside it.
+
+pred isNeighbourhood(Neighbourhood: PointSet, a: Point) iff
+  (exists OpenSet: PointSet;
+     isOpen(OpenSet) and
+     member(a, OpenSet) and
+     (forall b: Point; member(b, OpenSet) -> member(b, Neighbourhood)))
+
+// The set operations are primitives of the point sets, constrained by their membership axioms; no
+// clause defines one in terms of another.
+axiom unionMember:
+  forall A, B: PointSet; forall a: Point; member(a, union(A, B)) iff (member(a, A) or member(a, B))
+
+axiom intersectionMember:
+  forall A, B: PointSet; forall a: Point;
+    member(a, intersection(A, B)) iff (member(a, A) and member(a, B))
+
+axiom differenceMember:
+  forall A, B: PointSet; forall a: Point;
+    member(a, difference(A, B)) iff (member(a, A) and (not member(a, B)))
+
+axiom complementMember:
+  forall A: PointSet; forall a: Point; member(a, complement(A)) iff (not member(a, A))
+
+axiom emptySetMember: forall a: Point; not member(a, EMPTY_SET)
+
+axiom singletonMember: forall a: Point; forall b: Point; member(b, singleton(a)) iff b = a
+
+axiom setFromPredicate(specification(Point)):
+  exists A: PointSet; forall a: Point; member(a, A) iff specification(a)
+
+// Every point lies in the whole space, the complement of the empty set.
+lemma everyPointIsInTheWholeSpace: forall a: Point; member(a, WHOLE_SPACE)
+proof
+  @whole-is-the-complement |
+    WHOLE_SPACE = complement(EMPTY_SET)
+    [by definition WHOLE_SPACE]
+  @generalize-a |
+    fix a: Point {
+      @a-is-not-in-the-empty-set |
+        not member(a, EMPTY_SET)
+        [using specialize emptySetMember(a)]
+      @a-in-the-complement-iff |
+        member(a, complement(EMPTY_SET)) iff (not member(a, EMPTY_SET))
+        [using specialize complementMember(EMPTY_SET, a)]
+      @a-is-in-the-complement |
+        member(a, complement(EMPTY_SET))
+        [using tautology a-in-the-complement-iff a-is-not-in-the-empty-set]
+      @conclusion-a-is-in-the-whole-space |
+        member(a, WHOLE_SPACE)
+        [by rewrite whole-is-the-complement a-is-in-the-complement]
+    }
+  @conclusion |
+    forall a: Point; member(a, WHOLE_SPACE)
+    [by generalize generalize-a]
+qed
+
+// Sets that each lie in the other are equal.
+lemma extensionality:
+  forall A, B: PointSet;
+    (forall a: Point; member(a, A) -> member(a, B)) ->
+    (forall a: Point; member(a, B) -> member(a, A)) ->
+    A = B
+proof
+  @generalize-a-set |
+    fix A: PointSet {
+      @generalize-b |
+        fix B: PointSet {
+          @given-a-lies-in-b |
+            assume forall a: Point; member(a, A) -> member(a, B) {
+              @a-lies-in-b |
+                forall a: Point; member(a, A) -> member(a, B)
+                [by hypothesis given-a-lies-in-b]
+              @given-b-lies-in-a |
+                assume forall a: Point; member(a, B) -> member(a, A) {
+                  @b-lies-in-a |
+                    forall a: Point; member(a, B) -> member(a, A)
+                    [by hypothesis given-b-lies-in-a]
+                  @generalize-a |
+                    fix a: Point {
+                      @a-in-b-at-a |
+                        member(a, A) -> member(a, B)
+                        [using specialize a-lies-in-b(a)]
+                      @b-in-a-at-a |
+                        member(a, B) -> member(a, A)
+                        [using specialize b-lies-in-a(a)]
+                      @conclusion-same-member-at-a |
+                        member(a, A) iff member(a, B)
+                        [using tautology a-in-b-at-a b-in-a-at-a]
+                    }
+                  @discharge-a |
+                    forall a: Point; member(a, A) iff member(a, B)
+                    [by generalize generalize-a]
+                  @conclusion-the-sets-are-equal |
+                    A = B
+                    [using specialize pointSetsWithTheSameMembersAreEqual(A, B) discharge-a]
+                }
+              @b-in-a-implies-equal |
+                (forall a: Point; member(a, B) -> member(a, A)) -> A = B
+                [by discharge given-b-lies-in-a]
+            }
+          @a-in-b-implies-equal |
+            (forall a: Point; member(a, A) -> member(a, B)) ->
+            (forall a: Point; member(a, B) -> member(a, A)) ->
+            A = B
+            [by discharge given-a-lies-in-b]
+        }
+      @discharge-b |
+        forall B: PointSet;
+          (forall a: Point; member(a, A) -> member(a, B)) ->
+          (forall a: Point; member(a, B) -> member(a, A)) ->
+          A = B
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A, B: PointSet;
+      (forall a: Point; member(a, A) -> member(a, B)) ->
+      (forall a: Point; member(a, B) -> member(a, A)) ->
+      A = B
+    [by generalize generalize-a-set]
+qed
+
+// The interior is the set comprehension of the points having the set as a neighbourhood.
+lemma theInteriorExists:
+  forall A: PointSet; exists B: PointSet; forall a: Point; member(a, B) iff isNeighbourhood(A, a)
+proof
+  @generalize-a |
+    fix A: PointSet {
+      @conclusion-the-set-exists |
+        exists B: PointSet; forall a: Point; member(a, B) iff isNeighbourhood(A, a)
+        [using instantiation setFromPredicate((fun a: Point => isNeighbourhood(A, a)))]
+    }
+  @conclusion |
+    forall A: PointSet; exists B: PointSet; forall a: Point; member(a, B) iff isNeighbourhood(A, a)
+    [by generalize generalize-a]
+qed
+
+// Two sets with the members of the interior are equal.
+lemma theInteriorIsDetermined:
+  forall A: PointSet; forall B, B2: PointSet;
+    (forall a: Point; member(a, B) iff isNeighbourhood(A, a)) ->
+    (forall a: Point; member(a, B2) iff isNeighbourhood(A, a)) ->
+    B = B2
+proof
+  @generalize-set-a |
+    fix A: PointSet {
+      @generalize-b |
+        fix B: PointSet {
+          @generalize-b2 |
+            fix B2: PointSet {
+              @given-b-described |
+                assume forall a: Point; member(a, B) iff isNeighbourhood(A, a) {
+                  @b-described |
+                    forall a: Point; member(a, B) iff isNeighbourhood(A, a)
+                    [by hypothesis given-b-described]
+                  @given-b2-described |
+                    assume forall a: Point; member(a, B2) iff isNeighbourhood(A, a) {
+                      @b2-described |
+                        forall a: Point; member(a, B2) iff isNeighbourhood(A, a)
+                        [by hypothesis given-b2-described]
+                      @generalize-a |
+                        fix a: Point {
+                          @b-at-a |
+                            member(a, B) iff isNeighbourhood(A, a)
+                            [using specialize b-described(a)]
+                          @b2-at-a |
+                            member(a, B2) iff isNeighbourhood(A, a)
+                            [using specialize b2-described(a)]
+                          @conclusion-b-in-b2 |
+                            member(a, B) -> member(a, B2)
+                            [using tautology b-at-a b2-at-a]
+                        }
+                      @discharge-a |
+                        forall a: Point; member(a, B) -> member(a, B2)
+                        [by generalize generalize-a]
+                      @generalize-a2 |
+                        fix a2: Point {
+                          @b-at-a2 |
+                            member(a2, B) iff isNeighbourhood(A, a2)
+                            [using specialize b-described(a2)]
+                          @b2-at-a2 |
+                            member(a2, B2) iff isNeighbourhood(A, a2)
+                            [using specialize b2-described(a2)]
+                          @conclusion-b2-in-b |
+                            member(a2, B2) -> member(a2, B)
+                            [using tautology b-at-a2 b2-at-a2]
+                        }
+                      @discharge-a2 |
+                        forall a2: Point; member(a2, B2) -> member(a2, B)
+                        [by generalize generalize-a2]
+                      @conclusion-the-sets-are-equal |
+                        B = B2
+                        [using specialize extensionality(B, B2) discharge-a discharge-a2]
+                    }
+                  @b2-described-implies-equal |
+                    (forall a: Point; member(a, B2) iff isNeighbourhood(A, a)) -> B = B2
+                    [by discharge given-b2-described]
+                }
+              @b-described-implies-equal |
+                (forall a: Point; member(a, B) iff isNeighbourhood(A, a)) ->
+                (forall a: Point; member(a, B2) iff isNeighbourhood(A, a)) ->
+                B = B2
+                [by discharge given-b-described]
+            }
+          @discharge-b2 |
+            forall B2: PointSet;
+              (forall a: Point; member(a, B) iff isNeighbourhood(A, a)) ->
+              (forall a: Point; member(a, B2) iff isNeighbourhood(A, a)) ->
+              B = B2
+            [by generalize generalize-b2]
+        }
+      @discharge-b |
+        forall B, B2: PointSet;
+          (forall a: Point; member(a, B) iff isNeighbourhood(A, a)) ->
+          (forall a: Point; member(a, B2) iff isNeighbourhood(A, a)) ->
+          B = B2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: PointSet; forall B, B2: PointSet;
+      (forall a: Point; member(a, B) iff isNeighbourhood(A, a)) ->
+      (forall a: Point; member(a, B2) iff isNeighbourhood(A, a)) ->
+      B = B2
+    [by generalize generalize-set-a]
+qed
+
+// What lies below a radius lies below any radius at least as large.
+lemma whatLiesBelowARadiusLiesBelowALargerRadius:
+  forall first_radius, second_radius: Real;
+    (lessThanReal(first_radius, second_radius) or first_radius = second_radius) ->
+    forall d: Real; lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+proof
+  @transitivity |
+    forall x, y, z: Real; lessThanReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [using theory(real) lessThanTransitive]
+  @generalize-first-radius |
+    fix first_radius: Real {
+      @generalize-second-radius |
+        fix second_radius: Real {
+          @given-first-radius-is-at-most-second-radius |
+            assume lessThanReal(first_radius, second_radius) or first_radius = second_radius {
+              @first-radius-is-at-most-second-radius |
+                lessThanReal(first_radius, second_radius) or first_radius = second_radius
+                [by hypothesis given-first-radius-is-at-most-second-radius]
+              @generalize-d |
+                fix d: Real {
+                  @given-d-is-below-first-radius |
+                    assume lessThanReal(d, first_radius) {
+                      @d-is-below-first-radius |
+                        lessThanReal(d, first_radius)
+                        [by hypothesis given-d-is-below-first-radius]
+                      @conclusion-d-is-below-second-radius |
+                        lessThanReal(d, second_radius)
+                        case first-radius-is-at-most-second-radius {
+                          @when-first-radius-is-smaller |
+                            assume lessThanReal(first_radius, second_radius) {
+                              @first-radius-is-below-second-radius |
+                                lessThanReal(first_radius, second_radius)
+                                [by hypothesis when-first-radius-is-smaller]
+                              @conclusion-when-first-radius-is-smaller |
+                                lessThanReal(d, second_radius)
+                                [using specialize transitivity(d, first_radius, second_radius)
+                                  d-is-below-first-radius first-radius-is-below-second-radius]
+                            }
+                          @when-first-radius-is-equal |
+                            assume first_radius = second_radius {
+                              @first-radius-equals-second-radius |
+                                first_radius = second_radius
+                                [by hypothesis when-first-radius-is-equal]
+                              @conclusion-when-first-radius-is-equal |
+                                lessThanReal(d, second_radius)
+                                [by rewrite first-radius-equals-second-radius
+                                  d-is-below-first-radius]
+                            }
+                        }
+                    }
+                  @d-below-first-radius-implies-below-second-radius |
+                    lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+                    [by discharge given-d-is-below-first-radius]
+                }
+              @conclusion-below-first-radius-implies-below-second-radius |
+                forall d: Real; lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+                [by generalize generalize-d]
+            }
+          @at-most-implies-below |
+            (lessThanReal(first_radius, second_radius) or first_radius = second_radius) ->
+            forall d: Real; lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+            [by discharge given-first-radius-is-at-most-second-radius]
+        }
+      @discharge-second-radius |
+        forall second_radius: Real;
+          (lessThanReal(first_radius, second_radius) or first_radius = second_radius) ->
+          forall d: Real; lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+        [by generalize generalize-second-radius]
+    }
+  @conclusion |
+    forall first_radius, second_radius: Real;
+      (lessThanReal(first_radius, second_radius) or first_radius = second_radius) ->
+      forall d: Real; lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+    [by generalize generalize-first-radius]
+qed
+
+// Two positive radii have a positive radius below them both: the smaller of the two.
+lemma aPositiveRadiusBelowTwoRadiiExists:
+  forall first_radius, second_radius: Real;
+    lessThanReal(ZERO_REAL, first_radius) ->
+    lessThanReal(ZERO_REAL, second_radius) ->
+    exists r: Real;
+      lessThanReal(ZERO_REAL, r) and
+      (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+      (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+proof
+  @trichotomy |
+    forall x, y: Real; lessThanReal(x, y) or x = y or lessThanReal(y, x)
+    [using theory(real) lessThanTrichotomy]
+  @generalize-first-radius |
+    fix first_radius: Real {
+      @generalize-second-radius |
+        fix second_radius: Real {
+          @given-first-radius-is-positive |
+            assume lessThanReal(ZERO_REAL, first_radius) {
+              @first-radius-is-positive |
+                lessThanReal(ZERO_REAL, first_radius)
+                [by hypothesis given-first-radius-is-positive]
+              @given-second-radius-is-positive |
+                assume lessThanReal(ZERO_REAL, second_radius) {
+                  @second-radius-is-positive |
+                    lessThanReal(ZERO_REAL, second_radius)
+                    [by hypothesis given-second-radius-is-positive]
+                  @first-radius-equals-itself |
+                    first_radius = first_radius
+                    [by reflexivity]
+                  @second-radius-equals-itself |
+                    second_radius = second_radius
+                    [by reflexivity]
+                  @first-radius-is-at-most-itself |
+                    lessThanReal(first_radius, first_radius) or first_radius = first_radius
+                    [using tautology first-radius-equals-itself]
+                  @second-radius-is-at-most-itself |
+                    lessThanReal(second_radius, second_radius) or second_radius = second_radius
+                    [using tautology second-radius-equals-itself]
+                  @below-first-radius-is-below-first-radius |
+                    forall d: Real; lessThanReal(d, first_radius) -> lessThanReal(d, first_radius)
+                    [using specialize whatLiesBelowARadiusLiesBelowALargerRadius(first_radius,
+                      first_radius) first-radius-is-at-most-itself]
+                  @below-second-radius-is-below-second-radius |
+                    forall d: Real; lessThanReal(d, second_radius) -> lessThanReal(d, second_radius)
+                    [using specialize whatLiesBelowARadiusLiesBelowALargerRadius(second_radius,
+                      second_radius) second-radius-is-at-most-itself]
+                  @the-radii-compare |
+                    lessThanReal(first_radius, second_radius) or
+                    first_radius = second_radius or
+                    lessThanReal(second_radius, first_radius)
+                    [using specialize trichotomy(first_radius, second_radius)]
+                  @conclusion-a-radius-exists |
+                    exists r: Real;
+                      lessThanReal(ZERO_REAL, r) and
+                      (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+                      (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+                    case the-radii-compare {
+                      @when-first-radius-is-smaller |
+                        assume lessThanReal(first_radius, second_radius) or
+                          first_radius = second_radius {
+                          @first-radius-is-at-most-second-radius |
+                            lessThanReal(first_radius, second_radius) or
+                            first_radius = second_radius
+                            [by hypothesis when-first-radius-is-smaller]
+                          @below-first-radius-is-below-second-radius |
+                            forall d: Real;
+                              lessThanReal(d, first_radius) -> lessThanReal(d, second_radius)
+                            [using specialize whatLiesBelowARadiusLiesBelowALargerRadius(
+                              first_radius, second_radius) first-radius-is-at-most-second-radius]
+                          @first-radius-is-a-radius |
+                            lessThanReal(ZERO_REAL, first_radius) and
+                            (forall d: Real;
+                               lessThanReal(d, first_radius) -> lessThanReal(d, first_radius)) and
+                            (forall d: Real;
+                               lessThanReal(d, first_radius) -> lessThanReal(d, second_radius))
+                            [using tautology first-radius-is-positive
+                              below-first-radius-is-below-first-radius
+                              below-first-radius-is-below-second-radius]
+                          @conclusion-when-first-radius-is-smaller |
+                            exists r: Real;
+                              lessThanReal(ZERO_REAL, r) and
+                              (forall d: Real;
+                                 lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+                              (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+                            [by witness(first_radius) first-radius-is-a-radius]
+                        }
+                      @when-second-radius-is-smaller |
+                        assume lessThanReal(second_radius, first_radius) {
+                          @second-radius-is-smaller |
+                            lessThanReal(second_radius, first_radius)
+                            [by hypothesis when-second-radius-is-smaller]
+                          @second-radius-is-below-first-radius |
+                            lessThanReal(second_radius, first_radius) or
+                            second_radius = first_radius
+                            [using tautology second-radius-is-smaller]
+                          @below-second-radius-is-below-first-radius |
+                            forall d: Real;
+                              lessThanReal(d, second_radius) -> lessThanReal(d, first_radius)
+                            [using specialize whatLiesBelowARadiusLiesBelowALargerRadius(
+                              second_radius, first_radius) second-radius-is-below-first-radius]
+                          @second-radius-is-a-radius |
+                            lessThanReal(ZERO_REAL, second_radius) and
+                            (forall d: Real;
+                               lessThanReal(d, second_radius) -> lessThanReal(d, first_radius)) and
+                            (forall d: Real;
+                               lessThanReal(d, second_radius) -> lessThanReal(d, second_radius))
+                            [using tautology second-radius-is-positive
+                              below-second-radius-is-below-first-radius
+                              below-second-radius-is-below-second-radius]
+                          @conclusion-when-second-radius-is-smaller |
+                            exists r: Real;
+                              lessThanReal(ZERO_REAL, r) and
+                              (forall d: Real;
+                                 lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+                              (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+                            [by witness(second_radius) second-radius-is-a-radius]
+                        }
+                    }
+                }
+              @second-radius-positive-implies-a-radius-exists |
+                lessThanReal(ZERO_REAL, second_radius) ->
+                exists r: Real;
+                  lessThanReal(ZERO_REAL, r) and
+                  (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+                  (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+                [by discharge given-second-radius-is-positive]
+            }
+          @first-radius-positive-implies-a-radius-exists |
+            lessThanReal(ZERO_REAL, first_radius) ->
+            lessThanReal(ZERO_REAL, second_radius) ->
+            exists r: Real;
+              lessThanReal(ZERO_REAL, r) and
+              (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+              (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+            [by discharge given-first-radius-is-positive]
+        }
+      @discharge-second-radius |
+        forall second_radius: Real;
+          lessThanReal(ZERO_REAL, first_radius) ->
+          lessThanReal(ZERO_REAL, second_radius) ->
+          exists r: Real;
+            lessThanReal(ZERO_REAL, r) and
+            (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+            (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+        [by generalize generalize-second-radius]
+    }
+  @conclusion |
+    forall first_radius, second_radius: Real;
+      lessThanReal(ZERO_REAL, first_radius) ->
+      lessThanReal(ZERO_REAL, second_radius) ->
+      exists r: Real;
+        lessThanReal(ZERO_REAL, r) and
+        (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+        (forall d: Real; lessThanReal(d, r) -> lessThanReal(d, second_radius))
+    [by generalize generalize-first-radius]
+qed
+
+// The whole space is open: the unit ball about any point lies in it.
+lemma theWholeSpaceIsOpen: isOpen(WHOLE_SPACE)
+proof
+  @open-means |
+    forall A: PointSet;
+      isOpen(A) iff
+      (forall p: Point;
+         member(p, A) ->
+         exists r: Real;
+           lessThanReal(ZERO_REAL, r) and
+           (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A)))
+    [by definition isOpen]
+  @zero-below-one |
+    lessThanReal(ZERO_REAL, ONE_REAL)
+    [using theory(real) zeroLessThanOne]
+  @generalize-p |
+    fix p: Point {
+      @given-p-is-in-the-whole-space |
+        assume member(p, WHOLE_SPACE) {
+          @generalize-z |
+            fix z: Point {
+              @given-z-is-near-p |
+                assume lessThanReal(dist(z, p), ONE_REAL) {
+                  @conclusion-z-is-in-the-whole-space |
+                    member(z, WHOLE_SPACE)
+                    [using specialize everyPointIsInTheWholeSpace(z)]
+                }
+              @near-implies-in-the-whole-space |
+                lessThanReal(dist(z, p), ONE_REAL) -> member(z, WHOLE_SPACE)
+                [by discharge given-z-is-near-p]
+            }
+          @discharge-z |
+            forall z: Point; lessThanReal(dist(z, p), ONE_REAL) -> member(z, WHOLE_SPACE)
+            [by generalize generalize-z]
+          @the-unit-radius-serves |
+            lessThanReal(ZERO_REAL, ONE_REAL) and
+            (forall z: Point; lessThanReal(dist(z, p), ONE_REAL) -> member(z, WHOLE_SPACE))
+            [using tautology zero-below-one discharge-z]
+          @conclusion-a-radius-about-p-exists |
+            exists r: Real;
+              lessThanReal(ZERO_REAL, r) and
+              (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, WHOLE_SPACE))
+            [by witness(ONE_REAL) the-unit-radius-serves]
+        }
+      @p-in-the-whole-space-implies-a-radius-exists |
+        member(p, WHOLE_SPACE) ->
+        exists r: Real;
+          lessThanReal(ZERO_REAL, r) and
+          (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, WHOLE_SPACE))
+        [by discharge given-p-is-in-the-whole-space]
+    }
+  @discharge-p |
+    forall p: Point;
+      member(p, WHOLE_SPACE) ->
+      exists r: Real;
+        lessThanReal(ZERO_REAL, r) and
+        (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, WHOLE_SPACE))
+    [by generalize generalize-p]
+  @open-at-the-whole-space |
+    isOpen(WHOLE_SPACE) iff
+    (forall p: Point;
+       member(p, WHOLE_SPACE) ->
+       exists r: Real;
+         lessThanReal(ZERO_REAL, r) and
+         (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, WHOLE_SPACE)))
+    [using specialize open-means(WHOLE_SPACE)]
+  @conclusion |
+    isOpen(WHOLE_SPACE)
+    [using tautology open-at-the-whole-space discharge-p]
+qed
+
+// A set holding an open set about each of its points is open: a ball about the point lies in that
+// open set, hence in the set.
+lemma aLocallyOpenSetIsOpen:
+  forall A: PointSet;
+    (forall a: Point;
+       member(a, A) ->
+       exists OpenSet: PointSet;
+         isOpen(OpenSet) and
+         member(a, OpenSet) and
+         (forall b: Point; member(b, OpenSet) -> member(b, A))) ->
+    isOpen(A)
+proof
+  @open-means |
+    forall A2: PointSet;
+      isOpen(A2) iff
+      (forall p: Point;
+         member(p, A2) ->
+         exists r: Real;
+           lessThanReal(ZERO_REAL, r) and
+           (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A2)))
+    [by definition isOpen]
+  @generalize-a |
+    fix A: PointSet {
+      @given-a-is-locally-open |
+        assume forall a: Point;
+            member(a, A) ->
+            exists OpenSet: PointSet;
+              isOpen(OpenSet) and
+              member(a, OpenSet) and
+              (forall b: Point; member(b, OpenSet) -> member(b, A)) {
+          @a-is-locally-open |
+            forall a: Point;
+              member(a, A) ->
+              exists OpenSet: PointSet;
+                isOpen(OpenSet) and
+                member(a, OpenSet) and
+                (forall b: Point; member(b, OpenSet) -> member(b, A))
+            [by hypothesis given-a-is-locally-open]
+          @generalize-p |
+            fix p: Point {
+              @given-p-is-in-a |
+                assume member(p, A) {
+                  @p-is-in-a |
+                    member(p, A)
+                    [by hypothesis given-p-is-in-a]
+                  @an-open-set-about-p-exists |
+                    exists OpenSet: PointSet;
+                      isOpen(OpenSet) and
+                      member(p, OpenSet) and
+                      (forall b: Point; member(b, OpenSet) -> member(b, A))
+                    [using specialize a-is-locally-open(p) p-is-in-a]
+                  @with-open-set-open-set |
+                    unpack OpenSet: PointSet from an-open-set-about-p-exists {
+                      @o-is-open-about-p-inside-a |
+                        isOpen(OpenSet) and
+                        member(p, OpenSet) and
+                        (forall b: Point; member(b, OpenSet) -> member(b, A))
+                        [by hypothesis with-open-set-open-set]
+                      @o-is-open |
+                        isOpen(OpenSet)
+                        [using tautology o-is-open-about-p-inside-a]
+                      @p-is-in-o |
+                        member(p, OpenSet)
+                        [using tautology o-is-open-about-p-inside-a]
+                      @o-lies-in-a |
+                        forall b: Point; member(b, OpenSet) -> member(b, A)
+                        [using tautology o-is-open-about-p-inside-a]
+                      @open-at-o |
+                        isOpen(OpenSet) iff
+                        (forall p2: Point;
+                           member(p2, OpenSet) ->
+                           exists r: Real;
+                             lessThanReal(ZERO_REAL, r) and
+                             (forall z: Point; lessThanReal(dist(z, p2), r) -> member(z, OpenSet)))
+                        [using specialize open-means(OpenSet)]
+                      @every-point-of-o-has-a-radius |
+                        forall p2: Point;
+                          member(p2, OpenSet) ->
+                          exists r: Real;
+                            lessThanReal(ZERO_REAL, r) and
+                            (forall z: Point; lessThanReal(dist(z, p2), r) -> member(z, OpenSet))
+                        [using tautology open-at-o o-is-open]
+                      @a-radius-about-p-in-o-exists |
+                        exists r: Real;
+                          lessThanReal(ZERO_REAL, r) and
+                          (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, OpenSet))
+                        [using specialize every-point-of-o-has-a-radius(p) p-is-in-o]
+                      @with-radius-r |
+                        unpack r: Real from a-radius-about-p-in-o-exists {
+                          @r-is-a-radius-in-o |
+                            lessThanReal(ZERO_REAL, r) and
+                            (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, OpenSet))
+                            [by hypothesis with-radius-r]
+                          @r-is-positive |
+                            lessThanReal(ZERO_REAL, r)
+                            [using tautology r-is-a-radius-in-o]
+                          @the-ball-lies-in-o |
+                            forall z: Point; lessThanReal(dist(z, p), r) -> member(z, OpenSet)
+                            [using tautology r-is-a-radius-in-o]
+                          @generalize-z |
+                            fix z: Point {
+                              @given-z-is-near-p |
+                                assume lessThanReal(dist(z, p), r) {
+                                  @z-is-near-p |
+                                    lessThanReal(dist(z, p), r)
+                                    [by hypothesis given-z-is-near-p]
+                                  @z-is-in-o |
+                                    member(z, OpenSet)
+                                    [using specialize the-ball-lies-in-o(z) z-is-near-p]
+                                  @conclusion-z-is-in-a |
+                                    member(z, A)
+                                    [using specialize o-lies-in-a(z) z-is-in-o]
+                                }
+                              @near-implies-in-a |
+                                lessThanReal(dist(z, p), r) -> member(z, A)
+                                [by discharge given-z-is-near-p]
+                            }
+                          @discharge-z |
+                            forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A)
+                            [by generalize generalize-z]
+                          @r-serves |
+                            lessThanReal(ZERO_REAL, r) and
+                            (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A))
+                            [using tautology r-is-positive discharge-z]
+                          @conclusion-a-radius-about-p-in-a-exists |
+                            exists r2: Real;
+                              lessThanReal(ZERO_REAL, r2) and
+                              (forall z: Point; lessThanReal(dist(z, p), r2) -> member(z, A))
+                            [by witness(r) r-serves]
+                        }
+                      @conclusion-a-radius-exists-after-r |
+                        exists r2: Real;
+                          lessThanReal(ZERO_REAL, r2) and
+                          (forall z: Point; lessThanReal(dist(z, p), r2) -> member(z, A))
+                        [by unpacked with-radius-r]
+                    }
+                  @conclusion-a-radius-exists-after-o |
+                    exists r2: Real;
+                      lessThanReal(ZERO_REAL, r2) and
+                      (forall z: Point; lessThanReal(dist(z, p), r2) -> member(z, A))
+                    [by unpacked with-open-set-open-set]
+                }
+              @p-in-a-implies-a-radius-exists |
+                member(p, A) ->
+                exists r2: Real;
+                  lessThanReal(ZERO_REAL, r2) and
+                  (forall z: Point; lessThanReal(dist(z, p), r2) -> member(z, A))
+                [by discharge given-p-is-in-a]
+            }
+          @discharge-p |
+            forall p: Point;
+              member(p, A) ->
+              exists r2: Real;
+                lessThanReal(ZERO_REAL, r2) and
+                (forall z: Point; lessThanReal(dist(z, p), r2) -> member(z, A))
+            [by generalize generalize-p]
+          @open-at-a |
+            isOpen(A) iff
+            (forall p: Point;
+               member(p, A) ->
+               exists r: Real;
+                 lessThanReal(ZERO_REAL, r) and
+                 (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A)))
+            [using specialize open-means(A)]
+          @conclusion-a-is-open |
+            isOpen(A)
+            [using tautology open-at-a discharge-p]
+        }
+      @locally-open-implies-open |
+        (forall a: Point;
+           member(a, A) ->
+           exists OpenSet: PointSet;
+             isOpen(OpenSet) and
+             member(a, OpenSet) and
+             (forall b: Point; member(b, OpenSet) -> member(b, A))) ->
+        isOpen(A)
+        [by discharge given-a-is-locally-open]
+    }
+  @conclusion |
+    forall A: PointSet;
+      (forall a: Point;
+         member(a, A) ->
+         exists OpenSet: PointSet;
+           isOpen(OpenSet) and
+           member(a, OpenSet) and
+           (forall b: Point; member(b, OpenSet) -> member(b, A))) ->
+      isOpen(A)
+    [by generalize generalize-a]
+qed
+
+// Two open sets meet in an open set: the smaller of the two radii about a point serves.
+lemma openSetsMeetInAnOpenSet:
+  forall A, B: PointSet; isOpen(A) -> isOpen(B) -> isOpen(intersection(A, B))
+proof
+  @open-means |
+    forall A2: PointSet;
+      isOpen(A2) iff
+      (forall p: Point;
+         member(p, A2) ->
+         exists r: Real;
+           lessThanReal(ZERO_REAL, r) and
+           (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A2)))
+    [by definition isOpen]
+  @generalize-a |
+    fix A: PointSet {
+      @generalize-b |
+        fix B: PointSet {
+          @given-a-is-open |
+            assume isOpen(A) {
+              @a-is-open |
+                isOpen(A)
+                [by hypothesis given-a-is-open]
+              @given-b-is-open |
+                assume isOpen(B) {
+                  @b-is-open |
+                    isOpen(B)
+                    [by hypothesis given-b-is-open]
+                  @open-at-a |
+                    isOpen(A) iff
+                    (forall p: Point;
+                       member(p, A) ->
+                       exists r: Real;
+                         lessThanReal(ZERO_REAL, r) and
+                         (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A)))
+                    [using specialize open-means(A)]
+                  @open-at-b |
+                    isOpen(B) iff
+                    (forall p: Point;
+                       member(p, B) ->
+                       exists r: Real;
+                         lessThanReal(ZERO_REAL, r) and
+                         (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, B)))
+                    [using specialize open-means(B)]
+                  @every-point-of-a-has-a-radius |
+                    forall p: Point;
+                      member(p, A) ->
+                      exists r: Real;
+                        lessThanReal(ZERO_REAL, r) and
+                        (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A))
+                    [using tautology open-at-a a-is-open]
+                  @every-point-of-b-has-a-radius |
+                    forall p: Point;
+                      member(p, B) ->
+                      exists r: Real;
+                        lessThanReal(ZERO_REAL, r) and
+                        (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, B))
+                    [using tautology open-at-b b-is-open]
+                  @generalize-p |
+                    fix p: Point {
+                      @given-p-is-in-the-meet |
+                        assume member(p, intersection(A, B)) {
+                          @p-is-in-the-meet |
+                            member(p, intersection(A, B))
+                            [by hypothesis given-p-is-in-the-meet]
+                          @meet-at-p |
+                            member(p, intersection(A, B)) iff (member(p, A) and member(p, B))
+                            [using specialize intersectionMember(A, B, p)]
+                          @p-is-in-a |
+                            member(p, A)
+                            [using tautology meet-at-p p-is-in-the-meet]
+                          @p-is-in-b |
+                            member(p, B)
+                            [using tautology meet-at-p p-is-in-the-meet]
+                          @a-radius-in-a-exists |
+                            exists r: Real;
+                              lessThanReal(ZERO_REAL, r) and
+                              (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A))
+                            [using specialize every-point-of-a-has-a-radius(p) p-is-in-a]
+                          @a-radius-in-b-exists |
+                            exists r: Real;
+                              lessThanReal(ZERO_REAL, r) and
+                              (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, B))
+                            [using specialize every-point-of-b-has-a-radius(p) p-is-in-b]
+                          @with-radius-first-radius |
+                            unpack first_radius: Real from a-radius-in-a-exists {
+                              @first-radius-is-a-radius-in-a |
+                                lessThanReal(ZERO_REAL, first_radius) and
+                                (forall z: Point;
+                                   lessThanReal(dist(z, p), first_radius) -> member(z, A))
+                                [by hypothesis with-radius-first-radius]
+                              @first-radius-is-positive |
+                                lessThanReal(ZERO_REAL, first_radius)
+                                [using tautology first-radius-is-a-radius-in-a]
+                              @the-first-radius-ball-lies-in-a |
+                                forall z: Point;
+                                  lessThanReal(dist(z, p), first_radius) -> member(z, A)
+                                [using tautology first-radius-is-a-radius-in-a]
+                              @with-radius-second-radius |
+                                unpack second_radius: Real from a-radius-in-b-exists {
+                                  @second-radius-is-a-radius-in-b |
+                                    lessThanReal(ZERO_REAL, second_radius) and
+                                    (forall z: Point;
+                                       lessThanReal(dist(z, p), second_radius) -> member(z, B))
+                                    [by hypothesis with-radius-second-radius]
+                                  @second-radius-is-positive |
+                                    lessThanReal(ZERO_REAL, second_radius)
+                                    [using tautology second-radius-is-a-radius-in-b]
+                                  @the-second-radius-ball-lies-in-b |
+                                    forall z: Point;
+                                      lessThanReal(dist(z, p), second_radius) -> member(z, B)
+                                    [using tautology second-radius-is-a-radius-in-b]
+                                  @a-smaller-radius-exists |
+                                    exists r: Real;
+                                      lessThanReal(ZERO_REAL, r) and
+                                      (forall d: Real;
+                                         lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+                                      (forall d: Real;
+                                         lessThanReal(d, r) -> lessThanReal(d, second_radius))
+                                    [using specialize aPositiveRadiusBelowTwoRadiiExists(
+                                      first_radius, second_radius) first-radius-is-positive
+                                      second-radius-is-positive]
+                                  @with-radius-r |
+                                    unpack r: Real from a-smaller-radius-exists {
+                                      @r-is-below-both |
+                                        lessThanReal(ZERO_REAL, r) and
+                                        (forall d: Real;
+                                           lessThanReal(d, r) -> lessThanReal(d, first_radius)) and
+                                        (forall d: Real;
+                                           lessThanReal(d, r) -> lessThanReal(d, second_radius))
+                                        [by hypothesis with-radius-r]
+                                      @r-is-positive |
+                                        lessThanReal(ZERO_REAL, r)
+                                        [using tautology r-is-below-both]
+                                      @below-r-is-below-first-radius |
+                                        forall d: Real;
+                                          lessThanReal(d, r) -> lessThanReal(d, first_radius)
+                                        [using tautology r-is-below-both]
+                                      @below-r-is-below-second-radius |
+                                        forall d: Real;
+                                          lessThanReal(d, r) -> lessThanReal(d, second_radius)
+                                        [using tautology r-is-below-both]
+                                      @generalize-z |
+                                        fix z: Point {
+                                          @given-z-is-near-p |
+                                            assume lessThanReal(dist(z, p), r) {
+                                              @z-is-near-p |
+                                                lessThanReal(dist(z, p), r)
+                                                [by hypothesis given-z-is-near-p]
+                                              @z-is-near-p-in-first-radius |
+                                                lessThanReal(dist(z, p), first_radius)
+                                                [using specialize below-r-is-below-first-radius(dist(z, p))
+                                                  z-is-near-p]
+                                              @z-is-near-p-in-second-radius |
+                                                lessThanReal(dist(z, p), second_radius)
+                                                [using specialize below-r-is-below-second-radius(dist(z, p))
+                                                  z-is-near-p]
+                                              @z-is-in-a |
+                                                member(z, A)
+                                                [using specialize the-first-radius-ball-lies-in-a(z)
+                                                  z-is-near-p-in-first-radius]
+                                              @z-is-in-b |
+                                                member(z, B)
+                                                [using specialize the-second-radius-ball-lies-in-b(z)
+                                                  z-is-near-p-in-second-radius]
+                                              @meet-at-z |
+                                                member(z, intersection(A, B)) iff
+                                                (member(z, A) and member(z, B))
+                                                [using specialize intersectionMember(A, B, z)]
+                                              @conclusion-z-is-in-the-meet |
+                                                member(z, intersection(A, B))
+                                                [using tautology meet-at-z z-is-in-a z-is-in-b]
+                                            }
+                                          @near-implies-in-the-meet |
+                                            lessThanReal(dist(z, p), r) -> member(z, intersection(A, B))
+                                            [by discharge given-z-is-near-p]
+                                        }
+                                      @discharge-z |
+                                        forall z: Point;
+                                          lessThanReal(dist(z, p), r) -> member(z, intersection(A, B))
+                                        [by generalize generalize-z]
+                                      @r-serves |
+                                        lessThanReal(ZERO_REAL, r) and
+                                        (forall z: Point;
+                                           lessThanReal(dist(z, p), r) ->
+                                           member(z, intersection(A, B)))
+                                        [using tautology r-is-positive discharge-z]
+                                      @conclusion-a-radius-about-p-exists |
+                                        exists r2: Real;
+                                          lessThanReal(ZERO_REAL, r2) and
+                                          (forall z: Point;
+                                             lessThanReal(dist(z, p), r2) ->
+                                             member(z, intersection(A, B)))
+                                        [by witness(r) r-serves]
+                                    }
+                                  @conclusion-a-radius-exists-after-r |
+                                    exists r2: Real;
+                                      lessThanReal(ZERO_REAL, r2) and
+                                      (forall z: Point;
+                                         lessThanReal(dist(z, p), r2) ->
+                                         member(z, intersection(A, B)))
+                                    [by unpacked with-radius-r]
+                                }
+                              @conclusion-a-radius-exists-after-second-radius |
+                                exists r2: Real;
+                                  lessThanReal(ZERO_REAL, r2) and
+                                  (forall z: Point;
+                                     lessThanReal(dist(z, p), r2) -> member(z, intersection(A, B)))
+                                [by unpacked with-radius-second-radius]
+                            }
+                          @conclusion-a-radius-exists-after-first-radius |
+                            exists r2: Real;
+                              lessThanReal(ZERO_REAL, r2) and
+                              (forall z: Point;
+                                 lessThanReal(dist(z, p), r2) -> member(z, intersection(A, B)))
+                            [by unpacked with-radius-first-radius]
+                        }
+                      @p-in-the-meet-implies-a-radius-exists |
+                        member(p, intersection(A, B)) ->
+                        exists r2: Real;
+                          lessThanReal(ZERO_REAL, r2) and
+                          (forall z: Point;
+                             lessThanReal(dist(z, p), r2) -> member(z, intersection(A, B)))
+                        [by discharge given-p-is-in-the-meet]
+                    }
+                  @discharge-p |
+                    forall p: Point;
+                      member(p, intersection(A, B)) ->
+                      exists r2: Real;
+                        lessThanReal(ZERO_REAL, r2) and
+                        (forall z: Point;
+                           lessThanReal(dist(z, p), r2) -> member(z, intersection(A, B)))
+                    [by generalize generalize-p]
+                  @open-at-the-meet |
+                    isOpen(intersection(A, B)) iff
+                    (forall p: Point;
+                       member(p, intersection(A, B)) ->
+                       exists r: Real;
+                         lessThanReal(ZERO_REAL, r) and
+                         (forall z: Point;
+                            lessThanReal(dist(z, p), r) -> member(z, intersection(A, B))))
+                    [using specialize open-means(intersection(A, B))]
+                  @conclusion-the-meet-is-open |
+                    isOpen(intersection(A, B))
+                    [using tautology open-at-the-meet discharge-p]
+                }
+              @b-open-implies-the-meet-is-open |
+                isOpen(B) -> isOpen(intersection(A, B))
+                [by discharge given-b-is-open]
+            }
+          @a-open-implies-the-meet-is-open |
+            isOpen(A) -> isOpen(B) -> isOpen(intersection(A, B))
+            [by discharge given-a-is-open]
+        }
+      @discharge-b |
+        forall B: PointSet; isOpen(A) -> isOpen(B) -> isOpen(intersection(A, B))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A, B: PointSet; isOpen(A) -> isOpen(B) -> isOpen(intersection(A, B))
+    [by generalize generalize-a]
+qed
+
+model PointSetIsATopology {
+  element.Element: Point
+  set.Set: PointSet
+  set.member: member
+  set.EMPTY_SET: EMPTY_SET
+  set.union: union
+  set.intersection: intersection
+  set.difference: difference
+  set.complement: complement
+  set.singleton: singleton
+  set.unionMember <- unionMember
+  set.intersectionMember <- intersectionMember
+  set.differenceMember <- differenceMember
+  set.complementMember <- complementMember
+  set.emptySetMember <- emptySetMember
+  set.singletonMember <- singletonMember
+  set.setFromPredicate <- setFromPredicate
+  set.extensionality <- extensionality
+  topology.Element: Point
+  topology.Set: PointSet
+  topology.member: member
+  topology.EMPTY_SET: EMPTY_SET
+  topology.union: union
+  topology.intersection: intersection
+  topology.complement: complement
+  topology.singleton: singleton
+  topology.isOpen: isOpen
+  topology.isClosed <- isClosed
+  topology.isNeighbourhood <- isNeighbourhood
+  topology.interior <- interior
+  topology.closure <- closure
+  topology.WHOLE_SPACE <- WHOLE_SPACE
+  topology.theWholeSpaceIsOpen <- theWholeSpaceIsOpen
+  topology.openSetsMeetInAnOpenSet <- openSetsMeetInAnOpenSet
+  topology.aLocallyOpenSetIsOpen <- aLocallyOpenSetIsOpen
+}
