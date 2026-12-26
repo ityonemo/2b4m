@@ -203,6 +203,64 @@ statement that states one of these in its Lean form is restated at the weaker hy
 carries a `// lost:` line (see memory `restated-specialized-convention`). That list is the
 account of how the choice-free development deviates from the Lean reference.
 
+## What the gauge integral covers, and where it stops
+
+**The superset.** On an interval, and on ℝⁿ with the multi-dimensional gauge, every
+Lebesgue-integrable function is gauge-integrable with the same value. A function is
+Lebesgue-integrable exactly when it and its absolute value are gauge-integrable. A Lebesgue
+statement about an integrable function therefore restates as a gauge statement with the same
+value, and the gauge integral needs no choice: the existence of a gauge on a tagged
+partition (Cousin's lemma) uses only the compactness of an interval.
+
+**Masking.** A statement about `f` on a set `A` restates as the integral of `f·1_A`.
+Multiplying by the indicator of an interval keeps gauge-integrability. Multiplying by the
+indicator of an arbitrary measurable set keeps it only for an absolutely integrable `f`,
+which is exactly the Lebesgue-integrable class. A gauge-integrable function that is not
+absolutely integrable can lose integrability under such a mask. A restatement by masking
+therefore carries the hypothesis that `f` is absolutely integrable.
+
+**Values on a null set do not matter.** The gauge integral is unchanged by altering `f` on a
+countable set, or on any null set. Std's reals are finite, so a function "infinite at each
+point 1/n" is a function with some finite value there, and any such value gives the same
+integral. Poles at a countable set are handled by a gauge that shrinks at the nth point
+as ε·2⁻ⁿ. The function Σ 2⁻ⁿ|x − 1/n|^(−1/2), set to 0 on {1/n}, is Lebesgue-integrable and
+so gauge-integrable with the same value.
+
+**Where the gauge integral stops.**
+
+- **Extended values.** Mathlib's `lintegral` takes values in ℝ≥0∞, so a nonnegative function
+  with a divergent integral has integral ∞. The gauge integral is real-valued. A statement
+  about such an integral needs an extended notion for nonnegative functions: the supremum of
+  the integrals of the truncations.
+- **Non-integrable functions.** About 60 GRH statements quote a Bochner integral with no
+  integrability hypothesis and rely on its value 0 for a non-integrable function. Each needs
+  an `integrable` hypothesis added.
+- **Convergence.** The gauge integral has monotone convergence with bounded integrals, and
+  dominated convergence with an integrable majorant. About 20 statements (completeness of
+  L^p, convergence in measure) have no substitute.
+- **Choice outside the integral.** A statement can use choice for a reason unrelated to the
+  integral, for instance `Quotient.out` at the statement level. Restating an integral does
+  not remove it.
+- **Statements against proofs.** The survey checks that statements restate. That the proofs
+  go through without choice is a separate question.
+
+## Stieltjes integrals and Abel summation
+
+The GRH Lean sources (`grh-compact/src`, `grh/src`) name no Stieltjes integral. They use
+Abel summation, the Mathlib lemma `sum_mul_eq_sub_integral_mul₀`, which expresses
+`∑ f(n)·g(n)` as a boundary term minus the integral of `(∑ f)·g'`. The partial sum `∑ f` is
+a step function and `g'` is continuous, so the integrand is a bounded function with
+finitely many jumps on a compact interval. It is gauge-integrable, so a gauge restatement
+needs no Stieltjes integral. The uses are:
+
+- `New/Reduction/Zeros/PrimeNumberTheorem.lean` (the prime sum in a residue class),
+- `New/Reduction/Zeros/PrimeError.lean` (the Dirichlet series of `λ(n)`, `re s > 2`),
+- `Lib/Analytic/PrimeNumberTheorem/LFunctionGrowth.lean` (`|𝖿_χ(s)| ≤ 1 + 4N|s|`).
+
+`GAPS.md` lists a Riemann–Stieltjes integral `∫f dg` as wanted, so that Abel summation could
+be stated as one. Since no GRH statement names it, the Abel-summation lemma by itself, stated
+for step functions, is the smaller vocabulary to build first.
+
 ## Open
 
 * Whether the abstract theory's parameter is the INTEGRAND sort or a function sort — our
