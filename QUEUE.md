@@ -87,9 +87,9 @@ Remaining: an explicit listing of coset representatives inside the larger subgro
 
 ## Then: std: roots of unity
 
-Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form) and `std/complex/root-of-unity.b4m` (the ℂ instance by model). Unlocks: about 13 rows (`field/roots-of-unity`).
+Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form) and `std/complex/root-of-unity.b4m` (the ℂ instance by model) and `std/complex/root-of-unity/geometric-sum.b4m` (the geometric sum over the powers of a root of unity, vanishing at every exponent the order does not divide). Unlocks: about 13 rows (`field/roots-of-unity`).
 
-Remaining: cis(2π/n) is a root of order exactly n, the roots of Xⁿ−1, the geometric sum over the roots, an injective ring map preserving primitive roots, and the link to ℤ_n.
+Remaining: cis(2π/n) is a root of order exactly n (needs cos > 0 on [0, π/2) as an exported fact of `std/real/trig/pi.b4m`, then cis θ ≠ 1 on (0, 2π) by the repeated-multiple argument), the roots of Xⁿ−1, an injective ring map preserving primitive roots, and the link to ℤ_n.
 
 ## Then: std: commutative-ring divisibility, units and ring-map laws
 

@@ -1,0 +1,422 @@
+// std/complex/root-of-unity/geometric-sum.b4m — the geometric sum over the powers of a root of
+// unity in ℂ.
+//
+// The finite geometric sum satisfies (1 − w) · (1 + w + … + w^(k-1)) = 1 − w^k at every ratio w.
+// When w^n = 1 and w ≠ 1 the sum of the first n powers therefore vanishes. For a primitive n-th
+// root z, the power w = z^j has w^n = 1 at every integer j and w ≠ 1 exactly when n does not
+// divide j, so the sum of the first n powers of z^j vanishes for every j that n does not divide.
+
+theory root_of_unity <<< "std/complex/root-of-unity.b4m"
+theory complex_power <<< "std/complex/power.b4m"
+theory complex <<< "std/complex.b4m"
+theory series <<< "std/complex/sequence/series.b4m"
+theory integer <<< "std/integer.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Complex = complex.Complex
+sort CStar = complex_power.CStar
+sort Series = series.Series
+sort Nat = peano.Nat
+sort Int = integer.Int
+
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+const ZERO_INT = integer.ZERO
+
+oper add = complex.add
+oper mul = complex.mul
+oper sub = complex.sub
+oper power = complex_power.power
+oper powerAtNatural = complex_power.powerAtNatural
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+oper toInt = integer.toInt
+
+pred nonzero = complex.nonzero
+pred lessThanInt = integer.lessThan
+pred nonnegInt = integer.nonneg
+
+macro dividesInt(d, n) = integer.divides(d, n)
+macro isPrimitiveRoot(z, n) = root_of_unity.isPrimitiveRoot(z, n)
+
+fact noZeroDivisors = complex.noZeroDivisors
+
+// What this file proves:
+
+intheory aGeometricSumIsTheScaledGap
+intheory theSumOfTheFirstPowersOfAnNthRootOtherThanOneIsZero
+intheory theSumOverThePowersOfAPrimitiveRootVanishes
+
+// (1 − w) times the sum of the first k powers of w is 1 − w^k, by induction on k.
+theorem aGeometricSumIsTheScaledGap:
+  forall s: Series; forall w: Complex;
+    (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+    (forall k: Nat; mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)))
+proof
+  @appends |
+    forall s: Series; forall k: Nat; sumUpTo(s, peano.succ(k)) = add(sumUpTo(s, k), term(s, k))
+    [using theory(series) aPartialSumAppendsTheNextTerm]
+  @empty-sum |
+    forall s: Series; sumUpTo(s, peano.ZERO) = ZERO
+    [using theory(series) theEmptySumIsZero]
+  @power-zero |
+    forall x: Complex; powerAtNatural(x, peano.ZERO) = ONE
+    [using theory(complex_power) powerAtNaturalZero]
+  @power-succ |
+    forall x: Complex; forall n: Nat;
+      powerAtNatural(x, peano.succ(n)) = mul(powerAtNatural(x, n), x)
+    [using theory(complex_power) powerAtNaturalSucc]
+  @generalize-s |
+    fix s: Series {
+      @generalize-w |
+        fix w: Complex {
+          @given-terms |
+            assume forall i: Nat; term(s, i) = powerAtNatural(w, i) {
+              @terms |
+                forall i: Nat; term(s, i) = powerAtNatural(w, i)
+                [by hypothesis given-terms]
+              @s-empty |
+                sumUpTo(s, peano.ZERO) = ZERO
+                [using specialize empty-sum(s)]
+              @power-at-zero |
+                powerAtNatural(w, peano.ZERO) = ONE
+                [using specialize power-zero(w)]
+              @base-algebra |
+                mul(sub(ONE, w), ZERO) = sub(ONE, ONE)
+                [using polynomial(complex)]
+              @base-step-one |
+                mul(sub(ONE, w), sumUpTo(s, peano.ZERO)) = sub(ONE, ONE)
+                [by rewrite s-empty base-algebra]
+              @power-at-zero-flipped |
+                ONE = powerAtNatural(w, peano.ZERO)
+                [by symmetry power-at-zero]
+              @base-case |
+                mul(sub(ONE, w), sumUpTo(s, peano.ZERO)) = sub(ONE, powerAtNatural(w, peano.ZERO))
+                [by rewrite power-at-zero-flipped base-step-one]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)) {
+                      @inductive-hypothesis |
+                        mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @s-at-succ |
+                        sumUpTo(s, peano.succ(k)) = add(sumUpTo(s, k), term(s, k))
+                        [using specialize appends(s, k)]
+                      @term-at-k |
+                        term(s, k) = powerAtNatural(w, k)
+                        [using specialize terms(k)]
+                      @sum-at-succ |
+                        sumUpTo(s, peano.succ(k)) = add(sumUpTo(s, k), powerAtNatural(w, k))
+                        [by rewrite term-at-k s-at-succ]
+                      @distribute |
+                        mul(sub(ONE, w), add(sumUpTo(s, k), powerAtNatural(w, k))) =
+                          add(mul(sub(ONE, w), sumUpTo(s, k)),
+                            mul(sub(ONE, w), powerAtNatural(w, k)))
+                        [using polynomial(complex)]
+                      @left-side-is-distributed |
+                        mul(sub(ONE, w), sumUpTo(s, peano.succ(k))) =
+                          add(mul(sub(ONE, w), sumUpTo(s, k)),
+                            mul(sub(ONE, w), powerAtNatural(w, k)))
+                        [by rewrite sum-at-succ distribute]
+                      @substitute-hypothesis |
+                        mul(sub(ONE, w), sumUpTo(s, peano.succ(k))) =
+                          add(sub(ONE, powerAtNatural(w, k)),
+                            mul(sub(ONE, w), powerAtNatural(w, k)))
+                        [by rewrite inductive-hypothesis left-side-is-distributed]
+                      @collapses |
+                        add(sub(ONE, powerAtNatural(w, k)),
+                          mul(sub(ONE, w), powerAtNatural(w, k))) =
+                          sub(ONE, mul(powerAtNatural(w, k), w))
+                        [using polynomial(complex)]
+                      @step |
+                        mul(sub(ONE, w), sumUpTo(s, peano.succ(k))) =
+                          sub(ONE, mul(powerAtNatural(w, k), w))
+                        [by rewrite collapses substitute-hypothesis]
+                      @power-at-succ |
+                        powerAtNatural(w, peano.succ(k)) = mul(powerAtNatural(w, k), w)
+                        [using specialize power-succ(w, k)]
+                      @power-at-succ-flipped |
+                        mul(powerAtNatural(w, k), w) = powerAtNatural(w, peano.succ(k))
+                        [by symmetry power-at-succ]
+                      @conclusion-step |
+                        mul(sub(ONE, w), sumUpTo(s, peano.succ(k))) =
+                          sub(ONE, powerAtNatural(w, peano.succ(k)))
+                        [by rewrite power-at-succ-flipped step]
+                    }
+                  @induction-step-at-k |
+                    mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)) ->
+                    mul(sub(ONE, w), sumUpTo(s, peano.succ(k))) =
+                      sub(ONE, powerAtNatural(w, peano.succ(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)) ->
+                  mul(sub(ONE, w), sumUpTo(s, peano.succ(k))) =
+                    sub(ONE, powerAtNatural(w, peano.succ(k)))
+                [by generalize induction-step]
+              @conclusion-all-k |
+                forall k: Nat; mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k))
+                [using instantiation peano.induction(
+                  (fun k: Nat => mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k))))
+                  base-case induction-step-for-all-k]
+            }
+          @conclusion-at-ratio |
+            (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+            (forall k: Nat; mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)))
+            [by discharge given-terms]
+        }
+      @discharge-w |
+        forall w: Complex;
+          (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+          (forall k: Nat; mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall s: Series; forall w: Complex;
+      (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+      (forall k: Nat; mul(sub(ONE, w), sumUpTo(s, k)) = sub(ONE, powerAtNatural(w, k)))
+    [by generalize generalize-s]
+qed
+
+// A ratio other than 1 whose n-th power is 1 sums its first n powers to 0.
+theorem theSumOfTheFirstPowersOfAnNthRootOtherThanOneIsZero:
+  forall s: Series; forall w: Complex; forall n: Nat;
+    (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+    powerAtNatural(w, n) = ONE ->
+    w != ONE ->
+    sumUpTo(s, n) = ZERO
+proof
+  @generalize-s |
+    fix s: Series {
+      @generalize-w |
+        fix w: Complex {
+          @generalize-n |
+            fix n: Nat {
+              @given-terms |
+                assume forall i: Nat; term(s, i) = powerAtNatural(w, i) {
+                  @terms |
+                    forall i: Nat; term(s, i) = powerAtNatural(w, i)
+                    [by hypothesis given-terms]
+                  @given-nth-root |
+                    assume powerAtNatural(w, n) = ONE {
+                      @nth-root |
+                        powerAtNatural(w, n) = ONE
+                        [by hypothesis given-nth-root]
+                      @given-not-one |
+                        assume w != ONE {
+                          @scaled-gap |
+                            mul(sub(ONE, w), sumUpTo(s, n)) = sub(ONE, powerAtNatural(w, n))
+                            [using specialize aGeometricSumIsTheScaledGap(s, w, n) terms]
+                          @product-at-one |
+                            mul(sub(ONE, w), sumUpTo(s, n)) = sub(ONE, ONE)
+                            [by rewrite nth-root scaled-gap]
+                          @one-minus-one |
+                            sub(ONE, ONE) = ZERO
+                            [using polynomial(complex)]
+                          @product-vanishes |
+                            mul(sub(ONE, w), sumUpTo(s, n)) = ZERO
+                            [using chain product-at-one one-minus-one]
+                          @a-factor-vanishes |
+                            sub(ONE, w) = ZERO or sumUpTo(s, n) = ZERO
+                            [using specialize noZeroDivisors(sub(ONE, w), sumUpTo(s, n))
+                              product-vanishes]
+                          @given-gap-vanishes |
+                            assume sub(ONE, w) = ZERO {
+                              @gap-vanishes |
+                                sub(ONE, w) = ZERO
+                                [by hypothesis given-gap-vanishes]
+                              @ratio-is-one |
+                                w = ONE
+                                [using linear_combination(complex) gap-vanishes]
+                              @conclusion-ratio-is-not-one |
+                                w != ONE
+                                [by hypothesis given-not-one]
+                            }
+                          @the-gap-is-nonzero |
+                            sub(ONE, w) != ZERO
+                            [by contradiction given-gap-vanishes ratio-is-one
+                              conclusion-ratio-is-not-one]
+                          @conclusion-the-sum-vanishes |
+                            sumUpTo(s, n) = ZERO
+                            [using tautology a-factor-vanishes the-gap-is-nonzero]
+                        }
+                      @conclusion-not-one |
+                        w != ONE -> sumUpTo(s, n) = ZERO
+                        [by discharge given-not-one]
+                    }
+                  @conclusion-nth-root |
+                    powerAtNatural(w, n) = ONE -> w != ONE -> sumUpTo(s, n) = ZERO
+                    [by discharge given-nth-root]
+                }
+              @conclusion-terms |
+                (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+                powerAtNatural(w, n) = ONE ->
+                w != ONE ->
+                sumUpTo(s, n) = ZERO
+                [by discharge given-terms]
+            }
+          @discharge-n |
+            forall n: Nat;
+              (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+              powerAtNatural(w, n) = ONE ->
+              w != ONE ->
+              sumUpTo(s, n) = ZERO
+            [by generalize generalize-n]
+        }
+      @discharge-w |
+        forall w: Complex; forall n: Nat;
+          (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+          powerAtNatural(w, n) = ONE ->
+          w != ONE ->
+          sumUpTo(s, n) = ZERO
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall s: Series; forall w: Complex; forall n: Nat;
+      (forall i: Nat; term(s, i) = powerAtNatural(w, i)) ->
+      powerAtNatural(w, n) = ONE ->
+      w != ONE ->
+      sumUpTo(s, n) = ZERO
+    [by generalize generalize-s]
+qed
+
+// A primitive n-th root z, raised to an integer j that n does not divide, has ratio z^j ≠ 1 and
+// (z^j)^n = 1, so the sum of the first n powers of z^j vanishes.
+theorem theSumOverThePowersOfAPrimitiveRootVanishes:
+  forall s: Series; forall z: CStar; forall n: Nat; forall exponent: Int;
+    isPrimitiveRoot(z, toInt(n)) ->
+    (not dividesInt(toInt(n), exponent)) ->
+    (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+    sumUpTo(s, n) = ZERO
+proof
+  @nth-roots |
+    forall z: CStar; forall d: Int;
+      isPrimitiveRoot(z, d) -> forall k: Int; power(power(z, k), d) = ONE
+    [using theory(root_of_unity) everyPowerOfAPrimitiveRootIsAnNthRoot]
+  @killing-exponents |
+    forall z: CStar; forall d: Int;
+      isPrimitiveRoot(z, d) -> forall e: Int; (power(z, e) = ONE iff dividesInt(d, e))
+    [using theory(root_of_unity) theOrderDividesExactlyTheKillingExponents]
+  @natural-is-integer |
+    forall a: CStar; forall m: Nat; powerAtNatural(a, m) = power(a, toInt(m))
+    [using theory(root_of_unity) theNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent]
+  @powers-are-nonzero |
+    forall a: Complex; nonzero(a) -> (forall e: Int; nonzero(power(a, e)))
+    [using theory(complex_power) powerIsNonzero]
+  @generalize-s |
+    fix s: Series {
+      @generalize-z |
+        fix z: CStar {
+          @z-is-nonzero |
+            nonzero(z)
+            [by predicate generalize-z]
+          @generalize-n |
+            fix n: Nat {
+              @generalize-exponent |
+                fix exponent: Int {
+                  @defined-at-n |
+                    nonzero(z) or nonnegInt(toInt(n))
+                    [using tautology z-is-nonzero]
+                  @defined-at-exponent |
+                    nonzero(z) or nonnegInt(exponent)
+                    [using tautology z-is-nonzero]
+                  @given-primitive |
+                    assume isPrimitiveRoot(z, toInt(n)) {
+                      @primitive |
+                        isPrimitiveRoot(z, toInt(n))
+                        [by hypothesis given-primitive]
+                      @given-not-divides |
+                        assume (not dividesInt(toInt(n), exponent)) {
+                          @not-divides |
+                            (not dividesInt(toInt(n), exponent))
+                            [by hypothesis given-not-divides]
+                          @given-terms |
+                            assume forall i: Nat;
+                                term(s, i) = powerAtNatural(power(z, exponent), i) {
+                              @terms |
+                                forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)
+                                [by hypothesis given-terms]
+                              @the-power-is-nonzero |
+                                nonzero(power(z, exponent))
+                                [using specialize powers-are-nonzero(z, exponent) z-is-nonzero]
+                              @defined-at-the-exponent |
+                                nonzero(power(z, exponent)) or nonnegInt(toInt(n))
+                                [using tautology the-power-is-nonzero]
+                              @the-power-is-an-nth-root-as-integer |
+                                power(power(z, exponent), toInt(n)) = ONE
+                                [using specialize nth-roots(z, toInt(n), exponent) z-is-nonzero
+                                  primitive]
+                              @the-natural-power-is-the-integer-power |
+                                powerAtNatural(power(z, exponent), n) =
+                                  power(power(z, exponent), toInt(n))
+                                [using specialize natural-is-integer(power(z, exponent), n)
+                                  the-power-is-nonzero]
+                              @the-power-is-an-nth-root |
+                                powerAtNatural(power(z, exponent), n) = ONE
+                                [by rewrite the-power-is-an-nth-root-as-integer
+                                  the-natural-power-is-the-integer-power]
+                              @kills-exactly-when-divides |
+                                power(z, exponent) = ONE iff dividesInt(toInt(n), exponent)
+                                [using specialize killing-exponents(z, toInt(n), exponent)
+                                  z-is-nonzero primitive]
+                              @the-ratio-is-not-one |
+                                power(z, exponent) != ONE
+                                [using tautology kills-exactly-when-divides not-divides]
+                              @conclusion-vanishes |
+                                sumUpTo(s, n) = ZERO
+                                [using specialize theSumOfTheFirstPowersOfAnNthRootOtherThanOneIsZero(
+                                  s, power(z, exponent), n) terms the-power-is-an-nth-root
+                                  the-ratio-is-not-one]
+                            }
+                          @conclusion-terms |
+                            (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+                            sumUpTo(s, n) = ZERO
+                            [by discharge given-terms]
+                        }
+                      @conclusion-not-divides |
+                        (not dividesInt(toInt(n), exponent)) ->
+                        (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+                        sumUpTo(s, n) = ZERO
+                        [by discharge given-not-divides]
+                    }
+                  @conclusion-primitive |
+                    isPrimitiveRoot(z, toInt(n)) ->
+                    (not dividesInt(toInt(n), exponent)) ->
+                    (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+                    sumUpTo(s, n) = ZERO
+                    [by discharge given-primitive]
+                }
+              @discharge-exponent |
+                forall exponent: Int;
+                  isPrimitiveRoot(z, toInt(n)) ->
+                  (not dividesInt(toInt(n), exponent)) ->
+                  (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+                  sumUpTo(s, n) = ZERO
+                [by generalize generalize-exponent]
+            }
+          @discharge-n |
+            forall n: Nat; forall exponent: Int;
+              isPrimitiveRoot(z, toInt(n)) ->
+              (not dividesInt(toInt(n), exponent)) ->
+              (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+              sumUpTo(s, n) = ZERO
+            [by generalize generalize-n]
+        }
+      @discharge-z |
+        forall z: CStar; forall n: Nat; forall exponent: Int;
+          isPrimitiveRoot(z, toInt(n)) ->
+          (not dividesInt(toInt(n), exponent)) ->
+          (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+          sumUpTo(s, n) = ZERO
+        [by generalize generalize-z]
+    }
+  @conclusion |
+    forall s: Series; forall z: CStar; forall n: Nat; forall exponent: Int;
+      isPrimitiveRoot(z, toInt(n)) ->
+      (not dividesInt(toInt(n), exponent)) ->
+      (forall i: Nat; term(s, i) = powerAtNatural(power(z, exponent), i)) ->
+      sumUpTo(s, n) = ZERO
+    [by generalize generalize-s]
+qed
