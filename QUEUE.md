@@ -197,16 +197,10 @@ The audit: every way std and the engine express recursion, listed and compared. 
 
 The conversion it orders: about 160 axioms in 40 files state a recursion as a `…Zero` and `…Succ` pair (`productUpTo`, the integer and power laws, `binomialSum`, `nested-sum`, `cauchy-product`). Convert each pair to a definition block with `termination:` where the block form fits, and to the long form `definition f(x): clause` at the least, so `--axioms` reports a definition and not an assumption. A citation `[by cite fZero]` becomes `[by definition(0) f]` and `[by definition(1) f]`; a model line `src.fZero <- fZero` pairs the two blocks arm for arm. Take one file at a time, base theories first (`std/peano`, `std/integer`, `std/real`, `std/power`, `std/group/product`), the way the naming sweep does.
 
-## Then: a naming sweep of existing std
+## Then: the GRH files follow the renamed std aliases
 
-After the wave-0 theories are committed. Depends on: the amended bare-names rule in `agents/style-guide.md`. Unlocks: a std where every file follows it, so the conventions review stops finding the old mixed forms in files a commit touches.
+After the std naming sweep. The sweep renamed the aliases of visiting sorts in std (suffixed names such as `mulComplex`, `lessThanNat`, `ONE_REAL`), and the sweep tool skips `examples/grh-lean`. Check every file under `examples/grh-lean/2b4m` from the repo root with `2b4m check --draft`, fix each name that no longer resolves, commit in the submodule, then bump the pointer in the main repo.
 
-The rule: a visiting sort is suffixed as a whole once one of its names collides, and bare when none does. About 140 existing files break it, mostly one visiting sort suffixed except for a name or two (`succ` beside `ZERO_NAT` and `addNat`, a lone `TWO`, `log` or `mul` beside `Real` or `Complex` names).
-
-- **Across kinds of name:** the rule holds for constants, operations, predicates, macros and fact aliases together: a file that has `mulInt` also has `ONE_INT`, even where no bare `ONE` is claimed. The list is built from a script that groups a file's aliases by visiting sort and flags any group mixing bare and suffixed names, then confirmed by an agent audit.
-- **The list:** a read-only audit of every std file against the rule produces it, one agent per shard of the files; rerun it to regenerate the list. Spot-check a sample of findings before renaming, since the audit is an agent's reading of the rule.
-- **Small commits:** one commit per directory, or per sort within a large directory, never a whole-tree rename in one commit. Each commit renames with `2b4m edit rename` (so references move), strict-checks every importer, and passes `check std --library` and the pre-commit review.
-- **Order:** roots first (`std/peano.b4m`, `std/integer.b4m`, `std/real.b4m`, `std/complex.b4m`), then the files that import them, so a renamed alias is in place before its users change.
 
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
