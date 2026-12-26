@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the two-level sort table |
+| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the two-level sort table; the GRH reconciliation |
 | 1 | the ℝ/ℂ topology refactor; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
@@ -44,6 +44,8 @@ follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an 
 in a file another entry owns appends to an append-only coordination file and messages the owner. Every
 entry owns its own files, and the finite-sum core (`std/set/monoid.b4m`, whose well-definedness theorem
 every other law rests on) is built by one agent before its sub-files fan out.
+
+**The tail of every wave is a GRH reconciliation pass.** Once a wave's entries are merged and the gates pass, one agent in `examples/grh-lean/2b4m/` (committed in the submodule, then the pointer bumped) takes each theorem and theory the wave added and: replaces every `cites "std/…"` hole and every opaque `…Holds(…)` macro whose content now exists with a std citation or a restated macro; re-runs `check --draft` on the files it touched; and updates `GAPS.md` (counts, and the rows no longer missing). A wave is closed when its pass is done. The next wave does not launch before it.
 
 About 40 triage rows are GRH-specific (the Fock model, Hall algebras, the project's own Weil and adelic lemmas);
 they are not std content and stay in the GRH tree as theory files.
@@ -202,6 +204,12 @@ Resolve the table, and the reduplication that follows from it:
 - relate `Pair` and `Relation` to `PointPair` and `PointRelation`, or retire one pair.
 
 The names are settled separately (`PINNED.md`, "Names of the sorts").
+
+## Then: GRH reconciliation, wave 0
+
+Wave 0, tail. Depends on: every wave-0 entry above merged, and the resolve-the-sort-table entry settled or deferred. Unlocks: wave 1.
+
+One agent in `examples/grh-lean/2b4m/` (a submodule worktree: commit there, then bump the pointer). For each theorem and theory wave 0 added (finite sums and products over a set and over pairs, general topology and filters and its remnants, subgroup index, roots of unity and its remnants, commutative-ring laws, real-analysis gaps, submodules as objects), grep `cites "std/` and the `// opaque:` lines that name the construct, replace each hole whose content now exists, run `check --draft` on every touched file, and update `GAPS.md`. Report the statements that came out weaker than Lean's for the audit.
 
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
