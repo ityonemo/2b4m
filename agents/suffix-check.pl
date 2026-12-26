@@ -124,6 +124,8 @@ for my $file (@files) {
     for my $root (sort keys %family) {
         my $sfx = $SORT{$root};
         my @names = @{ $family{$root} };
+        # the constants `pi`, `e` and `i` are the style guide's exceptions and keep their names
+        @names = grep { !($_->{kind} eq 'const' && $_->{name} =~ /^(?:pi|e|i)$/) } @names;
         my %in_family = map { $_ => 1 } @names;
         # a bare alias of ANOTHER theory in this file also claims its name
         # another sort family claims the names it would take bare (its targets), not the names it
