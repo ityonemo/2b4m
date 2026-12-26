@@ -442,8 +442,7 @@ spelling alone. One model may map names from several theories; each is named at 
   the block form was inappropriate. Both report as a definition rather than an
   assumption to weigh, and both are cited `by definition p`. Keep an
   `axiom` for what genuinely IS an assumption about a primitive — `add` in a ring
-  is constrained by its axioms, not defined by them. Use `macro` only for
-  an abbreviation you never need to cite, model-map, or name.
+  is constrained by its axioms, not defined by them.
 - **Layout**: three lines per step — `@label |`, then the formula, then
   `[by …]`, formula/justification indented two spaces under the label; two-space
   indent per block depth; no blank lines inside a proof. `2b4m fmt` produces
