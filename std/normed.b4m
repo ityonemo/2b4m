@@ -1,0 +1,1477 @@
+// std/normed.b4m — a NORMED VECTOR SPACE: a vector space whose vectors have a size, and the
+// metric space, the convergence and the Cauchy sequences it carries.
+//
+// THE SCALARS ARE A FIELD WITH AN ABSOLUTE VALUE `abs`, valued in ℝ. ℝ and ℂ both carry one, so
+// one theory covers real and complex normed spaces. The vector side is std/field/vector.b4m's
+// vector space; its sorts and operations are aliased here, never redeclared. The absolute value is
+// read only through the homogeneity of the norm, so it carries multiplicativity and no triangle
+// inequality.
+//
+// THE NORM IS THE PRIMITIVE and `dist(v, w) = norm(sub(v, w))` is the metric it induces. The model
+// `NormedSpaceIsAMetricSpace` sends std/real/metric.b4m's points to the vectors, so a limit is
+// unique, a convergent sequence is Cauchy, and the rest of the metric theory read off a distance
+// holds here. ℝ stays FIXED as the sort of sizes and of ε, as in that file.
+//
+// The sequence of vectors is std/ring/module.b4m's. CONVERGENCE, the LIMIT and CAUCHY are stated
+// here in the norm. `lim` carries its guard: a sequence with no limit has none, and the limit it
+// promises is unique.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory field <<< "std/field.b4m"
+theory module <<< "std/ring/module.b4m"
+theory group <<< "std/group.b4m"
+theory metric <<< "std/real/metric.b4m"
+
+// Named with its parent: `arithmetic` is also a proof word.
+
+theory metric_arithmetic <<< "std/real/metric/arithmetic.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+pred lessThanNat = peano.lessThan
+
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+
+oper addReal = real.add
+oper mulReal = real.mul
+oper divReal = real.div
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+
+sort Scalar = field.Field
+
+const ZERO_SCALAR = field.ZERO
+const ONE_SCALAR = field.ONE
+
+oper negScalar = field.neg
+oper mulScalar = field.mul
+
+sort Vector = module.Module
+sort VectorSeq = module.ModuleSeq
+
+const ZERO = module.ZERO
+
+oper add = module.add
+oper neg = module.neg
+oper sub = module.sub
+oper scale = module.scale
+oper atVectorSeq = module.atModuleSeq
+
+// -- the absolute value of a scalar ---------------------------------------------------------------
+
+oper abs(a: Scalar) => Real
+
+axiom absIsNonnegative: forall a: Scalar; lessOrEqualReal(ZERO_REAL, abs(a))
+
+axiom absIsMultiplicative: forall a, b: Scalar; abs(mulScalar(a, b)) = mulReal(abs(a), abs(b))
+
+axiom absOfOneIsOne: abs(ONE_SCALAR) = ONE_REAL
+
+axiom absIsInvariantUnderNegation: forall a: Scalar; abs(negScalar(a)) = abs(a)
+
+// -- the norm -------------------------------------------------------------------------------------
+
+oper norm(v: Vector) => Real
+
+axiom normIsNonnegative: forall v: Vector; lessOrEqualReal(ZERO_REAL, norm(v))
+
+axiom theZeroHasNoSize: norm(ZERO) = ZERO_REAL
+
+axiom aVanishingNormMeansZero: forall v: Vector; norm(v) = ZERO_REAL -> v = ZERO
+
+axiom normIsHomogeneous:
+  forall a: Scalar; forall v: Vector; norm(scale(a, v)) = mulReal(abs(a), norm(v))
+
+axiom theNormOfASumIsAtMostTheSumOfNorms:
+  forall v, w: Vector; lessOrEqualReal(norm(add(v, w)), addReal(norm(v), norm(w)))
+
+// -- distance, convergence and the limit ----------------------------------------------------------
+
+oper dist(v: Vector, w: Vector) => Real = norm(sub(v, w))
+
+pred convergesTo(s: VectorSeq, limit_point: Vector) iff
+  (forall epsilon: Real;
+     lessThanReal(ZERO_REAL, epsilon) ->
+     exists N: Nat; forall i: Nat;
+       lessThanNat(N, i) -> lessThanReal(dist(atVectorSeq(s, i), limit_point), epsilon))
+pred converges(s: VectorSeq) iff (exists limit_point: Vector; convergesTo(s, limit_point))
+
+oper lim(s: VectorSeq) => Vector requires converges(s):
+  convergesTo(s, lim(s)) when converges(s).
+  existence: aConvergentSequenceHasALimit,
+  uniqueness: aConvergentSequenceHasOneLimit
+
+pred isCauchy(s: VectorSeq) iff
+  (forall epsilon: Real;
+     lessThanReal(ZERO_REAL, epsilon) ->
+     exists N: Nat; forall i, j: Nat;
+       lessThanNat(N, i) ->
+       lessThanNat(N, j) ->
+       lessThanReal(dist(atVectorSeq(s, i), atVectorSeq(s, j)), epsilon))
+
+// What this file proves:
+
+intheory aNegationHasTheSameNorm
+intheory theDistanceBetweenDistinctVectorsIsPositive
+intheory aConvergentSequenceHasOneLimit
+intheory aSequenceWithALimitConverges
+intheory theLimitIsTheValueConvergedTo
+intheory pastSomeIndexEveryEntryIsNearTheLimit
+intheory aConstantSequenceConvergesToItsValue
+intheory aConvergentSequenceIsCauchy
+intheory aPointwiseSumConvergesToTheSum
+intheory aNonzeroVectorHasAPositiveNorm
+intheory aNormIsAtMostTheNormOfTheOtherPlusTheNormOfTheDifference
+intheory aReversedDifferenceHasTheSameNorm
+intheory theDistanceBetweenMultiplesScalesByTheAbsoluteValue
+intheory aPointwiseMultipleConvergesToTheMultiple
+intheory aScalingByAProductMultipliesTheNormByBothSizes
+
+theorem aNegationHasTheSameNorm: forall v: Vector; norm(neg(v)) = norm(v)
+proof
+  @generalize-v |
+    fix v: Vector {
+      @minus-one-negates |
+        scale(negScalar(ONE_SCALAR), v) = neg(v)
+        [using specialize module.scaleByMinusOne(v)]
+      @the-scaled-norm |
+        norm(scale(negScalar(ONE_SCALAR), v)) = mulReal(abs(negScalar(ONE_SCALAR)), norm(v))
+        [using specialize normIsHomogeneous(negScalar(ONE_SCALAR), v)]
+      @the-sign-is-forgotten |
+        abs(negScalar(ONE_SCALAR)) = abs(ONE_SCALAR)
+        [using specialize absIsInvariantUnderNegation(ONE_SCALAR)]
+      @one-has-size-one |
+        abs(ONE_SCALAR) = ONE_REAL
+        [by cite absOfOneIsOne]
+      @one-multiplies-to-itself |
+        mulReal(ONE_REAL, norm(v)) = norm(v)
+        [using specialize real.mulOneLeft(norm(v))]
+      @norm-of-the-negation |
+        norm(neg(v)) = mulReal(abs(negScalar(ONE_SCALAR)), norm(v))
+        [by rewrite minus-one-negates the-scaled-norm]
+      @norm-of-the-negation-with-size-one |
+        norm(neg(v)) = mulReal(abs(ONE_SCALAR), norm(v))
+        [by rewrite the-sign-is-forgotten norm-of-the-negation]
+      @norm-of-the-negation-times-one |
+        norm(neg(v)) = mulReal(ONE_REAL, norm(v))
+        [by rewrite one-has-size-one norm-of-the-negation-with-size-one]
+      @conclusion-negation-keeps-the-norm |
+        norm(neg(v)) = norm(v)
+        [by rewrite one-multiplies-to-itself norm-of-the-negation-times-one]
+    }
+  @conclusion |
+    forall v: Vector; norm(neg(v)) = norm(v)
+    [by generalize generalize-v]
+qed
+
+fact addIsAssociative = module.addIsAssociative
+fact addZeroLeft = module.addZeroLeft
+fact addNegLeft = module.addNegLeft
+fact addIsCommutative = module.addIsCommutative
+
+model NormedSpaceIsAMetricSpace {
+  metric.Point: Vector
+  metric.dist: dist
+  metric.Seq: VectorSeq
+  metric.at: atVectorSeq
+  metric.convergesTo: convergesTo
+  metric.converges: converges
+  metric.lim: lim
+  metric.theDistanceVanishesExactlyOnEqualPoints <- theDistanceVanishesExactlyOnEqualVectors
+  metric.theDistanceIsSymmetric <- theDistanceIsSymmetric
+  metric.theTriangleInequality <- aDistanceIsAtMostTheDistancesThroughAMidpoint
+  metric.theDistanceIsNonnegative <- theDistanceIsNonnegative
+  metric.theMeaningOfConvergence <- definition(convergesTo)
+  metric.theMeaningOfConvergesAtAll <- definition(converges)
+  metric.theLimitConvergesTo <- definition(lim)
+  metric.isCauchy: isCauchy
+  metric.theMeaningOfCauchy <- definition(isCauchy)
+  metric.add: add
+  metric.addIsCommutative <- addIsCommutative
+  metric.aShiftKeepsTheDistance <- aShiftKeepsTheDistance
+}
+
+// u − v = u + (−v), the definition of the difference.
+lemma aDifferenceIsASumWithTheNegation: forall v, w: Vector; sub(v, w) = add(v, neg(w))
+proof
+  @conclusion |
+    forall v, w: Vector; sub(v, w) = add(v, neg(w))
+    [by definition sub]
+qed
+
+lemma aVectorMinusItselfIsZero: forall v: Vector; sub(v, v) = ZERO
+proof
+  @conclusion |
+    forall v: Vector; sub(v, v) = ZERO
+    [using simplify_quantified module.addNegRight aDifferenceIsASumWithTheNegation]
+qed
+
+lemma equalVectorsHaveAZeroDifference: forall v, w: Vector; v = w -> sub(v, w) = ZERO
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @given-they-are-equal |
+            assume v = w {
+              @they-are-equal |
+                v = w
+                [by hypothesis given-they-are-equal]
+              @a-vector-minus-itself |
+                sub(v, v) = ZERO
+                [using specialize aVectorMinusItselfIsZero(v)]
+              @conclusion-the-difference-vanishes |
+                sub(v, w) = ZERO
+                [by rewrite they-are-equal a-vector-minus-itself]
+            }
+          @conclusion-equal-vectors-differ-by-zero |
+            v = w -> sub(v, w) = ZERO
+            [by discharge given-they-are-equal]
+        }
+      @discharge-w |
+        forall w: Vector; v = w -> sub(v, w) = ZERO
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; v = w -> sub(v, w) = ZERO
+    [by generalize generalize-v]
+qed
+
+// −(−v) = v.
+lemma aNegationOfANegationIsTheVector: forall v: Vector; neg(neg(v)) = v
+proof
+  @conclusion |
+    forall v: Vector; neg(neg(v)) = v
+    [using model(module.ModuleIsAnAdditiveGroup) group.inverseIsInvolutive]
+qed
+
+// −(v + w) = (−w) + (−v).
+lemma aNegatedSumIsTheSumOfTheNegations: forall v, w: Vector; neg(add(v, w)) = add(neg(w), neg(v))
+proof
+  @conclusion |
+    forall v, w: Vector; neg(add(v, w)) = add(neg(w), neg(v))
+    [using model(module.ModuleIsAnAdditiveGroup) group.inverseOfProduct]
+qed
+
+// (−v) + (v + u) = u.
+lemma aNegationCancelsOnTheLeft: forall v, u: Vector; add(neg(v), add(v, u)) = u
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-u |
+        fix u: Vector {
+          @regrouped |
+            add(add(neg(v), v), u) = add(neg(v), add(v, u))
+            [using specialize addIsAssociative(neg(v), v, u)]
+          @the-negation-cancels |
+            add(neg(v), v) = ZERO
+            [using specialize addNegLeft(v)]
+          @zero-is-absorbed |
+            add(ZERO, u) = u
+            [using specialize addZeroLeft(u)]
+          @after-cancelling |
+            add(ZERO, u) = add(neg(v), add(v, u))
+            [by rewrite the-negation-cancels regrouped]
+          @the-negation-cancels-flipped |
+            u = add(neg(v), add(v, u))
+            [by rewrite zero-is-absorbed after-cancelling]
+          @conclusion-the-negation-cancels-on-the-left |
+            add(neg(v), add(v, u)) = u
+            [by symmetry the-negation-cancels-flipped]
+        }
+      @discharge-u |
+        forall u: Vector; add(neg(v), add(v, u)) = u
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall v, u: Vector; add(neg(v), add(v, u)) = u
+    [by generalize generalize-v]
+qed
+
+// v + ((−v) + u) = u.
+lemma aNegationCancelsOnTheRight: forall v, u: Vector; add(v, add(neg(v), u)) = u
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-u |
+        fix u: Vector {
+          @cancelling-at-the-negation |
+            add(neg(neg(v)), add(neg(v), u)) = u
+            [using specialize aNegationCancelsOnTheLeft(neg(v), u)]
+          @the-negation-is-involutive |
+            neg(neg(v)) = v
+            [using specialize aNegationOfANegationIsTheVector(v)]
+          @conclusion-the-negation-cancels-on-the-right |
+            add(v, add(neg(v), u)) = u
+            [by rewrite the-negation-is-involutive cancelling-at-the-negation]
+        }
+      @discharge-u |
+        forall u: Vector; add(v, add(neg(v), u)) = u
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall v, u: Vector; add(v, add(neg(v), u)) = u
+    [by generalize generalize-v]
+qed
+
+// −(v − w) = w − v.
+lemma aNegatedDifferenceIsTheSwappedDifference: forall v, w: Vector; neg(sub(v, w)) = sub(w, v)
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @the-difference |
+            sub(v, w) = add(v, neg(w))
+            [using specialize aDifferenceIsASumWithTheNegation(v, w)]
+          @the-swapped-difference |
+            sub(w, v) = add(w, neg(v))
+            [using specialize aDifferenceIsASumWithTheNegation(w, v)]
+          @the-negated-sum |
+            neg(add(v, neg(w))) = add(neg(neg(w)), neg(v))
+            [using specialize aNegatedSumIsTheSumOfTheNegations(v, neg(w))]
+          @the-negation-is-involutive |
+            neg(neg(w)) = w
+            [using specialize aNegationOfANegationIsTheVector(w)]
+          @the-negated-sum-simplified |
+            neg(add(v, neg(w))) = add(w, neg(v))
+            [by rewrite the-negation-is-involutive the-negated-sum]
+          @the-negated-difference |
+            neg(sub(v, w)) = add(w, neg(v))
+            [by rewrite the-difference the-negated-sum-simplified]
+          @conclusion-the-difference-swaps-sign |
+            neg(sub(v, w)) = sub(w, v)
+            [by rewrite the-swapped-difference the-negated-difference]
+        }
+      @discharge-w |
+        forall w: Vector; neg(sub(v, w)) = sub(w, v)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; neg(sub(v, w)) = sub(w, v)
+    [by generalize generalize-v]
+qed
+
+// v − u = (v − w) + (w − u).
+lemma aDifferenceSplitsThroughAMidpoint:
+  forall v, w, u: Vector; sub(v, u) = add(sub(v, w), sub(w, u))
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @generalize-u |
+            fix u: Vector {
+              @first-difference |
+                sub(v, w) = add(v, neg(w))
+                [using specialize aDifferenceIsASumWithTheNegation(v, w)]
+              @second-difference |
+                sub(w, u) = add(w, neg(u))
+                [using specialize aDifferenceIsASumWithTheNegation(w, u)]
+              @whole-difference |
+                sub(v, u) = add(v, neg(u))
+                [using specialize aDifferenceIsASumWithTheNegation(v, u)]
+              @regrouped |
+                add(add(v, neg(w)), add(w, neg(u))) = add(v, add(neg(w), add(w, neg(u))))
+                [using specialize addIsAssociative(v, neg(w), add(w, neg(u)))]
+              @the-midpoint-cancels |
+                add(neg(w), add(w, neg(u))) = neg(u)
+                [using specialize aNegationCancelsOnTheLeft(w, neg(u))]
+              @regrouped-and-cancelled |
+                add(add(v, neg(w)), add(w, neg(u))) = add(v, neg(u))
+                [by rewrite the-midpoint-cancels regrouped]
+              @the-split-sum |
+                add(sub(v, w), add(w, neg(u))) = add(v, neg(u))
+                [by rewrite first-difference regrouped-and-cancelled]
+              @the-split-difference |
+                add(sub(v, w), sub(w, u)) = add(v, neg(u))
+                [by rewrite second-difference the-split-sum]
+              @the-split-difference-flipped |
+                add(v, neg(u)) = add(sub(v, w), sub(w, u))
+                [by symmetry the-split-difference]
+              @conclusion-the-difference-splits |
+                sub(v, u) = add(sub(v, w), sub(w, u))
+                [by rewrite whole-difference the-split-difference-flipped]
+            }
+          @discharge-u |
+            forall u: Vector; sub(v, u) = add(sub(v, w), sub(w, u))
+            [by generalize generalize-u]
+        }
+      @discharge-w |
+        forall w, u: Vector; sub(v, u) = add(sub(v, w), sub(w, u))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w, u: Vector; sub(v, u) = add(sub(v, w), sub(w, u))
+    [by generalize generalize-v]
+qed
+
+// (v + u) − (w + u) = v − w.
+lemma aCommonSummandCancelsFromADifference:
+  forall v, w, u: Vector; sub(add(v, u), add(w, u)) = sub(v, w)
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @generalize-u |
+            fix u: Vector {
+              @the-difference |
+                sub(add(v, u), add(w, u)) = add(add(v, u), neg(add(w, u)))
+                [using specialize aDifferenceIsASumWithTheNegation(add(v, u), add(w, u))]
+              @the-negated-sum |
+                neg(add(w, u)) = add(neg(u), neg(w))
+                [using specialize aNegatedSumIsTheSumOfTheNegations(w, u)]
+              @the-difference-expanded |
+                sub(add(v, u), add(w, u)) = add(add(v, u), add(neg(u), neg(w)))
+                [by rewrite the-negated-sum the-difference]
+              @regrouped |
+                add(add(v, u), add(neg(u), neg(w))) = add(v, add(u, add(neg(u), neg(w))))
+                [using specialize addIsAssociative(v, u, add(neg(u), neg(w)))]
+              @the-summand-cancels |
+                add(u, add(neg(u), neg(w))) = neg(w)
+                [using specialize aNegationCancelsOnTheRight(u, neg(w))]
+              @regrouped-and-cancelled |
+                add(add(v, u), add(neg(u), neg(w))) = add(v, neg(w))
+                [by rewrite the-summand-cancels regrouped]
+              @the-difference-reduced |
+                sub(add(v, u), add(w, u)) = add(v, neg(w))
+                [by rewrite regrouped-and-cancelled the-difference-expanded]
+              @the-smaller-difference |
+                sub(v, w) = add(v, neg(w))
+                [using specialize aDifferenceIsASumWithTheNegation(v, w)]
+              @the-smaller-difference-flipped |
+                add(v, neg(w)) = sub(v, w)
+                [by symmetry the-smaller-difference]
+              @conclusion-the-summand-cancels |
+                sub(add(v, u), add(w, u)) = sub(v, w)
+                [by rewrite the-smaller-difference-flipped the-difference-reduced]
+            }
+          @discharge-u |
+            forall u: Vector; sub(add(v, u), add(w, u)) = sub(v, w)
+            [by generalize generalize-u]
+        }
+      @discharge-w |
+        forall w, u: Vector; sub(add(v, u), add(w, u)) = sub(v, w)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w, u: Vector; sub(add(v, u), add(w, u)) = sub(v, w)
+    [by generalize generalize-v]
+qed
+
+// (v − w) + w = v.
+lemma aDifferenceAddedBackGivesTheMinuend: forall v, w: Vector; add(sub(v, w), w) = v
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @the-difference |
+            sub(v, w) = add(v, neg(w))
+            [using specialize aDifferenceIsASumWithTheNegation(v, w)]
+          @regrouped |
+            add(add(v, neg(w)), w) = add(v, add(neg(w), w))
+            [using specialize addIsAssociative(v, neg(w), w)]
+          @the-negation-cancels |
+            add(neg(w), w) = ZERO
+            [using specialize addNegLeft(w)]
+          @the-sum-with-zero |
+            add(v, ZERO) = v
+            [using specialize module.addZeroRight(v)]
+          @regrouped-and-cancelled |
+            add(add(v, neg(w)), w) = add(v, ZERO)
+            [by rewrite the-negation-cancels regrouped]
+          @the-sum-is-the-minuend |
+            add(add(v, neg(w)), w) = v
+            [by rewrite the-sum-with-zero regrouped-and-cancelled]
+          @conclusion-the-difference-added-back |
+            add(sub(v, w), w) = v
+            [by rewrite the-difference the-sum-is-the-minuend]
+        }
+      @discharge-w |
+        forall w: Vector; add(sub(v, w), w) = v
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; add(sub(v, w), w) = v
+    [by generalize generalize-v]
+qed
+
+lemma aVanishingDifferenceMeansEqualVectors: forall v, w: Vector; sub(v, w) = ZERO -> v = w
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @given-the-difference-vanishes |
+            assume sub(v, w) = ZERO {
+              @the-difference-vanishes |
+                sub(v, w) = ZERO
+                [by hypothesis given-the-difference-vanishes]
+              @added-back |
+                add(sub(v, w), w) = v
+                [using specialize aDifferenceAddedBackGivesTheMinuend(v, w)]
+              @added-back-from-zero |
+                add(ZERO, w) = v
+                [by rewrite the-difference-vanishes added-back]
+              @zero-is-absorbed |
+                add(ZERO, w) = w
+                [using specialize addZeroLeft(w)]
+              @the-vector-is-the-subtrahend |
+                w = v
+                [by rewrite zero-is-absorbed added-back-from-zero]
+              @conclusion-the-vectors-are-equal |
+                v = w
+                [by symmetry the-vector-is-the-subtrahend]
+            }
+          @conclusion-a-vanishing-difference-means-equality |
+            sub(v, w) = ZERO -> v = w
+            [by discharge given-the-difference-vanishes]
+        }
+      @discharge-w |
+        forall w: Vector; sub(v, w) = ZERO -> v = w
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; sub(v, w) = ZERO -> v = w
+    [by generalize generalize-v]
+qed
+
+// The distance is the norm of the difference.
+lemma theDistanceIsTheNormOfTheDifference: forall v, w: Vector; dist(v, w) = norm(sub(v, w))
+proof
+  @conclusion |
+    forall v, w: Vector; dist(v, w) = norm(sub(v, w))
+    [by definition dist]
+qed
+
+lemma theDistanceIsSymmetric: forall v, w: Vector; dist(v, w) = dist(w, v)
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @the-distance |
+            dist(v, w) = norm(sub(v, w))
+            [using specialize theDistanceIsTheNormOfTheDifference(v, w)]
+          @the-swapped-distance |
+            dist(w, v) = norm(sub(w, v))
+            [using specialize theDistanceIsTheNormOfTheDifference(w, v)]
+          @the-swapped-difference |
+            neg(sub(v, w)) = sub(w, v)
+            [using specialize aNegatedDifferenceIsTheSwappedDifference(v, w)]
+          @the-negation-keeps-the-norm |
+            norm(neg(sub(v, w))) = norm(sub(v, w))
+            [using specialize aNegationHasTheSameNorm(sub(v, w))]
+          @the-swapped-distance-negated |
+            dist(w, v) = norm(neg(sub(v, w)))
+            [by rewrite the-swapped-difference the-swapped-distance]
+          @the-swapped-distance-reduced |
+            dist(w, v) = norm(sub(v, w))
+            [by rewrite the-negation-keeps-the-norm the-swapped-distance-negated]
+          @the-swapped-distance-flipped |
+            norm(sub(v, w)) = dist(w, v)
+            [by symmetry the-swapped-distance-reduced]
+          @conclusion-the-distance-is-symmetric |
+            dist(v, w) = dist(w, v)
+            [by rewrite the-distance the-swapped-distance-flipped]
+        }
+      @discharge-w |
+        forall w: Vector; dist(v, w) = dist(w, v)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; dist(v, w) = dist(w, v)
+    [by generalize generalize-v]
+qed
+
+lemma theDistanceVanishesExactlyOnEqualVectors:
+  forall v, w: Vector; dist(v, w) = ZERO_REAL iff v = w
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @the-distance |
+            dist(v, w) = norm(sub(v, w))
+            [using specialize theDistanceIsTheNormOfTheDifference(v, w)]
+          @the-norm-vanishes |
+            norm(sub(v, w)) = ZERO_REAL iff sub(v, w) = ZERO
+            [using specialize normVanishesExactlyAtZero(sub(v, w))]
+          @a-zero-difference-means-equality |
+            sub(v, w) = ZERO -> v = w
+            [using specialize aVanishingDifferenceMeansEqualVectors(v, w)]
+          @equality-means-a-zero-difference |
+            v = w -> sub(v, w) = ZERO
+            [using specialize equalVectorsHaveAZeroDifference(v, w)]
+          @the-norm-criterion |
+            norm(sub(v, w)) = ZERO_REAL iff v = w
+            [using tautology the-norm-vanishes a-zero-difference-means-equality
+              equality-means-a-zero-difference]
+          @conclusion-the-distance-vanishes-exactly-when-equal |
+            dist(v, w) = ZERO_REAL iff v = w
+            [by rewrite the-distance the-norm-criterion]
+        }
+      @discharge-w |
+        forall w: Vector; dist(v, w) = ZERO_REAL iff v = w
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; dist(v, w) = ZERO_REAL iff v = w
+    [by generalize generalize-v]
+qed
+
+lemma theDistanceIsNonnegative: forall v, w: Vector; lessOrEqualReal(ZERO_REAL, dist(v, w))
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @the-distance |
+            dist(v, w) = norm(sub(v, w))
+            [using specialize theDistanceIsTheNormOfTheDifference(v, w)]
+          @the-norm-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, norm(sub(v, w)))
+            [using specialize normIsNonnegative(sub(v, w))]
+          @conclusion-the-distance-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, dist(v, w))
+            [by rewrite the-distance the-norm-is-nonnegative]
+        }
+      @discharge-w |
+        forall w: Vector; lessOrEqualReal(ZERO_REAL, dist(v, w))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; lessOrEqualReal(ZERO_REAL, dist(v, w))
+    [by generalize generalize-v]
+qed
+
+lemma aDistanceIsAtMostTheDistancesThroughAMidpoint:
+  forall v, w, u: Vector; lessOrEqualReal(dist(v, u), addReal(dist(v, w), dist(w, u)))
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @generalize-u |
+            fix u: Vector {
+              @the-distance |
+                dist(v, u) = norm(sub(v, u))
+                [using specialize theDistanceIsTheNormOfTheDifference(v, u)]
+              @the-first-leg |
+                dist(v, w) = norm(sub(v, w))
+                [using specialize theDistanceIsTheNormOfTheDifference(v, w)]
+              @the-second-leg |
+                dist(w, u) = norm(sub(w, u))
+                [using specialize theDistanceIsTheNormOfTheDifference(w, u)]
+              @the-difference-splits |
+                sub(v, u) = add(sub(v, w), sub(w, u))
+                [using specialize aDifferenceSplitsThroughAMidpoint(v, w, u)]
+              @the-norm-of-the-sum |
+                lessOrEqualReal(norm(add(sub(v, w), sub(w, u))),
+                  addReal(norm(sub(v, w)), norm(sub(w, u))))
+                [using specialize theNormOfASumIsAtMostTheSumOfNorms(sub(v, w), sub(w, u))]
+              @the-norm-of-the-difference |
+                lessOrEqualReal(norm(sub(v, u)), addReal(norm(sub(v, w)), norm(sub(w, u))))
+                [by rewrite the-difference-splits the-norm-of-the-sum]
+              @the-bound-through-the-distances |
+                lessOrEqualReal(norm(sub(v, u)), addReal(dist(v, w), norm(sub(w, u))))
+                [by rewrite the-first-leg the-norm-of-the-difference]
+              @the-bound-through-both-distances |
+                lessOrEqualReal(norm(sub(v, u)), addReal(dist(v, w), dist(w, u)))
+                [by rewrite the-second-leg the-bound-through-the-distances]
+              @conclusion-the-triangle-inequality |
+                lessOrEqualReal(dist(v, u), addReal(dist(v, w), dist(w, u)))
+                [by rewrite the-distance the-bound-through-both-distances]
+            }
+          @discharge-u |
+            forall u: Vector; lessOrEqualReal(dist(v, u), addReal(dist(v, w), dist(w, u)))
+            [by generalize generalize-u]
+        }
+      @discharge-w |
+        forall w, u: Vector; lessOrEqualReal(dist(v, u), addReal(dist(v, w), dist(w, u)))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w, u: Vector; lessOrEqualReal(dist(v, u), addReal(dist(v, w), dist(w, u)))
+    [by generalize generalize-v]
+qed
+
+lemma aShiftKeepsTheDistance: forall v, w, u: Vector; dist(add(v, u), add(w, u)) = dist(v, w)
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @generalize-u |
+            fix u: Vector {
+              @the-shifted-distance |
+                dist(add(v, u), add(w, u)) = norm(sub(add(v, u), add(w, u)))
+                [using specialize theDistanceIsTheNormOfTheDifference(add(v, u), add(w, u))]
+              @the-distance |
+                dist(v, w) = norm(sub(v, w))
+                [using specialize theDistanceIsTheNormOfTheDifference(v, w)]
+              @the-summand-cancels |
+                sub(add(v, u), add(w, u)) = sub(v, w)
+                [using specialize aCommonSummandCancelsFromADifference(v, w, u)]
+              @the-shifted-distance-reduced |
+                dist(add(v, u), add(w, u)) = norm(sub(v, w))
+                [by rewrite the-summand-cancels the-shifted-distance]
+              @the-distance-flipped |
+                norm(sub(v, w)) = dist(v, w)
+                [by symmetry the-distance]
+              @conclusion-a-shift-keeps-the-distance |
+                dist(add(v, u), add(w, u)) = dist(v, w)
+                [by rewrite the-distance-flipped the-shifted-distance-reduced]
+            }
+          @discharge-u |
+            forall u: Vector; dist(add(v, u), add(w, u)) = dist(v, w)
+            [by generalize generalize-u]
+        }
+      @discharge-w |
+        forall w, u: Vector; dist(add(v, u), add(w, u)) = dist(v, w)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w, u: Vector; dist(add(v, u), add(w, u)) = dist(v, w)
+    [by generalize generalize-v]
+qed
+
+theorem theDistanceBetweenDistinctVectorsIsPositive:
+  forall v, w: Vector; v != w -> lessThanReal(ZERO_REAL, dist(v, w))
+proof
+  @conclusion |
+    forall v, w: Vector; v != w -> lessThanReal(ZERO_REAL, dist(v, w))
+    [using model(NormedSpaceIsAMetricSpace) metric.theDistanceBetweenDistinctPointsIsPositive]
+qed
+
+theorem aConvergentSequenceHasOneLimit:
+  forall s: VectorSeq; forall first_limit, second_limit: Vector;
+    convergesTo(s, first_limit) -> convergesTo(s, second_limit) -> first_limit = second_limit
+proof
+  @conclusion |
+    forall s: VectorSeq; forall first_limit, second_limit: Vector;
+      convergesTo(s, first_limit) -> convergesTo(s, second_limit) -> first_limit = second_limit
+    [using model(NormedSpaceIsAMetricSpace) metric.aConvergentSequenceHasOneLimit]
+qed
+
+theorem aSequenceWithALimitConverges:
+  forall s: VectorSeq; forall limit_point: Vector; convergesTo(s, limit_point) -> converges(s)
+proof
+  @conclusion |
+    forall s: VectorSeq; forall limit_point: Vector; convergesTo(s, limit_point) -> converges(s)
+    [using model(NormedSpaceIsAMetricSpace) metric.aSequenceWithALimitConverges]
+qed
+
+theorem theLimitIsTheValueConvergedTo:
+  forall s: VectorSeq; forall limit_point: Vector;
+    converges(s) -> convergesTo(s, limit_point) -> lim(s) = limit_point
+proof
+  @conclusion |
+    forall s: VectorSeq; forall limit_point: Vector;
+      converges(s) -> convergesTo(s, limit_point) -> lim(s) = limit_point
+    [using model(NormedSpaceIsAMetricSpace) metric.theLimitIsTheValueConvergedTo]
+qed
+
+theorem pastSomeIndexEveryEntryIsNearTheLimit:
+  forall s: VectorSeq;
+    converges(s) ->
+    (forall epsilon: Real;
+       lessThanReal(ZERO_REAL, epsilon) ->
+       exists N: Nat; forall i: Nat;
+         lessThanNat(N, i) -> lessThanReal(dist(atVectorSeq(s, i), lim(s)), epsilon))
+proof
+  @conclusion |
+    forall s: VectorSeq;
+      converges(s) ->
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(dist(atVectorSeq(s, i), lim(s)), epsilon))
+    [using model(NormedSpaceIsAMetricSpace) metric.pastSomeIndexEveryEntryIsNearTheLimit]
+qed
+
+theorem aConstantSequenceConvergesToItsValue:
+  forall s: VectorSeq; forall value: Vector;
+    (forall i: Nat; atVectorSeq(s, i) = value) -> convergesTo(s, value)
+proof
+  @conclusion |
+    forall s: VectorSeq; forall value: Vector;
+      (forall i: Nat; atVectorSeq(s, i) = value) -> convergesTo(s, value)
+    [using model(NormedSpaceIsAMetricSpace) metric.aConstantSequenceConvergesToItsValue]
+qed
+
+theorem aConvergentSequenceIsCauchy:
+  forall s: VectorSeq; forall limit_point: Vector; convergesTo(s, limit_point) -> isCauchy(s)
+proof
+  @conclusion |
+    forall s: VectorSeq; forall limit_point: Vector; convergesTo(s, limit_point) -> isCauchy(s)
+    [using model(NormedSpaceIsAMetricSpace) metric.aConvergentSequenceIsCauchy]
+qed
+
+theorem aPointwiseSumConvergesToTheSum:
+  forall s, t, sum_sequence: VectorSeq; forall limit_s, limit_t: Vector;
+    (forall i: Nat; atVectorSeq(sum_sequence, i) = add(atVectorSeq(s, i), atVectorSeq(t, i))) ->
+    convergesTo(s, limit_s) ->
+    convergesTo(t, limit_t) ->
+    convergesTo(sum_sequence, add(limit_s, limit_t))
+proof
+  @conclusion |
+    forall s, t, sum_sequence: VectorSeq; forall limit_s, limit_t: Vector;
+      (forall i: Nat; atVectorSeq(sum_sequence, i) = add(atVectorSeq(s, i), atVectorSeq(t, i))) ->
+      convergesTo(s, limit_s) ->
+      convergesTo(t, limit_t) ->
+      convergesTo(sum_sequence, add(limit_s, limit_t))
+    [using model(NormedSpaceIsAMetricSpace) metric_arithmetic.aPointwiseSumConvergesToTheSum]
+qed
+
+// Strategy: the norm is nonnegative and does not vanish at a nonzero vector, so it is positive.
+theorem aNonzeroVectorHasAPositiveNorm:
+  forall v: Vector; v != ZERO -> lessThanReal(ZERO_REAL, norm(v))
+proof
+  @at-most-and-unequal-is-less-than |
+    forall x, y: Real; lessOrEqualReal(x, y) -> x != y -> lessThanReal(x, y)
+    [using theory(real) lessOrEqualAndUnequalIsLessThan]
+  @generalize-v |
+    fix v: Vector {
+      @given-the-vector-is-nonzero |
+        assume v != ZERO {
+          @the-vector-is-nonzero |
+            v != ZERO
+            [by hypothesis given-the-vector-is-nonzero]
+          @the-norm-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, norm(v))
+            [using specialize normIsNonnegative(v)]
+          @what-a-vanishing-norm-means |
+            norm(v) = ZERO_REAL iff v = ZERO
+            [using specialize normVanishesExactlyAtZero(v)]
+          @the-norm-does-not-vanish |
+            norm(v) != ZERO_REAL
+            [using tautology what-a-vanishing-norm-means the-vector-is-nonzero]
+          @zero-is-not-the-norm |
+            ZERO_REAL != norm(v)
+            [using disequality_symmetry the-norm-does-not-vanish]
+          @conclusion-the-norm-is-positive |
+            lessThanReal(ZERO_REAL, norm(v))
+            [using specialize at-most-and-unequal-is-less-than(ZERO_REAL, norm(v))
+              the-norm-is-nonnegative zero-is-not-the-norm]
+        }
+      @conclusion-nonzero-means-positive |
+        v != ZERO -> lessThanReal(ZERO_REAL, norm(v))
+        [by discharge given-the-vector-is-nonzero]
+    }
+  @conclusion |
+    forall v: Vector; v != ZERO -> lessThanReal(ZERO_REAL, norm(v))
+    [by generalize generalize-v]
+qed
+
+// Strategy: v = (v − w) + w, so the triangle inequality bounds the norm of v.
+theorem aNormIsAtMostTheNormOfTheOtherPlusTheNormOfTheDifference:
+  forall v, w: Vector; lessOrEqualReal(norm(v), addReal(norm(w), norm(sub(v, w))))
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @added-back |
+            add(sub(v, w), w) = v
+            [using specialize aDifferenceAddedBackGivesTheMinuend(v, w)]
+          @the-norm-of-the-sum |
+            lessOrEqualReal(norm(add(sub(v, w), w)), addReal(norm(sub(v, w)), norm(w)))
+            [using specialize theNormOfASumIsAtMostTheSumOfNorms(sub(v, w), w)]
+          @the-norm-of-the-minuend |
+            lessOrEqualReal(norm(v), addReal(norm(sub(v, w)), norm(w)))
+            [by rewrite added-back the-norm-of-the-sum]
+          @the-sizes-commute |
+            addReal(norm(sub(v, w)), norm(w)) = addReal(norm(w), norm(sub(v, w)))
+            [using specialize real.addIsCommutative(norm(sub(v, w)), norm(w))]
+          @conclusion-the-norm-is-bounded |
+            lessOrEqualReal(norm(v), addReal(norm(w), norm(sub(v, w))))
+            [by rewrite the-sizes-commute the-norm-of-the-minuend]
+        }
+      @discharge-w |
+        forall w: Vector; lessOrEqualReal(norm(v), addReal(norm(w), norm(sub(v, w))))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; lessOrEqualReal(norm(v), addReal(norm(w), norm(sub(v, w))))
+    [by generalize generalize-v]
+qed
+
+// Strategy: w − v is the negation of v − w, and a negation keeps the norm.
+theorem aReversedDifferenceHasTheSameNorm: forall v, w: Vector; norm(sub(w, v)) = norm(sub(v, w))
+proof
+  @generalize-v |
+    fix v: Vector {
+      @generalize-w |
+        fix w: Vector {
+          @the-swapped-difference |
+            neg(sub(v, w)) = sub(w, v)
+            [using specialize aNegatedDifferenceIsTheSwappedDifference(v, w)]
+          @the-negation-keeps-the-norm |
+            norm(neg(sub(v, w))) = norm(sub(v, w))
+            [using specialize aNegationHasTheSameNorm(sub(v, w))]
+          @conclusion-the-norms-agree |
+            norm(sub(w, v)) = norm(sub(v, w))
+            [by rewrite the-swapped-difference the-negation-keeps-the-norm]
+        }
+      @discharge-w |
+        forall w: Vector; norm(sub(w, v)) = norm(sub(v, w))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vector; norm(sub(w, v)) = norm(sub(v, w))
+    [by generalize generalize-v]
+qed
+
+// Strategy: a scalar comes out of a difference of vectors, then the norm is homogeneous.
+theorem theDistanceBetweenMultiplesScalesByTheAbsoluteValue:
+  forall a: Scalar; forall v, w: Vector;
+    dist(scale(a, v), scale(a, w)) = mulReal(abs(a), dist(v, w))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Vector {
+          @generalize-w |
+            fix w: Vector {
+              @the-multiples-distance |
+                dist(scale(a, v), scale(a, w)) = norm(sub(scale(a, v), scale(a, w)))
+                [using specialize theDistanceIsTheNormOfTheDifference(scale(a, v), scale(a, w))]
+              @the-distance |
+                dist(v, w) = norm(sub(v, w))
+                [using specialize theDistanceIsTheNormOfTheDifference(v, w)]
+              @the-factor-comes-out |
+                scale(a, sub(v, w)) = sub(scale(a, v), scale(a, w))
+                [using specialize module.scaleDistributesOverSub(a, v, w)]
+              @the-multiples-norm |
+                norm(scale(a, sub(v, w))) = mulReal(abs(a), norm(sub(v, w)))
+                [using specialize normIsHomogeneous(a, sub(v, w))]
+              @the-multiples-norm-spread |
+                norm(sub(scale(a, v), scale(a, w))) = mulReal(abs(a), norm(sub(v, w)))
+                [by rewrite the-factor-comes-out the-multiples-norm]
+              @the-multiples-distance-reduced |
+                dist(scale(a, v), scale(a, w)) = mulReal(abs(a), norm(sub(v, w)))
+                [by rewrite the-multiples-distance the-multiples-norm-spread]
+              @the-distance-flipped |
+                norm(sub(v, w)) = dist(v, w)
+                [by symmetry the-distance]
+              @conclusion-the-distance-scales |
+                dist(scale(a, v), scale(a, w)) = mulReal(abs(a), dist(v, w))
+                [by rewrite the-distance-flipped the-multiples-distance-reduced]
+            }
+          @discharge-w |
+            forall w: Vector; dist(scale(a, v), scale(a, w)) = mulReal(abs(a), dist(v, w))
+            [by generalize generalize-w]
+        }
+      @discharge-v |
+        forall v, w: Vector; dist(scale(a, v), scale(a, w)) = mulReal(abs(a), dist(v, w))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v, w: Vector;
+      dist(scale(a, v), scale(a, w)) = mulReal(abs(a), dist(v, w))
+    [by generalize generalize-a]
+qed
+
+// Scaling by a to a size below epsilon needs a distance below epsilon divided by |a| + 1, which
+// is positive.
+lemma aSmallDistanceStaysBelowAToleranceWhenScaled:
+  forall a: Scalar; forall epsilon: Real;
+    lessThanReal(ZERO_REAL, epsilon) ->
+    (exists delta: Real;
+       lessThanReal(ZERO_REAL, delta) and
+       (forall d: Real;
+          lessOrEqualReal(ZERO_REAL, d) ->
+          lessThanReal(d, delta) ->
+          lessThanReal(mulReal(abs(a), d), epsilon)))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-epsilon |
+        fix epsilon: Real {
+          @given-epsilon-is-positive |
+            assume lessThanReal(ZERO_REAL, epsilon) {
+              @epsilon-is-positive |
+                lessThanReal(ZERO_REAL, epsilon)
+                [by hypothesis given-epsilon-is-positive]
+              @the-size-is-nonnegative |
+                lessOrEqualReal(ZERO_REAL, abs(a))
+                [using specialize absIsNonnegative(a)]
+              @one-is-positive |
+                lessThanReal(ZERO_REAL, ONE_REAL)
+                [using theory(real) zeroLessThanOne]
+              @the-size-is-below-the-bound |
+                lessThanReal(abs(a), addReal(abs(a), ONE_REAL))
+                [using specialize real.aPositiveShiftStrictlyIncreases(abs(a), ONE_REAL)
+                  one-is-positive]
+              @the-bound-is-positive |
+                lessThanReal(ZERO_REAL, addReal(abs(a), ONE_REAL))
+                [using specialize real.lessOrEqualThenLessThan(ZERO_REAL, abs(a),
+                  addReal(abs(a), ONE_REAL)) the-size-is-nonnegative the-size-is-below-the-bound]
+              @the-bound-is-nonzero |
+                real.nonzero(addReal(abs(a), ONE_REAL))
+                [using specialize real.aPositiveIsNonzero(addReal(abs(a), ONE_REAL))
+                  the-bound-is-positive]
+              @the-size-is-at-most-the-bound |
+                lessOrEqualReal(abs(a), addReal(abs(a), ONE_REAL))
+                [using specialize real.lessThanToLessOrEqual(abs(a), addReal(abs(a), ONE_REAL))
+                  the-size-is-below-the-bound]
+              @the-tolerance-is-positive |
+                lessThanReal(ZERO_REAL, divReal(epsilon, addReal(abs(a), ONE_REAL)))
+                [using specialize real.aPositiveQuotientOfPositivesIsPositive(epsilon,
+                  addReal(abs(a), ONE_REAL)) the-bound-is-nonzero epsilon-is-positive
+                  the-bound-is-positive]
+              @the-quotient-restores-epsilon |
+                mulReal(divReal(epsilon, addReal(abs(a), ONE_REAL)), addReal(abs(a), ONE_REAL)) =
+                  epsilon
+                [using specialize real.aQuotientTimesItsDivisorIsTheDividend(epsilon,
+                  addReal(abs(a), ONE_REAL)) the-bound-is-nonzero]
+              @generalize-d |
+                fix d: Real {
+                  @given-d-is-nonnegative |
+                    assume lessOrEqualReal(ZERO_REAL, d) {
+                      @d-is-nonnegative |
+                        lessOrEqualReal(ZERO_REAL, d)
+                        [by hypothesis given-d-is-nonnegative]
+                      @given-d-is-below-the-tolerance |
+                        assume lessThanReal(d, divReal(epsilon, addReal(abs(a), ONE_REAL))) {
+                          @d-is-below-the-tolerance |
+                            lessThanReal(d, divReal(epsilon, addReal(abs(a), ONE_REAL)))
+                            [by hypothesis given-d-is-below-the-tolerance]
+                          @the-size-times-d-is-at-most-the-bound-times-d |
+                            lessOrEqualReal(mulReal(d, abs(a)),
+                              mulReal(d, addReal(abs(a), ONE_REAL)))
+                            [using specialize real.lessOrEqualMulNonnegativeLeft(abs(a),
+                              addReal(abs(a), ONE_REAL), d) the-size-is-at-most-the-bound
+                              d-is-nonnegative]
+                          @d-times-the-bound-is-below-epsilon-times |
+                            lessThanReal(mulReal(d, addReal(abs(a), ONE_REAL)),
+                              mulReal(divReal(epsilon, addReal(abs(a), ONE_REAL)),
+                                addReal(abs(a), ONE_REAL)))
+                            [using specialize real.lessThanMulPositiveRight(d,
+                              divReal(epsilon, addReal(abs(a), ONE_REAL)),
+                              addReal(abs(a), ONE_REAL)) d-is-below-the-tolerance
+                              the-bound-is-positive]
+                          @d-times-the-bound-is-below-epsilon |
+                            lessThanReal(mulReal(d, addReal(abs(a), ONE_REAL)), epsilon)
+                            [by rewrite the-quotient-restores-epsilon
+                              d-times-the-bound-is-below-epsilon-times]
+                          @d-times-the-size-is-below-epsilon |
+                            lessThanReal(mulReal(d, abs(a)), epsilon)
+                            [using specialize real.lessOrEqualThenLessThan(mulReal(d, abs(a)),
+                              mulReal(d, addReal(abs(a), ONE_REAL)), epsilon)
+                              the-size-times-d-is-at-most-the-bound-times-d
+                              d-times-the-bound-is-below-epsilon]
+                          @the-product-commutes |
+                            mulReal(abs(a), d) = mulReal(d, abs(a))
+                            [using specialize real.mulIsCommutative(abs(a), d)]
+                          @conclusion-the-scaled-distance-is-below-epsilon |
+                            lessThanReal(mulReal(abs(a), d), epsilon)
+                            [by rewrite the-product-commutes d-times-the-size-is-below-epsilon]
+                        }
+                      @conclusion-below-the-tolerance-means-below-epsilon |
+                        lessThanReal(d, divReal(epsilon, addReal(abs(a), ONE_REAL))) ->
+                        lessThanReal(mulReal(abs(a), d), epsilon)
+                        [by discharge given-d-is-below-the-tolerance]
+                    }
+                  @conclusion-the-tolerance-works-at-d |
+                    lessOrEqualReal(ZERO_REAL, d) ->
+                    lessThanReal(d, divReal(epsilon, addReal(abs(a), ONE_REAL))) ->
+                    lessThanReal(mulReal(abs(a), d), epsilon)
+                    [by discharge given-d-is-nonnegative]
+                }
+              @discharge-d |
+                forall d: Real;
+                  lessOrEqualReal(ZERO_REAL, d) ->
+                  lessThanReal(d, divReal(epsilon, addReal(abs(a), ONE_REAL))) ->
+                  lessThanReal(mulReal(abs(a), d), epsilon)
+                [by generalize generalize-d]
+              @the-tolerance-and-what-it-gives |
+                lessThanReal(ZERO_REAL, divReal(epsilon, addReal(abs(a), ONE_REAL))) and
+                (forall d: Real;
+                   lessOrEqualReal(ZERO_REAL, d) ->
+                   lessThanReal(d, divReal(epsilon, addReal(abs(a), ONE_REAL))) ->
+                   lessThanReal(mulReal(abs(a), d), epsilon))
+                [by both the-tolerance-is-positive discharge-d]
+              @conclusion-a-tolerance-exists |
+                exists delta: Real;
+                  lessThanReal(ZERO_REAL, delta) and
+                  (forall d: Real;
+                     lessOrEqualReal(ZERO_REAL, d) ->
+                     lessThanReal(d, delta) ->
+                     lessThanReal(mulReal(abs(a), d), epsilon))
+                [by witness(divReal(epsilon, addReal(abs(a), ONE_REAL)))
+                  the-tolerance-and-what-it-gives]
+            }
+          @conclusion-positive-epsilon-has-a-tolerance |
+            lessThanReal(ZERO_REAL, epsilon) ->
+            (exists delta: Real;
+               lessThanReal(ZERO_REAL, delta) and
+               (forall d: Real;
+                  lessOrEqualReal(ZERO_REAL, d) ->
+                  lessThanReal(d, delta) ->
+                  lessThanReal(mulReal(abs(a), d), epsilon)))
+            [by discharge given-epsilon-is-positive]
+        }
+      @discharge-epsilon |
+        forall epsilon: Real;
+          lessThanReal(ZERO_REAL, epsilon) ->
+          (exists delta: Real;
+             lessThanReal(ZERO_REAL, delta) and
+             (forall d: Real;
+                lessOrEqualReal(ZERO_REAL, d) ->
+                lessThanReal(d, delta) ->
+                lessThanReal(mulReal(abs(a), d), epsilon)))
+        [by generalize generalize-epsilon]
+    }
+  @conclusion |
+    forall a: Scalar; forall epsilon: Real;
+      lessThanReal(ZERO_REAL, epsilon) ->
+      (exists delta: Real;
+         lessThanReal(ZERO_REAL, delta) and
+         (forall d: Real;
+            lessOrEqualReal(ZERO_REAL, d) ->
+            lessThanReal(d, delta) ->
+            lessThanReal(mulReal(abs(a), d), epsilon)))
+    [by generalize generalize-a]
+qed
+
+// Strategy: for a positive epsilon the tolerance lemma gives a distance bound delta, the convergence of s
+// gives a threshold for delta, and past it the distance between the multiples is |a| times the
+// distance between the entries, which stays below epsilon.
+theorem aPointwiseMultipleConvergesToTheMultiple:
+  forall s, t: VectorSeq; forall a: Scalar; forall limit_point: Vector;
+    (forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))) ->
+    convergesTo(s, limit_point) ->
+    convergesTo(t, scale(a, limit_point))
+proof
+  @convergence-unfolds |
+    forall s2: VectorSeq; forall p: Vector;
+      convergesTo(s2, p) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(dist(atVectorSeq(s2, i), p), epsilon))
+    [by definition convergesTo]
+  @generalize-s |
+    fix s: VectorSeq {
+      @generalize-t |
+        fix t: VectorSeq {
+          @generalize-a |
+            fix a: Scalar {
+              @generalize-limit-point |
+                fix limit_point: Vector {
+                  @given-t-is-the-multiple |
+                    assume forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i)) {
+                      @t-is-the-multiple |
+                        forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))
+                        [by hypothesis given-t-is-the-multiple]
+                      @given-s-converges |
+                        assume convergesTo(s, limit_point) {
+                          @s-converges |
+                            convergesTo(s, limit_point)
+                            [by hypothesis given-s-converges]
+                          @the-s-equivalence |
+                            convergesTo(s, limit_point) iff
+                            (forall epsilon: Real;
+                               lessThanReal(ZERO_REAL, epsilon) ->
+                               exists N: Nat; forall i: Nat;
+                                 lessThanNat(N, i) ->
+                                 lessThanReal(dist(atVectorSeq(s, i), limit_point), epsilon))
+                            [using specialize convergence-unfolds(s, limit_point)]
+                          @the-s-criterion |
+                            forall epsilon: Real;
+                              lessThanReal(ZERO_REAL, epsilon) ->
+                              exists N: Nat; forall i: Nat;
+                                lessThanNat(N, i) ->
+                                lessThanReal(dist(atVectorSeq(s, i), limit_point), epsilon)
+                            [using tautology the-s-equivalence s-converges]
+                          @generalize-epsilon |
+                            fix epsilon: Real {
+                              @given-epsilon-is-positive |
+                                assume lessThanReal(ZERO_REAL, epsilon) {
+                                  @epsilon-is-positive |
+                                    lessThanReal(ZERO_REAL, epsilon)
+                                    [by hypothesis given-epsilon-is-positive]
+                                  @a-tolerance-exists |
+                                    exists delta: Real;
+                                      lessThanReal(ZERO_REAL, delta) and
+                                      (forall d: Real;
+                                         lessOrEqualReal(ZERO_REAL, d) ->
+                                         lessThanReal(d, delta) ->
+                                         lessThanReal(mulReal(abs(a), d), epsilon))
+                                    [using specialize aSmallDistanceStaysBelowAToleranceWhenScaled(
+                                      a, epsilon) epsilon-is-positive]
+                                  @with-tolerance-delta |
+                                    unpack delta: Real from a-tolerance-exists {
+                                      @what-the-tolerance-gives |
+                                        lessThanReal(ZERO_REAL, delta) and
+                                        (forall d: Real;
+                                           lessOrEqualReal(ZERO_REAL, d) ->
+                                           lessThanReal(d, delta) ->
+                                           lessThanReal(mulReal(abs(a), d), epsilon))
+                                        [by hypothesis with-tolerance-delta]
+                                      @delta-is-positive |
+                                        lessThanReal(ZERO_REAL, delta)
+                                        [by and_lhs what-the-tolerance-gives]
+                                      @the-tolerance-works |
+                                        forall d: Real;
+                                          lessOrEqualReal(ZERO_REAL, d) ->
+                                          lessThanReal(d, delta) ->
+                                          lessThanReal(mulReal(abs(a), d), epsilon)
+                                        [by and_rhs what-the-tolerance-gives]
+                                      @a-threshold-exists |
+                                        exists N: Nat; forall i: Nat;
+                                          lessThanNat(N, i) ->
+                                          lessThanReal(dist(atVectorSeq(s, i), limit_point), delta)
+                                        [using specialize the-s-criterion(delta) delta-is-positive]
+                                      @with-threshold-n |
+                                        unpack N: Nat from a-threshold-exists {
+                                          @past-n-near-the-limit |
+                                            forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              lessThanReal(dist(atVectorSeq(s, i), limit_point), delta)
+                                            [by hypothesis with-threshold-n]
+                                          @generalize-i |
+                                            fix i: Nat {
+                                              @given-i-is-past-n |
+                                                assume lessThanNat(N, i) {
+                                                  @i-is-past-n |
+                                                    lessThanNat(N, i)
+                                                    [by hypothesis given-i-is-past-n]
+                                                  @the-entry-is-near |
+                                                    lessThanReal(dist(atVectorSeq(s, i), limit_point), delta)
+                                                    [using specialize past-n-near-the-limit(i) i-is-past-n]
+                                                  @the-entry-distance-is-nonnegative |
+                                                    lessOrEqualReal(ZERO_REAL,
+                                                      dist(atVectorSeq(s, i), limit_point))
+                                                    [using specialize theDistanceIsNonnegative(
+                                                      atVectorSeq(s, i), limit_point)]
+                                                  @the-scaled-distance-is-below-epsilon |
+                                                    lessThanReal(
+                                                      mulReal(abs(a), dist(atVectorSeq(s, i), limit_point)),
+                                                      epsilon)
+                                                    [using specialize the-tolerance-works(
+                                                      dist(atVectorSeq(s, i), limit_point))
+                                                      the-entry-distance-is-nonnegative the-entry-is-near]
+                                                  @the-multiples-distance |
+                                                    dist(scale(a, atVectorSeq(s, i)), scale(a, limit_point)) =
+                                                      mulReal(abs(a), dist(atVectorSeq(s, i), limit_point))
+                                                    [using specialize theDistanceBetweenMultiplesScalesByTheAbsoluteValue(
+                                                      a, atVectorSeq(s, i), limit_point)]
+                                                  @the-multiples-distance-flipped |
+                                                    mulReal(abs(a), dist(atVectorSeq(s, i), limit_point)) =
+                                                      dist(scale(a, atVectorSeq(s, i)), scale(a, limit_point))
+                                                    [by symmetry the-multiples-distance]
+                                                  @the-multiple-is-near |
+                                                    lessThanReal(
+                                                      dist(scale(a, atVectorSeq(s, i)), scale(a, limit_point)),
+                                                      epsilon)
+                                                    [by rewrite the-multiples-distance-flipped
+                                                      the-scaled-distance-is-below-epsilon]
+                                                  @the-entry-of-t |
+                                                    atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))
+                                                    [using specialize t-is-the-multiple(i)]
+                                                  @conclusion-the-entry-of-t-is-near |
+                                                    lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                                      epsilon)
+                                                    [by rewrite the-entry-of-t the-multiple-is-near]
+                                                }
+                                              @conclusion-past-n-the-multiple-is-near |
+                                                lessThanNat(N, i) ->
+                                                lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                                  epsilon)
+                                                [by discharge given-i-is-past-n]
+                                            }
+                                          @discharge-i |
+                                            forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                                epsilon)
+                                            [by generalize generalize-i]
+                                          @conclusion-a-threshold-for-t |
+                                            exists N2: Nat; forall i: Nat;
+                                              lessThanNat(N2, i) ->
+                                              lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                                epsilon)
+                                            [by witness(N) discharge-i]
+                                        }
+                                      @conclusion-t-has-a-threshold |
+                                        exists N2: Nat; forall i: Nat;
+                                          lessThanNat(N2, i) ->
+                                          lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                            epsilon)
+                                        [by unpacked with-threshold-n]
+                                    }
+                                  @conclusion-t-is-eventually-near |
+                                    exists N2: Nat; forall i: Nat;
+                                      lessThanNat(N2, i) ->
+                                      lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                        epsilon)
+                                    [by unpacked with-tolerance-delta]
+                                }
+                              @conclusion-epsilon-is-met |
+                                lessThanReal(ZERO_REAL, epsilon) ->
+                                (exists N2: Nat; forall i: Nat;
+                                   lessThanNat(N2, i) ->
+                                   lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                     epsilon))
+                                [by discharge given-epsilon-is-positive]
+                            }
+                          @discharge-epsilon |
+                            forall epsilon: Real;
+                              lessThanReal(ZERO_REAL, epsilon) ->
+                              exists N: Nat; forall i: Nat;
+                                lessThanNat(N, i) ->
+                                lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                  epsilon)
+                            [by generalize generalize-epsilon]
+                          @the-t-equivalence |
+                            convergesTo(t, scale(a, limit_point)) iff
+                            (forall epsilon: Real;
+                               lessThanReal(ZERO_REAL, epsilon) ->
+                               exists N: Nat; forall i: Nat;
+                                 lessThanNat(N, i) ->
+                                 lessThanReal(dist(atVectorSeq(t, i), scale(a, limit_point)),
+                                   epsilon))
+                            [using specialize convergence-unfolds(t, scale(a, limit_point))]
+                          @conclusion-t-converges |
+                            convergesTo(t, scale(a, limit_point))
+                            [using tautology the-t-equivalence discharge-epsilon]
+                        }
+                      @conclusion-the-multiple-converges |
+                        convergesTo(s, limit_point) -> convergesTo(t, scale(a, limit_point))
+                        [by discharge given-s-converges]
+                    }
+                  @conclusion-for-this-limit |
+                    (forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))) ->
+                    convergesTo(s, limit_point) ->
+                    convergesTo(t, scale(a, limit_point))
+                    [by discharge given-t-is-the-multiple]
+                }
+              @discharge-limit-point |
+                forall limit_point: Vector;
+                  (forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))) ->
+                  convergesTo(s, limit_point) ->
+                  convergesTo(t, scale(a, limit_point))
+                [by generalize generalize-limit-point]
+            }
+          @discharge-a |
+            forall a: Scalar; forall limit_point: Vector;
+              (forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))) ->
+              convergesTo(s, limit_point) ->
+              convergesTo(t, scale(a, limit_point))
+            [by generalize generalize-a]
+        }
+      @discharge-t |
+        forall t: VectorSeq; forall a: Scalar; forall limit_point: Vector;
+          (forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))) ->
+          convergesTo(s, limit_point) ->
+          convergesTo(t, scale(a, limit_point))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: VectorSeq; forall a: Scalar; forall limit_point: Vector;
+      (forall i: Nat; atVectorSeq(t, i) = scale(a, atVectorSeq(s, i))) ->
+      convergesTo(s, limit_point) ->
+      convergesTo(t, scale(a, limit_point))
+    [by generalize generalize-s]
+qed
+
+// `lim`'s existence obligation: a convergent sequence has, by definition, some such value.
+lemma aConvergentSequenceHasALimit:
+  forall s: VectorSeq; converges(s) -> converges(s) -> exists value: Vector; convergesTo(s, value)
+proof
+  @converges-unfolds |
+    forall s2: VectorSeq;
+      converges(s2) iff (exists limit_point: Vector; convergesTo(s2, limit_point))
+    [by definition converges]
+  @generalize-s |
+    fix s: VectorSeq {
+      @the-meaning |
+        converges(s) iff (exists limit_point: Vector; convergesTo(s, limit_point))
+        [using specialize converges-unfolds(s)]
+      @conclusion-converging-means-a-limit-exists |
+        converges(s) -> converges(s) -> exists value: Vector; convergesTo(s, value)
+        [using tautology the-meaning]
+    }
+  @conclusion |
+    forall s: VectorSeq; converges(s) -> converges(s) -> exists value: Vector; convergesTo(s, value)
+    [by generalize generalize-s]
+qed
+
+lemma normVanishesExactlyAtZero: forall v: Vector; norm(v) = ZERO_REAL iff v = ZERO
+proof
+  @generalize-v |
+    fix v: Vector {
+      @a-vanishing-norm-means-zero |
+        norm(v) = ZERO_REAL -> v = ZERO
+        [using specialize aVanishingNormMeansZero(v)]
+      @given-the-vector-is-zero |
+        assume v = ZERO {
+          @the-vector-is-zero |
+            v = ZERO
+            [by hypothesis given-the-vector-is-zero]
+          @the-norm-of-zero |
+            norm(ZERO) = ZERO_REAL
+            [by cite theZeroHasNoSize]
+          @conclusion-the-norm-vanishes |
+            norm(v) = ZERO_REAL
+            [by rewrite the-vector-is-zero the-norm-of-zero]
+        }
+      @zero-implies-the-norm-vanishes |
+        v = ZERO -> norm(v) = ZERO_REAL
+        [by discharge given-the-vector-is-zero]
+      @conclusion-the-norm-vanishes-exactly-at-zero |
+        norm(v) = ZERO_REAL iff v = ZERO
+        [by make_equivalence a-vanishing-norm-means-zero zero-implies-the-norm-vanishes]
+    }
+  @conclusion |
+    forall v: Vector; norm(v) = ZERO_REAL iff v = ZERO
+    [by generalize generalize-v]
+qed
+
+theorem aScalingByAProductMultipliesTheNormByBothSizes:
+  forall a, b: Scalar; forall v: Vector;
+    norm(scale(mulScalar(a, b), v)) = mulReal(mulReal(abs(a), abs(b)), norm(v))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-b |
+        fix b: Scalar {
+          @generalize-v |
+            fix v: Vector {
+              @the-scaled-norm |
+                norm(scale(mulScalar(a, b), v)) = mulReal(abs(mulScalar(a, b)), norm(v))
+                [using specialize normIsHomogeneous(mulScalar(a, b), v)]
+              @the-size-of-the-product |
+                abs(mulScalar(a, b)) = mulReal(abs(a), abs(b))
+                [using specialize absIsMultiplicative(a, b)]
+              @conclusion-the-sizes-multiply |
+                norm(scale(mulScalar(a, b), v)) = mulReal(mulReal(abs(a), abs(b)), norm(v))
+                [by rewrite the-size-of-the-product the-scaled-norm]
+            }
+          @discharge-v |
+            forall v: Vector;
+              norm(scale(mulScalar(a, b), v)) = mulReal(mulReal(abs(a), abs(b)), norm(v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: Scalar; forall v: Vector;
+          norm(scale(mulScalar(a, b), v)) = mulReal(mulReal(abs(a), abs(b)), norm(v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Scalar; forall v: Vector;
+      norm(scale(mulScalar(a, b), v)) = mulReal(mulReal(abs(a), abs(b)), norm(v))
+    [by generalize generalize-a]
+qed
