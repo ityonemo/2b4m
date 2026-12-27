@@ -72,6 +72,33 @@ pred isNeighbourhood(Neighbourhood: PointSet, a: Point) iff
      member(a, OpenSet) and
      (forall b: Point; member(b, OpenSet) -> member(b, Neighbourhood)))
 
+oper ball = metric.ball
+oper addReal = real.add
+oper divReal = real.div
+
+const TWO_REAL = real.TWO
+
+pred lessOrEqualReal = real.lessOrEqual
+pred nonzero = real.nonzero
+
+fact aPointIsInItsOwnBallOfPositiveRadius = metric.aPointIsInItsOwnBallOfPositiveRadius
+fact aBallOfPositiveRadiusIsOpen = metric.aBallOfPositiveRadiusIsOpen
+fact theDistanceBetweenDistinctPointsIsPositive = metric.theDistanceBetweenDistinctPointsIsPositive
+fact theDistanceIsSymmetric = metric.theDistanceIsSymmetric
+fact theTriangleInequality = metric.theTriangleInequality
+
+// The space is HAUSDORFF: distinct points have disjoint open sets about them.
+
+pred isHausdorff() iff
+  (forall a, b: Point;
+     a != b ->
+     exists FirstOpenSet: PointSet; exists SecondOpenSet: PointSet;
+       isOpen(FirstOpenSet) and
+       isOpen(SecondOpenSet) and
+       member(a, FirstOpenSet) and
+       member(b, SecondOpenSet) and
+       intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET)
+
 // The set operations are primitives of the point sets, constrained by their membership axioms; no
 // clause defines one in terms of another.
 axiom unionMember:
@@ -99,6 +126,7 @@ intheory extensionality
 intheory theWholeSpaceIsOpen
 intheory openSetsMeetInAnOpenSet
 intheory aLocallyOpenSetIsOpen
+intheory aMetricSpaceIsHausdorff
 
 // Every point lies in the whole space, the complement of the empty set.
 lemma everyPointIsInTheWholeSpace: forall a: Point; member(a, WHOLE_SPACE)
@@ -1052,6 +1080,220 @@ proof
     [by generalize generalize-a]
 qed
 
+// Distinct points are the centres of disjoint balls of half their distance: a point in both would
+// be nearer than that to each, so the two would be nearer than their distance.
+theorem aMetricSpaceIsHausdorff: isHausdorff()
+proof
+  @hausdorff-means |
+    isHausdorff() iff
+    (forall a, b: Point;
+       a != b ->
+       exists FirstOpenSet: PointSet; exists SecondOpenSet: PointSet;
+         isOpen(FirstOpenSet) and
+         isOpen(SecondOpenSet) and
+         member(a, FirstOpenSet) and
+         member(b, SecondOpenSet) and
+         intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET)
+    [by definition isHausdorff]
+  @ball-means |
+    forall p: Point; forall r: Real; forall z: Point;
+      member(z, ball(p, r)) iff lessThanReal(dist(z, p), r)
+    [by definition ball]
+  @two-is-nonzero |
+    nonzero(TWO_REAL)
+    [using theory(real) twoIsNonzero]
+  @generalize-a |
+    fix a: Point {
+      @generalize-b |
+        fix b: Point {
+          @given-distinct |
+            assume a != b {
+              @distinct |
+                a != b
+                [by hypothesis given-distinct]
+              @the-distance-is-positive |
+                lessThanReal(ZERO_REAL, dist(a, b))
+                [using specialize theDistanceBetweenDistinctPointsIsPositive(a, b) distinct]
+              @the-radius-is-positive |
+                lessThanReal(ZERO_REAL, divReal(dist(a, b), TWO_REAL))
+                [using specialize real.halfOfAPositiveIsPositive(dist(a, b))
+                  the-distance-is-positive]
+              @the-first-ball-is-open |
+                isOpen(ball(a, divReal(dist(a, b), TWO_REAL)))
+                [using specialize aBallOfPositiveRadiusIsOpen(a, divReal(dist(a, b), TWO_REAL))
+                  the-radius-is-positive]
+              @the-second-ball-is-open |
+                isOpen(ball(b, divReal(dist(a, b), TWO_REAL)))
+                [using specialize aBallOfPositiveRadiusIsOpen(b, divReal(dist(a, b), TWO_REAL))
+                  the-radius-is-positive]
+              @a-is-in-the-first-ball |
+                member(a, ball(a, divReal(dist(a, b), TWO_REAL)))
+                [using specialize aPointIsInItsOwnBallOfPositiveRadius(a,
+                  divReal(dist(a, b), TWO_REAL)) the-radius-is-positive]
+              @b-is-in-the-second-ball |
+                member(b, ball(b, divReal(dist(a, b), TWO_REAL)))
+                [using specialize aPointIsInItsOwnBallOfPositiveRadius(b,
+                  divReal(dist(a, b), TWO_REAL)) the-radius-is-positive]
+              @generalize-z |
+                fix z: Point {
+                  @in-the-meet-means |
+                    member(z,
+                      intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                        ball(b, divReal(dist(a, b), TWO_REAL)))) iff
+                    (member(z, ball(a, divReal(dist(a, b), TWO_REAL))) and
+                     member(z, ball(b, divReal(dist(a, b), TWO_REAL))))
+                    [using specialize intersectionMember(ball(a, divReal(dist(a, b), TWO_REAL)),
+                      ball(b, divReal(dist(a, b), TWO_REAL)), z)]
+                  @first-ball-at-z |
+                    member(z, ball(a, divReal(dist(a, b), TWO_REAL))) iff
+                    lessThanReal(dist(z, a), divReal(dist(a, b), TWO_REAL))
+                    [using specialize ball-means(a, divReal(dist(a, b), TWO_REAL), z)]
+                  @second-ball-at-z |
+                    member(z, ball(b, divReal(dist(a, b), TWO_REAL))) iff
+                    lessThanReal(dist(z, b), divReal(dist(a, b), TWO_REAL))
+                    [using specialize ball-means(b, divReal(dist(a, b), TWO_REAL), z)]
+                  @given-z-is-in-the-meet |
+                    assume member(z,
+                        intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                          ball(b, divReal(dist(a, b), TWO_REAL)))) {
+                      @z-is-in-the-meet |
+                        member(z,
+                          intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                            ball(b, divReal(dist(a, b), TWO_REAL))))
+                        [by hypothesis given-z-is-in-the-meet]
+                      @z-is-near-a |
+                        lessThanReal(dist(z, a), divReal(dist(a, b), TWO_REAL))
+                        [using tautology in-the-meet-means first-ball-at-z z-is-in-the-meet]
+                      @z-is-near-b |
+                        lessThanReal(dist(z, b), divReal(dist(a, b), TWO_REAL))
+                        [using tautology in-the-meet-means second-ball-at-z z-is-in-the-meet]
+                      @a-is-as-near-z-as-z-is-a |
+                        dist(a, z) = dist(z, a)
+                        [using specialize theDistanceIsSymmetric(a, z)]
+                      @a-is-near-z |
+                        lessThanReal(dist(a, z), divReal(dist(a, b), TWO_REAL))
+                        [by rewrite a-is-as-near-z-as-z-is-a z-is-near-a]
+                      @the-distances-add-below-the-whole |
+                        lessThanReal(addReal(dist(a, z), dist(z, b)),
+                          addReal(divReal(dist(a, b), TWO_REAL), divReal(dist(a, b), TWO_REAL)))
+                        [using specialize real.lessThanAddBoth(dist(a, z),
+                          divReal(dist(a, b), TWO_REAL), dist(z, b), divReal(dist(a, b), TWO_REAL))
+                          a-is-near-z z-is-near-b]
+                      @two-halves-make-the-whole |
+                        addReal(divReal(dist(a, b), TWO_REAL), divReal(dist(a, b), TWO_REAL)) =
+                          dist(a, b)
+                        [using specialize real.twoHalvesMakeAWhole(dist(a, b))]
+                      @the-distances-add-below-the-distance |
+                        lessThanReal(addReal(dist(a, z), dist(z, b)), dist(a, b))
+                        [by rewrite two-halves-make-the-whole the-distances-add-below-the-whole]
+                      @the-triangle-inequality-at-z |
+                        lessOrEqualReal(dist(a, b), addReal(dist(a, z), dist(z, b)))
+                        [using specialize theTriangleInequality(a, z, b)]
+                      @the-distance-is-below-itself |
+                        lessThanReal(dist(a, b), dist(a, b))
+                        [using specialize real.lessOrEqualThenLessThan(dist(a, b),
+                          addReal(dist(a, z), dist(z, b)), dist(a, b)) the-triangle-inequality-at-z
+                          the-distances-add-below-the-distance]
+                      @the-distance-is-not-below-itself |
+                        not lessThanReal(dist(a, b), dist(a, b))
+                        [using specialize real.lessThanIrreflexive(dist(a, b))]
+                      @conclusion-z-is-not-in-the-meet |
+                        member(z, EMPTY_SET)
+                        [by ex_falso the-distance-is-below-itself the-distance-is-not-below-itself]
+                    }
+                  @z-in-the-meet-implies-in-the-empty-set |
+                    member(z,
+                      intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                        ball(b, divReal(dist(a, b), TWO_REAL)))) ->
+                    member(z, EMPTY_SET)
+                    [by discharge given-z-is-in-the-meet]
+                  @the-empty-set-lacks-z |
+                    not member(z, EMPTY_SET)
+                    [using specialize emptySetMember(z)]
+                  @conclusion-z-is-in-the-meet-iff-in-the-empty-set |
+                    member(z,
+                      intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                        ball(b, divReal(dist(a, b), TWO_REAL)))) iff
+                    member(z, EMPTY_SET)
+                    [using tautology z-in-the-meet-implies-in-the-empty-set the-empty-set-lacks-z]
+                }
+              @discharge-z |
+                forall z: Point;
+                  member(z,
+                    intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                      ball(b, divReal(dist(a, b), TWO_REAL)))) iff
+                  member(z, EMPTY_SET)
+                [by generalize generalize-z]
+              @the-balls-are-disjoint |
+                intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                  ball(b, divReal(dist(a, b), TWO_REAL))) =
+                  EMPTY_SET
+                [using specialize pointSetsWithTheSameMembersAreEqual(
+                  intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                    ball(b, divReal(dist(a, b), TWO_REAL))), EMPTY_SET) discharge-z]
+              @the-balls-separate |
+                isOpen(ball(a, divReal(dist(a, b), TWO_REAL))) and
+                isOpen(ball(b, divReal(dist(a, b), TWO_REAL))) and
+                member(a, ball(a, divReal(dist(a, b), TWO_REAL))) and
+                member(b, ball(b, divReal(dist(a, b), TWO_REAL))) and
+                intersection(ball(a, divReal(dist(a, b), TWO_REAL)),
+                  ball(b, divReal(dist(a, b), TWO_REAL))) =
+                  EMPTY_SET
+                [using tautology the-first-ball-is-open the-second-ball-is-open
+                  a-is-in-the-first-ball b-is-in-the-second-ball the-balls-are-disjoint]
+              @a-second-open-set-exists |
+                exists SecondOpenSet: PointSet;
+                  isOpen(ball(a, divReal(dist(a, b), TWO_REAL))) and
+                  isOpen(SecondOpenSet) and
+                  member(a, ball(a, divReal(dist(a, b), TWO_REAL))) and
+                  member(b, SecondOpenSet) and
+                  intersection(ball(a, divReal(dist(a, b), TWO_REAL)), SecondOpenSet) = EMPTY_SET
+                [by witness(ball(b, divReal(dist(a, b), TWO_REAL))) the-balls-separate]
+              @conclusion-distinct-points-are-separated |
+                exists FirstOpenSet: PointSet; exists SecondOpenSet: PointSet;
+                  isOpen(FirstOpenSet) and
+                  isOpen(SecondOpenSet) and
+                  member(a, FirstOpenSet) and
+                  member(b, SecondOpenSet) and
+                  intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                [by witness(ball(a, divReal(dist(a, b), TWO_REAL))) a-second-open-set-exists]
+            }
+          @distinct-implies-separated |
+            a != b ->
+            exists FirstOpenSet: PointSet; exists SecondOpenSet: PointSet;
+              isOpen(FirstOpenSet) and
+              isOpen(SecondOpenSet) and
+              member(a, FirstOpenSet) and
+              member(b, SecondOpenSet) and
+              intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+            [by discharge given-distinct]
+        }
+      @discharge-b |
+        forall b: Point;
+          a != b ->
+          exists FirstOpenSet: PointSet; exists SecondOpenSet: PointSet;
+            isOpen(FirstOpenSet) and
+            isOpen(SecondOpenSet) and
+            member(a, FirstOpenSet) and
+            member(b, SecondOpenSet) and
+            intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+        [by generalize generalize-b]
+    }
+  @discharge-a |
+    forall a, b: Point;
+      a != b ->
+      exists FirstOpenSet: PointSet; exists SecondOpenSet: PointSet;
+        isOpen(FirstOpenSet) and
+        isOpen(SecondOpenSet) and
+        member(a, FirstOpenSet) and
+        member(b, SecondOpenSet) and
+        intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+    [by generalize generalize-a]
+  @conclusion |
+    isHausdorff()
+    [using tautology hausdorff-means discharge-a]
+qed
+
 model PointSetIsATopology {
   element.Element: Point
   set.Set: PointSet
@@ -1084,6 +1326,7 @@ model PointSetIsATopology {
   topology.interior <- interior
   topology.closure <- closure
   topology.WHOLE_SPACE <- WHOLE_SPACE
+  topology.isHausdorff <- isHausdorff
   topology.theWholeSpaceIsOpen <- theWholeSpaceIsOpen
   topology.openSetsMeetInAnOpenSet <- openSetsMeetInAnOpenSet
   topology.aLocallyOpenSetIsOpen <- aLocallyOpenSetIsOpen
