@@ -1,0 +1,487 @@
+// std/ring/polynomial/multivariate/homogeneous.b4m — HOMOGENEOUS POLYNOMIALS AND COMPONENTS.
+
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory peano <<< "std/peano.b4m"
+theory accessed <<< "std/accessed.b4m"
+
+sort Ring = multivariate.Ring
+sort Nat = multivariate.Nat
+sort Monomial = multivariate.Monomial
+sort Poly = multivariate.Poly
+
+const ZERO_RING = multivariate.ZERO_RING
+const ZERO_NAT = multivariate.ZERO_NAT
+const ZERO = multivariate.ZERO
+
+oper addRing = multivariate.addRing
+oper addNat = multivariate.addNat
+oper prevNat = peano.prev
+oper exponent = multivariate.exponent
+oper coeff = multivariate.coeff
+oper add = multivariate.add
+
+pred lessThanNat = multivariate.lessThanNat
+
+fact addCoeff = multivariate.addCoeff
+fact zeroCoeff = multivariate.zeroCoeff
+fact addRingZeroLeft = multivariate.addRingZeroLeft
+
+oper degreeUpTo(term: Monomial, k: Nat) => Nat:
+  degreeUpTo(term, ZERO_NAT) = ZERO_NAT;
+  degreeUpTo(term, k) = addNat(degreeUpTo(term, prevNat(k)), exponent(term, prevNat(k)))
+    when k != ZERO_NAT.
+  termination(peano): _, {degreeUpToIsGrounded, degreeUpToGrounded}
+
+pred hasDegree(term: Monomial, degree: Nat) iff
+  (exists n: Nat;
+     (forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+     degreeUpTo(term, n) = degree)
+pred isHomogeneous(p: Poly, degree: Nat) iff
+  (forall term: Monomial; (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree))
+
+oper selectCoeff(p: Poly, term: Monomial, degree: Nat) => Ring:
+  selectCoeff(p, term, degree) = coeff(p, term) when hasDegree(term, degree);
+  selectCoeff(p, term, degree) = ZERO_RING when (not hasDegree(term, degree)).
+
+axiom aHomogeneousComponentExists:
+  forall p: Poly; forall degree: Nat; exists r: Poly; forall term: Monomial;
+    coeff(r, term) = selectCoeff(p, term, degree)
+
+oper homogeneousComponent(p: Poly, degree: Nat) => Poly:
+  coeff(homogeneousComponent(p, degree), term) = selectCoeff(p, term, degree).
+  existence: aHomogeneousComponentExists,
+  uniqueness: theComponentIsDeterminedByItsCoefficients
+
+intheory selectCoeffWhenOfDegree
+intheory selectCoeffWhenNotOfDegree
+intheory homogeneousComponentCoeff
+intheory aZeroPolynomialIsHomogeneous
+intheory aSumOfHomogeneousPolynomialsIsHomogeneous
+intheory aComponentIsHomogeneous
+intheory degreeUpToZero
+intheory degreeUpToSucc
+intheory aMonomialHasADegreeExactlyWhenItsExponentsAddUpBeyondACount
+intheory aHomogeneousPolynomialIsItsOwnComponent
+
+lemma degreeUpToIsGrounded:
+  forall term: Monomial; forall k: Nat; k != ZERO_NAT -> degreeUpToGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      degreeUpToGrounded(k) iff (degreeUpToGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition degreeUpToGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> degreeUpToGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => degreeUpToGrounded(k)))
+      the-generated-clause]
+  @generalize-term |
+    fix term: Monomial {
+      @conclusion-grounded-at-every-k |
+        forall k: Nat; k != ZERO_NAT -> degreeUpToGrounded(k)
+        [using tautology grounded]
+    }
+  @conclusion |
+    forall term: Monomial; forall k: Nat; k != ZERO_NAT -> degreeUpToGrounded(k)
+    [by generalize generalize-term]
+qed
+
+lemma theComponentIsDeterminedByItsCoefficients:
+  forall p: Poly; forall degree: Nat; forall r1, r2: Poly;
+    (forall term: Monomial; coeff(r1, term) = selectCoeff(p, term, degree)) ->
+    (forall term: Monomial; coeff(r2, term) = selectCoeff(p, term, degree)) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-degree |
+        fix degree: Nat {
+          @conclusion-component-is-determined |
+            forall r1, r2: Poly;
+              (forall term: Monomial; coeff(r1, term) = selectCoeff(p, term, degree)) ->
+              (forall term: Monomial; coeff(r2, term) = selectCoeff(p, term, degree)) ->
+              r1 = r2
+            [using model(multivariate.PolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+                (fun term: Monomial => selectCoeff(p, term, degree)))]
+        }
+      @discharge-degree |
+        forall degree: Nat; forall r1, r2: Poly;
+          (forall term: Monomial; coeff(r1, term) = selectCoeff(p, term, degree)) ->
+          (forall term: Monomial; coeff(r2, term) = selectCoeff(p, term, degree)) ->
+          r1 = r2
+        [by generalize generalize-degree]
+    }
+  @conclusion |
+    forall p: Poly; forall degree: Nat; forall r1, r2: Poly;
+      (forall term: Monomial; coeff(r1, term) = selectCoeff(p, term, degree)) ->
+      (forall term: Monomial; coeff(r2, term) = selectCoeff(p, term, degree)) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+theorem selectCoeffWhenOfDegree:
+  forall p: Poly; forall term: Monomial; forall degree: Nat;
+    hasDegree(term, degree) -> selectCoeff(p, term, degree) = coeff(p, term)
+proof
+  @conclusion |
+    forall p: Poly; forall term: Monomial; forall degree: Nat;
+      hasDegree(term, degree) -> selectCoeff(p, term, degree) = coeff(p, term)
+    [by definition(0) selectCoeff]
+qed
+
+theorem selectCoeffWhenNotOfDegree:
+  forall p: Poly; forall term: Monomial; forall degree: Nat;
+    (not hasDegree(term, degree)) -> selectCoeff(p, term, degree) = ZERO_RING
+proof
+  @conclusion |
+    forall p: Poly; forall term: Monomial; forall degree: Nat;
+      (not hasDegree(term, degree)) -> selectCoeff(p, term, degree) = ZERO_RING
+    [by definition(1) selectCoeff]
+qed
+
+theorem homogeneousComponentCoeff:
+  forall p: Poly; forall degree: Nat; forall term: Monomial;
+    coeff(homogeneousComponent(p, degree), term) = selectCoeff(p, term, degree)
+proof
+  @conclusion |
+    forall p: Poly; forall degree: Nat; forall term: Monomial;
+      coeff(homogeneousComponent(p, degree), term) = selectCoeff(p, term, degree)
+    [by definition homogeneousComponent]
+qed
+
+// The zero polynomial is homogeneous of every degree: it has no monomial of nonzero coefficient.
+theorem aZeroPolynomialIsHomogeneous: forall degree: Nat; isHomogeneous(ZERO, degree)
+proof
+  @generalize-degree |
+    fix degree: Nat {
+      @unfolded |
+        isHomogeneous(ZERO, degree) iff
+        (forall term: Monomial; (not (coeff(ZERO, term) = ZERO_RING)) -> hasDegree(term, degree))
+        [using specialize definition(isHomogeneous)(ZERO, degree)]
+      @generalize-term |
+        fix term: Monomial {
+          @the-coefficient-vanishes |
+            coeff(ZERO, term) = ZERO_RING
+            [using specialize zeroCoeff(term)]
+          @conclusion-vanishing-coefficients-are-excluded |
+            (not (coeff(ZERO, term) = ZERO_RING)) -> hasDegree(term, degree)
+            [using tautology the-coefficient-vanishes]
+        }
+      @discharge-term |
+        forall term: Monomial; (not (coeff(ZERO, term) = ZERO_RING)) -> hasDegree(term, degree)
+        [by generalize generalize-term]
+      @conclusion-homogeneous |
+        isHomogeneous(ZERO, degree)
+        [using tautology unfolded discharge-term]
+    }
+  @conclusion |
+    forall degree: Nat; isHomogeneous(ZERO, degree)
+    [by generalize generalize-degree]
+qed
+
+// A sum is zero at a monomial where both summands are, so a monomial of nonzero coefficient in the
+// sum carries a nonzero coefficient in one summand, and has the common degree.
+theorem aSumOfHomogeneousPolynomialsIsHomogeneous:
+  forall p, q: Poly; forall degree: Nat;
+    isHomogeneous(p, degree) -> isHomogeneous(q, degree) -> isHomogeneous(add(p, q), degree)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-degree |
+            fix degree: Nat {
+              @given-p-is-homogeneous |
+                assume isHomogeneous(p, degree) {
+                  @given-q-is-homogeneous |
+                    assume isHomogeneous(q, degree) {
+                      @p-is-homogeneous |
+                        isHomogeneous(p, degree)
+                        [by hypothesis given-p-is-homogeneous]
+                      @q-is-homogeneous |
+                        isHomogeneous(q, degree)
+                        [by hypothesis given-q-is-homogeneous]
+                      @p-unfolded |
+                        isHomogeneous(p, degree) iff
+                        (forall term: Monomial;
+                           (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree))
+                        [using specialize definition(isHomogeneous)(p, degree)]
+                      @q-unfolded |
+                        isHomogeneous(q, degree) iff
+                        (forall term: Monomial;
+                           (not (coeff(q, term) = ZERO_RING)) -> hasDegree(term, degree))
+                        [using specialize definition(isHomogeneous)(q, degree)]
+                      @sum-unfolded |
+                        isHomogeneous(add(p, q), degree) iff
+                        (forall term: Monomial;
+                           (not (coeff(add(p, q), term) = ZERO_RING)) -> hasDegree(term, degree))
+                        [using specialize definition(isHomogeneous)(add(p, q), degree)]
+                      @p-coefficients-have-the-degree |
+                        forall term: Monomial;
+                          (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree)
+                        [using tautology p-unfolded p-is-homogeneous]
+                      @q-coefficients-have-the-degree |
+                        forall term: Monomial;
+                          (not (coeff(q, term) = ZERO_RING)) -> hasDegree(term, degree)
+                        [using tautology q-unfolded q-is-homogeneous]
+                      @generalize-term |
+                        fix term: Monomial {
+                          @p-at-term |
+                            (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree)
+                            [using specialize p-coefficients-have-the-degree(term)]
+                          @q-at-term |
+                            (not (coeff(q, term) = ZERO_RING)) -> hasDegree(term, degree)
+                            [using specialize q-coefficients-have-the-degree(term)]
+                          @sum-coefficient |
+                            coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+                            [using specialize addCoeff(p, q, term)]
+                          @given-p-vanishes |
+                            assume coeff(p, term) = ZERO_RING {
+                              @p-vanishes |
+                                coeff(p, term) = ZERO_RING
+                                [by hypothesis given-p-vanishes]
+                              @given-q-vanishes |
+                                assume coeff(q, term) = ZERO_RING {
+                                  @q-vanishes |
+                                    coeff(q, term) = ZERO_RING
+                                    [by hypothesis given-q-vanishes]
+                                  @conclusion-sum-vanishes |
+                                    coeff(add(p, q), term) = ZERO_RING
+                                    [using simplify sum-coefficient p-vanishes q-vanishes
+                                      addRingZeroLeft]
+                                }
+                              @q-vanishes-implies-sum-vanishes |
+                                coeff(q, term) = ZERO_RING -> coeff(add(p, q), term) = ZERO_RING
+                                [by discharge given-q-vanishes]
+                            }
+                          @p-and-q-vanish-implies-sum-vanishes |
+                            coeff(p, term) = ZERO_RING ->
+                            coeff(q, term) = ZERO_RING ->
+                            coeff(add(p, q), term) = ZERO_RING
+                            [by discharge given-p-vanishes]
+                          @conclusion-the-monomial-has-the-degree |
+                            (not (coeff(add(p, q), term) = ZERO_RING)) -> hasDegree(term, degree)
+                            [using tautology p-at-term q-at-term
+                              p-and-q-vanish-implies-sum-vanishes]
+                        }
+                      @discharge-term |
+                        forall term: Monomial;
+                          (not (coeff(add(p, q), term) = ZERO_RING)) -> hasDegree(term, degree)
+                        [by generalize generalize-term]
+                      @conclusion-sum-is-homogeneous |
+                        isHomogeneous(add(p, q), degree)
+                        [using tautology sum-unfolded discharge-term]
+                    }
+                  @q-is-homogeneous-implies-sum-is-homogeneous |
+                    isHomogeneous(q, degree) -> isHomogeneous(add(p, q), degree)
+                    [by discharge given-q-is-homogeneous]
+                }
+              @p-is-homogeneous-implies-sum-is-homogeneous |
+                isHomogeneous(p, degree) ->
+                isHomogeneous(q, degree) ->
+                isHomogeneous(add(p, q), degree)
+                [by discharge given-p-is-homogeneous]
+            }
+          @discharge-degree |
+            forall degree: Nat;
+              isHomogeneous(p, degree) ->
+              isHomogeneous(q, degree) ->
+              isHomogeneous(add(p, q), degree)
+            [by generalize generalize-degree]
+        }
+      @discharge-q |
+        forall q: Poly; forall degree: Nat;
+          isHomogeneous(p, degree) -> isHomogeneous(q, degree) -> isHomogeneous(add(p, q), degree)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall degree: Nat;
+      isHomogeneous(p, degree) -> isHomogeneous(q, degree) -> isHomogeneous(add(p, q), degree)
+    [by generalize generalize-p]
+qed
+
+// The component keeps the coefficients of the monomials of the given degree and zeroes the rest.
+theorem aComponentIsHomogeneous:
+  forall p: Poly; forall degree: Nat; isHomogeneous(homogeneousComponent(p, degree), degree)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-degree |
+        fix degree: Nat {
+          @unfolded |
+            isHomogeneous(homogeneousComponent(p, degree), degree) iff
+            (forall term: Monomial;
+               (not (coeff(homogeneousComponent(p, degree), term) = ZERO_RING)) ->
+               hasDegree(term, degree))
+            [using specialize definition(isHomogeneous)(homogeneousComponent(p, degree), degree)]
+          @generalize-term |
+            fix term: Monomial {
+              @component-coefficient |
+                coeff(homogeneousComponent(p, degree), term) = selectCoeff(p, term, degree)
+                [using specialize homogeneousComponentCoeff(p, degree, term)]
+              @selection-when-not-of-degree |
+                (not hasDegree(term, degree)) -> selectCoeff(p, term, degree) = ZERO_RING
+                [using specialize selectCoeffWhenNotOfDegree(p, term, degree)]
+              @given-not-of-degree |
+                assume not hasDegree(term, degree) {
+                  @not-of-degree |
+                    not hasDegree(term, degree)
+                    [by hypothesis given-not-of-degree]
+                  @selection-vanishes |
+                    selectCoeff(p, term, degree) = ZERO_RING
+                    [using specialize selection-when-not-of-degree not-of-degree]
+                  @conclusion-coefficient-vanishes |
+                    coeff(homogeneousComponent(p, degree), term) = ZERO_RING
+                    [using simplify component-coefficient selection-vanishes]
+                }
+              @not-of-degree-implies-coefficient-vanishes |
+                (not hasDegree(term, degree)) ->
+                coeff(homogeneousComponent(p, degree), term) = ZERO_RING
+                [by discharge given-not-of-degree]
+              @conclusion-the-monomial-has-the-degree |
+                (not (coeff(homogeneousComponent(p, degree), term) = ZERO_RING)) ->
+                hasDegree(term, degree)
+                [using tautology not-of-degree-implies-coefficient-vanishes]
+            }
+          @discharge-term |
+            forall term: Monomial;
+              (not (coeff(homogeneousComponent(p, degree), term) = ZERO_RING)) ->
+              hasDegree(term, degree)
+            [by generalize generalize-term]
+          @conclusion-component-is-homogeneous |
+            isHomogeneous(homogeneousComponent(p, degree), degree)
+            [using tautology unfolded discharge-term]
+        }
+      @discharge-degree |
+        forall degree: Nat; isHomogeneous(homogeneousComponent(p, degree), degree)
+        [by generalize generalize-degree]
+    }
+  @conclusion |
+    forall p: Poly; forall degree: Nat; isHomogeneous(homogeneousComponent(p, degree), degree)
+    [by generalize generalize-p]
+qed
+
+// A homogeneous polynomial loses nothing to the component of its own degree.
+theorem aHomogeneousPolynomialIsItsOwnComponent:
+  forall p: Poly; forall degree: Nat;
+    isHomogeneous(p, degree) -> homogeneousComponent(p, degree) = p
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-degree |
+        fix degree: Nat {
+          @given-p-is-homogeneous |
+            assume isHomogeneous(p, degree) {
+              @p-is-homogeneous |
+                isHomogeneous(p, degree)
+                [by hypothesis given-p-is-homogeneous]
+              @unfolded |
+                isHomogeneous(p, degree) iff
+                (forall term: Monomial;
+                   (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree))
+                [using specialize definition(isHomogeneous)(p, degree)]
+              @coefficients-have-the-degree |
+                forall term: Monomial; (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree)
+                [using tautology unfolded p-is-homogeneous]
+              @generalize-term |
+                fix term: Monomial {
+                  @component-coefficient |
+                    coeff(homogeneousComponent(p, degree), term) = selectCoeff(p, term, degree)
+                    [using specialize homogeneousComponentCoeff(p, degree, term)]
+                  @has-the-degree-or-not |
+                    hasDegree(term, degree) or (not hasDegree(term, degree))
+                    [using tautology]
+                  @when-of-degree |
+                    assume hasDegree(term, degree) {
+                      @of-degree |
+                        hasDegree(term, degree)
+                        [by hypothesis when-of-degree]
+                      @selection-keeps |
+                        selectCoeff(p, term, degree) = coeff(p, term)
+                        [using specialize selectCoeffWhenOfDegree(p, term, degree) of-degree]
+                      @conclusion-coefficient-kept |
+                        coeff(homogeneousComponent(p, degree), term) = coeff(p, term)
+                        [using chain component-coefficient selection-keeps]
+                    }
+                  @when-not-of-degree |
+                    assume not hasDegree(term, degree) {
+                      @not-of-degree |
+                        not hasDegree(term, degree)
+                        [by hypothesis when-not-of-degree]
+                      @selection-vanishes |
+                        selectCoeff(p, term, degree) = ZERO_RING
+                        [using specialize selectCoeffWhenNotOfDegree(p, term, degree) not-of-degree]
+                      @degree-at-term |
+                        (not (coeff(p, term) = ZERO_RING)) -> hasDegree(term, degree)
+                        [using specialize coefficients-have-the-degree(term)]
+                      @p-vanishes |
+                        coeff(p, term) = ZERO_RING
+                        [using tautology degree-at-term not-of-degree]
+                      @component-vanishes |
+                        coeff(homogeneousComponent(p, degree), term) = ZERO_RING
+                        [using chain component-coefficient selection-vanishes]
+                      @conclusion-coefficient-vanishes |
+                        coeff(homogeneousComponent(p, degree), term) = coeff(p, term)
+                        [using simplify component-vanishes p-vanishes]
+                    }
+                  @conclusion-coefficients-agree |
+                    coeff(homogeneousComponent(p, degree), term) = coeff(p, term)
+                    [by common_conclusion has-the-degree-or-not when-of-degree when-not-of-degree]
+                }
+              @discharge-term |
+                forall term: Monomial; coeff(homogeneousComponent(p, degree), term) = coeff(p, term)
+                [by generalize generalize-term]
+              @conclusion-component-is-p |
+                homogeneousComponent(p, degree) = p
+                [using specialize multivariate.polyExtensionality(homogeneousComponent(p, degree),
+                  p) discharge-term]
+            }
+          @homogeneity-implies-component-is-p |
+            isHomogeneous(p, degree) -> homogeneousComponent(p, degree) = p
+            [by discharge given-p-is-homogeneous]
+        }
+      @discharge-degree |
+        forall degree: Nat; isHomogeneous(p, degree) -> homogeneousComponent(p, degree) = p
+        [by generalize generalize-degree]
+    }
+  @conclusion |
+    forall p: Poly; forall degree: Nat;
+      isHomogeneous(p, degree) -> homogeneousComponent(p, degree) = p
+    [by generalize generalize-p]
+qed
+
+theorem degreeUpToZero: forall term: Monomial; degreeUpTo(term, ZERO_NAT) = ZERO_NAT
+proof
+  @conclusion |
+    forall term: Monomial; degreeUpTo(term, ZERO_NAT) = ZERO_NAT
+    [by definition(0) degreeUpTo]
+qed
+
+theorem degreeUpToSucc:
+  forall term: Monomial; forall k: Nat;
+    k != ZERO_NAT ->
+    degreeUpTo(term, k) = addNat(degreeUpTo(term, prevNat(k)), exponent(term, prevNat(k)))
+proof
+  @conclusion |
+    forall term: Monomial; forall k: Nat;
+      k != ZERO_NAT ->
+      degreeUpTo(term, k) = addNat(degreeUpTo(term, prevNat(k)), exponent(term, prevNat(k)))
+    [by definition(1) degreeUpTo]
+qed
+
+// A monomial has a degree exactly when its exponents vanish beyond some count of variables,
+// and the exponents below the count add up to the degree.
+theorem aMonomialHasADegreeExactlyWhenItsExponentsAddUpBeyondACount:
+  forall term: Monomial; forall degree: Nat;
+    hasDegree(term, degree) iff
+    (exists n: Nat;
+       (forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+       degreeUpTo(term, n) = degree)
+proof
+  @conclusion |
+    forall term: Monomial; forall degree: Nat;
+      hasDegree(term, degree) iff
+      (exists n: Nat;
+         (forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+         degreeUpTo(term, n) = degree)
+    [by definition hasDegree]
+qed
