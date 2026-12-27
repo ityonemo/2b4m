@@ -1,0 +1,701 @@
+// std/ring/polynomial/multivariate/product.b4m — THE PRODUCT OF MULTIVARIATE POLYNOMIALS.
+
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Ring = multivariate.Ring
+sort Nat = multivariate.Nat
+sort Monomial = multivariate.Monomial
+sort Poly = multivariate.Poly
+sort Set = set.Set
+sort RingMap = ring.RingMap
+
+const ZERO_RING = multivariate.ZERO_RING
+
+oper mulRing = ring.mulRing
+oper addNat = multivariate.addNat
+oper exponent = multivariate.exponent
+oper mulMonomial = multivariate.mulMonomial
+oper coeff = multivariate.coeff
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+
+pred member = set.member
+
+macro isFinite(A) = set.isFinite(A)
+
+fact mulMonomialExponent = multivariate.mulMonomialExponent
+fact mulMonomialIsCommutative = multivariate.mulMonomialIsCommutative
+fact addCancelLeftNat = peano.addCancelLeft
+
+// `a` divides `n`: some monomial completes the product.
+
+pred dividesMonomial(a: Monomial, target: Monomial) iff
+  exists b: Monomial; mulMonomial(a, b) = target
+
+// The divisors of a monomial form a finite set: a divisor has each exponent at most the
+// monomial's, and only finitely many variables carry a nonzero exponent.
+axiom aDivisorSetExists:
+  forall target: Monomial; exists Divisors: Set;
+    isFinite(Divisors) and (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target))
+
+// `f` lists the terms of the product coefficient at `n`: at `a` the term is
+// p(a)·q(b) for the complement b of a in n, and zero where a does not divide n.
+
+macro productTerm(p, q, target, a, value) =
+  (exists b: Monomial; mulMonomial(a, b) = target and value = mulRing(coeff(p, a), coeff(q, b))) or
+  ((not dividesMonomial(a, target)) and value = ZERO_RING)
+macro isProductSummands(f, p, q, target) =
+  (forall a: Monomial; productTerm(p, q, target, a, valueAt(f, a)))
+
+axiom aProductPolynomialExists:
+  forall p, q: Poly; exists r: Poly; forall Divisors: Set; forall target: Monomial;
+  forall f: RingMap;
+    isFinite(Divisors) ->
+    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+    isProductSummands(f, p, q, target) ->
+    coeff(r, target) = setSum(Divisors, f)
+
+oper mul(p: Poly, q: Poly) => Poly:
+  isFinite(Divisors) ->
+    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+    isProductSummands(f, p, q, target) ->
+    coeff(mul(p, q), target) = setSum(Divisors, f).
+  existence: aProductPolynomialExists,
+  uniqueness: theProductIsDeterminedByItsCoefficients
+
+intheory mulMonomialCancelLeft
+intheory mulMonomialCancelRight
+intheory aProductSummandsExist
+intheory mulCoeff
+
+theorem mulMonomialCancelLeft:
+  forall a, b, c: Monomial; mulMonomial(a, b) = mulMonomial(a, c) -> b = c
+proof
+  @generalize-a |
+    fix a: Monomial {
+      @generalize-b |
+        fix b: Monomial {
+          @generalize-c |
+            fix c: Monomial {
+              @given-the-products-agree |
+                assume mulMonomial(a, b) = mulMonomial(a, c) {
+                  @the-products-agree |
+                    mulMonomial(a, b) = mulMonomial(a, c)
+                    [by hypothesis given-the-products-agree]
+                  @generalize-i |
+                    fix i: Nat {
+                      @left-exponent |
+                        exponent(mulMonomial(a, b), i) = addNat(exponent(a, i), exponent(b, i))
+                        [using specialize mulMonomialExponent(a, b, i)]
+                      @right-exponent |
+                        exponent(mulMonomial(a, c), i) = addNat(exponent(a, i), exponent(c, i))
+                        [using specialize mulMonomialExponent(a, c, i)]
+                      @exponents-of-equal-products |
+                        exponent(mulMonomial(a, b), i) = exponent(mulMonomial(a, c), i)
+                        [using simplify the-products-agree]
+                      @left-exponent-flipped |
+                        addNat(exponent(a, i), exponent(b, i)) = exponent(mulMonomial(a, b), i)
+                        [by symmetry left-exponent]
+                      @the-sums-agree |
+                        addNat(exponent(a, i), exponent(b, i)) =
+                          addNat(exponent(a, i), exponent(c, i))
+                        [using chain left-exponent-flipped exponents-of-equal-products
+                          right-exponent]
+                      @conclusion-the-exponents-agree |
+                        exponent(b, i) = exponent(c, i)
+                        [using specialize addCancelLeftNat(exponent(a, i), exponent(b, i),
+                          exponent(c, i)) the-sums-agree]
+                    }
+                  @discharge-i |
+                    forall i: Nat; exponent(b, i) = exponent(c, i)
+                    [by generalize generalize-i]
+                  @conclusion-b-is-c |
+                    b = c
+                    [using specialize multivariate.monomialExtensionality(b, c) discharge-i]
+                }
+              @conclusion-equal-products-imply-equal-complements |
+                mulMonomial(a, b) = mulMonomial(a, c) -> b = c
+                [by discharge given-the-products-agree]
+            }
+          @conclusion-cancellation-at-a-and-b |
+            forall c: Monomial; mulMonomial(a, b) = mulMonomial(a, c) -> b = c
+            [by generalize generalize-c]
+        }
+      @conclusion-cancellation-at-a |
+        forall b, c: Monomial; mulMonomial(a, b) = mulMonomial(a, c) -> b = c
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Monomial; mulMonomial(a, b) = mulMonomial(a, c) -> b = c
+    [by generalize generalize-a]
+qed
+
+// The term of the product coefficient at `a` is single valued: where `a` divides `n` the
+// complement is unique by cancellation, and where it does not the term is zero.
+lemma theProductTermIsSingleValued:
+  forall p, q: Poly; forall target, a: Monomial; exists value: Ring;
+    productTerm(p, q, target, a, value) and
+    (forall other_value: Ring; productTerm(p, q, target, a, other_value) -> value = other_value)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-target |
+            fix target: Monomial {
+              @generalize-a |
+                fix a: Monomial {
+                  @divides-unfolded |
+                    dividesMonomial(a, target) iff (exists b: Monomial; mulMonomial(a, b) = target)
+                    [using specialize definition(dividesMonomial)(a, target)]
+                  @divides-or-not |
+                    dividesMonomial(a, target) or (not dividesMonomial(a, target))
+                    [using tautology]
+                  @when-divides |
+                    assume dividesMonomial(a, target) {
+                      @a-divides-target |
+                        dividesMonomial(a, target)
+                        [by hypothesis when-divides]
+                      @the-complement-exists |
+                        exists b: Monomial; mulMonomial(a, b) = target
+                        [using tautology divides-unfolded a-divides-target]
+                      @with-complement-b |
+                        unpack b: Monomial from the-complement-exists {
+                          @a-times-b |
+                            mulMonomial(a, b) = target
+                            [by hypothesis with-complement-b]
+                          @the-term-is-the-product |
+                            mulRing(coeff(p, a), coeff(q, b)) = mulRing(coeff(p, a), coeff(q, b))
+                            [by reflexivity]
+                          @the-term-has-the-complement |
+                            mulMonomial(a, b) = target and
+                            mulRing(coeff(p, a), coeff(q, b)) = mulRing(coeff(p, a), coeff(q, b))
+                            [by both a-times-b the-term-is-the-product]
+                          @the-complement-witnesses-the-term |
+                            exists b2: Monomial;
+                              mulMonomial(a, b2) = target and
+                              mulRing(coeff(p, a), coeff(q, b)) = mulRing(coeff(p, a), coeff(q, b2))
+                            [by witness(b) the-term-has-the-complement]
+                          @the-term-holds |
+                            productTerm(p, q, target, a, mulRing(coeff(p, a), coeff(q, b)))
+                            [using tautology the-complement-witnesses-the-term]
+                          @generalize-other-value |
+                            fix other_value: Ring {
+                              @given-the-other-term-holds |
+                                assume productTerm(p, q, target, a, other_value) {
+                                  @the-other-term-holds |
+                                    productTerm(p, q, target, a, other_value)
+                                    [by hypothesis given-the-other-term-holds]
+                                  @other-term-splits |
+                                    (exists b3: Monomial;
+                                       mulMonomial(a, b3) = target and
+                                       other_value = mulRing(coeff(p, a), coeff(q, b3))) or
+                                    ((not dividesMonomial(a, target)) and other_value = ZERO_RING)
+                                    [using tautology the-other-term-holds]
+                                  @when-the-other-has-a-complement |
+                                    assume exists b3: Monomial;
+                                        mulMonomial(a, b3) = target and
+                                        other_value = mulRing(coeff(p, a), coeff(q, b3)) {
+                                      @the-other-complement-exists |
+                                        exists b3: Monomial;
+                                          mulMonomial(a, b3) = target and
+                                          other_value = mulRing(coeff(p, a), coeff(q, b3))
+                                        [by hypothesis when-the-other-has-a-complement]
+                                      @with-other-complement-b3 |
+                                        unpack b3: Monomial from the-other-complement-exists {
+                                          @the-other-complement-facts |
+                                            mulMonomial(a, b3) = target and
+                                            other_value = mulRing(coeff(p, a), coeff(q, b3))
+                                            [by hypothesis with-other-complement-b3]
+                                          @a-times-b3 |
+                                            mulMonomial(a, b3) = target
+                                            [using tautology the-other-complement-facts]
+                                          @the-other-value |
+                                            other_value = mulRing(coeff(p, a), coeff(q, b3))
+                                            [using tautology the-other-complement-facts]
+                                          @the-products-agree |
+                                            mulMonomial(a, b3) = mulMonomial(a, b)
+                                            [using simplify a-times-b3 a-times-b]
+                                          @the-complements-agree |
+                                            b3 = b
+                                            [using specialize mulMonomialCancelLeft(a, b3, b)
+                                              the-products-agree]
+                                          @conclusion-the-values-agree-from-the-complement |
+                                            mulRing(coeff(p, a), coeff(q, b)) = other_value
+                                            [using simplify the-other-value the-complements-agree]
+                                        }
+                                      @conclusion-the-values-agree-from-a-complement |
+                                        mulRing(coeff(p, a), coeff(q, b)) = other_value
+                                        [by unpacked with-other-complement-b3]
+                                    }
+                                  @when-the-other-is-zero |
+                                    assume (not dividesMonomial(a, target)) and
+                                      other_value = ZERO_RING {
+                                      @the-other-is-zero |
+                                        (not dividesMonomial(a, target)) and other_value = ZERO_RING
+                                        [by hypothesis when-the-other-is-zero]
+                                      @conclusion-contradiction |
+                                        mulRing(coeff(p, a), coeff(q, b)) = other_value
+                                        [using tautology the-other-is-zero a-divides-target]
+                                    }
+                                  @conclusion-the-values-agree |
+                                    mulRing(coeff(p, a), coeff(q, b)) = other_value
+                                    [by common_conclusion other-term-splits
+                                      when-the-other-has-a-complement when-the-other-is-zero]
+                                }
+                              @other-term-holds-implies-values-agree |
+                                productTerm(p, q, target, a, other_value) ->
+                                mulRing(coeff(p, a), coeff(q, b)) = other_value
+                                [by discharge given-the-other-term-holds]
+                            }
+                          @discharge-other-value |
+                            forall other_value: Ring;
+                              productTerm(p, q, target, a, other_value) ->
+                              mulRing(coeff(p, a), coeff(q, b)) = other_value
+                            [by generalize generalize-other-value]
+                          @both-halves |
+                            productTerm(p, q, target, a, mulRing(coeff(p, a), coeff(q, b))) and
+                            (forall other_value: Ring;
+                               productTerm(p, q, target, a, other_value) ->
+                               mulRing(coeff(p, a), coeff(q, b)) = other_value)
+                            [by both the-term-holds discharge-other-value]
+                          @conclusion-single-valued-with-the-complement |
+                            exists value: Ring;
+                              productTerm(p, q, target, a, value) and
+                              (forall other_value: Ring;
+                                 productTerm(p, q, target, a, other_value) -> value = other_value)
+                            [by witness(mulRing(coeff(p, a), coeff(q, b))) both-halves]
+                        }
+                      @conclusion-single-valued-where-divides |
+                        exists value: Ring;
+                          productTerm(p, q, target, a, value) and
+                          (forall other_value: Ring;
+                             productTerm(p, q, target, a, other_value) -> value = other_value)
+                        [by unpacked with-complement-b]
+                    }
+                  @when-does-not-divide |
+                    assume not dividesMonomial(a, target) {
+                      @a-does-not-divide-target |
+                        not dividesMonomial(a, target)
+                        [by hypothesis when-does-not-divide]
+                      @zero-is-zero |
+                        ZERO_RING = ZERO_RING
+                        [by reflexivity]
+                      @the-zero-term-holds |
+                        productTerm(p, q, target, a, ZERO_RING)
+                        [using tautology a-does-not-divide-target zero-is-zero]
+                      @generalize-other-value2 |
+                        fix other_value2: Ring {
+                          @given-the-other-term-holds |
+                            assume productTerm(p, q, target, a, other_value2) {
+                              @the-other-term-holds |
+                                productTerm(p, q, target, a, other_value2)
+                                [by hypothesis given-the-other-term-holds]
+                              @other-term-splits |
+                                (exists b5: Monomial;
+                                   mulMonomial(a, b5) = target and
+                                   other_value2 = mulRing(coeff(p, a), coeff(q, b5))) or
+                                ((not dividesMonomial(a, target)) and other_value2 = ZERO_RING)
+                                [using tautology the-other-term-holds]
+                              @when-the-other-has-a-complement |
+                                assume exists b5: Monomial;
+                                    mulMonomial(a, b5) = target and
+                                    other_value2 = mulRing(coeff(p, a), coeff(q, b5)) {
+                                  @the-other-complement-exists |
+                                    exists b5: Monomial;
+                                      mulMonomial(a, b5) = target and
+                                      other_value2 = mulRing(coeff(p, a), coeff(q, b5))
+                                    [by hypothesis when-the-other-has-a-complement]
+                                  @with-other-complement-b5 |
+                                    unpack b5: Monomial from the-other-complement-exists {
+                                      @the-other-complement-facts |
+                                        mulMonomial(a, b5) = target and
+                                        other_value2 = mulRing(coeff(p, a), coeff(q, b5))
+                                        [by hypothesis with-other-complement-b5]
+                                      @a-times-b5 |
+                                        mulMonomial(a, b5) = target
+                                        [using tautology the-other-complement-facts]
+                                      @the-complement-exists-again |
+                                        exists b4: Monomial; mulMonomial(a, b4) = target
+                                        [by witness(b5) a-times-b5]
+                                      @conclusion-contradiction |
+                                        ZERO_RING = other_value2
+                                        [using tautology divides-unfolded
+                                          the-complement-exists-again a-does-not-divide-target]
+                                    }
+                                  @conclusion-the-values-agree-from-a-complement |
+                                    ZERO_RING = other_value2
+                                    [by unpacked with-other-complement-b5]
+                                }
+                              @when-the-other-is-zero |
+                                assume (not dividesMonomial(a, target)) and
+                                  other_value2 = ZERO_RING {
+                                  @the-other-is-zero |
+                                    (not dividesMonomial(a, target)) and other_value2 = ZERO_RING
+                                    [by hypothesis when-the-other-is-zero]
+                                  @zero-is-the-other-value |
+                                    other_value2 = ZERO_RING
+                                    [using tautology the-other-is-zero]
+                                  @conclusion-the-values-agree-at-zero |
+                                    ZERO_RING = other_value2
+                                    [by symmetry zero-is-the-other-value]
+                                }
+                              @conclusion-the-values-agree |
+                                ZERO_RING = other_value2
+                                [by common_conclusion other-term-splits
+                                  when-the-other-has-a-complement when-the-other-is-zero]
+                            }
+                          @other-term-holds-implies-values-agree |
+                            productTerm(p, q, target, a, other_value2) -> ZERO_RING = other_value2
+                            [by discharge given-the-other-term-holds]
+                        }
+                      @discharge-other-value2 |
+                        forall other_value2: Ring;
+                          productTerm(p, q, target, a, other_value2) -> ZERO_RING = other_value2
+                        [by generalize generalize-other-value2]
+                      @both-halves |
+                        productTerm(p, q, target, a, ZERO_RING) and
+                        (forall other_value2: Ring;
+                           productTerm(p, q, target, a, other_value2) -> ZERO_RING = other_value2)
+                        [by both the-zero-term-holds discharge-other-value2]
+                      @conclusion-single-valued-where-it-does-not-divide |
+                        exists value: Ring;
+                          productTerm(p, q, target, a, value) and
+                          (forall other_value2: Ring;
+                             productTerm(p, q, target, a, other_value2) -> value = other_value2)
+                        [by witness(ZERO_RING) both-halves]
+                    }
+                  @conclusion-single-valued |
+                    exists value: Ring;
+                      productTerm(p, q, target, a, value) and
+                      (forall other_value: Ring;
+                         productTerm(p, q, target, a, other_value) -> value = other_value)
+                    [by common_conclusion divides-or-not when-divides when-does-not-divide]
+                }
+              @discharge-a |
+                forall a: Monomial; exists value: Ring;
+                  productTerm(p, q, target, a, value) and
+                  (forall other_value: Ring;
+                     productTerm(p, q, target, a, other_value) -> value = other_value)
+                [by generalize generalize-a]
+            }
+          @discharge-target |
+            forall target, a: Monomial; exists value: Ring;
+              productTerm(p, q, target, a, value) and
+              (forall other_value: Ring;
+                 productTerm(p, q, target, a, other_value) -> value = other_value)
+            [by generalize generalize-target]
+        }
+      @discharge-q |
+        forall q: Poly; forall target, a: Monomial; exists value: Ring;
+          productTerm(p, q, target, a, value) and
+          (forall other_value: Ring;
+             productTerm(p, q, target, a, other_value) -> value = other_value)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall target, a: Monomial; exists value: Ring;
+      productTerm(p, q, target, a, value) and
+      (forall other_value: Ring; productTerm(p, q, target, a, other_value) -> value = other_value)
+    [by generalize generalize-p]
+qed
+
+// A map listing the terms of the product coefficient exists, at every polynomial pair and monomial.
+theorem aProductSummandsExist:
+  forall p, q: Poly; forall target: Monomial; exists f: RingMap; isProductSummands(f, p, q, target)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-target |
+            fix target: Monomial {
+              @every-term-is-single-valued |
+                forall a: Monomial; exists value: Ring;
+                  productTerm(p, q, target, a, value) and
+                  (forall other_value: Ring;
+                     productTerm(p, q, target, a, other_value) -> value = other_value)
+                [using specialize theProductTermIsSingleValued(p, q, target)]
+              @conclusion-the-summands-exist |
+                exists f: RingMap; isProductSummands(f, p, q, target)
+                [using instantiation ring.ringMapFromSpec(
+                  (fun a: Monomial, value: Ring => productTerm(p, q, target, a, value)))
+                  every-term-is-single-valued]
+            }
+          @discharge-target |
+            forall target: Monomial; exists f: RingMap; isProductSummands(f, p, q, target)
+            [by generalize generalize-target]
+        }
+      @discharge-q |
+        forall q: Poly; forall target: Monomial; exists f: RingMap;
+          isProductSummands(f, p, q, target)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall target: Monomial; exists f: RingMap;
+      isProductSummands(f, p, q, target)
+    [by generalize generalize-p]
+qed
+
+// Two polynomials with the product coefficients are equal: at each monomial the divisor set and
+// the term map exist, and both coefficients are the one sum.
+lemma theProductIsDeterminedByItsCoefficients:
+  forall p, q: Poly; forall r1, r2: Poly;
+    (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+       isFinite(Divisors) ->
+       (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+       isProductSummands(f, p, q, target) ->
+       coeff(r1, target) = setSum(Divisors, f)) ->
+    (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+       isFinite(Divisors) ->
+       (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+       isProductSummands(f, p, q, target) ->
+       coeff(r2, target) = setSum(Divisors, f)) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-r1 |
+            fix r1: Poly {
+              @generalize-r2 |
+                fix r2: Poly {
+                  @given-r1-has-the-product-coefficients |
+                    assume forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                        isFinite(Divisors) ->
+                        (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                        isProductSummands(f, p, q, target) ->
+                        coeff(r1, target) = setSum(Divisors, f) {
+                      @given-r2-has-the-product-coefficients |
+                        assume forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                            isFinite(Divisors) ->
+                            (forall a: Monomial;
+                               member(a, Divisors) iff dividesMonomial(a, target)) ->
+                            isProductSummands(f, p, q, target) ->
+                            coeff(r2, target) = setSum(Divisors, f) {
+                          @r1-is-specified |
+                            forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                              isFinite(Divisors) ->
+                              (forall a: Monomial;
+                                 member(a, Divisors) iff dividesMonomial(a, target)) ->
+                              isProductSummands(f, p, q, target) ->
+                              coeff(r1, target) = setSum(Divisors, f)
+                            [by hypothesis given-r1-has-the-product-coefficients]
+                          @r2-is-specified |
+                            forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                              isFinite(Divisors) ->
+                              (forall a: Monomial;
+                                 member(a, Divisors) iff dividesMonomial(a, target)) ->
+                              isProductSummands(f, p, q, target) ->
+                              coeff(r2, target) = setSum(Divisors, f)
+                            [by hypothesis given-r2-has-the-product-coefficients]
+                          @generalize-target |
+                            fix target: Monomial {
+                              @divisor-set-exists |
+                                exists Divisors: Set;
+                                  isFinite(Divisors) and
+                                  (forall a: Monomial;
+                                     member(a, Divisors) iff dividesMonomial(a, target))
+                                [using specialize aDivisorSetExists(target)]
+                              @with-divisor-set-divisors |
+                                unpack Divisors: Set from divisor-set-exists {
+                                  @the-divisor-set-facts |
+                                    isFinite(Divisors) and
+                                    (forall a: Monomial;
+                                       member(a, Divisors) iff dividesMonomial(a, target))
+                                    [by hypothesis with-divisor-set-divisors]
+                                  @the-divisor-set-is-finite |
+                                    isFinite(Divisors)
+                                    [using tautology the-divisor-set-facts]
+                                  @the-divisor-set-lists-the-divisors |
+                                    forall a: Monomial;
+                                      member(a, Divisors) iff dividesMonomial(a, target)
+                                    [using tautology the-divisor-set-facts]
+                                  @summand-map-exists |
+                                    exists f: RingMap; isProductSummands(f, p, q, target)
+                                    [using specialize aProductSummandsExist(p, q, target)]
+                                  @with-summand-map-f |
+                                    unpack f: RingMap from summand-map-exists {
+                                      @the-summands-list-the-terms |
+                                        isProductSummands(f, p, q, target)
+                                        [by hypothesis with-summand-map-f]
+                                      @r1-at-target |
+                                        coeff(r1, target) = setSum(Divisors, f)
+                                        [using specialize r1-is-specified(Divisors, target, f)
+                                          the-divisor-set-is-finite the-divisor-set-lists-the-divisors
+                                          the-summands-list-the-terms]
+                                      @r2-at-target |
+                                        coeff(r2, target) = setSum(Divisors, f)
+                                        [using specialize r2-is-specified(Divisors, target, f)
+                                          the-divisor-set-is-finite the-divisor-set-lists-the-divisors
+                                          the-summands-list-the-terms]
+                                      @conclusion-the-coefficients-agree-from-the-summands |
+                                        coeff(r1, target) = coeff(r2, target)
+                                        [using simplify r1-at-target r2-at-target]
+                                    }
+                                  @conclusion-the-coefficients-agree-from-the-divisor-set |
+                                    coeff(r1, target) = coeff(r2, target)
+                                    [by unpacked with-summand-map-f]
+                                }
+                              @conclusion-the-coefficients-agree |
+                                coeff(r1, target) = coeff(r2, target)
+                                [by unpacked with-divisor-set-divisors]
+                            }
+                          @discharge-target |
+                            forall target: Monomial; coeff(r1, target) = coeff(r2, target)
+                            [by generalize generalize-target]
+                          @conclusion-the-polynomials-agree |
+                            r1 = r2
+                            [using specialize multivariate.polyExtensionality(r1, r2)
+                              discharge-target]
+                        }
+                      @conclusion-given-r2 |
+                        (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                           isFinite(Divisors) ->
+                           (forall a: Monomial;
+                              member(a, Divisors) iff dividesMonomial(a, target)) ->
+                           isProductSummands(f, p, q, target) ->
+                           coeff(r2, target) = setSum(Divisors, f)) ->
+                        r1 = r2
+                        [by discharge given-r2-has-the-product-coefficients]
+                    }
+                  @conclusion-given-r1 |
+                    (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                       isFinite(Divisors) ->
+                       (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                       isProductSummands(f, p, q, target) ->
+                       coeff(r1, target) = setSum(Divisors, f)) ->
+                    (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                       isFinite(Divisors) ->
+                       (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                       isProductSummands(f, p, q, target) ->
+                       coeff(r2, target) = setSum(Divisors, f)) ->
+                    r1 = r2
+                    [by discharge given-r1-has-the-product-coefficients]
+                }
+              @discharge-r2 |
+                forall r2: Poly;
+                  (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                     isFinite(Divisors) ->
+                     (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                     isProductSummands(f, p, q, target) ->
+                     coeff(r1, target) = setSum(Divisors, f)) ->
+                  (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                     isFinite(Divisors) ->
+                     (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                     isProductSummands(f, p, q, target) ->
+                     coeff(r2, target) = setSum(Divisors, f)) ->
+                  r1 = r2
+                [by generalize generalize-r2]
+            }
+          @discharge-r1 |
+            forall r1, r2: Poly;
+              (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                 isFinite(Divisors) ->
+                 (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                 isProductSummands(f, p, q, target) ->
+                 coeff(r1, target) = setSum(Divisors, f)) ->
+              (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+                 isFinite(Divisors) ->
+                 (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                 isProductSummands(f, p, q, target) ->
+                 coeff(r2, target) = setSum(Divisors, f)) ->
+              r1 = r2
+            [by generalize generalize-r1]
+        }
+      @discharge-q |
+        forall q: Poly; forall r1, r2: Poly;
+          (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+             isFinite(Divisors) ->
+             (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+             isProductSummands(f, p, q, target) ->
+             coeff(r1, target) = setSum(Divisors, f)) ->
+          (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+             isFinite(Divisors) ->
+             (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+             isProductSummands(f, p, q, target) ->
+             coeff(r2, target) = setSum(Divisors, f)) ->
+          r1 = r2
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall r1, r2: Poly;
+      (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+         isFinite(Divisors) ->
+         (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+         isProductSummands(f, p, q, target) ->
+         coeff(r1, target) = setSum(Divisors, f)) ->
+      (forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+         isFinite(Divisors) ->
+         (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+         isProductSummands(f, p, q, target) ->
+         coeff(r2, target) = setSum(Divisors, f)) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+// The coefficient of a product at a monomial is the sum, over the divisors of the monomial, of
+// the first factor's coefficient at the divisor times the second factor's at the complement.
+theorem mulCoeff:
+  forall p, q: Poly; forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+    isFinite(Divisors) ->
+    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+    isProductSummands(f, p, q, target) ->
+    coeff(mul(p, q), target) = setSum(Divisors, f)
+proof
+  @conclusion |
+    forall p, q: Poly; forall Divisors: Set; forall target: Monomial; forall f: RingMap;
+      isFinite(Divisors) ->
+      (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+      isProductSummands(f, p, q, target) ->
+      coeff(mul(p, q), target) = setSum(Divisors, f)
+    [by definition mul]
+qed
+
+theorem mulMonomialCancelRight:
+  forall a, b, c: Monomial; mulMonomial(b, a) = mulMonomial(c, a) -> b = c
+proof
+  @generalize-a |
+    fix a: Monomial {
+      @generalize-b |
+        fix b: Monomial {
+          @generalize-c |
+            fix c: Monomial {
+              @given-the-products-agree |
+                assume mulMonomial(b, a) = mulMonomial(c, a) {
+                  @the-products-agree |
+                    mulMonomial(b, a) = mulMonomial(c, a)
+                    [by hypothesis given-the-products-agree]
+                  @left-commuted |
+                    mulMonomial(a, b) = mulMonomial(b, a)
+                    [using specialize mulMonomialIsCommutative(a, b)]
+                  @right-commuted |
+                    mulMonomial(c, a) = mulMonomial(a, c)
+                    [using specialize mulMonomialIsCommutative(c, a)]
+                  @the-commuted-products-agree |
+                    mulMonomial(a, b) = mulMonomial(a, c)
+                    [using chain left-commuted the-products-agree right-commuted]
+                  @conclusion-b-is-c |
+                    b = c
+                    [using specialize mulMonomialCancelLeft(a, b, c) the-commuted-products-agree]
+                }
+              @conclusion-equal-products-imply-equal-factors |
+                mulMonomial(b, a) = mulMonomial(c, a) -> b = c
+                [by discharge given-the-products-agree]
+            }
+          @conclusion-cancellation-at-a-and-b |
+            forall c: Monomial; mulMonomial(b, a) = mulMonomial(c, a) -> b = c
+            [by generalize generalize-c]
+        }
+      @conclusion-cancellation-at-a |
+        forall b, c: Monomial; mulMonomial(b, a) = mulMonomial(c, a) -> b = c
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Monomial; mulMonomial(b, a) = mulMonomial(c, a) -> b = c
+    [by generalize generalize-a]
+qed
