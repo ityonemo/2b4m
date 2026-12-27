@@ -1,0 +1,1335 @@
+// std/field/polynomial/cyclotomic/power-minus-one.b4m — Xⁿ − 1 is the product of X − root^j over
+// the exponents j = 1, ..., n when root is a primitive n-th root of unity.
+//
+// A primitive n-th root here is a field element `root` with root^n = 1 and root^k != 1 for every
+// 0 < k < n. The linear factors X − root^j for 1 <= j <= n are the factors of
+// `cyclotomicProduct(root, 1, n)`, since every exponent is coprime to 1. Each root^j is a zero of
+// Xⁿ − 1, and the powers root^1, ..., root^n are distinct, so peeling the linear factors off Xⁿ − 1
+// one at a time leaves a nonzero constant, which is one by comparing leading coefficients.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory field_power <<< "std/field/power.b4m"
+theory cyclotomic <<< "std/field/polynomial/cyclotomic.b4m"
+theory totient <<< "std/integer/totient.b4m"
+theory zero_count <<< "std/field/polynomial/zero-count.b4m"
+theory power_minus_one <<< "std/field/root-of-unity/power-minus-one.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ONE_FIELD = field_poly.ONE_FIELD
+const ZERO_POLY = field_poly.ZERO
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper monomial = field_poly.monomial
+oper mul = field_poly.mul
+oper coeff = field_poly.coeff
+oper power = field_poly.power
+oper mulField = field.mul
+oper addNat = peano.add
+oper succNat = peano.succ
+oper gcdNat = peano.gcd
+oper coprimeCount = totient.coprimeCount
+oper cyclotomicProduct = cyclotomic.cyclotomicProduct
+oper cyclotomicFactor = cyclotomic.cyclotomicFactor
+
+macro linear(root) = field_poly.linear(root)
+macro powerMinusOne(n) = power_minus_one.powerMinusOne(n)
+
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred isZeroOf = field_poly.isZeroOf
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+
+fact gcdDividesBothNat = peano.gcdDividesBoth
+fact dividesOneIsOneNat = peano.dividesOneIsOne
+fact succNotZeroNat = peano.succNotZero
+fact zeroOrPositiveNat = peano.zeroOrPositive
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact aSuccessorBoundIsAStrictBoundNat = peano.aSuccessorBoundIsAStrictBound
+fact addZeroRightNat = peano.addZeroRight
+fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
+fact addZeroLeftNat = peano.addZeroLeft
+fact polyExtensionality = field_poly.polyExtensionality
+fact theProductsLeadingCoefficient = field_poly.theProductsLeadingCoefficient
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact monomialCoeffElsewhere = field_poly.monomialCoeffElsewhere
+fact mulIsCommutative = field_poly.mulIsCommutative
+fact mulOneLeftField = field.mulOneLeft
+fact mulLeftSwap = field_poly.mulLeftSwap
+fact mulIsAssociative = field_poly.mulIsAssociative
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact aZeroPeelsOffALinearFactor = zero_count.aZeroPeelsOffALinearFactor
+fact anotherZeroIsAZeroOfTheCofactor = zero_count.anotherZeroIsAZeroOfTheCofactor
+fact aZeroOfThePowerMinusOneHasItsPowerEqualToOne = power_minus_one.aZeroOfThePowerMinusOneHasItsPowerEqualToOne
+fact thePowerMinusOneIsNonzero = power_minus_one.thePowerMinusOneIsNonzero
+fact thePowerMinusOneHasTheDegreeBound = power_minus_one.thePowerMinusOneHasTheDegreeBound
+fact theLeadingCoefficientOfThePowerMinusOneIsOne = power_minus_one.theLeadingCoefficientOfThePowerMinusOneIsOne
+fact lessOrEqualIsGapExistentialNat = peano.lessOrEqualIsGapExistential
+fact lessThanToLessOrEqualNat = peano.lessThanToLessOrEqual
+fact powerAtNaturalAdd = field_power.powerAtNaturalAdd
+fact powerAtNaturalMul = field_power.powerAtNaturalMul
+fact powerAtNaturalOfOne = field_power.powerAtNaturalOfOne
+fact mulZeroLeft = field.mulZeroLeft
+fact oneNotZero = field.oneNotZero
+fact cancelMulLeft = field.cancelMulLeft
+fact mulOneRight = field.mulOneRight
+fact aCoprimeSuccessorRaisesTheCountByOne = totient.aCoprimeSuccessorRaisesTheCountByOne
+fact theCyclotomicProductIsMonicOfTheCoprimeCount = cyclotomic.theCyclotomicProductIsMonicOfTheCoprimeCount
+fact aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor = cyclotomic.aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor
+fact aCyclotomicFactorAtACoprimeExponentIsLinear = cyclotomic.aCyclotomicFactorAtACoprimeExponentIsLinear
+
+// What this file proves:
+
+intheory thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot
+
+// Every exponent is coprime to one.
+lemma theGcdWithOneIsOne: forall a: Nat; gcdNat(a, ONE_NAT) = ONE_NAT
+proof
+  @generalize-a |
+    fix a: Nat {
+      @the-gcd-divides-both |
+        peano.divides(gcdNat(a, ONE_NAT), a) and peano.divides(gcdNat(a, ONE_NAT), ONE_NAT)
+        [using specialize gcdDividesBothNat(a, ONE_NAT)]
+      @the-gcd-divides-one |
+        peano.divides(gcdNat(a, ONE_NAT), ONE_NAT)
+        [using tautology the-gcd-divides-both]
+      @conclusion-the-gcd-is-one |
+        gcdNat(a, ONE_NAT) = ONE_NAT
+        [using specialize dividesOneIsOneNat(gcdNat(a, ONE_NAT)) the-gcd-divides-one]
+    }
+  @conclusion |
+    forall a: Nat; gcdNat(a, ONE_NAT) = ONE_NAT
+    [by generalize generalize-a]
+qed
+
+// The count of the exponents up to k coprime to one is k.
+lemma theCountCoprimeToOneIsTheBound: forall k: Nat; coprimeCount(ONE_NAT, k) = k
+proof
+  @the-count-at-zero |
+    forall n: Nat; coprimeCount(n, ZERO_NAT) = ZERO_NAT
+    [by definition(0) coprimeCount]
+  @base-case |
+    coprimeCount(ONE_NAT, ZERO_NAT) = ZERO_NAT
+    [using specialize the-count-at-zero(ONE_NAT)]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume coprimeCount(ONE_NAT, k) = k {
+          @inductive-hypothesis |
+            coprimeCount(ONE_NAT, k) = k
+            [by hypothesis given-inductive-hypothesis]
+          @the-gcd-is-one |
+            gcdNat(succNat(k), ONE_NAT) = ONE_NAT
+            [using specialize theGcdWithOneIsOne(succNat(k))]
+          @the-count-at-the-successor |
+            coprimeCount(ONE_NAT, succNat(k)) = succNat(coprimeCount(ONE_NAT, k))
+            [using specialize aCoprimeSuccessorRaisesTheCountByOne(ONE_NAT, k) the-gcd-is-one]
+          @conclusion-the-count-at-the-successor-bound |
+            coprimeCount(ONE_NAT, succNat(k)) = succNat(k)
+            [using simplify the-count-at-the-successor inductive-hypothesis]
+        }
+      @induction-step-at-k |
+        coprimeCount(ONE_NAT, k) = k -> coprimeCount(ONE_NAT, succNat(k)) = succNat(k)
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat; coprimeCount(ONE_NAT, k) = k -> coprimeCount(ONE_NAT, succNat(k)) = succNat(k)
+    [by generalize induction-step]
+  @conclusion |
+    forall k: Nat; coprimeCount(ONE_NAT, k) = k
+    [using instantiation peano.induction((fun k: Nat => coprimeCount(ONE_NAT, k) = k)) base-case
+      induction-step-for-all-k]
+qed
+
+// The product up to k is monic of degree k.
+lemma theProductOverTheExponentsIsMonicOfTheBound:
+  forall root: Field; forall k: Nat;
+    hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, k), k) and
+    coeff(cyclotomicProduct(root, ONE_NAT, k), k) = ONE_FIELD
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-k |
+        fix k: Nat {
+          @the-product-is-monic |
+            hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, k), coprimeCount(ONE_NAT, k)) and
+            coeff(cyclotomicProduct(root, ONE_NAT, k), coprimeCount(ONE_NAT, k)) = ONE_FIELD
+            [using specialize theCyclotomicProductIsMonicOfTheCoprimeCount(root, ONE_NAT, k)]
+          @the-count-is-the-bound |
+            coprimeCount(ONE_NAT, k) = k
+            [using specialize theCountCoprimeToOneIsTheBound(k)]
+          @conclusion-the-product-is-monic-of-the-bound |
+            hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, k), k) and
+            coeff(cyclotomicProduct(root, ONE_NAT, k), k) = ONE_FIELD
+            [by rewrite the-count-is-the-bound the-product-is-monic]
+        }
+      @discharge-k |
+        forall k: Nat;
+          hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, k), k) and
+          coeff(cyclotomicProduct(root, ONE_NAT, k), k) = ONE_FIELD
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall root: Field; forall k: Nat;
+      hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, k), k) and
+      coeff(cyclotomicProduct(root, ONE_NAT, k), k) = ONE_FIELD
+    [by generalize generalize-root]
+qed
+
+// The product at the successor multiplies in the linear factor at the next power.
+lemma theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor:
+  forall root: Field; forall k: Nat;
+    cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+      mul(linear(power(root, succNat(k))), cyclotomicProduct(root, ONE_NAT, k))
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-k |
+        fix k: Nat {
+          @the-recursion-arm |
+            cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+              mul(cyclotomicFactor(root, ONE_NAT, succNat(k)), cyclotomicProduct(root, ONE_NAT, k))
+            [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(root,
+              ONE_NAT, k)]
+          @the-gcd-is-one |
+            gcdNat(succNat(k), ONE_NAT) = ONE_NAT
+            [using specialize theGcdWithOneIsOne(succNat(k))]
+          @the-factor-is-linear |
+            cyclotomicFactor(root, ONE_NAT, succNat(k)) = linear(power(root, succNat(k)))
+            [using specialize aCyclotomicFactorAtACoprimeExponentIsLinear(root, ONE_NAT, succNat(k))
+              the-gcd-is-one]
+          @conclusion-the-product-at-the-successor |
+            cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+              mul(linear(power(root, succNat(k))), cyclotomicProduct(root, ONE_NAT, k))
+            [by rewrite the-factor-is-linear the-recursion-arm]
+        }
+      @discharge-k |
+        forall k: Nat;
+          cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+            mul(linear(power(root, succNat(k))), cyclotomicProduct(root, ONE_NAT, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall root: Field; forall k: Nat;
+      cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+        mul(linear(power(root, succNat(k))), cyclotomicProduct(root, ONE_NAT, k))
+    [by generalize generalize-root]
+qed
+
+// A primitive root of order n has n as its least positive exponent giving one.
+
+pred isAPrimitiveRoot(root: Field, n: Nat) iff
+  (n != ZERO_NAT and
+   power(root, n) = ONE_FIELD and
+   (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+
+// A power up to the order is nonzero: its product with the rest of the order is one.
+lemma thePowersUpToTheOrderAreNonzero:
+  forall root: Field; forall n: Nat;
+    isAPrimitiveRoot(root, n) -> forall i: Nat; lessOrEqualNat(i, n) -> power(root, i) != ZERO_FIELD
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, n) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, n)
+                [by hypothesis given-the-root-is-primitive]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE_FIELD and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @the-power-at-the-order |
+                power(root, n) = ONE_FIELD
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-is-at-most-the-order |
+                    assume lessOrEqualNat(i, n) {
+                      @i-is-at-most-the-order |
+                        lessOrEqualNat(i, n)
+                        [by hypothesis given-i-is-at-most-the-order]
+                      @the-gap-characterization |
+                        lessOrEqualNat(i, n) iff (exists gap: Nat; addNat(i, gap) = n)
+                        [using specialize lessOrEqualIsGapExistentialNat(i, n)]
+                      @the-gap-exists |
+                        exists gap: Nat; addNat(i, gap) = n
+                        [using tautology the-gap-characterization i-is-at-most-the-order]
+                      @with-witness-remainder |
+                        unpack remainder: Nat from the-gap-exists {
+                          @the-sum-is-the-order |
+                            addNat(i, remainder) = n
+                            [by hypothesis with-witness-remainder]
+                          @the-powers-multiply |
+                            mulField(power(root, i), power(root, remainder)) =
+                              power(root, addNat(i, remainder))
+                            [using specialize powerAtNaturalAdd(root, i, remainder)]
+                          @the-product-is-one |
+                            mulField(power(root, i), power(root, remainder)) = ONE_FIELD
+                            [using simplify the-powers-multiply the-sum-is-the-order
+                              the-power-at-the-order]
+                          @given-the-power-vanishes |
+                            assume power(root, i) = ZERO_FIELD {
+                              @the-power-vanishes |
+                                power(root, i) = ZERO_FIELD
+                                [by hypothesis given-the-power-vanishes]
+                              @the-product-vanishes |
+                                mulField(ZERO_FIELD, power(root, remainder)) = ZERO_FIELD
+                                [using specialize mulZeroLeft(power(root, remainder))]
+                              @the-product-is-zero |
+                                mulField(power(root, i), power(root, remainder)) = ZERO_FIELD
+                                [using simplify the-product-vanishes the-power-vanishes]
+                              @one-is-zero |
+                                ONE_FIELD = ZERO_FIELD
+                                [by rewrite the-product-is-one the-product-is-zero]
+                              @conclusion-one-is-not-zero |
+                                ONE_FIELD != ZERO_FIELD
+                                [by cite oneNotZero]
+                            }
+                          @conclusion-the-power-is-nonzero |
+                            power(root, i) != ZERO_FIELD
+                            [by contradiction given-the-power-vanishes one-is-zero
+                              conclusion-one-is-not-zero]
+                        }
+                      @conclusion-given-at-most |
+                        power(root, i) != ZERO_FIELD
+                        [by unpacked with-witness-remainder]
+                    }
+                  @i-is-at-most-the-order-implies-the-power-is-nonzero |
+                    lessOrEqualNat(i, n) -> power(root, i) != ZERO_FIELD
+                    [by discharge given-i-is-at-most-the-order]
+                }
+              @discharge-i |
+                forall i: Nat; lessOrEqualNat(i, n) -> power(root, i) != ZERO_FIELD
+                [by generalize generalize-i]
+            }
+          @the-root-is-primitive-implies-the-powers-are-nonzero |
+            isAPrimitiveRoot(root, n) ->
+            forall i: Nat; lessOrEqualNat(i, n) -> power(root, i) != ZERO_FIELD
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isAPrimitiveRoot(root, n) ->
+          forall i: Nat; lessOrEqualNat(i, n) -> power(root, i) != ZERO_FIELD
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) ->
+      forall i: Nat; lessOrEqualNat(i, n) -> power(root, i) != ZERO_FIELD
+    [by generalize generalize-root]
+qed
+
+// Two distinct exponents between one and the order give distinct powers: otherwise the power at
+// their difference would be one, below the order.
+lemma thePowersFromOneToTheOrderAreDistinct:
+  forall root: Field; forall n: Nat;
+    isAPrimitiveRoot(root, n) ->
+    forall i: Nat; forall j: Nat;
+      i != ZERO_NAT -> lessThanNat(i, j) -> lessOrEqualNat(j, n) -> power(root, i) != power(root, j)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, n) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, n)
+                [by hypothesis given-the-root-is-primitive]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE_FIELD and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @the-powers-below-the-order |
+                forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-i-is-nonzero |
+                        assume i != ZERO_NAT {
+                          @i-is-nonzero |
+                            i != ZERO_NAT
+                            [by hypothesis given-i-is-nonzero]
+                          @given-i-is-below-j |
+                            assume lessThanNat(i, j) {
+                              @i-is-below-j |
+                                lessThanNat(i, j)
+                                [by hypothesis given-i-is-below-j]
+                              @given-j-is-at-most-the-order |
+                                assume lessOrEqualNat(j, n) {
+                                  @j-is-at-most-the-order |
+                                    lessOrEqualNat(j, n)
+                                    [by hypothesis given-j-is-at-most-the-order]
+                                  @i-is-at-most-j |
+                                    lessOrEqualNat(i, j)
+                                    [using specialize lessThanToLessOrEqualNat(i, j) i-is-below-j]
+                                  @the-gap-characterization |
+                                    lessOrEqualNat(i, j) iff (exists gap: Nat; addNat(i, gap) = j)
+                                    [using specialize lessOrEqualIsGapExistentialNat(i, j)]
+                                  @the-gap-exists |
+                                    exists gap: Nat; addNat(i, gap) = j
+                                    [using tautology the-gap-characterization i-is-at-most-j]
+                                  @with-witness-difference |
+                                    unpack difference: Nat from the-gap-exists {
+                                      @the-sum-is-j |
+                                        addNat(i, difference) = j
+                                        [by hypothesis with-witness-difference]
+                                      @given-the-difference-is-zero |
+                                        assume difference = ZERO_NAT {
+                                          @the-difference-vanishes |
+                                            difference = ZERO_NAT
+                                            [by hypothesis given-the-difference-is-zero]
+                                          @the-sum-with-zero |
+                                            addNat(i, ZERO_NAT) = i
+                                            [using specialize addZeroRightNat(i)]
+                                          @the-sum-with-zero-flipped |
+                                            i = addNat(i, ZERO_NAT)
+                                            [by symmetry the-sum-with-zero]
+                                          @the-zero-sum-is-the-difference-sum |
+                                            addNat(i, ZERO_NAT) = addNat(i, difference)
+                                            [using simplify the-difference-vanishes]
+                                          @i-is-j |
+                                            i = j
+                                            [using chain the-sum-with-zero-flipped
+                                              the-zero-sum-is-the-difference-sum the-sum-is-j]
+                                          @j-is-below-j |
+                                            lessThanNat(j, j)
+                                            [by rewrite i-is-j i-is-below-j]
+                                          @conclusion-j-is-not-below-j |
+                                            not lessThanNat(j, j)
+                                            [using specialize lessThanIrreflexiveNat(j)]
+                                        }
+                                      @the-difference-is-nonzero |
+                                        difference != ZERO_NAT
+                                        [by contradiction given-the-difference-is-zero j-is-below-j
+                                          conclusion-j-is-not-below-j]
+                                      @the-second-gap-characterization |
+                                        lessOrEqualNat(j, n) iff
+                                        (exists gap: Nat; addNat(j, gap) = n)
+                                        [using specialize lessOrEqualIsGapExistentialNat(j, n)]
+                                      @the-second-gap-exists |
+                                        exists gap: Nat; addNat(j, gap) = n
+                                        [using tautology the-second-gap-characterization
+                                          j-is-at-most-the-order]
+                                      @with-witness-rest |
+                                        unpack rest: Nat from the-second-gap-exists {
+                                          @the-second-sum-is-the-order |
+                                            addNat(j, rest) = n
+                                            [by hypothesis with-witness-rest]
+                                          @the-order-is-the-total |
+                                            addNat(addNat(i, difference), rest) = n
+                                            [using simplify the-sum-is-j the-second-sum-is-the-order]
+                                          @i-is-a-successor-or-zero |
+                                            i = ZERO_NAT or
+                                            (exists predecessor: Nat; i = succNat(predecessor))
+                                            [using specialize zeroOrSuccNat(i)]
+                                          @i-is-a-successor-exists |
+                                            exists predecessor: Nat; i = succNat(predecessor)
+                                            [using tautology i-is-a-successor-or-zero i-is-nonzero]
+                                          @with-witness-predecessor |
+                                            unpack predecessor: Nat from i-is-a-successor-exists {
+                                              @i-is-the-successor |
+                                                i = succNat(predecessor)
+                                                [by hypothesis with-witness-predecessor]
+                                              @the-successor-sums-regroup |
+                                                addNat(succNat(difference), addNat(predecessor, rest)) =
+                                                  addNat(addNat(succNat(predecessor), difference), rest)
+                                                [using arithmetic(peano)]
+                                              @the-regrouped-total |
+                                                addNat(succNat(difference), addNat(predecessor, rest)) =
+                                                  addNat(addNat(i, difference), rest)
+                                                [by rewrite i-is-the-successor the-successor-sums-regroup]
+                                              @the-successor-total-is-the-order |
+                                                addNat(succNat(difference), addNat(predecessor, rest)) = n
+                                                [using chain the-regrouped-total the-order-is-the-total]
+                                              @the-successor-gap-exists |
+                                                exists gap: Nat; addNat(succNat(difference), gap) = n
+                                                [by witness(addNat(predecessor, rest))
+                                                  the-successor-total-is-the-order]
+                                              @the-successor-gap-characterization |
+                                                lessOrEqualNat(succNat(difference), n) iff
+                                                (exists gap: Nat; addNat(succNat(difference), gap) = n)
+                                                [using specialize lessOrEqualIsGapExistentialNat(
+                                                  succNat(difference), n)]
+                                              @the-successor-is-at-most-the-order |
+                                                lessOrEqualNat(succNat(difference), n)
+                                                [using tautology the-successor-gap-characterization
+                                                  the-successor-gap-exists]
+                                              @conclusion-the-difference-is-below-the-order |
+                                                lessThanNat(difference, n)
+                                                [using specialize aSuccessorBoundIsAStrictBoundNat(
+                                                  difference, n) the-successor-is-at-most-the-order]
+                                            }
+                                          @the-difference-is-below-the-order-here |
+                                            lessThanNat(difference, n)
+                                            [by unpacked with-witness-predecessor]
+                                          @the-sums-regroup |
+                                            addNat(i, addNat(difference, rest)) =
+                                              addNat(addNat(i, difference), rest)
+                                            [using arithmetic(peano)]
+                                          @the-total-regroups |
+                                            addNat(i, addNat(difference, rest)) = n
+                                            [using chain the-sums-regroup the-order-is-the-total]
+                                          @the-total-gap-exists |
+                                            exists gap: Nat; addNat(i, gap) = n
+                                            [by witness(addNat(difference, rest)) the-total-regroups]
+                                          @the-total-gap-characterization |
+                                            lessOrEqualNat(i, n) iff
+                                            (exists gap: Nat; addNat(i, gap) = n)
+                                            [using specialize lessOrEqualIsGapExistentialNat(i, n)]
+                                          @i-is-at-most-the-order-here |
+                                            lessOrEqualNat(i, n)
+                                            [using tautology the-total-gap-characterization
+                                              the-total-gap-exists]
+                                          @conclusion-the-difference-is-below-and-i-is-at-most |
+                                            lessThanNat(difference, n) and lessOrEqualNat(i, n)
+                                            [by both the-difference-is-below-the-order-here
+                                              i-is-at-most-the-order-here]
+                                        }
+                                      @the-difference-is-below-and-i-is-at-most |
+                                        lessThanNat(difference, n) and lessOrEqualNat(i, n)
+                                        [by unpacked with-witness-rest]
+                                      @the-difference-is-below-the-order |
+                                        lessThanNat(difference, n)
+                                        [using tautology the-difference-is-below-and-i-is-at-most]
+                                      @i-is-at-most-the-order |
+                                        lessOrEqualNat(i, n)
+                                        [using tautology the-difference-is-below-and-i-is-at-most]
+                                      @the-powers-multiply |
+                                        mulField(power(root, i), power(root, difference)) =
+                                          power(root, addNat(i, difference))
+                                        [using specialize powerAtNaturalAdd(root, i, difference)]
+                                      @the-power-at-the-difference-is-not-one |
+                                        power(root, difference) != ONE_FIELD
+                                        [using specialize the-powers-below-the-order(difference)
+                                          the-difference-is-nonzero the-difference-is-below-the-order]
+                                      @given-the-powers-agree |
+                                        assume power(root, i) = power(root, j) {
+                                          @the-powers-agree |
+                                            power(root, i) = power(root, j)
+                                            [by hypothesis given-the-powers-agree]
+                                          @the-power-at-the-sum |
+                                            power(root, addNat(i, difference)) = power(root, j)
+                                            [using simplify the-sum-is-j]
+                                          @the-powers-agree-flipped |
+                                            power(root, j) = power(root, i)
+                                            [by symmetry the-powers-agree]
+                                          @the-product-is-the-power |
+                                            mulField(power(root, i), power(root, difference)) =
+                                              power(root, i)
+                                            [using chain the-powers-multiply the-power-at-the-sum
+                                              the-powers-agree-flipped]
+                                          @the-power-times-one |
+                                            mulField(power(root, i), ONE_FIELD) = power(root, i)
+                                            [using specialize mulOneRight(power(root, i))]
+                                          @the-products-agree |
+                                            mulField(power(root, i), power(root, difference)) =
+                                              mulField(power(root, i), ONE_FIELD)
+                                            [using simplify the-product-is-the-power
+                                              the-power-times-one]
+                                          @i-power-is-nonzero |
+                                            power(root, i) != ZERO_FIELD
+                                            [using specialize thePowersUpToTheOrderAreNonzero(root, n,
+                                              i) the-root-is-primitive i-is-at-most-the-order]
+                                          @conclusion-the-power-at-the-difference-is-one |
+                                            power(root, difference) = ONE_FIELD
+                                            [using specialize cancelMulLeft(power(root, i),
+                                              power(root, difference), ONE_FIELD) i-power-is-nonzero
+                                              the-products-agree]
+                                        }
+                                      @conclusion-the-powers-differ |
+                                        power(root, i) != power(root, j)
+                                        [by contradiction given-the-powers-agree
+                                          conclusion-the-power-at-the-difference-is-one
+                                          the-power-at-the-difference-is-not-one]
+                                    }
+                                  @conclusion-given-at-most-the-order |
+                                    power(root, i) != power(root, j)
+                                    [by unpacked with-witness-difference]
+                                }
+                              @j-is-at-most-the-order-implies-the-powers-differ |
+                                lessOrEqualNat(j, n) -> power(root, i) != power(root, j)
+                                [by discharge given-j-is-at-most-the-order]
+                            }
+                          @i-is-below-j-implies-the-powers-differ |
+                            lessThanNat(i, j) ->
+                            lessOrEqualNat(j, n) ->
+                            power(root, i) != power(root, j)
+                            [by discharge given-i-is-below-j]
+                        }
+                      @i-is-nonzero-implies-the-powers-differ |
+                        i != ZERO_NAT ->
+                        lessThanNat(i, j) ->
+                        lessOrEqualNat(j, n) ->
+                        power(root, i) != power(root, j)
+                        [by discharge given-i-is-nonzero]
+                    }
+                  @discharge-j |
+                    forall j: Nat;
+                      i != ZERO_NAT ->
+                      lessThanNat(i, j) ->
+                      lessOrEqualNat(j, n) ->
+                      power(root, i) != power(root, j)
+                    [by generalize generalize-j]
+                }
+              @discharge-i |
+                forall i: Nat; forall j: Nat;
+                  i != ZERO_NAT ->
+                  lessThanNat(i, j) ->
+                  lessOrEqualNat(j, n) ->
+                  power(root, i) != power(root, j)
+                [by generalize generalize-i]
+            }
+          @the-root-is-primitive-implies-the-powers-are-distinct |
+            isAPrimitiveRoot(root, n) ->
+            forall i: Nat; forall j: Nat;
+              i != ZERO_NAT ->
+              lessThanNat(i, j) ->
+              lessOrEqualNat(j, n) ->
+              power(root, i) != power(root, j)
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isAPrimitiveRoot(root, n) ->
+          forall i: Nat; forall j: Nat;
+            i != ZERO_NAT ->
+            lessThanNat(i, j) ->
+            lessOrEqualNat(j, n) ->
+            power(root, i) != power(root, j)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) ->
+      forall i: Nat; forall j: Nat;
+        i != ZERO_NAT ->
+        lessThanNat(i, j) ->
+        lessOrEqualNat(j, n) ->
+        power(root, i) != power(root, j)
+    [by generalize generalize-root]
+qed
+
+// Every power of a root of order n is a zero of Xⁿ − 1.
+lemma everyPowerOfAPrimitiveRootIsAZeroOfThePowerMinusOne:
+  forall root: Field; forall n: Nat;
+    isAPrimitiveRoot(root, n) -> forall j: Nat; isZeroOf(power(root, j), powerMinusOne(n))
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, n) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, n)
+                [by hypothesis given-the-root-is-primitive]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE_FIELD and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @the-power-at-the-order |
+                power(root, n) = ONE_FIELD
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @generalize-j |
+                fix j: Nat {
+                  @the-power-of-a-power |
+                    power(power(root, j), n) = power(root, peano.mul(j, n))
+                    [using specialize powerAtNaturalMul(root, j, n)]
+                  @the-product-commutes |
+                    peano.mul(j, n) = peano.mul(n, j)
+                    [using polynomial(peano)]
+                  @the-other-power-of-a-power |
+                    power(power(root, n), j) = power(root, peano.mul(n, j))
+                    [using specialize powerAtNaturalMul(root, n, j)]
+                  @the-powers-at-the-commuted-product |
+                    power(root, peano.mul(j, n)) = power(root, peano.mul(n, j))
+                    [using simplify the-product-commutes]
+                  @the-other-power-of-a-power-flipped |
+                    power(root, peano.mul(n, j)) = power(power(root, n), j)
+                    [by symmetry the-other-power-of-a-power]
+                  @the-power-at-the-order-of-one |
+                    power(power(root, n), j) = power(ONE_FIELD, j)
+                    [using simplify the-power-at-the-order]
+                  @the-power-of-one |
+                    power(ONE_FIELD, j) = ONE_FIELD
+                    [using specialize powerAtNaturalOfOne(j)]
+                  @the-power-at-the-order-is-one |
+                    power(power(root, j), n) = ONE_FIELD
+                    [using chain the-power-of-a-power the-powers-at-the-commuted-product
+                      the-other-power-of-a-power-flipped the-power-at-the-order-of-one
+                      the-power-of-one]
+                  @the-zero-characterization |
+                    isZeroOf(power(root, j), powerMinusOne(n)) iff
+                    power(power(root, j), n) = ONE_FIELD
+                    [using specialize aZeroOfThePowerMinusOneHasItsPowerEqualToOne(n,
+                      power(root, j)) the-order-is-nonzero]
+                  @conclusion-the-power-is-a-zero |
+                    isZeroOf(power(root, j), powerMinusOne(n))
+                    [using tautology the-zero-characterization the-power-at-the-order-is-one]
+                }
+              @discharge-j |
+                forall j: Nat; isZeroOf(power(root, j), powerMinusOne(n))
+                [by generalize generalize-j]
+            }
+          @the-root-is-primitive-implies-every-power-is-a-zero |
+            isAPrimitiveRoot(root, n) -> forall j: Nat; isZeroOf(power(root, j), powerMinusOne(n))
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isAPrimitiveRoot(root, n) -> forall j: Nat; isZeroOf(power(root, j), powerMinusOne(n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) -> forall j: Nat; isZeroOf(power(root, j), powerMinusOne(n))
+    [by generalize generalize-root]
+qed
+
+// The remainder after the first k linear factors: nonzero, of degree at most m, and vanishing at
+// the later powers.
+
+macro isTheRemainder(root, n, k, m, p) =
+  (p != ZERO_POLY and
+   hasDegreeAtMost(p, m) and
+   powerMinusOne(n) = mul(cyclotomicProduct(root, ONE_NAT, k), p) and
+   (forall j: Nat; lessThanNat(k, j) -> lessOrEqualNat(j, n) -> isZeroOf(power(root, j), p)))
+
+// Peeling: at each stage k the difference Xⁿ − 1 is the product of the first k linear factors
+// and a nonzero polynomial of degree at most n − k, at which the later powers are still zeros.
+lemma thePowerMinusOneIsTheProductOfTheFirstFactorsAndARemainder:
+  forall root: Field; forall n: Nat;
+    isAPrimitiveRoot(root, n) ->
+    forall k: Nat; forall m: Nat;
+      addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @the-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, n) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, n)
+                [by hypothesis given-the-root-is-primitive]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE_FIELD and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @every-power-is-a-zero |
+                forall j: Nat; isZeroOf(power(root, j), powerMinusOne(n))
+                [using specialize everyPowerOfAPrimitiveRootIsAZeroOfThePowerMinusOne(root, n)
+                  the-root-is-primitive]
+              // base case: nothing is peeled yet
+              @base-case-proof |
+                fix m: Nat {
+                  @given-the-sum-is-the-order |
+                    assume addNat(ZERO_NAT, m) = n {
+                      @the-sum-is-the-order |
+                        addNat(ZERO_NAT, m) = n
+                        [by hypothesis given-the-sum-is-the-order]
+                      @the-sum-at-zero |
+                        addNat(ZERO_NAT, m) = m
+                        [using specialize addZeroLeftNat(m)]
+                      @the-remaining-degree-is-the-order |
+                        m = n
+                        [by rewrite the-sum-at-zero the-sum-is-the-order]
+                      @the-difference-is-nonzero |
+                        powerMinusOne(n) != ZERO_POLY
+                        [using specialize thePowerMinusOneIsNonzero(n) the-order-is-nonzero]
+                      @the-difference-is-bounded |
+                        hasDegreeAtMost(powerMinusOne(n), n)
+                        [using specialize thePowerMinusOneHasTheDegreeBound(n)]
+                      @the-difference-is-bounded-by-m |
+                        hasDegreeAtMost(powerMinusOne(n), m)
+                        [by rewrite the-remaining-degree-is-the-order the-difference-is-bounded]
+                      @the-empty-product |
+                        cyclotomicProduct(root, ONE_NAT, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                        [using specialize the-product-at-zero(root, ONE_NAT)]
+                      @the-unit-keeps-the-difference |
+                        mul(monomial(ONE_FIELD, ZERO_NAT), powerMinusOne(n)) = powerMinusOne(n)
+                        [using specialize theOneMonomialIsTheIdentity(powerMinusOne(n))]
+                      @the-difference-is-the-product |
+                        powerMinusOne(n) =
+                          mul(cyclotomicProduct(root, ONE_NAT, ZERO_NAT), powerMinusOne(n))
+                        [using simplify the-empty-product the-unit-keeps-the-difference]
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-zero-is-below-j |
+                            assume lessThanNat(ZERO_NAT, j) {
+                              @given-j-is-at-most-the-order |
+                                assume lessOrEqualNat(j, n) {
+                                  @conclusion-the-power-is-a-zero |
+                                    isZeroOf(power(root, j), powerMinusOne(n))
+                                    [using specialize every-power-is-a-zero(j)]
+                                }
+                              @j-is-at-most-the-order-implies-the-power-is-a-zero |
+                                lessOrEqualNat(j, n) -> isZeroOf(power(root, j), powerMinusOne(n))
+                                [by discharge given-j-is-at-most-the-order]
+                            }
+                          @zero-is-below-j-implies-the-power-is-a-zero |
+                            lessThanNat(ZERO_NAT, j) ->
+                            lessOrEqualNat(j, n) ->
+                            isZeroOf(power(root, j), powerMinusOne(n))
+                            [by discharge given-zero-is-below-j]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          lessThanNat(ZERO_NAT, j) ->
+                          lessOrEqualNat(j, n) ->
+                          isZeroOf(power(root, j), powerMinusOne(n))
+                        [by generalize generalize-j]
+                      @the-difference-has-the-properties |
+                        powerMinusOne(n) != ZERO_POLY and
+                        hasDegreeAtMost(powerMinusOne(n), m) and
+                        powerMinusOne(n) =
+                          mul(cyclotomicProduct(root, ONE_NAT, ZERO_NAT), powerMinusOne(n)) and
+                        (forall j: Nat;
+                           lessThanNat(ZERO_NAT, j) ->
+                           lessOrEqualNat(j, n) ->
+                           isZeroOf(power(root, j), powerMinusOne(n)))
+                        [using tautology the-difference-is-nonzero the-difference-is-bounded-by-m
+                          the-difference-is-the-product discharge-j]
+                      @conclusion-the-difference-is-the-remainder |
+                        exists p: Poly;
+                          p != ZERO_POLY and
+                          hasDegreeAtMost(p, m) and
+                          powerMinusOne(n) = mul(cyclotomicProduct(root, ONE_NAT, ZERO_NAT), p) and
+                          (forall j: Nat;
+                             lessThanNat(ZERO_NAT, j) ->
+                             lessOrEqualNat(j, n) ->
+                             isZeroOf(power(root, j), p))
+                        [by witness(powerMinusOne(n)) the-difference-has-the-properties]
+                    }
+                  @the-sum-is-the-order-implies-the-remainder |
+                    addNat(ZERO_NAT, m) = n ->
+                    exists p: Poly;
+                      p != ZERO_POLY and
+                      hasDegreeAtMost(p, m) and
+                      powerMinusOne(n) = mul(cyclotomicProduct(root, ONE_NAT, ZERO_NAT), p) and
+                      (forall j: Nat;
+                         lessThanNat(ZERO_NAT, j) ->
+                         lessOrEqualNat(j, n) ->
+                         isZeroOf(power(root, j), p))
+                    [by discharge given-the-sum-is-the-order]
+                }
+              @base-case |
+                forall m: Nat;
+                  addNat(ZERO_NAT, m) = n ->
+                  exists p: Poly;
+                    p != ZERO_POLY and
+                    hasDegreeAtMost(p, m) and
+                    powerMinusOne(n) = mul(cyclotomicProduct(root, ONE_NAT, ZERO_NAT), p) and
+                    (forall j: Nat;
+                       lessThanNat(ZERO_NAT, j) ->
+                       lessOrEqualNat(j, n) ->
+                       isZeroOf(power(root, j), p))
+                [by generalize base-case-proof]
+              // inductive step: peel the linear factor at the next power
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (forall m: Nat;
+                         addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)) {
+                      @inductive-hypothesis |
+                        forall m: Nat;
+                          addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)
+                        [by hypothesis given-inductive-hypothesis]
+                      @generalize-m2 |
+                        fix m2: Nat {
+                          @given-the-sum-is-the-order |
+                            assume addNat(succNat(k), m2) = n {
+                              @the-sum-is-the-order |
+                                addNat(succNat(k), m2) = n
+                                [by hypothesis given-the-sum-is-the-order]
+                              @the-successor-moves-across |
+                                addNat(succNat(k), m2) = addNat(k, succNat(m2))
+                                [using arithmetic(peano)]
+                              @the-sum-with-the-successor |
+                                addNat(k, succNat(m2)) = n
+                                [by rewrite the-successor-moves-across the-sum-is-the-order]
+                              @the-remainder-exists |
+                                exists p: Poly; isTheRemainder(root, n, k, succNat(m2), p)
+                                [using specialize inductive-hypothesis(succNat(m2))
+                                  the-sum-with-the-successor]
+                              @with-witness-remainder |
+                                unpack remainder: Poly from the-remainder-exists {
+                                  @the-remainder-has-the-properties |
+                                    isTheRemainder(root, n, k, succNat(m2), remainder)
+                                    [by hypothesis with-witness-remainder]
+                                  @remainder-is-nonzero |
+                                    remainder != ZERO_POLY
+                                    [using tautology the-remainder-has-the-properties]
+                                  @remainder-is-bounded |
+                                    hasDegreeAtMost(remainder, succNat(m2))
+                                    [using tautology the-remainder-has-the-properties]
+                                  @the-difference-is-the-product |
+                                    powerMinusOne(n) =
+                                      mul(cyclotomicProduct(root, ONE_NAT, k), remainder)
+                                    [using tautology the-remainder-has-the-properties]
+                                  @the-later-powers-are-zeros |
+                                    forall j: Nat;
+                                      lessThanNat(k, j) ->
+                                      lessOrEqualNat(j, n) ->
+                                      isZeroOf(power(root, j), remainder)
+                                    [using tautology the-remainder-has-the-properties]
+                                  @the-next-gap-exists |
+                                    exists gap: Nat; addNat(succNat(k), gap) = n
+                                    [by witness(m2) the-sum-is-the-order]
+                                  @the-next-gap-characterization |
+                                    lessOrEqualNat(succNat(k), n) iff
+                                    (exists gap: Nat; addNat(succNat(k), gap) = n)
+                                    [using specialize lessOrEqualIsGapExistentialNat(succNat(k), n)]
+                                  @the-next-is-at-most-the-order |
+                                    lessOrEqualNat(succNat(k), n)
+                                    [using tautology the-next-gap-characterization
+                                      the-next-gap-exists]
+                                  @k-is-below-the-next |
+                                    lessThanNat(k, succNat(k))
+                                    [using arithmetic(peano)]
+                                  @the-next-power-is-a-zero |
+                                    isZeroOf(power(root, succNat(k)), remainder)
+                                    [using specialize the-later-powers-are-zeros(succNat(k))
+                                      k-is-below-the-next the-next-is-at-most-the-order]
+                                  @the-cofactor-exists |
+                                    exists q: Poly;
+                                      q != ZERO_POLY and
+                                      hasDegreeAtMost(q, m2) and
+                                      remainder = mul(linear(power(root, succNat(k))), q)
+                                    [using specialize aZeroPeelsOffALinearFactor(remainder,
+                                      power(root, succNat(k)), m2) remainder-is-nonzero
+                                      remainder-is-bounded the-next-power-is-a-zero]
+                                  @with-witness-q |
+                                    unpack q: Poly from the-cofactor-exists {
+                                      @the-cofactor-has-the-properties |
+                                        q != ZERO_POLY and
+                                        hasDegreeAtMost(q, m2) and
+                                        remainder = mul(linear(power(root, succNat(k))), q)
+                                        [by hypothesis with-witness-q]
+                                      @q-is-nonzero |
+                                        q != ZERO_POLY
+                                        [using tautology the-cofactor-has-the-properties]
+                                      @q-is-bounded |
+                                        hasDegreeAtMost(q, m2)
+                                        [using tautology the-cofactor-has-the-properties]
+                                      @remainder-is-the-product |
+                                        remainder = mul(linear(power(root, succNat(k))), q)
+                                        [using tautology the-cofactor-has-the-properties]
+                                      @the-product-at-the-successor |
+                                        cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+                                          mul(linear(power(root, succNat(k))),
+                                            cyclotomicProduct(root, ONE_NAT, k))
+                                        [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                                          root, k)]
+                                      @the-factors-swap |
+                                        mul(cyclotomicProduct(root, ONE_NAT, k),
+                                          mul(linear(power(root, succNat(k))), q)) =
+                                          mul(linear(power(root, succNat(k))),
+                                            mul(cyclotomicProduct(root, ONE_NAT, k), q))
+                                        [using specialize mulLeftSwap(
+                                          cyclotomicProduct(root, ONE_NAT, k),
+                                          linear(power(root, succNat(k))), q)]
+                                      @the-factors-regroup |
+                                        mul(
+                                          mul(linear(power(root, succNat(k))),
+                                            cyclotomicProduct(root, ONE_NAT, k)), q) =
+                                          mul(linear(power(root, succNat(k))),
+                                            mul(cyclotomicProduct(root, ONE_NAT, k), q))
+                                        [using specialize mulIsAssociative(
+                                          linear(power(root, succNat(k))),
+                                          cyclotomicProduct(root, ONE_NAT, k), q)]
+                                      @the-difference-with-the-cofactor |
+                                        powerMinusOne(n) =
+                                          mul(cyclotomicProduct(root, ONE_NAT, k),
+                                            mul(linear(power(root, succNat(k))), q))
+                                        [by rewrite remainder-is-the-product
+                                          the-difference-is-the-product]
+                                      @the-difference-is-the-longer-product |
+                                        powerMinusOne(n) =
+                                          mul(cyclotomicProduct(root, ONE_NAT, succNat(k)), q)
+                                        [using simplify the-difference-with-the-cofactor
+                                          the-factors-swap the-factors-regroup
+                                          the-product-at-the-successor]
+                                      @generalize-j2 |
+                                        fix j2: Nat {
+                                          @given-the-next-is-below-j |
+                                            assume lessThanNat(succNat(k), j2) {
+                                              @the-next-is-below-j |
+                                                lessThanNat(succNat(k), j2)
+                                                [by hypothesis given-the-next-is-below-j]
+                                              @given-j-is-at-most-the-order |
+                                                assume lessOrEqualNat(j2, n) {
+                                                  @j-is-at-most-the-order |
+                                                    lessOrEqualNat(j2, n)
+                                                    [by hypothesis given-j-is-at-most-the-order]
+                                                  @k-is-below-j |
+                                                    lessThanNat(k, j2)
+                                                    [using arithmetic(peano) the-next-is-below-j]
+                                                  @the-power-at-j-is-a-zero-of-remainder |
+                                                    isZeroOf(power(root, j2), remainder)
+                                                    [using specialize the-later-powers-are-zeros(j2)
+                                                      k-is-below-j j-is-at-most-the-order]
+                                                  @the-power-at-j-is-a-zero-of-the-product |
+                                                    isZeroOf(power(root, j2),
+                                                      mul(linear(power(root, succNat(k))), q))
+                                                    [by rewrite remainder-is-the-product
+                                                      the-power-at-j-is-a-zero-of-remainder]
+                                                  @the-next-is-nonzero |
+                                                    succNat(k) != ZERO_NAT
+                                                    [using specialize succNotZeroNat(k)]
+                                                  @the-powers-differ |
+                                                    power(root, succNat(k)) != power(root, j2)
+                                                    [using specialize thePowersFromOneToTheOrderAreDistinct(
+                                                      root, n, succNat(k), j2) the-root-is-primitive
+                                                      the-next-is-nonzero the-next-is-below-j
+                                                      j-is-at-most-the-order]
+                                                  @the-powers-differ-flipped |
+                                                    power(root, j2) != power(root, succNat(k))
+                                                    [using disequality_symmetry the-powers-differ]
+                                                  @conclusion-the-power-at-j-is-a-zero-of-q |
+                                                    isZeroOf(power(root, j2), q)
+                                                    [using specialize anotherZeroIsAZeroOfTheCofactor(q,
+                                                      power(root, succNat(k)), power(root, j2)) q-is-nonzero
+                                                      the-powers-differ-flipped
+                                                      the-power-at-j-is-a-zero-of-the-product]
+                                                }
+                                              @j-is-at-most-the-order-implies-the-power-is-a-zero-of-q |
+                                                lessOrEqualNat(j2, n) -> isZeroOf(power(root, j2), q)
+                                                [by discharge given-j-is-at-most-the-order]
+                                            }
+                                          @the-next-is-below-j-implies-the-power-is-a-zero-of-q |
+                                            lessThanNat(succNat(k), j2) ->
+                                            lessOrEqualNat(j2, n) ->
+                                            isZeroOf(power(root, j2), q)
+                                            [by discharge given-the-next-is-below-j]
+                                        }
+                                      @discharge-j2 |
+                                        forall j: Nat;
+                                          lessThanNat(succNat(k), j) ->
+                                          lessOrEqualNat(j, n) ->
+                                          isZeroOf(power(root, j), q)
+                                        [by generalize generalize-j2]
+                                      @the-cofactor-is-the-remainder |
+                                        isTheRemainder(root, n, succNat(k), m2, q)
+                                        [using tautology q-is-nonzero q-is-bounded
+                                          the-difference-is-the-longer-product discharge-j2]
+                                      @conclusion-the-successor-remainder-exists |
+                                        exists p: Poly; isTheRemainder(root, n, succNat(k), m2, p)
+                                        [by witness(q) the-cofactor-is-the-remainder]
+                                    }
+                                  @conclusion-the-remainder-exists-after-the-cofactor |
+                                    exists p: Poly; isTheRemainder(root, n, succNat(k), m2, p)
+                                    [by unpacked with-witness-q]
+                                }
+                              @conclusion-given-the-sum |
+                                exists p: Poly; isTheRemainder(root, n, succNat(k), m2, p)
+                                [by unpacked with-witness-remainder]
+                            }
+                          @the-sum-is-the-order-implies-the-remainder-exists |
+                            addNat(succNat(k), m2) = n ->
+                            exists p: Poly; isTheRemainder(root, n, succNat(k), m2, p)
+                            [by discharge given-the-sum-is-the-order]
+                        }
+                      @discharge-m2 |
+                        forall m: Nat;
+                          addNat(succNat(k), m) = n ->
+                          exists p: Poly; isTheRemainder(root, n, succNat(k), m, p)
+                        [by generalize generalize-m2]
+                    }
+                  @induction-step-at-k |
+                    (forall m: Nat;
+                       addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)) ->
+                    (forall m: Nat;
+                       addNat(succNat(k), m) = n ->
+                       exists p: Poly; isTheRemainder(root, n, succNat(k), m, p))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (forall m: Nat;
+                     addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)) ->
+                  (forall m: Nat;
+                     addNat(succNat(k), m) = n ->
+                     exists p: Poly; isTheRemainder(root, n, succNat(k), m, p))
+                [by generalize induction-step]
+              @conclusion-the-remainders-exist |
+                forall k: Nat; forall m: Nat;
+                  addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)
+                [using instantiation peano.induction(
+                  (fun k: Nat => forall m: Nat;
+                     addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)))
+                  base-case induction-step-for-all-k]
+            }
+          @the-root-is-primitive-implies-the-remainders-exist |
+            isAPrimitiveRoot(root, n) ->
+            forall k: Nat; forall m: Nat;
+              addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isAPrimitiveRoot(root, n) ->
+          forall k: Nat; forall m: Nat;
+            addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) ->
+      forall k: Nat; forall m: Nat;
+        addNat(k, m) = n -> exists p: Poly; isTheRemainder(root, n, k, m, p)
+    [by generalize generalize-root]
+qed
+
+// The product over the powers has leading coefficient one, and so does Xⁿ − 1; the remainder after
+// all n factors is a constant, hence the unit.
+theorem thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot:
+  forall root: Field; forall n: Nat;
+    isAPrimitiveRoot(root, n) -> powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @the-bound-unfolds |
+    forall q: Poly; forall m: Nat;
+      hasDegreeAtMost(q, m) iff (forall i: Nat; lessThanNat(m, i) -> coeff(q, i) = ZERO_FIELD)
+    [by definition hasDegreeAtMost]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, n) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, n)
+                [by hypothesis given-the-root-is-primitive]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE_FIELD and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @the-sum-is-the-order |
+                addNat(n, ZERO_NAT) = n
+                [using arithmetic(peano)]
+              @the-remainder-exists |
+                exists p: Poly; isTheRemainder(root, n, n, ZERO_NAT, p)
+                [using specialize thePowerMinusOneIsTheProductOfTheFirstFactorsAndARemainder(root,
+                  n, n, ZERO_NAT) the-root-is-primitive the-sum-is-the-order]
+              @with-witness-p |
+                unpack p: Poly from the-remainder-exists {
+                  @the-remainder-has-the-properties |
+                    isTheRemainder(root, n, n, ZERO_NAT, p)
+                    [by hypothesis with-witness-p]
+                  @p-is-bounded |
+                    hasDegreeAtMost(p, ZERO_NAT)
+                    [using tautology the-remainder-has-the-properties]
+                  @the-difference-is-the-product |
+                    powerMinusOne(n) = mul(cyclotomicProduct(root, ONE_NAT, n), p)
+                    [using tautology the-remainder-has-the-properties]
+                  @the-product-is-monic |
+                    hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, n), n) and
+                    coeff(cyclotomicProduct(root, ONE_NAT, n), n) = ONE_FIELD
+                    [using specialize theProductOverTheExponentsIsMonicOfTheBound(root, n)]
+                  @the-product-is-bounded |
+                    hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, n), n)
+                    [using tautology the-product-is-monic]
+                  @the-product-leads-with-one |
+                    coeff(cyclotomicProduct(root, ONE_NAT, n), n) = ONE_FIELD
+                    [using tautology the-product-is-monic]
+                  @the-leading-coefficient-of-the-product |
+                    coeff(mul(cyclotomicProduct(root, ONE_NAT, n), p), addNat(n, ZERO_NAT)) =
+                      mulField(coeff(cyclotomicProduct(root, ONE_NAT, n), n), coeff(p, ZERO_NAT))
+                    [using specialize theProductsLeadingCoefficient(
+                      cyclotomicProduct(root, ONE_NAT, n), p, n, ZERO_NAT) the-product-is-bounded
+                      p-is-bounded]
+                  @the-leading-coefficient-of-the-difference |
+                    coeff(powerMinusOne(n), n) = ONE_FIELD
+                    [using specialize theLeadingCoefficientOfThePowerMinusOneIsOne(n)
+                      the-order-is-nonzero]
+                  @the-unit-times-the-coefficient |
+                    mulField(ONE_FIELD, coeff(p, ZERO_NAT)) = coeff(p, ZERO_NAT)
+                    [using specialize mulOneLeftField(coeff(p, ZERO_NAT))]
+                  @the-leading-coefficient-at-the-order |
+                    coeff(mul(cyclotomicProduct(root, ONE_NAT, n), p), n) =
+                      mulField(coeff(cyclotomicProduct(root, ONE_NAT, n), n), coeff(p, ZERO_NAT))
+                    [by rewrite the-sum-is-the-order the-leading-coefficient-of-the-product]
+                  @the-leading-coefficient-of-the-factored-difference |
+                    coeff(mul(cyclotomicProduct(root, ONE_NAT, n), p), n) = ONE_FIELD
+                    [by rewrite the-difference-is-the-product
+                      the-leading-coefficient-of-the-difference]
+                  @one-is-the-product-of-the-coefficients |
+                    ONE_FIELD =
+                      mulField(coeff(cyclotomicProduct(root, ONE_NAT, n), n), coeff(p, ZERO_NAT))
+                    [by rewrite the-leading-coefficient-of-the-factored-difference
+                      the-leading-coefficient-at-the-order]
+                  @one-is-the-unit-times-the-coefficient |
+                    ONE_FIELD = mulField(ONE_FIELD, coeff(p, ZERO_NAT))
+                    [by rewrite the-product-leads-with-one one-is-the-product-of-the-coefficients]
+                  @one-is-the-constant-coefficient |
+                    ONE_FIELD = coeff(p, ZERO_NAT)
+                    [by rewrite the-unit-times-the-coefficient
+                      one-is-the-unit-times-the-coefficient]
+                  @one-is-the-constant-coefficient-flipped |
+                    coeff(p, ZERO_NAT) = ONE_FIELD
+                    [by symmetry one-is-the-constant-coefficient]
+                  @the-unit-leads-with-one |
+                    coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+                    [using specialize monomialCoeffAtItsIndex(ONE_FIELD, ZERO_NAT)]
+                  @the-remainder-bound-unfolds |
+                    hasDegreeAtMost(p, ZERO_NAT) iff
+                    (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD)
+                    [using specialize the-bound-unfolds(p, ZERO_NAT)]
+                  @the-remainder-vanishes-above |
+                    forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD
+                    [using tautology the-remainder-bound-unfolds p-is-bounded]
+                  @generalize-i |
+                    fix i: Nat {
+                      @cases-on-the-index |
+                        i = ZERO_NAT or i != ZERO_NAT
+                        [using tautology]
+                      @conclusion-the-coefficients-agree |
+                        coeff(p, i) = coeff(monomial(ONE_FIELD, ZERO_NAT), i)
+                        case cases-on-the-index {
+                          @when-zero |
+                            assume i = ZERO_NAT {
+                              @the-index-is-zero |
+                                i = ZERO_NAT
+                                [by hypothesis when-zero]
+                              @conclusion-agree-at-zero |
+                                coeff(p, i) = coeff(monomial(ONE_FIELD, ZERO_NAT), i)
+                                [using simplify the-index-is-zero
+                                  one-is-the-constant-coefficient-flipped the-unit-leads-with-one]
+                            }
+                          @when-nonzero |
+                            assume i != ZERO_NAT {
+                              @the-index-is-nonzero |
+                                i != ZERO_NAT
+                                [by hypothesis when-nonzero]
+                              @the-index-is-zero-or-positive |
+                                i = ZERO_NAT or lessThanNat(ZERO_NAT, i)
+                                [using specialize zeroOrPositiveNat(i)]
+                              @zero-is-below-the-index |
+                                lessThanNat(ZERO_NAT, i)
+                                [using tautology the-index-is-zero-or-positive the-index-is-nonzero]
+                              @the-remainder-vanishes-at-the-index |
+                                coeff(p, i) = ZERO_FIELD
+                                [using specialize the-remainder-vanishes-above(i)
+                                  zero-is-below-the-index]
+                              @the-unit-vanishes-at-the-index |
+                                coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+                                [using specialize monomialCoeffElsewhere(ONE_FIELD, ZERO_NAT, i)
+                                  the-index-is-nonzero]
+                              @conclusion-agree-above-zero |
+                                coeff(p, i) = coeff(monomial(ONE_FIELD, ZERO_NAT), i)
+                                [using simplify the-remainder-vanishes-at-the-index
+                                  the-unit-vanishes-at-the-index]
+                            }
+                        }
+                    }
+                  @discharge-i |
+                    forall i: Nat; coeff(p, i) = coeff(monomial(ONE_FIELD, ZERO_NAT), i)
+                    [by generalize generalize-i]
+                  @the-remainder-is-the-unit |
+                    p = monomial(ONE_FIELD, ZERO_NAT)
+                    [using specialize polyExtensionality(p, monomial(ONE_FIELD, ZERO_NAT))
+                      discharge-i]
+                  @the-product-commutes |
+                    mul(cyclotomicProduct(root, ONE_NAT, n), monomial(ONE_FIELD, ZERO_NAT)) =
+                      mul(monomial(ONE_FIELD, ZERO_NAT), cyclotomicProduct(root, ONE_NAT, n))
+                    [using specialize mulIsCommutative(cyclotomicProduct(root, ONE_NAT, n),
+                      monomial(ONE_FIELD, ZERO_NAT))]
+                  @the-unit-keeps-the-product |
+                    mul(monomial(ONE_FIELD, ZERO_NAT), cyclotomicProduct(root, ONE_NAT, n)) =
+                      cyclotomicProduct(root, ONE_NAT, n)
+                    [using specialize theOneMonomialIsTheIdentity(
+                      cyclotomicProduct(root, ONE_NAT, n))]
+                  @conclusion-the-difference-is-the-product-of-the-linear-factors |
+                    powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+                    [using simplify the-difference-is-the-product the-remainder-is-the-unit
+                      the-product-commutes the-unit-keeps-the-product]
+                }
+              @conclusion-given-primitive |
+                powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+                [by unpacked with-witness-p]
+            }
+          @the-root-is-primitive-implies-the-difference-is-the-product |
+            isAPrimitiveRoot(root, n) -> powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isAPrimitiveRoot(root, n) -> powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) -> powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+    [by generalize generalize-root]
+qed
