@@ -255,6 +255,10 @@ Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field
 
 The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
 
+## Then: engine: a short-form oper is not checked for the guards of the opers it applies
+
+Immediately after wave 1. Depends on: nothing. A short-form definition such as `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, so a wrapper is sound only when every argument happens to lie in a refined sort (as the wrappers of `std/integer/residue/modulus-two.b4m` do). Reproduce it with the residue file's guarded `add`, decide whether the definition owes the guard of each guarded application in its body (as a theorem statement does), and add a case under `tests/cases/`. Then log the finding in `PAINPOINTS.md` with the next free number.
+
 ## Then: std: matrices acting on vectors
 
 Wave 2. Depends on: vectors that carry their length, matrices, determinants, traces and characteristic polynomials. Unlocks: about 20 rows (`matrix/linear-algebra-over-rings`, `matrix/eigen`, the matrix action on a vector).
