@@ -1,0 +1,482 @@
+// std/normed/bounded-linear.b4m — a BOUNDED LINEAR MAP between two normed spaces.
+//
+// Two normed spaces M and N over the same scalars, and a linear map `phi` from M to N, as
+// std/ring/module/linear.b4m has them: the two spaces are declared there and each is a module. A
+// norm is added to each, with the laws of std/normed.b4m; the models `MIsANormedSpace` and
+// `NIsANormedSpace` carry that theory's results to the two spaces. The absolute value of a scalar
+// is the one of std/normed.b4m, shared by both.
+//
+// `phi` is BOUNDED by `bound` when no vector is stretched by more than `bound`: the norm of
+// `phi(v)` is at most `bound` times the norm of `v`. A bounded map is Lipschitz, so it carries
+// near vectors to near vectors, and it is uniformly continuous in the ε–δ sense. Continuity in
+// the other direction, that a map continuous at zero is bounded, scales a vector down to size δ
+// by a scalar, so it needs scalars that realize every positive size; it is not stated here.
+
+theory linear <<< "std/ring/module/linear.b4m"
+theory module <<< "std/ring/module.b4m"
+theory normed <<< "std/normed.b4m"
+theory real <<< "std/real.b4m"
+
+sort Real = normed.Real
+sort Scalar = linear.Scalar
+sort M = linear.M
+sort N = linear.N
+
+const ZERO_REAL = normed.ZERO_REAL
+const ONE_REAL = normed.ONE_REAL
+const ZERO_M = linear.ZERO_M
+const ZERO_N = linear.ZERO_N
+
+oper addReal = normed.addReal
+oper mulReal = normed.mulReal
+oper divReal = normed.divReal
+oper addM = linear.addM
+oper negM = linear.negM
+oper scaleM = linear.scaleM
+oper subM = linear.subM
+oper addN = linear.addN
+oper negN = linear.negN
+oper scaleN = linear.scaleN
+oper subN = linear.subN
+oper phi = linear.phi
+oper abs = normed.abs
+
+pred lessThanReal = normed.lessThanReal
+pred lessOrEqualReal = normed.lessOrEqualReal
+
+fact phiPreservesSub = linear.phiPreservesSub
+
+// -- the norms ------------------------------------------------------------------------------------
+
+oper normM(v: M) => Real
+oper normN(w: N) => Real
+
+axiom normMIsNonnegative: forall v: M; lessOrEqualReal(ZERO_REAL, normM(v))
+
+axiom theZeroOfMHasNoSize: normM(ZERO_M) = ZERO_REAL
+
+axiom aVanishingNormInMMeansZero: forall v: M; normM(v) = ZERO_REAL -> v = ZERO_M
+
+axiom normMIsHomogeneous:
+  forall a: Scalar; forall v: M; normM(scaleM(a, v)) = mulReal(abs(a), normM(v))
+
+axiom theNormInMOfASumIsAtMostTheSumOfNorms:
+  forall u, v: M; lessOrEqualReal(normM(addM(u, v)), addReal(normM(u), normM(v)))
+
+axiom normNIsNonnegative: forall w: N; lessOrEqualReal(ZERO_REAL, normN(w))
+
+axiom theZeroOfNHasNoSize: normN(ZERO_N) = ZERO_REAL
+
+axiom aVanishingNormInNMeansZero: forall w: N; normN(w) = ZERO_REAL -> w = ZERO_N
+
+axiom normNIsHomogeneous:
+  forall a: Scalar; forall w: N; normN(scaleN(a, w)) = mulReal(abs(a), normN(w))
+
+axiom theNormInNOfASumIsAtMostTheSumOfNorms:
+  forall w1, w2: N; lessOrEqualReal(normN(addN(w1, w2)), addReal(normN(w1), normN(w2)))
+
+model MIsANormedSpace {
+  module.Module: M
+  module.ZERO: ZERO_M
+  module.add: addM
+  module.neg: negM
+  module.scale: scaleM
+  module.sub <- subM
+  module.addIsAssociative <- linear.addMIsAssociative
+  module.addZeroLeft <- linear.addMZeroLeft
+  module.addNegLeft <- linear.addMNegLeft
+  module.addIsCommutative <- linear.addMIsCommutative
+  module.scaleByOne <- linear.scaleMByOne
+  module.scaleByAProduct <- linear.scaleMByAProduct
+  module.scaleDistributesOverAdd <- linear.scaleMDistributesOverAdd
+  module.aSumOfScalarsDistributes <- linear.scaleMDistributesOverAScalarSum
+  normed.norm: normM
+  normed.normIsNonnegative <- normMIsNonnegative
+  normed.theZeroHasNoSize <- theZeroOfMHasNoSize
+  normed.aVanishingNormMeansZero <- aVanishingNormInMMeansZero
+  normed.normIsHomogeneous <- normMIsHomogeneous
+  normed.theNormOfASumIsAtMostTheSumOfNorms <- theNormInMOfASumIsAtMostTheSumOfNorms
+}
+
+model NIsANormedSpace {
+  module.Module: N
+  module.ZERO: ZERO_N
+  module.add: addN
+  module.neg: negN
+  module.scale: scaleN
+  module.sub <- subN
+  module.addIsAssociative <- linear.addNIsAssociative
+  module.addZeroLeft <- linear.addNZeroLeft
+  module.addNegLeft <- linear.addNNegLeft
+  module.addIsCommutative <- linear.addNIsCommutative
+  module.scaleByOne <- linear.scaleNByOne
+  module.scaleByAProduct <- linear.scaleNByAProduct
+  module.scaleDistributesOverAdd <- linear.scaleNDistributesOverAdd
+  module.aSumOfScalarsDistributes <- linear.scaleNDistributesOverAScalarSum
+  normed.norm: normN
+  normed.normIsNonnegative <- normNIsNonnegative
+  normed.theZeroHasNoSize <- theZeroOfNHasNoSize
+  normed.aVanishingNormMeansZero <- aVanishingNormInNMeansZero
+  normed.normIsHomogeneous <- normNIsHomogeneous
+  normed.theNormOfASumIsAtMostTheSumOfNorms <- theNormInNOfASumIsAtMostTheSumOfNorms
+}
+
+// -- bounded maps ---------------------------------------------------------------------------------
+
+// `phi` stretches no vector by more than `bound`.
+
+pred hasBound(bound: Real) iff
+  lessOrEqualReal(ZERO_REAL, bound) and
+  (forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound, normM(v))))
+pred isBounded() iff (exists bound: Real; hasBound(bound))
+
+// What this file proves:
+
+intheory aBoundedMapBoundsTheNormOfTheImageOfADifference
+intheory aBoundedMapHasAPositiveBound
+intheory aBoundedMapIsUniformlyContinuous
+
+// Strategy: phi carries a difference to the difference of the images, and the bound applies to the
+// difference of the vectors.
+theorem aBoundedMapBoundsTheNormOfTheImageOfADifference:
+  forall bound: Real;
+    hasBound(bound) ->
+    (forall u, v: M;
+       lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound, normM(subM(u, v)))))
+proof
+  @what-a-bound-means |
+    forall bound2: Real;
+      hasBound(bound2) iff
+      (lessOrEqualReal(ZERO_REAL, bound2) and
+       (forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound2, normM(v)))))
+    [by definition hasBound]
+  @generalize-bound |
+    fix bound: Real {
+      @given-the-bound-holds |
+        assume hasBound(bound) {
+          @the-bound-holds |
+            hasBound(bound)
+            [by hypothesis given-the-bound-holds]
+          @the-meaning |
+            hasBound(bound) iff
+            (lessOrEqualReal(ZERO_REAL, bound) and
+             (forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound, normM(v)))))
+            [using specialize what-a-bound-means(bound)]
+          @the-bound-at-each-vector |
+            forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound, normM(v)))
+            [using tautology the-meaning the-bound-holds]
+          @generalize-u |
+            fix u: M {
+              @generalize-v |
+                fix v: M {
+                  @the-image-of-the-difference |
+                    phi(subM(u, v)) = subN(phi(u), phi(v))
+                    [using specialize phiPreservesSub(u, v)]
+                  @the-bound-at-the-difference |
+                    lessOrEqualReal(normN(phi(subM(u, v))), mulReal(bound, normM(subM(u, v))))
+                    [using specialize the-bound-at-each-vector(subM(u, v))]
+                  @conclusion-the-image-of-a-difference-is-bounded |
+                    lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound, normM(subM(u, v))))
+                    [by rewrite the-image-of-the-difference the-bound-at-the-difference]
+                }
+              @discharge-v |
+                forall v: M;
+                  lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound, normM(subM(u, v))))
+                [by generalize generalize-v]
+            }
+          @discharge-u |
+            forall u, v: M;
+              lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound, normM(subM(u, v))))
+            [by generalize generalize-u]
+        }
+      @conclusion-a-bound-bounds-differences |
+        hasBound(bound) ->
+        (forall u, v: M;
+           lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound, normM(subM(u, v)))))
+        [by discharge given-the-bound-holds]
+    }
+  @conclusion |
+    forall bound: Real;
+      hasBound(bound) ->
+      (forall u, v: M;
+         lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound, normM(subM(u, v)))))
+    [by generalize generalize-bound]
+qed
+
+// Strategy: a bound c still bounds when it is replaced by c + 1, which is positive.
+theorem aBoundedMapHasAPositiveBound:
+  isBounded() -> (exists bound: Real; lessThanReal(ZERO_REAL, bound) and hasBound(bound))
+proof
+  @what-being-bounded-means |
+    isBounded() iff (exists bound: Real; hasBound(bound))
+    [by definition isBounded]
+  @what-a-bound-means |
+    forall bound2: Real;
+      hasBound(bound2) iff
+      (lessOrEqualReal(ZERO_REAL, bound2) and
+       (forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound2, normM(v)))))
+    [by definition hasBound]
+  @one-is-positive |
+    lessThanReal(ZERO_REAL, ONE_REAL)
+    [using theory(real) zeroLessThanOne]
+  @given-phi-is-bounded |
+    assume isBounded() {
+      @phi-is-bounded |
+        isBounded()
+        [by hypothesis given-phi-is-bounded]
+      @a-bound-exists |
+        exists bound: Real; hasBound(bound)
+        [using tautology what-being-bounded-means phi-is-bounded]
+      @with-bound-c |
+        unpack bound_c: Real from a-bound-exists {
+          @the-bound-holds |
+            hasBound(bound_c)
+            [by hypothesis with-bound-c]
+          @the-meaning |
+            hasBound(bound_c) iff
+            (lessOrEqualReal(ZERO_REAL, bound_c) and
+             (forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound_c, normM(v)))))
+            [using specialize what-a-bound-means(bound_c)]
+          @the-bound-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, bound_c)
+            [using tautology the-meaning the-bound-holds]
+          @the-bound-at-each-vector |
+            forall v: M; lessOrEqualReal(normN(phi(v)), mulReal(bound_c, normM(v)))
+            [using tautology the-meaning the-bound-holds]
+          @the-bound-is-below-its-successor |
+            lessThanReal(bound_c, addReal(bound_c, ONE_REAL))
+            [using specialize real.aPositiveShiftStrictlyIncreases(bound_c, ONE_REAL)
+              one-is-positive]
+          @the-successor-is-positive |
+            lessThanReal(ZERO_REAL, addReal(bound_c, ONE_REAL))
+            [using specialize real.lessOrEqualThenLessThan(ZERO_REAL, bound_c,
+              addReal(bound_c, ONE_REAL)) the-bound-is-nonnegative the-bound-is-below-its-successor]
+          @the-successor-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, addReal(bound_c, ONE_REAL))
+            [using specialize real.lessThanToLessOrEqual(ZERO_REAL, addReal(bound_c, ONE_REAL))
+              the-successor-is-positive]
+          @the-bound-is-at-most-its-successor |
+            lessOrEqualReal(bound_c, addReal(bound_c, ONE_REAL))
+            [using specialize real.lessThanToLessOrEqual(bound_c, addReal(bound_c, ONE_REAL))
+              the-bound-is-below-its-successor]
+          @generalize-v |
+            fix v: M {
+              @the-norm-is-nonnegative |
+                lessOrEqualReal(ZERO_REAL, normM(v))
+                [using specialize normMIsNonnegative(v)]
+              @the-bound-at-v |
+                lessOrEqualReal(normN(phi(v)), mulReal(bound_c, normM(v)))
+                [using specialize the-bound-at-each-vector(v)]
+              @the-product-grows |
+                lessOrEqualReal(mulReal(bound_c, normM(v)),
+                  mulReal(addReal(bound_c, ONE_REAL), normM(v)))
+                [using specialize real.lessOrEqualMulNonnegativeRight(bound_c,
+                  addReal(bound_c, ONE_REAL), normM(v)) the-bound-is-at-most-its-successor
+                  the-norm-is-nonnegative]
+              @conclusion-the-successor-bounds-v |
+                lessOrEqualReal(normN(phi(v)), mulReal(addReal(bound_c, ONE_REAL), normM(v)))
+                [using specialize real.lessOrEqualTransitive(normN(phi(v)),
+                  mulReal(bound_c, normM(v)), mulReal(addReal(bound_c, ONE_REAL), normM(v)))
+                  the-bound-at-v the-product-grows]
+            }
+          @the-successor-bounds-every-vector |
+            forall v: M;
+              lessOrEqualReal(normN(phi(v)), mulReal(addReal(bound_c, ONE_REAL), normM(v)))
+            [by generalize generalize-v]
+          @the-successor-bounds-and-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, addReal(bound_c, ONE_REAL)) and
+            (forall v: M;
+               lessOrEqualReal(normN(phi(v)), mulReal(addReal(bound_c, ONE_REAL), normM(v))))
+            [by both the-successor-is-nonnegative the-successor-bounds-every-vector]
+          @the-successor-meaning |
+            hasBound(addReal(bound_c, ONE_REAL)) iff
+            (lessOrEqualReal(ZERO_REAL, addReal(bound_c, ONE_REAL)) and
+             (forall v: M;
+                lessOrEqualReal(normN(phi(v)), mulReal(addReal(bound_c, ONE_REAL), normM(v)))))
+            [using specialize what-a-bound-means(addReal(bound_c, ONE_REAL))]
+          @the-successor-is-a-bound |
+            hasBound(addReal(bound_c, ONE_REAL))
+            [using tautology the-successor-meaning the-successor-bounds-and-is-nonnegative]
+          @the-successor-is-a-positive-bound |
+            lessThanReal(ZERO_REAL, addReal(bound_c, ONE_REAL)) and
+            hasBound(addReal(bound_c, ONE_REAL))
+            [by both the-successor-is-positive the-successor-is-a-bound]
+          @conclusion-a-positive-bound-exists |
+            exists bound: Real; lessThanReal(ZERO_REAL, bound) and hasBound(bound)
+            [by witness(addReal(bound_c, ONE_REAL)) the-successor-is-a-positive-bound]
+        }
+      @conclusion-a-positive-bound-exists-for-phi |
+        exists bound: Real; lessThanReal(ZERO_REAL, bound) and hasBound(bound)
+        [by unpacked with-bound-c]
+    }
+  @conclusion |
+    isBounded() -> (exists bound: Real; lessThanReal(ZERO_REAL, bound) and hasBound(bound))
+    [by discharge given-phi-is-bounded]
+qed
+
+// Strategy: with a positive bound c, vectors closer than epsilon / c have images closer than epsilon.
+theorem aBoundedMapIsUniformlyContinuous:
+  isBounded() ->
+  (forall epsilon: Real;
+     lessThanReal(ZERO_REAL, epsilon) ->
+     exists delta: Real;
+       lessThanReal(ZERO_REAL, delta) and
+       (forall u, v: M;
+          lessThanReal(normM(subM(u, v)), delta) ->
+          lessThanReal(normN(subN(phi(u), phi(v))), epsilon)))
+proof
+  @a-positive-bound-for-a-bounded-phi |
+    isBounded() -> (exists bound: Real; lessThanReal(ZERO_REAL, bound) and hasBound(bound))
+    [by cite aBoundedMapHasAPositiveBound]
+  @bounded-maps-bound-differences |
+    forall bound2: Real;
+      hasBound(bound2) ->
+      (forall u, v: M;
+         lessOrEqualReal(normN(subN(phi(u), phi(v))), mulReal(bound2, normM(subM(u, v)))))
+    [by cite aBoundedMapBoundsTheNormOfTheImageOfADifference]
+  @given-phi-is-bounded |
+    assume isBounded() {
+      @phi-is-bounded |
+        isBounded()
+        [by hypothesis given-phi-is-bounded]
+      @a-positive-bound-exists |
+        exists bound: Real; lessThanReal(ZERO_REAL, bound) and hasBound(bound)
+        [by modus_ponens a-positive-bound-for-a-bounded-phi phi-is-bounded]
+      @generalize-epsilon |
+        fix epsilon: Real {
+          @given-epsilon-is-positive |
+            assume lessThanReal(ZERO_REAL, epsilon) {
+              @epsilon-is-positive |
+                lessThanReal(ZERO_REAL, epsilon)
+                [by hypothesis given-epsilon-is-positive]
+              @with-positive-bound-c |
+                unpack bound_c: Real from a-positive-bound-exists {
+                  @the-bound-is-positive-and-holds |
+                    lessThanReal(ZERO_REAL, bound_c) and hasBound(bound_c)
+                    [by hypothesis with-positive-bound-c]
+                  @the-bound-is-positive |
+                    lessThanReal(ZERO_REAL, bound_c)
+                    [by and_lhs the-bound-is-positive-and-holds]
+                  @the-bound-holds |
+                    hasBound(bound_c)
+                    [by and_rhs the-bound-is-positive-and-holds]
+                  @the-bound-is-nonzero |
+                    real.nonzero(bound_c)
+                    [using specialize real.aPositiveIsNonzero(bound_c) the-bound-is-positive]
+                  @the-tolerance-is-positive |
+                    lessThanReal(ZERO_REAL, divReal(epsilon, bound_c))
+                    [using specialize real.aPositiveQuotientOfPositivesIsPositive(epsilon, bound_c)
+                      the-bound-is-nonzero epsilon-is-positive the-bound-is-positive]
+                  @the-quotient-restores-epsilon |
+                    mulReal(divReal(epsilon, bound_c), bound_c) = epsilon
+                    [using specialize real.aQuotientTimesItsDivisorIsTheDividend(epsilon, bound_c)
+                      the-bound-is-nonzero]
+                  @the-image-bounds |
+                    forall u, v: M;
+                      lessOrEqualReal(normN(subN(phi(u), phi(v))),
+                        mulReal(bound_c, normM(subM(u, v))))
+                    [using specialize bounded-maps-bound-differences(bound_c) the-bound-holds]
+                  @generalize-u |
+                    fix u: M {
+                      @generalize-v |
+                        fix v: M {
+                          @given-the-vectors-are-near |
+                            assume lessThanReal(normM(subM(u, v)), divReal(epsilon, bound_c)) {
+                              @the-vectors-are-near |
+                                lessThanReal(normM(subM(u, v)), divReal(epsilon, bound_c))
+                                [by hypothesis given-the-vectors-are-near]
+                              @the-image-bound-at-u-v |
+                                lessOrEqualReal(normN(subN(phi(u), phi(v))),
+                                  mulReal(bound_c, normM(subM(u, v))))
+                                [using specialize the-image-bounds(u, v)]
+                              @the-near-product |
+                                lessThanReal(mulReal(normM(subM(u, v)), bound_c),
+                                  mulReal(divReal(epsilon, bound_c), bound_c))
+                                [using specialize real.lessThanMulPositiveRight(normM(subM(u, v)),
+                                  divReal(epsilon, bound_c), bound_c) the-vectors-are-near
+                                  the-bound-is-positive]
+                              @the-near-product-below-epsilon |
+                                lessThanReal(mulReal(normM(subM(u, v)), bound_c), epsilon)
+                                [by rewrite the-quotient-restores-epsilon the-near-product]
+                              @the-product-commutes |
+                                mulReal(bound_c, normM(subM(u, v))) =
+                                  mulReal(normM(subM(u, v)), bound_c)
+                                [using specialize real.mulIsCommutative(bound_c, normM(subM(u, v)))]
+                              @the-bound-times-norm-is-below-epsilon |
+                                lessThanReal(mulReal(bound_c, normM(subM(u, v))), epsilon)
+                                [by rewrite the-product-commutes the-near-product-below-epsilon]
+                              @conclusion-the-images-are-near |
+                                lessThanReal(normN(subN(phi(u), phi(v))), epsilon)
+                                [using specialize real.lessOrEqualThenLessThan(
+                                  normN(subN(phi(u), phi(v))), mulReal(bound_c, normM(subM(u, v))),
+                                  epsilon) the-image-bound-at-u-v
+                                  the-bound-times-norm-is-below-epsilon]
+                            }
+                          @conclusion-near-vectors-have-near-images |
+                            lessThanReal(normM(subM(u, v)), divReal(epsilon, bound_c)) ->
+                            lessThanReal(normN(subN(phi(u), phi(v))), epsilon)
+                            [by discharge given-the-vectors-are-near]
+                        }
+                      @discharge-v |
+                        forall v: M;
+                          lessThanReal(normM(subM(u, v)), divReal(epsilon, bound_c)) ->
+                          lessThanReal(normN(subN(phi(u), phi(v))), epsilon)
+                        [by generalize generalize-v]
+                    }
+                  @discharge-u |
+                    forall u, v: M;
+                      lessThanReal(normM(subM(u, v)), divReal(epsilon, bound_c)) ->
+                      lessThanReal(normN(subN(phi(u), phi(v))), epsilon)
+                    [by generalize generalize-u]
+                  @the-tolerance-and-what-it-gives |
+                    lessThanReal(ZERO_REAL, divReal(epsilon, bound_c)) and
+                    (forall u, v: M;
+                       lessThanReal(normM(subM(u, v)), divReal(epsilon, bound_c)) ->
+                       lessThanReal(normN(subN(phi(u), phi(v))), epsilon))
+                    [by both the-tolerance-is-positive discharge-u]
+                  @conclusion-a-tolerance-exists |
+                    exists delta: Real;
+                      lessThanReal(ZERO_REAL, delta) and
+                      (forall u, v: M;
+                         lessThanReal(normM(subM(u, v)), delta) ->
+                         lessThanReal(normN(subN(phi(u), phi(v))), epsilon))
+                    [by witness(divReal(epsilon, bound_c)) the-tolerance-and-what-it-gives]
+                }
+              @conclusion-epsilon-has-a-tolerance |
+                exists delta: Real;
+                  lessThanReal(ZERO_REAL, delta) and
+                  (forall u, v: M;
+                     lessThanReal(normM(subM(u, v)), delta) ->
+                     lessThanReal(normN(subN(phi(u), phi(v))), epsilon))
+                [by unpacked with-positive-bound-c]
+            }
+          @conclusion-positive-epsilon-has-a-tolerance |
+            lessThanReal(ZERO_REAL, epsilon) ->
+            (exists delta: Real;
+               lessThanReal(ZERO_REAL, delta) and
+               (forall u, v: M;
+                  lessThanReal(normM(subM(u, v)), delta) ->
+                  lessThanReal(normN(subN(phi(u), phi(v))), epsilon)))
+            [by discharge given-epsilon-is-positive]
+        }
+      @discharge-epsilon |
+        forall epsilon: Real;
+          lessThanReal(ZERO_REAL, epsilon) ->
+          (exists delta: Real;
+             lessThanReal(ZERO_REAL, delta) and
+             (forall u, v: M;
+                lessThanReal(normM(subM(u, v)), delta) ->
+                lessThanReal(normN(subN(phi(u), phi(v))), epsilon)))
+        [by generalize generalize-epsilon]
+    }
+  @conclusion |
+    isBounded() ->
+    (forall epsilon: Real;
+       lessThanReal(ZERO_REAL, epsilon) ->
+       exists delta: Real;
+         lessThanReal(ZERO_REAL, delta) and
+         (forall u, v: M;
+            lessThanReal(normM(subM(u, v)), delta) ->
+            lessThanReal(normN(subN(phi(u), phi(v))), epsilon)))
+    [by discharge given-phi-is-bounded]
+qed
