@@ -1,0 +1,1131 @@
+// std/topology/profinite.b4m — OPEN SUBGROUPS and PROFINITE GROUPS: a topological group whose
+// neighbourhoods of the identity contain open normal subgroups of finite index.
+//
+// The group is the ambient topological group of `std/topology/group.b4m`: its elements are the
+// points `Element`, and its multiplication and inversion are continuous. A subgroup is a `Set`
+// holding the identity and closed under the operation and inverses; it is normal when conjugation
+// by any element keeps it in itself, and it has finite index when finitely many elements represent
+// its left cosets.
+//
+// OPEN SUBGROUPS. An open subgroup is closed, since the complement is a union of its cosets, each
+// open by the continuity of translation. A subgroup containing a neighbourhood of the identity is
+// open.
+//
+// PROFINITE GROUPS. A group is profinite when it is Hausdorff and every neighbourhood of the
+// identity contains an open normal subgroup of finite index. This is the shape of an inverse limit
+// of finite groups seen from inside the limit: the finite quotients by the open normal subgroups
+// are the terms, and the Hausdorff condition makes the limit map injective. The inverse limit
+// itself, a closed subgroup of a product of finite groups, needs a product over a family of
+// spaces, which the universe does not state; compactness of the group is therefore not asserted
+// here. What the basis of open normal subgroups gives is stated: a basis of open subgroups at the
+// identity, the finite index of every open subgroup, and a separating family of open normal
+// subgroups.
+
+theory group <<< "std/group.b4m"
+theory topology_group <<< "std/topology/group.b4m"
+theory topology <<< "std/topology.b4m"
+theory set <<< "std/set.b4m"
+
+sort Element = topology_group.Element
+sort Set = topology_group.Set
+sort Fn = topology_group.Fn
+
+const E = topology_group.E
+const EMPTY_SET = topology.EMPTY_SET
+
+oper op = topology_group.op
+oper inverse = topology_group.inverse
+oper leftTranslation = topology_group.leftTranslation
+oper apply = topology_group.apply
+oper preimage = topology_group.preimage
+oper complement = topology.complement
+oper intersection = topology.intersection
+
+pred member = topology_group.member
+pred isNeighbourhood = topology_group.isNeighbourhood
+pred isContinuous = topology_group.isContinuous
+pred isOpen = topology.isOpen
+pred isClosed = topology.isClosed
+pred isHausdorff = topology.isHausdorff
+
+macro subset(A, B) = topology_group.subset(A, B)
+macro isFinite(A) = set.isFinite(A)
+
+fact aLeftTranslationIsContinuous = topology_group.aLeftTranslationIsContinuous
+fact aLeftTranslationCarriesNeighbourhoodsOfTheIdentityToNeighbourhoodsOfAPoint = topology_group.aLeftTranslationCarriesNeighbourhoodsOfTheIdentityToNeighbourhoodsOfAPoint
+fact opIsAssociative = topology_group.opIsAssociative
+fact opIdentityLeft = topology_group.opIdentityLeft
+fact opInverseLeft = topology_group.opInverseLeft
+fact complementMember = topology.complementMember
+fact aLocallyOpenSetIsOpen = topology.aLocallyOpenSetIsOpen
+fact openIsNeighbourhoodOfItsPoints = topology.openIsNeighbourhoodOfItsPoints
+fact intersectionMember = topology.intersectionMember
+fact emptySetMember = topology.emptySetMember
+
+// `Subgroup` is a SUBGROUP: it holds the identity and is closed under the operation and inverses.
+
+macro isSubgroup(Subgroup) =
+  member(E, Subgroup) and
+  (forall g, h: Element;
+     member(g, Subgroup) -> member(h, Subgroup) -> member(op(g, h), Subgroup)) and
+  (forall g: Element; member(g, Subgroup) -> member(inverse(g), Subgroup))
+
+// `Subgroup` is a subgroup that is an open set.
+
+macro isOpenSubgroup(Subgroup) = isSubgroup(Subgroup) and isOpen(Subgroup)
+
+// `Subgroup` is a subgroup that conjugation by every element keeps inside itself.
+
+macro isNormalSubgroup(Subgroup) =
+  isSubgroup(Subgroup) and
+  (forall g, h: Element; member(h, Subgroup) -> member(op(op(g, h), inverse(g)), Subgroup))
+
+// Finitely many elements represent the left cosets of `Subgroup`: every element has the inverse
+// of a representative times it in `Subgroup`.
+
+macro hasFiniteIndex(Subgroup) =
+  exists Representatives: Set;
+    isFinite(Representatives) and
+    (forall g: Element; exists representative: Element;
+       member(representative, Representatives) and member(op(inverse(representative), g), Subgroup))
+
+// The group is PROFINITE: Hausdorff, with an open normal subgroup of finite index inside every
+// neighbourhood of the identity.
+
+macro isProfinite =
+  isHausdorff() and
+  (forall Neighbourhood: Set;
+     isNeighbourhood(Neighbourhood, E) ->
+     exists Subgroup: Set;
+       isOpenSubgroup(Subgroup) and
+       isNormalSubgroup(Subgroup) and
+       hasFiniteIndex(Subgroup) and
+       subset(Subgroup, Neighbourhood))
+
+// What this file proves:
+
+intheory anOpenSubgroupIsClosed
+intheory aSubgroupContainingANeighbourhoodOfTheIdentityIsOpen
+intheory aProfiniteGroupHasABasisOfOpenSubgroupsAtTheIdentity
+intheory anOpenNeighbourhoodOfTheIdentityInAProfiniteGroupContainsAnOpenNormalSubgroup
+intheory anOpenSubgroupOfAProfiniteGroupHasFiniteIndex
+intheory anElementOtherThanTheIdentityLiesOutsideAnOpenNormalSubgroupOfAProfiniteGroup
+
+// -- the group laws read at the points ------------------------------------------------------------
+lemma opIdentityRight: forall a: Element; op(a, E) = a
+proof
+  @conclusion |
+    forall a: Element; op(a, E) = a
+    [using model(topology_group.ElementIsAGroup) group.opIdentityRight]
+qed
+
+lemma inverseIsInvolutive: forall a: Element; inverse(inverse(a)) = a
+proof
+  @conclusion |
+    forall a: Element; inverse(inverse(a)) = a
+    [using model(topology_group.ElementIsAGroup) group.inverseIsInvolutive]
+qed
+
+lemma multiplyingThenDividingByAnElementKeepsAnInverse:
+  forall a: Element; forall x: Element; op(op(inverse(a), x), inverse(x)) = inverse(a)
+proof
+  @conclusion |
+    forall a: Element; forall x: Element; op(op(inverse(a), x), inverse(x)) = inverse(a)
+    [using simplify_quantified opIsAssociative opInverseRight opIdentityRight]
+qed
+
+lemma opInverseRight: forall a: Element; op(a, inverse(a)) = E
+proof
+  @conclusion |
+    forall a: Element; op(a, inverse(a)) = E
+    [using model(topology_group.ElementIsAGroup) group.opInverseRight]
+qed
+
+// -- open subgroups -----------------------------------------------------------------------------
+
+// The complement of an open subgroup is a union of cosets: about a point outside, the coset of
+// the point is open, holds the point and avoids the subgroup.
+theorem anOpenSubgroupIsClosed: forall Subgroup: Set; isOpenSubgroup(Subgroup) -> isClosed(Subgroup)
+proof
+  @translation-means |
+    forall g: Element; forall x: Element; apply(leftTranslation(g), x) = op(g, x)
+    [by definition leftTranslation]
+  @preimage-means |
+    forall f: Fn; forall B: Set; forall a: Element;
+      member(a, preimage(f, B)) iff member(apply(f, a), B)
+    [by definition preimage]
+  @continuous-means |
+    forall f: Fn; isContinuous(f) iff (forall B: Set; isOpen(B) -> isOpen(preimage(f, B)))
+    [by definition isContinuous]
+  @closed-means |
+    forall A: Set; isClosed(A) iff isOpen(complement(A))
+    [by definition isClosed]
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @given-an-open-subgroup |
+        assume isOpenSubgroup(Subgroup) {
+          @an-open-subgroup |
+            isOpenSubgroup(Subgroup)
+            [by hypothesis given-an-open-subgroup]
+          @the-subgroup-is-open |
+            isOpen(Subgroup)
+            [using tautology an-open-subgroup]
+          @the-subgroup-has-the-identity |
+            member(E, Subgroup)
+            [using tautology an-open-subgroup]
+          @the-subgroup-closes-under-products |
+            forall g, h: Element;
+              member(g, Subgroup) -> member(h, Subgroup) -> member(op(g, h), Subgroup)
+            [using tautology an-open-subgroup]
+          @the-subgroup-closes-under-inverses |
+            forall g: Element; member(g, Subgroup) -> member(inverse(g), Subgroup)
+            [using tautology an-open-subgroup]
+          @generalize-point |
+            fix a: Element {
+              @given-the-point-is-outside |
+                assume member(a, complement(Subgroup)) {
+                  @the-point-is-outside |
+                    member(a, complement(Subgroup))
+                    [by hypothesis given-the-point-is-outside]
+                  @the-point-complement-test |
+                    member(a, complement(Subgroup)) iff (not member(a, Subgroup))
+                    [using specialize complementMember(Subgroup, a)]
+                  @the-point-is-not-in-the-subgroup |
+                    not member(a, Subgroup)
+                    [using tautology the-point-complement-test the-point-is-outside]
+                  @the-translation-is-continuous |
+                    isContinuous(leftTranslation(inverse(a)))
+                    [using specialize aLeftTranslationIsContinuous(inverse(a))]
+                  @continuity-test |
+                    isContinuous(leftTranslation(inverse(a))) iff
+                    (forall B: Set; isOpen(B) -> isOpen(preimage(leftTranslation(inverse(a)), B)))
+                    [using specialize continuous-means(leftTranslation(inverse(a)))]
+                  @preimages-of-open-sets-are-open |
+                    forall B: Set; isOpen(B) -> isOpen(preimage(leftTranslation(inverse(a)), B))
+                    [using tautology continuity-test the-translation-is-continuous]
+                  @the-coset-is-open |
+                    isOpen(preimage(leftTranslation(inverse(a)), Subgroup))
+                    [using specialize preimages-of-open-sets-are-open(Subgroup)
+                      the-subgroup-is-open]
+                  @the-quotient-at-the-point |
+                    apply(leftTranslation(inverse(a)), a) = op(inverse(a), a)
+                    [using specialize translation-means(inverse(a), a)]
+                  @the-product-is-the-identity |
+                    op(inverse(a), a) = E
+                    [using specialize opInverseLeft(a)]
+                  @the-point-is-translated-to-the-identity |
+                    apply(leftTranslation(inverse(a)), a) = E
+                    [by rewrite the-product-is-the-identity the-quotient-at-the-point]
+                  @the-point-meets-the-coset-test |
+                    member(apply(leftTranslation(inverse(a)), a), Subgroup)
+                    [by rewrite the-point-is-translated-to-the-identity
+                      the-subgroup-has-the-identity]
+                  @the-point-coset-test |
+                    member(a, preimage(leftTranslation(inverse(a)), Subgroup)) iff
+                    member(apply(leftTranslation(inverse(a)), a), Subgroup)
+                    [using specialize preimage-means(leftTranslation(inverse(a)), Subgroup, a)]
+                  @the-point-is-in-its-coset |
+                    member(a, preimage(leftTranslation(inverse(a)), Subgroup))
+                    [using tautology the-point-coset-test the-point-meets-the-coset-test]
+                  @generalize-coset-point |
+                    fix x: Element {
+                      @given-x-is-in-the-coset |
+                        assume member(x, preimage(leftTranslation(inverse(a)), Subgroup)) {
+                          @x-is-in-the-coset |
+                            member(x, preimage(leftTranslation(inverse(a)), Subgroup))
+                            [by hypothesis given-x-is-in-the-coset]
+                          @the-translate-of-x |
+                            apply(leftTranslation(inverse(a)), x) = op(inverse(a), x)
+                            [using specialize translation-means(inverse(a), x)]
+                          @x-coset-test |
+                            member(x, preimage(leftTranslation(inverse(a)), Subgroup)) iff
+                            member(apply(leftTranslation(inverse(a)), x), Subgroup)
+                            [using specialize preimage-means(leftTranslation(inverse(a)), Subgroup,
+                              x)]
+                          @x-meets-the-coset-test |
+                            member(apply(leftTranslation(inverse(a)), x), Subgroup)
+                            [using tautology x-coset-test x-is-in-the-coset]
+                          @the-quotient-is-in-the-subgroup |
+                            member(op(inverse(a), x), Subgroup)
+                            [by rewrite the-translate-of-x x-meets-the-coset-test]
+                          @the-product-of-the-quotient |
+                            member(op(inverse(a), x), Subgroup) ->
+                            member(inverse(x), Subgroup) ->
+                            member(op(op(inverse(a), x), inverse(x)), Subgroup)
+                            [using specialize the-subgroup-closes-under-products(op(inverse(a), x),
+                              inverse(x))]
+                          @the-product-recovers-the-inverse |
+                            op(op(inverse(a), x), inverse(x)) = inverse(a)
+                            [using specialize multiplyingThenDividingByAnElementKeepsAnInverse(a,
+                              x)]
+                          @the-inverse-of-a-is-reached |
+                            member(op(inverse(a), x), Subgroup) ->
+                            member(inverse(x), Subgroup) ->
+                            member(inverse(a), Subgroup)
+                            [by rewrite the-product-recovers-the-inverse
+                              the-product-of-the-quotient]
+                          @the-inverse-of-the-inverse |
+                            member(inverse(a), Subgroup) -> member(inverse(inverse(a)), Subgroup)
+                            [using specialize the-subgroup-closes-under-inverses(inverse(a))]
+                          @the-inverse-of-the-inverse-is-a |
+                            inverse(inverse(a)) = a
+                            [using specialize inverseIsInvolutive(a)]
+                          @a-is-reached |
+                            member(inverse(a), Subgroup) -> member(a, Subgroup)
+                            [by rewrite the-inverse-of-the-inverse-is-a the-inverse-of-the-inverse]
+                          @the-inverse-of-x |
+                            member(x, Subgroup) -> member(inverse(x), Subgroup)
+                            [using specialize the-subgroup-closes-under-inverses(x)]
+                          @x-is-not-in-the-subgroup |
+                            not member(x, Subgroup)
+                            [using tautology the-quotient-is-in-the-subgroup
+                              the-inverse-of-a-is-reached a-is-reached the-inverse-of-x
+                              the-point-is-not-in-the-subgroup]
+                          @x-complement-test |
+                            member(x, complement(Subgroup)) iff (not member(x, Subgroup))
+                            [using specialize complementMember(Subgroup, x)]
+                          @conclusion-x-is-outside |
+                            member(x, complement(Subgroup))
+                            [using tautology x-complement-test x-is-not-in-the-subgroup]
+                        }
+                      @x-in-the-coset-implies-x-is-outside |
+                        member(x, preimage(leftTranslation(inverse(a)), Subgroup)) ->
+                        member(x, complement(Subgroup))
+                        [by discharge given-x-is-in-the-coset]
+                    }
+                  @the-coset-lies-outside |
+                    subset(preimage(leftTranslation(inverse(a)), Subgroup), complement(Subgroup))
+                    [by generalize generalize-coset-point]
+                  @the-coset-is-an-open-neighbourhood |
+                    isOpen(preimage(leftTranslation(inverse(a)), Subgroup)) and
+                    member(a, preimage(leftTranslation(inverse(a)), Subgroup)) and
+                    subset(preimage(leftTranslation(inverse(a)), Subgroup), complement(Subgroup))
+                    [using tautology the-coset-is-open the-point-is-in-its-coset
+                      the-coset-lies-outside]
+                  @conclusion-an-open-set-about-the-point |
+                    exists OpenSet: Set;
+                      isOpen(OpenSet) and
+                      member(a, OpenSet) and
+                      subset(OpenSet, complement(Subgroup))
+                    [by witness(preimage(leftTranslation(inverse(a)), Subgroup))
+                      the-coset-is-an-open-neighbourhood]
+                }
+              @outside-point-implies-open-set |
+                member(a, complement(Subgroup)) ->
+                exists OpenSet: Set;
+                  isOpen(OpenSet) and member(a, OpenSet) and subset(OpenSet, complement(Subgroup))
+                [by discharge given-the-point-is-outside]
+            }
+          @every-outside-point-implies-open-set |
+            forall a: Element;
+              member(a, complement(Subgroup)) ->
+              exists OpenSet: Set;
+                isOpen(OpenSet) and member(a, OpenSet) and subset(OpenSet, complement(Subgroup))
+            [by generalize generalize-point]
+          @the-complement-is-open |
+            isOpen(complement(Subgroup))
+            [using specialize aLocallyOpenSetIsOpen(complement(Subgroup))
+              every-outside-point-implies-open-set]
+          @closed-test |
+            isClosed(Subgroup) iff isOpen(complement(Subgroup))
+            [using specialize closed-means(Subgroup)]
+          @conclusion-the-subgroup-is-closed |
+            isClosed(Subgroup)
+            [using tautology closed-test the-complement-is-open]
+        }
+      @open-subgroup-implies-closed |
+        isOpenSubgroup(Subgroup) -> isClosed(Subgroup)
+        [by discharge given-an-open-subgroup]
+    }
+  @conclusion |
+    forall Subgroup: Set; isOpenSubgroup(Subgroup) -> isClosed(Subgroup)
+    [by generalize generalize-subgroup]
+qed
+
+lemma anInverseCancelsInside: forall a: Element; forall x: Element; op(a, op(inverse(a), x)) = x
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-x |
+        fix x: Element {
+          @regrouped |
+            op(op(a, inverse(a)), x) = op(a, op(inverse(a), x))
+            [using specialize opIsAssociative(a, inverse(a), x)]
+          @the-product-is-the-identity |
+            op(a, inverse(a)) = E
+            [using specialize opInverseRight(a)]
+          @the-identity-is-dropped |
+            op(E, x) = x
+            [using specialize opIdentityLeft(x)]
+          @the-factor-is-the-identity |
+            op(E, x) = op(a, op(inverse(a), x))
+            [by rewrite the-product-is-the-identity regrouped]
+          @x-is-the-product |
+            x = op(a, op(inverse(a), x))
+            [by rewrite the-identity-is-dropped the-factor-is-the-identity]
+          @conclusion-the-inverse-cancels-flipped |
+            op(a, op(inverse(a), x)) = x
+            [by symmetry x-is-the-product]
+        }
+      @discharge-x |
+        forall x: Element; op(a, op(inverse(a), x)) = x
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall a: Element; forall x: Element; op(a, op(inverse(a), x)) = x
+    [by generalize generalize-a]
+qed
+
+// A subgroup holding a neighbourhood of the identity is open: about a point `a` of the subgroup,
+// the translate of the neighbourhood by `a` is a neighbourhood of `a` inside the subgroup.
+theorem aSubgroupContainingANeighbourhoodOfTheIdentityIsOpen:
+  forall Subgroup: Set; forall Neighbourhood: Set;
+    isSubgroup(Subgroup) ->
+    isNeighbourhood(Neighbourhood, E) ->
+    subset(Neighbourhood, Subgroup) ->
+    isOpen(Subgroup)
+proof
+  @translation-means |
+    forall g: Element; forall x: Element; apply(leftTranslation(g), x) = op(g, x)
+    [by definition leftTranslation]
+  @preimage-means |
+    forall f: Fn; forall B: Set; forall a: Element;
+      member(a, preimage(f, B)) iff member(apply(f, a), B)
+    [by definition preimage]
+  @neighbourhood-means |
+    forall B: Set; forall a: Element;
+      isNeighbourhood(B, a) iff
+      (exists OpenSet: Set; isOpen(OpenSet) and member(a, OpenSet) and subset(OpenSet, B))
+    [by definition isNeighbourhood]
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @generalize-neighbourhood |
+        fix Neighbourhood: Set {
+          @given-a-subgroup |
+            assume isSubgroup(Subgroup) {
+              @given-a-neighbourhood-of-the-identity |
+                assume isNeighbourhood(Neighbourhood, E) {
+                  @given-the-neighbourhood-is-inside |
+                    assume subset(Neighbourhood, Subgroup) {
+                      @a-subgroup |
+                        isSubgroup(Subgroup)
+                        [by hypothesis given-a-subgroup]
+                      @the-neighbourhood-of-the-identity |
+                        isNeighbourhood(Neighbourhood, E)
+                        [by hypothesis given-a-neighbourhood-of-the-identity]
+                      @the-neighbourhood-is-inside |
+                        subset(Neighbourhood, Subgroup)
+                        [by hypothesis given-the-neighbourhood-is-inside]
+                      @the-subgroup-closes-under-products |
+                        forall g, h: Element;
+                          member(g, Subgroup) -> member(h, Subgroup) -> member(op(g, h), Subgroup)
+                        [using tautology a-subgroup]
+                      @generalize-point |
+                        fix a: Element {
+                          @given-the-point-is-in-the-subgroup |
+                            assume member(a, Subgroup) {
+                              @the-point-is-in-the-subgroup |
+                                member(a, Subgroup)
+                                [by hypothesis given-the-point-is-in-the-subgroup]
+                              @the-translate-is-a-neighbourhood |
+                                isNeighbourhood(
+                                  preimage(leftTranslation(inverse(a)), Neighbourhood), a)
+                                [using specialize aLeftTranslationCarriesNeighbourhoodsOfTheIdentityToNeighbourhoodsOfAPoint(
+                                  a, Neighbourhood) the-neighbourhood-of-the-identity]
+                              @the-translate-test |
+                                isNeighbourhood(
+                                  preimage(leftTranslation(inverse(a)), Neighbourhood), a) iff
+                                (exists OpenSet: Set;
+                                   isOpen(OpenSet) and
+                                   member(a, OpenSet) and
+                                   subset(OpenSet,
+                                     preimage(leftTranslation(inverse(a)), Neighbourhood)))
+                                [using specialize neighbourhood-means(
+                                  preimage(leftTranslation(inverse(a)), Neighbourhood), a)]
+                              @an-open-set-about-the-point-exists |
+                                exists OpenSet: Set;
+                                  isOpen(OpenSet) and
+                                  member(a, OpenSet) and
+                                  subset(OpenSet,
+                                    preimage(leftTranslation(inverse(a)), Neighbourhood))
+                                [using tautology the-translate-test
+                                  the-translate-is-a-neighbourhood]
+                              @with-open-set |
+                                unpack OpenSet: Set from an-open-set-about-the-point-exists {
+                                  @the-open-set-facts |
+                                    isOpen(OpenSet) and
+                                    member(a, OpenSet) and
+                                    subset(OpenSet,
+                                      preimage(leftTranslation(inverse(a)), Neighbourhood))
+                                    [by hypothesis with-open-set]
+                                  @the-open-set-is-open |
+                                    isOpen(OpenSet)
+                                    [using tautology the-open-set-facts]
+                                  @the-point-is-in-the-open-set |
+                                    member(a, OpenSet)
+                                    [using tautology the-open-set-facts]
+                                  @the-open-set-is-in-the-translate |
+                                    subset(OpenSet,
+                                      preimage(leftTranslation(inverse(a)), Neighbourhood))
+                                    [using tautology the-open-set-facts]
+                                  @generalize-open-point |
+                                    fix x: Element {
+                                      @given-x-is-in-the-open-set |
+                                        assume member(x, OpenSet) {
+                                          @x-is-in-the-open-set |
+                                            member(x, OpenSet)
+                                            [by hypothesis given-x-is-in-the-open-set]
+                                          @x-is-in-the-translate |
+                                            member(x,
+                                              preimage(leftTranslation(inverse(a)), Neighbourhood))
+                                            [using specialize the-open-set-is-in-the-translate(x)
+                                              x-is-in-the-open-set]
+                                          @x-translate-test |
+                                            member(x,
+                                              preimage(leftTranslation(inverse(a)), Neighbourhood)) iff
+                                            member(apply(leftTranslation(inverse(a)), x), Neighbourhood)
+                                            [using specialize preimage-means(
+                                              leftTranslation(inverse(a)), Neighbourhood, x)]
+                                          @x-translate-is-in-the-neighbourhood |
+                                            member(apply(leftTranslation(inverse(a)), x), Neighbourhood)
+                                            [using tautology x-translate-test x-is-in-the-translate]
+                                          @the-translate-of-x |
+                                            apply(leftTranslation(inverse(a)), x) = op(inverse(a), x)
+                                            [using specialize translation-means(inverse(a), x)]
+                                          @the-quotient-is-in-the-neighbourhood |
+                                            member(op(inverse(a), x), Neighbourhood)
+                                            [by rewrite the-translate-of-x
+                                              x-translate-is-in-the-neighbourhood]
+                                          @the-quotient-is-in-the-subgroup |
+                                            member(op(inverse(a), x), Subgroup)
+                                            [using specialize the-neighbourhood-is-inside(
+                                              op(inverse(a), x)) the-quotient-is-in-the-neighbourhood]
+                                          @the-product-is-in-the-subgroup |
+                                            member(op(a, op(inverse(a), x)), Subgroup)
+                                            [using specialize the-subgroup-closes-under-products(a,
+                                              op(inverse(a), x)) the-point-is-in-the-subgroup
+                                              the-quotient-is-in-the-subgroup]
+                                          @the-product-is-x |
+                                            op(a, op(inverse(a), x)) = x
+                                            [using specialize anInverseCancelsInside(a, x)]
+                                          @conclusion-x-is-in-the-subgroup |
+                                            member(x, Subgroup)
+                                            [by rewrite the-product-is-x the-product-is-in-the-subgroup]
+                                        }
+                                      @x-in-the-open-set-implies-x-in-the-subgroup |
+                                        member(x, OpenSet) -> member(x, Subgroup)
+                                        [by discharge given-x-is-in-the-open-set]
+                                    }
+                                  @the-open-set-is-in-the-subgroup |
+                                    subset(OpenSet, Subgroup)
+                                    [by generalize generalize-open-point]
+                                  @the-open-set-has-all-three |
+                                    isOpen(OpenSet) and
+                                    member(a, OpenSet) and
+                                    subset(OpenSet, Subgroup)
+                                    [using tautology the-open-set-is-open
+                                      the-point-is-in-the-open-set the-open-set-is-in-the-subgroup]
+                                  @conclusion-an-open-set-inside-the-subgroup-exists |
+                                    exists OpenSet2: Set;
+                                      isOpen(OpenSet2) and
+                                      member(a, OpenSet2) and
+                                      subset(OpenSet2, Subgroup)
+                                    [by witness(OpenSet) the-open-set-has-all-three]
+                                }
+                              @conclusion-an-open-set-about-the-point |
+                                exists OpenSet: Set;
+                                  isOpen(OpenSet) and
+                                  member(a, OpenSet) and
+                                  subset(OpenSet, Subgroup)
+                                [by unpacked with-open-set]
+                            }
+                          @point-in-the-subgroup-implies-open-set |
+                            member(a, Subgroup) ->
+                            exists OpenSet: Set;
+                              isOpen(OpenSet) and member(a, OpenSet) and subset(OpenSet, Subgroup)
+                            [by discharge given-the-point-is-in-the-subgroup]
+                        }
+                      @every-point-has-an-open-set |
+                        forall a: Element;
+                          member(a, Subgroup) ->
+                          exists OpenSet: Set;
+                            isOpen(OpenSet) and member(a, OpenSet) and subset(OpenSet, Subgroup)
+                        [by generalize generalize-point]
+                      @conclusion-the-subgroup-is-open |
+                        isOpen(Subgroup)
+                        [using specialize aLocallyOpenSetIsOpen(Subgroup)
+                          every-point-has-an-open-set]
+                    }
+                  @inside-implies-open |
+                    subset(Neighbourhood, Subgroup) -> isOpen(Subgroup)
+                    [by discharge given-the-neighbourhood-is-inside]
+                }
+              @neighbourhood-implies-open |
+                isNeighbourhood(Neighbourhood, E) ->
+                subset(Neighbourhood, Subgroup) ->
+                isOpen(Subgroup)
+                [by discharge given-a-neighbourhood-of-the-identity]
+            }
+          @subgroup-implies-open |
+            isSubgroup(Subgroup) ->
+            isNeighbourhood(Neighbourhood, E) ->
+            subset(Neighbourhood, Subgroup) ->
+            isOpen(Subgroup)
+            [by discharge given-a-subgroup]
+        }
+      @discharge-neighbourhood |
+        forall Neighbourhood: Set;
+          isSubgroup(Subgroup) ->
+          isNeighbourhood(Neighbourhood, E) ->
+          subset(Neighbourhood, Subgroup) ->
+          isOpen(Subgroup)
+        [by generalize generalize-neighbourhood]
+    }
+  @conclusion |
+    forall Subgroup: Set; forall Neighbourhood: Set;
+      isSubgroup(Subgroup) ->
+      isNeighbourhood(Neighbourhood, E) ->
+      subset(Neighbourhood, Subgroup) ->
+      isOpen(Subgroup)
+    [by generalize generalize-subgroup]
+qed
+
+// -- profinite groups ---------------------------------------------------------------------------
+
+// The open normal subgroups inside a neighbourhood of the identity are open subgroups.
+theorem aProfiniteGroupHasABasisOfOpenSubgroupsAtTheIdentity:
+  forall Neighbourhood: Set;
+    isProfinite() ->
+    isNeighbourhood(Neighbourhood, E) ->
+    exists Subgroup: Set; isOpenSubgroup(Subgroup) and subset(Subgroup, Neighbourhood)
+proof
+  @generalize-neighbourhood |
+    fix Neighbourhood: Set {
+      @given-a-profinite-group |
+        assume isProfinite() {
+          @a-profinite-group |
+            isProfinite()
+            [by hypothesis given-a-profinite-group]
+          @the-basis |
+            forall Neighbourhood2: Set;
+              isNeighbourhood(Neighbourhood2, E) ->
+              exists Subgroup: Set;
+                isOpenSubgroup(Subgroup) and
+                isNormalSubgroup(Subgroup) and
+                hasFiniteIndex(Subgroup) and
+                subset(Subgroup, Neighbourhood2)
+            [using tautology a-profinite-group]
+          @given-a-neighbourhood-of-the-identity |
+            assume isNeighbourhood(Neighbourhood, E) {
+              @the-neighbourhood-of-the-identity |
+                isNeighbourhood(Neighbourhood, E)
+                [by hypothesis given-a-neighbourhood-of-the-identity]
+              @an-open-normal-subgroup-exists |
+                exists Subgroup: Set;
+                  isOpenSubgroup(Subgroup) and
+                  isNormalSubgroup(Subgroup) and
+                  hasFiniteIndex(Subgroup) and
+                  subset(Subgroup, Neighbourhood)
+                [using specialize the-basis(Neighbourhood) the-neighbourhood-of-the-identity]
+              @with-open-normal-subgroup |
+                unpack Subgroup: Set from an-open-normal-subgroup-exists {
+                  @the-subgroup-facts |
+                    isOpenSubgroup(Subgroup) and
+                    isNormalSubgroup(Subgroup) and
+                    hasFiniteIndex(Subgroup) and
+                    subset(Subgroup, Neighbourhood)
+                    [by hypothesis with-open-normal-subgroup]
+                  @the-subgroup-is-open-and-inside |
+                    isOpenSubgroup(Subgroup) and subset(Subgroup, Neighbourhood)
+                    [using tautology the-subgroup-facts]
+                  @conclusion-an-open-subgroup-exists |
+                    exists Subgroup2: Set;
+                      isOpenSubgroup(Subgroup2) and subset(Subgroup2, Neighbourhood)
+                    [by witness(Subgroup) the-subgroup-is-open-and-inside]
+                }
+              @conclusion-an-open-subgroup-inside |
+                exists Subgroup: Set; isOpenSubgroup(Subgroup) and subset(Subgroup, Neighbourhood)
+                [by unpacked with-open-normal-subgroup]
+            }
+          @neighbourhood-implies-open-subgroup |
+            isNeighbourhood(Neighbourhood, E) ->
+            exists Subgroup: Set; isOpenSubgroup(Subgroup) and subset(Subgroup, Neighbourhood)
+            [by discharge given-a-neighbourhood-of-the-identity]
+        }
+      @profinite-implies-open-subgroup |
+        isProfinite() ->
+        isNeighbourhood(Neighbourhood, E) ->
+        exists Subgroup: Set; isOpenSubgroup(Subgroup) and subset(Subgroup, Neighbourhood)
+        [by discharge given-a-profinite-group]
+    }
+  @conclusion |
+    forall Neighbourhood: Set;
+      isProfinite() ->
+      isNeighbourhood(Neighbourhood, E) ->
+      exists Subgroup: Set; isOpenSubgroup(Subgroup) and subset(Subgroup, Neighbourhood)
+    [by generalize generalize-neighbourhood]
+qed
+
+// An open set about the identity is a neighbourhood of it, so it holds an open normal subgroup.
+theorem anOpenNeighbourhoodOfTheIdentityInAProfiniteGroupContainsAnOpenNormalSubgroup:
+  forall OpenSet: Set;
+    isProfinite() ->
+    isOpen(OpenSet) ->
+    member(E, OpenSet) ->
+    exists Subgroup: Set;
+      isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and subset(Subgroup, OpenSet)
+proof
+  @generalize-open-set |
+    fix OpenSet: Set {
+      @given-a-profinite-group |
+        assume isProfinite() {
+          @a-profinite-group |
+            isProfinite()
+            [by hypothesis given-a-profinite-group]
+          @the-basis |
+            forall Neighbourhood: Set;
+              isNeighbourhood(Neighbourhood, E) ->
+              exists Subgroup: Set;
+                isOpenSubgroup(Subgroup) and
+                isNormalSubgroup(Subgroup) and
+                hasFiniteIndex(Subgroup) and
+                subset(Subgroup, Neighbourhood)
+            [using tautology a-profinite-group]
+          @given-the-set-is-open |
+            assume isOpen(OpenSet) {
+              @the-set-is-open |
+                isOpen(OpenSet)
+                [by hypothesis given-the-set-is-open]
+              @given-the-identity-is-in-the-set |
+                assume member(E, OpenSet) {
+                  @the-identity-is-in-the-set |
+                    member(E, OpenSet)
+                    [by hypothesis given-the-identity-is-in-the-set]
+                  @the-set-is-a-neighbourhood |
+                    isNeighbourhood(OpenSet, E)
+                    [using specialize openIsNeighbourhoodOfItsPoints(OpenSet, E) the-set-is-open
+                      the-identity-is-in-the-set]
+                  @an-open-normal-subgroup-exists |
+                    exists Subgroup: Set;
+                      isOpenSubgroup(Subgroup) and
+                      isNormalSubgroup(Subgroup) and
+                      hasFiniteIndex(Subgroup) and
+                      subset(Subgroup, OpenSet)
+                    [using specialize the-basis(OpenSet) the-set-is-a-neighbourhood]
+                  @with-open-normal-subgroup |
+                    unpack Subgroup: Set from an-open-normal-subgroup-exists {
+                      @the-subgroup-facts |
+                        isOpenSubgroup(Subgroup) and
+                        isNormalSubgroup(Subgroup) and
+                        hasFiniteIndex(Subgroup) and
+                        subset(Subgroup, OpenSet)
+                        [by hypothesis with-open-normal-subgroup]
+                      @the-subgroup-is-open-normal-and-inside |
+                        isOpenSubgroup(Subgroup) and
+                        isNormalSubgroup(Subgroup) and
+                        subset(Subgroup, OpenSet)
+                        [using tautology the-subgroup-facts]
+                      @conclusion-an-open-normal-subgroup-exists |
+                        exists Subgroup2: Set;
+                          isOpenSubgroup(Subgroup2) and
+                          isNormalSubgroup(Subgroup2) and
+                          subset(Subgroup2, OpenSet)
+                        [by witness(Subgroup) the-subgroup-is-open-normal-and-inside]
+                    }
+                  @conclusion-an-open-normal-subgroup-inside |
+                    exists Subgroup: Set;
+                      isOpenSubgroup(Subgroup) and
+                      isNormalSubgroup(Subgroup) and
+                      subset(Subgroup, OpenSet)
+                    [by unpacked with-open-normal-subgroup]
+                }
+              @identity-in-the-set-implies-subgroup |
+                member(E, OpenSet) ->
+                exists Subgroup: Set;
+                  isOpenSubgroup(Subgroup) and
+                  isNormalSubgroup(Subgroup) and
+                  subset(Subgroup, OpenSet)
+                [by discharge given-the-identity-is-in-the-set]
+            }
+          @open-implies-subgroup |
+            isOpen(OpenSet) ->
+            member(E, OpenSet) ->
+            exists Subgroup: Set;
+              isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and subset(Subgroup, OpenSet)
+            [by discharge given-the-set-is-open]
+        }
+      @profinite-implies-subgroup |
+        isProfinite() ->
+        isOpen(OpenSet) ->
+        member(E, OpenSet) ->
+        exists Subgroup: Set;
+          isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and subset(Subgroup, OpenSet)
+        [by discharge given-a-profinite-group]
+    }
+  @conclusion |
+    forall OpenSet: Set;
+      isProfinite() ->
+      isOpen(OpenSet) ->
+      member(E, OpenSet) ->
+      exists Subgroup: Set;
+        isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and subset(Subgroup, OpenSet)
+    [by generalize generalize-open-set]
+qed
+
+// An open subgroup holds an open normal subgroup of finite index, and the representatives of the
+// cosets of the smaller subgroup represent those of the larger.
+theorem anOpenSubgroupOfAProfiniteGroupHasFiniteIndex:
+  forall Subgroup: Set; isProfinite() -> isOpenSubgroup(Subgroup) -> hasFiniteIndex(Subgroup)
+proof
+  @generalize-subgroup |
+    fix Subgroup: Set {
+      @given-a-profinite-group |
+        assume isProfinite() {
+          @a-profinite-group |
+            isProfinite()
+            [by hypothesis given-a-profinite-group]
+          @the-basis |
+            forall Neighbourhood: Set;
+              isNeighbourhood(Neighbourhood, E) ->
+              exists Normal: Set;
+                isOpenSubgroup(Normal) and
+                isNormalSubgroup(Normal) and
+                hasFiniteIndex(Normal) and
+                subset(Normal, Neighbourhood)
+            [using tautology a-profinite-group]
+          @given-an-open-subgroup |
+            assume isOpenSubgroup(Subgroup) {
+              @an-open-subgroup |
+                isOpenSubgroup(Subgroup)
+                [by hypothesis given-an-open-subgroup]
+              @the-subgroup-is-open |
+                isOpen(Subgroup)
+                [using tautology an-open-subgroup]
+              @the-subgroup-has-the-identity |
+                member(E, Subgroup)
+                [using tautology an-open-subgroup]
+              @the-subgroup-is-a-neighbourhood |
+                isNeighbourhood(Subgroup, E)
+                [using specialize openIsNeighbourhoodOfItsPoints(Subgroup, E) the-subgroup-is-open
+                  the-subgroup-has-the-identity]
+              @a-normal-subgroup-exists |
+                exists Normal: Set;
+                  isOpenSubgroup(Normal) and
+                  isNormalSubgroup(Normal) and
+                  hasFiniteIndex(Normal) and
+                  subset(Normal, Subgroup)
+                [using specialize the-basis(Subgroup) the-subgroup-is-a-neighbourhood]
+              @with-witness-normal |
+                unpack Normal: Set from a-normal-subgroup-exists {
+                  @the-normal-subgroup-facts |
+                    isOpenSubgroup(Normal) and
+                    isNormalSubgroup(Normal) and
+                    hasFiniteIndex(Normal) and
+                    subset(Normal, Subgroup)
+                    [by hypothesis with-witness-normal]
+                  @a-finite-set-of-representatives-exists |
+                    exists Representatives: Set;
+                      isFinite(Representatives) and
+                      (forall g: Element; exists representative: Element;
+                         member(representative, Representatives) and
+                         member(op(inverse(representative), g), Normal))
+                    [using tautology the-normal-subgroup-facts]
+                  @the-normal-subgroup-is-inside |
+                    subset(Normal, Subgroup)
+                    [using tautology the-normal-subgroup-facts]
+                  @with-finite-set-of-representatives |
+                    unpack Representatives: Set from a-finite-set-of-representatives-exists {
+                      @the-representative-facts |
+                        isFinite(Representatives) and
+                        (forall g: Element; exists representative: Element;
+                           member(representative, Representatives) and
+                           member(op(inverse(representative), g), Normal))
+                        [by hypothesis with-finite-set-of-representatives]
+                      @the-representatives-are-finite |
+                        isFinite(Representatives)
+                        [using tautology the-representative-facts]
+                      @the-representatives-cover-the-normal-cosets |
+                        forall g: Element; exists representative: Element;
+                          member(representative, Representatives) and
+                          member(op(inverse(representative), g), Normal)
+                        [using tautology the-representative-facts]
+                      @generalize-g |
+                        fix g: Element {
+                          @a-representative-of-the-normal-coset-exists |
+                            exists representative: Element;
+                              member(representative, Representatives) and
+                              member(op(inverse(representative), g), Normal)
+                            [using specialize the-representatives-cover-the-normal-cosets(g)]
+                          @with-coset-representative |
+                            unpack representative: Element from a-representative-of-the-normal-coset-exists {
+                              @the-representative-facts-at-representative |
+                                member(representative, Representatives) and
+                                member(op(inverse(representative), g), Normal)
+                                [by hypothesis with-coset-representative]
+                              @the-quotient-is-in-the-normal-subgroup |
+                                member(op(inverse(representative), g), Normal)
+                                [using tautology the-representative-facts-at-representative]
+                              @the-quotient-is-in-the-subgroup |
+                                member(op(inverse(representative), g), Subgroup)
+                                [using specialize the-normal-subgroup-is-inside(
+                                  op(inverse(representative), g))
+                                  the-quotient-is-in-the-normal-subgroup]
+                              @the-representative-is-listed |
+                                member(representative, Representatives) and
+                                member(op(inverse(representative), g), Subgroup)
+                                [using tautology the-representative-facts-at-representative
+                                  the-quotient-is-in-the-subgroup]
+                              @conclusion-a-representative-for-the-subgroup-exists |
+                                exists representative2: Element;
+                                  member(representative2, Representatives) and
+                                  member(op(inverse(representative2), g), Subgroup)
+                                [by witness(representative) the-representative-is-listed]
+                            }
+                          @conclusion-the-coset-has-a-representative |
+                            exists representative: Element;
+                              member(representative, Representatives) and
+                              member(op(inverse(representative), g), Subgroup)
+                            [by unpacked with-coset-representative]
+                        }
+                      @the-representatives-cover-the-subgroup-cosets |
+                        forall g: Element; exists representative: Element;
+                          member(representative, Representatives) and
+                          member(op(inverse(representative), g), Subgroup)
+                        [by generalize generalize-g]
+                      @the-representatives-have-the-index-shape |
+                        isFinite(Representatives) and
+                        (forall g: Element; exists representative: Element;
+                           member(representative, Representatives) and
+                           member(op(inverse(representative), g), Subgroup))
+                        [using tautology the-representatives-are-finite
+                          the-representatives-cover-the-subgroup-cosets]
+                      @conclusion-the-subgroup-has-representatives |
+                        hasFiniteIndex(Subgroup)
+                        [by witness(Representatives) the-representatives-have-the-index-shape]
+                    }
+                  @conclusion-the-subgroup-has-finite-index |
+                    hasFiniteIndex(Subgroup)
+                    [by unpacked with-finite-set-of-representatives]
+                }
+              @conclusion-the-open-subgroup-has-finite-index |
+                hasFiniteIndex(Subgroup)
+                [by unpacked with-witness-normal]
+            }
+          @open-subgroup-implies-finite-index |
+            isOpenSubgroup(Subgroup) -> hasFiniteIndex(Subgroup)
+            [by discharge given-an-open-subgroup]
+        }
+      @profinite-implies-finite-index |
+        isProfinite() -> isOpenSubgroup(Subgroup) -> hasFiniteIndex(Subgroup)
+        [by discharge given-a-profinite-group]
+    }
+  @conclusion |
+    forall Subgroup: Set; isProfinite() -> isOpenSubgroup(Subgroup) -> hasFiniteIndex(Subgroup)
+    [by generalize generalize-subgroup]
+qed
+
+// Distinct points of a Hausdorff group are separated by disjoint open sets; the open normal
+// subgroup inside the one about the identity misses the other point.
+theorem anElementOtherThanTheIdentityLiesOutsideAnOpenNormalSubgroupOfAProfiniteGroup:
+  forall g: Element;
+    isProfinite() ->
+    g != E ->
+    exists Subgroup: Set;
+      isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and (not member(g, Subgroup))
+proof
+  @hausdorff-means |
+    isHausdorff() iff
+    (forall a, b: Element;
+       a != b ->
+       exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+         isOpen(FirstOpenSet) and
+         isOpen(SecondOpenSet) and
+         member(a, FirstOpenSet) and
+         member(b, SecondOpenSet) and
+         intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET)
+    [by definition isHausdorff]
+  @generalize-g |
+    fix g: Element {
+      @given-a-profinite-group |
+        assume isProfinite() {
+          @a-profinite-group |
+            isProfinite()
+            [by hypothesis given-a-profinite-group]
+          @the-group-is-hausdorff |
+            isHausdorff()
+            [using tautology a-profinite-group]
+          @distinct-points-are-separated |
+            forall a, b: Element;
+              a != b ->
+              exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+                isOpen(FirstOpenSet) and
+                isOpen(SecondOpenSet) and
+                member(a, FirstOpenSet) and
+                member(b, SecondOpenSet) and
+                intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+            [using tautology hausdorff-means the-group-is-hausdorff]
+          @the-basis |
+            forall Neighbourhood: Set;
+              isNeighbourhood(Neighbourhood, E) ->
+              exists Subgroup: Set;
+                isOpenSubgroup(Subgroup) and
+                isNormalSubgroup(Subgroup) and
+                hasFiniteIndex(Subgroup) and
+                subset(Subgroup, Neighbourhood)
+            [using tautology a-profinite-group]
+          @given-g-is-not-the-identity |
+            assume g != E {
+              @g-is-not-the-identity |
+                g != E
+                [by hypothesis given-g-is-not-the-identity]
+              @the-identity-differs-from-g |
+                E != g
+                [using disequality_symmetry g-is-not-the-identity]
+              @a-first-open-set-exists |
+                exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+                  isOpen(FirstOpenSet) and
+                  isOpen(SecondOpenSet) and
+                  member(E, FirstOpenSet) and
+                  member(g, SecondOpenSet) and
+                  intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                [using specialize distinct-points-are-separated(E, g) the-identity-differs-from-g]
+              @with-first-open-set |
+                unpack FirstOpenSet: Set from a-first-open-set-exists {
+                  @a-second-open-set-exists |
+                    exists SecondOpenSet: Set;
+                      isOpen(FirstOpenSet) and
+                      isOpen(SecondOpenSet) and
+                      member(E, FirstOpenSet) and
+                      member(g, SecondOpenSet) and
+                      intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                    [by hypothesis with-first-open-set]
+                  @with-second-open-set |
+                    unpack SecondOpenSet: Set from a-second-open-set-exists {
+                      @the-separation-facts |
+                        isOpen(FirstOpenSet) and
+                        isOpen(SecondOpenSet) and
+                        member(E, FirstOpenSet) and
+                        member(g, SecondOpenSet) and
+                        intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                        [by hypothesis with-second-open-set]
+                      @the-first-set-is-open |
+                        isOpen(FirstOpenSet)
+                        [using tautology the-separation-facts]
+                      @the-identity-is-in-the-first-set |
+                        member(E, FirstOpenSet)
+                        [using tautology the-separation-facts]
+                      @g-is-in-the-second-set |
+                        member(g, SecondOpenSet)
+                        [using tautology the-separation-facts]
+                      @the-sets-are-disjoint |
+                        intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                        [using tautology the-separation-facts]
+                      @the-first-set-is-a-neighbourhood |
+                        isNeighbourhood(FirstOpenSet, E)
+                        [using specialize openIsNeighbourhoodOfItsPoints(FirstOpenSet, E)
+                          the-first-set-is-open the-identity-is-in-the-first-set]
+                      @a-normal-subgroup-exists |
+                        exists Subgroup: Set;
+                          isOpenSubgroup(Subgroup) and
+                          isNormalSubgroup(Subgroup) and
+                          hasFiniteIndex(Subgroup) and
+                          subset(Subgroup, FirstOpenSet)
+                        [using specialize the-basis(FirstOpenSet) the-first-set-is-a-neighbourhood]
+                      @with-witness-subgroup |
+                        unpack Subgroup: Set from a-normal-subgroup-exists {
+                          @the-subgroup-facts |
+                            isOpenSubgroup(Subgroup) and
+                            isNormalSubgroup(Subgroup) and
+                            hasFiniteIndex(Subgroup) and
+                            subset(Subgroup, FirstOpenSet)
+                            [by hypothesis with-witness-subgroup]
+                          @the-subgroup-is-inside |
+                            subset(Subgroup, FirstOpenSet)
+                            [using tautology the-subgroup-facts]
+                          @given-g-is-in-the-subgroup |
+                            assume member(g, Subgroup) {
+                              @g-is-in-the-subgroup |
+                                member(g, Subgroup)
+                                [by hypothesis given-g-is-in-the-subgroup]
+                              @g-is-in-the-first-set |
+                                member(g, FirstOpenSet)
+                                [using specialize the-subgroup-is-inside(g) g-is-in-the-subgroup]
+                              @intersection-test |
+                                member(g, intersection(FirstOpenSet, SecondOpenSet)) iff
+                                (member(g, FirstOpenSet) and member(g, SecondOpenSet))
+                                [using specialize intersectionMember(FirstOpenSet, SecondOpenSet,
+                                  g)]
+                              @g-is-in-the-intersection |
+                                member(g, intersection(FirstOpenSet, SecondOpenSet))
+                                [using tautology intersection-test g-is-in-the-first-set
+                                  g-is-in-the-second-set]
+                              @g-is-in-the-empty-set |
+                                member(g, EMPTY_SET)
+                                [by rewrite the-sets-are-disjoint g-is-in-the-intersection]
+                              @the-empty-set-has-no-members |
+                                not member(g, EMPTY_SET)
+                                [using specialize emptySetMember(g)]
+                              @conclusion-a-contradiction |
+                                (not member(g, Subgroup))
+                                [using tautology g-is-in-the-empty-set the-empty-set-has-no-members]
+                            }
+                          @g-in-the-subgroup-implies-g-outside |
+                            member(g, Subgroup) -> (not member(g, Subgroup))
+                            [by discharge given-g-is-in-the-subgroup]
+                          @g-is-outside-the-subgroup |
+                            (not member(g, Subgroup))
+                            [using tautology g-in-the-subgroup-implies-g-outside]
+                          @the-subgroup-is-open-normal-and-misses-g |
+                            isOpenSubgroup(Subgroup) and
+                            isNormalSubgroup(Subgroup) and
+                            (not member(g, Subgroup))
+                            [using tautology the-subgroup-facts g-is-outside-the-subgroup]
+                          @conclusion-an-open-normal-subgroup-misses-g |
+                            exists Subgroup2: Set;
+                              isOpenSubgroup(Subgroup2) and
+                              isNormalSubgroup(Subgroup2) and
+                              (not member(g, Subgroup2))
+                            [by witness(Subgroup) the-subgroup-is-open-normal-and-misses-g]
+                        }
+                      @conclusion-the-subgroup-misses-g-after-second |
+                        exists Subgroup: Set;
+                          isOpenSubgroup(Subgroup) and
+                          isNormalSubgroup(Subgroup) and
+                          (not member(g, Subgroup))
+                        [by unpacked with-witness-subgroup]
+                    }
+                  @conclusion-the-subgroup-misses-g-after-first |
+                    exists Subgroup: Set;
+                      isOpenSubgroup(Subgroup) and
+                      isNormalSubgroup(Subgroup) and
+                      (not member(g, Subgroup))
+                    [by unpacked with-second-open-set]
+                }
+              @conclusion-an-open-normal-subgroup-exists |
+                exists Subgroup: Set;
+                  isOpenSubgroup(Subgroup) and
+                  isNormalSubgroup(Subgroup) and
+                  (not member(g, Subgroup))
+                [by unpacked with-first-open-set]
+            }
+          @nonidentity-implies-subgroup |
+            g != E ->
+            exists Subgroup: Set;
+              isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and (not member(g, Subgroup))
+            [by discharge given-g-is-not-the-identity]
+        }
+      @profinite-implies-subgroup |
+        isProfinite() ->
+        g != E ->
+        exists Subgroup: Set;
+          isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and (not member(g, Subgroup))
+        [by discharge given-a-profinite-group]
+    }
+  @conclusion |
+    forall g: Element;
+      isProfinite() ->
+      g != E ->
+      exists Subgroup: Set;
+        isOpenSubgroup(Subgroup) and isNormalSubgroup(Subgroup) and (not member(g, Subgroup))
+    [by generalize generalize-g]
+qed
