@@ -33,11 +33,12 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the duplication of theories across carriers |
 | 1 | the ℝ/ℂ topology refactor; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
+
+Wave 0 is built (finite sums and products over a finite set, general topology and filters, subgroup index, roots of unity, commutative-ring laws, the real-analysis gaps, submodules as objects), so a dependency that names one of those is met.
 
 The settled matrix and vector convention gates the vector and matrices entries. A swarm of one wave
 follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an agent that needs a change
@@ -66,50 +67,6 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
   mn;
 - finitely many pairwise-coprime moduli, by induction;
 - R/(I∩J) ≅ R/I × R/J, which needs a product-ring theory first.
-
-## Then: std: finite sums and products over a finite set
-
-Wave 0. Built: `std/set/monoid.b4m` and `std/set/monoid/{interval,reindex,natural,exchange,cartesian,real}.b4m`, the sum over a finite set of a commutative monoid with its interval, reindexing, ℕ-valued and pairwise-exchange laws; the sum over a product of two finite sets (`cartesian`: a set is the product of two sets along two projections, with no pair sort, and its sum is the sum of the row sums); and the carrier ℝ under addition and under multiplication (`real`: `RealMapHasSetSums` and `RealMapHasSetProducts`, the sum over an initial segment equal to the series partial sum `sumUpTo` and the product over one equal to `productUpTo`). The sum and product at a general commutative ring (`ring`: `RingMapHasSetSums`, `RingMapHasSetProducts`, and the row laws of the sum and of the product over a product of sets); the sum over an initial segment of naturals equal to `peano.sumUpTo` (`natural/sum`); the integer carrier under addition and multiplication with the sum over a segment equal to ℤ`sumUpTo` and the product equal to ℤ`productUpTo` at the embedded length (`integer`). Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
-
-The product of two sets is a set: `std/set/pairing.b4m` (the universe holds its pairs: `pair` with the one axiom `pairInjective`, an opt-in layer beside `numeral` of `std/set/finite.b4m`; `productSet(A, B)` by `setFromPredicate`; the two projections as maps). The sum over it is the iterated sum (`std/set/monoid/cartesian/pairing.b4m`, `aSumOverAProductSetIsTheIteratedSum`), with the ring sum and ring product as transfers (`std/set/monoid/ring/pairing.b4m`). The product set of two finite sets is finite and its size is the product of their sizes (`std/set/pairing/size.b4m`, `theProductSetOfTwoFiniteSetsIsFinite` and `theSizeOfAProductSetIsTheProductOfTheSizes`), counted as a sum of ones through `std/set/monoid/natural/constant.b4m` (the sum of a constant natural over a finite set is its size times the constant). Nothing remains.
-
-`finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
-
-## Then: std: general topology and filters
-
-Wave 0. Built: `std/topology.b4m` (open, closed and neighbourhoods, interior and closure, Hausdorff), `std/topology/filter.b4m` (filters, neighbourhood filters, `Tendsto`), `std/topology/compact.b4m` (compact sets), `std/topology/map.b4m` (continuous maps), `std/topology/compact/image.b4m` (the image of a compact set under a continuous map is compact), `std/topology/product.b4m` (the product of the ambient space with the map target space, its open rectangles and projections), `std/topology/group.b4m` (topological groups, continuous translations and inversion, neighbourhood transport), `std/topology/product/topology.b4m` (the pairs as a model of the root topology, with the set algebra on pairs and a basis of open rectangles), `std/topology/product/hausdorff.b4m` (the product of two Hausdorff spaces is Hausdorff), `std/topology/ring.b4m` (a topological ring: continuous addition, negation and multiplication, with continuous translations and multiplications by a fixed element), `std/topology/quotient.b4m` (the quotient topology: open and closed sets by preimage, the quotient map continuous, the universal property for maps out of a quotient into the ambient space), `std/topology/uniform.b4m` (uniform spaces by a base of entourages: the induced uniformly open sets satisfy the open-set laws, uniformly continuous maps pull uniformly open sets back) and `std/real/metric/topology.b4m` (a metric space as a model of the root). Unlocks: about 110 rows (`topology/space`, `topology/topological-group`, `topology/topological-ring`, `filter/filter-basics`, uniform and valued-field topology).
-
-Remaining: see `std: the topology remnants`.
-
-## Then: std: subgroup index and the remaining group-order facts
-
-Wave 0. Built: `std/group/index.b4m`, the index of a subgroup and its multiplicativity, and the element-order facts it uses in `std/group/order.b4m`; `std/group/index-subgroup.b4m`, the index of one subgroup in another as the quotient of their sizes (existence, uniqueness, multiplicativity along a chain, index one is equality); `std/group/order-additive.b4m`, the additive order of a ring element through the ring's abelian group; `std/group/order-homomorphism.b4m`, a homomorphism carrying powers to powers and finite order to finite order, with the order of the image dividing the order. Unlocks: about 27 rows (`group/index`, `group/order`).
-
-Also built: `std/group/index-cosets.b4m`, the index through coset representatives (`isACosetTransversal`, `hasCosetIndexIn`) proved equal to the size-based `hasIndexIn`; `std/group/order-injective.b4m`, an injective homomorphism sends an element of order n to one of order n.
-
-Nothing remains.
-
-## Then: std: roots of unity
-
-Wave 0. Built: `std/field/root-of-unity.b4m` (primitive roots and the cyclic group they form), `std/complex/root-of-unity.b4m` (the ℂ instance by model), `std/complex/root-of-unity/geometric-sum.b4m` (the geometric sum over the powers of a root of unity, vanishing at every exponent the order does not divide), `std/complex/root-of-unity/divisible-sum.b4m` (the sum is n at an exponent the order divides) and `std/complex/root-of-unity/primitive.b4m` (cis θ is a primitive n-th root when n θ is a full turn, from `cos x ≠ 1` on (0, 2π) in `std/real/trig/pi.b4m`, which also exports `cos > 0` on [0, π/2)). Unlocks: about 13 rows (`field/roots-of-unity`).
-
-Remaining: see `std: the roots-of-unity remnants`.
-
-## Then: std: commutative-ring divisibility, units and ring-map laws
-
-Wave 0. Built: `std/ring/commutative/divisibility.b4m`, `std/ring/units.b4m`, `std/ring/homomorphism/preserves.b4m`, `std/ring/characteristic.b4m`, `std/ring/characteristic/domain.b4m` (the characteristic of a domain is zero or prime, prime stated as `isPrime(toInt(n))`), `std/ring/frobenius/choose.b4m` (p divides C(p, k) for 0 < k < p) and `std/ring/frobenius.b4m` (x ↦ xᵖ is additive in prime characteristic, multiplicative and fixes 1). Unlocks: about 25 rows (`ring/elementary-algebra`, `ring/units`, `ring/divisibility-comm`, `ring/homomorphism-casts`).
-
-Nothing remains.
-
-## Then: std: real power order, infimum and the small real-analysis gaps
-
-Wave 0: built. `std/real/power/order.b4m`, `std/real/infimum.b4m` and `std/real/abs/product.b4m` cover the monotonicity and injectivity of powers, Bernoulli's inequality, the infimum and the finite-product absolute value. Nothing remains.
-
-## Then: std: submodules as objects, quotient modules and the span of a set
-
-Wave 0. Built: `std/ring/module/{submodule-lattice,quotient,span}.b4m`. Unlocks: about 30 rows (`module/quotient`, `module/span-of-set`, `module/submodule-lattice`, `module/submodule-as-object`).
-
-Built also: `std/ring/module/quotient/fixed.b4m`, the quotient module at the fixed submodule as a module (the model `FixedQuotientsAreAModule`, so the module theory transfers to the classes of `FIXED_SUBMODULE`), and the equality of spans in `span.b4m` (two spans coincide exactly when each set lies in the other's span). Nothing remains.
 
 ## Matrix convention (settled)
 
@@ -183,7 +140,7 @@ Remaining duplication:
 
 - the set algebra is restated at `PairSet` (`std/topology/product/topology.b4m`) and `PlaceSet`, and the six entourage laws at `PlaceCoupleSet` (`std/topology/uniform/topology.b4m`);
 - the row-sum law stands over `Element` (`cartesian.b4m`) and over ring maps (`ring.b4m`);
-- `PointPair` and `PointRelation` of `std/relation/homogeneous.b4m` are a second sort of pairs of elements beside `pair`: relate the two (a relation on elements as a `Set` of pairs), or keep the typed sort for the relation theory and say why.
+- `PointPair` and `PointRelation` of `std/relation/homogeneous.b4m` are a second sort of pairs of elements beside `pair`, with four axioms of their own. As predicated sorts (`sort PointPair = Element where isAPair`, `sort PointRelation = Set where isASetOfPairs`) the four axioms become theorems of `pairInjective` and set extensionality and no consumer changes its text. The style guide's rule for a carved-out sort (it ends in its parent, pluralized) rejects those two names, so the refactor waits on the names (`PINNED.md`, "Names of the sorts"). A binder over `PointRelation` then carries `isASetOfPairs`, which `std/choice.b4m`'s well-ordering and Zorn axioms and `std/equivalence.b4m` inherit.
 
 The names are settled separately (`PINNED.md`, "Names of the sorts").
 
