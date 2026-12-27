@@ -255,6 +255,10 @@ Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field
 
 The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
 
+## Decide: the open sets of the restricted product of a family
+
+`std/topology/restricted-product/family.b4m` states the basic boxes of the restricted product of a family of spaces, a family of points being an `Fn`. The open sets of the product are unions of basic boxes, which are sets of families, and a family is an `Fn`, not an `Element`, so they are not a `Set` of the universe. Choose how to state them: an axiom embedding `Fn` into `Element` (as `std/set/pairing.b4m` embeds pairs), or a collection-level model of the root topology over sets of families. Blocks the adelic rows `isOpen_forall_mem`, `isEmbedding_structureMap` and `continuous_eval` of the GRH tree.
+
 ## Then: engine: a short-form oper is not checked for the guards of the opers it applies
 
 Immediately after wave 1. Depends on: nothing. A short-form definition such as `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, so a wrapper is sound only when every argument happens to lie in a refined sort (as the wrappers of `std/integer/residue/modulus-two.b4m` do). Reproduce it with the residue file's guarded `add`, decide whether the definition owes the guard of each guarded application in its body (as a theorem statement does), and add a case under `tests/cases/`. Then log the finding in `PAINPOINTS.md` with the next free number.
