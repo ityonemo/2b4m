@@ -1,0 +1,274 @@
+// std/integer/totient.b4m — the number of integers up to n that are coprime to n.
+//
+// `coprimeCount(n, k)` counts the j with 1 <= j <= k and gcd(j, n) = 1, by recursion on k: the
+// step adds one exactly when k is coprime to n. The totient of a positive n is `coprimeCount(n, n)`.
+// It is guarded by n != 0: the count up to zero has no coprime integers to count, and nothing
+// here assigns it a value.
+
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper addNat = peano.add
+oper succNat = peano.succ
+oper prevNat = peano.prev
+oper gcdNat = peano.gcd
+
+macro dividesNat(d, n) = peano.divides(d, n)
+
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact addZeroRightNat = peano.addZeroRight
+fact addSuccRightNat = peano.addSuccRight
+fact oneIsSuccZeroNat = peano.oneIsSuccZero
+fact gcdDividesBothNat = peano.gcdDividesBoth
+fact dividesOneIsOneNat = peano.dividesOneIsOne
+
+// One when the two arguments are coprime and zero otherwise.
+
+oper coprimeIndicator(a: Nat, b: Nat) => Nat:
+  coprimeIndicator(a, b) = ONE_NAT when gcdNat(a, b) = ONE_NAT;
+  coprimeIndicator(a, b) = ZERO_NAT when gcdNat(a, b) != ONE_NAT.
+
+// The number of j with 1 <= j <= k coprime to n.
+
+oper coprimeCount(n: Nat, k: Nat) => Nat:
+  coprimeCount(n, ZERO_NAT) = ZERO_NAT;
+  coprimeCount(n, k) = addNat(coprimeCount(n, prevNat(k)), coprimeIndicator(k, n))
+    when k != ZERO_NAT.
+  termination(peano): _, {coprimeCountIsGrounded, coprimeCountGrounded}
+
+// The totient of a positive number: the count of the integers up to it that are coprime to it.
+
+oper totient(n: Nat) => Nat requires n != ZERO_NAT:
+  totient(n) = coprimeCount(n, n).
+
+// What this file proves:
+
+intheory aCoprimeSuccessorRaisesTheCountByOne
+intheory aNonCoprimeSuccessorKeepsTheCount
+intheory theTotientOfOneIsOne
+
+lemma coprimeCountIsGrounded: forall n: Nat; forall k: Nat; k != ZERO_NAT -> coprimeCountGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      coprimeCountGrounded(k) iff (coprimeCountGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition coprimeCountGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> coprimeCountGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => coprimeCountGrounded(index))) the-generated-clause]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @conclusion-grounded-at-k |
+            k != ZERO_NAT -> coprimeCountGrounded(k)
+            [using specialize grounded(k)]
+        }
+      @discharge-k |
+        forall k: Nat; k != ZERO_NAT -> coprimeCountGrounded(k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat; k != ZERO_NAT -> coprimeCountGrounded(k)
+    [by generalize generalize-n]
+qed
+
+// The recursion arm, read at the successor.
+lemma aCoprimeCountAtTheSuccessorAddsTheIndicator:
+  forall n: Nat; forall k: Nat;
+    coprimeCount(n, succNat(k)) = addNat(coprimeCount(n, k), coprimeIndicator(succNat(k), n))
+proof
+  @the-clause |
+    forall n: Nat; forall k: Nat;
+      k != ZERO_NAT ->
+      coprimeCount(n, k) = addNat(coprimeCount(n, prevNat(k)), coprimeIndicator(k, n))
+    [by definition(1) coprimeCount]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @the-successor-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using specialize succNotZeroNat(k)]
+          @the-predecessor-of-the-successor |
+            prevNat(succNat(k)) = k
+            [using specialize prevOfSuccIsIdentityNat(k)]
+          @the-recursion-arm |
+            coprimeCount(n, succNat(k)) =
+              addNat(coprimeCount(n, prevNat(succNat(k))), coprimeIndicator(succNat(k), n))
+            [using specialize the-clause(n, succNat(k)) the-successor-is-nonzero]
+          @conclusion-successor-count |
+            coprimeCount(n, succNat(k)) =
+              addNat(coprimeCount(n, k), coprimeIndicator(succNat(k), n))
+            [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+        }
+      @discharge-k |
+        forall k: Nat;
+          coprimeCount(n, succNat(k)) = addNat(coprimeCount(n, k), coprimeIndicator(succNat(k), n))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat;
+      coprimeCount(n, succNat(k)) = addNat(coprimeCount(n, k), coprimeIndicator(succNat(k), n))
+    [by generalize generalize-n]
+qed
+
+// A coprime successor adds one to the count.
+theorem aCoprimeSuccessorRaisesTheCountByOne:
+  forall n: Nat; forall k: Nat;
+    gcdNat(succNat(k), n) = ONE_NAT -> coprimeCount(n, succNat(k)) = succNat(coprimeCount(n, k))
+proof
+  @the-indicator-clause |
+    forall a: Nat; forall b: Nat; gcdNat(a, b) = ONE_NAT -> coprimeIndicator(a, b) = ONE_NAT
+    [by definition(0) coprimeIndicator]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @given-the-successor-is-coprime |
+            assume gcdNat(succNat(k), n) = ONE_NAT {
+              @the-successor-is-coprime |
+                gcdNat(succNat(k), n) = ONE_NAT
+                [by hypothesis given-the-successor-is-coprime]
+              @the-indicator-is-one |
+                coprimeIndicator(succNat(k), n) = ONE_NAT
+                [using specialize the-indicator-clause(succNat(k), n) the-successor-is-coprime]
+              @the-successor-count |
+                coprimeCount(n, succNat(k)) =
+                  addNat(coprimeCount(n, k), coprimeIndicator(succNat(k), n))
+                [using specialize aCoprimeCountAtTheSuccessorAddsTheIndicator(n, k)]
+              @one-is-the-successor-of-zero |
+                ONE_NAT = succNat(ZERO_NAT)
+                [by cite oneIsSuccZeroNat]
+              @the-sum-with-the-successor |
+                addNat(coprimeCount(n, k), succNat(ZERO_NAT)) =
+                  succNat(addNat(coprimeCount(n, k), ZERO_NAT))
+                [using specialize addSuccRightNat(coprimeCount(n, k), ZERO_NAT)]
+              @the-sum-with-zero |
+                addNat(coprimeCount(n, k), ZERO_NAT) = coprimeCount(n, k)
+                [using specialize addZeroRightNat(coprimeCount(n, k))]
+              @conclusion-the-count-rises-by-one |
+                coprimeCount(n, succNat(k)) = succNat(coprimeCount(n, k))
+                [using simplify the-successor-count the-indicator-is-one
+                  one-is-the-successor-of-zero the-sum-with-the-successor the-sum-with-zero]
+            }
+          @the-successor-is-coprime-implies-the-count-rises |
+            gcdNat(succNat(k), n) = ONE_NAT ->
+            coprimeCount(n, succNat(k)) = succNat(coprimeCount(n, k))
+            [by discharge given-the-successor-is-coprime]
+        }
+      @discharge-k |
+        forall k: Nat;
+          gcdNat(succNat(k), n) = ONE_NAT ->
+          coprimeCount(n, succNat(k)) = succNat(coprimeCount(n, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat;
+      gcdNat(succNat(k), n) = ONE_NAT -> coprimeCount(n, succNat(k)) = succNat(coprimeCount(n, k))
+    [by generalize generalize-n]
+qed
+
+// A successor that is not coprime leaves the count alone.
+theorem aNonCoprimeSuccessorKeepsTheCount:
+  forall n: Nat; forall k: Nat;
+    gcdNat(succNat(k), n) != ONE_NAT -> coprimeCount(n, succNat(k)) = coprimeCount(n, k)
+proof
+  @the-indicator-clause |
+    forall a: Nat; forall b: Nat; gcdNat(a, b) != ONE_NAT -> coprimeIndicator(a, b) = ZERO_NAT
+    [by definition(1) coprimeIndicator]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @given-the-successor-is-not-coprime |
+            assume gcdNat(succNat(k), n) != ONE_NAT {
+              @the-successor-is-not-coprime |
+                gcdNat(succNat(k), n) != ONE_NAT
+                [by hypothesis given-the-successor-is-not-coprime]
+              @the-indicator-is-zero |
+                coprimeIndicator(succNat(k), n) = ZERO_NAT
+                [using specialize the-indicator-clause(succNat(k), n) the-successor-is-not-coprime]
+              @the-successor-count |
+                coprimeCount(n, succNat(k)) =
+                  addNat(coprimeCount(n, k), coprimeIndicator(succNat(k), n))
+                [using specialize aCoprimeCountAtTheSuccessorAddsTheIndicator(n, k)]
+              @the-sum-with-zero |
+                addNat(coprimeCount(n, k), ZERO_NAT) = coprimeCount(n, k)
+                [using specialize addZeroRightNat(coprimeCount(n, k))]
+              @conclusion-the-count-is-unchanged |
+                coprimeCount(n, succNat(k)) = coprimeCount(n, k)
+                [using simplify the-successor-count the-indicator-is-zero the-sum-with-zero]
+            }
+          @the-successor-is-not-coprime-implies-the-count-is-unchanged |
+            gcdNat(succNat(k), n) != ONE_NAT -> coprimeCount(n, succNat(k)) = coprimeCount(n, k)
+            [by discharge given-the-successor-is-not-coprime]
+        }
+      @discharge-k |
+        forall k: Nat;
+          gcdNat(succNat(k), n) != ONE_NAT -> coprimeCount(n, succNat(k)) = coprimeCount(n, k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat;
+      gcdNat(succNat(k), n) != ONE_NAT -> coprimeCount(n, succNat(k)) = coprimeCount(n, k)
+    [by generalize generalize-n]
+qed
+
+// One is coprime to everything, so the totient of one is one.
+theorem theTotientOfOneIsOne: totient(ONE_NAT) = ONE_NAT
+proof
+  @the-totient-clause |
+    forall n: Nat; totient(n) = coprimeCount(n, n)
+    [by definition totient]
+  @the-zeroth-count |
+    forall n: Nat; coprimeCount(n, ZERO_NAT) = ZERO_NAT
+    [by definition(0) coprimeCount]
+  @one-is-the-successor-of-zero |
+    ONE_NAT = succNat(ZERO_NAT)
+    [by cite oneIsSuccZeroNat]
+  @the-successor-of-zero-is-nonzero |
+    succNat(ZERO_NAT) != ZERO_NAT
+    [using specialize succNotZeroNat(ZERO_NAT)]
+  @one-is-nonzero |
+    ONE_NAT != ZERO_NAT
+    [by rewrite one-is-the-successor-of-zero the-successor-of-zero-is-nonzero]
+  @the-totient-at-one |
+    totient(ONE_NAT) = coprimeCount(ONE_NAT, ONE_NAT)
+    [using specialize the-totient-clause(ONE_NAT)]
+  @the-gcd-divides-both |
+    dividesNat(gcdNat(succNat(ZERO_NAT), ONE_NAT), succNat(ZERO_NAT)) and
+    dividesNat(gcdNat(succNat(ZERO_NAT), ONE_NAT), ONE_NAT)
+    [using specialize gcdDividesBothNat(succNat(ZERO_NAT), ONE_NAT)]
+  @the-gcd-divides-one |
+    dividesNat(gcdNat(succNat(ZERO_NAT), ONE_NAT), ONE_NAT)
+    [using tautology the-gcd-divides-both]
+  @the-gcd-is-one |
+    gcdNat(succNat(ZERO_NAT), ONE_NAT) = ONE_NAT
+    [using specialize dividesOneIsOneNat(gcdNat(succNat(ZERO_NAT), ONE_NAT)) the-gcd-divides-one]
+  @the-count-at-the-successor |
+    coprimeCount(ONE_NAT, succNat(ZERO_NAT)) = succNat(coprimeCount(ONE_NAT, ZERO_NAT))
+    [using specialize aCoprimeSuccessorRaisesTheCountByOne(ONE_NAT, ZERO_NAT) the-gcd-is-one]
+  @the-zeroth-count-at-one |
+    coprimeCount(ONE_NAT, ZERO_NAT) = ZERO_NAT
+    [using specialize the-zeroth-count(ONE_NAT)]
+  @the-count-at-one |
+    coprimeCount(ONE_NAT, ONE_NAT) = succNat(coprimeCount(ONE_NAT, ZERO_NAT))
+    [by rewrite one-is-the-successor-of-zero the-count-at-the-successor]
+  @the-count-at-one-is-the-successor-of-zero |
+    coprimeCount(ONE_NAT, ONE_NAT) = succNat(ZERO_NAT)
+    [using simplify the-count-at-one the-zeroth-count-at-one]
+  @one-is-the-successor-of-zero-flipped |
+    succNat(ZERO_NAT) = ONE_NAT
+    [by symmetry one-is-the-successor-of-zero]
+  @conclusion |
+    totient(ONE_NAT) = ONE_NAT
+    [using chain the-totient-at-one the-count-at-one-is-the-successor-of-zero
+      one-is-the-successor-of-zero-flipped]
+qed
