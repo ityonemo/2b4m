@@ -1,0 +1,783 @@
+// std/ring/polynomial/multivariate/decomposition.b4m — A POLYNOMIAL IS THE SUM OF ITS HOMOGENEOUS COMPONENTS.
+//
+// A monomial has exactly one degree, so at a monomial of degree `k0` below a bound `N` the
+// homogeneous components of degrees below `N` read zero except the one of degree `k0`, which reads
+// the polynomial's own coefficient: the coefficient of a polynomial at a monomial is the sum, over
+// the degrees below the bound, of the coefficients of the components there.
+
+theory product_degree <<< "std/ring/polynomial/multivariate/product-degree.b4m"
+theory homogeneous <<< "std/ring/polynomial/multivariate/homogeneous.b4m"
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory partial <<< "std/set/monoid/ring/partial.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Ring = multivariate.Ring
+sort Nat = multivariate.Nat
+sort Monomial = multivariate.Monomial
+sort Poly = multivariate.Poly
+sort Element = set.Element
+sort RingMap = ring.RingMap
+
+const ZERO_RING = multivariate.ZERO_RING
+const ZERO_NAT = multivariate.ZERO_NAT
+
+oper addRing = multivariate.addRing
+oper coeff = multivariate.coeff
+oper exponent = multivariate.exponent
+oper degreeUpTo = homogeneous.degreeUpTo
+oper selectCoeff = homogeneous.selectCoeff
+oper homogeneousComponent = homogeneous.homogeneousComponent
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+oper segmentNat = set.segment
+oper numeralNat = set.numeral
+oper difference = set.difference
+oper singleton = set.singleton
+oper addNat = multivariate.addNat
+
+pred member = set.member
+pred lessThanNat = multivariate.lessThanNat
+pred hasDegree = homogeneous.hasDegree
+
+macro isFinite(A) = set.isFinite(A)
+macro equinumerous(A, B) = set.equinumerous(A, B)
+
+fact aMonomialInvolvesFinitelyManyVariables = multivariate.aMonomialInvolvesFinitelyManyVariables
+fact theDegreeIsStableBeyondTheSupport = product_degree.theDegreeIsStableBeyondTheSupport
+fact selectCoeffWhenOfDegree = homogeneous.selectCoeffWhenOfDegree
+fact selectCoeffWhenNotOfDegree = homogeneous.selectCoeffWhenNotOfDegree
+fact homogeneousComponentCoeff = homogeneous.homogeneousComponentCoeff
+fact aFiniteRingSumSplitsOffAnyMember = sums.aFiniteRingSumSplitsOffAnyMember
+fact aRingSumOfZeroValuesIsZero = sums.aRingSumOfZeroValuesIsZero
+fact differenceSingletonMember = set.differenceSingletonMember
+fact segmentMember = set.segmentMember
+fact numeralInjective = set.numeralInjective
+fact equinumerousReflexive = set.equinumerousReflexive
+fact addZeroLeftRing = ring.addZeroLeft
+fact addCommutativeNat = peano.addIsCommutative
+
+intheory aMonomialHasADegree
+intheory aMonomialHasOneDegree
+intheory aPolynomialIsTheSumOfItsHomogeneousComponents
+
+// Every monomial has a degree: the sum of its exponents up to a count past its variables.
+theorem aMonomialHasADegree: forall term: Monomial; exists degree: Nat; hasDegree(term, degree)
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @the-count-exists |
+        exists n: Nat; forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+        [using specialize aMonomialInvolvesFinitelyManyVariables(term)]
+      @with-count-n |
+        unpack n: Nat from the-count-exists {
+          @the-exponents-vanish |
+            forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+            [by hypothesis with-count-n]
+          @the-degree-is-the-sum |
+            degreeUpTo(term, n) = degreeUpTo(term, n)
+            [by reflexivity]
+          @the-count-has-the-degree |
+            (forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+            degreeUpTo(term, n) = degreeUpTo(term, n)
+            [by both the-exponents-vanish the-degree-is-the-sum]
+          @the-count-exists-again |
+            exists m: Nat;
+              (forall i: Nat; (not lessThanNat(i, m)) -> exponent(term, i) = ZERO_NAT) and
+              degreeUpTo(term, m) = degreeUpTo(term, n)
+            [by witness(n) the-count-has-the-degree]
+          @has-degree-unfolded |
+            hasDegree(term, degreeUpTo(term, n)) iff
+            (exists m: Nat;
+               (forall i: Nat; (not lessThanNat(i, m)) -> exponent(term, i) = ZERO_NAT) and
+               degreeUpTo(term, m) = degreeUpTo(term, n))
+            [using specialize definition(homogeneous.hasDegree)(term, degreeUpTo(term, n))]
+          @the-term-has-the-degree |
+            hasDegree(term, degreeUpTo(term, n))
+            [using tautology has-degree-unfolded the-count-exists-again]
+          @conclusion-the-degree-exists |
+            exists degree: Nat; hasDegree(term, degree)
+            [by witness(degreeUpTo(term, n)) the-term-has-the-degree]
+        }
+      @conclusion-the-term-has-a-degree |
+        exists degree: Nat; hasDegree(term, degree)
+        [by unpacked with-count-n]
+    }
+  @conclusion |
+    forall term: Monomial; exists degree: Nat; hasDegree(term, degree)
+    [by generalize generalize-term]
+qed
+
+// A monomial has only one degree.
+theorem aMonomialHasOneDegree:
+  forall term: Monomial; forall k1, k2: Nat; hasDegree(term, k1) -> hasDegree(term, k2) -> k1 = k2
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-k1 |
+        fix k1: Nat {
+          @generalize-k2 |
+            fix k2: Nat {
+              @given-the-first-degree |
+                assume hasDegree(term, k1) {
+                  @the-first-degree |
+                    hasDegree(term, k1)
+                    [by hypothesis given-the-first-degree]
+                  @given-the-second-degree |
+                    assume hasDegree(term, k2) {
+                      @the-second-degree |
+                        hasDegree(term, k2)
+                        [by hypothesis given-the-second-degree]
+                      @first-unfolded |
+                        hasDegree(term, k1) iff
+                        (exists n1: Nat;
+                           (forall i: Nat;
+                              (not lessThanNat(i, n1)) -> exponent(term, i) = ZERO_NAT) and
+                           degreeUpTo(term, n1) = k1)
+                        [using specialize definition(homogeneous.hasDegree)(term, k1)]
+                      @second-unfolded |
+                        hasDegree(term, k2) iff
+                        (exists n2: Nat;
+                           (forall i: Nat;
+                              (not lessThanNat(i, n2)) -> exponent(term, i) = ZERO_NAT) and
+                           degreeUpTo(term, n2) = k2)
+                        [using specialize definition(homogeneous.hasDegree)(term, k2)]
+                      @first-count-exists |
+                        exists n1: Nat;
+                          (forall i: Nat;
+                             (not lessThanNat(i, n1)) -> exponent(term, i) = ZERO_NAT) and
+                          degreeUpTo(term, n1) = k1
+                        [using tautology first-unfolded the-first-degree]
+                      @second-count-exists |
+                        exists n2: Nat;
+                          (forall i: Nat;
+                             (not lessThanNat(i, n2)) -> exponent(term, i) = ZERO_NAT) and
+                          degreeUpTo(term, n2) = k2
+                        [using tautology second-unfolded the-second-degree]
+                      @with-first-count-n1 |
+                        unpack n1: Nat from first-count-exists {
+                          @first-count-facts |
+                            (forall i: Nat;
+                               (not lessThanNat(i, n1)) -> exponent(term, i) = ZERO_NAT) and
+                            degreeUpTo(term, n1) = k1
+                            [by hypothesis with-first-count-n1]
+                          @first-vanishes |
+                            forall i: Nat; (not lessThanNat(i, n1)) -> exponent(term, i) = ZERO_NAT
+                            [using tautology first-count-facts]
+                          @first-degree |
+                            degreeUpTo(term, n1) = k1
+                            [using tautology first-count-facts]
+                          @with-second-count-n2 |
+                            unpack n2: Nat from second-count-exists {
+                              @second-count-facts |
+                                (forall i: Nat;
+                                   (not lessThanNat(i, n2)) -> exponent(term, i) = ZERO_NAT) and
+                                degreeUpTo(term, n2) = k2
+                                [by hypothesis with-second-count-n2]
+                              @second-vanishes |
+                                forall i: Nat;
+                                  (not lessThanNat(i, n2)) -> exponent(term, i) = ZERO_NAT
+                                [using tautology second-count-facts]
+                              @second-degree |
+                                degreeUpTo(term, n2) = k2
+                                [using tautology second-count-facts]
+                              @first-stable-for-every-extension |
+                                forall j: Nat;
+                                  degreeUpTo(term, addNat(n1, j)) = degreeUpTo(term, n1)
+                                [using specialize theDegreeIsStableBeyondTheSupport(term, n1)
+                                  first-vanishes]
+                              @second-stable-for-every-extension |
+                                forall j: Nat;
+                                  degreeUpTo(term, addNat(n2, j)) = degreeUpTo(term, n2)
+                                [using specialize theDegreeIsStableBeyondTheSupport(term, n2)
+                                  second-vanishes]
+                              @first-stable |
+                                degreeUpTo(term, addNat(n1, n2)) = degreeUpTo(term, n1)
+                                [using specialize first-stable-for-every-extension(n2)]
+                              @second-stable |
+                                degreeUpTo(term, addNat(n2, n1)) = degreeUpTo(term, n2)
+                                [using specialize second-stable-for-every-extension(n1)]
+                              @the-counts-commute |
+                                addNat(n1, n2) = addNat(n2, n1)
+                                [using specialize addCommutativeNat(n1, n2)]
+                              @first-degree-at-the-sum |
+                                k1 = degreeUpTo(term, addNat(n1, n2))
+                                [using simplify first-stable first-degree]
+                              @second-degree-at-the-sum |
+                                degreeUpTo(term, addNat(n1, n2)) = k2
+                                [using simplify the-counts-commute second-stable second-degree]
+                              @conclusion-the-degrees-agree |
+                                k1 = k2
+                                [using chain first-degree-at-the-sum second-degree-at-the-sum]
+                            }
+                          @conclusion-the-degrees-agree-from-the-first-count |
+                            k1 = k2
+                            [by unpacked with-second-count-n2]
+                        }
+                      @conclusion-the-degrees-agree-from-the-counts |
+                        k1 = k2
+                        [by unpacked with-first-count-n1]
+                    }
+                  @conclusion-the-second-degree-implies-agreement |
+                    hasDegree(term, k2) -> k1 = k2
+                    [by discharge given-the-second-degree]
+                }
+              @conclusion-the-first-degree-implies-agreement |
+                hasDegree(term, k1) -> hasDegree(term, k2) -> k1 = k2
+                [by discharge given-the-first-degree]
+            }
+          @discharge-k2 |
+            forall k2: Nat; hasDegree(term, k1) -> hasDegree(term, k2) -> k1 = k2
+            [by generalize generalize-k2]
+        }
+      @discharge-k1 |
+        forall k1, k2: Nat; hasDegree(term, k1) -> hasDegree(term, k2) -> k1 = k2
+        [by generalize generalize-k1]
+    }
+  @conclusion |
+    forall term: Monomial; forall k1, k2: Nat; hasDegree(term, k1) -> hasDegree(term, k2) -> k1 = k2
+    [by generalize generalize-term]
+qed
+
+// The term at an element: at the numeralNat of a degree it is the coefficient of the component of
+// that degree. The statement is about the numerals alone.
+
+macro isANumeral(x) = exists k: Nat; x = numeralNat(k)
+macro componentTerm(p, target, x, value) =
+  exists k: Nat; x = numeralNat(k) and value = coeff(homogeneousComponent(p, k), target)
+
+// The term at a numeral is single valued, the numerals being distinct.
+lemma theComponentTermIsSingleValuedOnTheNumerals:
+  forall p: Poly; forall target: Monomial; forall x: Element;
+    isANumeral(x) ->
+    exists value: Ring;
+      componentTerm(p, target, x, value) and
+      (forall other_value: Ring; componentTerm(p, target, x, other_value) -> value = other_value)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-target |
+        fix target: Monomial {
+          @generalize-x |
+            fix x: Element {
+              @given-x-is-a-numeral |
+                assume isANumeral(x) {
+                  @x-is-a-numeral-exists |
+                    exists k: Nat; x = numeralNat(k)
+                    [by hypothesis given-x-is-a-numeral]
+                  @with-degree-k |
+                    unpack k: Nat from x-is-a-numeral-exists {
+                      @x-is-the-numeral-of-k |
+                        x = numeralNat(k)
+                        [by hypothesis with-degree-k]
+                      @the-value-is-the-coefficient |
+                        coeff(homogeneousComponent(p, k), target) =
+                          coeff(homogeneousComponent(p, k), target)
+                        [by reflexivity]
+                      @the-term-has-the-numeral |
+                        x = numeralNat(k) and
+                        coeff(homogeneousComponent(p, k), target) =
+                          coeff(homogeneousComponent(p, k), target)
+                        [by both x-is-the-numeral-of-k the-value-is-the-coefficient]
+                      @the-term-has-a-degree |
+                        exists k2: Nat;
+                          x = numeralNat(k2) and
+                          coeff(homogeneousComponent(p, k), target) =
+                            coeff(homogeneousComponent(p, k2), target)
+                        [by witness(k) the-term-has-the-numeral]
+                      @the-term-holds |
+                        componentTerm(p, target, x, coeff(homogeneousComponent(p, k), target))
+                        [using tautology the-term-has-a-degree]
+                      @generalize-other-value |
+                        fix other_value: Ring {
+                          @given-the-other-term-holds |
+                            assume componentTerm(p, target, x, other_value) {
+                              @the-other-term-exists |
+                                exists k2: Nat;
+                                  x = numeralNat(k2) and
+                                  other_value = coeff(homogeneousComponent(p, k2), target)
+                                [by hypothesis given-the-other-term-holds]
+                              @with-other-degree-k2 |
+                                unpack k2: Nat from the-other-term-exists {
+                                  @the-other-term-facts |
+                                    x = numeralNat(k2) and
+                                    other_value = coeff(homogeneousComponent(p, k2), target)
+                                    [by hypothesis with-other-degree-k2]
+                                  @x-is-the-numeral-of-k2 |
+                                    x = numeralNat(k2)
+                                    [using tautology the-other-term-facts]
+                                  @the-other-value |
+                                    other_value = coeff(homogeneousComponent(p, k2), target)
+                                    [using tautology the-other-term-facts]
+                                  @the-numeral-of-k-flipped |
+                                    numeralNat(k) = x
+                                    [by symmetry x-is-the-numeral-of-k]
+                                  @the-numerals-agree |
+                                    numeralNat(k) = numeralNat(k2)
+                                    [using chain the-numeral-of-k-flipped x-is-the-numeral-of-k2]
+                                  @the-degrees-agree |
+                                    k = k2
+                                    [using specialize numeralInjective(k, k2) the-numerals-agree]
+                                  @the-degrees-agree-flipped |
+                                    k2 = k
+                                    [by symmetry the-degrees-agree]
+                                  @the-other-value-at-k |
+                                    other_value = coeff(homogeneousComponent(p, k), target)
+                                    [using simplify the-other-value the-degrees-agree-flipped]
+                                  @the-other-value-at-k-flipped |
+                                    coeff(homogeneousComponent(p, k), target) = other_value
+                                    [by symmetry the-other-value-at-k]
+                                  @conclusion-the-values-agree |
+                                    coeff(homogeneousComponent(p, k), target) = other_value
+                                    [using tautology the-other-value-at-k-flipped]
+                                }
+                              @conclusion-the-other-term-agrees |
+                                coeff(homogeneousComponent(p, k), target) = other_value
+                                [by unpacked with-other-degree-k2]
+                            }
+                          @conclusion-the-other-term-implies-agreement |
+                            componentTerm(p, target, x, other_value) ->
+                            coeff(homogeneousComponent(p, k), target) = other_value
+                            [by discharge given-the-other-term-holds]
+                        }
+                      @discharge-other-value |
+                        forall other_value: Ring;
+                          componentTerm(p, target, x, other_value) ->
+                          coeff(homogeneousComponent(p, k), target) = other_value
+                        [by generalize generalize-other-value]
+                      @the-term-clauses |
+                        componentTerm(p, target, x, coeff(homogeneousComponent(p, k), target)) and
+                        (forall other_value: Ring;
+                           componentTerm(p, target, x, other_value) ->
+                           coeff(homogeneousComponent(p, k), target) = other_value)
+                        [by both the-term-holds discharge-other-value]
+                      @conclusion-the-term-is-single-valued |
+                        exists value: Ring;
+                          componentTerm(p, target, x, value) and
+                          (forall other_value: Ring;
+                             componentTerm(p, target, x, other_value) -> value = other_value)
+                        [by witness(coeff(homogeneousComponent(p, k), target)) the-term-clauses]
+                    }
+                  @conclusion-the-numeral-term-is-single-valued |
+                    exists value: Ring;
+                      componentTerm(p, target, x, value) and
+                      (forall other_value: Ring;
+                         componentTerm(p, target, x, other_value) -> value = other_value)
+                    [by unpacked with-degree-k]
+                }
+              @conclusion-x-is-a-numeral-implies-single-valued |
+                isANumeral(x) ->
+                exists value: Ring;
+                  componentTerm(p, target, x, value) and
+                  (forall other_value: Ring;
+                     componentTerm(p, target, x, other_value) -> value = other_value)
+                [by discharge given-x-is-a-numeral]
+            }
+          @discharge-x |
+            forall x: Element;
+              isANumeral(x) ->
+              exists value: Ring;
+                componentTerm(p, target, x, value) and
+                (forall other_value: Ring;
+                   componentTerm(p, target, x, other_value) -> value = other_value)
+            [by generalize generalize-x]
+        }
+      @discharge-target |
+        forall target: Monomial; forall x: Element;
+          isANumeral(x) ->
+          exists value: Ring;
+            componentTerm(p, target, x, value) and
+            (forall other_value: Ring;
+               componentTerm(p, target, x, other_value) -> value = other_value)
+        [by generalize generalize-target]
+    }
+  @conclusion |
+    forall p: Poly; forall target: Monomial; forall x: Element;
+      isANumeral(x) ->
+      exists value: Ring;
+        componentTerm(p, target, x, value) and
+        (forall other_value: Ring; componentTerm(p, target, x, other_value) -> value = other_value)
+    [by generalize generalize-p]
+qed
+
+// The coefficient of a polynomial at a monomial of degree `k0` below `N` is the sum, over the
+// degrees below `N`, of the coefficients of the homogeneous components at that monomial.
+theorem aPolynomialIsTheSumOfItsHomogeneousComponents:
+  forall p: Poly; forall target: Monomial; forall k0, N: Nat;
+    hasDegree(target, k0) ->
+    lessThanNat(k0, N) ->
+    exists terms: RingMap;
+      (forall k: Nat;
+         lessThanNat(k, N) ->
+         valueAt(terms, numeralNat(k)) = coeff(homogeneousComponent(p, k), target)) and
+      setSum(segmentNat(N), terms) = coeff(p, target)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-target |
+        fix target: Monomial {
+          @generalize-k0 |
+            fix k0: Nat {
+              @generalize-N |
+                fix N: Nat {
+                  @given-the-target-has-degree-k0 |
+                    assume hasDegree(target, k0) {
+                      @the-target-has-degree-k0 |
+                        hasDegree(target, k0)
+                        [by hypothesis given-the-target-has-degree-k0]
+                      @given-k0-is-below-the-bound |
+                        assume lessThanNat(k0, N) {
+                          @k0-is-below-the-bound |
+                            lessThanNat(k0, N)
+                            [by hypothesis given-k0-is-below-the-bound]
+                          @the-segment-is-equinumerous-to-itself |
+                            equinumerous(segmentNat(N), segmentNat(N))
+                            [using specialize equinumerousReflexive(segmentNat(N))]
+                          @the-segment-has-its-own-size |
+                            exists n: Nat; equinumerous(segmentNat(N), segmentNat(n))
+                            [by witness(N) the-segment-is-equinumerous-to-itself]
+                          @the-segment-is-finite |
+                            isFinite(segmentNat(N))
+                            [using tautology the-segment-has-its-own-size]
+                          @every-numeral-term-is-single-valued |
+                            forall x: Element;
+                              isANumeral(x) ->
+                              exists value: Ring;
+                                componentTerm(p, target, x, value) and
+                                (forall other_value: Ring;
+                                   componentTerm(p, target, x, other_value) -> value = other_value)
+                            [using specialize theComponentTermIsSingleValuedOnTheNumerals(p,
+                              target)]
+                          @the-summand-map-exists |
+                            exists terms: RingMap; forall x: Element;
+                              isANumeral(x) -> componentTerm(p, target, x, valueAt(terms, x))
+                            [using instantiation partial.aRingMapOnADomainExists(
+                              (fun x: Element => isANumeral(x)),
+                              (fun x: Element, value: Ring => componentTerm(p, target, x, value)))
+                              every-numeral-term-is-single-valued]
+                          @with-summand-map-terms |
+                            unpack terms: RingMap from the-summand-map-exists {
+                              @terms-list-the-terms |
+                                forall x: Element;
+                                  isANumeral(x) -> componentTerm(p, target, x, valueAt(terms, x))
+                                [by hypothesis with-summand-map-terms]
+                              @generalize-k |
+                                fix k: Nat {
+                                  @given-k-is-below-the-bound |
+                                    assume lessThanNat(k, N) {
+                                      @k-numeral-is-itself |
+                                        numeralNat(k) = numeralNat(k)
+                                        [by reflexivity]
+                                      @k-is-a-numeral |
+                                        isANumeral(numeralNat(k))
+                                        [by witness(k) k-numeral-is-itself]
+                                      @the-term-at-the-numeral |
+                                        componentTerm(p, target, numeralNat(k),
+                                          valueAt(terms, numeralNat(k)))
+                                        [using specialize terms-list-the-terms(numeralNat(k))
+                                          k-is-a-numeral]
+                                      @the-term-has-a-degree-exists |
+                                        exists k2: Nat;
+                                          numeralNat(k) = numeralNat(k2) and
+                                          valueAt(terms, numeralNat(k)) =
+                                            coeff(homogeneousComponent(p, k2), target)
+                                        [using tautology the-term-at-the-numeral]
+                                      @with-term-degree-k2 |
+                                        unpack k2: Nat from the-term-has-a-degree-exists {
+                                          @the-term-degree-facts |
+                                            numeralNat(k) = numeralNat(k2) and
+                                            valueAt(terms, numeralNat(k)) =
+                                              coeff(homogeneousComponent(p, k2), target)
+                                            [by hypothesis with-term-degree-k2]
+                                          @the-numerals-agree |
+                                            numeralNat(k) = numeralNat(k2)
+                                            [using tautology the-term-degree-facts]
+                                          @the-term-value |
+                                            valueAt(terms, numeralNat(k)) =
+                                              coeff(homogeneousComponent(p, k2), target)
+                                            [using tautology the-term-degree-facts]
+                                          @the-degrees-agree |
+                                            k = k2
+                                            [using specialize numeralInjective(k, k2)
+                                              the-numerals-agree]
+                                          @the-degrees-agree-flipped |
+                                            k2 = k
+                                            [by symmetry the-degrees-agree]
+                                          @conclusion-the-term-is-the-component-from-k2 |
+                                            valueAt(terms, numeralNat(k)) =
+                                              coeff(homogeneousComponent(p, k), target)
+                                            [using simplify the-term-value the-degrees-agree-flipped]
+                                        }
+                                      @conclusion-the-term-is-the-component |
+                                        valueAt(terms, numeralNat(k)) =
+                                          coeff(homogeneousComponent(p, k), target)
+                                        [by unpacked with-term-degree-k2]
+                                    }
+                                  @conclusion-below-the-bound-implies-the-component |
+                                    lessThanNat(k, N) ->
+                                    valueAt(terms, numeralNat(k)) =
+                                      coeff(homogeneousComponent(p, k), target)
+                                    [by discharge given-k-is-below-the-bound]
+                                }
+                              @discharge-k |
+                                forall k: Nat;
+                                  lessThanNat(k, N) ->
+                                  valueAt(terms, numeralNat(k)) =
+                                    coeff(homogeneousComponent(p, k), target)
+                                [by generalize generalize-k]
+                              @k0-numeral-is-itself |
+                                numeralNat(k0) = numeralNat(k0)
+                                [by reflexivity]
+                              @k0-is-below-the-bound-at-its-numeral |
+                                lessThanNat(k0, N) and numeralNat(k0) = numeralNat(k0)
+                                [by both k0-is-below-the-bound k0-numeral-is-itself]
+                              @k0-numeral-is-in-the-segment-exists |
+                                exists k: Nat; lessThanNat(k, N) and numeralNat(k0) = numeralNat(k)
+                                [by witness(k0) k0-is-below-the-bound-at-its-numeral]
+                              @k0-numeral-is-in-the-segment-exactly-when-a-numeral-below-the-bound |
+                                member(numeralNat(k0), segmentNat(N)) iff
+                                (exists k: Nat;
+                                   lessThanNat(k, N) and numeralNat(k0) = numeralNat(k))
+                                [using specialize segmentMember(N, numeralNat(k0))]
+                              @k0-numeral-is-in-the-segment |
+                                member(numeralNat(k0), segmentNat(N))
+                                [using tautology
+                                  k0-numeral-is-in-the-segment-exactly-when-a-numeral-below-the-bound
+                                  k0-numeral-is-in-the-segment-exists]
+                              @the-sum-splits-off-the-degree |
+                                isFinite(difference(segmentNat(N), singleton(numeralNat(k0)))) and
+                                setSum(segmentNat(N), terms) =
+                                  addRing(
+                                    setSum(difference(segmentNat(N), singleton(numeralNat(k0))),
+                                      terms), valueAt(terms, numeralNat(k0)))
+                                [using specialize aFiniteRingSumSplitsOffAnyMember(segmentNat(N),
+                                  terms, numeralNat(k0)) the-segment-is-finite
+                                  k0-numeral-is-in-the-segment]
+                              @the-rest-is-finite |
+                                isFinite(difference(segmentNat(N), singleton(numeralNat(k0))))
+                                [using tautology the-sum-splits-off-the-degree]
+                              @the-split-sum |
+                                setSum(segmentNat(N), terms) =
+                                  addRing(
+                                    setSum(difference(segmentNat(N), singleton(numeralNat(k0))),
+                                      terms), valueAt(terms, numeralNat(k0)))
+                                [using tautology the-sum-splits-off-the-degree]
+                              @generalize-x |
+                                fix x: Element {
+                                  @given-x-is-in-the-rest |
+                                    assume member(x,
+                                        difference(segmentNat(N), singleton(numeralNat(k0)))) {
+                                      @x-is-in-the-rest |
+                                        member(x,
+                                          difference(segmentNat(N), singleton(numeralNat(k0))))
+                                        [by hypothesis given-x-is-in-the-rest]
+                                      @x-is-in-the-rest-exactly-when-listed-and-not-k0 |
+                                        member(x,
+                                          difference(segmentNat(N), singleton(numeralNat(k0)))) iff
+                                        (member(x, segmentNat(N)) and x != numeralNat(k0))
+                                        [using specialize differenceSingletonMember(segmentNat(N),
+                                          numeralNat(k0), x)]
+                                      @x-is-a-listed-degree-other-than-k0 |
+                                        member(x, segmentNat(N)) and x != numeralNat(k0)
+                                        [using tautology
+                                          x-is-in-the-rest-exactly-when-listed-and-not-k0
+                                          x-is-in-the-rest]
+                                      @x-is-in-the-segment |
+                                        member(x, segmentNat(N))
+                                        [using tautology x-is-a-listed-degree-other-than-k0]
+                                      @x-is-not-the-degree-k0 |
+                                        x != numeralNat(k0)
+                                        [using tautology x-is-a-listed-degree-other-than-k0]
+                                      @x-is-in-the-segment-exactly-when-a-numeral-below-the-bound |
+                                        member(x, segmentNat(N)) iff
+                                        (exists k: Nat; lessThanNat(k, N) and x = numeralNat(k))
+                                        [using specialize segmentMember(N, x)]
+                                      @x-is-a-numeral-exists |
+                                        exists k5: Nat; lessThanNat(k5, N) and x = numeralNat(k5)
+                                        [using tautology
+                                          x-is-in-the-segment-exactly-when-a-numeral-below-the-bound
+                                          x-is-in-the-segment]
+                                      @with-numeral-degree-k5 |
+                                        unpack k5: Nat from x-is-a-numeral-exists {
+                                          @the-numeral-facts |
+                                            lessThanNat(k5, N) and x = numeralNat(k5)
+                                            [by hypothesis with-numeral-degree-k5]
+                                          @k5-is-below-the-bound-here |
+                                            lessThanNat(k5, N)
+                                            [using tautology the-numeral-facts]
+                                          @x-is-the-numeral-of-k5 |
+                                            x = numeralNat(k5)
+                                            [using tautology the-numeral-facts]
+                                          @given-the-target-has-degree-k5 |
+                                            assume hasDegree(target, k5) {
+                                              @the-target-has-degree-k5 |
+                                                hasDegree(target, k5)
+                                                [by hypothesis given-the-target-has-degree-k5]
+                                              @k5-is-k0 |
+                                                k5 = k0
+                                                [using specialize aMonomialHasOneDegree(target, k5, k0)
+                                                  the-target-has-degree-k5 the-target-has-degree-k0]
+                                              @x-is-the-numeral-of-k0 |
+                                                x = numeralNat(k0)
+                                                [using simplify x-is-the-numeral-of-k5 k5-is-k0]
+                                              @conclusion-x-is-not-the-numeral-of-k0 |
+                                                x != numeralNat(k0)
+                                                [using tautology x-is-not-the-degree-k0]
+                                            }
+                                          @the-target-lacks-degree-k5 |
+                                            not hasDegree(target, k5)
+                                            [by contradiction given-the-target-has-degree-k5
+                                              x-is-the-numeral-of-k0
+                                              conclusion-x-is-not-the-numeral-of-k0]
+                                          @the-term-here |
+                                            valueAt(terms, numeralNat(k5)) =
+                                              coeff(homogeneousComponent(p, k5), target)
+                                            [using specialize discharge-k(k5)
+                                              k5-is-below-the-bound-here]
+                                          @the-component-reads-its-selection |
+                                            coeff(homogeneousComponent(p, k5), target) =
+                                              selectCoeff(p, target, k5)
+                                            [using specialize homogeneousComponentCoeff(p, k5, target)]
+                                          @the-selection-vanishes |
+                                            selectCoeff(p, target, k5) = ZERO_RING
+                                            [using specialize selectCoeffWhenNotOfDegree(p, target, k5)
+                                              the-target-lacks-degree-k5]
+                                          @conclusion-the-term-vanishes-at-the-numeral |
+                                            valueAt(terms, x) = ZERO_RING
+                                            [using simplify x-is-the-numeral-of-k5 the-term-here
+                                              the-component-reads-its-selection the-selection-vanishes]
+                                        }
+                                      @conclusion-the-term-vanishes-from-a-numeral |
+                                        valueAt(terms, x) = ZERO_RING
+                                        [by unpacked with-numeral-degree-k5]
+                                    }
+                                  @conclusion-x-in-the-rest-implies-the-term-vanishes |
+                                    member(x,
+                                      difference(segmentNat(N), singleton(numeralNat(k0)))) ->
+                                    valueAt(terms, x) = ZERO_RING
+                                    [by discharge given-x-is-in-the-rest]
+                                }
+                              @discharge-x |
+                                forall x: Element;
+                                  member(x, difference(segmentNat(N), singleton(numeralNat(k0)))) ->
+                                  valueAt(terms, x) = ZERO_RING
+                                [by generalize generalize-x]
+                              @the-rest-sums-to-zero |
+                                setSum(difference(segmentNat(N), singleton(numeralNat(k0))),
+                                  terms) =
+                                  ZERO_RING
+                                [using specialize aRingSumOfZeroValuesIsZero(
+                                  difference(segmentNat(N), singleton(numeralNat(k0))), terms)
+                                  the-rest-is-finite discharge-x]
+                              @the-term-at-k0 |
+                                valueAt(terms, numeralNat(k0)) =
+                                  coeff(homogeneousComponent(p, k0), target)
+                                [using specialize discharge-k(k0) k0-is-below-the-bound]
+                              @the-component-at-k0 |
+                                coeff(homogeneousComponent(p, k0), target) =
+                                  selectCoeff(p, target, k0)
+                                [using specialize homogeneousComponentCoeff(p, k0, target)]
+                              @the-selection-at-k0 |
+                                selectCoeff(p, target, k0) = coeff(p, target)
+                                [using specialize selectCoeffWhenOfDegree(p, target, k0)
+                                  the-target-has-degree-k0]
+                              @the-zero-sum |
+                                addRing(ZERO_RING, coeff(p, target)) = coeff(p, target)
+                                [using specialize addZeroLeftRing(coeff(p, target))]
+                              @the-sum-is-the-coefficient |
+                                setSum(segmentNat(N), terms) = coeff(p, target)
+                                [using simplify the-split-sum the-rest-sums-to-zero the-term-at-k0
+                                  the-component-at-k0 the-selection-at-k0 the-zero-sum]
+                              @the-terms-and-their-sum |
+                                (forall k: Nat;
+                                   lessThanNat(k, N) ->
+                                   valueAt(terms, numeralNat(k)) =
+                                     coeff(homogeneousComponent(p, k), target)) and
+                                setSum(segmentNat(N), terms) = coeff(p, target)
+                                [by both discharge-k the-sum-is-the-coefficient]
+                              @conclusion-the-summand-map-exists |
+                                exists terms2: RingMap;
+                                  (forall k: Nat;
+                                     lessThanNat(k, N) ->
+                                     valueAt(terms2, numeralNat(k)) =
+                                       coeff(homogeneousComponent(p, k), target)) and
+                                  setSum(segmentNat(N), terms2) = coeff(p, target)
+                                [by witness(terms) the-terms-and-their-sum]
+                            }
+                          @conclusion-the-sum-exists |
+                            exists terms: RingMap;
+                              (forall k: Nat;
+                                 lessThanNat(k, N) ->
+                                 valueAt(terms, numeralNat(k)) =
+                                   coeff(homogeneousComponent(p, k), target)) and
+                              setSum(segmentNat(N), terms) = coeff(p, target)
+                            [by unpacked with-summand-map-terms]
+                        }
+                      @conclusion-below-implies-the-sum |
+                        lessThanNat(k0, N) ->
+                        exists terms: RingMap;
+                          (forall k: Nat;
+                             lessThanNat(k, N) ->
+                             valueAt(terms, numeralNat(k)) =
+                               coeff(homogeneousComponent(p, k), target)) and
+                          setSum(segmentNat(N), terms) = coeff(p, target)
+                        [by discharge given-k0-is-below-the-bound]
+                    }
+                  @conclusion-the-degree-implies-the-sum |
+                    hasDegree(target, k0) ->
+                    lessThanNat(k0, N) ->
+                    exists terms: RingMap;
+                      (forall k: Nat;
+                         lessThanNat(k, N) ->
+                         valueAt(terms, numeralNat(k)) =
+                           coeff(homogeneousComponent(p, k), target)) and
+                      setSum(segmentNat(N), terms) = coeff(p, target)
+                    [by discharge given-the-target-has-degree-k0]
+                }
+              @discharge-N |
+                forall N: Nat;
+                  hasDegree(target, k0) ->
+                  lessThanNat(k0, N) ->
+                  exists terms: RingMap;
+                    (forall k: Nat;
+                       lessThanNat(k, N) ->
+                       valueAt(terms, numeralNat(k)) =
+                         coeff(homogeneousComponent(p, k), target)) and
+                    setSum(segmentNat(N), terms) = coeff(p, target)
+                [by generalize generalize-N]
+            }
+          @discharge-k0 |
+            forall k0, N: Nat;
+              hasDegree(target, k0) ->
+              lessThanNat(k0, N) ->
+              exists terms: RingMap;
+                (forall k: Nat;
+                   lessThanNat(k, N) ->
+                   valueAt(terms, numeralNat(k)) = coeff(homogeneousComponent(p, k), target)) and
+                setSum(segmentNat(N), terms) = coeff(p, target)
+            [by generalize generalize-k0]
+        }
+      @discharge-target |
+        forall target: Monomial; forall k0, N: Nat;
+          hasDegree(target, k0) ->
+          lessThanNat(k0, N) ->
+          exists terms: RingMap;
+            (forall k: Nat;
+               lessThanNat(k, N) ->
+               valueAt(terms, numeralNat(k)) = coeff(homogeneousComponent(p, k), target)) and
+            setSum(segmentNat(N), terms) = coeff(p, target)
+        [by generalize generalize-target]
+    }
+  @conclusion |
+    forall p: Poly; forall target: Monomial; forall k0, N: Nat;
+      hasDegree(target, k0) ->
+      lessThanNat(k0, N) ->
+      exists terms: RingMap;
+        (forall k: Nat;
+           lessThanNat(k, N) ->
+           valueAt(terms, numeralNat(k)) = coeff(homogeneousComponent(p, k), target)) and
+        setSum(segmentNat(N), terms) = coeff(p, target)
+    [by generalize generalize-p]
+qed
