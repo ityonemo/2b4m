@@ -1,0 +1,2067 @@
+// std/ring/polynomial/multivariate/evaluation.b4m — THE VALUE OF A POLYNOMIAL AT A POINT.
+//
+// A point is a `RingMap` read at the numerals: `valueAt(point, numeral(i))` is the value given to
+// the i-th variable, and `monomialValue(point, term)` is the value of a monomial there
+// (`std/ring/polynomial/multivariate/substitution.b4m`). The value of a polynomial is the sum of
+// its coefficients times the values of their monomials:
+//
+//   `evaluate(p, point)`  the sum, over the monomials `term` of nonzero coefficient in `p`, of
+//                         `coeff(p, term) · monomialValue(point, term)`
+//
+// THE SUM RUNS OVER ANY FINITE COVER. `isCoveredBy(p, Cover)` says every monomial of nonzero
+// coefficient in `p` is in `Cover`, and `isEvaluationTerms(f, p, point)` says `f` reads the term
+// `coeff(p, term) · monomialValue(point, term)` at every monomial. A term outside the support is
+// zero, so the sum of the terms is the same over every finite cover: `isEvaluationOf(value, p,
+// point)` says `value` is that sum, and `evaluate(p, point)` is the one such value.
+// `evaluateOverACover` reads it as the sum over whichever cover and term map a caller has. A finite
+// cover exists (`aFiniteCoverExists`) and so does a term map (`theEvaluationTermsExist`).
+//
+// Evaluation at a point respects the ring operations: it sends a sum to the sum
+// (`evaluateOfASum`), a monomial polynomial `a·term` to `a` times the value of `term`
+// (`evaluateOfAMonomial`), and a product to the product (`evaluateOfAProduct`).
+
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory substitution <<< "std/ring/polynomial/multivariate/substitution.b4m"
+theory box <<< "std/ring/polynomial/multivariate/box.b4m"
+theory product <<< "std/ring/polynomial/multivariate/product.b4m"
+theory product_monomial <<< "std/ring/polynomial/multivariate/product-monomial.b4m"
+theory product_distributive <<< "std/ring/polynomial/multivariate/product-distributive.b4m"
+theory monomial_sum <<< "std/ring/polynomial/multivariate/monomial-sum.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+theory sums_scaling <<< "std/set/monoid/ring/sums-scaling.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory set <<< "std/set.b4m"
+
+sort Ring = multivariate.Ring
+sort Monomial = multivariate.Monomial
+sort Poly = multivariate.Poly
+sort Set = set.Set
+sort RingMap = ring.RingMap
+
+const ZERO_RING = multivariate.ZERO_RING
+
+oper coeff = multivariate.coeff
+oper add = multivariate.add
+oper monomial = multivariate.monomial
+oper mul = product.mul
+oper mulMonomial = multivariate.mulMonomial
+oper addRing = multivariate.addRing
+oper difference = set.difference
+oper singleton = set.singleton
+oper mulRing = commutative.mul
+oper monomialValue = substitution.monomialValue
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+oper union = set.union
+
+pred member = set.member
+
+macro isFinite(A) = set.isFinite(A)
+macro subset(A, B) = set.subset(A, B)
+macro isCoveredBy(p, Cover) =
+  forall listed: Monomial; coeff(p, listed) != ZERO_RING -> member(listed, Cover)
+macro isEvaluationTerms(f, p, point) =
+  forall listed: Monomial;
+    valueAt(f, listed) = mulRing(coeff(p, listed), monomialValue(point, listed))
+
+fact ringMapFromSpec = ring.ringMapFromSpec
+fact theSupportOfAPolynomialIsAFiniteSet = box.theSupportOfAPolynomialIsAFiniteSet
+fact theRingSumFollowsTheSummandOnTheSet = sums.theRingSumFollowsTheSummandOnTheSet
+fact aRingSumOverASuperSetIsTheSumOverTheSubSetWhenTheRestVanishes = sums_scaling.aRingSumOverASuperSetIsTheSumOverTheSubSetWhenTheRestVanishes
+fact mulRingZeroLeft = commutative.mulZeroLeft
+fact mulRingDistributesOverAddRight = commutative.mulDistributesOverAddRight
+fact addRingZeroLeft = commutative.addZeroLeft
+fact mulRingDistributesOverAddLeft = commutative.mulDistributesOverAddLeft
+fact addCoeff = multivariate.addCoeff
+fact mulDistributesOverAddLeft = product_distributive.mulDistributesOverAddLeft
+fact mulDistributesOverAddRight = product_distributive.mulDistributesOverAddRight
+fact theProductOfMonomialPolynomialsIsAMonomialPolynomial = product_monomial.theProductOfMonomialPolynomialsIsAMonomialPolynomial
+fact monomialValueOfAProduct = substitution.monomialValueOfAProduct
+fact aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial = monomial_sum.aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial
+fact monomialCoeffAtItsMonomial = multivariate.monomialCoeffAtItsMonomial
+fact monomialCoeffElsewhere = multivariate.monomialCoeffElsewhere
+fact theRingSumOfCombinedValuesCombinesTheSums = sums.theRingSumOfCombinedValuesCombinesTheSums
+fact aFiniteRingSumSplitsOffAnyMember = sums.aFiniteRingSumSplitsOffAnyMember
+fact aRingSumOfZeroValuesIsZero = sums.aRingSumOfZeroValuesIsZero
+fact differenceSingletonMember = set.differenceSingletonMember
+fact unionMember = set.unionMember
+fact aUnionOfFiniteSetsIsFinite = set.aUnionOfFiniteSetsIsFinite
+
+// `value` is the sum of the terms of `p` at `point` over every finite cover of `p`.
+
+pred isEvaluationOf(value: Ring, p: Poly, point: RingMap) iff
+  (forall Cover: Set; forall f: RingMap;
+     isFinite(Cover) ->
+     isCoveredBy(p, Cover) ->
+     isEvaluationTerms(f, p, point) ->
+     value = setSum(Cover, f))
+
+// `evaluate(p, point)` is that sum.
+
+oper evaluate(p: Poly, point: RingMap) => Ring:
+  isEvaluationOf(evaluate(p, point), p, point).
+  existence: anEvaluationExists,
+  uniqueness: theEvaluationIsDeterminedByItsCovers
+
+intheory aFiniteCoverExists
+intheory theEvaluationTermsExist
+intheory evaluateOverACover
+intheory evaluateOfASum
+intheory evaluateOfAMonomial
+intheory evaluateOfAProduct
+
+// The support is a finite cover.
+theorem aFiniteCoverExists:
+  forall p: Poly; exists Cover: Set; isFinite(Cover) and isCoveredBy(p, Cover)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @a-support-of-p-exists |
+        exists Support: Set;
+          isFinite(Support) and
+          (forall term: Monomial; member(term, Support) iff coeff(p, term) != ZERO_RING)
+        [using specialize theSupportOfAPolynomialIsAFiniteSet(p)]
+      @with-set-support |
+        unpack Support: Set from a-support-of-p-exists {
+          @the-support-is-finite-and-listed |
+            isFinite(Support) and
+            (forall term: Monomial; member(term, Support) iff coeff(p, term) != ZERO_RING)
+            [by hypothesis with-set-support]
+          @the-support-is-finite |
+            isFinite(Support)
+            [by and_lhs the-support-is-finite-and-listed]
+          @the-support-is-listed |
+            forall term: Monomial; member(term, Support) iff coeff(p, term) != ZERO_RING
+            [by and_rhs the-support-is-finite-and-listed]
+          @generalize-term |
+            fix term: Monomial {
+              @the-support-is-listed-at-term |
+                member(term, Support) iff coeff(p, term) != ZERO_RING
+                [by apply_at(term) the-support-is-listed]
+              @conclusion-p-is-covered-at-term |
+                coeff(p, term) != ZERO_RING -> member(term, Support)
+                [using tautology the-support-is-listed-at-term]
+            }
+          @discharge-term |
+            isCoveredBy(p, Support)
+            [by generalize generalize-term]
+          @the-support-is-a-finite-cover |
+            isFinite(Support) and isCoveredBy(p, Support)
+            [by both the-support-is-finite discharge-term]
+          @conclusion-the-support-witnesses-a-finite-cover |
+            exists Cover: Set; isFinite(Cover) and isCoveredBy(p, Cover)
+            [by witness(Support) the-support-is-a-finite-cover]
+        }
+      @conclusion-a-finite-cover-exists |
+        exists Cover: Set; isFinite(Cover) and isCoveredBy(p, Cover)
+        [by unpacked with-set-support]
+    }
+  @conclusion |
+    forall p: Poly; exists Cover: Set; isFinite(Cover) and isCoveredBy(p, Cover)
+    [by generalize generalize-p]
+qed
+
+// The term at a monomial is one ring element, so the terms are the values of a map.
+theorem theEvaluationTermsExist:
+  forall p: Poly; forall point: RingMap; exists f: RingMap; isEvaluationTerms(f, p, point)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @generalize-term |
+            fix term: Monomial {
+              @the-term-is-itself |
+                mulRing(coeff(p, term), monomialValue(point, term)) =
+                  mulRing(coeff(p, term), monomialValue(point, term))
+                [by reflexivity]
+              @generalize-other-value |
+                fix other_value: Ring {
+                  @given-the-other-value-is-the-term |
+                    assume other_value = mulRing(coeff(p, term), monomialValue(point, term)) {
+                      @the-other-value-is-the-term |
+                        other_value = mulRing(coeff(p, term), monomialValue(point, term))
+                        [by hypothesis given-the-other-value-is-the-term]
+                      @conclusion-the-other-value-is-the-term-flipped |
+                        mulRing(coeff(p, term), monomialValue(point, term)) = other_value
+                        [by symmetry the-other-value-is-the-term]
+                    }
+                  @the-other-value-is-the-term-implies-the-values-agree |
+                    other_value = mulRing(coeff(p, term), monomialValue(point, term)) ->
+                    mulRing(coeff(p, term), monomialValue(point, term)) = other_value
+                    [by discharge given-the-other-value-is-the-term]
+                }
+              @discharge-other-value |
+                forall other_value: Ring;
+                  other_value = mulRing(coeff(p, term), monomialValue(point, term)) ->
+                  mulRing(coeff(p, term), monomialValue(point, term)) = other_value
+                [by generalize generalize-other-value]
+              @the-term-is-the-one-value |
+                mulRing(coeff(p, term), monomialValue(point, term)) =
+                  mulRing(coeff(p, term), monomialValue(point, term)) and
+                (forall other_value: Ring;
+                   other_value = mulRing(coeff(p, term), monomialValue(point, term)) ->
+                   mulRing(coeff(p, term), monomialValue(point, term)) = other_value)
+                [by both the-term-is-itself discharge-other-value]
+              @conclusion-the-term-has-one-value |
+                exists value: Ring;
+                  value = mulRing(coeff(p, term), monomialValue(point, term)) and
+                  (forall other_value: Ring;
+                     other_value = mulRing(coeff(p, term), monomialValue(point, term)) ->
+                     value = other_value)
+                [by witness(mulRing(coeff(p, term), monomialValue(point, term)))
+                  the-term-is-the-one-value]
+            }
+          @discharge-term |
+            forall term: Monomial; exists value: Ring;
+              value = mulRing(coeff(p, term), monomialValue(point, term)) and
+              (forall other_value: Ring;
+                 other_value = mulRing(coeff(p, term), monomialValue(point, term)) ->
+                 value = other_value)
+            [by generalize generalize-term]
+          @conclusion-the-terms-are-the-values-of-a-map |
+            exists f: RingMap; isEvaluationTerms(f, p, point)
+            [using instantiation ringMapFromSpec(
+              (fun term: Monomial, value: Ring =>
+                 value = mulRing(coeff(p, term), monomialValue(point, term)))) discharge-term]
+        }
+      @discharge-point |
+        forall point: RingMap; exists f: RingMap; isEvaluationTerms(f, p, point)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; exists f: RingMap; isEvaluationTerms(f, p, point)
+    [by generalize generalize-p]
+qed
+
+// Outside a cover the coefficient is zero and so is the term, so a larger finite set adds
+// nothing to the sum.
+lemma theTermSumIsUnchangedOverALargerSet:
+  forall p: Poly; forall point: RingMap; forall Cover, Larger: Set; forall f: RingMap;
+    isFinite(Cover) ->
+    isCoveredBy(p, Cover) ->
+    isEvaluationTerms(f, p, point) ->
+    isFinite(Larger) ->
+    subset(Cover, Larger) ->
+    setSum(Larger, f) = setSum(Cover, f)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @generalize-cover |
+            fix Cover: Set {
+              @generalize-larger |
+                fix Larger: Set {
+                  @generalize-f |
+                    fix f: RingMap {
+                      @given-the-cover-is-finite |
+                        assume isFinite(Cover) {
+                          @the-cover-is-finite |
+                            isFinite(Cover)
+                            [by hypothesis given-the-cover-is-finite]
+                          @given-p-is-covered |
+                            assume isCoveredBy(p, Cover) {
+                              @p-is-covered |
+                                isCoveredBy(p, Cover)
+                                [by hypothesis given-p-is-covered]
+                              @given-f-lists-the-terms |
+                                assume isEvaluationTerms(f, p, point) {
+                                  @f-lists-the-terms |
+                                    isEvaluationTerms(f, p, point)
+                                    [by hypothesis given-f-lists-the-terms]
+                                  @given-the-larger-set-is-finite |
+                                    assume isFinite(Larger) {
+                                      @the-larger-set-is-finite |
+                                        isFinite(Larger)
+                                        [by hypothesis given-the-larger-set-is-finite]
+                                      @given-the-cover-lies-in-the-larger-set |
+                                        assume subset(Cover, Larger) {
+                                          @the-cover-lies-in-the-larger-set |
+                                            subset(Cover, Larger)
+                                            [by hypothesis given-the-cover-lies-in-the-larger-set]
+                                          @generalize-term |
+                                            fix term: Monomial {
+                                              @given-term-is-in-the-larger-set |
+                                                assume member(term, Larger) {
+                                                  @given-term-is-outside-the-cover |
+                                                    assume not member(term, Cover) {
+                                                      @term-is-outside-the-cover |
+                                                        not member(term, Cover)
+                                                        [by hypothesis given-term-is-outside-the-cover]
+                                                      @p-is-covered-at-term |
+                                                        coeff(p, term) != ZERO_RING -> member(term, Cover)
+                                                        [by apply_at(term) p-is-covered]
+                                                      @the-coefficient-vanishes |
+                                                        coeff(p, term) = ZERO_RING
+                                                        [using tautology p-is-covered-at-term
+                                                          term-is-outside-the-cover]
+                                                      @f-lists-the-terms-at-term |
+                                                        valueAt(f, term) =
+                                                          mulRing(coeff(p, term), monomialValue(point, term))
+                                                        [by apply_at(term) f-lists-the-terms]
+                                                      @a-zero-multiple |
+                                                        mulRing(ZERO_RING, monomialValue(point, term)) = ZERO_RING
+                                                        [using specialize mulRingZeroLeft(
+                                                          monomialValue(point, term))]
+                                                      @conclusion-the-term-vanishes |
+                                                        valueAt(f, term) = ZERO_RING
+                                                        [using simplify f-lists-the-terms-at-term
+                                                          the-coefficient-vanishes a-zero-multiple]
+                                                    }
+                                                  @outside-the-cover-implies-the-term-vanishes |
+                                                    (not member(term, Cover)) -> valueAt(f, term) = ZERO_RING
+                                                    [by discharge given-term-is-outside-the-cover]
+                                                }
+                                              @in-the-larger-set-implies-the-term-vanishes-outside-the-cover |
+                                                member(term, Larger) ->
+                                                (not member(term, Cover)) ->
+                                                valueAt(f, term) = ZERO_RING
+                                                [by discharge given-term-is-in-the-larger-set]
+                                            }
+                                          @discharge-term |
+                                            forall term: Monomial;
+                                              member(term, Larger) ->
+                                              (not member(term, Cover)) ->
+                                              valueAt(f, term) = ZERO_RING
+                                            [by generalize generalize-term]
+                                          @conclusion-the-sums-agree |
+                                            setSum(Larger, f) = setSum(Cover, f)
+                                            [using specialize aRingSumOverASuperSetIsTheSumOverTheSubSetWhenTheRestVanishes(
+                                              Cover, Larger, f) the-cover-is-finite
+                                              the-larger-set-is-finite the-cover-lies-in-the-larger-set
+                                              discharge-term]
+                                        }
+                                      @the-cover-in-the-larger-set-implies-the-sums-agree |
+                                        subset(Cover, Larger) ->
+                                        setSum(Larger, f) = setSum(Cover, f)
+                                        [by discharge given-the-cover-lies-in-the-larger-set]
+                                    }
+                                  @the-larger-set-finite-implies-the-sums-agree |
+                                    isFinite(Larger) ->
+                                    subset(Cover, Larger) ->
+                                    setSum(Larger, f) = setSum(Cover, f)
+                                    [by discharge given-the-larger-set-is-finite]
+                                }
+                              @f-listing-the-terms-implies-the-sums-agree |
+                                isEvaluationTerms(f, p, point) ->
+                                isFinite(Larger) ->
+                                subset(Cover, Larger) ->
+                                setSum(Larger, f) = setSum(Cover, f)
+                                [by discharge given-f-lists-the-terms]
+                            }
+                          @p-covered-implies-the-sums-agree |
+                            isCoveredBy(p, Cover) ->
+                            isEvaluationTerms(f, p, point) ->
+                            isFinite(Larger) ->
+                            subset(Cover, Larger) ->
+                            setSum(Larger, f) = setSum(Cover, f)
+                            [by discharge given-p-is-covered]
+                        }
+                      @the-cover-finite-implies-the-sums-agree |
+                        isFinite(Cover) ->
+                        isCoveredBy(p, Cover) ->
+                        isEvaluationTerms(f, p, point) ->
+                        isFinite(Larger) ->
+                        subset(Cover, Larger) ->
+                        setSum(Larger, f) = setSum(Cover, f)
+                        [by discharge given-the-cover-is-finite]
+                    }
+                  @discharge-f |
+                    forall f: RingMap;
+                      isFinite(Cover) ->
+                      isCoveredBy(p, Cover) ->
+                      isEvaluationTerms(f, p, point) ->
+                      isFinite(Larger) ->
+                      subset(Cover, Larger) ->
+                      setSum(Larger, f) = setSum(Cover, f)
+                    [by generalize generalize-f]
+                }
+              @discharge-larger |
+                forall Larger: Set; forall f: RingMap;
+                  isFinite(Cover) ->
+                  isCoveredBy(p, Cover) ->
+                  isEvaluationTerms(f, p, point) ->
+                  isFinite(Larger) ->
+                  subset(Cover, Larger) ->
+                  setSum(Larger, f) = setSum(Cover, f)
+                [by generalize generalize-larger]
+            }
+          @discharge-cover |
+            forall Cover, Larger: Set; forall f: RingMap;
+              isFinite(Cover) ->
+              isCoveredBy(p, Cover) ->
+              isEvaluationTerms(f, p, point) ->
+              isFinite(Larger) ->
+              subset(Cover, Larger) ->
+              setSum(Larger, f) = setSum(Cover, f)
+            [by generalize generalize-cover]
+        }
+      @discharge-point |
+        forall point: RingMap; forall Cover, Larger: Set; forall f: RingMap;
+          isFinite(Cover) ->
+          isCoveredBy(p, Cover) ->
+          isEvaluationTerms(f, p, point) ->
+          isFinite(Larger) ->
+          subset(Cover, Larger) ->
+          setSum(Larger, f) = setSum(Cover, f)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; forall Cover, Larger: Set; forall f: RingMap;
+      isFinite(Cover) ->
+      isCoveredBy(p, Cover) ->
+      isEvaluationTerms(f, p, point) ->
+      isFinite(Larger) ->
+      subset(Cover, Larger) ->
+      setSum(Larger, f) = setSum(Cover, f)
+    [by generalize generalize-p]
+qed
+
+// Two covers lie in their union, a finite set, over which both term maps have the same sum.
+lemma theTermSumsOverTwoCoversAgree:
+  forall p: Poly; forall point: RingMap; forall Cover, Other: Set; forall f, g: RingMap;
+    isFinite(Cover) ->
+    isCoveredBy(p, Cover) ->
+    isEvaluationTerms(f, p, point) ->
+    isFinite(Other) ->
+    isCoveredBy(p, Other) ->
+    isEvaluationTerms(g, p, point) ->
+    setSum(Cover, f) = setSum(Other, g)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @generalize-cover |
+            fix Cover: Set {
+              @generalize-other |
+                fix Other: Set {
+                  @generalize-f |
+                    fix f: RingMap {
+                      @generalize-g |
+                        fix g: RingMap {
+                          @given-the-cover-is-finite |
+                            assume isFinite(Cover) {
+                              @the-cover-is-finite |
+                                isFinite(Cover)
+                                [by hypothesis given-the-cover-is-finite]
+                              @given-p-is-covered |
+                                assume isCoveredBy(p, Cover) {
+                                  @p-is-covered |
+                                    isCoveredBy(p, Cover)
+                                    [by hypothesis given-p-is-covered]
+                                  @given-f-lists-the-terms |
+                                    assume isEvaluationTerms(f, p, point) {
+                                      @f-lists-the-terms |
+                                        isEvaluationTerms(f, p, point)
+                                        [by hypothesis given-f-lists-the-terms]
+                                      @given-the-other-cover-is-finite |
+                                        assume isFinite(Other) {
+                                          @the-other-cover-is-finite |
+                                            isFinite(Other)
+                                            [by hypothesis given-the-other-cover-is-finite]
+                                          @given-p-is-covered-by-the-other |
+                                            assume isCoveredBy(p, Other) {
+                                              @p-is-covered-by-the-other |
+                                                isCoveredBy(p, Other)
+                                                [by hypothesis given-p-is-covered-by-the-other]
+                                              @given-g-lists-the-terms |
+                                                assume isEvaluationTerms(g, p, point) {
+                                                  @g-lists-the-terms |
+                                                    isEvaluationTerms(g, p, point)
+                                                    [by hypothesis given-g-lists-the-terms]
+                                                  @the-union-is-finite |
+                                                    isFinite(union(Cover, Other))
+                                                    [using specialize aUnionOfFiniteSetsIsFinite(Cover, Other)
+                                                      the-cover-is-finite the-other-cover-is-finite]
+                                                  @generalize-term |
+                                                    fix term: Monomial {
+                                                      @the-union-at-term |
+                                                        member(term, union(Cover, Other)) iff
+                                                        (member(term, Cover) or member(term, Other))
+                                                        [using specialize unionMember(Cover, Other, term)]
+                                                      @the-cover-lies-in-the-union-at-term |
+                                                        member(term, Cover) -> member(term, union(Cover, Other))
+                                                        [using tautology the-union-at-term]
+                                                      @the-other-cover-lies-in-the-union-at-term |
+                                                        member(term, Other) -> member(term, union(Cover, Other))
+                                                        [using tautology the-union-at-term]
+                                                      @f-lists-the-terms-at-term |
+                                                        valueAt(f, term) =
+                                                          mulRing(coeff(p, term), monomialValue(point, term))
+                                                        [by apply_at(term) f-lists-the-terms]
+                                                      @g-lists-the-terms-at-term |
+                                                        valueAt(g, term) =
+                                                          mulRing(coeff(p, term), monomialValue(point, term))
+                                                        [by apply_at(term) g-lists-the-terms]
+                                                      @the-maps-agree-at-term |
+                                                        valueAt(f, term) = valueAt(g, term)
+                                                        [using simplify f-lists-the-terms-at-term
+                                                          g-lists-the-terms-at-term]
+                                                      @conclusion-the-union-facts-at-term |
+                                                        (member(term, Cover) ->
+                                                         member(term, union(Cover, Other))) and
+                                                        (member(term, Other) ->
+                                                         member(term, union(Cover, Other))) and
+                                                        (member(term, union(Cover, Other)) ->
+                                                         valueAt(f, term) = valueAt(g, term))
+                                                        [using tautology the-cover-lies-in-the-union-at-term
+                                                          the-other-cover-lies-in-the-union-at-term
+                                                          the-maps-agree-at-term]
+                                                    }
+                                                  @discharge-term |
+                                                    forall term: Monomial;
+                                                      (member(term, Cover) ->
+                                                       member(term, union(Cover, Other))) and
+                                                      (member(term, Other) ->
+                                                       member(term, union(Cover, Other))) and
+                                                      (member(term, union(Cover, Other)) ->
+                                                       valueAt(f, term) = valueAt(g, term))
+                                                    [by generalize generalize-term]
+                                                  @generalize-term2 |
+                                                    fix term2: Monomial {
+                                                      @the-union-facts-at-term2 |
+                                                        (member(term2, Cover) ->
+                                                         member(term2, union(Cover, Other))) and
+                                                        (member(term2, Other) ->
+                                                         member(term2, union(Cover, Other))) and
+                                                        (member(term2, union(Cover, Other)) ->
+                                                         valueAt(f, term2) = valueAt(g, term2))
+                                                        [by apply_at(term2) discharge-term]
+                                                      @conclusion-the-cover-lies-in-the-union-at-term2 |
+                                                        member(term2, Cover) -> member(term2, union(Cover, Other))
+                                                        [using tautology the-union-facts-at-term2]
+                                                    }
+                                                  @the-cover-lies-in-the-union |
+                                                    subset(Cover, union(Cover, Other))
+                                                    [by generalize generalize-term2]
+                                                  @generalize-term3 |
+                                                    fix term3: Monomial {
+                                                      @the-union-facts-at-term3 |
+                                                        (member(term3, Cover) ->
+                                                         member(term3, union(Cover, Other))) and
+                                                        (member(term3, Other) ->
+                                                         member(term3, union(Cover, Other))) and
+                                                        (member(term3, union(Cover, Other)) ->
+                                                         valueAt(f, term3) = valueAt(g, term3))
+                                                        [by apply_at(term3) discharge-term]
+                                                      @conclusion-the-other-cover-lies-in-the-union-at-term3 |
+                                                        member(term3, Other) -> member(term3, union(Cover, Other))
+                                                        [using tautology the-union-facts-at-term3]
+                                                    }
+                                                  @the-other-cover-lies-in-the-union |
+                                                    subset(Other, union(Cover, Other))
+                                                    [by generalize generalize-term3]
+                                                  @generalize-term4 |
+                                                    fix term4: Monomial {
+                                                      @the-union-facts-at-term4 |
+                                                        (member(term4, Cover) ->
+                                                         member(term4, union(Cover, Other))) and
+                                                        (member(term4, Other) ->
+                                                         member(term4, union(Cover, Other))) and
+                                                        (member(term4, union(Cover, Other)) ->
+                                                         valueAt(f, term4) = valueAt(g, term4))
+                                                        [by apply_at(term4) discharge-term]
+                                                      @conclusion-the-maps-agree-on-the-union-at-term4 |
+                                                        member(term4, union(Cover, Other)) ->
+                                                        valueAt(f, term4) = valueAt(g, term4)
+                                                        [using tautology the-union-facts-at-term4]
+                                                    }
+                                                  @the-maps-agree-on-the-union |
+                                                    forall term4: Monomial;
+                                                      member(term4, union(Cover, Other)) ->
+                                                      valueAt(f, term4) = valueAt(g, term4)
+                                                    [by generalize generalize-term4]
+                                                  @the-sum-of-f-over-the-union |
+                                                    setSum(union(Cover, Other), f) = setSum(Cover, f)
+                                                    [using specialize theTermSumIsUnchangedOverALargerSet(p,
+                                                      point, Cover, union(Cover, Other), f) the-cover-is-finite
+                                                      p-is-covered f-lists-the-terms the-union-is-finite
+                                                      the-cover-lies-in-the-union]
+                                                  @the-sum-of-g-over-the-union |
+                                                    setSum(union(Cover, Other), g) = setSum(Other, g)
+                                                    [using specialize theTermSumIsUnchangedOverALargerSet(p,
+                                                      point, Other, union(Cover, Other), g)
+                                                      the-other-cover-is-finite p-is-covered-by-the-other
+                                                      g-lists-the-terms the-union-is-finite
+                                                      the-other-cover-lies-in-the-union]
+                                                  @the-sums-over-the-union-agree |
+                                                    setSum(union(Cover, Other), f) =
+                                                      setSum(union(Cover, Other), g)
+                                                    [using specialize theRingSumFollowsTheSummandOnTheSet(
+                                                      union(Cover, Other), f, g) the-union-is-finite
+                                                      the-maps-agree-on-the-union]
+                                                  @conclusion-the-sums-agree |
+                                                    setSum(Cover, f) = setSum(Other, g)
+                                                    [using chain the-sum-of-f-over-the-union
+                                                      the-sums-over-the-union-agree the-sum-of-g-over-the-union]
+                                                }
+                                              @g-listing-the-terms-implies-the-sums-agree |
+                                                isEvaluationTerms(g, p, point) ->
+                                                setSum(Cover, f) = setSum(Other, g)
+                                                [by discharge given-g-lists-the-terms]
+                                            }
+                                          @p-covered-by-the-other-implies-the-sums-agree |
+                                            isCoveredBy(p, Other) ->
+                                            isEvaluationTerms(g, p, point) ->
+                                            setSum(Cover, f) = setSum(Other, g)
+                                            [by discharge given-p-is-covered-by-the-other]
+                                        }
+                                      @the-other-cover-finite-implies-the-sums-agree |
+                                        isFinite(Other) ->
+                                        isCoveredBy(p, Other) ->
+                                        isEvaluationTerms(g, p, point) ->
+                                        setSum(Cover, f) = setSum(Other, g)
+                                        [by discharge given-the-other-cover-is-finite]
+                                    }
+                                  @f-listing-the-terms-implies-the-sums-agree |
+                                    isEvaluationTerms(f, p, point) ->
+                                    isFinite(Other) ->
+                                    isCoveredBy(p, Other) ->
+                                    isEvaluationTerms(g, p, point) ->
+                                    setSum(Cover, f) = setSum(Other, g)
+                                    [by discharge given-f-lists-the-terms]
+                                }
+                              @p-covered-implies-the-sums-agree |
+                                isCoveredBy(p, Cover) ->
+                                isEvaluationTerms(f, p, point) ->
+                                isFinite(Other) ->
+                                isCoveredBy(p, Other) ->
+                                isEvaluationTerms(g, p, point) ->
+                                setSum(Cover, f) = setSum(Other, g)
+                                [by discharge given-p-is-covered]
+                            }
+                          @the-cover-finite-implies-the-sums-agree |
+                            isFinite(Cover) ->
+                            isCoveredBy(p, Cover) ->
+                            isEvaluationTerms(f, p, point) ->
+                            isFinite(Other) ->
+                            isCoveredBy(p, Other) ->
+                            isEvaluationTerms(g, p, point) ->
+                            setSum(Cover, f) = setSum(Other, g)
+                            [by discharge given-the-cover-is-finite]
+                        }
+                      @discharge-g |
+                        forall g: RingMap;
+                          isFinite(Cover) ->
+                          isCoveredBy(p, Cover) ->
+                          isEvaluationTerms(f, p, point) ->
+                          isFinite(Other) ->
+                          isCoveredBy(p, Other) ->
+                          isEvaluationTerms(g, p, point) ->
+                          setSum(Cover, f) = setSum(Other, g)
+                        [by generalize generalize-g]
+                    }
+                  @discharge-f |
+                    forall f, g: RingMap;
+                      isFinite(Cover) ->
+                      isCoveredBy(p, Cover) ->
+                      isEvaluationTerms(f, p, point) ->
+                      isFinite(Other) ->
+                      isCoveredBy(p, Other) ->
+                      isEvaluationTerms(g, p, point) ->
+                      setSum(Cover, f) = setSum(Other, g)
+                    [by generalize generalize-f]
+                }
+              @discharge-other |
+                forall Other: Set; forall f, g: RingMap;
+                  isFinite(Cover) ->
+                  isCoveredBy(p, Cover) ->
+                  isEvaluationTerms(f, p, point) ->
+                  isFinite(Other) ->
+                  isCoveredBy(p, Other) ->
+                  isEvaluationTerms(g, p, point) ->
+                  setSum(Cover, f) = setSum(Other, g)
+                [by generalize generalize-other]
+            }
+          @discharge-cover |
+            forall Cover, Other: Set; forall f, g: RingMap;
+              isFinite(Cover) ->
+              isCoveredBy(p, Cover) ->
+              isEvaluationTerms(f, p, point) ->
+              isFinite(Other) ->
+              isCoveredBy(p, Other) ->
+              isEvaluationTerms(g, p, point) ->
+              setSum(Cover, f) = setSum(Other, g)
+            [by generalize generalize-cover]
+        }
+      @discharge-point |
+        forall point: RingMap; forall Cover, Other: Set; forall f, g: RingMap;
+          isFinite(Cover) ->
+          isCoveredBy(p, Cover) ->
+          isEvaluationTerms(f, p, point) ->
+          isFinite(Other) ->
+          isCoveredBy(p, Other) ->
+          isEvaluationTerms(g, p, point) ->
+          setSum(Cover, f) = setSum(Other, g)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; forall Cover, Other: Set; forall f, g: RingMap;
+      isFinite(Cover) ->
+      isCoveredBy(p, Cover) ->
+      isEvaluationTerms(f, p, point) ->
+      isFinite(Other) ->
+      isCoveredBy(p, Other) ->
+      isEvaluationTerms(g, p, point) ->
+      setSum(Cover, f) = setSum(Other, g)
+    [by generalize generalize-p]
+qed
+
+// The sum over the support, with the term map, is the sum over every finite cover.
+lemma anEvaluationExists:
+  forall p: Poly; forall point: RingMap; exists value: Ring; isEvaluationOf(value, p, point)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @a-finite-cover-exists |
+            exists Support: Set; isFinite(Support) and isCoveredBy(p, Support)
+            [using specialize aFiniteCoverExists(p)]
+          @with-cover-support |
+            unpack Support: Set from a-finite-cover-exists {
+              @the-support-is-a-finite-cover |
+                isFinite(Support) and isCoveredBy(p, Support)
+                [by hypothesis with-cover-support]
+              @the-support-is-finite |
+                isFinite(Support)
+                [by and_lhs the-support-is-a-finite-cover]
+              @p-is-covered-by-the-support |
+                isCoveredBy(p, Support)
+                [by and_rhs the-support-is-a-finite-cover]
+              @a-term-map-exists |
+                exists g: RingMap; isEvaluationTerms(g, p, point)
+                [using specialize theEvaluationTermsExist(p, point)]
+              @with-term-map-g |
+                unpack g: RingMap from a-term-map-exists {
+                  @g-lists-the-terms |
+                    isEvaluationTerms(g, p, point)
+                    [by hypothesis with-term-map-g]
+                  @generalize-cover |
+                    fix Cover: Set {
+                      @generalize-f |
+                        fix f: RingMap {
+                          @conclusion-the-sums-agree-at-f |
+                            isFinite(Cover) ->
+                            isCoveredBy(p, Cover) ->
+                            isEvaluationTerms(f, p, point) ->
+                            setSum(Support, g) = setSum(Cover, f)
+                            [using specialize theTermSumsOverTwoCoversAgree(p, point, Support,
+                              Cover, g, f) the-support-is-finite p-is-covered-by-the-support
+                              g-lists-the-terms]
+                        }
+                      @discharge-f |
+                        forall f: RingMap;
+                          isFinite(Cover) ->
+                          isCoveredBy(p, Cover) ->
+                          isEvaluationTerms(f, p, point) ->
+                          setSum(Support, g) = setSum(Cover, f)
+                        [by generalize generalize-f]
+                    }
+                  @discharge-cover |
+                    forall Cover: Set; forall f: RingMap;
+                      isFinite(Cover) ->
+                      isCoveredBy(p, Cover) ->
+                      isEvaluationTerms(f, p, point) ->
+                      setSum(Support, g) = setSum(Cover, f)
+                    [by generalize generalize-cover]
+                  @the-evaluation-unfolded |
+                    isEvaluationOf(setSum(Support, g), p, point) iff
+                    (forall Cover: Set; forall f: RingMap;
+                       isFinite(Cover) ->
+                       isCoveredBy(p, Cover) ->
+                       isEvaluationTerms(f, p, point) ->
+                       setSum(Support, g) = setSum(Cover, f))
+                    [using specialize definition(isEvaluationOf)(setSum(Support, g), p, point)]
+                  @the-sum-over-the-support-is-an-evaluation |
+                    isEvaluationOf(setSum(Support, g), p, point)
+                    [using tautology the-evaluation-unfolded discharge-cover]
+                  @conclusion-the-sum-witnesses-an-evaluation |
+                    exists value: Ring; isEvaluationOf(value, p, point)
+                    [by witness(setSum(Support, g)) the-sum-over-the-support-is-an-evaluation]
+                }
+              @conclusion-an-evaluation-exists-whatever-the-term-map |
+                exists value: Ring; isEvaluationOf(value, p, point)
+                [by unpacked with-term-map-g]
+            }
+          @conclusion-an-evaluation-exists |
+            exists value: Ring; isEvaluationOf(value, p, point)
+            [by unpacked with-cover-support]
+        }
+      @discharge-point |
+        forall point: RingMap; exists value: Ring; isEvaluationOf(value, p, point)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; exists value: Ring; isEvaluationOf(value, p, point)
+    [by generalize generalize-p]
+qed
+
+// Two evaluations are both the sum over the support.
+lemma theEvaluationIsDeterminedByItsCovers:
+  forall p: Poly; forall point: RingMap; forall value, other_value: Ring;
+    isEvaluationOf(value, p, point) -> isEvaluationOf(other_value, p, point) -> value = other_value
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @generalize-value |
+            fix value: Ring {
+              @generalize-other-value |
+                fix other_value: Ring {
+                  @given-value-is-an-evaluation |
+                    assume isEvaluationOf(value, p, point) {
+                      @value-is-an-evaluation |
+                        isEvaluationOf(value, p, point)
+                        [by hypothesis given-value-is-an-evaluation]
+                      @given-the-other-value-is-an-evaluation |
+                        assume isEvaluationOf(other_value, p, point) {
+                          @the-other-value-is-an-evaluation |
+                            isEvaluationOf(other_value, p, point)
+                            [by hypothesis given-the-other-value-is-an-evaluation]
+                          @value-unfolded |
+                            isEvaluationOf(value, p, point) iff
+                            (forall Cover: Set; forall f: RingMap;
+                               isFinite(Cover) ->
+                               isCoveredBy(p, Cover) ->
+                               isEvaluationTerms(f, p, point) ->
+                               value = setSum(Cover, f))
+                            [using specialize definition(isEvaluationOf)(value, p, point)]
+                          @value-is-every-sum |
+                            forall Cover: Set; forall f: RingMap;
+                              isFinite(Cover) ->
+                              isCoveredBy(p, Cover) ->
+                              isEvaluationTerms(f, p, point) ->
+                              value = setSum(Cover, f)
+                            [using tautology value-unfolded value-is-an-evaluation]
+                          @the-other-value-unfolded |
+                            isEvaluationOf(other_value, p, point) iff
+                            (forall Cover: Set; forall f: RingMap;
+                               isFinite(Cover) ->
+                               isCoveredBy(p, Cover) ->
+                               isEvaluationTerms(f, p, point) ->
+                               other_value = setSum(Cover, f))
+                            [using specialize definition(isEvaluationOf)(other_value, p, point)]
+                          @the-other-value-is-every-sum |
+                            forall Cover: Set; forall f: RingMap;
+                              isFinite(Cover) ->
+                              isCoveredBy(p, Cover) ->
+                              isEvaluationTerms(f, p, point) ->
+                              other_value = setSum(Cover, f)
+                            [using tautology the-other-value-unfolded
+                              the-other-value-is-an-evaluation]
+                          @a-finite-cover-exists |
+                            exists Support: Set; isFinite(Support) and isCoveredBy(p, Support)
+                            [using specialize aFiniteCoverExists(p)]
+                          @with-cover-support |
+                            unpack Support: Set from a-finite-cover-exists {
+                              @the-support-is-a-finite-cover |
+                                isFinite(Support) and isCoveredBy(p, Support)
+                                [by hypothesis with-cover-support]
+                              @the-support-is-finite |
+                                isFinite(Support)
+                                [by and_lhs the-support-is-a-finite-cover]
+                              @p-is-covered-by-the-support |
+                                isCoveredBy(p, Support)
+                                [by and_rhs the-support-is-a-finite-cover]
+                              @a-term-map-exists |
+                                exists g: RingMap; isEvaluationTerms(g, p, point)
+                                [using specialize theEvaluationTermsExist(p, point)]
+                              @with-term-map-g |
+                                unpack g: RingMap from a-term-map-exists {
+                                  @g-lists-the-terms |
+                                    isEvaluationTerms(g, p, point)
+                                    [by hypothesis with-term-map-g]
+                                  @value-is-the-sum-over-the-support |
+                                    value = setSum(Support, g)
+                                    [using specialize value-is-every-sum(Support, g)
+                                      the-support-is-finite p-is-covered-by-the-support
+                                      g-lists-the-terms]
+                                  @the-other-value-is-the-sum-over-the-support |
+                                    other_value = setSum(Support, g)
+                                    [using specialize the-other-value-is-every-sum(Support, g)
+                                      the-support-is-finite p-is-covered-by-the-support
+                                      g-lists-the-terms]
+                                  @conclusion-the-values-agree-at-g |
+                                    value = other_value
+                                    [using chain value-is-the-sum-over-the-support
+                                      the-other-value-is-the-sum-over-the-support]
+                                }
+                              @conclusion-the-values-agree-whatever-the-term-map |
+                                value = other_value
+                                [by unpacked with-term-map-g]
+                            }
+                          @conclusion-the-values-agree |
+                            value = other_value
+                            [by unpacked with-cover-support]
+                        }
+                      @the-other-evaluation-implies-the-values-agree |
+                        isEvaluationOf(other_value, p, point) -> value = other_value
+                        [by discharge given-the-other-value-is-an-evaluation]
+                    }
+                  @an-evaluation-implies-the-values-agree |
+                    isEvaluationOf(value, p, point) ->
+                    isEvaluationOf(other_value, p, point) ->
+                    value = other_value
+                    [by discharge given-value-is-an-evaluation]
+                }
+              @discharge-other-value |
+                forall other_value: Ring;
+                  isEvaluationOf(value, p, point) ->
+                  isEvaluationOf(other_value, p, point) ->
+                  value = other_value
+                [by generalize generalize-other-value]
+            }
+          @discharge-value |
+            forall value, other_value: Ring;
+              isEvaluationOf(value, p, point) ->
+              isEvaluationOf(other_value, p, point) ->
+              value = other_value
+            [by generalize generalize-value]
+        }
+      @discharge-point |
+        forall point: RingMap; forall value, other_value: Ring;
+          isEvaluationOf(value, p, point) ->
+          isEvaluationOf(other_value, p, point) ->
+          value = other_value
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; forall value, other_value: Ring;
+      isEvaluationOf(value, p, point) ->
+      isEvaluationOf(other_value, p, point) ->
+      value = other_value
+    [by generalize generalize-p]
+qed
+
+// The defining property of the evaluation, read at one cover and one term map.
+theorem evaluateOverACover:
+  forall p: Poly; forall point: RingMap; forall Cover: Set; forall f: RingMap;
+    isFinite(Cover) ->
+    isCoveredBy(p, Cover) ->
+    isEvaluationTerms(f, p, point) ->
+    evaluate(p, point) = setSum(Cover, f)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @the-evaluation-is-an-evaluation |
+            isEvaluationOf(evaluate(p, point), p, point)
+            [using specialize definition(evaluate)(p, point)]
+          @the-evaluation-unfolded |
+            isEvaluationOf(evaluate(p, point), p, point) iff
+            (forall Cover: Set; forall f: RingMap;
+               isFinite(Cover) ->
+               isCoveredBy(p, Cover) ->
+               isEvaluationTerms(f, p, point) ->
+               evaluate(p, point) = setSum(Cover, f))
+            [using specialize definition(isEvaluationOf)(evaluate(p, point), p, point)]
+          @conclusion-the-evaluation-is-every-sum |
+            forall Cover: Set; forall f: RingMap;
+              isFinite(Cover) ->
+              isCoveredBy(p, Cover) ->
+              isEvaluationTerms(f, p, point) ->
+              evaluate(p, point) = setSum(Cover, f)
+            [using tautology the-evaluation-unfolded the-evaluation-is-an-evaluation]
+        }
+      @discharge-point |
+        forall point: RingMap; forall Cover: Set; forall f: RingMap;
+          isFinite(Cover) ->
+          isCoveredBy(p, Cover) ->
+          isEvaluationTerms(f, p, point) ->
+          evaluate(p, point) = setSum(Cover, f)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; forall Cover: Set; forall f: RingMap;
+      isFinite(Cover) ->
+      isCoveredBy(p, Cover) ->
+      isEvaluationTerms(f, p, point) ->
+      evaluate(p, point) = setSum(Cover, f)
+    [by generalize generalize-p]
+qed
+
+// The union of three finite covers.
+lemma threePolynomialsHaveACommonFiniteCover:
+  forall p, q, r: Poly; exists Cover: Set;
+    isFinite(Cover) and isCoveredBy(p, Cover) and isCoveredBy(q, Cover) and isCoveredBy(r, Cover)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-r |
+            fix r: Poly {
+              @a-finite-cover-of-p-exists |
+                exists First: Set; isFinite(First) and isCoveredBy(p, First)
+                [using specialize aFiniteCoverExists(p)]
+              @with-cover-first |
+                unpack First: Set from a-finite-cover-of-p-exists {
+                  @the-first-cover-facts |
+                    isFinite(First) and isCoveredBy(p, First)
+                    [by hypothesis with-cover-first]
+                  @the-first-cover-is-finite |
+                    isFinite(First)
+                    [by and_lhs the-first-cover-facts]
+                  @p-is-covered-by-the-first |
+                    isCoveredBy(p, First)
+                    [by and_rhs the-first-cover-facts]
+                  @a-finite-cover-of-q-exists |
+                    exists Second: Set; isFinite(Second) and isCoveredBy(q, Second)
+                    [using specialize aFiniteCoverExists(q)]
+                  @with-cover-second |
+                    unpack Second: Set from a-finite-cover-of-q-exists {
+                      @the-second-cover-facts |
+                        isFinite(Second) and isCoveredBy(q, Second)
+                        [by hypothesis with-cover-second]
+                      @the-second-cover-is-finite |
+                        isFinite(Second)
+                        [by and_lhs the-second-cover-facts]
+                      @q-is-covered-by-the-second |
+                        isCoveredBy(q, Second)
+                        [by and_rhs the-second-cover-facts]
+                      @a-finite-cover-of-r-exists |
+                        exists Third: Set; isFinite(Third) and isCoveredBy(r, Third)
+                        [using specialize aFiniteCoverExists(r)]
+                      @with-cover-third |
+                        unpack Third: Set from a-finite-cover-of-r-exists {
+                          @the-third-cover-facts |
+                            isFinite(Third) and isCoveredBy(r, Third)
+                            [by hypothesis with-cover-third]
+                          @the-third-cover-is-finite |
+                            isFinite(Third)
+                            [by and_lhs the-third-cover-facts]
+                          @r-is-covered-by-the-third |
+                            isCoveredBy(r, Third)
+                            [by and_rhs the-third-cover-facts]
+                          @the-first-two-covers-are-finite |
+                            isFinite(union(First, Second))
+                            [using specialize aUnionOfFiniteSetsIsFinite(First, Second)
+                              the-first-cover-is-finite the-second-cover-is-finite]
+                          @the-union-is-finite |
+                            isFinite(union(union(First, Second), Third))
+                            [using specialize aUnionOfFiniteSetsIsFinite(union(First, Second),
+                              Third) the-first-two-covers-are-finite the-third-cover-is-finite]
+                          @generalize-term |
+                            fix term: Monomial {
+                              @the-inner-union-at-term |
+                                member(term, union(First, Second)) iff
+                                (member(term, First) or member(term, Second))
+                                [using specialize unionMember(First, Second, term)]
+                              @the-union-at-term |
+                                member(term, union(union(First, Second), Third)) iff
+                                (member(term, union(First, Second)) or member(term, Third))
+                                [using specialize unionMember(union(First, Second), Third, term)]
+                              @p-is-covered-at-term |
+                                coeff(p, term) != ZERO_RING -> member(term, First)
+                                [by apply_at(term) p-is-covered-by-the-first]
+                              @q-is-covered-at-term |
+                                coeff(q, term) != ZERO_RING -> member(term, Second)
+                                [by apply_at(term) q-is-covered-by-the-second]
+                              @r-is-covered-at-term |
+                                coeff(r, term) != ZERO_RING -> member(term, Third)
+                                [by apply_at(term) r-is-covered-by-the-third]
+                              @conclusion-the-union-covers-all-three-at-term |
+                                (coeff(p, term) != ZERO_RING ->
+                                 member(term, union(union(First, Second), Third))) and
+                                (coeff(q, term) != ZERO_RING ->
+                                 member(term, union(union(First, Second), Third))) and
+                                (coeff(r, term) != ZERO_RING ->
+                                 member(term, union(union(First, Second), Third)))
+                                [using tautology the-inner-union-at-term the-union-at-term
+                                  p-is-covered-at-term q-is-covered-at-term r-is-covered-at-term]
+                            }
+                          @discharge-term |
+                            forall term: Monomial;
+                              (coeff(p, term) != ZERO_RING ->
+                               member(term, union(union(First, Second), Third))) and
+                              (coeff(q, term) != ZERO_RING ->
+                               member(term, union(union(First, Second), Third))) and
+                              (coeff(r, term) != ZERO_RING ->
+                               member(term, union(union(First, Second), Third)))
+                            [by generalize generalize-term]
+                          @generalize-term2 |
+                            fix term2: Monomial {
+                              @the-union-covers-all-three-at-term2 |
+                                (coeff(p, term2) != ZERO_RING ->
+                                 member(term2, union(union(First, Second), Third))) and
+                                (coeff(q, term2) != ZERO_RING ->
+                                 member(term2, union(union(First, Second), Third))) and
+                                (coeff(r, term2) != ZERO_RING ->
+                                 member(term2, union(union(First, Second), Third)))
+                                [by apply_at(term2) discharge-term]
+                              @conclusion-the-union-covers-p-at-term2 |
+                                coeff(p, term2) != ZERO_RING ->
+                                member(term2, union(union(First, Second), Third))
+                                [using tautology the-union-covers-all-three-at-term2]
+                            }
+                          @the-union-covers-p |
+                            isCoveredBy(p, union(union(First, Second), Third))
+                            [by generalize generalize-term2]
+                          @generalize-term3 |
+                            fix term3: Monomial {
+                              @the-union-covers-all-three-at-term3 |
+                                (coeff(p, term3) != ZERO_RING ->
+                                 member(term3, union(union(First, Second), Third))) and
+                                (coeff(q, term3) != ZERO_RING ->
+                                 member(term3, union(union(First, Second), Third))) and
+                                (coeff(r, term3) != ZERO_RING ->
+                                 member(term3, union(union(First, Second), Third)))
+                                [by apply_at(term3) discharge-term]
+                              @conclusion-the-union-covers-q-at-term3 |
+                                coeff(q, term3) != ZERO_RING ->
+                                member(term3, union(union(First, Second), Third))
+                                [using tautology the-union-covers-all-three-at-term3]
+                            }
+                          @the-union-covers-q |
+                            isCoveredBy(q, union(union(First, Second), Third))
+                            [by generalize generalize-term3]
+                          @generalize-term4 |
+                            fix term4: Monomial {
+                              @the-union-covers-all-three-at-term4 |
+                                (coeff(p, term4) != ZERO_RING ->
+                                 member(term4, union(union(First, Second), Third))) and
+                                (coeff(q, term4) != ZERO_RING ->
+                                 member(term4, union(union(First, Second), Third))) and
+                                (coeff(r, term4) != ZERO_RING ->
+                                 member(term4, union(union(First, Second), Third)))
+                                [by apply_at(term4) discharge-term]
+                              @conclusion-the-union-covers-r-at-term4 |
+                                coeff(r, term4) != ZERO_RING ->
+                                member(term4, union(union(First, Second), Third))
+                                [using tautology the-union-covers-all-three-at-term4]
+                            }
+                          @the-union-covers-r |
+                            isCoveredBy(r, union(union(First, Second), Third))
+                            [by generalize generalize-term4]
+                          @the-union-is-a-finite-cover-of-p |
+                            isFinite(union(union(First, Second), Third)) and
+                            isCoveredBy(p, union(union(First, Second), Third))
+                            [by both the-union-is-finite the-union-covers-p]
+                          @the-union-is-a-finite-cover-of-p-and-q |
+                            isFinite(union(union(First, Second), Third)) and
+                            isCoveredBy(p, union(union(First, Second), Third)) and
+                            isCoveredBy(q, union(union(First, Second), Third))
+                            [by both the-union-is-a-finite-cover-of-p the-union-covers-q]
+                          @the-union-is-a-common-finite-cover |
+                            isFinite(union(union(First, Second), Third)) and
+                            isCoveredBy(p, union(union(First, Second), Third)) and
+                            isCoveredBy(q, union(union(First, Second), Third)) and
+                            isCoveredBy(r, union(union(First, Second), Third))
+                            [by both the-union-is-a-finite-cover-of-p-and-q the-union-covers-r]
+                          @conclusion-the-union-witnesses-a-common-cover |
+                            exists Cover: Set;
+                              isFinite(Cover) and
+                              isCoveredBy(p, Cover) and
+                              isCoveredBy(q, Cover) and
+                              isCoveredBy(r, Cover)
+                            [by witness(union(union(First, Second), Third))
+                              the-union-is-a-common-finite-cover]
+                        }
+                      @conclusion-a-common-cover-exists-whatever-the-third |
+                        exists Cover: Set;
+                          isFinite(Cover) and
+                          isCoveredBy(p, Cover) and
+                          isCoveredBy(q, Cover) and
+                          isCoveredBy(r, Cover)
+                        [by unpacked with-cover-third]
+                    }
+                  @conclusion-a-common-cover-exists-whatever-the-second |
+                    exists Cover: Set;
+                      isFinite(Cover) and
+                      isCoveredBy(p, Cover) and
+                      isCoveredBy(q, Cover) and
+                      isCoveredBy(r, Cover)
+                    [by unpacked with-cover-second]
+                }
+              @conclusion-a-common-cover-exists |
+                exists Cover: Set;
+                  isFinite(Cover) and
+                  isCoveredBy(p, Cover) and
+                  isCoveredBy(q, Cover) and
+                  isCoveredBy(r, Cover)
+                [by unpacked with-cover-first]
+            }
+          @discharge-r |
+            forall r: Poly; exists Cover: Set;
+              isFinite(Cover) and
+              isCoveredBy(p, Cover) and
+              isCoveredBy(q, Cover) and
+              isCoveredBy(r, Cover)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: Poly; exists Cover: Set;
+          isFinite(Cover) and
+          isCoveredBy(p, Cover) and
+          isCoveredBy(q, Cover) and
+          isCoveredBy(r, Cover)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: Poly; exists Cover: Set;
+      isFinite(Cover) and isCoveredBy(p, Cover) and isCoveredBy(q, Cover) and isCoveredBy(r, Cover)
+    [by generalize generalize-p]
+qed
+
+// Over a common cover the terms of the sum are the sums of the terms, by distributivity.
+theorem evaluateOfASum:
+  forall p, q: Poly; forall point: RingMap;
+    evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: RingMap {
+              @a-common-cover-exists |
+                exists Cover: Set;
+                  isFinite(Cover) and
+                  isCoveredBy(p, Cover) and
+                  isCoveredBy(q, Cover) and
+                  isCoveredBy(add(p, q), Cover)
+                [using specialize threePolynomialsHaveACommonFiniteCover(p, q, add(p, q))]
+              @with-common-cover |
+                unpack Cover: Set from a-common-cover-exists {
+                  @the-cover-facts |
+                    isFinite(Cover) and
+                    isCoveredBy(p, Cover) and
+                    isCoveredBy(q, Cover) and
+                    isCoveredBy(add(p, q), Cover)
+                    [by hypothesis with-common-cover]
+                  @the-cover-is-finite |
+                    isFinite(Cover)
+                    [using tautology the-cover-facts]
+                  @p-is-covered |
+                    isCoveredBy(p, Cover)
+                    [using tautology the-cover-facts]
+                  @q-is-covered |
+                    isCoveredBy(q, Cover)
+                    [using tautology the-cover-facts]
+                  @the-sum-is-covered |
+                    isCoveredBy(add(p, q), Cover)
+                    [using tautology the-cover-facts]
+                  @a-term-map-of-p-exists |
+                    exists f: RingMap; isEvaluationTerms(f, p, point)
+                    [using specialize theEvaluationTermsExist(p, point)]
+                  @with-term-map-f |
+                    unpack f: RingMap from a-term-map-of-p-exists {
+                      @f-lists-the-terms-of-p |
+                        isEvaluationTerms(f, p, point)
+                        [by hypothesis with-term-map-f]
+                      @a-term-map-of-q-exists |
+                        exists g: RingMap; isEvaluationTerms(g, q, point)
+                        [using specialize theEvaluationTermsExist(q, point)]
+                      @with-term-map-g |
+                        unpack g: RingMap from a-term-map-of-q-exists {
+                          @g-lists-the-terms-of-q |
+                            isEvaluationTerms(g, q, point)
+                            [by hypothesis with-term-map-g]
+                          @a-term-map-of-the-sum-exists |
+                            exists total: RingMap; isEvaluationTerms(total, add(p, q), point)
+                            [using specialize theEvaluationTermsExist(add(p, q), point)]
+                          @with-term-map-total |
+                            unpack total: RingMap from a-term-map-of-the-sum-exists {
+                              @total-lists-the-terms-of-the-sum |
+                                isEvaluationTerms(total, add(p, q), point)
+                                [by hypothesis with-term-map-total]
+                              @generalize-term |
+                                fix term: Monomial {
+                                  @total-lists-the-terms-at-term |
+                                    valueAt(total, term) =
+                                      mulRing(coeff(add(p, q), term), monomialValue(point, term))
+                                    [by apply_at(term) total-lists-the-terms-of-the-sum]
+                                  @the-coefficient-of-the-sum |
+                                    coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+                                    [using specialize addCoeff(p, q, term)]
+                                  @the-term-of-the-sum |
+                                    valueAt(total, term) =
+                                      mulRing(addRing(coeff(p, term), coeff(q, term)),
+                                        monomialValue(point, term))
+                                    [by rewrite the-coefficient-of-the-sum
+                                      total-lists-the-terms-at-term]
+                                  @the-term-distributes |
+                                    mulRing(addRing(coeff(p, term), coeff(q, term)),
+                                      monomialValue(point, term)) =
+                                      addRing(mulRing(coeff(p, term), monomialValue(point, term)),
+                                        mulRing(coeff(q, term), monomialValue(point, term)))
+                                    [using specialize mulRingDistributesOverAddRight(coeff(p, term),
+                                      coeff(q, term), monomialValue(point, term))]
+                                  @the-term-of-the-sum-distributed |
+                                    valueAt(total, term) =
+                                      addRing(mulRing(coeff(p, term), monomialValue(point, term)),
+                                        mulRing(coeff(q, term), monomialValue(point, term)))
+                                    [by rewrite the-term-distributes the-term-of-the-sum]
+                                  @f-lists-the-terms-at-term |
+                                    valueAt(f, term) =
+                                      mulRing(coeff(p, term), monomialValue(point, term))
+                                    [by apply_at(term) f-lists-the-terms-of-p]
+                                  @g-lists-the-terms-at-term |
+                                    valueAt(g, term) =
+                                      mulRing(coeff(q, term), monomialValue(point, term))
+                                    [by apply_at(term) g-lists-the-terms-of-q]
+                                  @the-term-of-the-sum-with-the-term-of-p |
+                                    valueAt(total, term) =
+                                      addRing(valueAt(f, term),
+                                        mulRing(coeff(q, term), monomialValue(point, term)))
+                                    [by rewrite f-lists-the-terms-at-term
+                                      the-term-of-the-sum-distributed]
+                                  @the-term-of-the-sum-is-the-sum-of-the-terms |
+                                    valueAt(total, term) =
+                                      addRing(valueAt(f, term), valueAt(g, term))
+                                    [by rewrite g-lists-the-terms-at-term
+                                      the-term-of-the-sum-with-the-term-of-p]
+                                  @conclusion-the-terms-add-on-the-cover |
+                                    member(term, Cover) ->
+                                    valueAt(total, term) =
+                                      addRing(valueAt(f, term), valueAt(g, term))
+                                    [using tautology the-term-of-the-sum-is-the-sum-of-the-terms]
+                                }
+                              @discharge-term |
+                                forall term: Monomial;
+                                  member(term, Cover) ->
+                                  valueAt(total, term) = addRing(valueAt(f, term), valueAt(g, term))
+                                [by generalize generalize-term]
+                              @the-sums-add |
+                                setSum(Cover, total) = addRing(setSum(Cover, f), setSum(Cover, g))
+                                [using specialize theRingSumOfCombinedValuesCombinesTheSums(Cover,
+                                  f, g, total) the-cover-is-finite discharge-term]
+                              @the-evaluation-of-p |
+                                evaluate(p, point) = setSum(Cover, f)
+                                [using specialize evaluateOverACover(p, point, Cover, f)
+                                  the-cover-is-finite p-is-covered f-lists-the-terms-of-p]
+                              @the-evaluation-of-q |
+                                evaluate(q, point) = setSum(Cover, g)
+                                [using specialize evaluateOverACover(q, point, Cover, g)
+                                  the-cover-is-finite q-is-covered g-lists-the-terms-of-q]
+                              @the-evaluation-of-the-sum |
+                                evaluate(add(p, q), point) = setSum(Cover, total)
+                                [using specialize evaluateOverACover(add(p, q), point, Cover, total)
+                                  the-cover-is-finite the-sum-is-covered
+                                  total-lists-the-terms-of-the-sum]
+                              @the-evaluation-of-the-sum-as-two-sums |
+                                evaluate(add(p, q), point) =
+                                  addRing(setSum(Cover, f), setSum(Cover, g))
+                                [by rewrite the-sums-add the-evaluation-of-the-sum]
+                              @the-evaluation-of-the-sum-with-the-evaluation-of-p |
+                                evaluate(add(p, q), point) =
+                                  addRing(evaluate(p, point), setSum(Cover, g))
+                                [by rewrite the-evaluation-of-p
+                                  the-evaluation-of-the-sum-as-two-sums]
+                              @conclusion-the-evaluations-add-at-total |
+                                evaluate(add(p, q), point) =
+                                  addRing(evaluate(p, point), evaluate(q, point))
+                                [by rewrite the-evaluation-of-q
+                                  the-evaluation-of-the-sum-with-the-evaluation-of-p]
+                            }
+                          @conclusion-the-evaluations-add-at-g |
+                            evaluate(add(p, q), point) =
+                              addRing(evaluate(p, point), evaluate(q, point))
+                            [by unpacked with-term-map-total]
+                        }
+                      @conclusion-the-evaluations-add-at-f |
+                        evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+                        [by unpacked with-term-map-g]
+                    }
+                  @conclusion-the-evaluations-add-over-the-cover |
+                    evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+                    [by unpacked with-term-map-f]
+                }
+              @conclusion-the-evaluations-add |
+                evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+                [by unpacked with-common-cover]
+            }
+          @discharge-point |
+            forall point: RingMap;
+              evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: RingMap;
+          evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: RingMap;
+      evaluate(add(p, q), point) = addRing(evaluate(p, point), evaluate(q, point))
+    [by generalize generalize-p]
+qed
+
+// Every term but the one at `term` is zero. Where a cover holds `term` the sum splits it off;
+// where it does not, the coefficient `a` is zero and so is every term.
+theorem evaluateOfAMonomial:
+  forall a: Ring; forall term: Monomial; forall point: RingMap;
+    evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-point |
+            fix point: RingMap {
+              @a-finite-cover-exists |
+                exists Cover: Set; isFinite(Cover) and isCoveredBy(monomial(a, term), Cover)
+                [using specialize aFiniteCoverExists(monomial(a, term))]
+              @with-cover-cover |
+                unpack Cover: Set from a-finite-cover-exists {
+                  @the-cover-facts |
+                    isFinite(Cover) and isCoveredBy(monomial(a, term), Cover)
+                    [by hypothesis with-cover-cover]
+                  @the-cover-is-finite |
+                    isFinite(Cover)
+                    [by and_lhs the-cover-facts]
+                  @the-monomial-is-covered |
+                    isCoveredBy(monomial(a, term), Cover)
+                    [by and_rhs the-cover-facts]
+                  @a-term-map-exists |
+                    exists f: RingMap; isEvaluationTerms(f, monomial(a, term), point)
+                    [using specialize theEvaluationTermsExist(monomial(a, term), point)]
+                  @with-term-map-f |
+                    unpack f: RingMap from a-term-map-exists {
+                      @f-lists-the-terms |
+                        isEvaluationTerms(f, monomial(a, term), point)
+                        [by hypothesis with-term-map-f]
+                      @the-evaluation-over-the-cover |
+                        evaluate(monomial(a, term), point) = setSum(Cover, f)
+                        [using specialize evaluateOverACover(monomial(a, term), point, Cover, f)
+                          the-cover-is-finite the-monomial-is-covered f-lists-the-terms]
+                      @generalize-other-term |
+                        fix other_term: Monomial {
+                          @given-the-other-term-is-not-term |
+                            assume not (other_term = term) {
+                              @the-other-term-is-not-term |
+                                not (other_term = term)
+                                [by hypothesis given-the-other-term-is-not-term]
+                              @the-coefficient-vanishes-elsewhere |
+                                coeff(monomial(a, term), other_term) = ZERO_RING
+                                [using specialize monomialCoeffElsewhere(a, term, other_term)
+                                  the-other-term-is-not-term]
+                              @f-lists-the-terms-at-the-other-term |
+                                valueAt(f, other_term) =
+                                  mulRing(coeff(monomial(a, term), other_term),
+                                    monomialValue(point, other_term))
+                                [by apply_at(other_term) f-lists-the-terms]
+                              @a-zero-multiple |
+                                mulRing(ZERO_RING, monomialValue(point, other_term)) = ZERO_RING
+                                [using specialize mulRingZeroLeft(monomialValue(point, other_term))]
+                              @conclusion-the-other-term-vanishes |
+                                valueAt(f, other_term) = ZERO_RING
+                                [using simplify f-lists-the-terms-at-the-other-term
+                                  the-coefficient-vanishes-elsewhere a-zero-multiple]
+                            }
+                          @another-monomial-implies-a-zero-term |
+                            (not (other_term = term)) -> valueAt(f, other_term) = ZERO_RING
+                            [by discharge given-the-other-term-is-not-term]
+                        }
+                      @discharge-other-term |
+                        forall other_term: Monomial;
+                          (not (other_term = term)) -> valueAt(f, other_term) = ZERO_RING
+                        [by generalize generalize-other-term]
+                      @f-lists-the-terms-at-term |
+                        valueAt(f, term) =
+                          mulRing(coeff(monomial(a, term), term), monomialValue(point, term))
+                        [by apply_at(term) f-lists-the-terms]
+                      @the-coefficient-at-term |
+                        coeff(monomial(a, term), term) = a
+                        [using specialize monomialCoeffAtItsMonomial(a, term)]
+                      @the-term-at-term |
+                        valueAt(f, term) = mulRing(a, monomialValue(point, term))
+                        [by rewrite the-coefficient-at-term f-lists-the-terms-at-term]
+                      @term-is-in-the-cover-or-not |
+                        member(term, Cover) or (not member(term, Cover))
+                        [using tautology]
+                      @when-term-is-in-the-cover |
+                        assume member(term, Cover) {
+                          @term-is-in-the-cover |
+                            member(term, Cover)
+                            [by hypothesis when-term-is-in-the-cover]
+                          @the-sum-splits-off-term |
+                            isFinite(difference(Cover, singleton(term))) and
+                            setSum(Cover, f) =
+                              addRing(setSum(difference(Cover, singleton(term)), f),
+                                valueAt(f, term))
+                            [using specialize aFiniteRingSumSplitsOffAnyMember(Cover, f, term)
+                              the-cover-is-finite term-is-in-the-cover]
+                          @the-rest-is-finite |
+                            isFinite(difference(Cover, singleton(term)))
+                            [by and_lhs the-sum-splits-off-term]
+                          @the-split-sum |
+                            setSum(Cover, f) =
+                              addRing(setSum(difference(Cover, singleton(term)), f),
+                                valueAt(f, term))
+                            [by and_rhs the-sum-splits-off-term]
+                          @generalize-listed-term |
+                            fix listed_term: Monomial {
+                              @the-rest-at-the-listed-term |
+                                member(listed_term, difference(Cover, singleton(term))) iff
+                                (member(listed_term, Cover) and listed_term != term)
+                                [using specialize differenceSingletonMember(Cover, term,
+                                  listed_term)]
+                              @another-monomial-implies-a-zero-term-at-the-listed-term |
+                                (not (listed_term = term)) -> valueAt(f, listed_term) = ZERO_RING
+                                [by apply_at(listed_term) discharge-other-term]
+                              @conclusion-the-rest-has-zero-terms-at-the-listed-term |
+                                member(listed_term, difference(Cover, singleton(term))) ->
+                                valueAt(f, listed_term) = ZERO_RING
+                                [using tautology the-rest-at-the-listed-term
+                                  another-monomial-implies-a-zero-term-at-the-listed-term]
+                            }
+                          @discharge-listed-term |
+                            forall listed_term: Monomial;
+                              member(listed_term, difference(Cover, singleton(term))) ->
+                              valueAt(f, listed_term) = ZERO_RING
+                            [by generalize generalize-listed-term]
+                          @the-rest-sums-to-zero |
+                            setSum(difference(Cover, singleton(term)), f) = ZERO_RING
+                            [using specialize aRingSumOfZeroValuesIsZero(
+                              difference(Cover, singleton(term)), f) the-rest-is-finite
+                              discharge-listed-term]
+                          @zero-plus-the-term |
+                            addRing(ZERO_RING, mulRing(a, monomialValue(point, term))) =
+                              mulRing(a, monomialValue(point, term))
+                            [using specialize addRingZeroLeft(
+                              mulRing(a, monomialValue(point, term)))]
+                          @conclusion-the-sum-is-the-term-with-term-in-the-cover |
+                            setSum(Cover, f) = mulRing(a, monomialValue(point, term))
+                            [using simplify the-split-sum the-rest-sums-to-zero the-term-at-term
+                              zero-plus-the-term]
+                        }
+                      @when-term-is-outside-the-cover |
+                        assume not member(term, Cover) {
+                          @term-is-outside-the-cover |
+                            not member(term, Cover)
+                            [by hypothesis when-term-is-outside-the-cover]
+                          @the-monomial-is-covered-at-term |
+                            coeff(monomial(a, term), term) != ZERO_RING -> member(term, Cover)
+                            [by apply_at(term) the-monomial-is-covered]
+                          @the-coefficient-at-term-vanishes |
+                            coeff(monomial(a, term), term) = ZERO_RING
+                            [using tautology the-monomial-is-covered-at-term
+                              term-is-outside-the-cover]
+                          @a-is-zero |
+                            a = ZERO_RING
+                            [by rewrite the-coefficient-at-term the-coefficient-at-term-vanishes]
+                          @generalize-covered-term |
+                            fix covered_term: Monomial {
+                              @given-the-covered-term-is-term |
+                                assume covered_term = term {
+                                  @the-covered-term-is-term |
+                                    covered_term = term
+                                    [by hypothesis given-the-covered-term-is-term]
+                                  @given-the-covered-term-is-in-the-cover |
+                                    assume member(covered_term, Cover) {
+                                      @the-covered-term-is-in-the-cover |
+                                        member(covered_term, Cover)
+                                        [by hypothesis given-the-covered-term-is-in-the-cover]
+                                      @conclusion-term-is-in-the-cover |
+                                        member(term, Cover)
+                                        [by rewrite the-covered-term-is-term
+                                          the-covered-term-is-in-the-cover]
+                                    }
+                                  @conclusion-in-the-cover-implies-term-is-in-the-cover |
+                                    member(covered_term, Cover) -> member(term, Cover)
+                                    [by discharge given-the-covered-term-is-in-the-cover]
+                                }
+                              @being-term-implies-term-is-in-the-cover |
+                                covered_term = term ->
+                                member(covered_term, Cover) ->
+                                member(term, Cover)
+                                [by discharge given-the-covered-term-is-term]
+                              @another-monomial-implies-a-zero-term-at-the-covered-term |
+                                (not (covered_term = term)) -> valueAt(f, covered_term) = ZERO_RING
+                                [by apply_at(covered_term) discharge-other-term]
+                              @conclusion-the-cover-has-zero-terms-at-the-covered-term |
+                                member(covered_term, Cover) -> valueAt(f, covered_term) = ZERO_RING
+                                [using tautology being-term-implies-term-is-in-the-cover
+                                  another-monomial-implies-a-zero-term-at-the-covered-term
+                                  term-is-outside-the-cover]
+                            }
+                          @discharge-covered-term |
+                            forall covered_term: Monomial;
+                              member(covered_term, Cover) -> valueAt(f, covered_term) = ZERO_RING
+                            [by generalize generalize-covered-term]
+                          @the-sum-is-zero |
+                            setSum(Cover, f) = ZERO_RING
+                            [using specialize aRingSumOfZeroValuesIsZero(Cover, f)
+                              the-cover-is-finite discharge-covered-term]
+                          @a-zero-multiple-of-the-value |
+                            mulRing(ZERO_RING, monomialValue(point, term)) = ZERO_RING
+                            [using specialize mulRingZeroLeft(monomialValue(point, term))]
+                          @the-sum-is-the-zero-multiple |
+                            setSum(Cover, f) = mulRing(ZERO_RING, monomialValue(point, term))
+                            [using chain the-sum-is-zero a-zero-multiple-of-the-value]
+                          @conclusion-the-sum-is-the-term-with-term-outside-the-cover |
+                            setSum(Cover, f) = mulRing(a, monomialValue(point, term))
+                            [by rewrite a-is-zero the-sum-is-the-zero-multiple]
+                        }
+                      @the-sum-is-the-term |
+                        setSum(Cover, f) = mulRing(a, monomialValue(point, term))
+                        [by common_conclusion term-is-in-the-cover-or-not when-term-is-in-the-cover
+                          when-term-is-outside-the-cover]
+                      @conclusion-the-evaluation-at-f |
+                        evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+                        [using chain the-evaluation-over-the-cover the-sum-is-the-term]
+                    }
+                  @conclusion-the-evaluation-over-the-cover |
+                    evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+                    [by unpacked with-term-map-f]
+                }
+              @conclusion-the-evaluation-of-the-monomial |
+                evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+                [by unpacked with-cover-cover]
+            }
+          @discharge-point |
+            forall point: RingMap;
+              evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+            [by generalize generalize-point]
+        }
+      @discharge-term |
+        forall term: Monomial; forall point: RingMap;
+          evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall a: Ring; forall term: Monomial; forall point: RingMap;
+      evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+    [by generalize generalize-a]
+qed
+
+// The second factor is a sum of monomial polynomials. Against a monomial polynomial the product
+// is a monomial polynomial and the value of a product of monomials is the product of the values;
+// a sum goes through by distributivity.
+lemma evaluateOfAMonomialMultiple:
+  forall point: RingMap; forall a: Ring; forall term: Monomial; forall q: Poly;
+    evaluate(mul(monomial(a, term), q), point) =
+      mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-a |
+        fix a: Ring {
+          @generalize-term |
+            fix term: Monomial {
+              @the-evaluation-of-the-first-factor |
+                evaluate(monomial(a, term), point) = mulRing(a, monomialValue(point, term))
+                [using specialize evaluateOfAMonomial(a, term, point)]
+              @generalize-b |
+                fix b: Ring {
+                  @generalize-other-term |
+                    fix other_term: Monomial {
+                      @the-product-is-a-monomial |
+                        mul(monomial(a, term), monomial(b, other_term)) =
+                          monomial(mulRing(a, b), mulMonomial(term, other_term))
+                        [using specialize theProductOfMonomialPolynomialsIsAMonomialPolynomial(a, b,
+                          term, other_term)]
+                      @the-evaluation-of-the-product-monomial |
+                        evaluate(monomial(mulRing(a, b), mulMonomial(term, other_term)), point) =
+                          mulRing(mulRing(a, b),
+                            monomialValue(point, mulMonomial(term, other_term)))
+                        [using specialize evaluateOfAMonomial(mulRing(a, b),
+                          mulMonomial(term, other_term), point)]
+                      @the-evaluation-of-the-product |
+                        evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                          mulRing(mulRing(a, b),
+                            monomialValue(point, mulMonomial(term, other_term)))
+                        [by rewrite the-product-is-a-monomial
+                          the-evaluation-of-the-product-monomial]
+                      @the-value-of-the-product-monomial |
+                        monomialValue(point, mulMonomial(term, other_term)) =
+                          mulRing(monomialValue(point, term), monomialValue(point, other_term))
+                        [using specialize monomialValueOfAProduct(point, term, other_term)]
+                      @the-evaluation-with-the-two-values |
+                        evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                          mulRing(mulRing(a, b),
+                            mulRing(monomialValue(point, term), monomialValue(point, other_term)))
+                        [by rewrite the-value-of-the-product-monomial the-evaluation-of-the-product]
+                      @the-four-factors-regroup |
+                        mulRing(mulRing(a, b),
+                          mulRing(monomialValue(point, term), monomialValue(point, other_term))) =
+                          mulRing(mulRing(a, monomialValue(point, term)),
+                            mulRing(b, monomialValue(point, other_term)))
+                        [using polynomial(commutative)]
+                      @the-evaluation-regrouped |
+                        evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                          mulRing(mulRing(a, monomialValue(point, term)),
+                            mulRing(b, monomialValue(point, other_term)))
+                        [using chain the-evaluation-with-the-two-values the-four-factors-regroup]
+                      @the-evaluation-of-the-second-factor |
+                        evaluate(monomial(b, other_term), point) =
+                          mulRing(b, monomialValue(point, other_term))
+                        [using specialize evaluateOfAMonomial(b, other_term, point)]
+                      @the-evaluation-with-the-first-factor |
+                        evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                          mulRing(evaluate(monomial(a, term), point),
+                            mulRing(b, monomialValue(point, other_term)))
+                        [by rewrite the-evaluation-of-the-first-factor the-evaluation-regrouped]
+                      @conclusion-the-evaluation-of-a-product-of-monomials |
+                        evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                          mulRing(evaluate(monomial(a, term), point),
+                            evaluate(monomial(b, other_term), point))
+                        [by rewrite the-evaluation-of-the-second-factor
+                          the-evaluation-with-the-first-factor]
+                    }
+                  @discharge-other-term |
+                    forall other_term: Monomial;
+                      evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                        mulRing(evaluate(monomial(a, term), point),
+                          evaluate(monomial(b, other_term), point))
+                    [by generalize generalize-other-term]
+                }
+              @discharge-b |
+                forall b: Ring; forall other_term: Monomial;
+                  evaluate(mul(monomial(a, term), monomial(b, other_term)), point) =
+                    mulRing(evaluate(monomial(a, term), point),
+                      evaluate(monomial(b, other_term), point))
+                [by generalize generalize-b]
+              @generalize-q |
+                fix q: Poly {
+                  @generalize-r |
+                    fix r: Poly {
+                      @given-the-law-at-q |
+                        assume evaluate(mul(monomial(a, term), q), point) =
+                            mulRing(evaluate(monomial(a, term), point), evaluate(q, point)) {
+                          @the-law-at-q |
+                            evaluate(mul(monomial(a, term), q), point) =
+                              mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+                            [by hypothesis given-the-law-at-q]
+                          @given-the-law-at-r |
+                            assume evaluate(mul(monomial(a, term), r), point) =
+                                mulRing(evaluate(monomial(a, term), point), evaluate(r, point)) {
+                              @the-law-at-r |
+                                evaluate(mul(monomial(a, term), r), point) =
+                                  mulRing(evaluate(monomial(a, term), point), evaluate(r, point))
+                                [by hypothesis given-the-law-at-r]
+                              @the-product-distributes |
+                                mul(monomial(a, term), add(q, r)) =
+                                  add(mul(monomial(a, term), q), mul(monomial(a, term), r))
+                                [using specialize mulDistributesOverAddLeft(monomial(a, term), q,
+                                  r)]
+                              @the-evaluation-of-the-two-products |
+                                evaluate(add(mul(monomial(a, term), q), mul(monomial(a, term), r)),
+                                  point) =
+                                  addRing(evaluate(mul(monomial(a, term), q), point),
+                                    evaluate(mul(monomial(a, term), r), point))
+                                [using specialize evaluateOfASum(mul(monomial(a, term), q),
+                                  mul(monomial(a, term), r), point)]
+                              @the-evaluation-of-the-product-with-the-sum |
+                                evaluate(mul(monomial(a, term), add(q, r)), point) =
+                                  addRing(evaluate(mul(monomial(a, term), q), point),
+                                    evaluate(mul(monomial(a, term), r), point))
+                                [by rewrite the-product-distributes
+                                  the-evaluation-of-the-two-products]
+                              @the-evaluation-with-the-law-at-q |
+                                evaluate(mul(monomial(a, term), add(q, r)), point) =
+                                  addRing(
+                                    mulRing(evaluate(monomial(a, term), point), evaluate(q, point)),
+                                    evaluate(mul(monomial(a, term), r), point))
+                                [by rewrite the-law-at-q the-evaluation-of-the-product-with-the-sum]
+                              @the-evaluation-with-both-laws |
+                                evaluate(mul(monomial(a, term), add(q, r)), point) =
+                                  addRing(
+                                    mulRing(evaluate(monomial(a, term), point), evaluate(q, point)),
+                                    mulRing(evaluate(monomial(a, term), point), evaluate(r, point)))
+                                [by rewrite the-law-at-r the-evaluation-with-the-law-at-q]
+                              @the-values-distribute |
+                                mulRing(evaluate(monomial(a, term), point),
+                                  addRing(evaluate(q, point), evaluate(r, point))) =
+                                  addRing(
+                                    mulRing(evaluate(monomial(a, term), point), evaluate(q, point)),
+                                    mulRing(evaluate(monomial(a, term), point), evaluate(r, point)))
+                                [using specialize mulRingDistributesOverAddLeft(
+                                  evaluate(monomial(a, term), point), evaluate(q, point),
+                                  evaluate(r, point))]
+                              @the-evaluation-factored |
+                                evaluate(mul(monomial(a, term), add(q, r)), point) =
+                                  mulRing(evaluate(monomial(a, term), point),
+                                    addRing(evaluate(q, point), evaluate(r, point)))
+                                [by rewrite the-values-distribute the-evaluation-with-both-laws]
+                              @the-evaluation-of-the-sum |
+                                evaluate(add(q, r), point) =
+                                  addRing(evaluate(q, point), evaluate(r, point))
+                                [using specialize evaluateOfASum(q, r, point)]
+                              @conclusion-the-law-at-the-sum |
+                                evaluate(mul(monomial(a, term), add(q, r)), point) =
+                                  mulRing(evaluate(monomial(a, term), point),
+                                    evaluate(add(q, r), point))
+                                [by rewrite the-evaluation-of-the-sum the-evaluation-factored]
+                            }
+                          @the-law-at-r-implies-the-law-at-the-sum |
+                            evaluate(mul(monomial(a, term), r), point) =
+                              mulRing(evaluate(monomial(a, term), point), evaluate(r, point)) ->
+                            evaluate(mul(monomial(a, term), add(q, r)), point) =
+                              mulRing(evaluate(monomial(a, term), point),
+                                evaluate(add(q, r), point))
+                            [by discharge given-the-law-at-r]
+                        }
+                      @the-law-at-q-implies-the-law-at-the-sum |
+                        evaluate(mul(monomial(a, term), q), point) =
+                          mulRing(evaluate(monomial(a, term), point), evaluate(q, point)) ->
+                        evaluate(mul(monomial(a, term), r), point) =
+                          mulRing(evaluate(monomial(a, term), point), evaluate(r, point)) ->
+                        evaluate(mul(monomial(a, term), add(q, r)), point) =
+                          mulRing(evaluate(monomial(a, term), point), evaluate(add(q, r), point))
+                        [by discharge given-the-law-at-q]
+                    }
+                  @discharge-r |
+                    forall r: Poly;
+                      evaluate(mul(monomial(a, term), q), point) =
+                        mulRing(evaluate(monomial(a, term), point), evaluate(q, point)) ->
+                      evaluate(mul(monomial(a, term), r), point) =
+                        mulRing(evaluate(monomial(a, term), point), evaluate(r, point)) ->
+                      evaluate(mul(monomial(a, term), add(q, r)), point) =
+                        mulRing(evaluate(monomial(a, term), point), evaluate(add(q, r), point))
+                    [by generalize generalize-r]
+                }
+              @discharge-q |
+                forall q, r: Poly;
+                  evaluate(mul(monomial(a, term), q), point) =
+                    mulRing(evaluate(monomial(a, term), point), evaluate(q, point)) ->
+                  evaluate(mul(monomial(a, term), r), point) =
+                    mulRing(evaluate(monomial(a, term), point), evaluate(r, point)) ->
+                  evaluate(mul(monomial(a, term), add(q, r)), point) =
+                    mulRing(evaluate(monomial(a, term), point), evaluate(add(q, r), point))
+                [by generalize generalize-q]
+              @conclusion-the-law-at-every-polynomial |
+                forall q: Poly;
+                  evaluate(mul(monomial(a, term), q), point) =
+                    mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+                [using instantiation aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial(
+                  (fun q: Poly =>
+                     evaluate(mul(monomial(a, term), q), point) =
+                       mulRing(evaluate(monomial(a, term), point), evaluate(q, point)))) discharge-b
+                  discharge-q]
+            }
+          @discharge-term |
+            forall term: Monomial; forall q: Poly;
+              evaluate(mul(monomial(a, term), q), point) =
+                mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+            [by generalize generalize-term]
+        }
+      @discharge-a |
+        forall a: Ring; forall term: Monomial; forall q: Poly;
+          evaluate(mul(monomial(a, term), q), point) =
+            mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall point: RingMap; forall a: Ring; forall term: Monomial; forall q: Poly;
+      evaluate(mul(monomial(a, term), q), point) =
+        mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+    [by generalize generalize-point]
+qed
+
+// The first factor is a sum of monomial polynomials. A monomial polynomial is the law above, and
+// a sum goes through by distributivity.
+theorem evaluateOfAProduct:
+  forall p, q: Poly; forall point: RingMap;
+    evaluate(mul(p, q), point) = mulRing(evaluate(p, point), evaluate(q, point))
+proof
+  @the-law-at-a-monomial |
+    forall point: RingMap; forall a: Ring; forall term: Monomial; forall q: Poly;
+      evaluate(mul(monomial(a, term), q), point) =
+        mulRing(evaluate(monomial(a, term), point), evaluate(q, point))
+    [by cite evaluateOfAMonomialMultiple]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: RingMap {
+              @generalize-a |
+                fix a: Ring {
+                  @generalize-term |
+                    fix term: Monomial {
+                      @conclusion-the-law-at-a-monomial-at-a-term |
+                        forall other: Poly;
+                          evaluate(mul(monomial(a, term), other), point) =
+                            mulRing(evaluate(monomial(a, term), point), evaluate(other, point))
+                        [by apply_at(point, a, term) the-law-at-a-monomial]
+                    }
+                  @discharge-term |
+                    forall term: Monomial; forall other: Poly;
+                      evaluate(mul(monomial(a, term), other), point) =
+                        mulRing(evaluate(monomial(a, term), point), evaluate(other, point))
+                    [by generalize generalize-term]
+                }
+              @discharge-a |
+                forall a: Ring; forall term: Monomial; forall other: Poly;
+                  evaluate(mul(monomial(a, term), other), point) =
+                    mulRing(evaluate(monomial(a, term), point), evaluate(other, point))
+                [by generalize generalize-a]
+              @generalize-first |
+                fix first: Poly {
+                  @generalize-second |
+                    fix second: Poly {
+                      @given-the-law-at-first |
+                        assume forall other: Poly;
+                            evaluate(mul(first, other), point) =
+                              mulRing(evaluate(first, point), evaluate(other, point)) {
+                          @the-law-at-first |
+                            forall other: Poly;
+                              evaluate(mul(first, other), point) =
+                                mulRing(evaluate(first, point), evaluate(other, point))
+                            [by hypothesis given-the-law-at-first]
+                          @given-the-law-at-second |
+                            assume forall other: Poly;
+                                evaluate(mul(second, other), point) =
+                                  mulRing(evaluate(second, point), evaluate(other, point)) {
+                              @the-law-at-second |
+                                forall other: Poly;
+                                  evaluate(mul(second, other), point) =
+                                    mulRing(evaluate(second, point), evaluate(other, point))
+                                [by hypothesis given-the-law-at-second]
+                              @generalize-factor |
+                                fix factor: Poly {
+                                  @the-law-at-first-at-factor |
+                                    evaluate(mul(first, factor), point) =
+                                      mulRing(evaluate(first, point), evaluate(factor, point))
+                                    [by apply_at(factor) the-law-at-first]
+                                  @the-law-at-second-at-factor |
+                                    evaluate(mul(second, factor), point) =
+                                      mulRing(evaluate(second, point), evaluate(factor, point))
+                                    [by apply_at(factor) the-law-at-second]
+                                  @the-product-distributes |
+                                    mul(add(first, second), factor) =
+                                      add(mul(first, factor), mul(second, factor))
+                                    [using specialize mulDistributesOverAddRight(first, second,
+                                      factor)]
+                                  @the-evaluation-of-the-two-products |
+                                    evaluate(add(mul(first, factor), mul(second, factor)), point) =
+                                      addRing(evaluate(mul(first, factor), point),
+                                        evaluate(mul(second, factor), point))
+                                    [using specialize evaluateOfASum(mul(first, factor),
+                                      mul(second, factor), point)]
+                                  @the-evaluation-of-the-product-with-the-sum |
+                                    evaluate(mul(add(first, second), factor), point) =
+                                      addRing(evaluate(mul(first, factor), point),
+                                        evaluate(mul(second, factor), point))
+                                    [by rewrite the-product-distributes
+                                      the-evaluation-of-the-two-products]
+                                  @the-evaluation-with-the-law-at-first |
+                                    evaluate(mul(add(first, second), factor), point) =
+                                      addRing(
+                                        mulRing(evaluate(first, point), evaluate(factor, point)),
+                                        evaluate(mul(second, factor), point))
+                                    [by rewrite the-law-at-first-at-factor
+                                      the-evaluation-of-the-product-with-the-sum]
+                                  @the-evaluation-with-both-laws |
+                                    evaluate(mul(add(first, second), factor), point) =
+                                      addRing(
+                                        mulRing(evaluate(first, point), evaluate(factor, point)),
+                                        mulRing(evaluate(second, point), evaluate(factor, point)))
+                                    [by rewrite the-law-at-second-at-factor
+                                      the-evaluation-with-the-law-at-first]
+                                  @the-values-distribute |
+                                    mulRing(
+                                      addRing(evaluate(first, point), evaluate(second, point)),
+                                      evaluate(factor, point)) =
+                                      addRing(
+                                        mulRing(evaluate(first, point), evaluate(factor, point)),
+                                        mulRing(evaluate(second, point), evaluate(factor, point)))
+                                    [using specialize mulRingDistributesOverAddRight(
+                                      evaluate(first, point), evaluate(second, point),
+                                      evaluate(factor, point))]
+                                  @the-evaluation-factored |
+                                    evaluate(mul(add(first, second), factor), point) =
+                                      mulRing(
+                                        addRing(evaluate(first, point), evaluate(second, point)),
+                                        evaluate(factor, point))
+                                    [by rewrite the-values-distribute the-evaluation-with-both-laws]
+                                  @the-evaluation-of-the-sum |
+                                    evaluate(add(first, second), point) =
+                                      addRing(evaluate(first, point), evaluate(second, point))
+                                    [using specialize evaluateOfASum(first, second, point)]
+                                  @conclusion-the-law-at-the-sum-at-factor |
+                                    evaluate(mul(add(first, second), factor), point) =
+                                      mulRing(evaluate(add(first, second), point),
+                                        evaluate(factor, point))
+                                    [by rewrite the-evaluation-of-the-sum the-evaluation-factored]
+                                }
+                              @discharge-factor |
+                                forall factor: Poly;
+                                  evaluate(mul(add(first, second), factor), point) =
+                                    mulRing(evaluate(add(first, second), point),
+                                      evaluate(factor, point))
+                                [by generalize generalize-factor]
+                            }
+                          @the-law-at-second-implies-the-law-at-the-sum |
+                            (forall other: Poly;
+                               evaluate(mul(second, other), point) =
+                                 mulRing(evaluate(second, point), evaluate(other, point))) ->
+                            (forall factor: Poly;
+                               evaluate(mul(add(first, second), factor), point) =
+                                 mulRing(evaluate(add(first, second), point),
+                                   evaluate(factor, point)))
+                            [by discharge given-the-law-at-second]
+                        }
+                      @the-law-at-first-implies-the-law-at-the-sum |
+                        (forall other: Poly;
+                           evaluate(mul(first, other), point) =
+                             mulRing(evaluate(first, point), evaluate(other, point))) ->
+                        (forall other: Poly;
+                           evaluate(mul(second, other), point) =
+                             mulRing(evaluate(second, point), evaluate(other, point))) ->
+                        (forall factor: Poly;
+                           evaluate(mul(add(first, second), factor), point) =
+                             mulRing(evaluate(add(first, second), point), evaluate(factor, point)))
+                        [by discharge given-the-law-at-first]
+                    }
+                  @discharge-second |
+                    forall second: Poly;
+                      (forall other: Poly;
+                         evaluate(mul(first, other), point) =
+                           mulRing(evaluate(first, point), evaluate(other, point))) ->
+                      (forall other: Poly;
+                         evaluate(mul(second, other), point) =
+                           mulRing(evaluate(second, point), evaluate(other, point))) ->
+                      (forall factor: Poly;
+                         evaluate(mul(add(first, second), factor), point) =
+                           mulRing(evaluate(add(first, second), point), evaluate(factor, point)))
+                    [by generalize generalize-second]
+                }
+              @discharge-first |
+                forall first, second: Poly;
+                  (forall other: Poly;
+                     evaluate(mul(first, other), point) =
+                       mulRing(evaluate(first, point), evaluate(other, point))) ->
+                  (forall other: Poly;
+                     evaluate(mul(second, other), point) =
+                       mulRing(evaluate(second, point), evaluate(other, point))) ->
+                  (forall factor: Poly;
+                     evaluate(mul(add(first, second), factor), point) =
+                       mulRing(evaluate(add(first, second), point), evaluate(factor, point)))
+                [by generalize generalize-first]
+              @the-law-at-every-polynomial |
+                forall first: Poly; forall other: Poly;
+                  evaluate(mul(first, other), point) =
+                    mulRing(evaluate(first, point), evaluate(other, point))
+                [using instantiation aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial(
+                  (fun first: Poly => forall other: Poly;
+                     evaluate(mul(first, other), point) =
+                       mulRing(evaluate(first, point), evaluate(other, point)))) discharge-a
+                  discharge-first]
+              @conclusion-the-law-at-p-and-q |
+                evaluate(mul(p, q), point) = mulRing(evaluate(p, point), evaluate(q, point))
+                [by apply_at(p, q) the-law-at-every-polynomial]
+            }
+          @discharge-point |
+            forall point: RingMap;
+              evaluate(mul(p, q), point) = mulRing(evaluate(p, point), evaluate(q, point))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: RingMap;
+          evaluate(mul(p, q), point) = mulRing(evaluate(p, point), evaluate(q, point))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: RingMap;
+      evaluate(mul(p, q), point) = mulRing(evaluate(p, point), evaluate(q, point))
+    [by generalize generalize-p]
+qed
