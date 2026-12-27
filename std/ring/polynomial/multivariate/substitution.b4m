@@ -1,0 +1,1556 @@
+// std/ring/polynomial/multivariate/substitution.b4m — A MONOMIAL EVALUATED AT A POINT.
+//
+// A point assigns a ring element to each variable: `valueAt(point, numeral(i))` is the value of
+// the i-th variable. The value of a monomial at a point is the product, over the variables, of
+// the value of the variable raised to its exponent in the monomial. `partialValue(point, term,
+// count)` is the product over the first `count` variables, by recursion on `count`; a monomial
+// involves finitely many variables, so `monomialValue(point, term)` is the partial value at any
+// count past them, and every such count gives the one value.
+//
+// The value of the all-zero monomial is one, the value of a product of monomials is the product
+// of the values, and the value of a variable monomial is the value of its variable.
+
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory ring_power <<< "std/ring/power.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Ring = multivariate.Ring
+sort Nat = multivariate.Nat
+sort Monomial = multivariate.Monomial
+sort RingMap = ring.RingMap
+
+const ZERO_NAT = multivariate.ZERO_NAT
+const ONE_RING = commutative.ONE
+const ONE_MONOMIAL = multivariate.ONE_MONOMIAL
+
+oper mulRing = commutative.mul
+oper power = ring_power.power
+oper valueAt = ring.valueAt
+oper numeral = set.numeral
+oper exponent = multivariate.exponent
+oper mulMonomial = multivariate.mulMonomial
+oper variableMonomial = multivariate.variableMonomial
+oper succNat = multivariate.succNat
+oper addNat = multivariate.addNat
+oper prevNat = peano.prev
+
+pred lessThanNat = multivariate.lessThanNat
+pred lessOrEqualNat = peano.lessOrEqual
+
+fact powerZero = ring_power.powerZero
+fact powerSucc = ring_power.powerSucc
+fact powerOne = ring_power.powerOne
+fact lessOrEqualRefl = peano.lessOrEqualRefl
+fact powerAdd = ring_power.powerAdd
+fact mulRingOneRight = commutative.mulOneRight
+fact mulRingOneLeft = commutative.mulOneLeft
+fact prevOfSuccIsIdentity = peano.prevOfSuccIsIdentity
+fact succNotZero = peano.succNotZero
+fact addZeroRight = peano.addZeroRight
+fact addSuccRight = peano.addSuccRight
+fact addIsCommutative = peano.addIsCommutative
+fact induction = peano.induction
+fact aSummandIsAtMostTheSum = peano.aSummandIsAtMostTheSum
+fact lessOrEqualBlocksTheConverse = peano.lessOrEqualBlocksTheConverse
+fact trichotomy = peano.trichotomy
+fact addZeroLeft = peano.addZeroLeft
+fact lessThanThenLessOrEqual = peano.lessThanThenLessOrEqual
+fact lessThanIsStrict = peano.lessThanIsStrict
+fact lessThanSuccSplit = peano.lessThanSuccSplit
+fact lessThanIrreflexive = peano.lessThanIrreflexive
+fact variableExponentAtItself = multivariate.variableExponentAtItself
+fact variableExponentElsewhere = multivariate.variableExponentElsewhere
+fact oneMonomialExponent = multivariate.oneMonomialExponent
+fact mulMonomialExponent = multivariate.mulMonomialExponent
+fact mulRingIsAssociative = commutative.mulIsAssociative
+fact mulRingIsCommutative = commutative.mulIsCommutative
+fact lessThanSuccRight = peano.lessThanSuccRight
+fact lessThanSelf = peano.lessThanSelf
+fact wellOrdering = peano.wellOrdering
+fact lessOrEqualAntisymmetric = peano.lessOrEqualAntisymmetric
+fact aMonomialInvolvesFinitelyManyVariables = multivariate.aMonomialInvolvesFinitelyManyVariables
+fact lessThanToLessOrEqual = peano.lessThanToLessOrEqual
+fact lessOrEqualIsGapExistential = peano.lessOrEqualIsGapExistential
+
+// Every variable from `count` on has exponent zero in `term`.
+
+macro vanishesFrom(term, count) =
+  forall index: Nat; (not lessThanNat(index, count)) -> exponent(term, index) = ZERO_NAT
+
+intheory monomialValueOfOne
+intheory monomialValueOfAProduct
+intheory monomialValueOfAVariable
+
+// The product of the first `count` variables' values raised to their exponents in `term`.
+
+oper partialValue(point: RingMap, term: Monomial, count: Nat) => Ring:
+  partialValue(point, term, ZERO_NAT) = ONE_RING;
+  partialValue(point, term, count) =
+      mulRing(partialValue(point, term, prevNat(count)),
+        power(valueAt(point, numeral(prevNat(count))), exponent(term, prevNat(count))))
+    when count != ZERO_NAT.
+  termination(peano): _, {partialValueIsGrounded, partialValueGrounded}
+
+// `termination(peano)`: the recursion descends by one on `count`; every other argument rides along.
+lemma partialValueIsGrounded:
+  forall point: RingMap; forall term: Monomial; forall count: Nat;
+    count != ZERO_NAT -> partialValueGrounded(count)
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-term |
+        fix term: Monomial {
+          @the-generated-clause |
+            forall count: Nat;
+              partialValueGrounded(count) iff
+              (partialValueGrounded(prevNat(count)) or prevNat(count) = ZERO_NAT)
+            [by definition partialValueGrounded]
+          @conclusion-every-nonzero-count-is-grounded |
+            forall count: Nat; count != ZERO_NAT -> partialValueGrounded(count)
+            [using instantiation peano.aDescentByOneIsGrounded(
+              (fun count: Nat => partialValueGrounded(count))) the-generated-clause]
+        }
+      @discharge-term |
+        forall term: Monomial; forall count: Nat; count != ZERO_NAT -> partialValueGrounded(count)
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall term: Monomial; forall count: Nat;
+      count != ZERO_NAT -> partialValueGrounded(count)
+    [by generalize generalize-point]
+qed
+
+// The empty product is one.
+lemma partialValueZero:
+  forall point: RingMap; forall term: Monomial; partialValue(point, term, ZERO_NAT) = ONE_RING
+proof
+  @conclusion |
+    forall point: RingMap; forall term: Monomial; partialValue(point, term, ZERO_NAT) = ONE_RING
+    [by definition(0) partialValue]
+qed
+
+// The recursive clause at a successor, where prev(succ(count)) = count.
+lemma partialValueSucc:
+  forall point: RingMap; forall term: Monomial; forall count: Nat;
+    partialValue(point, term, succNat(count)) =
+      mulRing(partialValue(point, term, count),
+        power(valueAt(point, numeral(count)), exponent(term, count)))
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-count |
+            fix count: Nat {
+              @the-recursive-clause |
+                forall point2: RingMap; forall term2: Monomial; forall count2: Nat;
+                  count2 != ZERO_NAT ->
+                  partialValue(point2, term2, count2) =
+                    mulRing(partialValue(point2, term2, prevNat(count2)),
+                      power(valueAt(point2, numeral(prevNat(count2))),
+                        exponent(term2, prevNat(count2))))
+                [by definition(1) partialValue]
+              @a-successor-is-nonzero |
+                succNat(count) != ZERO_NAT
+                [using specialize succNotZero(count)]
+              @the-clause-at-the-successor |
+                partialValue(point, term, succNat(count)) =
+                  mulRing(partialValue(point, term, prevNat(succNat(count))),
+                    power(valueAt(point, numeral(prevNat(succNat(count)))),
+                      exponent(term, prevNat(succNat(count)))))
+                [using specialize the-recursive-clause(point, term, succNat(count))
+                  a-successor-is-nonzero]
+              @prev-of-the-successor |
+                prevNat(succNat(count)) = count
+                [using specialize prevOfSuccIsIdentity(count)]
+              @conclusion-the-value-at-the-successor |
+                partialValue(point, term, succNat(count)) =
+                  mulRing(partialValue(point, term, count),
+                    power(valueAt(point, numeral(count)), exponent(term, count)))
+                [by rewrite prev-of-the-successor the-clause-at-the-successor]
+            }
+          @discharge-count |
+            forall count: Nat;
+              partialValue(point, term, succNat(count)) =
+                mulRing(partialValue(point, term, count),
+                  power(valueAt(point, numeral(count)), exponent(term, count)))
+            [by generalize generalize-count]
+        }
+      @discharge-term |
+        forall term: Monomial; forall count: Nat;
+          partialValue(point, term, succNat(count)) =
+            mulRing(partialValue(point, term, count),
+              power(valueAt(point, numeral(count)), exponent(term, count)))
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall term: Monomial; forall count: Nat;
+      partialValue(point, term, succNat(count)) =
+        mulRing(partialValue(point, term, count),
+          power(valueAt(point, numeral(count)), exponent(term, count)))
+    [by generalize generalize-point]
+qed
+
+// Past the variables a monomial involves, the partial value stops changing.
+lemma thePartialValueIsStablePastTheVariables:
+  forall point: RingMap; forall term: Monomial; forall count: Nat;
+    vanishesFrom(term, count) ->
+    forall extra: Nat;
+      partialValue(point, term, addNat(count, extra)) = partialValue(point, term, count)
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-count |
+            fix count: Nat {
+              @given-the-exponents-vanish |
+                assume vanishesFrom(term, count) {
+                  @the-exponents-vanish |
+                    vanishesFrom(term, count)
+                    [by hypothesis given-the-exponents-vanish]
+                  @count-plus-zero |
+                    addNat(count, ZERO_NAT) = count
+                    [using specialize addZeroRight(count)]
+                  @base-case |
+                    partialValue(point, term, addNat(count, ZERO_NAT)) =
+                      partialValue(point, term, count)
+                    [using simplify count-plus-zero]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume partialValue(point, term, addNat(count, k)) =
+                            partialValue(point, term, count) {
+                          @inductive-hypothesis |
+                            partialValue(point, term, addNat(count, k)) =
+                              partialValue(point, term, count)
+                            [by hypothesis given-inductive-hypothesis]
+                          @count-plus-succ |
+                            addNat(count, succNat(k)) = succNat(addNat(count, k))
+                            [using specialize addSuccRight(count, k)]
+                          @value-at-the-successor |
+                            partialValue(point, term, succNat(addNat(count, k))) =
+                              mulRing(partialValue(point, term, addNat(count, k)),
+                                power(valueAt(point, numeral(addNat(count, k))),
+                                  exponent(term, addNat(count, k))))
+                            [using specialize partialValueSucc(point, term, addNat(count, k))]
+                          @the-sum-commutes |
+                            addNat(count, k) = addNat(k, count)
+                            [using specialize addIsCommutative(count, k)]
+                          @count-is-at-most-the-flipped-sum |
+                            lessOrEqualNat(count, addNat(k, count))
+                            [using specialize aSummandIsAtMostTheSum(k, count)]
+                          @count-is-at-most-the-sum |
+                            lessOrEqualNat(count, addNat(count, k))
+                            [by rewrite the-sum-commutes count-is-at-most-the-flipped-sum]
+                          @the-sum-is-not-below-count |
+                            not lessThanNat(addNat(count, k), count)
+                            [using specialize lessOrEqualBlocksTheConverse(count, addNat(count, k))
+                              count-is-at-most-the-sum]
+                          @the-exponent-vanishes |
+                            exponent(term, addNat(count, k)) = ZERO_NAT
+                            [using specialize the-exponents-vanish(addNat(count, k))
+                              the-sum-is-not-below-count]
+                          @the-power-is-one |
+                            power(valueAt(point, numeral(addNat(count, k))), ZERO_NAT) = ONE_RING
+                            [using specialize powerZero(valueAt(point, numeral(addNat(count, k))))]
+                          @the-last-factor-is-one |
+                            power(valueAt(point, numeral(addNat(count, k))),
+                              exponent(term, addNat(count, k))) =
+                              ONE_RING
+                            [using simplify the-exponent-vanishes the-power-is-one]
+                          @the-unit-multiple |
+                            mulRing(partialValue(point, term, addNat(count, k)), ONE_RING) =
+                              partialValue(point, term, addNat(count, k))
+                            [using specialize mulRingOneRight(
+                              partialValue(point, term, addNat(count, k)))]
+                          @the-successor-keeps-the-value |
+                            partialValue(point, term, succNat(addNat(count, k))) =
+                              partialValue(point, term, addNat(count, k))
+                            [using simplify value-at-the-successor the-last-factor-is-one
+                              the-unit-multiple]
+                          @conclusion-the-value-is-stable-at-the-successor |
+                            partialValue(point, term, addNat(count, succNat(k))) =
+                              partialValue(point, term, count)
+                            [using simplify count-plus-succ the-successor-keeps-the-value
+                              inductive-hypothesis]
+                        }
+                      @induction-step-at-k |
+                        partialValue(point, term, addNat(count, k)) =
+                          partialValue(point, term, count) ->
+                        partialValue(point, term, addNat(count, succNat(k))) =
+                          partialValue(point, term, count)
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      (partialValue(point, term, addNat(count, k)) =
+                         partialValue(point, term, count)) ->
+                      (partialValue(point, term, addNat(count, succNat(k))) =
+                         partialValue(point, term, count))
+                    [by generalize induction-step]
+                  @conclusion-for-every-k |
+                    forall k: Nat;
+                      partialValue(point, term, addNat(count, k)) = partialValue(point, term, count)
+                    [using instantiation induction(
+                      (fun k: Nat =>
+                         partialValue(point, term, addNat(count, k)) =
+                           partialValue(point, term, count))) base-case induction-step-for-all-k]
+                }
+              @the-exponents-vanish-implies-the-value-is-stable |
+                vanishesFrom(term, count) ->
+                forall extra: Nat;
+                  partialValue(point, term, addNat(count, extra)) = partialValue(point, term, count)
+                [by discharge given-the-exponents-vanish]
+            }
+          @discharge-count |
+            forall count: Nat;
+              vanishesFrom(term, count) ->
+              forall extra: Nat;
+                partialValue(point, term, addNat(count, extra)) = partialValue(point, term, count)
+            [by generalize generalize-count]
+        }
+      @discharge-term |
+        forall term: Monomial; forall count: Nat;
+          vanishesFrom(term, count) ->
+          forall extra: Nat;
+            partialValue(point, term, addNat(count, extra)) = partialValue(point, term, count)
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall term: Monomial; forall count: Nat;
+      vanishesFrom(term, count) ->
+      forall extra: Nat;
+        partialValue(point, term, addNat(count, extra)) = partialValue(point, term, count)
+    [by generalize generalize-point]
+qed
+
+// Two counts past the variables of a monomial give the one partial value.
+lemma thePartialValuesAgreePastTheVariables:
+  forall point: RingMap; forall term: Monomial; forall n, m: Nat;
+    vanishesFrom(term, n) ->
+    vanishesFrom(term, m) ->
+    partialValue(point, term, n) = partialValue(point, term, m)
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-m |
+                fix m: Nat {
+                  @given-n-vanishes |
+                    assume vanishesFrom(term, n) {
+                      @n-vanishes |
+                        vanishesFrom(term, n)
+                        [by hypothesis given-n-vanishes]
+                      @given-m-vanishes |
+                        assume vanishesFrom(term, m) {
+                          @m-vanishes |
+                            vanishesFrom(term, m)
+                            [by hypothesis given-m-vanishes]
+                          @n-against-m |
+                            lessThanNat(n, m) or n = m or lessThanNat(m, n)
+                            [using specialize trichotomy(n, m)]
+                          @stable-past-n |
+                            forall extra: Nat;
+                              partialValue(point, term, addNat(n, extra)) =
+                                partialValue(point, term, n)
+                            [using specialize thePartialValueIsStablePastTheVariables(point, term,
+                              n) n-vanishes]
+                          @stable-past-m |
+                            forall extra: Nat;
+                              partialValue(point, term, addNat(m, extra)) =
+                                partialValue(point, term, m)
+                            [using specialize thePartialValueIsStablePastTheVariables(point, term,
+                              m) m-vanishes]
+                          @conclusion-the-partial-values-agree |
+                            partialValue(point, term, n) = partialValue(point, term, m)
+                            case n-against-m {
+                              @when-n-below-m |
+                                assume lessThanNat(n, m) {
+                                  @n-below-m |
+                                    lessThanNat(n, m)
+                                    [by hypothesis when-n-below-m]
+                                  @n-is-at-most-m |
+                                    lessOrEqualNat(n, m)
+                                    [using specialize lessThanToLessOrEqual(n, m) n-below-m]
+                                  @n-gap-unfolded |
+                                    lessOrEqualNat(n, m) iff
+                                    (exists excess: Nat; addNat(n, excess) = m)
+                                    [using specialize lessOrEqualIsGapExistential(n, m)]
+                                  @n-gap-exists |
+                                    exists excess: Nat; addNat(n, excess) = m
+                                    [using tautology n-gap-unfolded n-is-at-most-m]
+                                  @with-gap-excess |
+                                    unpack excess: Nat from n-gap-exists {
+                                      @n-plus-gap |
+                                        addNat(n, excess) = m
+                                        [by hypothesis with-gap-excess]
+                                      @the-value-past-n |
+                                        partialValue(point, term, addNat(n, excess)) =
+                                          partialValue(point, term, n)
+                                        [using specialize stable-past-n(excess)]
+                                      @the-value-at-m |
+                                        partialValue(point, term, m) = partialValue(point, term, n)
+                                        [by rewrite n-plus-gap the-value-past-n]
+                                      @conclusion-the-values-agree-from-the-gap |
+                                        partialValue(point, term, n) = partialValue(point, term, m)
+                                        [by symmetry the-value-at-m]
+                                    }
+                                  @conclusion-the-values-agree-below |
+                                    partialValue(point, term, n) = partialValue(point, term, m)
+                                    [by unpacked with-gap-excess]
+                                }
+                              @when-n-equals-m |
+                                assume n = m {
+                                  @n-equals-m |
+                                    n = m
+                                    [by hypothesis when-n-equals-m]
+                                  @n-equals-m-flipped |
+                                    m = n
+                                    [by symmetry n-equals-m]
+                                  @conclusion-the-values-agree-at-equal-counts |
+                                    partialValue(point, term, n) = partialValue(point, term, m)
+                                    [using simplify n-equals-m-flipped]
+                                }
+                              @when-m-below-n |
+                                assume lessThanNat(m, n) {
+                                  @m-below-n |
+                                    lessThanNat(m, n)
+                                    [by hypothesis when-m-below-n]
+                                  @m-is-at-most-n |
+                                    lessOrEqualNat(m, n)
+                                    [using specialize lessThanToLessOrEqual(m, n) m-below-n]
+                                  @m-gap-unfolded |
+                                    lessOrEqualNat(m, n) iff
+                                    (exists surplus: Nat; addNat(m, surplus) = n)
+                                    [using specialize lessOrEqualIsGapExistential(m, n)]
+                                  @m-gap-exists |
+                                    exists surplus: Nat; addNat(m, surplus) = n
+                                    [using tautology m-gap-unfolded m-is-at-most-n]
+                                  @with-gap-surplus |
+                                    unpack surplus: Nat from m-gap-exists {
+                                      @m-plus-gap |
+                                        addNat(m, surplus) = n
+                                        [by hypothesis with-gap-surplus]
+                                      @the-value-past-m |
+                                        partialValue(point, term, addNat(m, surplus)) =
+                                          partialValue(point, term, m)
+                                        [using specialize stable-past-m(surplus)]
+                                      @conclusion-the-values-agree-from-the-other-gap |
+                                        partialValue(point, term, n) = partialValue(point, term, m)
+                                        [by rewrite m-plus-gap the-value-past-m]
+                                    }
+                                  @conclusion-the-values-agree-above |
+                                    partialValue(point, term, n) = partialValue(point, term, m)
+                                    [by unpacked with-gap-surplus]
+                                }
+                            }
+                        }
+                      @m-vanishes-implies-the-partial-values-agree |
+                        vanishesFrom(term, m) ->
+                        partialValue(point, term, n) = partialValue(point, term, m)
+                        [by discharge given-m-vanishes]
+                    }
+                  @n-vanishes-implies-the-partial-values-agree |
+                    vanishesFrom(term, n) ->
+                    vanishesFrom(term, m) ->
+                    partialValue(point, term, n) = partialValue(point, term, m)
+                    [by discharge given-n-vanishes]
+                }
+              @discharge-m |
+                forall m: Nat;
+                  vanishesFrom(term, n) ->
+                  vanishesFrom(term, m) ->
+                  partialValue(point, term, n) = partialValue(point, term, m)
+                [by generalize generalize-m]
+            }
+          @discharge-n |
+            forall n: Nat; forall m: Nat;
+              vanishesFrom(term, n) ->
+              vanishesFrom(term, m) ->
+              partialValue(point, term, n) = partialValue(point, term, m)
+            [by generalize generalize-n]
+        }
+      @discharge-term |
+        forall term: Monomial; forall n: Nat; forall m: Nat;
+          vanishesFrom(term, n) ->
+          vanishesFrom(term, m) ->
+          partialValue(point, term, n) = partialValue(point, term, m)
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall term: Monomial; forall n: Nat; forall m: Nat;
+      vanishesFrom(term, n) ->
+      vanishesFrom(term, m) ->
+      partialValue(point, term, n) = partialValue(point, term, m)
+    [by generalize generalize-point]
+qed
+
+// The least count past which a monomial has no variables.
+
+oper variableCount(term: Monomial) => Nat:
+  vanishesFrom(term, variableCount(term)) and
+    (forall other_count: Nat;
+       vanishesFrom(term, other_count) -> lessOrEqualNat(variableCount(term), other_count)).
+  existence: aVariableCountExists,
+  uniqueness: theVariableCountIsDetermined
+
+lemma aVariableCountExists:
+  forall term: Monomial; exists least: Nat;
+    vanishesFrom(term, least) and
+    (forall other_count: Nat; vanishesFrom(term, other_count) -> lessOrEqualNat(least, other_count))
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @the-count-exists |
+        exists n: Nat; vanishesFrom(term, n)
+        [using specialize aMonomialInvolvesFinitelyManyVariables(term)]
+      @conclusion-the-least-count-exists |
+        exists least: Nat;
+          vanishesFrom(term, least) and
+          (forall other_count: Nat;
+             vanishesFrom(term, other_count) -> lessOrEqualNat(least, other_count))
+        [using instantiation wellOrdering((fun n: Nat => vanishesFrom(term, n))) the-count-exists]
+    }
+  @conclusion |
+    forall term: Monomial; exists least: Nat;
+      vanishesFrom(term, least) and
+      (forall other_count: Nat;
+         vanishesFrom(term, other_count) -> lessOrEqualNat(least, other_count))
+    [by generalize generalize-term]
+qed
+
+lemma theVariableCountIsDetermined:
+  forall term: Monomial; forall first_count, second_count: Nat;
+    (vanishesFrom(term, first_count) and
+     (forall other_count: Nat;
+        vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count))) ->
+    (vanishesFrom(term, second_count) and
+     (forall other_count: Nat;
+        vanishesFrom(term, other_count) -> lessOrEqualNat(second_count, other_count))) ->
+    first_count = second_count
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-first-count |
+        fix first_count: Nat {
+          @generalize-second-count |
+            fix second_count: Nat {
+              @given-the-first-count-is-least |
+                assume vanishesFrom(term, first_count) and
+                  (forall other_count: Nat;
+                     vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count)) {
+                  @the-first-count-is-least |
+                    vanishesFrom(term, first_count) and
+                    (forall other_count: Nat;
+                       vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count))
+                    [by hypothesis given-the-first-count-is-least]
+                  @given-the-second-count-is-least |
+                    assume vanishesFrom(term, second_count) and
+                      (forall other_count: Nat;
+                         vanishesFrom(term, other_count) ->
+                         lessOrEqualNat(second_count, other_count)) {
+                      @the-second-count-is-least |
+                        vanishesFrom(term, second_count) and
+                        (forall other_count: Nat;
+                           vanishesFrom(term, other_count) ->
+                           lessOrEqualNat(second_count, other_count))
+                        [by hypothesis given-the-second-count-is-least]
+                      @the-first-count-vanishes |
+                        vanishesFrom(term, first_count)
+                        [using tautology the-first-count-is-least]
+                      @the-second-count-vanishes |
+                        vanishesFrom(term, second_count)
+                        [using tautology the-second-count-is-least]
+                      @the-first-reads-every-count |
+                        forall other_count: Nat;
+                          vanishesFrom(term, other_count) ->
+                          lessOrEqualNat(first_count, other_count)
+                        [using tautology the-first-count-is-least]
+                      @the-second-reads-every-count |
+                        forall other_count: Nat;
+                          vanishesFrom(term, other_count) ->
+                          lessOrEqualNat(second_count, other_count)
+                        [using tautology the-second-count-is-least]
+                      @the-first-is-at-most-the-second |
+                        lessOrEqualNat(first_count, second_count)
+                        [using specialize the-first-reads-every-count(second_count)
+                          the-second-count-vanishes]
+                      @the-second-is-at-most-the-first |
+                        lessOrEqualNat(second_count, first_count)
+                        [using specialize the-second-reads-every-count(first_count)
+                          the-first-count-vanishes]
+                      @conclusion-the-counts-agree |
+                        first_count = second_count
+                        [using specialize lessOrEqualAntisymmetric(first_count, second_count)
+                          the-first-is-at-most-the-second the-second-is-at-most-the-first]
+                    }
+                  @the-second-count-is-least-implies-the-counts-agree |
+                    (vanishesFrom(term, second_count) and
+                     (forall other_count: Nat;
+                        vanishesFrom(term, other_count) ->
+                        lessOrEqualNat(second_count, other_count))) ->
+                    first_count = second_count
+                    [by discharge given-the-second-count-is-least]
+                }
+              @the-first-count-is-least-implies-the-counts-agree |
+                (vanishesFrom(term, first_count) and
+                 (forall other_count: Nat;
+                    vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count))) ->
+                (vanishesFrom(term, second_count) and
+                 (forall other_count: Nat;
+                    vanishesFrom(term, other_count) ->
+                    lessOrEqualNat(second_count, other_count))) ->
+                first_count = second_count
+                [by discharge given-the-first-count-is-least]
+            }
+          @discharge-second-count |
+            forall second_count: Nat;
+              (vanishesFrom(term, first_count) and
+               (forall other_count: Nat;
+                  vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count))) ->
+              (vanishesFrom(term, second_count) and
+               (forall other_count: Nat;
+                  vanishesFrom(term, other_count) -> lessOrEqualNat(second_count, other_count))) ->
+              first_count = second_count
+            [by generalize generalize-second-count]
+        }
+      @discharge-first-count |
+        forall first_count: Nat; forall second_count: Nat;
+          (vanishesFrom(term, first_count) and
+           (forall other_count: Nat;
+              vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count))) ->
+          (vanishesFrom(term, second_count) and
+           (forall other_count: Nat;
+              vanishesFrom(term, other_count) -> lessOrEqualNat(second_count, other_count))) ->
+          first_count = second_count
+        [by generalize generalize-first-count]
+    }
+  @conclusion |
+    forall term: Monomial; forall first_count: Nat; forall second_count: Nat;
+      (vanishesFrom(term, first_count) and
+       (forall other_count: Nat;
+          vanishesFrom(term, other_count) -> lessOrEqualNat(first_count, other_count))) ->
+      (vanishesFrom(term, second_count) and
+       (forall other_count: Nat;
+          vanishesFrom(term, other_count) -> lessOrEqualNat(second_count, other_count))) ->
+      first_count = second_count
+    [by generalize generalize-term]
+qed
+
+// The value of a monomial at a point: the partial value at its variable count.
+
+oper monomialValue(point: RingMap, term: Monomial) => Ring =
+  partialValue(point, term, variableCount(term))
+
+// The value is the partial value at any count past the variables.
+lemma theMonomialValueIsThePartialValue:
+  forall point: RingMap; forall term: Monomial; forall count: Nat;
+    vanishesFrom(term, count) -> monomialValue(point, term) = partialValue(point, term, count)
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-count |
+            fix count: Nat {
+              @given-count-vanishes |
+                assume vanishesFrom(term, count) {
+                  @count-vanishes |
+                    vanishesFrom(term, count)
+                    [by hypothesis given-count-vanishes]
+                  @the-variable-count-clause |
+                    forall term2: Monomial;
+                      vanishesFrom(term2, variableCount(term2)) and
+                      (forall other_count: Nat;
+                         vanishesFrom(term2, other_count) ->
+                         lessOrEqualNat(variableCount(term2), other_count))
+                    [by definition variableCount]
+                  @the-clause-at-term |
+                    vanishesFrom(term, variableCount(term)) and
+                    (forall other_count: Nat;
+                       vanishesFrom(term, other_count) ->
+                       lessOrEqualNat(variableCount(term), other_count))
+                    [using specialize the-variable-count-clause(term)]
+                  @the-variable-count-vanishes |
+                    vanishesFrom(term, variableCount(term))
+                    [using tautology the-clause-at-term]
+                  @the-partial-values-agree |
+                    partialValue(point, term, variableCount(term)) =
+                      partialValue(point, term, count)
+                    [using specialize thePartialValuesAgreePastTheVariables(point, term,
+                      variableCount(term), count) the-variable-count-vanishes count-vanishes]
+                  @the-value-clause |
+                    forall point2: RingMap; forall term2: Monomial;
+                      monomialValue(point2, term2) =
+                        partialValue(point2, term2, variableCount(term2))
+                    [by definition monomialValue]
+                  @the-value-unfolded |
+                    monomialValue(point, term) = partialValue(point, term, variableCount(term))
+                    [using specialize the-value-clause(point, term)]
+                  @conclusion-the-value-is-the-partial-value |
+                    monomialValue(point, term) = partialValue(point, term, count)
+                    [using chain the-value-unfolded the-partial-values-agree]
+                }
+              @count-vanishes-implies-the-value-is-partial |
+                vanishesFrom(term, count) ->
+                monomialValue(point, term) = partialValue(point, term, count)
+                [by discharge given-count-vanishes]
+            }
+          @discharge-count |
+            forall count: Nat;
+              vanishesFrom(term, count) ->
+              monomialValue(point, term) = partialValue(point, term, count)
+            [by generalize generalize-count]
+        }
+      @discharge-term |
+        forall term: Monomial; forall count: Nat;
+          vanishesFrom(term, count) -> monomialValue(point, term) = partialValue(point, term, count)
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall term: Monomial; forall count: Nat;
+      vanishesFrom(term, count) -> monomialValue(point, term) = partialValue(point, term, count)
+    [by generalize generalize-point]
+qed
+
+lemma thePartialValueOfTheOneMonomialIsOne:
+  forall point: RingMap; forall count: Nat; partialValue(point, ONE_MONOMIAL, count) = ONE_RING
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @base-case |
+        partialValue(point, ONE_MONOMIAL, ZERO_NAT) = ONE_RING
+        [using specialize partialValueZero(point, ONE_MONOMIAL)]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume partialValue(point, ONE_MONOMIAL, k) = ONE_RING {
+              @inductive-hypothesis |
+                partialValue(point, ONE_MONOMIAL, k) = ONE_RING
+                [by hypothesis given-inductive-hypothesis]
+              @value-at-the-successor |
+                partialValue(point, ONE_MONOMIAL, succNat(k)) =
+                  mulRing(partialValue(point, ONE_MONOMIAL, k),
+                    power(valueAt(point, numeral(k)), exponent(ONE_MONOMIAL, k)))
+                [using specialize partialValueSucc(point, ONE_MONOMIAL, k)]
+              @the-exponent-is-zero |
+                exponent(ONE_MONOMIAL, k) = ZERO_NAT
+                [using specialize oneMonomialExponent(k)]
+              @the-power-is-one |
+                power(valueAt(point, numeral(k)), ZERO_NAT) = ONE_RING
+                [using specialize powerZero(valueAt(point, numeral(k)))]
+              @the-unit-multiple |
+                mulRing(ONE_RING, ONE_RING) = ONE_RING
+                [using specialize mulRingOneRight(ONE_RING)]
+              @conclusion-the-value-is-one-at-the-successor |
+                partialValue(point, ONE_MONOMIAL, succNat(k)) = ONE_RING
+                [using simplify value-at-the-successor the-exponent-is-zero the-power-is-one
+                  inductive-hypothesis the-unit-multiple]
+            }
+          @induction-step-at-k |
+            partialValue(point, ONE_MONOMIAL, k) = ONE_RING ->
+            partialValue(point, ONE_MONOMIAL, succNat(k)) = ONE_RING
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (partialValue(point, ONE_MONOMIAL, k) = ONE_RING) ->
+          (partialValue(point, ONE_MONOMIAL, succNat(k)) = ONE_RING)
+        [by generalize induction-step]
+      @conclusion-for-every-k |
+        forall k: Nat; partialValue(point, ONE_MONOMIAL, k) = ONE_RING
+        [using instantiation induction(
+          (fun k: Nat => partialValue(point, ONE_MONOMIAL, k) = ONE_RING)) base-case
+          induction-step-for-all-k]
+    }
+  @conclusion |
+    forall point: RingMap; forall count: Nat; partialValue(point, ONE_MONOMIAL, count) = ONE_RING
+    [by generalize generalize-point]
+qed
+
+lemma thePartialValueOfAProductIsTheProductOfTheValues:
+  forall point: RingMap; forall first_term, second_term: Monomial; forall count: Nat;
+    partialValue(point, mulMonomial(first_term, second_term), count) =
+      mulRing(partialValue(point, first_term, count), partialValue(point, second_term, count))
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-first-term |
+        fix first_term: Monomial {
+          @generalize-second-term |
+            fix second_term: Monomial {
+              @zero-first |
+                partialValue(point, first_term, ZERO_NAT) = ONE_RING
+                [using specialize partialValueZero(point, first_term)]
+              @zero-second |
+                partialValue(point, second_term, ZERO_NAT) = ONE_RING
+                [using specialize partialValueZero(point, second_term)]
+              @zero-product |
+                partialValue(point, mulMonomial(first_term, second_term), ZERO_NAT) = ONE_RING
+                [using specialize partialValueZero(point, mulMonomial(first_term, second_term))]
+              @the-unit-product |
+                mulRing(ONE_RING, ONE_RING) = ONE_RING
+                [using specialize mulRingOneRight(ONE_RING)]
+              @base-case |
+                partialValue(point, mulMonomial(first_term, second_term), ZERO_NAT) =
+                  mulRing(partialValue(point, first_term, ZERO_NAT),
+                    partialValue(point, second_term, ZERO_NAT))
+                [using simplify zero-first zero-second zero-product the-unit-product]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume partialValue(point, mulMonomial(first_term, second_term), k) =
+                        mulRing(partialValue(point, first_term, k),
+                          partialValue(point, second_term, k)) {
+                      @inductive-hypothesis |
+                        partialValue(point, mulMonomial(first_term, second_term), k) =
+                          mulRing(partialValue(point, first_term, k),
+                            partialValue(point, second_term, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @product-at-the-successor |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(partialValue(point, mulMonomial(first_term, second_term), k),
+                            power(valueAt(point, numeral(k)),
+                              exponent(mulMonomial(first_term, second_term), k)))
+                        [using specialize partialValueSucc(point,
+                          mulMonomial(first_term, second_term), k)]
+                      @first-at-the-successor |
+                        partialValue(point, first_term, succNat(k)) =
+                          mulRing(partialValue(point, first_term, k),
+                            power(valueAt(point, numeral(k)), exponent(first_term, k)))
+                        [using specialize partialValueSucc(point, first_term, k)]
+                      @second-at-the-successor |
+                        partialValue(point, second_term, succNat(k)) =
+                          mulRing(partialValue(point, second_term, k),
+                            power(valueAt(point, numeral(k)), exponent(second_term, k)))
+                        [using specialize partialValueSucc(point, second_term, k)]
+                      @the-exponents-add |
+                        exponent(mulMonomial(first_term, second_term), k) =
+                          addNat(exponent(first_term, k), exponent(second_term, k))
+                        [using specialize mulMonomialExponent(first_term, second_term, k)]
+                      @the-powers-multiply |
+                        mulRing(power(valueAt(point, numeral(k)), exponent(first_term, k)),
+                          power(valueAt(point, numeral(k)), exponent(second_term, k))) =
+                          power(valueAt(point, numeral(k)),
+                            addNat(exponent(first_term, k), exponent(second_term, k)))
+                        [using specialize powerAdd(valueAt(point, numeral(k)),
+                          exponent(first_term, k), exponent(second_term, k))]
+                      @the-product-with-added-exponents |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(partialValue(point, mulMonomial(first_term, second_term), k),
+                            power(valueAt(point, numeral(k)),
+                              addNat(exponent(first_term, k), exponent(second_term, k))))
+                        [by rewrite the-exponents-add product-at-the-successor]
+                      @the-product-with-multiplied-values |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(
+                            mulRing(partialValue(point, first_term, k),
+                              partialValue(point, second_term, k)),
+                            power(valueAt(point, numeral(k)),
+                              addNat(exponent(first_term, k), exponent(second_term, k))))
+                        [by rewrite inductive-hypothesis the-product-with-added-exponents]
+                      @the-powers-multiply-flipped |
+                        power(valueAt(point, numeral(k)),
+                          addNat(exponent(first_term, k), exponent(second_term, k))) =
+                          mulRing(power(valueAt(point, numeral(k)), exponent(first_term, k)),
+                            power(valueAt(point, numeral(k)), exponent(second_term, k)))
+                        [by symmetry the-powers-multiply]
+                      @the-product-with-four-factors |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(
+                            mulRing(partialValue(point, first_term, k),
+                              partialValue(point, second_term, k)),
+                            mulRing(power(valueAt(point, numeral(k)), exponent(first_term, k)),
+                              power(valueAt(point, numeral(k)), exponent(second_term, k))))
+                        [by rewrite the-powers-multiply-flipped the-product-with-multiplied-values]
+                      @the-four-factors-regroup |
+                        mulRing(
+                          mulRing(partialValue(point, first_term, k),
+                            partialValue(point, second_term, k)),
+                          mulRing(power(valueAt(point, numeral(k)), exponent(first_term, k)),
+                            power(valueAt(point, numeral(k)), exponent(second_term, k)))) =
+                          mulRing(
+                            mulRing(partialValue(point, first_term, k),
+                              power(valueAt(point, numeral(k)), exponent(first_term, k))),
+                            mulRing(partialValue(point, second_term, k),
+                              power(valueAt(point, numeral(k)), exponent(second_term, k))))
+                        [using polynomial(commutative)]
+                      @the-regrouped-factors |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(
+                            mulRing(partialValue(point, first_term, k),
+                              power(valueAt(point, numeral(k)), exponent(first_term, k))),
+                            mulRing(partialValue(point, second_term, k),
+                              power(valueAt(point, numeral(k)), exponent(second_term, k))))
+                        [using chain the-product-with-four-factors the-four-factors-regroup]
+                      @first-at-the-successor-flipped |
+                        mulRing(partialValue(point, first_term, k),
+                          power(valueAt(point, numeral(k)), exponent(first_term, k))) =
+                          partialValue(point, first_term, succNat(k))
+                        [by symmetry first-at-the-successor]
+                      @second-at-the-successor-flipped |
+                        mulRing(partialValue(point, second_term, k),
+                          power(valueAt(point, numeral(k)), exponent(second_term, k))) =
+                          partialValue(point, second_term, succNat(k))
+                        [by symmetry second-at-the-successor]
+                      @the-first-folded |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(partialValue(point, first_term, succNat(k)),
+                            mulRing(partialValue(point, second_term, k),
+                              power(valueAt(point, numeral(k)), exponent(second_term, k))))
+                        [by rewrite first-at-the-successor-flipped the-regrouped-factors]
+                      @conclusion-the-values-multiply-at-the-successor |
+                        partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                          mulRing(partialValue(point, first_term, succNat(k)),
+                            partialValue(point, second_term, succNat(k)))
+                        [by rewrite second-at-the-successor-flipped the-first-folded]
+                    }
+                  @induction-step-at-k |
+                    partialValue(point, mulMonomial(first_term, second_term), k) =
+                      mulRing(partialValue(point, first_term, k),
+                        partialValue(point, second_term, k)) ->
+                    partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                      mulRing(partialValue(point, first_term, succNat(k)),
+                        partialValue(point, second_term, succNat(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (partialValue(point, mulMonomial(first_term, second_term), k) =
+                     mulRing(partialValue(point, first_term, k),
+                       partialValue(point, second_term, k))) ->
+                  (partialValue(point, mulMonomial(first_term, second_term), succNat(k)) =
+                     mulRing(partialValue(point, first_term, succNat(k)),
+                       partialValue(point, second_term, succNat(k))))
+                [by generalize induction-step]
+              @conclusion-for-every-k |
+                forall k: Nat;
+                  partialValue(point, mulMonomial(first_term, second_term), k) =
+                    mulRing(partialValue(point, first_term, k), partialValue(point, second_term, k))
+                [using instantiation induction(
+                  (fun k: Nat =>
+                     partialValue(point, mulMonomial(first_term, second_term), k) =
+                       mulRing(partialValue(point, first_term, k),
+                         partialValue(point, second_term, k)))) base-case induction-step-for-all-k]
+            }
+          @discharge-second-term |
+            forall second_term: Monomial; forall count: Nat;
+              partialValue(point, mulMonomial(first_term, second_term), count) =
+                mulRing(partialValue(point, first_term, count),
+                  partialValue(point, second_term, count))
+            [by generalize generalize-second-term]
+        }
+      @discharge-first-term |
+        forall first_term: Monomial; forall second_term: Monomial; forall count: Nat;
+          partialValue(point, mulMonomial(first_term, second_term), count) =
+            mulRing(partialValue(point, first_term, count), partialValue(point, second_term, count))
+        [by generalize generalize-first-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall first_term: Monomial; forall second_term: Monomial;
+    forall count: Nat;
+      partialValue(point, mulMonomial(first_term, second_term), count) =
+        mulRing(partialValue(point, first_term, count), partialValue(point, second_term, count))
+    [by generalize generalize-point]
+qed
+
+lemma partialValueOfAVariableBelowItsPositionIsOne:
+  forall point: RingMap; forall position: Nat; forall count: Nat;
+    lessOrEqualNat(count, position) ->
+    partialValue(point, variableMonomial(position), count) = ONE_RING
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-position |
+        fix position: Nat {
+          @the-empty-product |
+            partialValue(point, variableMonomial(position), ZERO_NAT) = ONE_RING
+            [using specialize partialValueZero(point, variableMonomial(position))]
+          @base-case |
+            lessOrEqualNat(ZERO_NAT, position) ->
+            partialValue(point, variableMonomial(position), ZERO_NAT) = ONE_RING
+            [using tautology the-empty-product]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume lessOrEqualNat(k, position) ->
+                  partialValue(point, variableMonomial(position), k) = ONE_RING {
+                  @inductive-hypothesis |
+                    lessOrEqualNat(k, position) ->
+                    partialValue(point, variableMonomial(position), k) = ONE_RING
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-the-successor-is-bounded |
+                    assume lessOrEqualNat(succNat(k), position) {
+                      @the-successor-is-bounded |
+                        lessOrEqualNat(succNat(k), position)
+                        [by hypothesis given-the-successor-is-bounded]
+                      @k-is-below-its-successor |
+                        lessThanNat(k, succNat(k))
+                        [using specialize lessThanSelf(k)]
+                      @k-is-below-position |
+                        lessThanNat(k, position)
+                        [using specialize lessThanThenLessOrEqual(k, succNat(k), position)
+                          k-is-below-its-successor the-successor-is-bounded]
+                      @k-is-at-most-position |
+                        lessOrEqualNat(k, position)
+                        [using specialize lessThanToLessOrEqual(k, position) k-is-below-position]
+                      @k-is-not-position |
+                        k != position
+                        [using specialize lessThanIsStrict(k, position) k-is-below-position]
+                      @the-partial-value-at-k |
+                        partialValue(point, variableMonomial(position), k) = ONE_RING
+                        [using specialize inductive-hypothesis k-is-at-most-position]
+                      @the-exponent-is-zero |
+                        exponent(variableMonomial(position), k) = ZERO_NAT
+                        [using specialize variableExponentElsewhere(position, k) k-is-not-position]
+                      @value-at-the-successor |
+                        partialValue(point, variableMonomial(position), succNat(k)) =
+                          mulRing(partialValue(point, variableMonomial(position), k),
+                            power(valueAt(point, numeral(k)),
+                              exponent(variableMonomial(position), k)))
+                        [using specialize partialValueSucc(point, variableMonomial(position), k)]
+                      @the-power-is-one |
+                        power(valueAt(point, numeral(k)), ZERO_NAT) = ONE_RING
+                        [using specialize powerZero(valueAt(point, numeral(k)))]
+                      @the-unit-multiple |
+                        mulRing(ONE_RING, ONE_RING) = ONE_RING
+                        [using specialize mulRingOneRight(ONE_RING)]
+                      @conclusion-the-value-is-one-at-the-successor |
+                        partialValue(point, variableMonomial(position), succNat(k)) = ONE_RING
+                        [using simplify value-at-the-successor the-exponent-is-zero the-power-is-one
+                          the-partial-value-at-k the-unit-multiple]
+                    }
+                  @the-successor-is-bounded-implies-the-value-is-one |
+                    lessOrEqualNat(succNat(k), position) ->
+                    partialValue(point, variableMonomial(position), succNat(k)) = ONE_RING
+                    [by discharge given-the-successor-is-bounded]
+                }
+              @induction-step-at-k |
+                (lessOrEqualNat(k, position) ->
+                 partialValue(point, variableMonomial(position), k) = ONE_RING) ->
+                (lessOrEqualNat(succNat(k), position) ->
+                 partialValue(point, variableMonomial(position), succNat(k)) = ONE_RING)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (lessOrEqualNat(k, position) ->
+               partialValue(point, variableMonomial(position), k) = ONE_RING) ->
+              (lessOrEqualNat(succNat(k), position) ->
+               partialValue(point, variableMonomial(position), succNat(k)) = ONE_RING)
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat;
+              lessOrEqualNat(k, position) ->
+              partialValue(point, variableMonomial(position), k) = ONE_RING
+            [using instantiation induction(
+              (fun k: Nat =>
+                 lessOrEqualNat(k, position) ->
+                 partialValue(point, variableMonomial(position), k) = ONE_RING)) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-position |
+        forall position: Nat; forall count: Nat;
+          lessOrEqualNat(count, position) ->
+          partialValue(point, variableMonomial(position), count) = ONE_RING
+        [by generalize generalize-position]
+    }
+  @conclusion |
+    forall point: RingMap; forall position: Nat; forall count: Nat;
+      lessOrEqualNat(count, position) ->
+      partialValue(point, variableMonomial(position), count) = ONE_RING
+    [by generalize generalize-point]
+qed
+
+lemma partialValueOfAVariableJustPastItsPosition:
+  forall point: RingMap; forall position: Nat;
+    partialValue(point, variableMonomial(position), succNat(position)) =
+      valueAt(point, numeral(position))
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-position |
+        fix position: Nat {
+          @the-value-below |
+            forall count: Nat;
+              lessOrEqualNat(count, position) ->
+              partialValue(point, variableMonomial(position), count) = ONE_RING
+            [using specialize partialValueOfAVariableBelowItsPositionIsOne(point, position)]
+          @position-is-bounded |
+            lessOrEqualNat(position, position)
+            [using specialize lessOrEqualRefl(position)]
+          @the-partial-value-at-position |
+            partialValue(point, variableMonomial(position), position) = ONE_RING
+            [using specialize the-value-below(position) position-is-bounded]
+          @the-reflexive-equality |
+            position = position
+            [by reflexivity]
+          @the-exponent-is-one |
+            exponent(variableMonomial(position), position) = succNat(ZERO_NAT)
+            [using specialize variableExponentAtItself(position, position) the-reflexive-equality]
+          @value-at-the-successor |
+            partialValue(point, variableMonomial(position), succNat(position)) =
+              mulRing(partialValue(point, variableMonomial(position), position),
+                power(valueAt(point, numeral(position)),
+                  exponent(variableMonomial(position), position)))
+            [using specialize partialValueSucc(point, variableMonomial(position), position)]
+          @the-power-is-the-base |
+            power(valueAt(point, numeral(position)), succNat(ZERO_NAT)) =
+              valueAt(point, numeral(position))
+            [using specialize powerOne(valueAt(point, numeral(position)))]
+          @the-unit-multiple |
+            mulRing(ONE_RING, valueAt(point, numeral(position))) = valueAt(point, numeral(position))
+            [using specialize mulRingOneLeft(valueAt(point, numeral(position)))]
+          @conclusion-the-partial-value-at-the-successor |
+            partialValue(point, variableMonomial(position), succNat(position)) =
+              valueAt(point, numeral(position))
+            [using simplify value-at-the-successor the-partial-value-at-position the-exponent-is-one
+              the-power-is-the-base the-unit-multiple]
+        }
+      @discharge-position |
+        forall position: Nat;
+          partialValue(point, variableMonomial(position), succNat(position)) =
+            valueAt(point, numeral(position))
+        [by generalize generalize-position]
+    }
+  @conclusion |
+    forall point: RingMap; forall position: Nat;
+      partialValue(point, variableMonomial(position), succNat(position)) =
+        valueAt(point, numeral(position))
+    [by generalize generalize-point]
+qed
+
+lemma aVanishingCountIsKeptByAnyLargerCount:
+  forall term: Monomial; forall floor, ceiling: Nat;
+    vanishesFrom(term, floor) -> lessOrEqualNat(floor, ceiling) -> vanishesFrom(term, ceiling)
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-floor |
+        fix floor: Nat {
+          @generalize-ceiling |
+            fix ceiling: Nat {
+              @given-floor-vanishes |
+                assume vanishesFrom(term, floor) {
+                  @floor-vanishes |
+                    vanishesFrom(term, floor)
+                    [by hypothesis given-floor-vanishes]
+                  @given-floor-is-at-most-ceiling |
+                    assume lessOrEqualNat(floor, ceiling) {
+                      @floor-is-at-most-ceiling |
+                        lessOrEqualNat(floor, ceiling)
+                        [by hypothesis given-floor-is-at-most-ceiling]
+                      @generalize-index |
+                        fix index: Nat {
+                          @floor-is-clear |
+                            (not lessThanNat(index, floor)) -> exponent(term, index) = ZERO_NAT
+                            [using specialize floor-vanishes(index)]
+                          @the-transitivity |
+                            lessThanNat(index, floor) ->
+                            lessOrEqualNat(floor, ceiling) ->
+                            lessThanNat(index, ceiling)
+                            [using specialize lessThanThenLessOrEqual(index, floor, ceiling)]
+                          @below-floor-is-below-ceiling |
+                            lessThanNat(index, floor) -> lessThanNat(index, ceiling)
+                            [using tautology the-transitivity floor-is-at-most-ceiling]
+                          @conclusion-the-index-is-clear |
+                            (not lessThanNat(index, ceiling)) -> exponent(term, index) = ZERO_NAT
+                            [using tautology floor-is-clear below-floor-is-below-ceiling]
+                        }
+                      @conclusion-the-ceiling-vanishes |
+                        vanishesFrom(term, ceiling)
+                        [by generalize generalize-index]
+                    }
+                  @floor-is-at-most-ceiling-implies-the-ceiling-vanishes |
+                    lessOrEqualNat(floor, ceiling) -> vanishesFrom(term, ceiling)
+                    [by discharge given-floor-is-at-most-ceiling]
+                }
+              @floor-vanishes-implies-the-ceiling-vanishes |
+                vanishesFrom(term, floor) ->
+                lessOrEqualNat(floor, ceiling) ->
+                vanishesFrom(term, ceiling)
+                [by discharge given-floor-vanishes]
+            }
+          @discharge-ceiling |
+            forall ceiling: Nat;
+              vanishesFrom(term, floor) ->
+              lessOrEqualNat(floor, ceiling) ->
+              vanishesFrom(term, ceiling)
+            [by generalize generalize-ceiling]
+        }
+      @discharge-floor |
+        forall floor: Nat; forall ceiling: Nat;
+          vanishesFrom(term, floor) -> lessOrEqualNat(floor, ceiling) -> vanishesFrom(term, ceiling)
+        [by generalize generalize-floor]
+    }
+  @conclusion |
+    forall term: Monomial; forall floor: Nat; forall ceiling: Nat;
+      vanishesFrom(term, floor) -> lessOrEqualNat(floor, ceiling) -> vanishesFrom(term, ceiling)
+    [by generalize generalize-term]
+qed
+
+lemma theVariableCountVanishes: forall term: Monomial; vanishesFrom(term, variableCount(term))
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @the-variable-count-clause |
+        forall term2: Monomial;
+          vanishesFrom(term2, variableCount(term2)) and
+          (forall other_count: Nat;
+             vanishesFrom(term2, other_count) -> lessOrEqualNat(variableCount(term2), other_count))
+        [by definition variableCount]
+      @the-clause-at-term |
+        vanishesFrom(term, variableCount(term)) and
+        (forall other_count: Nat;
+           vanishesFrom(term, other_count) -> lessOrEqualNat(variableCount(term), other_count))
+        [using specialize the-variable-count-clause(term)]
+      @conclusion-the-variable-count-vanishes |
+        vanishesFrom(term, variableCount(term))
+        [using tautology the-clause-at-term]
+    }
+  @conclusion |
+    forall term: Monomial; vanishesFrom(term, variableCount(term))
+    [by generalize generalize-term]
+qed
+
+lemma theOneMonomialVanishes: vanishesFrom(ONE_MONOMIAL, ZERO_NAT)
+proof
+  @generalize-index |
+    fix index: Nat {
+      @the-exponent |
+        exponent(ONE_MONOMIAL, index) = ZERO_NAT
+        [using specialize oneMonomialExponent(index)]
+      @conclusion-the-index-is-clear |
+        (not lessThanNat(index, ZERO_NAT)) -> exponent(ONE_MONOMIAL, index) = ZERO_NAT
+        [using tautology the-exponent]
+    }
+  @conclusion |
+    vanishesFrom(ONE_MONOMIAL, ZERO_NAT)
+    [by generalize generalize-index]
+qed
+
+lemma theProductOfMonomialsVanishes:
+  forall first_term, second_term: Monomial; forall count: Nat;
+    vanishesFrom(first_term, count) ->
+    vanishesFrom(second_term, count) ->
+    vanishesFrom(mulMonomial(first_term, second_term), count)
+proof
+  @generalize-first-term |
+    fix first_term: Monomial {
+      @generalize-second-term |
+        fix second_term: Monomial {
+          @generalize-count |
+            fix count: Nat {
+              @given-the-first-vanishes |
+                assume vanishesFrom(first_term, count) {
+                  @the-first-vanishes |
+                    vanishesFrom(first_term, count)
+                    [by hypothesis given-the-first-vanishes]
+                  @given-the-second-vanishes |
+                    assume vanishesFrom(second_term, count) {
+                      @the-second-vanishes |
+                        vanishesFrom(second_term, count)
+                        [by hypothesis given-the-second-vanishes]
+                      @generalize-index |
+                        fix index: Nat {
+                          @given-index-is-not-below |
+                            assume not lessThanNat(index, count) {
+                              @the-index-is-not-below |
+                                not lessThanNat(index, count)
+                                [by hypothesis given-index-is-not-below]
+                              @the-first-exponent |
+                                exponent(first_term, index) = ZERO_NAT
+                                [using specialize the-first-vanishes(index) the-index-is-not-below]
+                              @the-second-exponent |
+                                exponent(second_term, index) = ZERO_NAT
+                                [using specialize the-second-vanishes(index) the-index-is-not-below]
+                              @the-exponents-add |
+                                exponent(mulMonomial(first_term, second_term), index) =
+                                  addNat(exponent(first_term, index), exponent(second_term, index))
+                                [using specialize mulMonomialExponent(first_term, second_term,
+                                  index)]
+                              @zero-plus-zero |
+                                addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                                [using specialize addZeroLeft(ZERO_NAT)]
+                              @conclusion-the-product-exponent-is-zero |
+                                exponent(mulMonomial(first_term, second_term), index) = ZERO_NAT
+                                [using simplify the-exponents-add the-first-exponent
+                                  the-second-exponent zero-plus-zero]
+                            }
+                          @conclusion-the-index-is-clear |
+                            (not lessThanNat(index, count)) ->
+                            exponent(mulMonomial(first_term, second_term), index) = ZERO_NAT
+                            [by discharge given-index-is-not-below]
+                        }
+                      @conclusion-the-product-vanishes |
+                        vanishesFrom(mulMonomial(first_term, second_term), count)
+                        [by generalize generalize-index]
+                    }
+                  @the-second-vanishes-implies-the-product-vanishes |
+                    vanishesFrom(second_term, count) ->
+                    vanishesFrom(mulMonomial(first_term, second_term), count)
+                    [by discharge given-the-second-vanishes]
+                }
+              @the-first-vanishes-implies-the-product-vanishes |
+                vanishesFrom(first_term, count) ->
+                vanishesFrom(second_term, count) ->
+                vanishesFrom(mulMonomial(first_term, second_term), count)
+                [by discharge given-the-first-vanishes]
+            }
+          @discharge-count |
+            forall count: Nat;
+              vanishesFrom(first_term, count) ->
+              vanishesFrom(second_term, count) ->
+              vanishesFrom(mulMonomial(first_term, second_term), count)
+            [by generalize generalize-count]
+        }
+      @discharge-second-term |
+        forall second_term: Monomial; forall count: Nat;
+          vanishesFrom(first_term, count) ->
+          vanishesFrom(second_term, count) ->
+          vanishesFrom(mulMonomial(first_term, second_term), count)
+        [by generalize generalize-second-term]
+    }
+  @conclusion |
+    forall first_term: Monomial; forall second_term: Monomial; forall count: Nat;
+      vanishesFrom(first_term, count) ->
+      vanishesFrom(second_term, count) ->
+      vanishesFrom(mulMonomial(first_term, second_term), count)
+    [by generalize generalize-first-term]
+qed
+
+lemma theVariableVanishesPastItsPosition:
+  forall position: Nat; vanishesFrom(variableMonomial(position), succNat(position))
+proof
+  @generalize-position |
+    fix position: Nat {
+      @generalize-index |
+        fix index: Nat {
+          @given-index-is-not-below |
+            assume not lessThanNat(index, succNat(position)) {
+              @index-is-not-below |
+                not lessThanNat(index, succNat(position))
+                [by hypothesis given-index-is-not-below]
+              @given-index-is-position |
+                assume index = position {
+                  @index-is-position |
+                    index = position
+                    [by hypothesis given-index-is-position]
+                  @position-is-below-its-successor |
+                    lessThanNat(position, succNat(position))
+                    [using specialize lessThanSelf(position)]
+                  @index-is-below-the-successor |
+                    lessThanNat(index, succNat(position))
+                    [by rewrite index-is-position position-is-below-its-successor]
+                  @conclusion-the-index-is-below-after-all |
+                    lessThanNat(index, succNat(position)) and
+                    (not lessThanNat(index, succNat(position)))
+                    [by both index-is-below-the-successor index-is-not-below]
+                }
+              @index-is-position-implies-the-contradiction |
+                (index = position) ->
+                (lessThanNat(index, succNat(position)) and
+                 (not lessThanNat(index, succNat(position))))
+                [by discharge given-index-is-position]
+              @index-differs |
+                index != position
+                [using tautology index-is-position-implies-the-contradiction]
+              @conclusion-the-exponent-is-zero |
+                exponent(variableMonomial(position), index) = ZERO_NAT
+                [using specialize variableExponentElsewhere(position, index) index-differs]
+            }
+          @conclusion-the-index-is-clear |
+            (not lessThanNat(index, succNat(position))) ->
+            exponent(variableMonomial(position), index) = ZERO_NAT
+            [by discharge given-index-is-not-below]
+        }
+      @conclusion-the-variable-vanishes |
+        vanishesFrom(variableMonomial(position), succNat(position))
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall position: Nat; vanishesFrom(variableMonomial(position), succNat(position))
+    [by generalize generalize-position]
+qed
+
+// The all-zero monomial has the value one at every point.
+theorem monomialValueOfOne: forall point: RingMap; monomialValue(point, ONE_MONOMIAL) = ONE_RING
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @the-one-monomial-has-no-variables |
+        vanishesFrom(ONE_MONOMIAL, ZERO_NAT)
+        [using specialize theOneMonomialVanishes]
+      @the-value-is-the-partial-value |
+        monomialValue(point, ONE_MONOMIAL) = partialValue(point, ONE_MONOMIAL, ZERO_NAT)
+        [using specialize theMonomialValueIsThePartialValue(point, ONE_MONOMIAL, ZERO_NAT)
+          the-one-monomial-has-no-variables]
+      @the-partial-value |
+        partialValue(point, ONE_MONOMIAL, ZERO_NAT) = ONE_RING
+        [using specialize thePartialValueOfTheOneMonomialIsOne(point, ZERO_NAT)]
+      @conclusion-the-value-is-one |
+        monomialValue(point, ONE_MONOMIAL) = ONE_RING
+        [using chain the-value-is-the-partial-value the-partial-value]
+    }
+  @conclusion |
+    forall point: RingMap; monomialValue(point, ONE_MONOMIAL) = ONE_RING
+    [by generalize generalize-point]
+qed
+
+// The value of a product of monomials is the product of the values.
+theorem monomialValueOfAProduct:
+  forall point: RingMap; forall first_term, second_term: Monomial;
+    monomialValue(point, mulMonomial(first_term, second_term)) =
+      mulRing(monomialValue(point, first_term), monomialValue(point, second_term))
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-first-term |
+        fix first_term: Monomial {
+          @generalize-second-term |
+            fix second_term: Monomial {
+              @the-first-count |
+                vanishesFrom(first_term, variableCount(first_term))
+                [using specialize theVariableCountVanishes(first_term)]
+              @the-second-count |
+                vanishesFrom(second_term, variableCount(second_term))
+                [using specialize theVariableCountVanishes(second_term)]
+              @the-second-is-at-most-the-total |
+                lessOrEqualNat(variableCount(second_term),
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize aSummandIsAtMostTheSum(variableCount(first_term),
+                  variableCount(second_term))]
+              @the-flipped-total |
+                lessOrEqualNat(variableCount(first_term),
+                  addNat(variableCount(second_term), variableCount(first_term)))
+                [using specialize aSummandIsAtMostTheSum(variableCount(second_term),
+                  variableCount(first_term))]
+              @the-totals-agree |
+                addNat(variableCount(second_term), variableCount(first_term)) =
+                  addNat(variableCount(first_term), variableCount(second_term))
+                [using specialize addIsCommutative(variableCount(second_term),
+                  variableCount(first_term))]
+              @the-first-is-at-most-the-total |
+                lessOrEqualNat(variableCount(first_term),
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                [by rewrite the-totals-agree the-flipped-total]
+              @the-first-vanishes-at-the-total |
+                vanishesFrom(first_term,
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize aVanishingCountIsKeptByAnyLargerCount(first_term,
+                  variableCount(first_term),
+                  addNat(variableCount(first_term), variableCount(second_term))) the-first-count
+                  the-first-is-at-most-the-total]
+              @the-second-vanishes-at-the-total |
+                vanishesFrom(second_term,
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize aVanishingCountIsKeptByAnyLargerCount(second_term,
+                  variableCount(second_term),
+                  addNat(variableCount(first_term), variableCount(second_term))) the-second-count
+                  the-second-is-at-most-the-total]
+              @the-product-vanishes-at-the-total |
+                vanishesFrom(mulMonomial(first_term, second_term),
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize theProductOfMonomialsVanishes(first_term, second_term,
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                  the-first-vanishes-at-the-total the-second-vanishes-at-the-total]
+              @the-product-value |
+                monomialValue(point, mulMonomial(first_term, second_term)) =
+                  partialValue(point, mulMonomial(first_term, second_term),
+                    addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize theMonomialValueIsThePartialValue(point,
+                  mulMonomial(first_term, second_term),
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                  the-product-vanishes-at-the-total]
+              @the-first-value |
+                monomialValue(point, first_term) =
+                  partialValue(point, first_term,
+                    addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize theMonomialValueIsThePartialValue(point, first_term,
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                  the-first-vanishes-at-the-total]
+              @the-second-value |
+                monomialValue(point, second_term) =
+                  partialValue(point, second_term,
+                    addNat(variableCount(first_term), variableCount(second_term)))
+                [using specialize theMonomialValueIsThePartialValue(point, second_term,
+                  addNat(variableCount(first_term), variableCount(second_term)))
+                  the-second-vanishes-at-the-total]
+              @the-partial-values-multiply |
+                partialValue(point, mulMonomial(first_term, second_term),
+                  addNat(variableCount(first_term), variableCount(second_term))) =
+                  mulRing(
+                    partialValue(point, first_term,
+                      addNat(variableCount(first_term), variableCount(second_term))),
+                    partialValue(point, second_term,
+                      addNat(variableCount(first_term), variableCount(second_term))))
+                [using specialize thePartialValueOfAProductIsTheProductOfTheValues(point,
+                  first_term, second_term,
+                  addNat(variableCount(first_term), variableCount(second_term)))]
+              @conclusion-the-values-multiply |
+                monomialValue(point, mulMonomial(first_term, second_term)) =
+                  mulRing(monomialValue(point, first_term), monomialValue(point, second_term))
+                [using simplify the-product-value the-partial-values-multiply the-first-value
+                  the-second-value]
+            }
+          @discharge-second-term |
+            forall second_term: Monomial;
+              monomialValue(point, mulMonomial(first_term, second_term)) =
+                mulRing(monomialValue(point, first_term), monomialValue(point, second_term))
+            [by generalize generalize-second-term]
+        }
+      @discharge-first-term |
+        forall first_term: Monomial; forall second_term: Monomial;
+          monomialValue(point, mulMonomial(first_term, second_term)) =
+            mulRing(monomialValue(point, first_term), monomialValue(point, second_term))
+        [by generalize generalize-first-term]
+    }
+  @conclusion |
+    forall point: RingMap; forall first_term: Monomial; forall second_term: Monomial;
+      monomialValue(point, mulMonomial(first_term, second_term)) =
+        mulRing(monomialValue(point, first_term), monomialValue(point, second_term))
+    [by generalize generalize-point]
+qed
+
+// The value of a variable monomial is the value of its variable.
+theorem monomialValueOfAVariable:
+  forall point: RingMap; forall position: Nat;
+    monomialValue(point, variableMonomial(position)) = valueAt(point, numeral(position))
+proof
+  @generalize-point |
+    fix point: RingMap {
+      @generalize-position |
+        fix position: Nat {
+          @the-variable-vanishes |
+            vanishesFrom(variableMonomial(position), succNat(position))
+            [using specialize theVariableVanishesPastItsPosition(position)]
+          @the-value-is-the-partial-value |
+            monomialValue(point, variableMonomial(position)) =
+              partialValue(point, variableMonomial(position), succNat(position))
+            [using specialize theMonomialValueIsThePartialValue(point, variableMonomial(position),
+              succNat(position)) the-variable-vanishes]
+          @the-partial-value |
+            partialValue(point, variableMonomial(position), succNat(position)) =
+              valueAt(point, numeral(position))
+            [using specialize partialValueOfAVariableJustPastItsPosition(point, position)]
+          @conclusion-the-value-is-the-variable-value |
+            monomialValue(point, variableMonomial(position)) = valueAt(point, numeral(position))
+            [using chain the-value-is-the-partial-value the-partial-value]
+        }
+      @discharge-position |
+        forall position: Nat;
+          monomialValue(point, variableMonomial(position)) = valueAt(point, numeral(position))
+        [by generalize generalize-position]
+    }
+  @conclusion |
+    forall point: RingMap; forall position: Nat;
+      monomialValue(point, variableMonomial(position)) = valueAt(point, numeral(position))
+    [by generalize generalize-point]
+qed
