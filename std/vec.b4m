@@ -1,0 +1,996 @@
+// std/vec.b4m — VECTORS that carry their length: the n-tuples of scalars of a ring, at every n at
+// once.
+
+// `Vec` is a bag sort over the scalars of `std/ring.b4m`'s ring. `len(v)` is an oper, `entry(v, i)`
+// is the entry at the position i and is guarded on `i < len(v)`, so an entry past the end cannot be
+// written. The sum of two vectors is guarded on equal lengths, so a sum across two lengths cannot
+// be written. Entries are read through `ScalarSeq`, the scalar sequences of `std/ring/module.b4m`,
+// which are total: a vector is described by a sequence that agrees with it below its length.
+
+// `Vec` is the n-tuple theory at the scalars (`std/tuple.b4m`), and its three axioms are that
+// theory's extensionality and existence together with the fact that every vector's entries are
+// followed by some sequence. They are the construction of the vectors: no vector exists apart from
+// them.
+
+theory ring <<< "std/ring.b4m"
+theory module <<< "std/ring/module.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Scalar = ring.Ring
+
+oper addScalar = ring.add
+
+sort ScalarSeq = module.ScalarSeq
+
+oper atScalarSeq = module.atScalarSeq
+
+fact coefficientsWithPrescribedEntriesExist = module.coefficientsWithPrescribedEntriesExist
+
+// What this file proves:
+
+intheory aSumOfVectorsHasTheCommonLength
+intheory aSumOfVectorsAddsTheEntries
+
+sort Vec
+
+oper len(v: Vec) => Nat
+oper entry(v: Vec, i: Nat) => Scalar requires peano.lessThan(i, len(v))
+
+// Two vectors of one length whose entries agree at every position below it are equal.
+axiom vecExtensionality:
+  forall v, w: Vec;
+    len(v) = len(w) ->
+    (forall i: Nat;
+       peano.lessThan(i, len(v)) -> peano.lessThan(i, len(w)) -> entry(v, i) = entry(w, i)) ->
+    v = w
+
+// Every count and every scalar sequence is realized by a vector of that length that follows the
+// sequence.
+axiom vecExists:
+  forall n: Nat; forall s: ScalarSeq; exists v: Vec;
+    len(v) = n and (forall i: Nat; peano.lessThan(i, len(v)) -> entry(v, i) = atScalarSeq(s, i))
+
+// Every vector is followed by a scalar sequence: one that agrees with its entries below its length.
+axiom aSequenceFollowsAVec:
+  forall v: Vec; exists s: ScalarSeq; forall i: Nat;
+    peano.lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+
+// The sum of two vectors of one length has that length and, along any sequences that follow the
+// two, the sum of the sequences at every position below it. The statement reads the entries through
+// the sequences so that the sum is determined without reading an entry past the end of either.
+
+oper add(v: Vec, w: Vec) => Vec requires len(v) = len(w):
+  len(add(v, w)) = len(v) and
+    (forall first_seq, second_seq: ScalarSeq;
+       (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+       (forall i: Nat; peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+       forall i: Nat;
+         peano.lessThan(i, len(add(v, w))) ->
+         entry(add(v, w), i) = addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))).
+  existence: aSumOfVectorsExists,
+  uniqueness: aSumOfVectorsIsUnique
+
+// A sum exists: follow both vectors by sequences, add the sequences, and take the vector that
+// follows the sum sequence at the common length.
+lemma aSumOfVectorsExists:
+  forall v, w: Vec;
+    len(v) = len(w) ->
+    exists the_sum: Vec;
+      (len(the_sum) = len(v) and
+       (forall first_seq, second_seq: ScalarSeq;
+          (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+          (forall i: Nat; peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+          forall i: Nat;
+            peano.lessThan(i, len(the_sum)) ->
+            entry(the_sum, i) = addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @given-the-lengths-agree |
+            assume len(v) = len(w) {
+              @the-lengths-agree |
+                len(v) = len(w)
+                [by hypothesis given-the-lengths-agree]
+              @the-lengths-agree-flipped |
+                len(w) = len(v)
+                [by symmetry the-lengths-agree]
+              @a-sequence-following-v-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  peano.lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+                [using specialize aSequenceFollowsAVec(v)]
+              @a-sequence-following-w-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  peano.lessThan(i, len(w)) -> atScalarSeq(s, i) = entry(w, i)
+                [using specialize aSequenceFollowsAVec(w)]
+              @with-v-sequence-v-sequence |
+                unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                  @v-sequence-follows-v |
+                    forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(v_seq, i) = entry(v, i)
+                    [by hypothesis with-v-sequence-v-sequence]
+                  @with-w-sequence-w-sequence |
+                    unpack w_seq: ScalarSeq from a-sequence-following-w-exists {
+                      @w-sequence-follows-w |
+                        forall i: Nat;
+                          peano.lessThan(i, len(w)) -> atScalarSeq(w_seq, i) = entry(w, i)
+                        [by hypothesis with-w-sequence-w-sequence]
+                      @the-sum-sequence-exists |
+                        exists s: ScalarSeq; forall i: Nat;
+                          atScalarSeq(s, i) =
+                            addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                        [using instantiation coefficientsWithPrescribedEntriesExist(
+                          (fun i: Nat => addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))))]
+                      @with-sum-sequence-s |
+                        unpack s: ScalarSeq from the-sum-sequence-exists {
+                          @s-is-the-sum-sequence |
+                            forall i: Nat;
+                              atScalarSeq(s, i) =
+                                addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                            [by hypothesis with-sum-sequence-s]
+                          @a-vec-follows-s-exists |
+                            exists candidate: Vec;
+                              len(candidate) = len(v) and
+                              (forall i: Nat;
+                                 peano.lessThan(i, len(candidate)) ->
+                                 entry(candidate, i) = atScalarSeq(s, i))
+                            [using specialize vecExists(len(v), s)]
+                          @with-sum-candidate |
+                            unpack candidate: Vec from a-vec-follows-s-exists {
+                              @sum-follows-s |
+                                len(candidate) = len(v) and
+                                (forall i: Nat;
+                                   peano.lessThan(i, len(candidate)) ->
+                                   entry(candidate, i) = atScalarSeq(s, i))
+                                [by hypothesis with-sum-candidate]
+                              @sum-has-the-length-of-v |
+                                len(candidate) = len(v)
+                                [by and_lhs sum-follows-s]
+                              @sum-entries |
+                                forall i: Nat;
+                                  peano.lessThan(i, len(candidate)) ->
+                                  entry(candidate, i) = atScalarSeq(s, i)
+                                [by and_rhs sum-follows-s]
+                              @generalize-first-sequence |
+                                fix first_seq: ScalarSeq {
+                                  @generalize-second-sequence |
+                                    fix second_seq: ScalarSeq {
+                                      @given-first-sequence-follows-v |
+                                        assume (forall i: Nat;
+                                             peano.lessThan(i, len(v)) ->
+                                             atScalarSeq(first_seq, i) = entry(v, i)) {
+                                          @first-sequence-follows-v |
+                                            forall i: Nat;
+                                              peano.lessThan(i, len(v)) ->
+                                              atScalarSeq(first_seq, i) = entry(v, i)
+                                            [by hypothesis given-first-sequence-follows-v]
+                                          @given-second-sequence-follows-w |
+                                            assume (forall i: Nat;
+                                                 peano.lessThan(i, len(w)) ->
+                                                 atScalarSeq(second_seq, i) = entry(w, i)) {
+                                              @second-sequence-follows-w |
+                                                forall i: Nat;
+                                                  peano.lessThan(i, len(w)) ->
+                                                  atScalarSeq(second_seq, i) = entry(w, i)
+                                                [by hypothesis given-second-sequence-follows-w]
+                                              @generalize-i |
+                                                fix i: Nat {
+                                                  @given-i-is-below-sum |
+                                                    assume peano.lessThan(i, len(candidate)) {
+                                                      @i-is-below-sum |
+                                                        peano.lessThan(i, len(candidate))
+                                                        [by hypothesis given-i-is-below-sum]
+                                                      @i-is-below-v |
+                                                        peano.lessThan(i, len(v))
+                                                        [by rewrite sum-has-the-length-of-v i-is-below-sum]
+                                                      @i-is-below-w |
+                                                        peano.lessThan(i, len(w))
+                                                        [by rewrite the-lengths-agree-flipped i-is-below-v]
+                                                      @entry-of-sum |
+                                                        entry(candidate, i) = atScalarSeq(s, i)
+                                                        [using specialize sum-entries(i) i-is-below-sum]
+                                                      @s-at-i |
+                                                        atScalarSeq(s, i) =
+                                                          addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                                        [using specialize s-is-the-sum-sequence(i)]
+                                                      @first-sequence-at-i |
+                                                        atScalarSeq(first_seq, i) = entry(v, i)
+                                                        [using specialize first-sequence-follows-v(i) i-is-below-v]
+                                                      @v-sequence-at-i |
+                                                        atScalarSeq(v_seq, i) = entry(v, i)
+                                                        [using specialize v-sequence-follows-v(i) i-is-below-v]
+                                                      @second-sequence-at-i |
+                                                        atScalarSeq(second_seq, i) = entry(w, i)
+                                                        [using specialize second-sequence-follows-w(i) i-is-below-w]
+                                                      @w-sequence-at-i |
+                                                        atScalarSeq(w_seq, i) = entry(w, i)
+                                                        [using specialize w-sequence-follows-w(i) i-is-below-w]
+                                                      @conclusion-the-entry-of-sum-is-the-sum |
+                                                        entry(candidate, i) =
+                                                          addScalar(atScalarSeq(first_seq, i),
+                                                            atScalarSeq(second_seq, i))
+                                                        [using simplify first-sequence-at-i second-sequence-at-i
+                                                          v-sequence-at-i w-sequence-at-i entry-of-sum s-at-i]
+                                                    }
+                                                  @i-is-below-sum-implies-the-entry-of-sum-is-the-sum |
+                                                    peano.lessThan(i, len(candidate)) ->
+                                                    entry(candidate, i) =
+                                                      addScalar(atScalarSeq(first_seq, i),
+                                                        atScalarSeq(second_seq, i))
+                                                    [by discharge given-i-is-below-sum]
+                                                }
+                                              @conclusion-sum-sums-the-entries |
+                                                forall i: Nat;
+                                                  peano.lessThan(i, len(candidate)) ->
+                                                  entry(candidate, i) =
+                                                    addScalar(atScalarSeq(first_seq, i),
+                                                      atScalarSeq(second_seq, i))
+                                                [by generalize generalize-i]
+                                            }
+                                          @second-sequence-follows-w-implies-sum-sums-the-entries |
+                                            (forall i: Nat;
+                                               peano.lessThan(i, len(w)) ->
+                                               atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                            forall i: Nat;
+                                              peano.lessThan(i, len(candidate)) ->
+                                              entry(candidate, i) =
+                                                addScalar(atScalarSeq(first_seq, i),
+                                                  atScalarSeq(second_seq, i))
+                                            [by discharge given-second-sequence-follows-w]
+                                        }
+                                      @first-sequence-follows-v-implies-sum-sums-the-entries |
+                                        (forall i: Nat;
+                                           peano.lessThan(i, len(v)) ->
+                                           atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                        (forall i: Nat;
+                                           peano.lessThan(i, len(w)) ->
+                                           atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                        forall i: Nat;
+                                          peano.lessThan(i, len(candidate)) ->
+                                          entry(candidate, i) =
+                                            addScalar(atScalarSeq(first_seq, i),
+                                              atScalarSeq(second_seq, i))
+                                        [by discharge given-first-sequence-follows-v]
+                                    }
+                                  @discharge-second-sequence |
+                                    forall second_seq: ScalarSeq;
+                                      (forall i: Nat;
+                                         peano.lessThan(i, len(v)) ->
+                                         atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                      (forall i: Nat;
+                                         peano.lessThan(i, len(w)) ->
+                                         atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                      forall i: Nat;
+                                        peano.lessThan(i, len(candidate)) ->
+                                        entry(candidate, i) =
+                                          addScalar(atScalarSeq(first_seq, i),
+                                            atScalarSeq(second_seq, i))
+                                    [by generalize generalize-second-sequence]
+                                }
+                              @discharge-first-sequence |
+                                (forall first_seq, second_seq: ScalarSeq;
+                                   (forall i: Nat;
+                                      peano.lessThan(i, len(v)) ->
+                                      atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                   (forall i: Nat;
+                                      peano.lessThan(i, len(w)) ->
+                                      atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                   forall i: Nat;
+                                     peano.lessThan(i, len(candidate)) ->
+                                     entry(candidate, i) =
+                                       addScalar(atScalarSeq(first_seq, i),
+                                         atScalarSeq(second_seq, i)))
+                                [by generalize generalize-first-sequence]
+                              @sum-is-a-sum |
+                                (len(candidate) = len(v) and
+                                 (forall first_seq, second_seq: ScalarSeq;
+                                    (forall i: Nat;
+                                       peano.lessThan(i, len(v)) ->
+                                       atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                    (forall i: Nat;
+                                       peano.lessThan(i, len(w)) ->
+                                       atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                    forall i: Nat;
+                                      peano.lessThan(i, len(candidate)) ->
+                                      entry(candidate, i) =
+                                        addScalar(atScalarSeq(first_seq, i),
+                                          atScalarSeq(second_seq, i))))
+                                [by both sum-has-the-length-of-v discharge-first-sequence]
+                              @conclusion-sum-witnesses-the-sum |
+                                exists the_sum: Vec;
+                                  (len(the_sum) = len(v) and
+                                   (forall first_seq, second_seq: ScalarSeq;
+                                      (forall i: Nat;
+                                         peano.lessThan(i, len(v)) ->
+                                         atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                      (forall i: Nat;
+                                         peano.lessThan(i, len(w)) ->
+                                         atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                      forall i: Nat;
+                                        peano.lessThan(i, len(the_sum)) ->
+                                        entry(the_sum, i) =
+                                          addScalar(atScalarSeq(first_seq, i),
+                                            atScalarSeq(second_seq, i))))
+                                [by witness(candidate) sum-is-a-sum]
+                            }
+                          @conclusion-a-sum-exists-from-sum |
+                            exists the_sum: Vec;
+                              (len(the_sum) = len(v) and
+                               (forall first_seq, second_seq: ScalarSeq;
+                                  (forall i: Nat;
+                                     peano.lessThan(i, len(v)) ->
+                                     atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                  (forall i: Nat;
+                                     peano.lessThan(i, len(w)) ->
+                                     atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                  forall i: Nat;
+                                    peano.lessThan(i, len(the_sum)) ->
+                                    entry(the_sum, i) =
+                                      addScalar(atScalarSeq(first_seq, i),
+                                        atScalarSeq(second_seq, i))))
+                            [by unpacked with-sum-candidate]
+                        }
+                      @conclusion-a-sum-exists-from-s |
+                        exists the_sum: Vec;
+                          (len(the_sum) = len(v) and
+                           (forall first_seq, second_seq: ScalarSeq;
+                              (forall i: Nat;
+                                 peano.lessThan(i, len(v)) ->
+                                 atScalarSeq(first_seq, i) = entry(v, i)) ->
+                              (forall i: Nat;
+                                 peano.lessThan(i, len(w)) ->
+                                 atScalarSeq(second_seq, i) = entry(w, i)) ->
+                              forall i: Nat;
+                                peano.lessThan(i, len(the_sum)) ->
+                                entry(the_sum, i) =
+                                  addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+                        [by unpacked with-sum-sequence-s]
+                    }
+                  @conclusion-a-sum-exists-from-w-sequence |
+                    exists the_sum: Vec;
+                      (len(the_sum) = len(v) and
+                       (forall first_seq, second_seq: ScalarSeq;
+                          (forall i: Nat;
+                             peano.lessThan(i, len(v)) ->
+                             atScalarSeq(first_seq, i) = entry(v, i)) ->
+                          (forall i: Nat;
+                             peano.lessThan(i, len(w)) ->
+                             atScalarSeq(second_seq, i) = entry(w, i)) ->
+                          forall i: Nat;
+                            peano.lessThan(i, len(the_sum)) ->
+                            entry(the_sum, i) =
+                              addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+                    [by unpacked with-w-sequence-w-sequence]
+                }
+              @conclusion-a-sum-exists-from-v-sequence |
+                exists the_sum: Vec;
+                  (len(the_sum) = len(v) and
+                   (forall first_seq, second_seq: ScalarSeq;
+                      (forall i: Nat;
+                         peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                      (forall i: Nat;
+                         peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                      forall i: Nat;
+                        peano.lessThan(i, len(the_sum)) ->
+                        entry(the_sum, i) =
+                          addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+                [by unpacked with-v-sequence-v-sequence]
+            }
+          @the-lengths-agree-implies-a-sum-exists |
+            len(v) = len(w) ->
+            exists the_sum: Vec;
+              (len(the_sum) = len(v) and
+               (forall first_seq, second_seq: ScalarSeq;
+                  (forall i: Nat;
+                     peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                  (forall i: Nat;
+                     peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                  forall i: Nat;
+                    peano.lessThan(i, len(the_sum)) ->
+                    entry(the_sum, i) =
+                      addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+            [by discharge given-the-lengths-agree]
+        }
+      @discharge-w |
+        forall w: Vec;
+          len(v) = len(w) ->
+          exists the_sum: Vec;
+            (len(the_sum) = len(v) and
+             (forall first_seq, second_seq: ScalarSeq;
+                (forall i: Nat;
+                   peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                (forall i: Nat;
+                   peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                forall i: Nat;
+                  peano.lessThan(i, len(the_sum)) ->
+                  entry(the_sum, i) =
+                    addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec;
+      len(v) = len(w) ->
+      exists the_sum: Vec;
+        (len(the_sum) = len(v) and
+         (forall first_seq, second_seq: ScalarSeq;
+            (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+            (forall i: Nat;
+               peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+            forall i: Nat;
+              peano.lessThan(i, len(the_sum)) ->
+              entry(the_sum, i) = addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+    [by generalize generalize-v]
+qed
+
+// A sum is unique: it has the common length and its entries are read off the same sequences, so
+// extensionality applies.
+lemma aSumOfVectorsIsUnique:
+  forall v, w, first_sum, second_sum: Vec;
+    (len(first_sum) = len(v) and
+     (forall first_seq, second_seq: ScalarSeq;
+        (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+        (forall i: Nat; peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+        forall i: Nat;
+          peano.lessThan(i, len(first_sum)) ->
+          entry(first_sum, i) =
+            addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+    (len(second_sum) = len(v) and
+     (forall first_seq, second_seq: ScalarSeq;
+        (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+        (forall i: Nat; peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+        forall i: Nat;
+          peano.lessThan(i, len(second_sum)) ->
+          entry(second_sum, i) =
+            addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+    first_sum = second_sum
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @generalize-first-sum |
+            fix first_sum: Vec {
+              @generalize-second-sum |
+                fix second_sum: Vec {
+                  @given-first-sum-is-a-sum |
+                    assume (len(first_sum) = len(v) and
+                       (forall first_seq, second_seq: ScalarSeq;
+                          (forall i: Nat;
+                             peano.lessThan(i, len(v)) ->
+                             atScalarSeq(first_seq, i) = entry(v, i)) ->
+                          (forall i: Nat;
+                             peano.lessThan(i, len(w)) ->
+                             atScalarSeq(second_seq, i) = entry(w, i)) ->
+                          forall i: Nat;
+                            peano.lessThan(i, len(first_sum)) ->
+                            entry(first_sum, i) =
+                              addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) {
+                      @first-sum-is-a-sum |
+                        (len(first_sum) = len(v) and
+                         (forall first_seq, second_seq: ScalarSeq;
+                            (forall i: Nat;
+                               peano.lessThan(i, len(v)) ->
+                               atScalarSeq(first_seq, i) = entry(v, i)) ->
+                            (forall i: Nat;
+                               peano.lessThan(i, len(w)) ->
+                               atScalarSeq(second_seq, i) = entry(w, i)) ->
+                            forall i: Nat;
+                              peano.lessThan(i, len(first_sum)) ->
+                              entry(first_sum, i) =
+                                addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))))
+                        [by hypothesis given-first-sum-is-a-sum]
+                      @given-second-sum-is-a-sum |
+                        assume (len(second_sum) = len(v) and
+                           (forall first_seq, second_seq: ScalarSeq;
+                              (forall i: Nat;
+                                 peano.lessThan(i, len(v)) ->
+                                 atScalarSeq(first_seq, i) = entry(v, i)) ->
+                              (forall i: Nat;
+                                 peano.lessThan(i, len(w)) ->
+                                 atScalarSeq(second_seq, i) = entry(w, i)) ->
+                              forall i: Nat;
+                                peano.lessThan(i, len(second_sum)) ->
+                                entry(second_sum, i) =
+                                  addScalar(atScalarSeq(first_seq, i),
+                                    atScalarSeq(second_seq, i)))) {
+                          @second-sum-is-a-sum |
+                            (len(second_sum) = len(v) and
+                             (forall first_seq, second_seq: ScalarSeq;
+                                (forall i: Nat;
+                                   peano.lessThan(i, len(v)) ->
+                                   atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                (forall i: Nat;
+                                   peano.lessThan(i, len(w)) ->
+                                   atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                forall i: Nat;
+                                  peano.lessThan(i, len(second_sum)) ->
+                                  entry(second_sum, i) =
+                                    addScalar(atScalarSeq(first_seq, i),
+                                      atScalarSeq(second_seq, i))))
+                            [by hypothesis given-second-sum-is-a-sum]
+                          @first-length |
+                            len(first_sum) = len(v)
+                            [by and_lhs first-sum-is-a-sum]
+                          @first-entries |
+                            (forall first_seq, second_seq: ScalarSeq;
+                               (forall i: Nat;
+                                  peano.lessThan(i, len(v)) ->
+                                  atScalarSeq(first_seq, i) = entry(v, i)) ->
+                               (forall i: Nat;
+                                  peano.lessThan(i, len(w)) ->
+                                  atScalarSeq(second_seq, i) = entry(w, i)) ->
+                               forall i: Nat;
+                                 peano.lessThan(i, len(first_sum)) ->
+                                 entry(first_sum, i) =
+                                   addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))
+                            [by and_rhs first-sum-is-a-sum]
+                          @second-length |
+                            len(second_sum) = len(v)
+                            [by and_lhs second-sum-is-a-sum]
+                          @second-entries |
+                            (forall first_seq, second_seq: ScalarSeq;
+                               (forall i: Nat;
+                                  peano.lessThan(i, len(v)) ->
+                                  atScalarSeq(first_seq, i) = entry(v, i)) ->
+                               (forall i: Nat;
+                                  peano.lessThan(i, len(w)) ->
+                                  atScalarSeq(second_seq, i) = entry(w, i)) ->
+                               forall i: Nat;
+                                 peano.lessThan(i, len(second_sum)) ->
+                                 entry(second_sum, i) =
+                                   addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))
+                            [by and_rhs second-sum-is-a-sum]
+                          @second-length-flipped |
+                            len(v) = len(second_sum)
+                            [by symmetry second-length]
+                          @the-sums-have-one-length |
+                            len(first_sum) = len(second_sum)
+                            [using chain first-length second-length-flipped]
+                          @a-sequence-following-v-exists |
+                            exists s: ScalarSeq; forall i: Nat;
+                              peano.lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+                            [using specialize aSequenceFollowsAVec(v)]
+                          @a-sequence-following-w-exists |
+                            exists s: ScalarSeq; forall i: Nat;
+                              peano.lessThan(i, len(w)) -> atScalarSeq(s, i) = entry(w, i)
+                            [using specialize aSequenceFollowsAVec(w)]
+                          @with-v-sequence-v-sequence |
+                            unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                              @v-sequence-follows-v |
+                                forall i: Nat;
+                                  peano.lessThan(i, len(v)) -> atScalarSeq(v_seq, i) = entry(v, i)
+                                [by hypothesis with-v-sequence-v-sequence]
+                              @with-w-sequence-w-sequence |
+                                unpack w_seq: ScalarSeq from a-sequence-following-w-exists {
+                                  @w-sequence-follows-w |
+                                    forall i: Nat;
+                                      peano.lessThan(i, len(w)) ->
+                                      atScalarSeq(w_seq, i) = entry(w, i)
+                                    [by hypothesis with-w-sequence-w-sequence]
+                                  @first-sum-at-the-sequences |
+                                    forall i: Nat;
+                                      peano.lessThan(i, len(first_sum)) ->
+                                      entry(first_sum, i) =
+                                        addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                    [using specialize first-entries(v_seq, w_seq)
+                                      v-sequence-follows-v w-sequence-follows-w]
+                                  @second-sum-at-the-sequences |
+                                    forall i: Nat;
+                                      peano.lessThan(i, len(second_sum)) ->
+                                      entry(second_sum, i) =
+                                        addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                    [using specialize second-entries(v_seq, w_seq)
+                                      v-sequence-follows-v w-sequence-follows-w]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @given-i-is-below-the-first-sum |
+                                        assume peano.lessThan(i, len(first_sum)) {
+                                          @i-is-below-the-first-sum |
+                                            peano.lessThan(i, len(first_sum))
+                                            [by hypothesis given-i-is-below-the-first-sum]
+                                          @given-i-is-below-the-second-sum |
+                                            assume peano.lessThan(i, len(second_sum)) {
+                                              @i-is-below-the-second-sum |
+                                                peano.lessThan(i, len(second_sum))
+                                                [by hypothesis given-i-is-below-the-second-sum]
+                                              @first-entry-at-i |
+                                                entry(first_sum, i) =
+                                                  addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                                [using specialize first-sum-at-the-sequences(i)
+                                                  i-is-below-the-first-sum]
+                                              @second-entry-at-i |
+                                                entry(second_sum, i) =
+                                                  addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                                [using specialize second-sum-at-the-sequences(i)
+                                                  i-is-below-the-second-sum]
+                                              @second-entry-at-i-flipped |
+                                                addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i)) =
+                                                  entry(second_sum, i)
+                                                [by symmetry second-entry-at-i]
+                                              @conclusion-the-entries-agree |
+                                                entry(first_sum, i) = entry(second_sum, i)
+                                                [using chain first-entry-at-i second-entry-at-i-flipped]
+                                            }
+                                          @i-is-below-the-second-sum-implies-the-entries-agree |
+                                            peano.lessThan(i, len(second_sum)) ->
+                                            entry(first_sum, i) = entry(second_sum, i)
+                                            [by discharge given-i-is-below-the-second-sum]
+                                        }
+                                      @i-is-below-the-first-sum-implies-the-entries-agree |
+                                        peano.lessThan(i, len(first_sum)) ->
+                                        peano.lessThan(i, len(second_sum)) ->
+                                        entry(first_sum, i) = entry(second_sum, i)
+                                        [by discharge given-i-is-below-the-first-sum]
+                                    }
+                                  @discharge-i |
+                                    forall i: Nat;
+                                      peano.lessThan(i, len(first_sum)) ->
+                                      peano.lessThan(i, len(second_sum)) ->
+                                      entry(first_sum, i) = entry(second_sum, i)
+                                    [by generalize generalize-i]
+                                  @conclusion-the-sums-are-equal |
+                                    first_sum = second_sum
+                                    [using specialize vecExtensionality(first_sum, second_sum)
+                                      the-sums-have-one-length discharge-i]
+                                }
+                              @conclusion-the-sums-are-equal-from-the-w-sequence |
+                                first_sum = second_sum
+                                [by unpacked with-w-sequence-w-sequence]
+                            }
+                          @conclusion-the-sums-are-equal-from-the-sequences |
+                            first_sum = second_sum
+                            [by unpacked with-v-sequence-v-sequence]
+                        }
+                      @second-sum-is-a-sum-implies-the-sums-are-equal |
+                        (len(second_sum) = len(v) and
+                         (forall first_seq, second_seq: ScalarSeq;
+                            (forall i: Nat;
+                               peano.lessThan(i, len(v)) ->
+                               atScalarSeq(first_seq, i) = entry(v, i)) ->
+                            (forall i: Nat;
+                               peano.lessThan(i, len(w)) ->
+                               atScalarSeq(second_seq, i) = entry(w, i)) ->
+                            forall i: Nat;
+                              peano.lessThan(i, len(second_sum)) ->
+                              entry(second_sum, i) =
+                                addScalar(atScalarSeq(first_seq, i),
+                                  atScalarSeq(second_seq, i)))) ->
+                        first_sum = second_sum
+                        [by discharge given-second-sum-is-a-sum]
+                    }
+                  @first-sum-is-a-sum-implies-the-sums-are-equal |
+                    (len(first_sum) = len(v) and
+                     (forall first_seq, second_seq: ScalarSeq;
+                        (forall i: Nat;
+                           peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                        (forall i: Nat;
+                           peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                        forall i: Nat;
+                          peano.lessThan(i, len(first_sum)) ->
+                          entry(first_sum, i) =
+                            addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+                    (len(second_sum) = len(v) and
+                     (forall first_seq, second_seq: ScalarSeq;
+                        (forall i: Nat;
+                           peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                        (forall i: Nat;
+                           peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                        forall i: Nat;
+                          peano.lessThan(i, len(second_sum)) ->
+                          entry(second_sum, i) =
+                            addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+                    first_sum = second_sum
+                    [by discharge given-first-sum-is-a-sum]
+                }
+              @discharge-second-sum |
+                forall second_sum: Vec;
+                  (len(first_sum) = len(v) and
+                   (forall first_seq, second_seq: ScalarSeq;
+                      (forall i: Nat;
+                         peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                      (forall i: Nat;
+                         peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                      forall i: Nat;
+                        peano.lessThan(i, len(first_sum)) ->
+                        entry(first_sum, i) =
+                          addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+                  (len(second_sum) = len(v) and
+                   (forall first_seq, second_seq: ScalarSeq;
+                      (forall i: Nat;
+                         peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                      (forall i: Nat;
+                         peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                      forall i: Nat;
+                        peano.lessThan(i, len(second_sum)) ->
+                        entry(second_sum, i) =
+                          addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+                  first_sum = second_sum
+                [by generalize generalize-second-sum]
+            }
+          @discharge-first-sum |
+            forall first_sum, second_sum: Vec;
+              (len(first_sum) = len(v) and
+               (forall first_seq, second_seq: ScalarSeq;
+                  (forall i: Nat;
+                     peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                  (forall i: Nat;
+                     peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                  forall i: Nat;
+                    peano.lessThan(i, len(first_sum)) ->
+                    entry(first_sum, i) =
+                      addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+              (len(second_sum) = len(v) and
+               (forall first_seq, second_seq: ScalarSeq;
+                  (forall i: Nat;
+                     peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                  (forall i: Nat;
+                     peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                  forall i: Nat;
+                    peano.lessThan(i, len(second_sum)) ->
+                    entry(second_sum, i) =
+                      addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+              first_sum = second_sum
+            [by generalize generalize-first-sum]
+        }
+      @discharge-w |
+        forall w, first_sum, second_sum: Vec;
+          (len(first_sum) = len(v) and
+           (forall first_seq, second_seq: ScalarSeq;
+              (forall i: Nat;
+                 peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+              (forall i: Nat;
+                 peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+              forall i: Nat;
+                peano.lessThan(i, len(first_sum)) ->
+                entry(first_sum, i) =
+                  addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+          (len(second_sum) = len(v) and
+           (forall first_seq, second_seq: ScalarSeq;
+              (forall i: Nat;
+                 peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+              (forall i: Nat;
+                 peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+              forall i: Nat;
+                peano.lessThan(i, len(second_sum)) ->
+                entry(second_sum, i) =
+                  addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+          first_sum = second_sum
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w, first_sum, second_sum: Vec;
+      (len(first_sum) = len(v) and
+       (forall first_seq, second_seq: ScalarSeq;
+          (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+          (forall i: Nat; peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+          forall i: Nat;
+            peano.lessThan(i, len(first_sum)) ->
+            entry(first_sum, i) =
+              addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+      (len(second_sum) = len(v) and
+       (forall first_seq, second_seq: ScalarSeq;
+          (forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+          (forall i: Nat; peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+          forall i: Nat;
+            peano.lessThan(i, len(second_sum)) ->
+            entry(second_sum, i) =
+              addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))) ->
+      first_sum = second_sum
+    [by generalize generalize-v]
+qed
+
+// A sum of vectors of one length has that length.
+theorem aSumOfVectorsHasTheCommonLength:
+  forall v, w: Vec; len(v) = len(w) -> len(add(v, w)) = len(v)
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @given-the-lengths-agree |
+            assume len(v) = len(w) {
+              @the-lengths-agree |
+                len(v) = len(w)
+                [by hypothesis given-the-lengths-agree]
+              @the-sum-is-defined |
+                len(add(v, w)) = len(v) and
+                (forall first_seq, second_seq: ScalarSeq;
+                   (forall i: Nat;
+                      peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                   (forall i: Nat;
+                      peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                   forall i: Nat;
+                     peano.lessThan(i, len(add(v, w))) ->
+                     entry(add(v, w), i) =
+                       addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))
+                [using specialize definition(add)(v, w) the-lengths-agree]
+              @conclusion-the-sum-has-the-common-length |
+                len(add(v, w)) = len(v)
+                [by and_lhs the-sum-is-defined]
+            }
+          @the-lengths-agree-implies-the-sum-has-the-common-length |
+            len(v) = len(w) -> len(add(v, w)) = len(v)
+            [by discharge given-the-lengths-agree]
+        }
+      @discharge-w |
+        forall w: Vec; len(v) = len(w) -> len(add(v, w)) = len(v)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec; len(v) = len(w) -> len(add(v, w)) = len(v)
+    [by generalize generalize-v]
+qed
+
+// The entry of a sum of vectors of one length is the sum of the entries.
+theorem aSumOfVectorsAddsTheEntries:
+  forall v, w: Vec;
+    len(v) = len(w) ->
+    forall i: Nat;
+      peano.lessThan(i, len(v)) ->
+      peano.lessThan(i, len(w)) ->
+      peano.lessThan(i, len(add(v, w))) ->
+      entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @given-the-lengths-agree |
+            assume len(v) = len(w) {
+              @the-lengths-agree |
+                len(v) = len(w)
+                [by hypothesis given-the-lengths-agree]
+              @the-sum-is-defined |
+                len(add(v, w)) = len(v) and
+                (forall first_seq, second_seq: ScalarSeq;
+                   (forall i: Nat;
+                      peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                   (forall i: Nat;
+                      peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                   forall i: Nat;
+                     peano.lessThan(i, len(add(v, w))) ->
+                     entry(add(v, w), i) =
+                       addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i)))
+                [using specialize definition(add)(v, w) the-lengths-agree]
+              @the-sum-adds-the-sequences |
+                forall first_seq, second_seq: ScalarSeq;
+                  (forall i: Nat;
+                     peano.lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                  (forall i: Nat;
+                     peano.lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                  forall i: Nat;
+                    peano.lessThan(i, len(add(v, w))) ->
+                    entry(add(v, w), i) =
+                      addScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))
+                [by and_rhs the-sum-is-defined]
+              @a-sequence-following-v-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  peano.lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+                [using specialize aSequenceFollowsAVec(v)]
+              @a-sequence-following-w-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  peano.lessThan(i, len(w)) -> atScalarSeq(s, i) = entry(w, i)
+                [using specialize aSequenceFollowsAVec(w)]
+              @with-v-sequence-v-sequence |
+                unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                  @v-sequence-follows-v |
+                    forall i: Nat; peano.lessThan(i, len(v)) -> atScalarSeq(v_seq, i) = entry(v, i)
+                    [by hypothesis with-v-sequence-v-sequence]
+                  @with-w-sequence-w-sequence |
+                    unpack w_seq: ScalarSeq from a-sequence-following-w-exists {
+                      @w-sequence-follows-w |
+                        forall i: Nat;
+                          peano.lessThan(i, len(w)) -> atScalarSeq(w_seq, i) = entry(w, i)
+                        [by hypothesis with-w-sequence-w-sequence]
+                      @the-sum-at-the-sequences |
+                        forall i: Nat;
+                          peano.lessThan(i, len(add(v, w))) ->
+                          entry(add(v, w), i) =
+                            addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                        [using specialize the-sum-adds-the-sequences(v_seq, w_seq)
+                          v-sequence-follows-v w-sequence-follows-w]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-is-below-v |
+                            assume peano.lessThan(i, len(v)) {
+                              @i-is-below-v |
+                                peano.lessThan(i, len(v))
+                                [by hypothesis given-i-is-below-v]
+                              @given-i-is-below-w |
+                                assume peano.lessThan(i, len(w)) {
+                                  @i-is-below-w |
+                                    peano.lessThan(i, len(w))
+                                    [by hypothesis given-i-is-below-w]
+                                  @given-i-is-below-the-sum |
+                                    assume peano.lessThan(i, len(add(v, w))) {
+                                      @i-is-below-the-sum |
+                                        peano.lessThan(i, len(add(v, w)))
+                                        [by hypothesis given-i-is-below-the-sum]
+                                      @sum-entry-at-the-sequences |
+                                        entry(add(v, w), i) =
+                                          addScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                        [using specialize the-sum-at-the-sequences(i)
+                                          i-is-below-the-sum]
+                                      @v-sequence-at-i |
+                                        atScalarSeq(v_seq, i) = entry(v, i)
+                                        [using specialize v-sequence-follows-v(i) i-is-below-v]
+                                      @w-sequence-at-i |
+                                        atScalarSeq(w_seq, i) = entry(w, i)
+                                        [using specialize w-sequence-follows-w(i) i-is-below-w]
+                                      @conclusion-the-sum-entry-is-the-sum-of-the-entries |
+                                        entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                                        [using simplify sum-entry-at-the-sequences v-sequence-at-i
+                                          w-sequence-at-i]
+                                    }
+                                  @i-is-below-the-sum-implies-the-sum-entry-is-the-sum |
+                                    peano.lessThan(i, len(add(v, w))) ->
+                                    entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                                    [by discharge given-i-is-below-the-sum]
+                                }
+                              @i-is-below-w-implies-the-sum-entry-is-the-sum |
+                                peano.lessThan(i, len(w)) ->
+                                peano.lessThan(i, len(add(v, w))) ->
+                                entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                                [by discharge given-i-is-below-w]
+                            }
+                          @i-is-below-v-implies-the-sum-entry-is-the-sum |
+                            peano.lessThan(i, len(v)) ->
+                            peano.lessThan(i, len(w)) ->
+                            peano.lessThan(i, len(add(v, w))) ->
+                            entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                            [by discharge given-i-is-below-v]
+                        }
+                      @discharge-i |
+                        forall i: Nat;
+                          peano.lessThan(i, len(v)) ->
+                          peano.lessThan(i, len(w)) ->
+                          peano.lessThan(i, len(add(v, w))) ->
+                          entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                        [by generalize generalize-i]
+                    }
+                  @conclusion-the-entries-add-from-the-w-sequence |
+                    forall i: Nat;
+                      peano.lessThan(i, len(v)) ->
+                      peano.lessThan(i, len(w)) ->
+                      peano.lessThan(i, len(add(v, w))) ->
+                      entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                    [by unpacked with-w-sequence-w-sequence]
+                }
+              @conclusion-the-entries-add |
+                forall i: Nat;
+                  peano.lessThan(i, len(v)) ->
+                  peano.lessThan(i, len(w)) ->
+                  peano.lessThan(i, len(add(v, w))) ->
+                  entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+                [by unpacked with-v-sequence-v-sequence]
+            }
+          @the-lengths-agree-implies-the-entries-add |
+            len(v) = len(w) ->
+            forall i: Nat;
+              peano.lessThan(i, len(v)) ->
+              peano.lessThan(i, len(w)) ->
+              peano.lessThan(i, len(add(v, w))) ->
+              entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+            [by discharge given-the-lengths-agree]
+        }
+      @discharge-w |
+        forall w: Vec;
+          len(v) = len(w) ->
+          forall i: Nat;
+            peano.lessThan(i, len(v)) ->
+            peano.lessThan(i, len(w)) ->
+            peano.lessThan(i, len(add(v, w))) ->
+            entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec;
+      len(v) = len(w) ->
+      forall i: Nat;
+        peano.lessThan(i, len(v)) ->
+        peano.lessThan(i, len(w)) ->
+        peano.lessThan(i, len(add(v, w))) ->
+        entry(add(v, w), i) = addScalar(entry(v, i), entry(w, i))
+    [by generalize generalize-v]
+qed
