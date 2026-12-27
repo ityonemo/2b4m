@@ -33,9 +33,9 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology refactor; finite Galois theory; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
-| 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
-| 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
+| 1 | the ℝ/ℂ topology refactor; finite Galois theory; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory; the choice file |
+| 2 | measure and the Lebesgue integral; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
 Wave 0 is built (finite sums and products over a finite set, general topology and filters, subgroup index, roots of unity, commutative-ring laws, the real-analysis gaps, submodules as objects), so a dependency that names one of those is met.
@@ -317,6 +317,8 @@ go as far as possible with a choice-free route: a gauge (Henstock–Kurzweil) in
 on second-countable groups, and a Riesz-style integral from a positive functional on compactly
 supported continuous functions. If that route proves intractable the choiceful version carries the
 load.
+
+Waves: the choice file is wave 1 and depends on nothing; the measure entry waits on it. The gauge integral is wave 2, beside the Lebesgue integral, and depends on the real and complex topology refactor (compactness gives the tagged partitions subordinate to a gauge). The choice-free Haar and Riesz integrals are wave 3, beside Haar measure, and depend on general topology and filters (topological groups) and on normed and Banach spaces. The bridge entry of wave 4 waits on the gauge integral.
 
 - `std/choice.b4m`: three axioms, the axiom of choice, the well-ordering theorem (every set
   carries a well-order; named apart from the well-ordering of ℕ already in std) and Zorn's lemma.
