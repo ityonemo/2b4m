@@ -40,6 +40,12 @@ outside it and between its own sub-theories:
   A sub-theory's theorem that needs commutativity as well stays in the sub-theory, which
   imports the layer: an order (`std/monoid/ordering.b4m`'s `lessThanCancelRight`), a power, an
   element's order, a Klein four-group. The layer holds what needs commutativity alone.
+- **Exception — a SPECIALIZATION of the root.** A sub-theory that is the root under an extra
+  assumption, or with two of its sorts identified, is not forwarded: the root states none of
+  it, and a consumer imports the sub-theory directly, from inside the domain or outside it.
+  The commutative layers above are the first kind. `std/relation/homogeneous.b4m` is the
+  second: relations on one sort, a model of the two-sorted `std/relation.b4m`, which would
+  import its own model to forward it.
 - **Exception — what is not the root's EVERYDAY VOCABULARY.** A root speaks for one sort, and
   forwards what anyone reasoning about that sort reaches for: for ℤ, the order, divisibility
   and gcd. Two kinds of sub-theory fall outside that. The root need not forward them, and a
