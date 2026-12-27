@@ -217,7 +217,7 @@ The letters follow the literature's pairs:
 | `G`, `H` | two groups, the source and target of a homomorphism; a third is `K` |
 | `A`, `B` | two rings, the source and target of a homomorphism; a third is `C` |
 | `M`, `N` | two modules over one scalar ring; a third is `P`, and the target of a bilinear map is `X` |
-| `L`, `K` | a field and a subfield of it, the extension L/K; a field between them is `M` |
+| `L`, `K` | a field and a field embedded in it by an injective ring map, the extension L/K; a field between them is `M` |
 
 The table is not closed: any other pair that is common, well accepted and conventional in the
 literature for the structures at hand (`E`, `F` for an extension E/F; `V`, `W` for two vector
