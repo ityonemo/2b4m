@@ -166,7 +166,16 @@ A sort name is a noun phrase that ends in the noun saying what its elements are.
   consumer's own: `accessed.Sort`, `sized.Sort`, `indexed.Sort`, `counted.Sort`,
   `ordering.Sort`.
 - **A thing made of something is named after it, then what it is:** `RatPoly`, `RealSeq`,
-  `ZnPair`, `PointRelation`.
+  `ZnPair`.
+- **A specialization keeps its parent's names.** A theory that is its parent under an extra
+  assumption, or with two of the parent's sorts identified, invents no vocabulary for what the
+  parent already names. `std/group/abelian.b4m` speaks of `Group` and `op`.
+  `std/relation/homogeneous.b4m` models the two-sorted `std/relation.b4m` onto one sort, so it
+  must declare sorts of its own, and it gives them the parent's names: `Pair` and `Relation`,
+  with `pair`, `fst`, `snd`, `inRelation`, `relates` and the parent's fact names, so that its
+  model reads `pair.Pair: Pair`. The made-of rule and the plural of a carved-out sort do not
+  apply to a sort named this way. A new name is for what the specialization adds
+  (`opIsCommutative`, `reflexive`), and for nothing else unless the new word is truly needed.
 - **Notation stays as written**, after the carrier: `Zn`, `Rn`, `RStar`, `QStar`, `CStar`,
   `FStar`.
 - **The individuals a theory quantifies over are `Element`**: set members, function points, relation
