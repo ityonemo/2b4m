@@ -253,7 +253,7 @@ Built: the product, trace, block matrices, the algebra laws and the commutative 
 
 ## Then: std: the multivariate remainder
 
-Built: the monomial and polynomial products and their laws, the quotient, decomposition, the finite set of a box of exponents (so a support and a divisor set are finite by proof), induction over the monomial polynomials, and evaluation at a point with its values on a sum, a monomial polynomial and a product. Remaining: the evaluation of the zero polynomial, the unit polynomial and a variable, which make evaluation a ring homomorphism; a sum over a singleton and the uniqueness of a set sum exported at the ring layer of `std/set/monoid/ring.b4m`.
+Built: the monomial and polynomial products and their laws, the quotient, decomposition, the finite set of a box of exponents (so a support and a divisor set are finite by proof), induction over the monomial polynomials, and evaluation at a point with its values on a sum, a monomial polynomial and a product. Built since: the evaluation of zero, one, a variable, a negation, a difference, a scalar multiple and a power, and evaluation at a fixed point as a model of the ring homomorphism theory (`evaluation-homomorphism.b4m`, `evaluation-power.b4m`). Remaining, a design decision: substitution of polynomials for variables. `evaluate` takes points in the coefficient ring only, so a polynomial-valued point has no `evaluate`; substitution needs evaluation into an arbitrary commutative ring over the coefficients (algebras), which means a sum over a finite set in a target ring and an existence axiom for the evaluation map.
 
 ## Then: std: cyclotomic polynomials and the splitting remainder
 
@@ -301,6 +301,13 @@ The Krull topology, profinite groups, the cyclotomic character, and the decompos
 ## Then: engine: a short-form oper is not checked for the guards of the opers it applies
 
 Immediately after wave 1. Depends on: nothing. A short-form definition such as `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, and the same holds for an oper applied inside the clause of a definition block, recursive calls included, so a wrapper is sound only when every argument happens to lie in a refined sort (as the wrappers of `std/integer/residue/modulus-two.b4m` do). Reproduce it with the residue file's guarded `add`, decide whether the definition owes the guard of each guarded application in its body (as a theorem statement does), and add a case under `tests/cases/`. Then log the finding in `PAINPOINTS.md` with the next free number.
+
+## Then: engine: `--fast` and strict disagree on a model's shim lemma, and `by definition` on a parameterized definition
+
+Immediately after wave 1. Depends on: nothing. Two quirks reported by the multivariate agent (`std/ring/polynomial/multivariate/evaluation-homomorphism.b4m`), each to be reproduced with a minimal fixture before it is treated as a limitation (a red and a green fixture differing in one line, with what was varied noted):
+
+- A `using simplify` step inside a file-local lemma that discharges a model's `<-` obligation passes `--fast` and fails strict, because strict reaches the lemma only when the model is used. This breaks the `--fast`/strict agreement in the direction that `--fast` accepts and strict rejects; the cheatsheet allows that asymmetry only for a theorem checked by name that never reaches a broken law. Decide whether a model's discharging lemmas are demanded by a file check even when nothing uses the model.
+- `[by definition X]` on a definition with parameters fails with "the axiom derives forall …". The working forms are `[using specialize definition(X)(args)]` for one clause, or `[by definition(k) X]` into a local step and then a specialize. Decide whether `by definition X` should accept the instantiated use or the error should say which form to write.
 
 ## Then: std: matrices acting on vectors
 
