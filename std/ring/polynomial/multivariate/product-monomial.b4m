@@ -4,6 +4,10 @@
 // the divisor sum for the coefficient of `mul(a·b, q)` at a monomial `b·c`, the monomial `b`
 // divides the target with complement `c` and every other term has a zero first factor, so the
 // coefficient is `a` times `q`'s coefficient at `c`.
+//
+// At a monomial other than `b·c` the product of `a·b` with a second monomial polynomial `d·c` has
+// only zero terms, so that product is the monomial polynomial `(a·d)·(b·c)`
+// (`theProductOfMonomialPolynomialsIsAMonomialPolynomial`).
 
 theory product_laws <<< "std/ring/polynomial/multivariate/product-laws.b4m"
 theory product <<< "std/ring/polynomial/multivariate/product.b4m"
@@ -52,8 +56,11 @@ fact aRingSumOfZeroValuesIsZero = sums.aRingSumOfZeroValuesIsZero
 fact differenceSingletonMember = set.differenceSingletonMember
 fact addZeroLeftRing = ring.addZeroLeft
 fact mulZeroLeftRing = commutative.mulZeroLeft
+fact mulZeroRightRing = commutative.mulZeroRight
+fact polyExtensionality = multivariate.polyExtensionality
 
 intheory aMonomialMultipleReadsTheScaledCoefficient
+intheory theProductOfMonomialPolynomialsIsAMonomialPolynomial
 
 // The coefficient of the product of a monomial polynomial with a polynomial, at a multiple of its
 // monomial, is the scalar times the second factor's coefficient at the complement.
@@ -273,5 +280,282 @@ proof
     forall scalar: Ring; forall b: Monomial; forall c: Monomial; forall a: Monomial; forall q: Poly;
       (mulMonomial(b, c) = a) ->
       coeff(mul(monomial(scalar, b), q), a) = mulRing(scalar, coeff(q, c))
+    [by generalize generalize-scalar]
+qed
+
+// The coefficients agree at every monomial. At `b·c` the product reads the scaled coefficient. At
+// any other monomial every term of the divisor sum vanishes: a divisor other than `b` meets a zero
+// coefficient of the first factor, and `b` itself has a complement other than `c`, where the
+// second factor has a zero coefficient.
+theorem theProductOfMonomialPolynomialsIsAMonomialPolynomial:
+  forall scalar, other_scalar: Ring; forall b, c: Monomial;
+    mul(monomial(scalar, b), monomial(other_scalar, c)) =
+      monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))
+proof
+  @generalize-scalar |
+    fix scalar: Ring {
+      @generalize-other-scalar |
+        fix other_scalar: Ring {
+          @generalize-b |
+            fix b: Monomial {
+              @generalize-c |
+                fix c: Monomial {
+                  @generalize-a |
+                    fix a: Monomial {
+                      @a-is-the-product-or-not |
+                        a = mulMonomial(b, c) or (not (a = mulMonomial(b, c)))
+                        [using tautology]
+                      @when-a-is-the-product |
+                        assume a = mulMonomial(b, c) {
+                          @a-is-the-product |
+                            a = mulMonomial(b, c)
+                            [by hypothesis when-a-is-the-product]
+                          @the-product-of-b-and-c-is-itself |
+                            mulMonomial(b, c) = mulMonomial(b, c)
+                            [by reflexivity]
+                          @the-coefficient-at-the-product |
+                            coeff(mul(monomial(scalar, b), monomial(other_scalar, c)),
+                              mulMonomial(b, c)) =
+                              mulRing(scalar, coeff(monomial(other_scalar, c), c))
+                            [using specialize aMonomialMultipleReadsTheScaledCoefficient(scalar, b,
+                              c, mulMonomial(b, c), monomial(other_scalar, c))
+                              the-product-of-b-and-c-is-itself]
+                          @the-second-factor-at-c |
+                            coeff(monomial(other_scalar, c), c) = other_scalar
+                            [using specialize monomialCoeffAtItsMonomial(other_scalar, c)]
+                          @the-monomial-at-the-product |
+                            coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)),
+                              mulMonomial(b, c)) =
+                              mulRing(scalar, other_scalar)
+                            [using specialize monomialCoeffAtItsMonomial(
+                              mulRing(scalar, other_scalar), mulMonomial(b, c))]
+                          @the-coefficients-agree-at-the-product |
+                            coeff(mul(monomial(scalar, b), monomial(other_scalar, c)),
+                              mulMonomial(b, c)) =
+                              coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)),
+                                mulMonomial(b, c))
+                            [using simplify the-coefficient-at-the-product the-second-factor-at-c
+                              the-monomial-at-the-product]
+                          @conclusion-the-coefficients-agree-at-the-product |
+                            coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                              coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)), a)
+                            [by rewrite a-is-the-product the-coefficients-agree-at-the-product]
+                        }
+                      @when-a-is-not-the-product |
+                        assume not (a = mulMonomial(b, c)) {
+                          @a-is-not-the-product |
+                            not (a = mulMonomial(b, c))
+                            [by hypothesis when-a-is-not-the-product]
+                          @the-monomial-vanishes-at-a |
+                            coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)), a) =
+                              ZERO_RING
+                            [using specialize monomialCoeffElsewhere(mulRing(scalar, other_scalar),
+                              mulMonomial(b, c), a) a-is-not-the-product]
+                          @a-divisor-set-exists |
+                            exists Divisors: Set;
+                              isFinite(Divisors) and
+                              (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, a))
+                            [using specialize aDivisorSetExists(a)]
+                          @with-divisor-set-divisors |
+                            unpack Divisors: Set from a-divisor-set-exists {
+                              @the-divisor-facts |
+                                isFinite(Divisors) and
+                                (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, a))
+                                [by hypothesis with-divisor-set-divisors]
+                              @the-divisors-are-finite |
+                                isFinite(Divisors)
+                                [using tautology the-divisor-facts]
+                              @the-divisors-are-listed |
+                                forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, a)
+                                [using tautology the-divisor-facts]
+                              @a-summand-map-exists |
+                                exists f: RingMap;
+                                  isProductSummands(f, monomial(scalar, b),
+                                    monomial(other_scalar, c), a)
+                                [using specialize aProductSummandsExist(monomial(scalar, b),
+                                  monomial(other_scalar, c), a)]
+                              @with-summand-map-f |
+                                unpack f: RingMap from a-summand-map-exists {
+                                  @f-lists-the-terms |
+                                    isProductSummands(f, monomial(scalar, b),
+                                      monomial(other_scalar, c), a)
+                                    [by hypothesis with-summand-map-f]
+                                  @generalize-x |
+                                    fix x: Monomial {
+                                      @given-x-is-a-divisor |
+                                        assume member(x, Divisors) {
+                                          @x-is-a-divisor |
+                                            member(x, Divisors)
+                                            [by hypothesis given-x-is-a-divisor]
+                                          @x-divides-a |
+                                            dividesMonomial(x, a)
+                                            [using specialize aListedDivisorDivides(a, Divisors, x)
+                                              the-divisors-are-listed x-is-a-divisor]
+                                          @a-complement-of-x-exists |
+                                            exists completion: Monomial; mulMonomial(x, completion) = a
+                                            [using specialize theQuotientExists(a, x) x-divides-a]
+                                          @with-complement-completion |
+                                            unpack completion: Monomial from a-complement-of-x-exists {
+                                              @x-times-completion |
+                                                mulMonomial(x, completion) = a
+                                                [by hypothesis with-complement-completion]
+                                              @the-term-at-x |
+                                                valueAt(f, x) =
+                                                  mulRing(coeff(monomial(scalar, b), x),
+                                                    coeff(monomial(other_scalar, c), completion))
+                                                [using specialize aProductSummandReadsAnyComplement(
+                                                  monomial(scalar, b), monomial(other_scalar, c), a, f, x,
+                                                  completion) f-lists-the-terms x-times-completion]
+                                              @x-is-b-or-not |
+                                                x = b or (not (x = b))
+                                                [using tautology]
+                                              @when-x-is-b |
+                                                assume x = b {
+                                                  @x-is-b |
+                                                    x = b
+                                                    [by hypothesis when-x-is-b]
+                                                  @given-completion-is-c |
+                                                    assume completion = c {
+                                                      @completion-is-c |
+                                                        completion = c
+                                                        [by hypothesis given-completion-is-c]
+                                                      @b-times-completion |
+                                                        mulMonomial(b, completion) = a
+                                                        [by rewrite x-is-b x-times-completion]
+                                                      @b-times-c |
+                                                        mulMonomial(b, c) = a
+                                                        [by rewrite completion-is-c b-times-completion]
+                                                      @conclusion-b-times-c-flipped |
+                                                        a = mulMonomial(b, c)
+                                                        [by symmetry b-times-c]
+                                                    }
+                                                  @completion-is-c-implies-a-is-the-product |
+                                                    completion = c -> a = mulMonomial(b, c)
+                                                    [by discharge given-completion-is-c]
+                                                  @completion-is-not-c |
+                                                    not (completion = c)
+                                                    [using tautology completion-is-c-implies-a-is-the-product
+                                                      a-is-not-the-product]
+                                                  @the-second-factor-vanishes-at-completion |
+                                                    coeff(monomial(other_scalar, c), completion) = ZERO_RING
+                                                    [using specialize monomialCoeffElsewhere(other_scalar, c,
+                                                      completion) completion-is-not-c]
+                                                  @a-multiple-of-zero |
+                                                    mulRing(coeff(monomial(scalar, b), x), ZERO_RING) =
+                                                      ZERO_RING
+                                                    [using specialize mulZeroRightRing(
+                                                      coeff(monomial(scalar, b), x))]
+                                                  @conclusion-the-term-is-zero-at-b |
+                                                    valueAt(f, x) = ZERO_RING
+                                                    [using simplify the-term-at-x
+                                                      the-second-factor-vanishes-at-completion a-multiple-of-zero]
+                                                }
+                                              @when-x-is-not-b |
+                                                assume not (x = b) {
+                                                  @x-is-not-b |
+                                                    not (x = b)
+                                                    [by hypothesis when-x-is-not-b]
+                                                  @the-first-factor-vanishes-at-x |
+                                                    coeff(monomial(scalar, b), x) = ZERO_RING
+                                                    [using specialize monomialCoeffElsewhere(scalar, b, x)
+                                                      x-is-not-b]
+                                                  @the-zero-multiple |
+                                                    mulRing(ZERO_RING,
+                                                      coeff(monomial(other_scalar, c), completion)) =
+                                                      ZERO_RING
+                                                    [using specialize mulZeroLeftRing(
+                                                      coeff(monomial(other_scalar, c), completion))]
+                                                  @conclusion-the-term-is-zero-off-b |
+                                                    valueAt(f, x) = ZERO_RING
+                                                    [using simplify the-term-at-x the-first-factor-vanishes-at-x
+                                                      the-zero-multiple]
+                                                }
+                                              @conclusion-the-term-is-zero-at-completion |
+                                                valueAt(f, x) = ZERO_RING
+                                                [by common_conclusion x-is-b-or-not when-x-is-b
+                                                  when-x-is-not-b]
+                                            }
+                                          @conclusion-the-term-is-zero |
+                                            valueAt(f, x) = ZERO_RING
+                                            [by unpacked with-complement-completion]
+                                        }
+                                      @a-divisor-implies-its-term-is-zero |
+                                        member(x, Divisors) -> valueAt(f, x) = ZERO_RING
+                                        [by discharge given-x-is-a-divisor]
+                                    }
+                                  @discharge-x |
+                                    forall x: Monomial;
+                                      member(x, Divisors) -> valueAt(f, x) = ZERO_RING
+                                    [by generalize generalize-x]
+                                  @the-divisor-sum-is-zero |
+                                    setSum(Divisors, f) = ZERO_RING
+                                    [using specialize aRingSumOfZeroValuesIsZero(Divisors, f)
+                                      the-divisors-are-finite discharge-x]
+                                  @the-product-coefficient |
+                                    coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                                      setSum(Divisors, f)
+                                    [using specialize mulCoeff(monomial(scalar, b),
+                                      monomial(other_scalar, c), Divisors, a, f)
+                                      the-divisors-are-finite the-divisors-are-listed
+                                      f-lists-the-terms]
+                                  @conclusion-the-coefficients-agree-from-the-summand-map |
+                                    coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                                      coeff(
+                                        monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)),
+                                        a)
+                                    [using simplify the-product-coefficient the-divisor-sum-is-zero
+                                      the-monomial-vanishes-at-a]
+                                }
+                              @conclusion-the-coefficients-agree-from-the-divisors |
+                                coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                                  coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)),
+                                    a)
+                                [by unpacked with-summand-map-f]
+                            }
+                          @conclusion-the-coefficients-agree-off-the-product |
+                            coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                              coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)), a)
+                            [by unpacked with-divisor-set-divisors]
+                        }
+                      @conclusion-the-coefficients-agree-at-a |
+                        coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                          coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)), a)
+                        [by common_conclusion a-is-the-product-or-not when-a-is-the-product
+                          when-a-is-not-the-product]
+                    }
+                  @discharge-a |
+                    forall a: Monomial;
+                      coeff(mul(monomial(scalar, b), monomial(other_scalar, c)), a) =
+                        coeff(monomial(mulRing(scalar, other_scalar), mulMonomial(b, c)), a)
+                    [by generalize generalize-a]
+                  @conclusion-the-polynomials-are-equal |
+                    mul(monomial(scalar, b), monomial(other_scalar, c)) =
+                      monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))
+                    [using specialize polyExtensionality(
+                      mul(monomial(scalar, b), monomial(other_scalar, c)),
+                      monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))) discharge-a]
+                }
+              @discharge-c |
+                forall c: Monomial;
+                  mul(monomial(scalar, b), monomial(other_scalar, c)) =
+                    monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))
+                [by generalize generalize-c]
+            }
+          @discharge-b |
+            forall b, c: Monomial;
+              mul(monomial(scalar, b), monomial(other_scalar, c)) =
+                monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))
+            [by generalize generalize-b]
+        }
+      @discharge-other-scalar |
+        forall other_scalar: Ring; forall b, c: Monomial;
+          mul(monomial(scalar, b), monomial(other_scalar, c)) =
+            monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))
+        [by generalize generalize-other-scalar]
+    }
+  @conclusion |
+    forall scalar, other_scalar: Ring; forall b, c: Monomial;
+      mul(monomial(scalar, b), monomial(other_scalar, c)) =
+        monomial(mulRing(scalar, other_scalar), mulMonomial(b, c))
     [by generalize generalize-scalar]
 qed
