@@ -1,0 +1,1930 @@
+// std/mat/product.b4m — the PRODUCT of matrices: the entry at a row and a column is the finite
+// sum, over the shared index, of the products of the entries along the row and down the column.
+
+// `mul(first, second)` is guarded on the columns of the first equaling the rows of the second. Its
+// entry at the row i and the column j is `setSum` over the segment of the columns of the first of
+// a family of ring elements that reads the product of the entries at the numeral of each index.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory partial <<< "std/set/monoid/ring/partial.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+sort Element = element.Element
+sort Set = set.Set
+sort RingMap = ring.RingMap
+
+pred lessThan = peano.lessThan
+pred member = set.member
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper mulScalar = mat.mulScalar
+oper numeral = set.numeral
+oper segment = set.segment
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+
+fact equinumerousReflexive = set.equinumerousReflexive
+fact numeralInjective = set.numeralInjective
+fact matFromSpec = mat.matFromSpec
+fact matExtensionality = mat.matExtensionality
+fact segmentMember = set.segmentMember
+fact aRingMapOnADomainExists = partial.aRingMapOnADomainExists
+fact numeralInSegment = set.numeralInSegment
+fact theRingSumFollowsTheSummandOnTheSet = sums.theRingSumFollowsTheSummandOnTheSet
+
+macro numbersTheIndex(first, second, i, j, x, k) =
+  ((lessThan(i, rows(first)) and lessThan(k, cols(first))) and
+   (lessThan(k, rows(second)) and lessThan(j, cols(second))) and
+   x = numeral(k))
+macro summandAt(first, second, i, j, x, summand_value) =
+  (exists k: Nat;
+     numbersTheIndex(first, second, i, j, x, k) and
+     summand_value = mulScalar(entry(first, i, k), entry(second, k, j)))
+macro isSummands(f, first, second, i, j) =
+  (forall x: Element;
+     member(x, segment(cols(first))) -> summandAt(first, second, i, j, x, valueAt(f, x)))
+macro isTheSumOfSummands(first, second, i, j, a) =
+  (exists f: RingMap; isSummands(f, first, second, i, j) and a = setSum(segment(cols(first)), f))
+macro entriesAreTheSums(first, second, the_product) =
+  (forall i, j: Nat; forall f: RingMap;
+     lessThan(i, rows(the_product)) ->
+     lessThan(j, cols(the_product)) ->
+     isSummands(f, first, second, i, j) ->
+     entry(the_product, i, j) = setSum(segment(cols(first)), f))
+macro cellIsTheSum(first, second, i, j, a) =
+  (set.isFinite(segment(cols(first))) and isTheSumOfSummands(first, second, i, j, a))
+macro isAProduct(first, second, the_product) =
+  (cols(first) = rows(second) and
+   rows(the_product) = rows(first) and
+   cols(the_product) = cols(second) and
+   (set.isFinite(segment(cols(first))) and entriesAreTheSums(first, second, the_product)))
+
+// The product of two matrices whose inner sizes meet: its entry is the sum of a family of summands.
+
+oper mul(first: Mat, second: Mat) => Mat requires cols(first) = rows(second):
+  cols(first) = rows(second) and
+    rows(mul(first, second)) = rows(first) and
+    cols(mul(first, second)) = cols(second) and
+    (set.isFinite(segment(cols(first))) and entriesAreTheSums(first, second, mul(first, second))).
+  existence: aProductExists,
+  uniqueness: aProductIsUnique
+
+// What this file proves:
+
+intheory theSummandsExist
+intheory aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond
+intheory theEntryOfAProductIsTheSumOfItsSummands
+intheory aSummandAtAnIndexIsTheProductOfTheEntries
+
+// Each element of the segment of the columns has exactly one summand: the product of the entries at
+// the index it numbers.
+lemma aSummandHasOneValue:
+  forall first, second: Mat; forall i, j: Nat; forall x: Element;
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    cols(first) = rows(second) ->
+    member(x, segment(cols(first))) ->
+    exists summand_value: Scalar;
+      summandAt(first, second, i, j, x, summand_value) and
+      (forall other_value: Scalar;
+         summandAt(first, second, i, j, x, other_value) -> summand_value = other_value)
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-x |
+                    fix x: Element {
+                      @given-i-below |
+                        assume lessThan(i, rows(first)) {
+                          @i-below |
+                            lessThan(i, rows(first))
+                            [by hypothesis given-i-below]
+                          @given-j-below |
+                            assume lessThan(j, cols(second)) {
+                              @j-below |
+                                lessThan(j, cols(second))
+                                [by hypothesis given-j-below]
+                              @given-the-shapes-meet |
+                                assume (cols(first) = rows(second)) {
+                                  @the-shapes-meet |
+                                    cols(first) = rows(second)
+                                    [by hypothesis given-the-shapes-meet]
+                                  @given-x-is-a-member |
+                                    assume member(x, segment(cols(first))) {
+                                      @x-is-a-member |
+                                        member(x, segment(cols(first)))
+                                        [by hypothesis given-x-is-a-member]
+                                      @x-member-unfolds |
+                                        member(x, segment(cols(first))) iff
+                                        (exists k: Nat; lessThan(k, cols(first)) and x = numeral(k))
+                                        [using specialize segmentMember(cols(first), x)]
+                                      @an-index-exists |
+                                        exists k: Nat; lessThan(k, cols(first)) and x = numeral(k)
+                                        [using tautology x-member-unfolds x-is-a-member]
+                                      @with-the-index-chosen |
+                                        unpack chosen: Nat from an-index-exists {
+                                          @index-facts |
+                                            lessThan(chosen, cols(first)) and x = numeral(chosen)
+                                            [by hypothesis with-the-index-chosen]
+                                          @chosen-below-the-columns |
+                                            lessThan(chosen, cols(first))
+                                            [by and_lhs index-facts]
+                                          @x-numbers-chosen |
+                                            x = numeral(chosen)
+                                            [by and_rhs index-facts]
+                                          @chosen-below-the-rows |
+                                            lessThan(chosen, rows(second))
+                                            [by rewrite the-shapes-meet chosen-below-the-columns]
+                                          @chosen-first-guard |
+                                            lessThan(i, rows(first)) and lessThan(chosen, cols(first))
+                                            [by both i-below chosen-below-the-columns]
+                                          @chosen-second-guard |
+                                            lessThan(chosen, rows(second)) and lessThan(j, cols(second))
+                                            [by both chosen-below-the-rows j-below]
+                                          @chosen-both-guards |
+                                            (lessThan(i, rows(first)) and
+                                             lessThan(chosen, cols(first))) and
+                                            (lessThan(chosen, rows(second)) and
+                                             lessThan(j, cols(second)))
+                                            [by both chosen-first-guard chosen-second-guard]
+                                          @chosen-numbers-the-index |
+                                            numbersTheIndex(first, second, i, j, x, chosen)
+                                            [by both chosen-both-guards x-numbers-chosen]
+                                          @the-product-is-itself |
+                                            mulScalar(entry(first, i, chosen),
+                                              entry(second, chosen, j)) =
+                                              mulScalar(entry(first, i, chosen), entry(second, chosen, j))
+                                            [by reflexivity]
+                                          @the-numbered-product |
+                                            numbersTheIndex(first, second, i, j, x, chosen) and
+                                            mulScalar(entry(first, i, chosen),
+                                              entry(second, chosen, j)) =
+                                              mulScalar(entry(first, i, chosen), entry(second, chosen, j))
+                                            [by both chosen-numbers-the-index the-product-is-itself]
+                                          @the-product-is-a-summand |
+                                            summandAt(first, second, i, j, x,
+                                              mulScalar(entry(first, i, chosen),
+                                                entry(second, chosen, j)))
+                                            [by witness(chosen) the-numbered-product]
+                                          @generalize-other-value |
+                                            fix other_value: Scalar {
+                                              @given-other-is-a-summand |
+                                                assume summandAt(first, second, i, j, x, other_value) {
+                                                  @other-summand-exists |
+                                                    summandAt(first, second, i, j, x, other_value)
+                                                    [by hypothesis given-other-is-a-summand]
+                                                  @with-the-other-index |
+                                                    unpack other_index: Nat from other-summand-exists {
+                                                      @other-facts |
+                                                        numbersTheIndex(first, second, i, j, x, other_index) and
+                                                        other_value =
+                                                          mulScalar(entry(first, i, other_index),
+                                                            entry(second, other_index, j))
+                                                        [by hypothesis with-the-other-index]
+                                                      @other-is-numbered |
+                                                        numbersTheIndex(first, second, i, j, x, other_index)
+                                                        [by and_lhs other-facts]
+                                                      @other-value-is-the-product |
+                                                        other_value =
+                                                          mulScalar(entry(first, i, other_index),
+                                                            entry(second, other_index, j))
+                                                        [by and_rhs other-facts]
+                                                      @x-numbers-the-other-index |
+                                                        x = numeral(other_index)
+                                                        [by and_rhs other-is-numbered]
+                                                      @the-numerals-agree |
+                                                        numeral(chosen) = numeral(other_index)
+                                                        [by rewrite x-numbers-chosen x-numbers-the-other-index]
+                                                      @the-indices-agree |
+                                                        chosen = other_index
+                                                        [using specialize numeralInjective(chosen, other_index)
+                                                          the-numerals-agree]
+                                                      @other-first-guard |
+                                                        lessThan(i, rows(first)) and
+                                                        lessThan(other_index, cols(first))
+                                                        [using tautology other-is-numbered]
+                                                      @other-second-guard |
+                                                        lessThan(other_index, rows(second)) and
+                                                        lessThan(j, cols(second))
+                                                        [using tautology other-is-numbered]
+                                                      @the-products-agree |
+                                                        mulScalar(entry(first, i, chosen),
+                                                          entry(second, chosen, j)) =
+                                                          mulScalar(entry(first, i, other_index),
+                                                            entry(second, other_index, j))
+                                                        [by rewrite the-indices-agree]
+                                                      @conclusion-the-product-is-the-other-value |
+                                                        mulScalar(entry(first, i, chosen),
+                                                          entry(second, chosen, j)) =
+                                                          other_value
+                                                        [by rewrite other-value-is-the-product the-products-agree]
+                                                    }
+                                                  @conclusion-the-product-equals-the-other-value |
+                                                    mulScalar(entry(first, i, chosen),
+                                                      entry(second, chosen, j)) =
+                                                      other_value
+                                                    [by unpacked with-the-other-index]
+                                                }
+                                              @conclusion-other-is-a-summand-implies-the-conclusion |
+                                                summandAt(first, second, i, j, x, other_value) ->
+                                                (mulScalar(entry(first, i, chosen),
+                                                   entry(second, chosen, j)) =
+                                                   other_value)
+                                                [by discharge given-other-is-a-summand]
+                                            }
+                                          @discharge-other-value |
+                                            forall other_value: Scalar;
+                                              summandAt(first, second, i, j, x, other_value) ->
+                                              (mulScalar(entry(first, i, chosen),
+                                                 entry(second, chosen, j)) =
+                                                 other_value)
+                                            [by generalize generalize-other-value]
+                                          @the-product-is-the-summand |
+                                            summandAt(first, second, i, j, x,
+                                              mulScalar(entry(first, i, chosen),
+                                                entry(second, chosen, j))) and
+                                            (forall other_value: Scalar;
+                                               summandAt(first, second, i, j, x, other_value) ->
+                                               mulScalar(entry(first, i, chosen),
+                                                 entry(second, chosen, j)) =
+                                                 other_value)
+                                            [by both the-product-is-a-summand discharge-other-value]
+                                          @conclusion-the-summand-exists |
+                                            exists summand_value: Scalar;
+                                              summandAt(first, second, i, j, x, summand_value) and
+                                              (forall other_value: Scalar;
+                                                 summandAt(first, second, i, j, x, other_value) ->
+                                                 summand_value = other_value)
+                                            [by witness(
+                                              mulScalar(entry(first, i, chosen),
+                                                entry(second, chosen, j))) the-product-is-the-summand]
+                                        }
+                                      @conclusion-the-summand-exists-for-the-index |
+                                        exists summand_value: Scalar;
+                                          summandAt(first, second, i, j, x, summand_value) and
+                                          (forall other_value: Scalar;
+                                             summandAt(first, second, i, j, x, other_value) ->
+                                             summand_value = other_value)
+                                        [by unpacked with-the-index-chosen]
+                                    }
+                                  @conclusion-x-is-a-member-implies-the-conclusion |
+                                    member(x, segment(cols(first))) ->
+                                    (exists summand_value: Scalar;
+                                       summandAt(first, second, i, j, x, summand_value) and
+                                       (forall other_value: Scalar;
+                                          summandAt(first, second, i, j, x, other_value) ->
+                                          summand_value = other_value))
+                                    [by discharge given-x-is-a-member]
+                                }
+                              @conclusion-the-shapes-meet-implies-the-conclusion |
+                                (cols(first) = rows(second)) ->
+                                (member(x, segment(cols(first))) ->
+                                 (exists summand_value: Scalar;
+                                    summandAt(first, second, i, j, x, summand_value) and
+                                    (forall other_value: Scalar;
+                                       summandAt(first, second, i, j, x, other_value) ->
+                                       summand_value = other_value)))
+                                [by discharge given-the-shapes-meet]
+                            }
+                          @conclusion-j-below-implies-the-conclusion |
+                            lessThan(j, cols(second)) ->
+                            ((cols(first) = rows(second)) ->
+                             (member(x, segment(cols(first))) ->
+                              (exists summand_value: Scalar;
+                                 summandAt(first, second, i, j, x, summand_value) and
+                                 (forall other_value: Scalar;
+                                    summandAt(first, second, i, j, x, other_value) ->
+                                    summand_value = other_value))))
+                            [by discharge given-j-below]
+                        }
+                      @conclusion-i-below-implies-the-conclusion |
+                        lessThan(i, rows(first)) ->
+                        (lessThan(j, cols(second)) ->
+                         ((cols(first) = rows(second)) ->
+                          (member(x, segment(cols(first))) ->
+                           (exists summand_value: Scalar;
+                              summandAt(first, second, i, j, x, summand_value) and
+                              (forall other_value: Scalar;
+                                 summandAt(first, second, i, j, x, other_value) ->
+                                 summand_value = other_value)))))
+                        [by discharge given-i-below]
+                    }
+                  @conclusion-discharge-x |
+                    forall x: Element;
+                      lessThan(i, rows(first)) ->
+                      (lessThan(j, cols(second)) ->
+                       ((cols(first) = rows(second)) ->
+                        (member(x, segment(cols(first))) ->
+                         (exists summand_value: Scalar;
+                            summandAt(first, second, i, j, x, summand_value) and
+                            (forall other_value: Scalar;
+                               summandAt(first, second, i, j, x, other_value) ->
+                               summand_value = other_value)))))
+                    [by generalize generalize-x]
+                }
+              @conclusion-discharge-j |
+                forall j: Nat; forall x: Element;
+                  lessThan(i, rows(first)) ->
+                  (lessThan(j, cols(second)) ->
+                   ((cols(first) = rows(second)) ->
+                    (member(x, segment(cols(first))) ->
+                     (exists summand_value: Scalar;
+                        summandAt(first, second, i, j, x, summand_value) and
+                        (forall other_value: Scalar;
+                           summandAt(first, second, i, j, x, other_value) ->
+                           summand_value = other_value)))))
+                [by generalize generalize-j]
+            }
+          @conclusion-discharge-i |
+            forall i: Nat; forall j: Nat; forall x: Element;
+              lessThan(i, rows(first)) ->
+              (lessThan(j, cols(second)) ->
+               ((cols(first) = rows(second)) ->
+                (member(x, segment(cols(first))) ->
+                 (exists summand_value: Scalar;
+                    summandAt(first, second, i, j, x, summand_value) and
+                    (forall other_value: Scalar;
+                       summandAt(first, second, i, j, x, other_value) ->
+                       summand_value = other_value)))))
+            [by generalize generalize-i]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat; forall i: Nat; forall j: Nat; forall x: Element;
+          lessThan(i, rows(first)) ->
+          (lessThan(j, cols(second)) ->
+           ((cols(first) = rows(second)) ->
+            (member(x, segment(cols(first))) ->
+             (exists summand_value: Scalar;
+                summandAt(first, second, i, j, x, summand_value) and
+                (forall other_value: Scalar;
+                   summandAt(first, second, i, j, x, other_value) ->
+                   summand_value = other_value)))))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat; forall i: Nat; forall j: Nat; forall x: Element;
+      lessThan(i, rows(first)) ->
+      (lessThan(j, cols(second)) ->
+       ((cols(first) = rows(second)) ->
+        (member(x, segment(cols(first))) ->
+         (exists summand_value: Scalar;
+            summandAt(first, second, i, j, x, summand_value) and
+            (forall other_value: Scalar;
+               summandAt(first, second, i, j, x, other_value) -> summand_value = other_value)))))
+    [by generalize generalize-first]
+qed
+
+// A segment is finite.
+lemma aSegmentIsFinite: forall n: Nat; set.isFinite(segment(n))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-segment-is-equinumerous-with-itself |
+        set.equinumerous(segment(n), segment(n))
+        [using specialize equinumerousReflexive(segment(n))]
+      @conclusion-the-segment-is-finite |
+        set.isFinite(segment(n))
+        [by witness(n) the-segment-is-equinumerous-with-itself]
+    }
+  @conclusion |
+    forall n: Nat; set.isFinite(segment(n))
+    [by generalize generalize-n]
+qed
+
+// A family of summands for the product at a row and a column exists.
+theorem theSummandsExist:
+  forall first, second: Mat; forall i, j: Nat;
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    cols(first) = rows(second) ->
+    exists f: RingMap; isSummands(f, first, second, i, j)
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-i-below |
+                    assume lessThan(i, rows(first)) {
+                      @i-below |
+                        lessThan(i, rows(first))
+                        [by hypothesis given-i-below]
+                      @given-j-below |
+                        assume lessThan(j, cols(second)) {
+                          @j-below |
+                            lessThan(j, cols(second))
+                            [by hypothesis given-j-below]
+                          @given-the-shapes-meet |
+                            assume (cols(first) = rows(second)) {
+                              @the-shapes-meet |
+                                cols(first) = rows(second)
+                                [by hypothesis given-the-shapes-meet]
+                              @generalize-every-member-has-one-summand |
+                                fix x: Element {
+                                  @given-x-is-a-member |
+                                    assume member(x, segment(cols(first))) {
+                                      @x-is-a-member |
+                                        member(x, segment(cols(first)))
+                                        [by hypothesis given-x-is-a-member]
+                                      @conclusion-the-summand-at-x |
+                                        exists summand_value: Scalar;
+                                          summandAt(first, second, i, j, x, summand_value) and
+                                          (forall other_value: Scalar;
+                                             summandAt(first, second, i, j, x, other_value) ->
+                                             summand_value = other_value)
+                                        [using specialize aSummandHasOneValue(first, second, i, j,
+                                          x) i-below j-below the-shapes-meet x-is-a-member]
+                                    }
+                                  @conclusion-x-is-a-member-implies-the-conclusion |
+                                    member(x, segment(cols(first))) ->
+                                    (exists summand_value: Scalar;
+                                       summandAt(first, second, i, j, x, summand_value) and
+                                       (forall other_value: Scalar;
+                                          summandAt(first, second, i, j, x, other_value) ->
+                                          summand_value = other_value))
+                                    [by discharge given-x-is-a-member]
+                                }
+                              @every-member-has-one-summand |
+                                forall x: Element;
+                                  member(x, segment(cols(first))) ->
+                                  (exists summand_value: Scalar;
+                                     summandAt(first, second, i, j, x, summand_value) and
+                                     (forall other_value: Scalar;
+                                        summandAt(first, second, i, j, x, other_value) ->
+                                        summand_value = other_value))
+                                [by generalize generalize-every-member-has-one-summand]
+                              @conclusion-the-summands-exist |
+                                exists f: RingMap; isSummands(f, first, second, i, j)
+                                [using instantiation aRingMapOnADomainExists(
+                                  (fun y: Element => member(y, segment(cols(first)))),
+                                  (fun y: Element, value: Scalar =>
+                                     summandAt(first, second, i, j, y, value)))
+                                  every-member-has-one-summand]
+                            }
+                          @conclusion-the-shapes-meet-implies-the-conclusion |
+                            (cols(first) = rows(second)) ->
+                            (exists f: RingMap; isSummands(f, first, second, i, j))
+                            [by discharge given-the-shapes-meet]
+                        }
+                      @conclusion-j-below-implies-the-conclusion |
+                        lessThan(j, cols(second)) ->
+                        ((cols(first) = rows(second)) ->
+                         (exists f: RingMap; isSummands(f, first, second, i, j)))
+                        [by discharge given-j-below]
+                    }
+                  @conclusion-i-below-implies-the-conclusion |
+                    lessThan(i, rows(first)) ->
+                    (lessThan(j, cols(second)) ->
+                     ((cols(first) = rows(second)) ->
+                      (exists f: RingMap; isSummands(f, first, second, i, j))))
+                    [by discharge given-i-below]
+                }
+              @conclusion-discharge-j |
+                forall j: Nat;
+                  lessThan(i, rows(first)) ->
+                  (lessThan(j, cols(second)) ->
+                   ((cols(first) = rows(second)) ->
+                    (exists f: RingMap; isSummands(f, first, second, i, j))))
+                [by generalize generalize-j]
+            }
+          @conclusion-discharge-i |
+            forall i: Nat; forall j: Nat;
+              lessThan(i, rows(first)) ->
+              (lessThan(j, cols(second)) ->
+               ((cols(first) = rows(second)) ->
+                (exists f: RingMap; isSummands(f, first, second, i, j))))
+            [by generalize generalize-i]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat; forall i: Nat; forall j: Nat;
+          lessThan(i, rows(first)) ->
+          (lessThan(j, cols(second)) ->
+           ((cols(first) = rows(second)) ->
+            (exists f: RingMap; isSummands(f, first, second, i, j))))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat; forall i: Nat; forall j: Nat;
+      lessThan(i, rows(first)) ->
+      (lessThan(j, cols(second)) ->
+       ((cols(first) = rows(second)) -> (exists f: RingMap; isSummands(f, first, second, i, j))))
+    [by generalize generalize-first]
+qed
+
+// Two families of summands for one product entry have the one sum over the segment of the columns.
+lemma theSummandSumsAgree:
+  forall first, second: Mat; forall i, j: Nat; forall f, g: RingMap;
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    cols(first) = rows(second) ->
+    isSummands(f, first, second, i, j) ->
+    isSummands(g, first, second, i, j) ->
+    setSum(segment(cols(first)), f) = setSum(segment(cols(first)), g)
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-f |
+                    fix f: RingMap {
+                      @generalize-g |
+                        fix g: RingMap {
+                          @given-i-below |
+                            assume lessThan(i, rows(first)) {
+                              @i-below |
+                                lessThan(i, rows(first))
+                                [by hypothesis given-i-below]
+                              @given-j-below |
+                                assume lessThan(j, cols(second)) {
+                                  @j-below |
+                                    lessThan(j, cols(second))
+                                    [by hypothesis given-j-below]
+                                  @given-the-shapes-meet |
+                                    assume (cols(first) = rows(second)) {
+                                      @the-shapes-meet |
+                                        cols(first) = rows(second)
+                                        [by hypothesis given-the-shapes-meet]
+                                      @given-f-is-summands |
+                                        assume isSummands(f, first, second, i, j) {
+                                          @f-is-summands |
+                                            isSummands(f, first, second, i, j)
+                                            [by hypothesis given-f-is-summands]
+                                          @given-g-is-summands |
+                                            assume isSummands(g, first, second, i, j) {
+                                              @g-is-summands |
+                                                isSummands(g, first, second, i, j)
+                                                [by hypothesis given-g-is-summands]
+                                              @the-segment-is-finite |
+                                                set.isFinite(segment(cols(first)))
+                                                [using specialize aSegmentIsFinite(cols(first))]
+                                              @generalize-a |
+                                                fix a: Element {
+                                                  @given-a-is-a-member |
+                                                    assume member(a, segment(cols(first))) {
+                                                      @a-is-a-member |
+                                                        member(a, segment(cols(first)))
+                                                        [by hypothesis given-a-is-a-member]
+                                                      @the-summand-at-a-exists |
+                                                        exists summand_value: Scalar;
+                                                          summandAt(first, second, i, j, a, summand_value) and
+                                                          (forall other_value: Scalar;
+                                                             summandAt(first, second, i, j, a, other_value) ->
+                                                             summand_value = other_value)
+                                                        [using specialize aSummandHasOneValue(first, second, i, j,
+                                                          a) i-below j-below the-shapes-meet a-is-a-member]
+                                                      @f-summand-at-a-if-a-member |
+                                                        member(a, segment(cols(first))) ->
+                                                        summandAt(first, second, i, j, a, valueAt(f, a))
+                                                        [by apply_at(a) f-is-summands]
+                                                      @f-summand-at-a |
+                                                        summandAt(first, second, i, j, a, valueAt(f, a))
+                                                        [by modus_ponens f-summand-at-a-if-a-member a-is-a-member]
+                                                      @g-summand-at-a-if-a-member |
+                                                        member(a, segment(cols(first))) ->
+                                                        summandAt(first, second, i, j, a, valueAt(g, a))
+                                                        [by apply_at(a) g-is-summands]
+                                                      @g-summand-at-a |
+                                                        summandAt(first, second, i, j, a, valueAt(g, a))
+                                                        [by modus_ponens g-summand-at-a-if-a-member a-is-a-member]
+                                                      @with-the-value-summand-value |
+                                                        unpack summand_value: Scalar from the-summand-at-a-exists {
+                                                          @the-value-facts |
+                                                            summandAt(first, second, i, j, a, summand_value) and
+                                                            (forall other_value: Scalar;
+                                                               summandAt(first, second, i, j, a, other_value) ->
+                                                               summand_value = other_value)
+                                                            [by hypothesis with-the-value-summand-value]
+                                                          @the-value-is-unique |
+                                                            forall other_value: Scalar;
+                                                              summandAt(first, second, i, j, a, other_value) ->
+                                                              summand_value = other_value
+                                                            [by and_rhs the-value-facts]
+                                                          @the-value-is-f-if-a-summand |
+                                                            summandAt(first, second, i, j, a, valueAt(f, a)) ->
+                                                            summand_value = valueAt(f, a)
+                                                            [by apply_at(valueAt(f, a)) the-value-is-unique]
+                                                          @the-value-is-g-if-a-summand |
+                                                            summandAt(first, second, i, j, a, valueAt(g, a)) ->
+                                                            summand_value = valueAt(g, a)
+                                                            [by apply_at(valueAt(g, a)) the-value-is-unique]
+                                                          @the-value-is-f |
+                                                            summand_value = valueAt(f, a)
+                                                            [by modus_ponens the-value-is-f-if-a-summand f-summand-at-a]
+                                                          @the-value-is-g |
+                                                            summand_value = valueAt(g, a)
+                                                            [by modus_ponens the-value-is-g-if-a-summand g-summand-at-a]
+                                                          @conclusion-the-values-agree |
+                                                            valueAt(f, a) = valueAt(g, a)
+                                                            [by rewrite the-value-is-f the-value-is-g]
+                                                        }
+                                                      @conclusion-the-values-agree |
+                                                        valueAt(f, a) = valueAt(g, a)
+                                                        [by unpacked with-the-value-summand-value]
+                                                    }
+                                                  @conclusion-a-is-a-member-implies-the-conclusion |
+                                                    member(a, segment(cols(first))) ->
+                                                    (valueAt(f, a) = valueAt(g, a))
+                                                    [by discharge given-a-is-a-member]
+                                                }
+                                              @discharge-a |
+                                                forall a: Element;
+                                                  member(a, segment(cols(first))) ->
+                                                  (valueAt(f, a) = valueAt(g, a))
+                                                [by generalize generalize-a]
+                                              @conclusion-the-sums-agree |
+                                                setSum(segment(cols(first)), f) =
+                                                  setSum(segment(cols(first)), g)
+                                                [using specialize theRingSumFollowsTheSummandOnTheSet(
+                                                  segment(cols(first)), f, g) the-segment-is-finite
+                                                  discharge-a]
+                                            }
+                                          @conclusion-g-is-summands-implies-the-conclusion |
+                                            isSummands(g, first, second, i, j) ->
+                                            (setSum(segment(cols(first)), f) =
+                                               setSum(segment(cols(first)), g))
+                                            [by discharge given-g-is-summands]
+                                        }
+                                      @conclusion-f-is-summands-implies-the-conclusion |
+                                        isSummands(f, first, second, i, j) ->
+                                        (isSummands(g, first, second, i, j) ->
+                                         (setSum(segment(cols(first)), f) =
+                                            setSum(segment(cols(first)), g)))
+                                        [by discharge given-f-is-summands]
+                                    }
+                                  @conclusion-the-shapes-meet-implies-the-conclusion |
+                                    (cols(first) = rows(second)) ->
+                                    (isSummands(f, first, second, i, j) ->
+                                     (isSummands(g, first, second, i, j) ->
+                                      (setSum(segment(cols(first)), f) =
+                                         setSum(segment(cols(first)), g))))
+                                    [by discharge given-the-shapes-meet]
+                                }
+                              @conclusion-j-below-implies-the-conclusion |
+                                lessThan(j, cols(second)) ->
+                                ((cols(first) = rows(second)) ->
+                                 (isSummands(f, first, second, i, j) ->
+                                  (isSummands(g, first, second, i, j) ->
+                                   (setSum(segment(cols(first)), f) =
+                                      setSum(segment(cols(first)), g)))))
+                                [by discharge given-j-below]
+                            }
+                          @conclusion-i-below-implies-the-conclusion |
+                            lessThan(i, rows(first)) ->
+                            (lessThan(j, cols(second)) ->
+                             ((cols(first) = rows(second)) ->
+                              (isSummands(f, first, second, i, j) ->
+                               (isSummands(g, first, second, i, j) ->
+                                (setSum(segment(cols(first)), f) =
+                                   setSum(segment(cols(first)), g))))))
+                            [by discharge given-i-below]
+                        }
+                      @conclusion-discharge-g |
+                        forall g: RingMap;
+                          lessThan(i, rows(first)) ->
+                          (lessThan(j, cols(second)) ->
+                           ((cols(first) = rows(second)) ->
+                            (isSummands(f, first, second, i, j) ->
+                             (isSummands(g, first, second, i, j) ->
+                              (setSum(segment(cols(first)), f) =
+                                 setSum(segment(cols(first)), g))))))
+                        [by generalize generalize-g]
+                    }
+                  @conclusion-discharge-f |
+                    forall f: RingMap; forall g: RingMap;
+                      lessThan(i, rows(first)) ->
+                      (lessThan(j, cols(second)) ->
+                       ((cols(first) = rows(second)) ->
+                        (isSummands(f, first, second, i, j) ->
+                         (isSummands(g, first, second, i, j) ->
+                          (setSum(segment(cols(first)), f) = setSum(segment(cols(first)), g))))))
+                    [by generalize generalize-f]
+                }
+              @conclusion-discharge-j |
+                forall j: Nat; forall f: RingMap; forall g: RingMap;
+                  lessThan(i, rows(first)) ->
+                  (lessThan(j, cols(second)) ->
+                   ((cols(first) = rows(second)) ->
+                    (isSummands(f, first, second, i, j) ->
+                     (isSummands(g, first, second, i, j) ->
+                      (setSum(segment(cols(first)), f) = setSum(segment(cols(first)), g))))))
+                [by generalize generalize-j]
+            }
+          @conclusion-discharge-i |
+            forall i: Nat; forall j: Nat; forall f: RingMap; forall g: RingMap;
+              lessThan(i, rows(first)) ->
+              (lessThan(j, cols(second)) ->
+               ((cols(first) = rows(second)) ->
+                (isSummands(f, first, second, i, j) ->
+                 (isSummands(g, first, second, i, j) ->
+                  (setSum(segment(cols(first)), f) = setSum(segment(cols(first)), g))))))
+            [by generalize generalize-i]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat; forall i: Nat; forall j: Nat; forall f: RingMap; forall g: RingMap;
+          lessThan(i, rows(first)) ->
+          (lessThan(j, cols(second)) ->
+           ((cols(first) = rows(second)) ->
+            (isSummands(f, first, second, i, j) ->
+             (isSummands(g, first, second, i, j) ->
+              (setSum(segment(cols(first)), f) = setSum(segment(cols(first)), g))))))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat; forall i: Nat; forall j: Nat; forall f: RingMap;
+    forall g: RingMap;
+      lessThan(i, rows(first)) ->
+      (lessThan(j, cols(second)) ->
+       ((cols(first) = rows(second)) ->
+        (isSummands(f, first, second, i, j) ->
+         (isSummands(g, first, second, i, j) ->
+          (setSum(segment(cols(first)), f) = setSum(segment(cols(first)), g))))))
+    [by generalize generalize-first]
+qed
+
+// A product exists: the rule that reads, at each cell, the sum of a family of summands gives each
+// cell one value, so `matFromSpec` supplies a matrix of the shape that follows it.
+lemma aProductExists:
+  forall first, second: Mat;
+    cols(first) = rows(second) -> exists the_product: Mat; isAProduct(first, second, the_product)
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @given-the-shapes-meet |
+            assume (cols(first) = rows(second)) {
+              @the-shapes-meet |
+                cols(first) = rows(second)
+                [by hypothesis given-the-shapes-meet]
+              @the-segment-is-finite |
+                set.isFinite(segment(cols(first)))
+                [using specialize aSegmentIsFinite(cols(first))]
+              @the-schema |
+                forall m, n: Nat;
+                  (forall i, j: Nat;
+                     lessThan(i, m) ->
+                     lessThan(j, n) ->
+                     exists a: Scalar;
+                       cellIsTheSum(first, second, i, j, a) and
+                       (forall a2: Scalar; cellIsTheSum(first, second, i, j, a2) -> a = a2)) ->
+                  exists the_matrix: Mat;
+                    rows(the_matrix) = m and
+                    cols(the_matrix) = n and
+                    (forall i, j: Nat;
+                       lessThan(i, rows(the_matrix)) ->
+                       lessThan(j, cols(the_matrix)) ->
+                       cellIsTheSum(first, second, i, j, entry(the_matrix, i, j)))
+                [using instantiation matFromSpec(
+                  (fun i, j: Nat, a: Scalar => cellIsTheSum(first, second, i, j, a)))]
+              @generalize-every-cell-has-one-value |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-i-below |
+                        assume lessThan(i, rows(first)) {
+                          @i-below |
+                            lessThan(i, rows(first))
+                            [by hypothesis given-i-below]
+                          @given-j-below |
+                            assume lessThan(j, cols(second)) {
+                              @j-below |
+                                lessThan(j, cols(second))
+                                [by hypothesis given-j-below]
+                              @the-summands-exists |
+                                exists f: RingMap; isSummands(f, first, second, i, j)
+                                [using specialize theSummandsExist(first, second, i, j) i-below
+                                  j-below the-shapes-meet]
+                              @with-the-first-summands |
+                                unpack first_summands: RingMap from the-summands-exists {
+                                  @first-summands-are-summands |
+                                    isSummands(first_summands, first, second, i, j)
+                                    [by hypothesis with-the-first-summands]
+                                  @the-sum-is-itself |
+                                    setSum(segment(cols(first)), first_summands) =
+                                      setSum(segment(cols(first)), first_summands)
+                                    [by reflexivity]
+                                  @the-sum-follows-the-summands-and-is-the-sum |
+                                    isSummands(first_summands, first, second, i, j) and
+                                    setSum(segment(cols(first)), first_summands) =
+                                      setSum(segment(cols(first)), first_summands)
+                                    [by both first-summands-are-summands the-sum-is-itself]
+                                  @the-sum-is-a-sum-of-summands |
+                                    isTheSumOfSummands(first, second, i, j,
+                                      setSum(segment(cols(first)), first_summands))
+                                    [by witness(first_summands)
+                                      the-sum-follows-the-summands-and-is-the-sum]
+                                  @the-sum-follows-the-summands |
+                                    cellIsTheSum(first, second, i, j,
+                                      setSum(segment(cols(first)), first_summands))
+                                    [by both the-segment-is-finite the-sum-is-a-sum-of-summands]
+                                  @generalize-other-sum |
+                                    fix other_sum: Scalar {
+                                      @given-other-follows-the-summands |
+                                        assume cellIsTheSum(first, second, i, j, other_sum) {
+                                          @other-cell-is-the-sum |
+                                            cellIsTheSum(first, second, i, j, other_sum)
+                                            [by hypothesis given-other-follows-the-summands]
+                                          @other-summands-exists |
+                                            isTheSumOfSummands(first, second, i, j, other_sum)
+                                            [by and_rhs other-cell-is-the-sum]
+                                          @with-the-other-summands |
+                                            unpack other_summands: RingMap from other-summands-exists {
+                                              @other-facts |
+                                                isSummands(other_summands, first, second, i, j) and
+                                                other_sum = setSum(segment(cols(first)), other_summands)
+                                                [by hypothesis with-the-other-summands]
+                                              @other-summands-are-summands |
+                                                isSummands(other_summands, first, second, i, j)
+                                                [by and_lhs other-facts]
+                                              @other-sum-is-the-sum |
+                                                other_sum = setSum(segment(cols(first)), other_summands)
+                                                [by and_rhs other-facts]
+                                              @the-sums-agree |
+                                                setSum(segment(cols(first)), first_summands) =
+                                                  setSum(segment(cols(first)), other_summands)
+                                                [using specialize theSummandSumsAgree(first, second, i, j,
+                                                  first_summands, other_summands) i-below j-below
+                                                  the-shapes-meet first-summands-are-summands
+                                                  other-summands-are-summands]
+                                              @conclusion-the-sum-is-the-other |
+                                                setSum(segment(cols(first)), first_summands) = other_sum
+                                                [by rewrite other-sum-is-the-sum the-sums-agree]
+                                            }
+                                          @conclusion-the-sum-is-the-other-sum |
+                                            setSum(segment(cols(first)), first_summands) = other_sum
+                                            [by unpacked with-the-other-summands]
+                                        }
+                                      @conclusion-other-follows-the-summands-implies-the-conclusion |
+                                        cellIsTheSum(first, second, i, j, other_sum) ->
+                                        (setSum(segment(cols(first)), first_summands) = other_sum)
+                                        [by discharge given-other-follows-the-summands]
+                                    }
+                                  @discharge-other-sum |
+                                    forall other_sum: Scalar;
+                                      cellIsTheSum(first, second, i, j, other_sum) ->
+                                      (setSum(segment(cols(first)), first_summands) = other_sum)
+                                    [by generalize generalize-other-sum]
+                                  @the-sum-is-the-only-one |
+                                    cellIsTheSum(first, second, i, j,
+                                      setSum(segment(cols(first)), first_summands)) and
+                                    (forall a2: Scalar;
+                                       cellIsTheSum(first, second, i, j, a2) ->
+                                       setSum(segment(cols(first)), first_summands) = a2)
+                                    [by both the-sum-follows-the-summands discharge-other-sum]
+                                  @conclusion-the-cell-has-one-value |
+                                    exists a: Scalar;
+                                      cellIsTheSum(first, second, i, j, a) and
+                                      (forall a2: Scalar;
+                                         cellIsTheSum(first, second, i, j, a2) -> a = a2)
+                                    [by witness(setSum(segment(cols(first)), first_summands))
+                                      the-sum-is-the-only-one]
+                                }
+                              @conclusion-the-cell-has-one-value-for-the-first-summands |
+                                exists a: Scalar;
+                                  cellIsTheSum(first, second, i, j, a) and
+                                  (forall a2: Scalar;
+                                     cellIsTheSum(first, second, i, j, a2) -> a = a2)
+                                [by unpacked with-the-first-summands]
+                            }
+                          @conclusion-j-below-implies-the-conclusion |
+                            lessThan(j, cols(second)) ->
+                            (exists a: Scalar;
+                               cellIsTheSum(first, second, i, j, a) and
+                               (forall a2: Scalar; cellIsTheSum(first, second, i, j, a2) -> a = a2))
+                            [by discharge given-j-below]
+                        }
+                      @conclusion-i-below-implies-the-conclusion |
+                        lessThan(i, rows(first)) ->
+                        (lessThan(j, cols(second)) ->
+                         (exists a: Scalar;
+                            cellIsTheSum(first, second, i, j, a) and
+                            (forall a2: Scalar; cellIsTheSum(first, second, i, j, a2) -> a = a2)))
+                        [by discharge given-i-below]
+                    }
+                  @conclusion-discharge-j |
+                    forall j: Nat;
+                      lessThan(i, rows(first)) ->
+                      (lessThan(j, cols(second)) ->
+                       (exists a: Scalar;
+                          cellIsTheSum(first, second, i, j, a) and
+                          (forall a2: Scalar; cellIsTheSum(first, second, i, j, a2) -> a = a2)))
+                    [by generalize generalize-j]
+                }
+              @every-cell-has-one-value |
+                forall i: Nat; forall j: Nat;
+                  lessThan(i, rows(first)) ->
+                  (lessThan(j, cols(second)) ->
+                   (exists a: Scalar;
+                      cellIsTheSum(first, second, i, j, a) and
+                      (forall a2: Scalar; cellIsTheSum(first, second, i, j, a2) -> a = a2)))
+                [by generalize generalize-every-cell-has-one-value]
+              @the-schema-at-the-shape |
+                (forall i, j: Nat;
+                   lessThan(i, rows(first)) ->
+                   lessThan(j, cols(second)) ->
+                   exists a: Scalar;
+                     cellIsTheSum(first, second, i, j, a) and
+                     (forall a2: Scalar; cellIsTheSum(first, second, i, j, a2) -> a = a2)) ->
+                exists the_matrix: Mat;
+                  rows(the_matrix) = rows(first) and
+                  cols(the_matrix) = cols(second) and
+                  (forall i, j: Nat;
+                     lessThan(i, rows(the_matrix)) ->
+                     lessThan(j, cols(the_matrix)) ->
+                     cellIsTheSum(first, second, i, j, entry(the_matrix, i, j)))
+                [by apply_at(rows(first), cols(second)) the-schema]
+              @the-matrix-exists |
+                exists the_matrix: Mat;
+                  rows(the_matrix) = rows(first) and
+                  cols(the_matrix) = cols(second) and
+                  (forall i, j: Nat;
+                     lessThan(i, rows(the_matrix)) ->
+                     lessThan(j, cols(the_matrix)) ->
+                     cellIsTheSum(first, second, i, j, entry(the_matrix, i, j)))
+                [by modus_ponens the-schema-at-the-shape every-cell-has-one-value]
+              @with-the-matrix |
+                unpack the_matrix: Mat from the-matrix-exists {
+                  @matrix-facts |
+                    rows(the_matrix) = rows(first) and
+                    cols(the_matrix) = cols(second) and
+                    (forall i, j: Nat;
+                       lessThan(i, rows(the_matrix)) ->
+                       lessThan(j, cols(the_matrix)) ->
+                       cellIsTheSum(first, second, i, j, entry(the_matrix, i, j)))
+                    [by hypothesis with-the-matrix]
+                  @the-segment-is-finite-in-the-block |
+                    set.isFinite(segment(cols(first)))
+                    [using specialize aSegmentIsFinite(cols(first))]
+                  @the-rows-and-columns |
+                    rows(the_matrix) = rows(first) and cols(the_matrix) = cols(second)
+                    [by and_lhs matrix-facts]
+                  @the-rows |
+                    rows(the_matrix) = rows(first)
+                    [by and_lhs the-rows-and-columns]
+                  @the-columns |
+                    cols(the_matrix) = cols(second)
+                    [by and_rhs the-rows-and-columns]
+                  @the-cells |
+                    forall i, j: Nat;
+                      lessThan(i, rows(the_matrix)) ->
+                      lessThan(j, cols(the_matrix)) ->
+                      cellIsTheSum(first, second, i, j, entry(the_matrix, i, j))
+                    [by and_rhs matrix-facts]
+                  @generalize-every-entry-is-the-sum |
+                    fix entry_row: Nat {
+                      @generalize-j |
+                        fix entry_column: Nat {
+                          @generalize-f |
+                            fix f: RingMap {
+                              @given-i-below-the-matrix |
+                                assume lessThan(entry_row, rows(the_matrix)) {
+                                  @i-below-the-matrix |
+                                    lessThan(entry_row, rows(the_matrix))
+                                    [by hypothesis given-i-below-the-matrix]
+                                  @given-j-below-the-matrix |
+                                    assume lessThan(entry_column, cols(the_matrix)) {
+                                      @j-below-the-matrix |
+                                        lessThan(entry_column, cols(the_matrix))
+                                        [by hypothesis given-j-below-the-matrix]
+                                      @given-f-is-summands |
+                                        assume isSummands(f, first, second, entry_row,
+                                            entry_column) {
+                                          @f-is-summands |
+                                            isSummands(f, first, second, entry_row, entry_column)
+                                            [by hypothesis given-f-is-summands]
+                                          @i-below-the-first |
+                                            lessThan(entry_row, rows(first))
+                                            [by rewrite the-rows i-below-the-matrix]
+                                          @j-below-the-second |
+                                            lessThan(entry_column, cols(second))
+                                            [by rewrite the-columns j-below-the-matrix]
+                                          @both-below-the-matrix |
+                                            lessThan(entry_row, rows(the_matrix)) and
+                                            lessThan(entry_column, cols(the_matrix))
+                                            [by both i-below-the-matrix j-below-the-matrix]
+                                          @the-cell-at-the-indices |
+                                            lessThan(entry_row, rows(the_matrix)) ->
+                                            lessThan(entry_column, cols(the_matrix)) ->
+                                            cellIsTheSum(first, second, entry_row, entry_column,
+                                              entry(the_matrix, entry_row, entry_column))
+                                            [by apply_at(entry_row, entry_column) the-cells]
+                                          @the-entry-is-a-cell |
+                                            cellIsTheSum(first, second, entry_row, entry_column,
+                                              entry(the_matrix, entry_row, entry_column))
+                                            [using tautology the-cell-at-the-indices i-below-the-matrix
+                                              j-below-the-matrix]
+                                          @the-entry-summands-exists |
+                                            isTheSumOfSummands(first, second, entry_row, entry_column,
+                                              entry(the_matrix, entry_row, entry_column))
+                                            [by and_rhs the-entry-is-a-cell]
+                                          @with-the-entry-summands |
+                                            unpack entry_summands: RingMap from the-entry-summands-exists {
+                                              @entry-facts |
+                                                isSummands(entry_summands, first, second, entry_row,
+                                                  entry_column) and
+                                                entry(the_matrix, entry_row, entry_column) =
+                                                  setSum(segment(cols(first)), entry_summands)
+                                                [by hypothesis with-the-entry-summands]
+                                              @entry-summands-are-summands |
+                                                isSummands(entry_summands, first, second, entry_row,
+                                                  entry_column)
+                                                [by and_lhs entry-facts]
+                                              @the-entry-is-the-sum |
+                                                entry(the_matrix, entry_row, entry_column) =
+                                                  setSum(segment(cols(first)), entry_summands)
+                                                [by and_rhs entry-facts]
+                                              @the-sums-agree |
+                                                setSum(segment(cols(first)), entry_summands) =
+                                                  setSum(segment(cols(first)), f)
+                                                [using specialize theSummandSumsAgree(first, second,
+                                                  entry_row, entry_column, entry_summands, f)
+                                                  i-below-the-first j-below-the-second the-shapes-meet
+                                                  entry-summands-are-summands f-is-summands]
+                                              @conclusion-the-entry-is-the-sum-of-f |
+                                                entry(the_matrix, entry_row, entry_column) =
+                                                  setSum(segment(cols(first)), f)
+                                                [by rewrite the-sums-agree the-entry-is-the-sum]
+                                            }
+                                          @conclusion-the-entry-is-the-sum-of-the-entry-summands |
+                                            entry(the_matrix, entry_row, entry_column) =
+                                              setSum(segment(cols(first)), f)
+                                            [by unpacked with-the-entry-summands]
+                                        }
+                                      @conclusion-f-is-summands-implies-the-conclusion |
+                                        isSummands(f, first, second, entry_row, entry_column) ->
+                                        (entry(the_matrix, entry_row, entry_column) =
+                                           setSum(segment(cols(first)), f))
+                                        [by discharge given-f-is-summands]
+                                    }
+                                  @conclusion-j-below-the-matrix-implies-the-conclusion |
+                                    lessThan(entry_column, cols(the_matrix)) ->
+                                    (isSummands(f, first, second, entry_row, entry_column) ->
+                                     (entry(the_matrix, entry_row, entry_column) =
+                                        setSum(segment(cols(first)), f)))
+                                    [by discharge given-j-below-the-matrix]
+                                }
+                              @conclusion-i-below-the-matrix-implies-the-conclusion |
+                                lessThan(entry_row, rows(the_matrix)) ->
+                                (lessThan(entry_column, cols(the_matrix)) ->
+                                 (isSummands(f, first, second, entry_row, entry_column) ->
+                                  (entry(the_matrix, entry_row, entry_column) =
+                                     setSum(segment(cols(first)), f))))
+                                [by discharge given-i-below-the-matrix]
+                            }
+                          @conclusion-discharge-f |
+                            forall f: RingMap;
+                              lessThan(entry_row, rows(the_matrix)) ->
+                              (lessThan(entry_column, cols(the_matrix)) ->
+                               (isSummands(f, first, second, entry_row, entry_column) ->
+                                (entry(the_matrix, entry_row, entry_column) =
+                                   setSum(segment(cols(first)), f))))
+                            [by generalize generalize-f]
+                        }
+                      @conclusion-discharge-j |
+                        forall entry_column: Nat; forall f: RingMap;
+                          lessThan(entry_row, rows(the_matrix)) ->
+                          (lessThan(entry_column, cols(the_matrix)) ->
+                           (isSummands(f, first, second, entry_row, entry_column) ->
+                            (entry(the_matrix, entry_row, entry_column) =
+                               setSum(segment(cols(first)), f))))
+                        [by generalize generalize-j]
+                    }
+                  @every-entry-is-the-sum |
+                    forall entry_row: Nat; forall entry_column: Nat; forall f: RingMap;
+                      lessThan(entry_row, rows(the_matrix)) ->
+                      (lessThan(entry_column, cols(the_matrix)) ->
+                       (isSummands(f, first, second, entry_row, entry_column) ->
+                        (entry(the_matrix, entry_row, entry_column) =
+                           setSum(segment(cols(first)), f))))
+                    [by generalize generalize-every-entry-is-the-sum]
+                  @the-first-two-facts |
+                    cols(first) = rows(second) and rows(the_matrix) = rows(first)
+                    [by both the-shapes-meet the-rows]
+                  @the-first-three-facts |
+                    (cols(first) = rows(second) and rows(the_matrix) = rows(first)) and
+                    cols(the_matrix) = cols(second)
+                    [by both the-first-two-facts the-columns]
+                  @the-entries-hold |
+                    set.isFinite(segment(cols(first))) and
+                    entriesAreTheSums(first, second, the_matrix)
+                    [by both the-segment-is-finite every-entry-is-the-sum]
+                  @the-product-facts |
+                    isAProduct(first, second, the_matrix)
+                    [by both the-first-three-facts the-entries-hold]
+                  @conclusion-the-product-exists |
+                    exists the_product: Mat; isAProduct(first, second, the_product)
+                    [by witness(the_matrix) the-product-facts]
+                }
+              @conclusion-the-product-exists-for-the-matrix |
+                exists the_product: Mat; isAProduct(first, second, the_product)
+                [by unpacked with-the-matrix]
+            }
+          @conclusion-the-shapes-meet-implies-the-conclusion |
+            (cols(first) = rows(second)) ->
+            (exists the_product: Mat; isAProduct(first, second, the_product))
+            [by discharge given-the-shapes-meet]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat;
+          (cols(first) = rows(second)) ->
+          (exists the_product: Mat; isAProduct(first, second, the_product))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat;
+      (cols(first) = rows(second)) ->
+      (exists the_product: Mat; isAProduct(first, second, the_product))
+    [by generalize generalize-first]
+qed
+
+// A product is unique: two matrices that follow the product's definition have equal shapes and
+// equal entries at every cell, because each entry is the sum of one family of summands.
+lemma aProductIsUnique:
+  forall first, second: Mat; forall first_product, second_product: Mat;
+    isAProduct(first, second, first_product) ->
+    isAProduct(first, second, second_product) ->
+    first_product = second_product
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @generalize-first-product |
+            fix first_product: Mat {
+              @generalize-second-product |
+                fix second_product: Mat {
+                  @given-v-is-a-product |
+                    assume isAProduct(first, second, first_product) {
+                      @v-is-a-product |
+                        isAProduct(first, second, first_product)
+                        [by hypothesis given-v-is-a-product]
+                      @given-w-is-a-product |
+                        assume isAProduct(first, second, second_product) {
+                          @w-is-a-product |
+                            isAProduct(first, second, second_product)
+                            [by hypothesis given-w-is-a-product]
+                          @v-shapes-and-rows-and-columns |
+                            cols(first) = rows(second) and
+                            rows(first_product) = rows(first) and
+                            cols(first_product) = cols(second)
+                            [by and_lhs v-is-a-product]
+                          @v-shapes-and-rows |
+                            cols(first) = rows(second) and rows(first_product) = rows(first)
+                            [by and_lhs v-shapes-and-rows-and-columns]
+                          @the-shapes-meet |
+                            cols(first) = rows(second)
+                            [by and_lhs v-shapes-and-rows]
+                          @rows-of-v |
+                            rows(first_product) = rows(first)
+                            [by and_rhs v-shapes-and-rows]
+                          @columns-of-v |
+                            cols(first_product) = cols(second)
+                            [by and_rhs v-shapes-and-rows-and-columns]
+                          @entries-and-finite-of-v |
+                            set.isFinite(segment(cols(first))) and
+                            entriesAreTheSums(first, second, first_product)
+                            [by and_rhs v-is-a-product]
+                          @entries-of-v |
+                            entriesAreTheSums(first, second, first_product)
+                            [by and_rhs entries-and-finite-of-v]
+                          @w-shapes-and-rows-and-columns |
+                            cols(first) = rows(second) and
+                            rows(second_product) = rows(first) and
+                            cols(second_product) = cols(second)
+                            [by and_lhs w-is-a-product]
+                          @w-shapes-and-rows |
+                            cols(first) = rows(second) and rows(second_product) = rows(first)
+                            [by and_lhs w-shapes-and-rows-and-columns]
+                          @rows-of-w |
+                            rows(second_product) = rows(first)
+                            [by and_rhs w-shapes-and-rows]
+                          @columns-of-w |
+                            cols(second_product) = cols(second)
+                            [by and_rhs w-shapes-and-rows-and-columns]
+                          @entries-and-finite-of-w |
+                            set.isFinite(segment(cols(first))) and
+                            entriesAreTheSums(first, second, second_product)
+                            [by and_rhs w-is-a-product]
+                          @entries-of-w |
+                            entriesAreTheSums(first, second, second_product)
+                            [by and_rhs entries-and-finite-of-w]
+                          @the-rows-agree |
+                            rows(first_product) = rows(second_product)
+                            [by rewrite rows-of-w rows-of-v]
+                          @the-columns-agree |
+                            cols(first_product) = cols(second_product)
+                            [by rewrite columns-of-w columns-of-v]
+                          @generalize-i |
+                            fix i: Nat {
+                              @generalize-j |
+                                fix j: Nat {
+                                  @given-below-v |
+                                    assume (lessThan(i, rows(first_product)) and
+                                       lessThan(j, cols(first_product))) {
+                                      @below-v |
+                                        lessThan(i, rows(first_product)) and
+                                        lessThan(j, cols(first_product))
+                                        [by hypothesis given-below-v]
+                                      @given-below-w |
+                                        assume (lessThan(i, rows(second_product)) and
+                                           lessThan(j, cols(second_product))) {
+                                          @below-w |
+                                            lessThan(i, rows(second_product)) and
+                                            lessThan(j, cols(second_product))
+                                            [by hypothesis given-below-w]
+                                          @i-below-v |
+                                            lessThan(i, rows(first_product))
+                                            [by and_lhs below-v]
+                                          @j-below-v |
+                                            lessThan(j, cols(first_product))
+                                            [by and_rhs below-v]
+                                          @i-below-w |
+                                            lessThan(i, rows(second_product))
+                                            [by and_lhs below-w]
+                                          @j-below-w |
+                                            lessThan(j, cols(second_product))
+                                            [by and_rhs below-w]
+                                          @i-below-first |
+                                            lessThan(i, rows(first))
+                                            [by rewrite rows-of-v i-below-v]
+                                          @j-below-second |
+                                            lessThan(j, cols(second))
+                                            [by rewrite columns-of-v j-below-v]
+                                          @the-summands-exists |
+                                            exists f: RingMap; isSummands(f, first, second, i, j)
+                                            [using specialize theSummandsExist(first, second, i, j)
+                                              i-below-first j-below-second the-shapes-meet]
+                                          @with-the-summands |
+                                            unpack summands: RingMap from the-summands-exists {
+                                              @the-summands-are-summands |
+                                                isSummands(summands, first, second, i, j)
+                                                [by hypothesis with-the-summands]
+                                              @v-at-the-summands |
+                                                lessThan(i, rows(first_product)) ->
+                                                lessThan(j, cols(first_product)) ->
+                                                isSummands(summands, first, second, i, j) ->
+                                                entry(first_product, i, j) =
+                                                  setSum(segment(cols(first)), summands)
+                                                [by apply_at(i, j, summands) entries-of-v]
+                                              @the-entry-of-v |
+                                                entry(first_product, i, j) =
+                                                  setSum(segment(cols(first)), summands)
+                                                [using tautology v-at-the-summands i-below-v j-below-v
+                                                  the-summands-are-summands]
+                                              @w-at-the-summands |
+                                                lessThan(i, rows(second_product)) ->
+                                                lessThan(j, cols(second_product)) ->
+                                                isSummands(summands, first, second, i, j) ->
+                                                entry(second_product, i, j) =
+                                                  setSum(segment(cols(first)), summands)
+                                                [by apply_at(i, j, summands) entries-of-w]
+                                              @the-entry-of-w |
+                                                entry(second_product, i, j) =
+                                                  setSum(segment(cols(first)), summands)
+                                                [using tautology w-at-the-summands i-below-w j-below-w
+                                                  the-summands-are-summands]
+                                              @conclusion-the-entries-of-v-and-w-agree |
+                                                entry(first_product, i, j) = entry(second_product, i, j)
+                                                [by rewrite the-entry-of-w the-entry-of-v]
+                                            }
+                                          @conclusion-the-entries-of-the-products-agree |
+                                            entry(first_product, i, j) = entry(second_product, i, j)
+                                            [by unpacked with-the-summands]
+                                        }
+                                      @conclusion-below-w-implies-the-conclusion |
+                                        (lessThan(i, rows(second_product)) and
+                                         lessThan(j, cols(second_product))) ->
+                                        (entry(first_product, i, j) = entry(second_product, i, j))
+                                        [by discharge given-below-w]
+                                    }
+                                  @conclusion-below-v-implies-the-conclusion |
+                                    (lessThan(i, rows(first_product)) and
+                                     lessThan(j, cols(first_product))) ->
+                                    ((lessThan(i, rows(second_product)) and
+                                      lessThan(j, cols(second_product))) ->
+                                     (entry(first_product, i, j) = entry(second_product, i, j)))
+                                    [by discharge given-below-v]
+                                }
+                              @conclusion-discharge-j |
+                                forall j: Nat;
+                                  (lessThan(i, rows(first_product)) and
+                                   lessThan(j, cols(first_product))) ->
+                                  ((lessThan(i, rows(second_product)) and
+                                    lessThan(j, cols(second_product))) ->
+                                   (entry(first_product, i, j) = entry(second_product, i, j)))
+                                [by generalize generalize-j]
+                            }
+                          @discharge-i |
+                            forall i: Nat; forall j: Nat;
+                              (lessThan(i, rows(first_product)) and
+                               lessThan(j, cols(first_product))) ->
+                              ((lessThan(i, rows(second_product)) and
+                                lessThan(j, cols(second_product))) ->
+                               (entry(first_product, i, j) = entry(second_product, i, j)))
+                            [by generalize generalize-i]
+                          @matrices-with-equal-entries-are-equal |
+                            forall the_left, the_right: Mat;
+                              rows(the_left) = rows(the_right) ->
+                              cols(the_left) = cols(the_right) ->
+                              (forall i, j: Nat;
+                                 (lessThan(i, rows(the_left)) and lessThan(j, cols(the_left))) ->
+                                 (lessThan(i, rows(the_right)) and lessThan(j, cols(the_right))) ->
+                                 entry(the_left, i, j) = entry(the_right, i, j)) ->
+                              the_left = the_right
+                            [by cite matExtensionality]
+                          @extensionality-at-v-and-w |
+                            rows(first_product) = rows(second_product) ->
+                            cols(first_product) = cols(second_product) ->
+                            (forall i, j: Nat;
+                               (lessThan(i, rows(first_product)) and
+                                lessThan(j, cols(first_product))) ->
+                               (lessThan(i, rows(second_product)) and
+                                lessThan(j, cols(second_product))) ->
+                               entry(first_product, i, j) = entry(second_product, i, j)) ->
+                            first_product = second_product
+                            [by apply_at(first_product, second_product)
+                              matrices-with-equal-entries-are-equal]
+                          @conclusion-the-products-are-equal |
+                            first_product = second_product
+                            [using tautology extensionality-at-v-and-w the-rows-agree
+                              the-columns-agree discharge-i]
+                        }
+                      @conclusion-w-is-a-product-implies-the-conclusion |
+                        isAProduct(first, second, second_product) ->
+                        (first_product = second_product)
+                        [by discharge given-w-is-a-product]
+                    }
+                  @conclusion-v-is-a-product-implies-the-conclusion |
+                    isAProduct(first, second, first_product) ->
+                    (isAProduct(first, second, second_product) -> (first_product = second_product))
+                    [by discharge given-v-is-a-product]
+                }
+              @conclusion-discharge-w |
+                forall second_product: Mat;
+                  isAProduct(first, second, first_product) ->
+                  (isAProduct(first, second, second_product) -> (first_product = second_product))
+                [by generalize generalize-second-product]
+            }
+          @conclusion-discharge-v |
+            forall first_product: Mat; forall second_product: Mat;
+              isAProduct(first, second, first_product) ->
+              (isAProduct(first, second, second_product) -> (first_product = second_product))
+            [by generalize generalize-first-product]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat; forall first_product: Mat; forall second_product: Mat;
+          isAProduct(first, second, first_product) ->
+          (isAProduct(first, second, second_product) -> (first_product = second_product))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat; forall first_product: Mat; forall second_product: Mat;
+      isAProduct(first, second, first_product) ->
+      (isAProduct(first, second, second_product) -> (first_product = second_product))
+    [by generalize generalize-first]
+qed
+
+// A product follows its definition: its shape and its entries are the sums of the summands.
+lemma aProductFollowsItsDefinition:
+  forall first, second: Mat;
+    cols(first) = rows(second) -> isAProduct(first, second, mul(first, second))
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @given-the-shapes-meet |
+            assume (cols(first) = rows(second)) {
+              @conclusion-the-product-follows-its-definition |
+                isAProduct(first, second, mul(first, second))
+                [using specialize definition(mul)(first, second)]
+            }
+          @conclusion-the-shapes-meet-implies-the-conclusion |
+            (cols(first) = rows(second)) -> isAProduct(first, second, mul(first, second))
+            [by discharge given-the-shapes-meet]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat;
+          (cols(first) = rows(second)) -> isAProduct(first, second, mul(first, second))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat;
+      (cols(first) = rows(second)) -> isAProduct(first, second, mul(first, second))
+    [by generalize generalize-first]
+qed
+
+// A product has the rows of the first factor and the columns of the second.
+theorem aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond:
+  forall first, second: Mat;
+    cols(first) = rows(second) ->
+    (rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second))
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @given-the-shapes-meet |
+            assume (cols(first) = rows(second)) {
+              @the-shapes-meet |
+                cols(first) = rows(second)
+                [by hypothesis given-the-shapes-meet]
+              @the-product-follows-its-definition |
+                isAProduct(first, second, mul(first, second))
+                [using specialize aProductFollowsItsDefinition(first, second) the-shapes-meet]
+              @the-shapes-and-rows-and-columns |
+                cols(first) = rows(second) and
+                rows(mul(first, second)) = rows(first) and
+                cols(mul(first, second)) = cols(second)
+                [by and_lhs the-product-follows-its-definition]
+              @the-shapes-and-rows |
+                cols(first) = rows(second) and rows(mul(first, second)) = rows(first)
+                [by and_lhs the-shapes-and-rows-and-columns]
+              @the-rows |
+                rows(mul(first, second)) = rows(first)
+                [by and_rhs the-shapes-and-rows]
+              @the-columns |
+                cols(mul(first, second)) = cols(second)
+                [by and_rhs the-shapes-and-rows-and-columns]
+              @conclusion-the-rows-and-the-columns |
+                rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second)
+                [by both the-rows the-columns]
+            }
+          @conclusion-the-shapes-meet-implies-the-conclusion |
+            (cols(first) = rows(second)) ->
+            (rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second))
+            [by discharge given-the-shapes-meet]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat;
+          (cols(first) = rows(second)) ->
+          (rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat;
+      (cols(first) = rows(second)) ->
+      (rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second))
+    [by generalize generalize-first]
+qed
+
+// The entry of a product at a row and a column is the sum, over the segment of the columns of the
+// first factor, of any family of summands for that row and column.
+theorem theEntryOfAProductIsTheSumOfItsSummands:
+  forall first, second: Mat; forall i, j: Nat; forall f: RingMap;
+    cols(first) = rows(second) ->
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    isSummands(f, first, second, i, j) ->
+    entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-f |
+                    fix f: RingMap {
+                      @given-the-shapes-meet |
+                        assume (cols(first) = rows(second)) {
+                          @the-shapes-meet |
+                            cols(first) = rows(second)
+                            [by hypothesis given-the-shapes-meet]
+                          @the-product-follows-its-definition |
+                            isAProduct(first, second, mul(first, second))
+                            [using specialize aProductFollowsItsDefinition(first, second)
+                              the-shapes-meet]
+                          @the-shapes-and-rows-and-columns |
+                            cols(first) = rows(second) and
+                            rows(mul(first, second)) = rows(first) and
+                            cols(mul(first, second)) = cols(second)
+                            [by and_lhs the-product-follows-its-definition]
+                          @the-shapes-and-rows |
+                            cols(first) = rows(second) and rows(mul(first, second)) = rows(first)
+                            [by and_lhs the-shapes-and-rows-and-columns]
+                          @the-rows |
+                            rows(mul(first, second)) = rows(first)
+                            [by and_rhs the-shapes-and-rows]
+                          @the-columns |
+                            cols(mul(first, second)) = cols(second)
+                            [by and_rhs the-shapes-and-rows-and-columns]
+                          @the-entries-and-finite |
+                            set.isFinite(segment(cols(first))) and
+                            entriesAreTheSums(first, second, mul(first, second))
+                            [by and_rhs the-product-follows-its-definition]
+                          @the-entries |
+                            entriesAreTheSums(first, second, mul(first, second))
+                            [by and_rhs the-entries-and-finite]
+                          @given-i-below |
+                            assume lessThan(i, rows(first)) {
+                              @i-below |
+                                lessThan(i, rows(first))
+                                [by hypothesis given-i-below]
+                              @given-j-below |
+                                assume lessThan(j, cols(second)) {
+                                  @j-below |
+                                    lessThan(j, cols(second))
+                                    [by hypothesis given-j-below]
+                                  @given-f-is-summands |
+                                    assume isSummands(f, first, second, i, j) {
+                                      @f-is-summands |
+                                        isSummands(f, first, second, i, j)
+                                        [by hypothesis given-f-is-summands]
+                                      @i-below-the-product |
+                                        lessThan(i, rows(mul(first, second)))
+                                        [by rewrite the-rows i-below]
+                                      @j-below-the-product |
+                                        lessThan(j, cols(mul(first, second)))
+                                        [by rewrite the-columns j-below]
+                                      @both-below-the-product |
+                                        lessThan(i, rows(mul(first, second))) and
+                                        lessThan(j, cols(mul(first, second)))
+                                        [by both i-below-the-product j-below-the-product]
+                                      @the-entries-at-the-summands |
+                                        lessThan(i, rows(mul(first, second))) ->
+                                        lessThan(j, cols(mul(first, second))) ->
+                                        isSummands(f, first, second, i, j) ->
+                                        entry(mul(first, second), i, j) =
+                                          setSum(segment(cols(first)), f)
+                                        [by apply_at(i, j, f) the-entries]
+                                      @conclusion-the-entry-is-the-sum |
+                                        entry(mul(first, second), i, j) =
+                                          setSum(segment(cols(first)), f)
+                                        [using tautology the-entries-at-the-summands
+                                          i-below-the-product j-below-the-product f-is-summands]
+                                    }
+                                  @conclusion-f-is-summands-implies-the-conclusion |
+                                    isSummands(f, first, second, i, j) ->
+                                    (entry(mul(first, second), i, j) =
+                                       setSum(segment(cols(first)), f))
+                                    [by discharge given-f-is-summands]
+                                }
+                              @conclusion-j-below-implies-the-conclusion |
+                                lessThan(j, cols(second)) ->
+                                (isSummands(f, first, second, i, j) ->
+                                 (entry(mul(first, second), i, j) =
+                                    setSum(segment(cols(first)), f)))
+                                [by discharge given-j-below]
+                            }
+                          @conclusion-i-below-implies-the-conclusion |
+                            lessThan(i, rows(first)) ->
+                            (lessThan(j, cols(second)) ->
+                             (isSummands(f, first, second, i, j) ->
+                              (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f))))
+                            [by discharge given-i-below]
+                        }
+                      @conclusion-the-shapes-meet-implies-the-conclusion |
+                        (cols(first) = rows(second)) ->
+                        (lessThan(i, rows(first)) ->
+                         (lessThan(j, cols(second)) ->
+                          (isSummands(f, first, second, i, j) ->
+                           (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)))))
+                        [by discharge given-the-shapes-meet]
+                    }
+                  @conclusion-discharge-f |
+                    forall f: RingMap;
+                      (cols(first) = rows(second)) ->
+                      (lessThan(i, rows(first)) ->
+                       (lessThan(j, cols(second)) ->
+                        (isSummands(f, first, second, i, j) ->
+                         (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)))))
+                    [by generalize generalize-f]
+                }
+              @conclusion-discharge-j |
+                forall j: Nat; forall f: RingMap;
+                  (cols(first) = rows(second)) ->
+                  (lessThan(i, rows(first)) ->
+                   (lessThan(j, cols(second)) ->
+                    (isSummands(f, first, second, i, j) ->
+                     (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)))))
+                [by generalize generalize-j]
+            }
+          @conclusion-discharge-i |
+            forall i: Nat; forall j: Nat; forall f: RingMap;
+              (cols(first) = rows(second)) ->
+              (lessThan(i, rows(first)) ->
+               (lessThan(j, cols(second)) ->
+                (isSummands(f, first, second, i, j) ->
+                 (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)))))
+            [by generalize generalize-i]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat; forall i: Nat; forall j: Nat; forall f: RingMap;
+          (cols(first) = rows(second)) ->
+          (lessThan(i, rows(first)) ->
+           (lessThan(j, cols(second)) ->
+            (isSummands(f, first, second, i, j) ->
+             (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)))))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat; forall i: Nat; forall j: Nat; forall f: RingMap;
+      (cols(first) = rows(second)) ->
+      (lessThan(i, rows(first)) ->
+       (lessThan(j, cols(second)) ->
+        (isSummands(f, first, second, i, j) ->
+         (entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)))))
+    [by generalize generalize-first]
+qed
+
+// A family of summands reads, at the numeral of each index of the columns, the product of the
+// entries of the row of the first factor and the column of the second.
+theorem aSummandAtAnIndexIsTheProductOfTheEntries:
+  forall first, second: Mat; forall i, j, k: Nat; forall f: RingMap;
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    lessThan(k, cols(first)) ->
+    lessThan(k, rows(second)) ->
+    cols(first) = rows(second) ->
+    isSummands(f, first, second, i, j) ->
+    valueAt(f, numeral(k)) = mulScalar(entry(first, i, k), entry(second, k, j))
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-k |
+                    fix k: Nat {
+                      @generalize-f |
+                        fix f: RingMap {
+                          @given-i-below |
+                            assume lessThan(i, rows(first)) {
+                              @i-below |
+                                lessThan(i, rows(first))
+                                [by hypothesis given-i-below]
+                              @given-j-below |
+                                assume lessThan(j, cols(second)) {
+                                  @j-below |
+                                    lessThan(j, cols(second))
+                                    [by hypothesis given-j-below]
+                                  @given-k-below-the-columns |
+                                    assume lessThan(k, cols(first)) {
+                                      @k-below-the-columns |
+                                        lessThan(k, cols(first))
+                                        [by hypothesis given-k-below-the-columns]
+                                      @given-k-below-the-rows |
+                                        assume lessThan(k, rows(second)) {
+                                          @k-below-the-rows |
+                                            lessThan(k, rows(second))
+                                            [by hypothesis given-k-below-the-rows]
+                                          @given-the-shapes-meet |
+                                            assume (cols(first) = rows(second)) {
+                                              @the-shapes-meet |
+                                                cols(first) = rows(second)
+                                                [by hypothesis given-the-shapes-meet]
+                                              @given-f-is-summands |
+                                                assume isSummands(f, first, second, i, j) {
+                                                  @f-is-summands |
+                                                    isSummands(f, first, second, i, j)
+                                                    [by hypothesis given-f-is-summands]
+                                                  @the-first-guard |
+                                                    lessThan(i, rows(first)) and lessThan(k, cols(first))
+                                                    [by both i-below k-below-the-columns]
+                                                  @the-second-guard |
+                                                    lessThan(k, rows(second)) and lessThan(j, cols(second))
+                                                    [by both k-below-the-rows j-below]
+                                                  @the-numeral-membership |
+                                                    member(numeral(k), segment(cols(first))) iff
+                                                    lessThan(k, cols(first))
+                                                    [using specialize numeralInSegment(cols(first), k)]
+                                                  @the-numeral-is-a-member |
+                                                    member(numeral(k), segment(cols(first)))
+                                                    [using tautology the-numeral-membership k-below-the-columns]
+                                                  @the-summand-at-the-numeral-exists |
+                                                    exists summand_value: Scalar;
+                                                      summandAt(first, second, i, j, numeral(k),
+                                                        summand_value) and
+                                                      (forall other_value: Scalar;
+                                                         summandAt(first, second, i, j, numeral(k), other_value) ->
+                                                         summand_value = other_value)
+                                                    [using specialize aSummandHasOneValue(first, second, i, j,
+                                                      numeral(k)) i-below j-below the-shapes-meet
+                                                      the-numeral-is-a-member]
+                                                  @with-the-family-summand-value |
+                                                    unpack summand_value: Scalar from the-summand-at-the-numeral-exists {
+                                                      @the-summand-facts |
+                                                        summandAt(first, second, i, j, numeral(k),
+                                                          summand_value) and
+                                                        (forall other_value: Scalar;
+                                                           summandAt(first, second, i, j, numeral(k), other_value) ->
+                                                           summand_value = other_value)
+                                                        [by hypothesis with-the-family-summand-value]
+                                                      @the-summand-is-unique |
+                                                        forall other_value: Scalar;
+                                                          summandAt(first, second, i, j, numeral(k), other_value) ->
+                                                          summand_value = other_value
+                                                        [by and_rhs the-summand-facts]
+                                                      @f-summand-if-a-member |
+                                                        member(numeral(k), segment(cols(first))) ->
+                                                        summandAt(first, second, i, j, numeral(k),
+                                                          valueAt(f, numeral(k)))
+                                                        [by apply_at(numeral(k)) f-is-summands]
+                                                      @f-summand |
+                                                        summandAt(first, second, i, j, numeral(k),
+                                                          valueAt(f, numeral(k)))
+                                                        [by modus_ponens f-summand-if-a-member
+                                                          the-numeral-is-a-member]
+                                                      @the-numeral-is-itself |
+                                                        numeral(k) = numeral(k)
+                                                        [by reflexivity]
+                                                      @the-both-guards |
+                                                        (lessThan(i, rows(first)) and lessThan(k, cols(first))) and
+                                                        (lessThan(k, rows(second)) and lessThan(j, cols(second)))
+                                                        [by both the-first-guard the-second-guard]
+                                                      @the-index-is-numbered |
+                                                        numbersTheIndex(first, second, i, j, numeral(k), k)
+                                                        [by both the-both-guards the-numeral-is-itself]
+                                                      @the-product-is-itself |
+                                                        mulScalar(entry(first, i, k), entry(second, k, j)) =
+                                                          mulScalar(entry(first, i, k), entry(second, k, j))
+                                                        [by reflexivity]
+                                                      @the-numbered-product |
+                                                        numbersTheIndex(first, second, i, j, numeral(k), k) and
+                                                        mulScalar(entry(first, i, k), entry(second, k, j)) =
+                                                          mulScalar(entry(first, i, k), entry(second, k, j))
+                                                        [by both the-index-is-numbered the-product-is-itself]
+                                                      @the-product-is-a-summand |
+                                                        summandAt(first, second, i, j, numeral(k),
+                                                          mulScalar(entry(first, i, k), entry(second, k, j)))
+                                                        [by witness(k) the-numbered-product]
+                                                      @the-summand-is-f-if-a-summand |
+                                                        summandAt(first, second, i, j, numeral(k),
+                                                          valueAt(f, numeral(k))) ->
+                                                        summand_value = valueAt(f, numeral(k))
+                                                        [by apply_at(valueAt(f, numeral(k))) the-summand-is-unique]
+                                                      @the-summand-is-f |
+                                                        summand_value = valueAt(f, numeral(k))
+                                                        [by modus_ponens the-summand-is-f-if-a-summand f-summand]
+                                                      @the-summand-is-the-product-if-a-summand |
+                                                        summandAt(first, second, i, j, numeral(k),
+                                                          mulScalar(entry(first, i, k), entry(second, k, j))) ->
+                                                        summand_value =
+                                                          mulScalar(entry(first, i, k), entry(second, k, j))
+                                                        [by apply_at(
+                                                          mulScalar(entry(first, i, k), entry(second, k, j)))
+                                                          the-summand-is-unique]
+                                                      @the-summand-is-the-product |
+                                                        summand_value =
+                                                          mulScalar(entry(first, i, k), entry(second, k, j))
+                                                        [by modus_ponens the-summand-is-the-product-if-a-summand
+                                                          the-product-is-a-summand]
+                                                      @conclusion-the-family-reads-the-product |
+                                                        valueAt(f, numeral(k)) =
+                                                          mulScalar(entry(first, i, k), entry(second, k, j))
+                                                        [by rewrite the-summand-is-f the-summand-is-the-product]
+                                                    }
+                                                  @conclusion-the-family-reads-the-product-here |
+                                                    valueAt(f, numeral(k)) =
+                                                      mulScalar(entry(first, i, k), entry(second, k, j))
+                                                    [by unpacked with-the-family-summand-value]
+                                                }
+                                              @conclusion-f-is-summands-implies-the-conclusion |
+                                                isSummands(f, first, second, i, j) ->
+                                                (valueAt(f, numeral(k)) =
+                                                   mulScalar(entry(first, i, k), entry(second, k, j)))
+                                                [by discharge given-f-is-summands]
+                                            }
+                                          @conclusion-the-shapes-meet-implies-the-conclusion |
+                                            (cols(first) = rows(second)) ->
+                                            (isSummands(f, first, second, i, j) ->
+                                             (valueAt(f, numeral(k)) =
+                                                mulScalar(entry(first, i, k), entry(second, k, j))))
+                                            [by discharge given-the-shapes-meet]
+                                        }
+                                      @conclusion-k-below-the-rows-implies-the-conclusion |
+                                        lessThan(k, rows(second)) ->
+                                        ((cols(first) = rows(second)) ->
+                                         (isSummands(f, first, second, i, j) ->
+                                          (valueAt(f, numeral(k)) =
+                                             mulScalar(entry(first, i, k), entry(second, k, j)))))
+                                        [by discharge given-k-below-the-rows]
+                                    }
+                                  @conclusion-k-below-the-columns-implies-the-conclusion |
+                                    lessThan(k, cols(first)) ->
+                                    (lessThan(k, rows(second)) ->
+                                     ((cols(first) = rows(second)) ->
+                                      (isSummands(f, first, second, i, j) ->
+                                       (valueAt(f, numeral(k)) =
+                                          mulScalar(entry(first, i, k), entry(second, k, j))))))
+                                    [by discharge given-k-below-the-columns]
+                                }
+                              @conclusion-j-below-implies-the-conclusion |
+                                lessThan(j, cols(second)) ->
+                                (lessThan(k, cols(first)) ->
+                                 (lessThan(k, rows(second)) ->
+                                  ((cols(first) = rows(second)) ->
+                                   (isSummands(f, first, second, i, j) ->
+                                    (valueAt(f, numeral(k)) =
+                                       mulScalar(entry(first, i, k), entry(second, k, j)))))))
+                                [by discharge given-j-below]
+                            }
+                          @conclusion-i-below-implies-the-conclusion |
+                            lessThan(i, rows(first)) ->
+                            (lessThan(j, cols(second)) ->
+                             (lessThan(k, cols(first)) ->
+                              (lessThan(k, rows(second)) ->
+                               ((cols(first) = rows(second)) ->
+                                (isSummands(f, first, second, i, j) ->
+                                 (valueAt(f, numeral(k)) =
+                                    mulScalar(entry(first, i, k), entry(second, k, j))))))))
+                            [by discharge given-i-below]
+                        }
+                      @conclusion-discharge-f |
+                        forall f: RingMap;
+                          lessThan(i, rows(first)) ->
+                          (lessThan(j, cols(second)) ->
+                           (lessThan(k, cols(first)) ->
+                            (lessThan(k, rows(second)) ->
+                             ((cols(first) = rows(second)) ->
+                              (isSummands(f, first, second, i, j) ->
+                               (valueAt(f, numeral(k)) =
+                                  mulScalar(entry(first, i, k), entry(second, k, j))))))))
+                        [by generalize generalize-f]
+                    }
+                  @conclusion-discharge-k |
+                    forall k: Nat; forall f: RingMap;
+                      lessThan(i, rows(first)) ->
+                      (lessThan(j, cols(second)) ->
+                       (lessThan(k, cols(first)) ->
+                        (lessThan(k, rows(second)) ->
+                         ((cols(first) = rows(second)) ->
+                          (isSummands(f, first, second, i, j) ->
+                           (valueAt(f, numeral(k)) =
+                              mulScalar(entry(first, i, k), entry(second, k, j))))))))
+                    [by generalize generalize-k]
+                }
+              @conclusion-discharge-j |
+                forall j: Nat; forall k: Nat; forall f: RingMap;
+                  lessThan(i, rows(first)) ->
+                  (lessThan(j, cols(second)) ->
+                   (lessThan(k, cols(first)) ->
+                    (lessThan(k, rows(second)) ->
+                     ((cols(first) = rows(second)) ->
+                      (isSummands(f, first, second, i, j) ->
+                       (valueAt(f, numeral(k)) =
+                          mulScalar(entry(first, i, k), entry(second, k, j))))))))
+                [by generalize generalize-j]
+            }
+          @conclusion-discharge-i |
+            forall i: Nat; forall j: Nat; forall k: Nat; forall f: RingMap;
+              lessThan(i, rows(first)) ->
+              (lessThan(j, cols(second)) ->
+               (lessThan(k, cols(first)) ->
+                (lessThan(k, rows(second)) ->
+                 ((cols(first) = rows(second)) ->
+                  (isSummands(f, first, second, i, j) ->
+                   (valueAt(f, numeral(k)) =
+                      mulScalar(entry(first, i, k), entry(second, k, j))))))))
+            [by generalize generalize-i]
+        }
+      @conclusion-discharge-second |
+        forall second: Mat; forall i: Nat; forall j: Nat; forall k: Nat; forall f: RingMap;
+          lessThan(i, rows(first)) ->
+          (lessThan(j, cols(second)) ->
+           (lessThan(k, cols(first)) ->
+            (lessThan(k, rows(second)) ->
+             ((cols(first) = rows(second)) ->
+              (isSummands(f, first, second, i, j) ->
+               (valueAt(f, numeral(k)) = mulScalar(entry(first, i, k), entry(second, k, j))))))))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat; forall i: Nat; forall j: Nat; forall k: Nat;
+    forall f: RingMap;
+      lessThan(i, rows(first)) ->
+      (lessThan(j, cols(second)) ->
+       (lessThan(k, cols(first)) ->
+        (lessThan(k, rows(second)) ->
+         ((cols(first) = rows(second)) ->
+          (isSummands(f, first, second, i, j) ->
+           (valueAt(f, numeral(k)) = mulScalar(entry(first, i, k), entry(second, k, j))))))))
+    [by generalize generalize-first]
+qed
