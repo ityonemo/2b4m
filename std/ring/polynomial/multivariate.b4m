@@ -1,0 +1,1261 @@
+// std/ring/polynomial/multivariate.b4m — THE POLYNOMIAL RING R[x_0, x_1, …] IN COUNTABLY MANY VARIABLES.
+//
+// For a commutative ring R with identity, a multivariate polynomial is a finite R-linear
+// combination of MONOMIALS, and a monomial is a finitely supported family of natural exponents,
+// one per variable, the variables being indexed by ℕ. Both sorts are carried the way
+// `std/ring/polynomial.b4m` carries R[x]: observe-only through one accessor, equal exactly when
+// the accessor agrees everywhere.
+//
+//   `exponent(m, i)`  the exponent of the i-th variable in the monomial m
+//   `coeff(p, m)`     the coefficient of the monomial m in the polynomial p
+//
+// FINITE SUPPORT. A monomial involves finitely many variables (`aMonomialInvolvesFinitelyManyVariables`).
+// A polynomial has finitely many monomials with a nonzero coefficient, stated without a finite
+// set of monomials: there are a number `n` of variables and a `bound` on exponents such that
+// every monomial of nonzero coefficient lies in the first `n` variables with every exponent
+// below `bound + 1` (`aPolynomialHasFinitelyManyMonomials`, through `isBoundedBy`). That is a
+// finite set of monomials, and it is closed under every construction below.
+//
+// CONSTRUCTION. Each operation is posited by its coefficient (or exponent) equation, with an
+// existence axiom saying the carrier contains the result and uniqueness read off extensionality;
+// every existence axiom builds a finitely supported result from finitely supported inputs.
+//
+// Sums of a polynomial's monomials, products of polynomials, substitution and evaluation are
+// not in this file: they need a finite sum over the support and live in the layers above it.
+
+theory accessed <<< "std/accessed.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory peano <<< "std/peano.b4m"
+
+// -- the coefficient ring R ---------------------------------------------------------------
+
+sort Ring = commutative.Ring
+
+const ZERO_RING = commutative.ZERO
+
+oper addRing = commutative.add
+oper negRing = commutative.neg
+
+fact addRingIsAssociative = commutative.addIsAssociative
+fact addRingIsCommutative = commutative.addIsCommutative
+fact addRingZeroLeft = commutative.addZeroLeft
+fact addRingNegLeft = commutative.addNegLeft
+
+// -- the exponent sort ----------------------------------------------------------------------
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper addNat = peano.add
+
+pred lessThanNat = peano.lessThan
+
+// -- monomials: finitely supported exponent families ----------------------------------------
+
+sort Monomial
+
+oper exponent(term: Monomial, i: Nat) => Nat
+
+axiom monomialExtensionality:
+  forall term, other_term: Monomial;
+    (forall i: Nat; exponent(term, i) = exponent(other_term, i)) -> term = other_term
+
+axiom aMonomialInvolvesFinitelyManyVariables:
+  forall term: Monomial; exists n: Nat; forall i: Nat;
+    (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+
+// The monomial of all-zero exponents.
+axiom theOneMonomialExists: exists term: Monomial; forall i: Nat; exponent(term, i) = ZERO_NAT
+
+const ONE_MONOMIAL: Monomial:
+  exponent(ONE_MONOMIAL, i) = ZERO_NAT.
+  existence: theOneMonomialExists,
+  uniqueness: theOneMonomialIsDeterminedByItsExponents
+
+// The i-th variable: exponent one at i and zero elsewhere.
+axiom aVariableMonomialExists:
+  forall j: Nat; exists term: Monomial; forall i: Nat;
+    (i = j -> exponent(term, i) = succNat(ZERO_NAT)) and
+    ((not (i = j)) -> exponent(term, i) = ZERO_NAT)
+
+oper variableMonomial(j: Nat) => Monomial:
+  i = j -> exponent(variableMonomial(j), i) = succNat(ZERO_NAT);
+  (not (i = j)) -> exponent(variableMonomial(j), i) = ZERO_NAT.
+  existence: aVariableMonomialExists,
+  uniqueness: theVariableMonomialIsDeterminedByItsExponents
+
+// The product of two monomials adds the exponents.
+axiom aMonomialProductExists:
+  forall term, other_term: Monomial; exists product: Monomial; forall i: Nat;
+    exponent(product, i) = addNat(exponent(term, i), exponent(other_term, i))
+
+oper mulMonomial(term: Monomial, other_term: Monomial) => Monomial:
+  exponent(mulMonomial(term, other_term), i) = addNat(exponent(term, i), exponent(other_term, i)).
+  existence: aMonomialProductExists,
+  uniqueness: theMonomialProductIsDeterminedByItsExponents
+
+// -- the carrier: a polynomial IS its coefficient family ------------------------------------
+
+sort Poly
+
+oper coeff(p: Poly, term: Monomial) => Ring
+
+axiom polyExtensionality:
+  forall p, q: Poly; (forall term: Monomial; coeff(p, term) = coeff(q, term)) -> p = q
+
+// `p` is supported on the monomials of the first `n` variables with every exponent at most `bound`.
+
+pred isBoundedBy(p: Poly, n: Nat, bound: Nat) iff
+  (forall term: Monomial;
+     (not (coeff(p, term) = ZERO_RING)) ->
+     forall i: Nat;
+       ((not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+       (lessThanNat(i, n) -> lessThanNat(exponent(term, i), succNat(bound))))
+
+axiom aPolynomialHasFinitelyManyMonomials:
+  forall p: Poly; exists n: Nat; exists bound: Nat; isBoundedBy(p, n, bound)
+
+// -- the zero polynomial --------------------------------------------------------------------
+axiom theZeroPolynomialExists: exists p: Poly; forall term: Monomial; coeff(p, term) = ZERO_RING
+
+const ZERO: Poly:
+  coeff(ZERO, term) = ZERO_RING.
+  existence: theZeroPolynomialExists,
+  uniqueness: theZeroPolynomialIsDeterminedByItsCoefficients
+
+// -- addition and negation: coefficientwise -------------------------------------------------
+axiom aSumPolynomialExists:
+  forall p, q: Poly; exists r: Poly; forall term: Monomial;
+    coeff(r, term) = addRing(coeff(p, term), coeff(q, term))
+
+axiom aNegatedPolynomialExists:
+  forall p: Poly; exists r: Poly; forall term: Monomial; coeff(r, term) = negRing(coeff(p, term))
+
+oper add(p: Poly, q: Poly) => Poly:
+  coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term)).
+  existence: aSumPolynomialExists,
+  uniqueness: theSumIsDeterminedByItsCoefficients
+oper neg(p: Poly) => Poly:
+  coeff(neg(p), term) = negRing(coeff(p, term)).
+  existence: aNegatedPolynomialExists,
+  uniqueness: theNegationIsDeterminedByItsCoefficients
+
+// -- the monomial polynomial a·m ------------------------------------------------------------
+axiom aMonomialPolynomialExists:
+  forall a: Ring; forall term: Monomial; exists r: Poly; forall other_term: Monomial;
+    coeff(r, term) = a and ((not (other_term = term)) -> coeff(r, other_term) = ZERO_RING)
+
+oper monomial(a: Ring, term: Monomial) => Poly:
+  coeff(monomial(a, term), term) = a;
+  (not (other_term = term)) -> coeff(monomial(a, term), other_term) = ZERO_RING.
+  existence: aMonomialPolynomialExists,
+  uniqueness: theMonomialIsDeterminedByItsCoefficients
+
+// What this file proves:
+
+intheory zeroCoeff
+intheory oneMonomialExponent
+intheory addZeroRight
+intheory addNegRight
+intheory mulMonomialOneRight
+intheory addCoeff
+intheory negCoeff
+intheory monomialCoeffAtItsMonomial
+intheory monomialCoeffElsewhere
+intheory mulMonomialExponent
+intheory variableExponentAtItself
+intheory variableExponentElsewhere
+intheory addIsCommutative
+intheory addIsAssociative
+intheory addZeroLeft
+intheory addNegLeft
+intheory aZeroMonomialIsTheZeroPolynomial
+intheory aMonomialIsOneWhenItsFirstExponentsVanish
+intheory aPolynomialInvolvesFinitelyManyVariables
+intheory mulMonomialIsCommutative
+intheory mulMonomialOneLeft
+
+// Polynomials are determined by their coefficients, monomials by their exponents: each sort is an
+// accessed carrier, which supplies the uniqueness half of every implicit definition over it.
+model PolyIsAccessed {
+  accessed.Sort: Poly
+  accessed.Index: Monomial
+  accessed.Value: Ring
+  accessed.at: coeff
+  accessed.carrierExtensionality <- polyExtensionality
+}
+
+model MonomialIsAccessed {
+  accessed.Sort: Monomial
+  accessed.Index: Nat
+  accessed.Value: Nat
+  accessed.at: exponent
+  accessed.carrierExtensionality <- monomialExtensionality
+}
+
+// -- definition-clause theorems --------------------------------------------------------------
+//
+// Each clause of a definition block is cited by name through a one-line theorem proved
+// `by definition`.
+theorem addCoeff:
+  forall p, q: Poly; forall term: Monomial;
+    coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+proof
+  @conclusion |
+    forall p, q: Poly; forall term: Monomial;
+      coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+    [by definition add]
+qed
+
+theorem negCoeff:
+  forall p: Poly; forall term: Monomial; coeff(neg(p), term) = negRing(coeff(p, term))
+proof
+  @conclusion |
+    forall p: Poly; forall term: Monomial; coeff(neg(p), term) = negRing(coeff(p, term))
+    [by definition neg]
+qed
+
+theorem monomialCoeffAtItsMonomial:
+  forall a: Ring; forall term: Monomial; coeff(monomial(a, term), term) = a
+proof
+  @conclusion |
+    forall a: Ring; forall term: Monomial; coeff(monomial(a, term), term) = a
+    [by definition(0) monomial]
+qed
+
+theorem monomialCoeffElsewhere:
+  forall a: Ring; forall term, other_term: Monomial;
+    (not (other_term = term)) -> coeff(monomial(a, term), other_term) = ZERO_RING
+proof
+  @conclusion |
+    forall a: Ring; forall term, other_term: Monomial;
+      (not (other_term = term)) -> coeff(monomial(a, term), other_term) = ZERO_RING
+    [by definition(1) monomial]
+qed
+
+theorem mulMonomialExponent:
+  forall term, other_term: Monomial; forall i: Nat;
+    exponent(mulMonomial(term, other_term), i) = addNat(exponent(term, i), exponent(other_term, i))
+proof
+  @conclusion |
+    forall term, other_term: Monomial; forall i: Nat;
+      exponent(mulMonomial(term, other_term), i) =
+        addNat(exponent(term, i), exponent(other_term, i))
+    [by definition mulMonomial]
+qed
+
+theorem variableExponentAtItself:
+  forall j: Nat; forall i: Nat; i = j -> exponent(variableMonomial(j), i) = succNat(ZERO_NAT)
+proof
+  @conclusion |
+    forall j: Nat; forall i: Nat; i = j -> exponent(variableMonomial(j), i) = succNat(ZERO_NAT)
+    [by definition(0) variableMonomial]
+qed
+
+theorem variableExponentElsewhere:
+  forall j: Nat; forall i: Nat; (not (i = j)) -> exponent(variableMonomial(j), i) = ZERO_NAT
+proof
+  @conclusion |
+    forall j: Nat; forall i: Nat; (not (i = j)) -> exponent(variableMonomial(j), i) = ZERO_NAT
+    [by definition(1) variableMonomial]
+qed
+
+// -- the additive group of polynomials ---------------------------------------------------------
+// Each law holds coefficientwise, from the same law of R, and extensionality closes it.
+theorem addIsCommutative: forall p, q: Poly; add(p, q) = add(q, p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-term |
+            fix term: Monomial {
+              @left-coefficient |
+                coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+                [using specialize addCoeff(p, q, term)]
+              @right-coefficient |
+                coeff(add(q, p), term) = addRing(coeff(q, term), coeff(p, term))
+                [using specialize addCoeff(q, p, term)]
+              @ring-addition-commutes |
+                addRing(coeff(p, term), coeff(q, term)) = addRing(coeff(q, term), coeff(p, term))
+                [using specialize addRingIsCommutative(coeff(p, term), coeff(q, term))]
+              @conclusion-coefficients-agree-at-monomial |
+                coeff(add(p, q), term) = coeff(add(q, p), term)
+                [using chain left-coefficient ring-addition-commutes right-coefficient]
+            }
+          @coefficients-agree |
+            forall term: Monomial; coeff(add(p, q), term) = coeff(add(q, p), term)
+            [by generalize generalize-term]
+          @conclusion-commutative |
+            add(p, q) = add(q, p)
+            [using specialize polyExtensionality(add(p, q), add(q, p)) coefficients-agree]
+        }
+      @discharge-q |
+        forall q: Poly; add(p, q) = add(q, p)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; add(p, q) = add(q, p)
+    [by generalize generalize-p]
+qed
+
+theorem addIsAssociative: forall p, q, r: Poly; add(add(p, q), r) = add(p, add(q, r))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-r |
+            fix r: Poly {
+              @generalize-term |
+                fix term: Monomial {
+                  @left-outer |
+                    coeff(add(add(p, q), r), term) = addRing(coeff(add(p, q), term), coeff(r, term))
+                    [using specialize addCoeff(add(p, q), r, term)]
+                  @left-inner |
+                    coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+                    [using specialize addCoeff(p, q, term)]
+                  @right-outer |
+                    coeff(add(p, add(q, r)), term) = addRing(coeff(p, term), coeff(add(q, r), term))
+                    [using specialize addCoeff(p, add(q, r), term)]
+                  @right-inner |
+                    coeff(add(q, r), term) = addRing(coeff(q, term), coeff(r, term))
+                    [using specialize addCoeff(q, r, term)]
+                  @ring-addition-associates |
+                    addRing(addRing(coeff(p, term), coeff(q, term)), coeff(r, term)) =
+                      addRing(coeff(p, term), addRing(coeff(q, term), coeff(r, term)))
+                    [using specialize addRingIsAssociative(coeff(p, term), coeff(q, term),
+                      coeff(r, term))]
+                  @conclusion-coefficients-agree-at-monomial |
+                    coeff(add(add(p, q), r), term) = coeff(add(p, add(q, r)), term)
+                    [using simplify left-outer left-inner right-outer right-inner
+                      ring-addition-associates]
+                }
+              @coefficients-agree |
+                forall term: Monomial;
+                  coeff(add(add(p, q), r), term) = coeff(add(p, add(q, r)), term)
+                [by generalize generalize-term]
+              @conclusion-associative |
+                add(add(p, q), r) = add(p, add(q, r))
+                [using specialize polyExtensionality(add(add(p, q), r), add(p, add(q, r)))
+                  coefficients-agree]
+            }
+          @discharge-r |
+            forall r: Poly; add(add(p, q), r) = add(p, add(q, r))
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: Poly; add(add(p, q), r) = add(p, add(q, r))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: Poly; add(add(p, q), r) = add(p, add(q, r))
+    [by generalize generalize-p]
+qed
+
+theorem addZeroLeft: forall p: Poly; add(ZERO, p) = p
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-term |
+        fix term: Monomial {
+          @sum-coefficient |
+            coeff(add(ZERO, p), term) = addRing(coeff(ZERO, term), coeff(p, term))
+            [using specialize addCoeff(ZERO, p, term)]
+          @zero-coefficient |
+            coeff(ZERO, term) = ZERO_RING
+            [using specialize zeroCoeff(term)]
+          @ring-zero-absorbs |
+            addRing(ZERO_RING, coeff(p, term)) = coeff(p, term)
+            [using specialize addRingZeroLeft(coeff(p, term))]
+          @conclusion-coefficients-agree-at-monomial |
+            coeff(add(ZERO, p), term) = coeff(p, term)
+            [using simplify sum-coefficient zero-coefficient ring-zero-absorbs]
+        }
+      @coefficients-agree |
+        forall term: Monomial; coeff(add(ZERO, p), term) = coeff(p, term)
+        [by generalize generalize-term]
+      @conclusion-zero-left |
+        add(ZERO, p) = p
+        [using specialize polyExtensionality(add(ZERO, p), p) coefficients-agree]
+    }
+  @conclusion |
+    forall p: Poly; add(ZERO, p) = p
+    [by generalize generalize-p]
+qed
+
+theorem addNegLeft: forall p: Poly; add(neg(p), p) = ZERO
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-term |
+        fix term: Monomial {
+          @sum-coefficient |
+            coeff(add(neg(p), p), term) = addRing(coeff(neg(p), term), coeff(p, term))
+            [using specialize addCoeff(neg(p), p, term)]
+          @negation-coefficient |
+            coeff(neg(p), term) = negRing(coeff(p, term))
+            [using specialize negCoeff(p, term)]
+          @ring-negation-cancels |
+            addRing(negRing(coeff(p, term)), coeff(p, term)) = ZERO_RING
+            [using specialize addRingNegLeft(coeff(p, term))]
+          @zero-coefficient |
+            coeff(ZERO, term) = ZERO_RING
+            [using specialize zeroCoeff(term)]
+          @conclusion-coefficients-agree-at-monomial |
+            coeff(add(neg(p), p), term) = coeff(ZERO, term)
+            [using simplify sum-coefficient negation-coefficient ring-negation-cancels
+              zero-coefficient]
+        }
+      @coefficients-agree |
+        forall term: Monomial; coeff(add(neg(p), p), term) = coeff(ZERO, term)
+        [by generalize generalize-term]
+      @conclusion-negation-cancels |
+        add(neg(p), p) = ZERO
+        [using specialize polyExtensionality(add(neg(p), p), ZERO) coefficients-agree]
+    }
+  @conclusion |
+    forall p: Poly; add(neg(p), p) = ZERO
+    [by generalize generalize-p]
+qed
+
+// -- monomials as polynomials ---------------------------------------------------------------
+
+// A zero scalar gives the zero polynomial: every coefficient of `0·m` vanishes.
+theorem aZeroMonomialIsTheZeroPolynomial: forall term: Monomial; monomial(ZERO_RING, term) = ZERO
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-other-term |
+        fix other_term: Monomial {
+          @the-monomial-is-term-or-not |
+            other_term = term or (not (other_term = term))
+            [using tautology]
+          @when-at-term |
+            assume other_term = term {
+              @the-monomials-agree |
+                other_term = term
+                [by hypothesis when-at-term]
+              @coefficient-at-term |
+                coeff(monomial(ZERO_RING, term), term) = ZERO_RING
+                [using specialize monomialCoeffAtItsMonomial(ZERO_RING, term)]
+              @conclusion-at-term |
+                coeff(monomial(ZERO_RING, term), other_term) = ZERO_RING
+                [by rewrite the-monomials-agree coefficient-at-term]
+            }
+          @when-elsewhere |
+            assume not (other_term = term) {
+              @the-monomials-differ |
+                not (other_term = term)
+                [by hypothesis when-elsewhere]
+              @conclusion-elsewhere |
+                coeff(monomial(ZERO_RING, term), other_term) = ZERO_RING
+                [using specialize monomialCoeffElsewhere(ZERO_RING, term, other_term)
+                  the-monomials-differ]
+            }
+          @the-coefficient-vanishes |
+            coeff(monomial(ZERO_RING, term), other_term) = ZERO_RING
+            [by common_conclusion the-monomial-is-term-or-not when-at-term when-elsewhere]
+          @the-zero-coefficient |
+            coeff(ZERO, other_term) = ZERO_RING
+            [using specialize zeroCoeff(other_term)]
+          @conclusion-the-coefficients-agree |
+            coeff(monomial(ZERO_RING, term), other_term) = coeff(ZERO, other_term)
+            [using simplify the-coefficient-vanishes the-zero-coefficient]
+        }
+      @all-coefficients-agree |
+        forall other_term: Monomial;
+          coeff(monomial(ZERO_RING, term), other_term) = coeff(ZERO, other_term)
+        [by generalize generalize-other-term]
+      @conclusion-zero-monomial |
+        monomial(ZERO_RING, term) = ZERO
+        [using specialize polyExtensionality(monomial(ZERO_RING, term), ZERO)
+          all-coefficients-agree]
+    }
+  @conclusion |
+    forall term: Monomial; monomial(ZERO_RING, term) = ZERO
+    [by generalize generalize-term]
+qed
+
+// -- the monoid of monomials ----------------------------------------------------------------
+theorem mulMonomialIsCommutative:
+  forall term, other_term: Monomial; mulMonomial(term, other_term) = mulMonomial(other_term, term)
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-other-term |
+        fix other_term: Monomial {
+          @generalize-i |
+            fix i: Nat {
+              @left-exponent |
+                exponent(mulMonomial(term, other_term), i) =
+                  addNat(exponent(term, i), exponent(other_term, i))
+                [using specialize mulMonomialExponent(term, other_term, i)]
+              @right-exponent |
+                exponent(mulMonomial(other_term, term), i) =
+                  addNat(exponent(other_term, i), exponent(term, i))
+                [using specialize mulMonomialExponent(other_term, term, i)]
+              @exponents-add-commutatively |
+                addNat(exponent(term, i), exponent(other_term, i)) =
+                  addNat(exponent(other_term, i), exponent(term, i))
+                [using specialize peano.addIsCommutative(exponent(term, i),
+                  exponent(other_term, i))]
+              @conclusion-exponents-agree-at-variable |
+                exponent(mulMonomial(term, other_term), i) =
+                  exponent(mulMonomial(other_term, term), i)
+                [using chain left-exponent exponents-add-commutatively right-exponent]
+            }
+          @exponents-agree |
+            forall i: Nat;
+              exponent(mulMonomial(term, other_term), i) =
+                exponent(mulMonomial(other_term, term), i)
+            [by generalize generalize-i]
+          @conclusion-commutative |
+            mulMonomial(term, other_term) = mulMonomial(other_term, term)
+            [using specialize monomialExtensionality(mulMonomial(term, other_term),
+              mulMonomial(other_term, term)) exponents-agree]
+        }
+      @discharge-other-term |
+        forall other_term: Monomial; mulMonomial(term, other_term) = mulMonomial(other_term, term)
+        [by generalize generalize-other-term]
+    }
+  @conclusion |
+    forall term, other_term: Monomial; mulMonomial(term, other_term) = mulMonomial(other_term, term)
+    [by generalize generalize-term]
+qed
+
+theorem mulMonomialOneLeft: forall term: Monomial; mulMonomial(ONE_MONOMIAL, term) = term
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-i |
+        fix i: Nat {
+          @product-exponent |
+            exponent(mulMonomial(ONE_MONOMIAL, term), i) =
+              addNat(exponent(ONE_MONOMIAL, i), exponent(term, i))
+            [using specialize mulMonomialExponent(ONE_MONOMIAL, term, i)]
+          @one-exponent |
+            exponent(ONE_MONOMIAL, i) = ZERO_NAT
+            [using specialize oneMonomialExponent(i)]
+          @conclusion-exponents-agree-at-variable |
+            exponent(mulMonomial(ONE_MONOMIAL, term), i) = exponent(term, i)
+            [using simplify product-exponent one-exponent peano.addZeroLeft]
+        }
+      @exponents-agree |
+        forall i: Nat; exponent(mulMonomial(ONE_MONOMIAL, term), i) = exponent(term, i)
+        [by generalize generalize-i]
+      @conclusion-one-left |
+        mulMonomial(ONE_MONOMIAL, term) = term
+        [using specialize monomialExtensionality(mulMonomial(ONE_MONOMIAL, term), term)
+          exponents-agree]
+    }
+  @conclusion |
+    forall term: Monomial; mulMonomial(ONE_MONOMIAL, term) = term
+    [by generalize generalize-term]
+qed
+
+// -- finite support ---------------------------------------------------------------------------
+
+// A monomial whose exponents vanish at the variables below its support bound vanishes
+// everywhere, so it is the monomial of all-zero exponents.
+theorem aMonomialIsOneWhenItsFirstExponentsVanish:
+  forall term: Monomial; exists n: Nat;
+    (forall i: Nat; lessThanNat(i, n) -> exponent(term, i) = ZERO_NAT) -> term = ONE_MONOMIAL
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @the-support-bound-exists |
+        exists n: Nat; forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+        [using specialize aMonomialInvolvesFinitelyManyVariables(term)]
+      @with-support-count-n |
+        unpack n: Nat from the-support-bound-exists {
+          @exponents-vanish-beyond-the-bound |
+            forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+            [by hypothesis with-support-count-n]
+          @given-exponents-vanish-below-the-bound |
+            assume forall i: Nat; lessThanNat(i, n) -> exponent(term, i) = ZERO_NAT {
+              @exponents-vanish-below-the-bound |
+                forall i: Nat; lessThanNat(i, n) -> exponent(term, i) = ZERO_NAT
+                [by hypothesis given-exponents-vanish-below-the-bound]
+              @generalize-i |
+                fix i: Nat {
+                  @the-variable-is-below-the-bound-or-not |
+                    lessThanNat(i, n) or (not lessThanNat(i, n))
+                    [using tautology]
+                  @when-below-the-bound |
+                    assume lessThanNat(i, n) {
+                      @the-variable-is-below |
+                        lessThanNat(i, n)
+                        [by hypothesis when-below-the-bound]
+                      @conclusion-below |
+                        exponent(term, i) = ZERO_NAT
+                        [using specialize exponents-vanish-below-the-bound(i) the-variable-is-below]
+                    }
+                  @when-beyond-the-bound |
+                    assume not lessThanNat(i, n) {
+                      @the-variable-is-beyond |
+                        not lessThanNat(i, n)
+                        [by hypothesis when-beyond-the-bound]
+                      @conclusion-beyond |
+                        exponent(term, i) = ZERO_NAT
+                        [using specialize exponents-vanish-beyond-the-bound(i)
+                          the-variable-is-beyond]
+                    }
+                  @the-exponent-vanishes |
+                    exponent(term, i) = ZERO_NAT
+                    [by common_conclusion the-variable-is-below-the-bound-or-not
+                      when-below-the-bound when-beyond-the-bound]
+                  @the-one-exponent |
+                    exponent(ONE_MONOMIAL, i) = ZERO_NAT
+                    [using specialize oneMonomialExponent(i)]
+                  @conclusion-the-exponents-agree |
+                    exponent(term, i) = exponent(ONE_MONOMIAL, i)
+                    [using simplify the-exponent-vanishes the-one-exponent]
+                }
+              @exponents-agree |
+                forall i: Nat; exponent(term, i) = exponent(ONE_MONOMIAL, i)
+                [by generalize generalize-i]
+              @conclusion-the-monomial-is-one |
+                term = ONE_MONOMIAL
+                [using specialize monomialExtensionality(term, ONE_MONOMIAL) exponents-agree]
+            }
+          @vanishing-below-the-bound-implies-one |
+            (forall i: Nat; lessThanNat(i, n) -> exponent(term, i) = ZERO_NAT) ->
+            term = ONE_MONOMIAL
+            [by discharge given-exponents-vanish-below-the-bound]
+          @conclusion-the-bound-witnesses |
+            exists n2: Nat;
+              (forall i: Nat; lessThanNat(i, n2) -> exponent(term, i) = ZERO_NAT) ->
+              term = ONE_MONOMIAL
+            [by witness(n) vanishing-below-the-bound-implies-one]
+        }
+      @conclusion-the-bound-exists |
+        exists n3: Nat;
+          (forall i: Nat; lessThanNat(i, n3) -> exponent(term, i) = ZERO_NAT) -> term = ONE_MONOMIAL
+        [by unpacked with-support-count-n]
+    }
+  @conclusion |
+    forall term: Monomial; exists n: Nat;
+      (forall i: Nat; lessThanNat(i, n) -> exponent(term, i) = ZERO_NAT) -> term = ONE_MONOMIAL
+    [by generalize generalize-term]
+qed
+
+// Every monomial of nonzero coefficient lies in the first `n` variables, for one `n` that serves
+// the whole polynomial.
+theorem aPolynomialInvolvesFinitelyManyVariables:
+  forall p: Poly; exists n: Nat; forall term: Monomial;
+    (not (coeff(p, term) = ZERO_RING)) ->
+    forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+proof
+  @generalize-p |
+    fix p: Poly {
+      @variable-count-and-exponent-bound-exists |
+        exists n: Nat; exists bound: Nat; isBoundedBy(p, n, bound)
+        [using specialize aPolynomialHasFinitelyManyMonomials(p)]
+      @with-variable-count-n |
+        unpack n: Nat from variable-count-and-exponent-bound-exists {
+          @a-bound-exists |
+            exists bound: Nat; isBoundedBy(p, n, bound)
+            [by hypothesis with-variable-count-n]
+          @with-exponent-bound |
+            unpack bound: Nat from a-bound-exists {
+              @the-polynomial-is-bounded |
+                isBoundedBy(p, n, bound)
+                [by hypothesis with-exponent-bound]
+              @the-bound-unfolds |
+                isBoundedBy(p, n, bound) iff
+                (forall term: Monomial;
+                   (not (coeff(p, term) = ZERO_RING)) ->
+                   forall i: Nat;
+                     ((not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+                     (lessThanNat(i, n) -> lessThanNat(exponent(term, i), succNat(bound))))
+                [using specialize definition(isBoundedBy)(p, n, bound)]
+              @the-bound-holds |
+                forall term: Monomial;
+                  (not (coeff(p, term) = ZERO_RING)) ->
+                  forall i: Nat;
+                    ((not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+                    (lessThanNat(i, n) -> lessThanNat(exponent(term, i), succNat(bound)))
+                [using tautology the-bound-unfolds the-polynomial-is-bounded]
+              @generalize-term |
+                fix term: Monomial {
+                  @given-the-coefficient-is-nonzero |
+                    assume not (coeff(p, term) = ZERO_RING) {
+                      @the-coefficient-is-nonzero |
+                        not (coeff(p, term) = ZERO_RING)
+                        [by hypothesis given-the-coefficient-is-nonzero]
+                      @the-monomial-is-bounded |
+                        forall i: Nat;
+                          ((not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+                          (lessThanNat(i, n) -> lessThanNat(exponent(term, i), succNat(bound)))
+                        [using specialize the-bound-holds(term) the-coefficient-is-nonzero]
+                      @generalize-i |
+                        fix i: Nat {
+                          @the-variable-is-bounded |
+                            ((not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+                            (lessThanNat(i, n) -> lessThanNat(exponent(term, i), succNat(bound)))
+                            [using specialize the-monomial-is-bounded(i)]
+                          @conclusion-beyond-the-count |
+                            (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+                            [using tautology the-variable-is-bounded]
+                        }
+                      @discharge-i |
+                        forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+                        [by generalize generalize-i]
+                    }
+                  @nonzero-implies-supported |
+                    (not (coeff(p, term) = ZERO_RING)) ->
+                    forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+                    [by discharge given-the-coefficient-is-nonzero]
+                }
+              @discharge-term |
+                forall term: Monomial;
+                  (not (coeff(p, term) = ZERO_RING)) ->
+                  forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+                [by generalize generalize-term]
+              @conclusion-the-count-witnesses |
+                exists n2: Nat; forall term: Monomial;
+                  (not (coeff(p, term) = ZERO_RING)) ->
+                  forall i: Nat; (not lessThanNat(i, n2)) -> exponent(term, i) = ZERO_NAT
+                [by witness(n) discharge-term]
+            }
+          @conclusion-the-count-witnesses-from-the-bound |
+            exists n3: Nat; forall term: Monomial;
+              (not (coeff(p, term) = ZERO_RING)) ->
+              forall i: Nat; (not lessThanNat(i, n3)) -> exponent(term, i) = ZERO_NAT
+            [by unpacked with-exponent-bound]
+        }
+      @conclusion-the-count-exists |
+        exists n4: Nat; forall term: Monomial;
+          (not (coeff(p, term) = ZERO_RING)) ->
+          forall i: Nat; (not lessThanNat(i, n4)) -> exponent(term, i) = ZERO_NAT
+        [by unpacked with-variable-count-n]
+    }
+  @conclusion |
+    forall p: Poly; exists n: Nat; forall term: Monomial;
+      (not (coeff(p, term) = ZERO_RING)) ->
+      forall i: Nat; (not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT
+    [by generalize generalize-p]
+qed
+
+// -- uniqueness of the implicit definitions ---------------------------------------------------
+lemma theSumIsDeterminedByItsCoefficients:
+  forall p: Poly; forall q: Poly; forall r1, r2: Poly;
+    (forall term: Monomial; coeff(r1, term) = addRing(coeff(p, term), coeff(q, term))) ->
+    (forall term: Monomial; coeff(r2, term) = addRing(coeff(p, term), coeff(q, term))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @conclusion-sum-is-determined |
+            forall r1, r2: Poly;
+              (forall term: Monomial; coeff(r1, term) = addRing(coeff(p, term), coeff(q, term))) ->
+              (forall term: Monomial; coeff(r2, term) = addRing(coeff(p, term), coeff(q, term))) ->
+              r1 = r2
+            [using model(PolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+                (fun term: Monomial => addRing(coeff(p, term), coeff(q, term))))]
+        }
+      @discharge-q |
+        forall q: Poly; forall r1, r2: Poly;
+          (forall term: Monomial; coeff(r1, term) = addRing(coeff(p, term), coeff(q, term))) ->
+          (forall term: Monomial; coeff(r2, term) = addRing(coeff(p, term), coeff(q, term))) ->
+          r1 = r2
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: Poly; forall q: Poly; forall r1, r2: Poly;
+      (forall term: Monomial; coeff(r1, term) = addRing(coeff(p, term), coeff(q, term))) ->
+      (forall term: Monomial; coeff(r2, term) = addRing(coeff(p, term), coeff(q, term))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+lemma theNegationIsDeterminedByItsCoefficients:
+  forall p: Poly; forall r1, r2: Poly;
+    (forall term: Monomial; coeff(r1, term) = negRing(coeff(p, term))) ->
+    (forall term: Monomial; coeff(r2, term) = negRing(coeff(p, term))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: Poly {
+      @conclusion-negation-is-determined |
+        forall r1, r2: Poly;
+          (forall term: Monomial; coeff(r1, term) = negRing(coeff(p, term))) ->
+          (forall term: Monomial; coeff(r2, term) = negRing(coeff(p, term))) ->
+          r1 = r2
+        [using model(PolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+            (fun term: Monomial => negRing(coeff(p, term))))]
+    }
+  @conclusion |
+    forall p: Poly; forall r1, r2: Poly;
+      (forall term: Monomial; coeff(r1, term) = negRing(coeff(p, term))) ->
+      (forall term: Monomial; coeff(r2, term) = negRing(coeff(p, term))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+lemma theMonomialProductIsDeterminedByItsExponents:
+  forall term: Monomial; forall other_term: Monomial; forall first_term, second_term: Monomial;
+    (forall i: Nat; exponent(first_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+    (forall i: Nat;
+       exponent(second_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+    first_term = second_term
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @generalize-other-term |
+        fix other_term: Monomial {
+          @conclusion-product-is-determined |
+            forall first_term, second_term: Monomial;
+              (forall i: Nat;
+                 exponent(first_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+              (forall i: Nat;
+                 exponent(second_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+              first_term = second_term
+            [using model(MonomialIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+                (fun i: Nat => addNat(exponent(term, i), exponent(other_term, i))))]
+        }
+      @discharge-other-term |
+        forall other_term: Monomial; forall first_term, second_term: Monomial;
+          (forall i: Nat;
+             exponent(first_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+          (forall i: Nat;
+             exponent(second_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+          first_term = second_term
+        [by generalize generalize-other-term]
+    }
+  @conclusion |
+    forall term: Monomial; forall other_term: Monomial; forall first_term, second_term: Monomial;
+      (forall i: Nat;
+         exponent(first_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+      (forall i: Nat;
+         exponent(second_term, i) = addNat(exponent(term, i), exponent(other_term, i))) ->
+      first_term = second_term
+    [by generalize generalize-term]
+qed
+
+// A two-armed specification pins each exponent by the arm its index selects.
+lemma theVariableMonomialIsDeterminedByItsExponents:
+  forall j: Nat; forall first_term, second_term: Monomial;
+    (forall i: Nat;
+       (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+       ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)) ->
+    (forall i: Nat;
+       (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+       ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)) ->
+    first_term = second_term
+proof
+  @generalize-j |
+    fix j: Nat {
+      @generalize-first-term |
+        fix first_term: Monomial {
+          @generalize-second-term |
+            fix second_term: Monomial {
+              @given-first-term |
+                assume forall i: Nat;
+                    (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+                    ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT) {
+                  @given-second-term |
+                    assume forall i: Nat;
+                        (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+                        ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT) {
+                      @first-monomial-is-specified |
+                        forall i: Nat;
+                          (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+                          ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)
+                        [by hypothesis given-first-term]
+                      @second-monomial-is-specified |
+                        forall i: Nat;
+                          (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+                          ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)
+                        [by hypothesis given-second-term]
+                      @generalize-i |
+                        fix i: Nat {
+                          @first-term-here |
+                            (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+                            ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)
+                            [using specialize first-monomial-is-specified(i)]
+                          @second-term-here |
+                            (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+                            ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)
+                            [using specialize second-monomial-is-specified(i)]
+                          @index-splits |
+                            i = j or (not (i = j))
+                            [using tautology]
+                          @when-at-j |
+                            assume i = j {
+                              @is-j |
+                                i = j
+                                [by hypothesis when-at-j]
+                              @first-term-at-i |
+                                exponent(first_term, i) = succNat(ZERO_NAT)
+                                [using tautology first-term-here is-j]
+                              @second-term-at-i |
+                                exponent(second_term, i) = succNat(ZERO_NAT)
+                                [using tautology second-term-here is-j]
+                              @second-term-flipped |
+                                succNat(ZERO_NAT) = exponent(second_term, i)
+                                [by symmetry second-term-at-i]
+                              @conclusion-when-at-j |
+                                exponent(first_term, i) = exponent(second_term, i)
+                                [using chain first-term-at-i second-term-flipped]
+                            }
+                          @when-away |
+                            assume not (i = j) {
+                              @not-j |
+                                not (i = j)
+                                [by hypothesis when-away]
+                              @first-term-zero |
+                                exponent(first_term, i) = ZERO_NAT
+                                [using tautology first-term-here not-j]
+                              @second-term-zero |
+                                exponent(second_term, i) = ZERO_NAT
+                                [using tautology second-term-here not-j]
+                              @second-term-zero-flipped |
+                                ZERO_NAT = exponent(second_term, i)
+                                [by symmetry second-term-zero]
+                              @conclusion-when-away |
+                                exponent(first_term, i) = exponent(second_term, i)
+                                [using chain first-term-zero second-term-zero-flipped]
+                            }
+                          @conclusion-the-exponents-agree-at-variable |
+                            exponent(first_term, i) = exponent(second_term, i)
+                            [by common_conclusion index-splits when-at-j when-away]
+                        }
+                      @agree-pointwise |
+                        forall i: Nat; exponent(first_term, i) = exponent(second_term, i)
+                        [by generalize generalize-i]
+                      @conclusion-equal |
+                        first_term = second_term
+                        [using specialize monomialExtensionality(first_term, second_term)
+                          agree-pointwise]
+                    }
+                  @conclusion-given-second-term |
+                    (forall i: Nat;
+                       (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+                       ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)) ->
+                    first_term = second_term
+                    [by discharge given-second-term]
+                }
+              @conclusion-given-first-term |
+                (forall i: Nat;
+                   (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+                   ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)) ->
+                (forall i: Nat;
+                   (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+                   ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)) ->
+                first_term = second_term
+                [by discharge given-first-term]
+            }
+          @discharge-second-term |
+            forall second_term: Monomial;
+              (forall i: Nat;
+                 (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+                 ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)) ->
+              (forall i: Nat;
+                 (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+                 ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)) ->
+              first_term = second_term
+            [by generalize generalize-second-term]
+        }
+      @discharge-first-term |
+        forall first_term, second_term: Monomial;
+          (forall i: Nat;
+             (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+             ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)) ->
+          (forall i: Nat;
+             (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+             ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)) ->
+          first_term = second_term
+        [by generalize generalize-first-term]
+    }
+  @conclusion |
+    forall j: Nat; forall first_term, second_term: Monomial;
+      (forall i: Nat;
+         (i = j -> exponent(first_term, i) = succNat(ZERO_NAT)) and
+         ((not (i = j)) -> exponent(first_term, i) = ZERO_NAT)) ->
+      (forall i: Nat;
+         (i = j -> exponent(second_term, i) = succNat(ZERO_NAT)) and
+         ((not (i = j)) -> exponent(second_term, i) = ZERO_NAT)) ->
+      first_term = second_term
+    [by generalize generalize-j]
+qed
+
+// A two-armed specification pins each coefficient by the arm its monomial selects.
+lemma theMonomialIsDeterminedByItsCoefficients:
+  forall a: Ring; forall term: Monomial; forall r1, r2: Poly;
+    (forall other_term: Monomial;
+       coeff(r1, term) = a and ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)) ->
+    (forall other_term: Monomial;
+       coeff(r2, term) = a and ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+    r1 = r2
+proof
+  @extensionality |
+    forall p, q: Poly;
+      (forall other_term: Monomial; coeff(p, other_term) = coeff(q, other_term)) -> p = q
+    [by cite polyExtensionality]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-r1 |
+            fix r1: Poly {
+              @generalize-r2 |
+                fix r2: Poly {
+                  @given-r1 |
+                    assume forall other_term: Monomial;
+                        coeff(r1, term) = a and
+                        ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING) {
+                      @given-r2 |
+                        assume forall other_term: Monomial;
+                            coeff(r2, term) = a and
+                            ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING) {
+                          @first-polynomial-is-specified |
+                            forall other_term: Monomial;
+                              coeff(r1, term) = a and
+                              ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)
+                            [by hypothesis given-r1]
+                          @second-polynomial-is-specified |
+                            forall other_term: Monomial;
+                              coeff(r2, term) = a and
+                              ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)
+                            [by hypothesis given-r2]
+                          @generalize-index |
+                            fix other_term: Monomial {
+                              @r1-here |
+                                coeff(r1, term) = a and
+                                ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)
+                                [using specialize first-polynomial-is-specified(other_term)]
+                              @r2-here |
+                                coeff(r2, term) = a and
+                                ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)
+                                [using specialize second-polynomial-is-specified(other_term)]
+                              @index-splits |
+                                other_term = term or (not (other_term = term))
+                                [using tautology]
+                              @when-at-term |
+                                assume other_term = term {
+                                  @is-term |
+                                    other_term = term
+                                    [by hypothesis when-at-term]
+                                  @r1-at-term |
+                                    coeff(r1, term) = a
+                                    [using tautology r1-here]
+                                  @r2-at-term |
+                                    coeff(r2, term) = a
+                                    [using tautology r2-here]
+                                  @r1-at-other-term |
+                                    coeff(r1, other_term) = a
+                                    [by rewrite is-term r1-at-term]
+                                  @r2-at-other-term |
+                                    coeff(r2, other_term) = a
+                                    [by rewrite is-term r2-at-term]
+                                  @r2-flipped |
+                                    a = coeff(r2, other_term)
+                                    [by symmetry r2-at-other-term]
+                                  @conclusion-when-at-term |
+                                    coeff(r1, other_term) = coeff(r2, other_term)
+                                    [using chain r1-at-other-term r2-flipped]
+                                }
+                              @when-away |
+                                assume not (other_term = term) {
+                                  @not-term |
+                                    not (other_term = term)
+                                    [by hypothesis when-away]
+                                  @r1-away |
+                                    (not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING
+                                    [using tautology r1-here]
+                                  @r2-away |
+                                    (not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING
+                                    [using tautology r2-here]
+                                  @r1-zero |
+                                    coeff(r1, other_term) = ZERO_RING
+                                    [using tautology r1-away not-term]
+                                  @r2-zero |
+                                    coeff(r2, other_term) = ZERO_RING
+                                    [using tautology r2-away not-term]
+                                  @r2-zero-flipped |
+                                    ZERO_RING = coeff(r2, other_term)
+                                    [by symmetry r2-zero]
+                                  @conclusion-when-away |
+                                    coeff(r1, other_term) = coeff(r2, other_term)
+                                    [using chain r1-zero r2-zero-flipped]
+                                }
+                              @conclusion-the-polynomials-agree-at-index |
+                                coeff(r1, other_term) = coeff(r2, other_term)
+                                [by common_conclusion index-splits when-at-term when-away]
+                            }
+                          @agree-pointwise |
+                            forall other_term: Monomial;
+                              coeff(r1, other_term) = coeff(r2, other_term)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            r1 = r2
+                            [using specialize extensionality(r1, r2) agree-pointwise]
+                        }
+                      @conclusion-given-r2 |
+                        (forall other_term: Monomial;
+                           coeff(r2, term) = a and
+                           ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+                        r1 = r2
+                        [by discharge given-r2]
+                    }
+                  @conclusion-given-r1 |
+                    (forall other_term: Monomial;
+                       coeff(r1, term) = a and
+                       ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)) ->
+                    (forall other_term: Monomial;
+                       coeff(r2, term) = a and
+                       ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+                    r1 = r2
+                    [by discharge given-r1]
+                }
+              @discharge-r2 |
+                forall r2: Poly;
+                  (forall other_term: Monomial;
+                     coeff(r1, term) = a and
+                     ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)) ->
+                  (forall other_term: Monomial;
+                     coeff(r2, term) = a and
+                     ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+                  r1 = r2
+                [by generalize generalize-r2]
+            }
+          @discharge-r1 |
+            forall r1, r2: Poly;
+              (forall other_term: Monomial;
+                 coeff(r1, term) = a and
+                 ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)) ->
+              (forall other_term: Monomial;
+                 coeff(r2, term) = a and
+                 ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+              r1 = r2
+            [by generalize generalize-r1]
+        }
+      @discharge-term |
+        forall term: Monomial; forall r1, r2: Poly;
+          (forall other_term: Monomial;
+             coeff(r1, term) = a and
+             ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)) ->
+          (forall other_term: Monomial;
+             coeff(r2, term) = a and
+             ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+          r1 = r2
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall a: Ring; forall term: Monomial; forall r1, r2: Poly;
+      (forall other_term: Monomial;
+         coeff(r1, term) = a and
+         ((not (other_term = term)) -> coeff(r1, other_term) = ZERO_RING)) ->
+      (forall other_term: Monomial;
+         coeff(r2, term) = a and
+         ((not (other_term = term)) -> coeff(r2, other_term) = ZERO_RING)) ->
+      r1 = r2
+    [by generalize generalize-a]
+qed
+
+theorem zeroCoeff: forall term: Monomial; coeff(ZERO, term) = ZERO_RING
+proof
+  @conclusion |
+    forall term: Monomial; coeff(ZERO, term) = ZERO_RING
+    [by definition ZERO]
+qed
+
+theorem oneMonomialExponent: forall i: Nat; exponent(ONE_MONOMIAL, i) = ZERO_NAT
+proof
+  @conclusion |
+    forall i: Nat; exponent(ONE_MONOMIAL, i) = ZERO_NAT
+    [by definition ONE_MONOMIAL]
+qed
+
+lemma theZeroPolynomialIsDeterminedByItsCoefficients:
+  forall r1, r2: Poly;
+    (forall term: Monomial; coeff(r1, term) = ZERO_RING) ->
+    (forall term: Monomial; coeff(r2, term) = ZERO_RING) ->
+    r1 = r2
+proof
+  @conclusion |
+    forall r1, r2: Poly;
+      (forall term: Monomial; coeff(r1, term) = ZERO_RING) ->
+      (forall term: Monomial; coeff(r2, term) = ZERO_RING) ->
+      r1 = r2
+    [using model(PolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+        (fun term: Monomial => ZERO_RING))]
+qed
+
+lemma theOneMonomialIsDeterminedByItsExponents:
+  forall first_term, second_term: Monomial;
+    (forall i: Nat; exponent(first_term, i) = ZERO_NAT) ->
+    (forall i: Nat; exponent(second_term, i) = ZERO_NAT) ->
+    first_term = second_term
+proof
+  @conclusion |
+    forall first_term, second_term: Monomial;
+      (forall i: Nat; exponent(first_term, i) = ZERO_NAT) ->
+      (forall i: Nat; exponent(second_term, i) = ZERO_NAT) ->
+      first_term = second_term
+    [using model(MonomialIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+        (fun i: Nat => ZERO_NAT))]
+qed
+
+theorem addZeroRight: forall p: Poly; add(p, ZERO) = p
+proof
+  @generalize-p |
+    fix p: Poly {
+      @sum-commutes |
+        add(p, ZERO) = add(ZERO, p)
+        [using specialize addIsCommutative(p, ZERO)]
+      @zero-is-a-left-identity |
+        add(ZERO, p) = p
+        [using specialize addZeroLeft(p)]
+      @conclusion-zero-right |
+        add(p, ZERO) = p
+        [using chain sum-commutes zero-is-a-left-identity]
+    }
+  @conclusion |
+    forall p: Poly; add(p, ZERO) = p
+    [by generalize generalize-p]
+qed
+
+theorem addNegRight: forall p: Poly; add(p, neg(p)) = ZERO
+proof
+  @generalize-p |
+    fix p: Poly {
+      @sum-commutes |
+        add(p, neg(p)) = add(neg(p), p)
+        [using specialize addIsCommutative(p, neg(p))]
+      @negation-cancels-on-the-left |
+        add(neg(p), p) = ZERO
+        [using specialize addNegLeft(p)]
+      @conclusion-negation-cancels-on-the-right |
+        add(p, neg(p)) = ZERO
+        [using chain sum-commutes negation-cancels-on-the-left]
+    }
+  @conclusion |
+    forall p: Poly; add(p, neg(p)) = ZERO
+    [by generalize generalize-p]
+qed
+
+theorem mulMonomialOneRight: forall term: Monomial; mulMonomial(term, ONE_MONOMIAL) = term
+proof
+  @generalize-term |
+    fix term: Monomial {
+      @product-commutes |
+        mulMonomial(term, ONE_MONOMIAL) = mulMonomial(ONE_MONOMIAL, term)
+        [using specialize mulMonomialIsCommutative(term, ONE_MONOMIAL)]
+      @one-is-a-left-identity |
+        mulMonomial(ONE_MONOMIAL, term) = term
+        [using specialize mulMonomialOneLeft(term)]
+      @conclusion-one-right |
+        mulMonomial(term, ONE_MONOMIAL) = term
+        [using chain product-commutes one-is-a-left-identity]
+    }
+  @conclusion |
+    forall term: Monomial; mulMonomial(term, ONE_MONOMIAL) = term
+    [by generalize generalize-term]
+qed
