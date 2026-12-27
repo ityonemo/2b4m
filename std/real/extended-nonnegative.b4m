@@ -20,8 +20,14 @@ sort Real = real.Real
 
 const ZERO_REAL = real.ZERO
 
+oper addReal = real.add
+
 macro lessOrEqualReal(a, b) = real.lessOrEqual(a, b)
 
+fact addIsCommutativeReal = real.addIsCommutative
+fact addNonnegReal = real.addNonneg
+fact lessOrEqualAddRightReal = real.lessOrEqualAddRight
+fact addZeroRightReal = real.addZeroRight
 fact lessOrEqualIsReflexiveReal = real.lessOrEqualIsReflexive
 fact lessOrEqualIsTotalReal = real.lessOrEqualTotal
 fact lessOrEqualIsTransitiveReal = real.lessOrEqualTransitive
@@ -61,6 +67,15 @@ pred lessOrEqual(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal) iff
   b = INFINITY or
   (exists x: Real; exists y: Real;
      hasRealPart(a, x) and hasRealPart(b, y) and lessOrEqualReal(x, y))
+pred isSum(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal, c: ExtendedNonnegativeReal) iff
+  ((a = INFINITY or b = INFINITY) and c = INFINITY) or
+  (exists x: Real; exists y: Real;
+     hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, addReal(x, y)))
+
+oper add(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal) => ExtendedNonnegativeReal:
+  isSum(a, b, add(a, b)).
+  existence: aSumOfExtendedValuesExists,
+  uniqueness: aSumOfExtendedValuesIsUnique
 
 // What this file proves:
 
@@ -73,6 +88,12 @@ intheory lessOrEqualIsTransitive
 intheory lessOrEqualIsAntisymmetric
 intheory lessOrEqualIsTotal
 intheory zeroIsAtMostEveryValue
+intheory aSumOfRealPartsIsARealPartOfTheSum
+intheory aSumWithAnInfiniteTermIsInfinity
+intheory addIsCommutative
+intheory addZeroRight
+intheory addZeroLeft
+intheory addIsMonotone
 
 lemma aFiniteValueHasARealPart:
   forall a: ExtendedNonnegativeReal;
@@ -1950,5 +1971,1378 @@ proof
     }
   @conclusion |
     forall a: ExtendedNonnegativeReal; lessOrEqual(ZERO, a)
+    [by generalize generalize-a]
+qed
+
+lemma twoValuesWithTheSameRealPartAreEqual:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+proof
+  @a-real-part-embeds-to-the-value |
+    forall a: ExtendedNonnegativeReal; forall x: Real;
+      lessOrEqualReal(ZERO_REAL, x) -> hasRealPart(a, x) -> embed(x) = a
+    [by cite aRealPartEmbedsToTheValue]
+  @a-real-part-is-nonnegative |
+    forall a: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> lessOrEqualReal(ZERO_REAL, x)
+    [by cite aRealPartIsNonnegative]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-x |
+            fix x: Real {
+              @given-first-part |
+                assume hasRealPart(a, x) {
+                  @first-part |
+                    hasRealPart(a, x)
+                    [by hypothesis given-first-part]
+                  @given-second-part |
+                    assume hasRealPart(b, x) {
+                      @second-part |
+                        hasRealPart(b, x)
+                        [by hypothesis given-second-part]
+                      @x-is-nonnegative |
+                        lessOrEqualReal(ZERO_REAL, x)
+                        [using specialize a-real-part-is-nonnegative(a, x) first-part]
+                      @the-first-embeds |
+                        embed(x) = a
+                        [using specialize a-real-part-embeds-to-the-value(a, x) x-is-nonnegative
+                          first-part]
+                      @the-second-embeds |
+                        embed(x) = b
+                        [using specialize a-real-part-embeds-to-the-value(b, x) x-is-nonnegative
+                          second-part]
+                      @conclusion-the-values-are-equal |
+                        a = b
+                        [by rewrite the-first-embeds the-second-embeds]
+                    }
+                  @second-part-implies-the-values-are-equal |
+                    hasRealPart(b, x) -> a = b
+                    [by discharge given-second-part]
+                }
+              @first-part-implies-the-values-are-equal |
+                hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+                [by discharge given-first-part]
+            }
+          @discharge-x |
+            forall x: Real; hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+            [by generalize generalize-x]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall x: Real;
+          hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+    [by generalize generalize-a]
+qed
+
+lemma aSumWithAnInfiniteTermIsInfinite:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+  forall c: ExtendedNonnegativeReal;
+    isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+proof
+  @the-sum-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isSum(a, b, c) iff
+      (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+       (exists x: Real; exists y: Real;
+          hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, addReal(x, y))))
+    [by definition isSum]
+  @a-value-with-a-real-part-is-finite |
+    forall a: ExtendedNonnegativeReal; forall x: Real; hasRealPart(a, x) -> a != INFINITY
+    [by cite aValueWithARealPartIsFinite]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-c |
+            fix c: ExtendedNonnegativeReal {
+              @given-sum |
+                assume isSum(a, b, c) {
+                  @sum |
+                    isSum(a, b, c)
+                    [by hypothesis given-sum]
+                  @given-infinite |
+                    assume a = INFINITY or b = INFINITY {
+                      @infinite |
+                        a = INFINITY or b = INFINITY
+                        [by hypothesis given-infinite]
+                      @the-sum-unfolds |
+                        isSum(a, b, c) iff
+                        (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+                         (exists x: Real; exists y: Real;
+                            hasRealPart(a, x) and
+                            hasRealPart(b, y) and
+                            hasRealPart(c, addReal(x, y))))
+                        [using specialize the-sum-means(a, b, c)]
+                      @the-sum-forward |
+                        isSum(a, b, c) ->
+                        (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+                         (exists x: Real; exists y: Real;
+                            hasRealPart(a, x) and
+                            hasRealPart(b, y) and
+                            hasRealPart(c, addReal(x, y))))
+                        [by equiv_forward the-sum-unfolds]
+                      @the-sum-cases |
+                        ((a = INFINITY or b = INFINITY) and c = INFINITY) or
+                        (exists x: Real; exists y: Real;
+                           hasRealPart(a, x) and
+                           hasRealPart(b, y) and
+                           hasRealPart(c, addReal(x, y)))
+                        [using specialize the-sum-forward sum]
+                      @conclusion-the-sum-is-infinite |
+                        c = INFINITY
+                        case the-sum-cases {
+                          @when-an-infinite-term |
+                            assume (a = INFINITY or b = INFINITY) and c = INFINITY {
+                              @infinite-term-facts |
+                                (a = INFINITY or b = INFINITY) and c = INFINITY
+                                [by hypothesis when-an-infinite-term]
+                              @conclusion-the-infinite-term-gives-infinity |
+                                c = INFINITY
+                                [using tautology infinite-term-facts]
+                            }
+                          @when-finite-terms |
+                            assume exists x: Real; exists y: Real;
+                                hasRealPart(a, x) and
+                                hasRealPart(b, y) and
+                                hasRealPart(c, addReal(x, y)) {
+                              @a-pair-of-parts-exists |
+                                exists x: Real; exists y: Real;
+                                  hasRealPart(a, x) and
+                                  hasRealPart(b, y) and
+                                  hasRealPart(c, addReal(x, y))
+                                [by hypothesis when-finite-terms]
+                              @with-witness-x |
+                                unpack x: Real from a-pair-of-parts-exists {
+                                  @a-second-part-exists |
+                                    exists y: Real;
+                                      hasRealPart(a, x) and
+                                      hasRealPart(b, y) and
+                                      hasRealPart(c, addReal(x, y))
+                                    [by hypothesis with-witness-x]
+                                  @with-witness-y |
+                                    unpack y: Real from a-second-part-exists {
+                                      @part-facts |
+                                        hasRealPart(a, x) and
+                                        hasRealPart(b, y) and
+                                        hasRealPart(c, addReal(x, y))
+                                        [by hypothesis with-witness-y]
+                                      @x-is-a-part-of-the-first |
+                                        hasRealPart(a, x)
+                                        [using tautology part-facts]
+                                      @y-is-a-part-of-the-second |
+                                        hasRealPart(b, y)
+                                        [using tautology part-facts]
+                                      @the-first-is-finite |
+                                        a != INFINITY
+                                        [using specialize a-value-with-a-real-part-is-finite(a, x)
+                                          x-is-a-part-of-the-first]
+                                      @the-second-is-finite |
+                                        b != INFINITY
+                                        [using specialize a-value-with-a-real-part-is-finite(b, y)
+                                          y-is-a-part-of-the-second]
+                                      @conclusion-the-terms-are-finite-and-infinite |
+                                        c = INFINITY
+                                        [using tautology the-first-is-finite the-second-is-finite
+                                          infinite]
+                                    }
+                                  @conclusion-the-second-part-unpacked |
+                                    c = INFINITY
+                                    [by unpacked with-witness-y]
+                                }
+                              @conclusion-the-first-part-unpacked |
+                                c = INFINITY
+                                [by unpacked with-witness-x]
+                            }
+                        }
+                    }
+                  @infinite-implies-the-sum-is-infinite |
+                    (a = INFINITY or b = INFINITY) -> c = INFINITY
+                    [by discharge given-infinite]
+                }
+              @sum-implies-the-sum-is-infinite |
+                isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+                [by discharge given-sum]
+            }
+          @discharge-c |
+            forall c: ExtendedNonnegativeReal;
+              isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal;
+          isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+    [by generalize generalize-a]
+qed
+
+lemma aSumOfValuesWithRealPartsHasTheSumOfTheRealParts:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+  forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+    isSum(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+proof
+  @the-sum-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isSum(a, b, c) iff
+      (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+       (exists x: Real; exists y: Real;
+          hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, addReal(x, y))))
+    [by definition isSum]
+  @a-value-with-a-real-part-is-finite |
+    forall a: ExtendedNonnegativeReal; forall x: Real; hasRealPart(a, x) -> a != INFINITY
+    [by cite aValueWithARealPartIsFinite]
+  @a-value-has-at-most-one-real-part |
+    forall a: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+      hasRealPart(a, x) -> hasRealPart(a, y) -> x = y
+    [by cite aValueHasAtMostOneRealPart]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-c |
+            fix c: ExtendedNonnegativeReal {
+              @generalize-x |
+                fix x: Real {
+                  @generalize-y |
+                    fix y: Real {
+                      @given-sum |
+                        assume isSum(a, b, c) {
+                          @sum |
+                            isSum(a, b, c)
+                            [by hypothesis given-sum]
+                          @given-first-part |
+                            assume hasRealPart(a, x) {
+                              @first-part |
+                                hasRealPart(a, x)
+                                [by hypothesis given-first-part]
+                              @given-second-part |
+                                assume hasRealPart(b, y) {
+                                  @second-part |
+                                    hasRealPart(b, y)
+                                    [by hypothesis given-second-part]
+                                  @the-sum-unfolds |
+                                    isSum(a, b, c) iff
+                                    (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+                                     (exists x2: Real; exists y2: Real;
+                                        hasRealPart(a, x2) and
+                                        hasRealPart(b, y2) and
+                                        hasRealPart(c, addReal(x2, y2))))
+                                    [using specialize the-sum-means(a, b, c)]
+                                  @the-sum-forward |
+                                    isSum(a, b, c) ->
+                                    (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+                                     (exists x2: Real; exists y2: Real;
+                                        hasRealPart(a, x2) and
+                                        hasRealPart(b, y2) and
+                                        hasRealPart(c, addReal(x2, y2))))
+                                    [by equiv_forward the-sum-unfolds]
+                                  @the-sum-cases |
+                                    ((a = INFINITY or b = INFINITY) and c = INFINITY) or
+                                    (exists x2: Real; exists y2: Real;
+                                       hasRealPart(a, x2) and
+                                       hasRealPart(b, y2) and
+                                       hasRealPart(c, addReal(x2, y2)))
+                                    [using specialize the-sum-forward sum]
+                                  @the-first-is-finite |
+                                    a != INFINITY
+                                    [using specialize a-value-with-a-real-part-is-finite(a, x)
+                                      first-part]
+                                  @the-second-is-finite |
+                                    b != INFINITY
+                                    [using specialize a-value-with-a-real-part-is-finite(b, y)
+                                      second-part]
+                                  @conclusion-the-sum-has-the-sum-of-the-parts |
+                                    hasRealPart(c, addReal(x, y))
+                                    case the-sum-cases {
+                                      @when-an-infinite-term |
+                                        assume (a = INFINITY or b = INFINITY) and c = INFINITY {
+                                          @infinite-term-facts |
+                                            (a = INFINITY or b = INFINITY) and c = INFINITY
+                                            [by hypothesis when-an-infinite-term]
+                                          @conclusion-the-terms-are-finite-and-infinite |
+                                            hasRealPart(c, addReal(x, y))
+                                            [using tautology infinite-term-facts the-first-is-finite
+                                              the-second-is-finite]
+                                        }
+                                      @when-finite-terms |
+                                        assume exists x2: Real; exists y2: Real;
+                                            hasRealPart(a, x2) and
+                                            hasRealPart(b, y2) and
+                                            hasRealPart(c, addReal(x2, y2)) {
+                                          @a-pair-of-parts-exists |
+                                            exists x2: Real; exists y2: Real;
+                                              hasRealPart(a, x2) and
+                                              hasRealPart(b, y2) and
+                                              hasRealPart(c, addReal(x2, y2))
+                                            [by hypothesis when-finite-terms]
+                                          @with-witness-x2 |
+                                            unpack x2: Real from a-pair-of-parts-exists {
+                                              @a-second-part-exists |
+                                                exists y2: Real;
+                                                  hasRealPart(a, x2) and
+                                                  hasRealPart(b, y2) and
+                                                  hasRealPart(c, addReal(x2, y2))
+                                                [by hypothesis with-witness-x2]
+                                              @with-witness-y2 |
+                                                unpack y2: Real from a-second-part-exists {
+                                                  @part-facts |
+                                                    hasRealPart(a, x2) and
+                                                    hasRealPart(b, y2) and
+                                                    hasRealPart(c, addReal(x2, y2))
+                                                    [by hypothesis with-witness-y2]
+                                                  @x2-is-a-part-of-the-first |
+                                                    hasRealPart(a, x2)
+                                                    [using tautology part-facts]
+                                                  @y2-is-a-part-of-the-second |
+                                                    hasRealPart(b, y2)
+                                                    [using tautology part-facts]
+                                                  @the-sum-has-the-sum-of-the-other-parts |
+                                                    hasRealPart(c, addReal(x2, y2))
+                                                    [using tautology part-facts]
+                                                  @the-first-parts-agree |
+                                                    x2 = x
+                                                    [using specialize a-value-has-at-most-one-real-part(a, x2,
+                                                      x) x2-is-a-part-of-the-first first-part]
+                                                  @the-second-parts-agree |
+                                                    y2 = y
+                                                    [using specialize a-value-has-at-most-one-real-part(b, y2,
+                                                      y) y2-is-a-part-of-the-second second-part]
+                                                  @the-sum-has-a-first-part |
+                                                    hasRealPart(c, addReal(x, y2))
+                                                    [by rewrite the-first-parts-agree
+                                                      the-sum-has-the-sum-of-the-other-parts]
+                                                  @conclusion-the-sum-has-the-sum-of-the-given-parts |
+                                                    hasRealPart(c, addReal(x, y))
+                                                    [by rewrite the-second-parts-agree the-sum-has-a-first-part]
+                                                }
+                                              @conclusion-the-second-part-unpacked |
+                                                hasRealPart(c, addReal(x, y))
+                                                [by unpacked with-witness-y2]
+                                            }
+                                          @conclusion-the-first-part-unpacked |
+                                            hasRealPart(c, addReal(x, y))
+                                            [by unpacked with-witness-x2]
+                                        }
+                                    }
+                                }
+                              @second-part-implies-the-sum-has-the-sum-of-the-parts |
+                                hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+                                [by discharge given-second-part]
+                            }
+                          @first-part-implies-the-sum-has-the-sum-of-the-parts |
+                            hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+                            [by discharge given-first-part]
+                        }
+                      @sum-implies-the-sum-has-the-sum-of-the-parts |
+                        isSum(a, b, c) ->
+                        hasRealPart(a, x) ->
+                        hasRealPart(b, y) ->
+                        hasRealPart(c, addReal(x, y))
+                        [by discharge given-sum]
+                    }
+                  @discharge-y |
+                    forall y: Real;
+                      isSum(a, b, c) ->
+                      hasRealPart(a, x) ->
+                      hasRealPart(b, y) ->
+                      hasRealPart(c, addReal(x, y))
+                    [by generalize generalize-y]
+                }
+              @discharge-x |
+                forall x: Real; forall y: Real;
+                  isSum(a, b, c) ->
+                  hasRealPart(a, x) ->
+                  hasRealPart(b, y) ->
+                  hasRealPart(c, addReal(x, y))
+                [by generalize generalize-x]
+            }
+          @discharge-c |
+            forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+              isSum(a, b, c) ->
+              hasRealPart(a, x) ->
+              hasRealPart(b, y) ->
+              hasRealPart(c, addReal(x, y))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal; forall x: Real;
+        forall y: Real;
+          isSum(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+      isSum(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+    [by generalize generalize-a]
+qed
+
+lemma aSumOfExtendedValuesExists:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    (exists c: ExtendedNonnegativeReal; isSum(a, b, c))
+proof
+  @the-sum-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isSum(a, b, c) iff
+      (((a = INFINITY or b = INFINITY) and c = INFINITY) or
+       (exists x: Real; exists y: Real;
+          hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, addReal(x, y))))
+    [by definition isSum]
+  @every-value-is-infinite-or-has-a-real-part |
+    forall a: ExtendedNonnegativeReal; a = INFINITY or (exists x: Real; hasRealPart(a, x))
+    [by cite everyValueIsInfiniteOrHasARealPart]
+  @an-embedding-has-its-real-part |
+    forall a: ExtendedNonnegativeReal; forall x: Real;
+      lessOrEqualReal(ZERO_REAL, x) -> embed(x) = a -> hasRealPart(a, x)
+    [by cite anEmbeddingHasItsRealPart]
+  @a-real-part-is-nonnegative |
+    forall a: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> lessOrEqualReal(ZERO_REAL, x)
+    [by cite aRealPartIsNonnegative]
+  @the-real-sum-is-nonnegative |
+    forall x: Real; forall y: Real;
+      lessOrEqualReal(ZERO_REAL, x) ->
+      lessOrEqualReal(ZERO_REAL, y) ->
+      lessOrEqualReal(ZERO_REAL, addReal(x, y))
+    [by cite addNonnegReal]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @the-infinite-sum-means |
+            isSum(a, b, INFINITY) iff
+            (((a = INFINITY or b = INFINITY) and INFINITY = INFINITY) or
+             (exists x: Real; exists y: Real;
+                hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(INFINITY, addReal(x, y))))
+            [using specialize the-sum-means(a, b, INFINITY)]
+          @the-infinite-sum-backward |
+            (((a = INFINITY or b = INFINITY) and INFINITY = INFINITY) or
+             (exists x: Real; exists y: Real;
+                hasRealPart(a, x) and
+                hasRealPart(b, y) and
+                hasRealPart(INFINITY, addReal(x, y)))) ->
+            isSum(a, b, INFINITY)
+            [by equiv_converse the-infinite-sum-means]
+          @infinity-is-infinity |
+            INFINITY = INFINITY
+            [by reflexivity]
+          @first-infinite-or-has-a-real-part |
+            a = INFINITY or (exists x: Real; hasRealPart(a, x))
+            [using specialize every-value-is-infinite-or-has-a-real-part(a)]
+          @second-infinite-or-has-a-real-part |
+            b = INFINITY or (exists x: Real; hasRealPart(b, x))
+            [using specialize every-value-is-infinite-or-has-a-real-part(b)]
+          @conclusion-a-sum-exists |
+            exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+            case first-infinite-or-has-a-real-part {
+              @when-first-infinite |
+                assume a = INFINITY {
+                  @first-is-infinite |
+                    a = INFINITY
+                    [by hypothesis when-first-infinite]
+                  @the-infinite-case |
+                    ((a = INFINITY or b = INFINITY) and INFINITY = INFINITY) or
+                    (exists x: Real; exists y: Real;
+                       hasRealPart(a, x) and
+                       hasRealPart(b, y) and
+                       hasRealPart(INFINITY, addReal(x, y)))
+                    [using tautology first-is-infinite infinity-is-infinity]
+                  @the-infinite-sum-holds |
+                    isSum(a, b, INFINITY)
+                    [using specialize the-infinite-sum-backward the-infinite-case]
+                  @conclusion-infinity-is-a-sum |
+                    exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+                    [by witness(INFINITY) the-infinite-sum-holds]
+                }
+              @when-first-finite |
+                assume exists x: Real; hasRealPart(a, x) {
+                  @a-first-part-exists |
+                    exists x: Real; hasRealPart(a, x)
+                    [by hypothesis when-first-finite]
+                  @with-witness-x |
+                    unpack x: Real from a-first-part-exists {
+                      @x-is-a-part-of-the-first |
+                        hasRealPart(a, x)
+                        [by hypothesis with-witness-x]
+                      @conclusion-the-second-decides |
+                        exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+                        case second-infinite-or-has-a-real-part {
+                          @when-second-infinite |
+                            assume b = INFINITY {
+                              @second-is-infinite |
+                                b = INFINITY
+                                [by hypothesis when-second-infinite]
+                              @the-second-infinite-case |
+                                ((a = INFINITY or b = INFINITY) and INFINITY = INFINITY) or
+                                (exists x2: Real; exists y2: Real;
+                                   hasRealPart(a, x2) and
+                                   hasRealPart(b, y2) and
+                                   hasRealPart(INFINITY, addReal(x2, y2)))
+                                [using tautology second-is-infinite infinity-is-infinity]
+                              @the-second-infinite-sum-holds |
+                                isSum(a, b, INFINITY)
+                                [using specialize the-infinite-sum-backward
+                                  the-second-infinite-case]
+                              @conclusion-infinity-is-also-a-sum |
+                                exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+                                [by witness(INFINITY) the-second-infinite-sum-holds]
+                            }
+                          @when-second-finite |
+                            assume exists y: Real; hasRealPart(b, y) {
+                              @a-second-part-exists |
+                                exists y: Real; hasRealPart(b, y)
+                                [by hypothesis when-second-finite]
+                              @with-witness-y |
+                                unpack y: Real from a-second-part-exists {
+                                  @y-is-a-part-of-the-second |
+                                    hasRealPart(b, y)
+                                    [by hypothesis with-witness-y]
+                                  @x-is-nonnegative |
+                                    lessOrEqualReal(ZERO_REAL, x)
+                                    [using specialize a-real-part-is-nonnegative(a, x)
+                                      x-is-a-part-of-the-first]
+                                  @y-is-nonnegative |
+                                    lessOrEqualReal(ZERO_REAL, y)
+                                    [using specialize a-real-part-is-nonnegative(b, y)
+                                      y-is-a-part-of-the-second]
+                                  @the-real-sum-is-nonnegative-here |
+                                    lessOrEqualReal(ZERO_REAL, addReal(x, y))
+                                    [using specialize the-real-sum-is-nonnegative(x, y)
+                                      x-is-nonnegative y-is-nonnegative]
+                                  @the-sum-embeds-to-itself |
+                                    embed(addReal(x, y)) = embed(addReal(x, y))
+                                    [by reflexivity]
+                                  @the-sum-has-its-real-part |
+                                    hasRealPart(embed(addReal(x, y)), addReal(x, y))
+                                    [using specialize an-embedding-has-its-real-part(
+                                      embed(addReal(x, y)), addReal(x, y))
+                                      the-real-sum-is-nonnegative-here the-sum-embeds-to-itself]
+                                  @the-parts-hold |
+                                    hasRealPart(a, x) and hasRealPart(b, y)
+                                    [by both x-is-a-part-of-the-first y-is-a-part-of-the-second]
+                                  @the-parts-and-the-sum-hold |
+                                    hasRealPart(a, x) and
+                                    hasRealPart(b, y) and
+                                    hasRealPart(embed(addReal(x, y)), addReal(x, y))
+                                    [by both the-parts-hold the-sum-has-its-real-part]
+                                  @a-second-sum-exists |
+                                    exists y2: Real;
+                                      hasRealPart(a, x) and
+                                      hasRealPart(b, y2) and
+                                      hasRealPart(embed(addReal(x, y)), addReal(x, y2))
+                                    [by witness(y) the-parts-and-the-sum-hold]
+                                  @a-finite-sum-exists |
+                                    exists x2: Real; exists y2: Real;
+                                      hasRealPart(a, x2) and
+                                      hasRealPart(b, y2) and
+                                      hasRealPart(embed(addReal(x, y)), addReal(x2, y2))
+                                    [by witness(x) a-second-sum-exists]
+                                  @the-finite-case |
+                                    ((a = INFINITY or b = INFINITY) and
+                                     embed(addReal(x, y)) = INFINITY) or
+                                    (exists x2: Real; exists y2: Real;
+                                       hasRealPart(a, x2) and
+                                       hasRealPart(b, y2) and
+                                       hasRealPart(embed(addReal(x, y)), addReal(x2, y2)))
+                                    [using tautology a-finite-sum-exists]
+                                  @the-finite-sum-means |
+                                    isSum(a, b, embed(addReal(x, y))) iff
+                                    (((a = INFINITY or b = INFINITY) and
+                                      embed(addReal(x, y)) = INFINITY) or
+                                     (exists x2: Real; exists y2: Real;
+                                        hasRealPart(a, x2) and
+                                        hasRealPart(b, y2) and
+                                        hasRealPart(embed(addReal(x, y)), addReal(x2, y2))))
+                                    [using specialize the-sum-means(a, b, embed(addReal(x, y)))]
+                                  @the-finite-sum-backward |
+                                    (((a = INFINITY or b = INFINITY) and
+                                      embed(addReal(x, y)) = INFINITY) or
+                                     (exists x2: Real; exists y2: Real;
+                                        hasRealPart(a, x2) and
+                                        hasRealPart(b, y2) and
+                                        hasRealPart(embed(addReal(x, y)), addReal(x2, y2)))) ->
+                                    isSum(a, b, embed(addReal(x, y)))
+                                    [by equiv_converse the-finite-sum-means]
+                                  @the-finite-sum-holds |
+                                    isSum(a, b, embed(addReal(x, y)))
+                                    [using specialize the-finite-sum-backward the-finite-case]
+                                  @conclusion-the-finite-sum-exists |
+                                    exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+                                    [by witness(embed(addReal(x, y))) the-finite-sum-holds]
+                                }
+                              @conclusion-the-second-part-unpacked |
+                                exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+                                [by unpacked with-witness-y]
+                            }
+                        }
+                    }
+                  @conclusion-the-first-part-unpacked |
+                    exists c: ExtendedNonnegativeReal; isSum(a, b, c)
+                    [by unpacked with-witness-x]
+                }
+            }
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; (exists c: ExtendedNonnegativeReal; isSum(a, b, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      (exists c: ExtendedNonnegativeReal; isSum(a, b, c))
+    [by generalize generalize-a]
+qed
+
+lemma aSumOfExtendedValuesIsUnique:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+  forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+    isSum(a, b, c) -> isSum(a, b, c2) -> c = c2
+proof
+  @a-sum-with-an-infinite-term-is-infinite |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+    [by cite aSumWithAnInfiniteTermIsInfinite]
+  @a-sum-of-values-with-real-parts-has-the-sum-of-the-real-parts |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+      isSum(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+    [by cite aSumOfValuesWithRealPartsHasTheSumOfTheRealParts]
+  @two-values-with-the-same-real-part-are-equal |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+    [by cite twoValuesWithTheSameRealPartAreEqual]
+  @every-value-is-infinite-or-has-a-real-part |
+    forall a: ExtendedNonnegativeReal; a = INFINITY or (exists x: Real; hasRealPart(a, x))
+    [by cite everyValueIsInfiniteOrHasARealPart]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-c |
+            fix c: ExtendedNonnegativeReal {
+              @generalize-c2 |
+                fix c2: ExtendedNonnegativeReal {
+                  @given-first-sum |
+                    assume isSum(a, b, c) {
+                      @first-sum |
+                        isSum(a, b, c)
+                        [by hypothesis given-first-sum]
+                      @given-second-sum |
+                        assume isSum(a, b, c2) {
+                          @second-sum |
+                            isSum(a, b, c2)
+                            [by hypothesis given-second-sum]
+                          @first-infinite-or-has-a-real-part |
+                            a = INFINITY or (exists x: Real; hasRealPart(a, x))
+                            [using specialize every-value-is-infinite-or-has-a-real-part(a)]
+                          @second-infinite-or-has-a-real-part |
+                            b = INFINITY or (exists x: Real; hasRealPart(b, x))
+                            [using specialize every-value-is-infinite-or-has-a-real-part(b)]
+                          @conclusion-the-sums-agree |
+                            c = c2
+                            case first-infinite-or-has-a-real-part {
+                              @when-first-infinite |
+                                assume a = INFINITY {
+                                  @first-is-infinite |
+                                    a = INFINITY
+                                    [by hypothesis when-first-infinite]
+                                  @an-infinite-term |
+                                    a = INFINITY or b = INFINITY
+                                    [using tautology first-is-infinite]
+                                  @the-first-sum-is-infinite |
+                                    c = INFINITY
+                                    [using specialize a-sum-with-an-infinite-term-is-infinite(a, b,
+                                      c) first-sum an-infinite-term]
+                                  @the-second-sum-is-infinite |
+                                    c2 = INFINITY
+                                    [using specialize a-sum-with-an-infinite-term-is-infinite(a, b,
+                                      c2) second-sum an-infinite-term]
+                                  @conclusion-both-sums-are-infinite |
+                                    c = c2
+                                    [by rewrite the-second-sum-is-infinite
+                                      the-first-sum-is-infinite]
+                                }
+                              @when-first-finite |
+                                assume exists x: Real; hasRealPart(a, x) {
+                                  @a-first-part-exists |
+                                    exists x: Real; hasRealPart(a, x)
+                                    [by hypothesis when-first-finite]
+                                  @with-witness-x |
+                                    unpack x: Real from a-first-part-exists {
+                                      @x-is-a-part-of-the-first |
+                                        hasRealPart(a, x)
+                                        [by hypothesis with-witness-x]
+                                      @conclusion-the-second-decides |
+                                        c = c2
+                                        case second-infinite-or-has-a-real-part {
+                                          @when-second-infinite |
+                                            assume b = INFINITY {
+                                              @second-is-infinite |
+                                                b = INFINITY
+                                                [by hypothesis when-second-infinite]
+                                              @the-second-infinite-term |
+                                                a = INFINITY or b = INFINITY
+                                                [using tautology second-is-infinite]
+                                              @the-first-sum-is-also-infinite |
+                                                c = INFINITY
+                                                [using specialize a-sum-with-an-infinite-term-is-infinite(a,
+                                                  b, c) first-sum the-second-infinite-term]
+                                              @the-second-sum-is-also-infinite |
+                                                c2 = INFINITY
+                                                [using specialize a-sum-with-an-infinite-term-is-infinite(a,
+                                                  b, c2) second-sum the-second-infinite-term]
+                                              @conclusion-both-sums-are-also-infinite |
+                                                c = c2
+                                                [by rewrite the-second-sum-is-also-infinite
+                                                  the-first-sum-is-also-infinite]
+                                            }
+                                          @when-second-finite |
+                                            assume exists y: Real; hasRealPart(b, y) {
+                                              @a-second-part-exists |
+                                                exists y: Real; hasRealPart(b, y)
+                                                [by hypothesis when-second-finite]
+                                              @with-witness-y |
+                                                unpack y: Real from a-second-part-exists {
+                                                  @y-is-a-part-of-the-second |
+                                                    hasRealPart(b, y)
+                                                    [by hypothesis with-witness-y]
+                                                  @the-first-sum-has-the-real-part |
+                                                    hasRealPart(c, addReal(x, y))
+                                                    [using specialize a-sum-of-values-with-real-parts-has-the-sum-of-the-real-parts(
+                                                      a, b, c, x, y) first-sum x-is-a-part-of-the-first
+                                                      y-is-a-part-of-the-second]
+                                                  @the-second-sum-has-the-real-part |
+                                                    hasRealPart(c2, addReal(x, y))
+                                                    [using specialize a-sum-of-values-with-real-parts-has-the-sum-of-the-real-parts(
+                                                      a, b, c2, x, y) second-sum x-is-a-part-of-the-first
+                                                      y-is-a-part-of-the-second]
+                                                  @conclusion-the-finite-sums-agree |
+                                                    c = c2
+                                                    [using specialize two-values-with-the-same-real-part-are-equal(
+                                                      c, c2, addReal(x, y)) the-first-sum-has-the-real-part
+                                                      the-second-sum-has-the-real-part]
+                                                }
+                                              @conclusion-the-second-part-unpacked |
+                                                c = c2
+                                                [by unpacked with-witness-y]
+                                            }
+                                        }
+                                    }
+                                  @conclusion-the-first-part-unpacked |
+                                    c = c2
+                                    [by unpacked with-witness-x]
+                                }
+                            }
+                        }
+                      @second-sum-implies-the-sums-agree |
+                        isSum(a, b, c2) -> c = c2
+                        [by discharge given-second-sum]
+                    }
+                  @first-sum-implies-the-sums-agree |
+                    isSum(a, b, c) -> isSum(a, b, c2) -> c = c2
+                    [by discharge given-first-sum]
+                }
+              @discharge-c2 |
+                forall c2: ExtendedNonnegativeReal; isSum(a, b, c) -> isSum(a, b, c2) -> c = c2
+                [by generalize generalize-c2]
+            }
+          @discharge-c |
+            forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+              isSum(a, b, c) -> isSum(a, b, c2) -> c = c2
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal;
+        forall c2: ExtendedNonnegativeReal; isSum(a, b, c) -> isSum(a, b, c2) -> c = c2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+      isSum(a, b, c) -> isSum(a, b, c2) -> c = c2
+    [by generalize generalize-a]
+qed
+
+// The sum of two values with real parts has the sum of those real parts as its real part.
+theorem aSumOfRealPartsIsARealPartOfTheSum:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+  forall y: Real; hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+proof
+  @a-sum-is-a-sum |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; isSum(a, b, add(a, b))
+    [by definition add]
+  @a-sum-of-values-with-real-parts-has-the-sum-of-the-real-parts |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+      isSum(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, addReal(x, y))
+    [by cite aSumOfValuesWithRealPartsHasTheSumOfTheRealParts]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-x |
+            fix x: Real {
+              @generalize-y |
+                fix y: Real {
+                  @given-first-part |
+                    assume hasRealPart(a, x) {
+                      @first-part |
+                        hasRealPart(a, x)
+                        [by hypothesis given-first-part]
+                      @given-second-part |
+                        assume hasRealPart(b, y) {
+                          @second-part |
+                            hasRealPart(b, y)
+                            [by hypothesis given-second-part]
+                          @the-sum-is-a-sum |
+                            isSum(a, b, add(a, b))
+                            [using specialize a-sum-is-a-sum(a, b)]
+                          @conclusion-the-sum-has-the-sum-of-the-parts |
+                            hasRealPart(add(a, b), addReal(x, y))
+                            [using specialize a-sum-of-values-with-real-parts-has-the-sum-of-the-real-parts(
+                              a, b, add(a, b), x, y) the-sum-is-a-sum first-part second-part]
+                        }
+                      @second-part-implies-the-sum-has-the-sum-of-the-parts |
+                        hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+                        [by discharge given-second-part]
+                    }
+                  @first-part-implies-the-sum-has-the-sum-of-the-parts |
+                    hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+                    [by discharge given-first-part]
+                }
+              @discharge-y |
+                forall y: Real;
+                  hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+                [by generalize generalize-y]
+            }
+          @discharge-x |
+            forall x: Real; forall y: Real;
+              hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+            [by generalize generalize-x]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+          hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real; hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+    [by generalize generalize-a]
+qed
+
+// A sum with an infinite term is infinite.
+theorem aSumWithAnInfiniteTermIsInfinity:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+proof
+  @a-sum-is-a-sum |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; isSum(a, b, add(a, b))
+    [by definition add]
+  @a-sum-with-an-infinite-term-is-infinite |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isSum(a, b, c) -> (a = INFINITY or b = INFINITY) -> c = INFINITY
+    [by cite aSumWithAnInfiniteTermIsInfinite]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @given-infinite |
+            assume a = INFINITY or b = INFINITY {
+              @infinite |
+                a = INFINITY or b = INFINITY
+                [by hypothesis given-infinite]
+              @the-sum-is-a-sum |
+                isSum(a, b, add(a, b))
+                [using specialize a-sum-is-a-sum(a, b)]
+              @conclusion-the-sum-is-infinite |
+                add(a, b) = INFINITY
+                [using specialize a-sum-with-an-infinite-term-is-infinite(a, b, add(a, b))
+                  the-sum-is-a-sum infinite]
+            }
+          @infinite-implies-the-sum-is-infinite |
+            (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+            [by discharge given-infinite]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+    [by generalize generalize-a]
+qed
+
+// Addition of extended nonnegative reals is commutative.
+theorem addIsCommutative:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; add(a, b) = add(b, a)
+proof
+  @two-values-with-the-same-real-part-are-equal |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+    [by cite twoValuesWithTheSameRealPartAreEqual]
+  @every-value-is-infinite-or-has-a-real-part |
+    forall a: ExtendedNonnegativeReal; a = INFINITY or (exists x: Real; hasRealPart(a, x))
+    [by cite everyValueIsInfiniteOrHasARealPart]
+  @a-sum-of-real-parts-is-a-real-part-of-the-sum |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real; hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+    [by cite aSumOfRealPartsIsARealPartOfTheSum]
+  @a-sum-with-an-infinite-term-is-infinity |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+    [by cite aSumWithAnInfiniteTermIsInfinity]
+  @the-real-sum-is-commutative |
+    forall x: Real; forall y: Real; addReal(x, y) = addReal(y, x)
+    [by cite addIsCommutativeReal]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @first-infinite-or-has-a-real-part |
+            a = INFINITY or (exists x: Real; hasRealPart(a, x))
+            [using specialize every-value-is-infinite-or-has-a-real-part(a)]
+          @second-infinite-or-has-a-real-part |
+            b = INFINITY or (exists x: Real; hasRealPart(b, x))
+            [using specialize every-value-is-infinite-or-has-a-real-part(b)]
+          @conclusion-the-sums-agree |
+            add(a, b) = add(b, a)
+            case first-infinite-or-has-a-real-part {
+              @when-first-infinite |
+                assume a = INFINITY {
+                  @first-is-infinite |
+                    a = INFINITY
+                    [by hypothesis when-first-infinite]
+                  @the-forward-term |
+                    a = INFINITY or b = INFINITY
+                    [using tautology first-is-infinite]
+                  @the-backward-term |
+                    b = INFINITY or a = INFINITY
+                    [using tautology first-is-infinite]
+                  @the-forward-sum-is-infinite |
+                    add(a, b) = INFINITY
+                    [using specialize a-sum-with-an-infinite-term-is-infinity(a, b)
+                      the-forward-term]
+                  @the-backward-sum-is-infinite |
+                    add(b, a) = INFINITY
+                    [using specialize a-sum-with-an-infinite-term-is-infinity(b, a)
+                      the-backward-term]
+                  @conclusion-both-sums-are-infinite |
+                    add(a, b) = add(b, a)
+                    [by rewrite the-backward-sum-is-infinite the-forward-sum-is-infinite]
+                }
+              @when-first-finite |
+                assume exists x: Real; hasRealPart(a, x) {
+                  @a-first-part-exists |
+                    exists x: Real; hasRealPart(a, x)
+                    [by hypothesis when-first-finite]
+                  @with-witness-x |
+                    unpack x: Real from a-first-part-exists {
+                      @x-is-a-part-of-the-first |
+                        hasRealPart(a, x)
+                        [by hypothesis with-witness-x]
+                      @conclusion-the-second-decides |
+                        add(a, b) = add(b, a)
+                        case second-infinite-or-has-a-real-part {
+                          @when-second-infinite |
+                            assume b = INFINITY {
+                              @second-is-infinite |
+                                b = INFINITY
+                                [by hypothesis when-second-infinite]
+                              @the-second-forward-term |
+                                a = INFINITY or b = INFINITY
+                                [using tautology second-is-infinite]
+                              @the-second-backward-term |
+                                b = INFINITY or a = INFINITY
+                                [using tautology second-is-infinite]
+                              @the-second-forward-sum-is-infinite |
+                                add(a, b) = INFINITY
+                                [using specialize a-sum-with-an-infinite-term-is-infinity(a, b)
+                                  the-second-forward-term]
+                              @the-second-backward-sum-is-infinite |
+                                add(b, a) = INFINITY
+                                [using specialize a-sum-with-an-infinite-term-is-infinity(b, a)
+                                  the-second-backward-term]
+                              @conclusion-both-sums-are-also-infinite |
+                                add(a, b) = add(b, a)
+                                [by rewrite the-second-backward-sum-is-infinite
+                                  the-second-forward-sum-is-infinite]
+                            }
+                          @when-second-finite |
+                            assume exists y: Real; hasRealPart(b, y) {
+                              @a-second-part-exists |
+                                exists y: Real; hasRealPart(b, y)
+                                [by hypothesis when-second-finite]
+                              @with-witness-y |
+                                unpack y: Real from a-second-part-exists {
+                                  @y-is-a-part-of-the-second |
+                                    hasRealPart(b, y)
+                                    [by hypothesis with-witness-y]
+                                  @the-forward-sum-has-a-part |
+                                    hasRealPart(add(a, b), addReal(x, y))
+                                    [using specialize a-sum-of-real-parts-is-a-real-part-of-the-sum(
+                                      a, b, x, y) x-is-a-part-of-the-first
+                                      y-is-a-part-of-the-second]
+                                  @the-backward-sum-has-a-part |
+                                    hasRealPart(add(b, a), addReal(y, x))
+                                    [using specialize a-sum-of-real-parts-is-a-real-part-of-the-sum(
+                                      b, a, y, x) y-is-a-part-of-the-second
+                                      x-is-a-part-of-the-first]
+                                  @the-real-parts-agree |
+                                    addReal(x, y) = addReal(y, x)
+                                    [using specialize the-real-sum-is-commutative(x, y)]
+                                  @the-backward-sum-has-the-forward-part |
+                                    hasRealPart(add(b, a), addReal(x, y))
+                                    [by rewrite the-real-parts-agree the-backward-sum-has-a-part]
+                                  @conclusion-the-finite-sums-agree |
+                                    add(a, b) = add(b, a)
+                                    [using specialize two-values-with-the-same-real-part-are-equal(
+                                      add(a, b), add(b, a), addReal(x, y))
+                                      the-forward-sum-has-a-part
+                                      the-backward-sum-has-the-forward-part]
+                                }
+                              @conclusion-the-second-part-unpacked |
+                                add(a, b) = add(b, a)
+                                [by unpacked with-witness-y]
+                            }
+                        }
+                    }
+                  @conclusion-the-first-part-unpacked |
+                    add(a, b) = add(b, a)
+                    [by unpacked with-witness-x]
+                }
+            }
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; add(a, b) = add(b, a)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; add(a, b) = add(b, a)
+    [by generalize generalize-a]
+qed
+
+// Zero is a right identity for addition of extended nonnegative reals.
+theorem addZeroRight: forall a: ExtendedNonnegativeReal; add(a, ZERO) = a
+proof
+  @two-values-with-the-same-real-part-are-equal |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+    [by cite twoValuesWithTheSameRealPartAreEqual]
+  @every-value-is-infinite-or-has-a-real-part |
+    forall a: ExtendedNonnegativeReal; a = INFINITY or (exists x: Real; hasRealPart(a, x))
+    [by cite everyValueIsInfiniteOrHasARealPart]
+  @a-sum-of-real-parts-is-a-real-part-of-the-sum |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real; hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+    [by cite aSumOfRealPartsIsARealPartOfTheSum]
+  @a-sum-with-an-infinite-term-is-infinity |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+    [by cite aSumWithAnInfiniteTermIsInfinity]
+  @the-real-zero-is-a-right-identity |
+    forall x: Real; addReal(x, ZERO_REAL) = x
+    [by cite addZeroRightReal]
+  @zero-has-the-real-part-zero |
+    hasRealPart(ZERO, ZERO_REAL)
+    [by definition ZERO]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @infinite-or-has-a-real-part |
+        a = INFINITY or (exists x: Real; hasRealPart(a, x))
+        [using specialize every-value-is-infinite-or-has-a-real-part(a)]
+      @conclusion-the-sum-is-the-value |
+        add(a, ZERO) = a
+        case infinite-or-has-a-real-part {
+          @when-infinite |
+            assume a = INFINITY {
+              @is-infinite |
+                a = INFINITY
+                [by hypothesis when-infinite]
+              @an-infinite-term |
+                a = INFINITY or ZERO = INFINITY
+                [using tautology is-infinite]
+              @the-sum-is-infinite |
+                add(a, ZERO) = INFINITY
+                [using specialize a-sum-with-an-infinite-term-is-infinity(a, ZERO) an-infinite-term]
+              @conclusion-the-sum-is-infinite-like-the-value |
+                add(a, ZERO) = a
+                [by rewrite is-infinite the-sum-is-infinite]
+            }
+          @when-finite |
+            assume exists x: Real; hasRealPart(a, x) {
+              @a-real-part-exists |
+                exists x: Real; hasRealPart(a, x)
+                [by hypothesis when-finite]
+              @with-witness-x |
+                unpack x: Real from a-real-part-exists {
+                  @x-is-a-real-part |
+                    hasRealPart(a, x)
+                    [by hypothesis with-witness-x]
+                  @the-sum-has-a-part |
+                    hasRealPart(add(a, ZERO), addReal(x, ZERO_REAL))
+                    [using specialize a-sum-of-real-parts-is-a-real-part-of-the-sum(a, ZERO, x,
+                      ZERO_REAL) x-is-a-real-part zero-has-the-real-part-zero]
+                  @the-parts-agree |
+                    addReal(x, ZERO_REAL) = x
+                    [using specialize the-real-zero-is-a-right-identity(x)]
+                  @the-sum-has-the-part-x |
+                    hasRealPart(add(a, ZERO), x)
+                    [by rewrite the-parts-agree the-sum-has-a-part]
+                  @conclusion-the-sum-is-the-finite-value |
+                    add(a, ZERO) = a
+                    [using specialize two-values-with-the-same-real-part-are-equal(add(a, ZERO), a,
+                      x) the-sum-has-the-part-x x-is-a-real-part]
+                }
+              @conclusion-the-sum-is-the-unpacked-value |
+                add(a, ZERO) = a
+                [by unpacked with-witness-x]
+            }
+        }
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; add(a, ZERO) = a
+    [by generalize generalize-a]
+qed
+
+// Adding the same value preserves the order of extended nonnegative reals.
+theorem addIsMonotone:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+  forall c: ExtendedNonnegativeReal; lessOrEqual(a, b) -> lessOrEqual(add(a, c), add(b, c))
+proof
+  @the-order-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      lessOrEqual(a, b) iff
+      (b = INFINITY or
+       (exists x: Real; exists y: Real;
+          hasRealPart(a, x) and hasRealPart(b, y) and lessOrEqualReal(x, y)))
+    [by definition lessOrEqual]
+  @a-finite-bound-gives-real-parts |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      lessOrEqual(a, b) ->
+      b != INFINITY ->
+      (exists x: Real; exists y: Real;
+         hasRealPart(a, x) and hasRealPart(b, y) and lessOrEqualReal(x, y))
+    [by cite aFiniteBoundGivesRealParts]
+  @real-parts-give-the-order |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real;
+      hasRealPart(a, x) -> hasRealPart(b, y) -> lessOrEqualReal(x, y) -> lessOrEqual(a, b)
+    [by cite realPartsGiveTheOrder]
+  @every-value-is-infinite-or-has-a-real-part |
+    forall a: ExtendedNonnegativeReal; a = INFINITY or (exists x: Real; hasRealPart(a, x))
+    [by cite everyValueIsInfiniteOrHasARealPart]
+  @a-sum-of-real-parts-is-a-real-part-of-the-sum |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real; hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(add(a, b), addReal(x, y))
+    [by cite aSumOfRealPartsIsARealPartOfTheSum]
+  @a-sum-with-an-infinite-term-is-infinity |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      (a = INFINITY or b = INFINITY) -> add(a, b) = INFINITY
+    [by cite aSumWithAnInfiniteTermIsInfinity]
+  @the-real-sum-is-monotone |
+    forall x: Real; forall y: Real; forall z: Real;
+      lessOrEqualReal(x, y) -> lessOrEqualReal(addReal(x, z), addReal(y, z))
+    [by cite lessOrEqualAddRightReal]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-c |
+            fix c: ExtendedNonnegativeReal {
+              @given-order |
+                assume lessOrEqual(a, b) {
+                  @order |
+                    lessOrEqual(a, b)
+                    [by hypothesis given-order]
+                  @the-bound-unfolds |
+                    lessOrEqual(add(a, c), add(b, c)) iff
+                    (add(b, c) = INFINITY or
+                     (exists x: Real; exists y: Real;
+                        hasRealPart(add(a, c), x) and
+                        hasRealPart(add(b, c), y) and
+                        lessOrEqualReal(x, y)))
+                    [using specialize the-order-means(add(a, c), add(b, c))]
+                  @bound-infinite-or-finite |
+                    b = INFINITY or b != INFINITY
+                    [using tautology]
+                  @conclusion-the-sums-are-ordered |
+                    lessOrEqual(add(a, c), add(b, c))
+                    case bound-infinite-or-finite {
+                      @when-bound-infinite |
+                        assume b = INFINITY {
+                          @bound-is-infinite |
+                            b = INFINITY
+                            [by hypothesis when-bound-infinite]
+                          @an-infinite-term |
+                            b = INFINITY or c = INFINITY
+                            [using tautology bound-is-infinite]
+                          @the-larger-sum-is-infinite |
+                            add(b, c) = INFINITY
+                            [using specialize a-sum-with-an-infinite-term-is-infinity(b, c)
+                              an-infinite-term]
+                          @conclusion-the-larger-sum-is-infinity |
+                            lessOrEqual(add(a, c), add(b, c))
+                            [using tautology the-bound-unfolds the-larger-sum-is-infinite]
+                        }
+                      @when-bound-finite |
+                        assume b != INFINITY {
+                          @bound-is-finite |
+                            b != INFINITY
+                            [by hypothesis when-bound-finite]
+                          @a-pair-of-parts-exists |
+                            exists x: Real; exists y: Real;
+                              hasRealPart(a, x) and hasRealPart(b, y) and lessOrEqualReal(x, y)
+                            [using specialize a-finite-bound-gives-real-parts(a, b) order
+                              bound-is-finite]
+                          @with-witness-x |
+                            unpack x: Real from a-pair-of-parts-exists {
+                              @a-second-part-exists |
+                                exists y: Real;
+                                  hasRealPart(a, x) and hasRealPart(b, y) and lessOrEqualReal(x, y)
+                                [by hypothesis with-witness-x]
+                              @with-witness-y |
+                                unpack y: Real from a-second-part-exists {
+                                  @part-facts |
+                                    hasRealPart(a, x) and
+                                    hasRealPart(b, y) and
+                                    lessOrEqualReal(x, y)
+                                    [by hypothesis with-witness-y]
+                                  @x-is-a-part-of-the-smaller |
+                                    hasRealPart(a, x)
+                                    [using tautology part-facts]
+                                  @y-is-a-part-of-the-larger |
+                                    hasRealPart(b, y)
+                                    [using tautology part-facts]
+                                  @x-is-at-most-y |
+                                    lessOrEqualReal(x, y)
+                                    [using tautology part-facts]
+                                  @the-term-infinite-or-has-a-real-part |
+                                    c = INFINITY or (exists z: Real; hasRealPart(c, z))
+                                    [using specialize every-value-is-infinite-or-has-a-real-part(c)]
+                                  @conclusion-the-term-decides |
+                                    lessOrEqual(add(a, c), add(b, c))
+                                    case the-term-infinite-or-has-a-real-part {
+                                      @when-term-infinite |
+                                        assume c = INFINITY {
+                                          @term-is-infinite |
+                                            c = INFINITY
+                                            [by hypothesis when-term-infinite]
+                                          @the-infinite-term |
+                                            b = INFINITY or c = INFINITY
+                                            [using tautology term-is-infinite]
+                                          @the-sum-is-infinite |
+                                            add(b, c) = INFINITY
+                                            [using specialize a-sum-with-an-infinite-term-is-infinity(b,
+                                              c) the-infinite-term]
+                                          @conclusion-the-sum-is-at-most-infinity |
+                                            lessOrEqual(add(a, c), add(b, c))
+                                            [using tautology the-bound-unfolds the-sum-is-infinite]
+                                        }
+                                      @when-term-finite |
+                                        assume exists z: Real; hasRealPart(c, z) {
+                                          @a-term-part-exists |
+                                            exists z: Real; hasRealPart(c, z)
+                                            [by hypothesis when-term-finite]
+                                          @with-witness-z |
+                                            unpack z: Real from a-term-part-exists {
+                                              @z-is-a-part-of-the-term |
+                                                hasRealPart(c, z)
+                                                [by hypothesis with-witness-z]
+                                              @the-smaller-sum-has-a-part |
+                                                hasRealPart(add(a, c), addReal(x, z))
+                                                [using specialize a-sum-of-real-parts-is-a-real-part-of-the-sum(
+                                                  a, c, x, z) x-is-a-part-of-the-smaller
+                                                  z-is-a-part-of-the-term]
+                                              @the-larger-sum-has-a-part |
+                                                hasRealPart(add(b, c), addReal(y, z))
+                                                [using specialize a-sum-of-real-parts-is-a-real-part-of-the-sum(
+                                                  b, c, y, z) y-is-a-part-of-the-larger
+                                                  z-is-a-part-of-the-term]
+                                              @the-real-sums-are-ordered |
+                                                lessOrEqualReal(addReal(x, z), addReal(y, z))
+                                                [using specialize the-real-sum-is-monotone(x, y, z)
+                                                  x-is-at-most-y]
+                                              @conclusion-the-finite-sums-are-ordered |
+                                                lessOrEqual(add(a, c), add(b, c))
+                                                [using specialize real-parts-give-the-order(add(a, c),
+                                                  add(b, c), addReal(x, z), addReal(y, z))
+                                                  the-smaller-sum-has-a-part the-larger-sum-has-a-part
+                                                  the-real-sums-are-ordered]
+                                            }
+                                          @conclusion-the-term-part-unpacked |
+                                            lessOrEqual(add(a, c), add(b, c))
+                                            [by unpacked with-witness-z]
+                                        }
+                                    }
+                                }
+                              @conclusion-the-second-part-unpacked |
+                                lessOrEqual(add(a, c), add(b, c))
+                                [by unpacked with-witness-y]
+                            }
+                          @conclusion-the-first-part-unpacked |
+                            lessOrEqual(add(a, c), add(b, c))
+                            [by unpacked with-witness-x]
+                        }
+                    }
+                }
+              @order-implies-the-sums-are-ordered |
+                lessOrEqual(a, b) -> lessOrEqual(add(a, c), add(b, c))
+                [by discharge given-order]
+            }
+          @discharge-c |
+            forall c: ExtendedNonnegativeReal;
+              lessOrEqual(a, b) -> lessOrEqual(add(a, c), add(b, c))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal;
+          lessOrEqual(a, b) -> lessOrEqual(add(a, c), add(b, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; lessOrEqual(a, b) -> lessOrEqual(add(a, c), add(b, c))
+    [by generalize generalize-a]
+qed
+
+// Zero is a left identity for addition of extended nonnegative reals.
+theorem addZeroLeft: forall a: ExtendedNonnegativeReal; add(ZERO, a) = a
+proof
+  @addition-is-commutative |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; add(a, b) = add(b, a)
+    [by cite addIsCommutative]
+  @zero-is-a-right-identity |
+    forall a: ExtendedNonnegativeReal; add(a, ZERO) = a
+    [by cite addZeroRight]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @the-sums-agree |
+        add(a, ZERO) = add(ZERO, a)
+        [using specialize addition-is-commutative(a, ZERO)]
+      @the-right-sum-is-the-value |
+        add(a, ZERO) = a
+        [using specialize zero-is-a-right-identity(a)]
+      @conclusion-the-left-sum-is-the-value |
+        add(ZERO, a) = a
+        [by rewrite the-sums-agree the-right-sum-is-the-value]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; add(ZERO, a) = a
     [by generalize generalize-a]
 qed
