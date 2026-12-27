@@ -140,7 +140,7 @@ Remaining duplication:
 
 - the set algebra is restated at `PairSet` (`std/topology/product/topology.b4m`) and `PlaceSet`, and the six entourage laws at `PlaceCoupleSet` (`std/topology/uniform/topology.b4m`);
 - the row-sum law stands over `Element` (`cartesian.b4m`) and over ring maps (`ring.b4m`);
-- `PointPair` and `PointRelation` of `std/relation/homogeneous.b4m` are a second sort of pairs of elements beside `pair`, with four axioms of their own. As predicated sorts (`sort PointPair = Element where isAPair`, `sort PointRelation = Set where isASetOfPairs`) the four axioms become theorems of `pairInjective` and set extensionality and no consumer changes its text. The style guide's rule for a carved-out sort (it ends in its parent, pluralized) rejects those two names, so the refactor waits on the names (`PINNED.md`, "Names of the sorts"). A binder over `PointRelation` then carries `isASetOfPairs`, which `std/choice.b4m`'s well-ordering and Zorn axioms and `std/equivalence.b4m` inherit.
+- the entourage laws and the set algebra of the topology files are the only pair-level restatements left. `std/relation/homogeneous.b4m` has none: its `Pair` is `Element where isAPair`, its `Relation` is `Set where isASetOfPairs`, and its pair and extensionality laws are theorems of `pairInjective` and set extensionality.
 
 The names are settled separately (`PINNED.md`, "Names of the sorts").
 

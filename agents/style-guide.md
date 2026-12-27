@@ -199,8 +199,7 @@ A predicate reads as a statement about its first argument, and is generally `isX
 
 ### Abbreviations
 
-Names are spelled out: `diagonalUpTo`, `leftMultiplication`, `opIsAssociative`,
-`PointRelation`. A short form stays where it is the established name of the thing: the
+Names are spelled out: `diagonalUpTo`, `leftMultiplication`, `opIsAssociative`. A short form stays where it is the established name of the thing: the
 carriers, `Fn`, `Seq`, `Perm`, `Poly`, `Quot`, `op`.
 
 ### One-letter sorts
