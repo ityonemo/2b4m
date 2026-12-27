@@ -138,8 +138,7 @@ Pairs of elements are elements: `std/set/pairing.b4m` puts `pair` on the univers
 
 Remaining duplication:
 
-- the product topology's `PairSet` (`std/topology/product/topology.b4m`) restates the set algebra at its pairs. Its pairs mix the ambient `Element` with `map.Point`, a second sort, so neither the universe's pairs nor `std/relation.b4m`'s two-sorted `Pair` (whose `Left` and `Right` no file can identify with existing sorts) can serve; it is open until `std/topology/map.b4m`'s second space shares the universe's sort, or `std/pair.b4m` can be instantiated at existing sorts;
-- the row-sum law stands over `Element` (`cartesian.b4m`) and over ring maps (`ring.b4m`);
+- the target space of `std/topology/map.b4m` (`Point`, `PointSet`, `PointFilter`) and the product topology's `PairSet` (`std/topology/product/topology.b4m`) restate the set algebra and the topology laws at their own sorts; both are stated over the universe's `Element` and `Set`, with a second `isOpen`-style predicate beside the ambient one, as the uniform topology is, and the product's pairs are then pairs of the universe;
 
 The names are settled separately (`PINNED.md`, "Names of the sorts").
 
