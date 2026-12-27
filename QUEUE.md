@@ -247,6 +247,30 @@ Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,co
 
 Built after the matrix convention above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
 
+## Fix: `check std --library` fails about one run in six on unchanged text
+
+The failure is `std/topology/compact/lists.b4m:61:20: cites 'listedIn', whose proof has not completed (self-citation or a failed/cyclic dependency)`, and on other runs the same message naming `hasFiniteSubcover`. A single-file check of that file and of `std/real` passes every time, so it appears only in the whole-library sweep. The cited definitions are unfolded by `by definition` in `lists.b4m` while model transfers pair definition blocks arm for arm with `<-`; the cause is probably a scheduling race between a citing proof and the definition it unfolds. Reproduce with repeated `check std --library` runs; read `design/` on the demand engine before touching the scheduler.
+
+## Then: std: the matrix remainder
+
+The matrix product is proved and awaits one review point: collapse modus-ponens ladders and single-argument `apply_at` chains into multi-argument `apply_at` and `tautology` in `theEntryOfAProductIsTheSumOfItsSummands` and `aProductIsUnique`. Then, each its own file under `std/mat/`: `product.b4m` (entry as `setSum` over the column segment, the clause carries `isFinite` as its leading conjunct), `determinant.b4m` (Leibniz sum over permutations through the `setSum` family pattern, over a commutative ring), `trace.b4m`, `adjugate.b4m`, `block.b4m`, `charpoly.b4m` (matrices over the polynomial ring need a second `Mat` sort or a model), `conjugate.b4m`. Reconcile the `std/matrix.b4m` paths that `GAPS.md` names with the `std/mat*` files.
+
+## Then: std: the multivariate remainder
+
+Ruling needed before anything else: the complement of a divisor is the guarded monomial quotient, and the sum reindexing needs a function prescribed only on the divisors; std lacks a primitive for a function prescribed on a domain, and `functionFromGraph` forces a value elsewhere. Then: `quotient.b4m`, the reworked `product-laws.b4m` and its layers (identity, distributivity, degree, decomposition); associativity of `mul` (`product-associative.b4m`: a ring-sum scaling lemma, a zero-extension lemma, a two-argument cell function, the bijection `c ↦ b·c`); `substitution.b4m`; `evaluation.b4m`; the proof of `aDivisorSetExists` in `product.b4m`.
+
+## Then: std: cyclotomic polynomials and the splitting remainder
+
+`std/field/polynomial/cyclotomic.b4m` needs a totient and divisor-sum layer under `std/integer/`. Also: the monic split form, the mapped-roots theorem, the constant-multiple multiplicity theorem.
+
+## Then: std: the real and complex topology remainder
+
+Compactness is done. Remaining: continuity as the topology's `isContinuous` at the metric topology, the intermediate and extreme value theorems on it, the compact-image and bounded-range facts (a map-level model; `std/topology/compact/image.b4m` is over self-maps), `std/real/metric/holomorphic.b4m`, `std/complex/contour.b4m` (its `isClosed` is a closed path, not a closed set), ℂ's metric structure.
+
+## Then: std: what the finished wave-1 entries left
+
+Residue classes: the units group model (a doubly refined sort fails with an unproved obligation). Normed spaces: ℝ and ℂ as Banach spaces. Ideals: R/I is a field exactly when I is maximal, index and cardinality, existence of maximal ideals. Unconditional sums: real-valued powers and division of ℝ≥0∞, closure of the order under limits. Roots of unity: the isomorphism at a particular modulus. Direct sums and tensors: associativity and scaling on all tensors, length of a quotient and of an image. Vectors: dot linearity and dot with zero, a field-level `Vector` model. Topology: the third space of a quotient.
+
 ## Then: std: finite Galois theory
 
 Wave 1. Depends on: fields, polynomial divisibility and roots (`std/field/polynomial/{roots,splitting}` exist), vector spaces over a field (`std/field/vector`). Unlocks: the infinite Galois entry below (whose Krull topology is stated over hypothesis axioms until a real Galois group discharges them) and the finite-Galois rows of the GRH tree.
@@ -257,6 +281,8 @@ Files, in dependency order; each with an examples file, and each its own agent:
 2. `std/field/automorphism.b4m` — the group of automorphisms of a field fixing a subfield; the fixed field of a set of automorphisms; independence of characters; Artin's theorem (the degree over a fixed field is bounded by the order of the group).
 3. `std/field/splitting-field.b4m` — a splitting field of a polynomial, its existence by adjoining roots one at a time, its uniqueness up to isomorphism; normal and separable extensions.
 4. `std/field/galois/correspondence.b4m` — a finite Galois extension, the order of its group equals its degree, the fundamental correspondence between subgroups and intermediate fields, normal subgroups and normal subextensions.
+
+Nothing of these four files is built. The sort shape is the open question: whether a model can map the field theory onto a refined subfield sort when `add`, `mul` and `neg` return the whole field; settle it with a small fixture first. The extension file needs the subfield predicate and sort, the big field as a module over it, the degree as a relation `hasDegree(n)` (an infinite extension has none), the tower law (two-index bases), algebraic elements, and `F(a)`. The automorphism file needs the automorphism group (a model identifying the two sorts of a ring homomorphism; the inverse stays guarded), the group fixing a subfield, the fixed field, Dedekind independence, and Artin's bound (a vector-space structure of the field over a subfield, and a "more unknowns than equations" lemma).
 
 The finite theory is built before the infinite layer: the Krull topology is the topology generated by the finite Galois quotients, and the cyclotomic character needs field automorphisms and the group of roots of unity.
 
@@ -274,7 +300,7 @@ The Krull topology, profinite groups, the cyclotomic character, and the decompos
 
 ## Then: engine: a short-form oper is not checked for the guards of the opers it applies
 
-Immediately after wave 1. Depends on: nothing. A short-form definition such as `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, so a wrapper is sound only when every argument happens to lie in a refined sort (as the wrappers of `std/integer/residue/modulus-two.b4m` do). Reproduce it with the residue file's guarded `add`, decide whether the definition owes the guard of each guarded application in its body (as a theorem statement does), and add a case under `tests/cases/`. Then log the finding in `PAINPOINTS.md` with the next free number.
+Immediately after wave 1. Depends on: nothing. A short-form definition such as `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, and the same holds for an oper applied inside the clause of a definition block, recursive calls included, so a wrapper is sound only when every argument happens to lie in a refined sort (as the wrappers of `std/integer/residue/modulus-two.b4m` do). Reproduce it with the residue file's guarded `add`, decide whether the definition owes the guard of each guarded application in its body (as a theorem statement does), and add a case under `tests/cases/`. Then log the finding in `PAINPOINTS.md` with the next free number.
 
 ## Then: std: matrices acting on vectors
 
