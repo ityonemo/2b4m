@@ -140,7 +140,6 @@ Remaining duplication:
 
 - the set algebra is restated at `PairSet` (`std/topology/product/topology.b4m`) and `PlaceSet`, and the six entourage laws at `PlaceCoupleSet` (`std/topology/uniform/topology.b4m`);
 - the row-sum law stands over `Element` (`cartesian.b4m`) and over ring maps (`ring.b4m`);
-- `std/relation/homogeneous.b4m` has none: its `Pair` is `Element where isAPair`, its `Relation` is `Set where isASetOfPairs`, and its pair and extensionality laws are theorems of `pairInjective` and set extensionality.
 
 The names are settled separately (`PINNED.md`, "Names of the sorts").
 
