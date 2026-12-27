@@ -391,6 +391,10 @@ Comparison theorems, not a refactor: a Riemann-integrable function on an interva
 with the same value, a Lebesgue-integrable function is gauge-integrable with the same value (the gauge integral is the more general of the two on an interval, and agrees with Lebesgue on absolutely integrable functions), and a contour integral is the Bochner integral of the pullback along the path. The
 Riemann theory stays as it is, and a consumer moves off it only when it needs to.
 
+## Then: revisit the two power primitives of `std/ring/homomorphism/power-integer.b4m`
+
+After wave 1 settles. A ring map spans two carriers, so `power-integer.b4m` declares `integerPowerA` and `integerPowerB` with four axioms (a zero clause and a step clause each) instead of modelling `std/power.b4m` at both. Decide whether both carriers' powers can be models of `std/power.b4m` (a model fixes one ambient structure, so a two-carrier theory may need the second model through a shim), and if so delete the four axioms.
+
 ## Then: GRH phase 3 — prove the internals, in parallel
 
 Agents take the files phase 1 laid out, one each, and replace each `<headline>Internals` hole
