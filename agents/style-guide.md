@@ -175,7 +175,8 @@ A sort name is a noun phrase that ends in the noun saying what its elements are.
   with `pair`, `fst`, `snd`, `inRelation`, `relates` and the parent's fact names, so that its
   model reads `pair.Pair: Pair`. The made-of rule and the plural of a carved-out sort do not
   apply to a sort named this way. A new name is for what the specialization adds
-  (`opIsCommutative`, `reflexive`), and for nothing else unless the new word is truly needed.
+  (`opIsCommutative`, `reflexive`), and for nothing else unless the new word is truly needed
+  and precedented in the mathematical literature.
 - **Notation stays as written**, after the carrier: `Zn`, `Rn`, `RStar`, `QStar`, `CStar`,
   `FStar`.
 - **The individuals a theory quantifies over are `Element`**: set members, function points, relation
