@@ -1,0 +1,666 @@
+// std/field/extension/degree.b4m — the DEGREE of a field extension L/K: L is a vector space over K,
+// and its degree is the length of a basis.
+//
+// The big field L and the small field K are two DECLARED sorts, each with its own field laws and
+// its own model onto `std/field.b4m` (`LIsAField`, `KIsAField`), joined by an injective ring map
+// `embed(a: K) => L`. They are declared and not aliased for the reason `std/group/homomorphism.b4m`
+// declares G and H: namespaces have identity by origin, so two aliases of one field theory are one
+// sort, while a map between two independent fields needs two. K is not a refined sort `L where
+// inSubfield`: a subfield given as a predicate meets this file through the hypothesis that the
+// image of `embed` is exactly the predicate. The subtraction of K is the oper `sub`, bare, because
+// the ring model maps `ring.sub` onto an oper of that name.
+//
+// WHAT THIS FILE ASSUMES. The field laws of L and of K, the four laws of `embed` (it preserves
+// sum, product and one and is injective), and the four listing-building axioms, which say that a
+// coefficient sequence is its entries, that a specification choosing one coefficient per index is
+// realized by a sequence, that a single vector is a listing, and that two listings concatenate.
+//
+// WHAT THIS FILE PROVIDES. The scaling `scale(a, v) = embed(a)·v` satisfies the four module laws,
+// which are proved here from the embedding laws and the field laws of L, so L is a vector space
+// over K (`LIsAVectorSpaceOverK`). `hasDegree(n)` says L has a basis of n vectors. It is a
+// RELATION: an infinite extension has no degree, and no totalized degree is defined. The degree is
+// unique, and a vector has one set of coordinates in a basis.
+
+theory field <<< "std/field.b4m"
+theory ring <<< "std/ring.b4m"
+theory module <<< "std/ring/module.b4m"
+theory vector <<< "std/field/vector.b4m"
+theory dimension <<< "std/field/vector/dimension.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper addNat = peano.add
+oper prevNat = peano.prev
+
+pred lessThanNat = peano.lessThan
+
+// -- the big field L --------------------------------------------------------------------------
+
+sort L
+
+const ZERO_L: L
+const ONE_L: L
+
+oper addL(a: L, b: L) => L
+oper mulL(a: L, b: L) => L
+oper negL(a: L) => L
+
+pred nonzeroL(a: L) iff (not (a = ZERO_L))
+
+oper recipL(a: L) => L requires nonzeroL(a)
+oper subL(a: L, b: L) => L = addL(a, negL(b))
+
+axiom addLIsAssociative: forall a, b, c: L; addL(addL(a, b), c) = addL(a, addL(b, c))
+
+axiom addLZeroLeft: forall a: L; addL(ZERO_L, a) = a
+
+axiom addLNegLeft: forall a: L; addL(negL(a), a) = ZERO_L
+
+axiom addLIsCommutative: forall a, b: L; addL(a, b) = addL(b, a)
+
+axiom mulLIsAssociative: forall a, b, c: L; mulL(mulL(a, b), c) = mulL(a, mulL(b, c))
+
+axiom mulLOneLeft: forall a: L; mulL(ONE_L, a) = a
+
+axiom mulLOneRight: forall a: L; mulL(a, ONE_L) = a
+
+axiom mulLDistributesOverAddLeft:
+  forall a, b, c: L; mulL(a, addL(b, c)) = addL(mulL(a, b), mulL(a, c))
+
+axiom mulLDistributesOverAddRight:
+  forall a, b, c: L; mulL(addL(a, b), c) = addL(mulL(a, c), mulL(b, c))
+
+axiom recipLMulLeft: forall a: L; nonzeroL(a) -> mulL(recipL(a), a) = ONE_L
+
+axiom oneLNotZero: ONE_L != ZERO_L
+
+// -- the small field K ------------------------------------------------------------------------
+
+sort K
+
+const ZERO_K: K
+const ONE_K: K
+
+oper addK(a: K, b: K) => K
+oper mulK(a: K, b: K) => K
+oper negK(a: K) => K
+
+pred nonzeroK(a: K) iff (not (a = ZERO_K))
+
+oper recipK(a: K) => K requires nonzeroK(a)
+oper sub(a: K, b: K) => K = addK(a, negK(b))
+
+axiom addKIsAssociative: forall a, b, c: K; addK(addK(a, b), c) = addK(a, addK(b, c))
+
+axiom addKZeroLeft: forall a: K; addK(ZERO_K, a) = a
+
+axiom addKNegLeft: forall a: K; addK(negK(a), a) = ZERO_K
+
+axiom addKIsCommutative: forall a, b: K; addK(a, b) = addK(b, a)
+
+axiom mulKIsAssociative: forall a, b, c: K; mulK(mulK(a, b), c) = mulK(a, mulK(b, c))
+
+axiom mulKOneLeft: forall a: K; mulK(ONE_K, a) = a
+
+axiom mulKOneRight: forall a: K; mulK(a, ONE_K) = a
+
+axiom mulKDistributesOverAddLeft:
+  forall a, b, c: K; mulK(a, addK(b, c)) = addK(mulK(a, b), mulK(a, c))
+
+axiom mulKDistributesOverAddRight:
+  forall a, b, c: K; mulK(addK(a, b), c) = addK(mulK(a, c), mulK(b, c))
+
+axiom recipKMulLeft: forall a: K; nonzeroK(a) -> mulK(recipK(a), a) = ONE_K
+
+axiom oneKNotZero: ONE_K != ZERO_K
+
+// -- the embedding of K into L ----------------------------------------------------------------
+
+oper embed(a: K) => L
+
+axiom embedAdds: forall a, b: K; embed(addK(a, b)) = addL(embed(a), embed(b))
+
+axiom embedMultiplies: forall a, b: K; embed(mulK(a, b)) = mulL(embed(a), embed(b))
+
+axiom embedOne: embed(ONE_K) = ONE_L
+
+axiom embedIsInjective: forall a, b: K; embed(a) = embed(b) -> a = b
+
+// -- the listings -----------------------------------------------------------------------------
+
+sort ScalarSeq
+sort VectorSeq
+
+oper atScalarSeq(coefficients: ScalarSeq, i: Nat) => K
+oper atVectorSeq(s: VectorSeq, i: Nat) => L
+
+// The scalar a of K scales a vector v of L as the product a·v.
+
+oper scale(a: K, v: L) => L = mulL(embed(a), v)
+
+// The combination of the first k entries of a listing with coefficients in K.
+// The index k is the last argument and the recursion runs on it, because the module theory's
+// `combination`, which `LIsAVectorSpaceOverK` maps this onto arm for arm, is declared so. It is
+// not a Left/Right pair of laws.
+
+oper combination(coefficients: ScalarSeq, s: VectorSeq, k: Nat) => L:
+  combination(coefficients, s, ZERO_NAT) = ZERO_L;
+  combination(coefficients, s, k) =
+      addL(combination(coefficients, s, prevNat(k)),
+        scale(atScalarSeq(coefficients, prevNat(k)), atVectorSeq(s, prevNat(k))))
+    when k != ZERO_NAT.
+  termination(peano): _, {combinationIsGrounded, combinationGrounded}
+
+pred inSpan(v: L, s: VectorSeq, k: Nat) iff
+  exists coefficients: ScalarSeq; v = combination(coefficients, s, k)
+pred linearlyIndependent(s: VectorSeq, k: Nat) iff
+  forall coefficients: ScalarSeq;
+    combination(coefficients, s, k) = ZERO_L ->
+    (forall i: Nat; lessThanNat(i, k) -> atScalarSeq(coefficients, i) = ZERO_K)
+pred spans(s: VectorSeq, k: Nat) iff forall v: L; inSpan(v, s, k)
+pred isABasis(s: VectorSeq, k: Nat) iff linearlyIndependent(s, k) and spans(s, k)
+
+// A listing is dependent at k when some combination of its first k entries vanishes with a
+// nonzero coefficient.
+
+pred linearlyDependent(s: VectorSeq, k: Nat) iff
+  exists coefficients: ScalarSeq;
+    combination(coefficients, s, k) = ZERO_L and
+    (exists i: Nat; lessThanNat(i, k) and atScalarSeq(coefficients, i) != ZERO_K)
+
+// L has degree n over K when it has a basis of n vectors.
+
+pred hasDegree(n: Nat) iff exists s: VectorSeq; isABasis(s, n)
+
+// -- building listings ------------------------------------------------------------------------
+
+// A coefficient sequence is its entries.
+axiom scalarSeqExtensionality:
+  forall coefficients, rival: ScalarSeq;
+    (forall i: Nat; atScalarSeq(coefficients, i) = atScalarSeq(rival, i)) -> coefficients = rival
+
+// A specification picking exactly one coefficient per index is realized by a sequence.
+axiom scalarSeqFromSpec(spec(Nat, K)):
+  (forall i: Nat; exists a: K; spec(i, a) and (forall a2: K; spec(i, a2) -> a = a2)) ->
+  (exists coefficients: ScalarSeq; forall i: Nat; spec(i, atScalarSeq(coefficients, i)))
+
+// A one-entry listing.
+axiom vectorSeqSingleton: forall v: L; exists s: VectorSeq; atVectorSeq(s, ZERO_NAT) = v
+
+// The first j entries of s, then the first k entries of t.
+axiom vectorSeqConcat:
+  forall s, t: VectorSeq; forall j, k: Nat; exists joined: VectorSeq;
+    (forall i: Nat; lessThanNat(i, j) -> atVectorSeq(joined, i) = atVectorSeq(s, i)) and
+    (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(joined, addNat(j, i)) = atVectorSeq(t, i))
+
+// What this file proves:
+
+intheory noZeroDivisorsL
+intheory noZeroDivisorsK
+intheory theDegreeIsUnique
+intheory aBasisOverTheSubfieldGivesUniqueCoordinates
+intheory embedZero
+intheory embedNeg
+intheory anElementWithZeroImageIsZero
+
+model LIsAField {
+  ring.Ring: L
+  ring.ZERO: ZERO_L
+  ring.ONE: ONE_L
+  ring.add: addL
+  ring.mul: mulL
+  ring.neg: negL
+  ring.nonzero <- nonzeroL
+  ring.sub <- subL
+  ring.addIsAssociative <- addLIsAssociative
+  ring.addZeroLeft <- addLZeroLeft
+  ring.addNegLeft <- addLNegLeft
+  ring.addIsCommutative <- addLIsCommutative
+  ring.mulIsAssociative <- mulLIsAssociative
+  ring.mulOneLeft <- mulLOneLeft
+  ring.mulOneRight <- mulLOneRight
+  ring.mulDistributesOverAddLeft <- mulLDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulLDistributesOverAddRight
+  field.recip: recipL
+  field.recipMulLeft <- recipLMulLeft
+  field.oneNotZero <- oneLNotZero
+}
+
+model KIsAField {
+  ring.Ring: K
+  ring.ZERO: ZERO_K
+  ring.ONE: ONE_K
+  ring.add: addK
+  ring.mul: mulK
+  ring.neg: negK
+  ring.nonzero <- nonzeroK
+  ring.sub <- sub
+  ring.addIsAssociative <- addKIsAssociative
+  ring.addZeroLeft <- addKZeroLeft
+  ring.addNegLeft <- addKNegLeft
+  ring.addIsCommutative <- addKIsCommutative
+  ring.mulIsAssociative <- mulKIsAssociative
+  ring.mulOneLeft <- mulKOneLeft
+  ring.mulOneRight <- mulKOneRight
+  ring.mulDistributesOverAddLeft <- mulKDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulKDistributesOverAddRight
+  field.recip: recipK
+  field.recipMulLeft <- recipKMulLeft
+  field.oneNotZero <- oneKNotZero
+}
+
+// A product of two elements of L is zero only when a factor is.
+theorem noZeroDivisorsL: forall a, b: L; mulL(a, b) = ZERO_L -> (a = ZERO_L or b = ZERO_L)
+proof
+  @conclusion |
+    forall a, b: L; mulL(a, b) = ZERO_L -> (a = ZERO_L or b = ZERO_L)
+    [using model(LIsAField) field.noZeroDivisors]
+qed
+
+// A product of two elements of K is zero only when a factor is.
+theorem noZeroDivisorsK: forall a, b: K; mulK(a, b) = ZERO_K -> (a = ZERO_K or b = ZERO_K)
+proof
+  @conclusion |
+    forall a, b: K; mulK(a, b) = ZERO_K -> (a = ZERO_K or b = ZERO_K)
+    [using model(KIsAField) field.noZeroDivisors]
+qed
+
+// -- L is a vector space over K ---------------------------------------------------------------
+
+// 1·v = v.
+lemma scaleByOne: forall v: L; scale(ONE_K, v) = v
+proof
+  @generalize-v |
+    fix v: L {
+      @the-scaling |
+        scale(ONE_K, v) = mulL(embed(ONE_K), v)
+        [using specialize definition(scale)(ONE_K, v)]
+      @the-embedded-one |
+        embed(ONE_K) = ONE_L
+        [by cite embedOne]
+      @the-scaling-by-the-embedded-one |
+        scale(ONE_K, v) = mulL(ONE_L, v)
+        [by rewrite the-embedded-one the-scaling]
+      @one-times-v |
+        mulL(ONE_L, v) = v
+        [using specialize mulLOneLeft(v)]
+      @conclusion-scaling-by-one-is-the-identity |
+        scale(ONE_K, v) = v
+        [by rewrite one-times-v the-scaling-by-the-embedded-one]
+    }
+  @conclusion |
+    forall v: L; scale(ONE_K, v) = v
+    [by generalize generalize-v]
+qed
+
+// (ab)·v = a·(b·v).
+lemma scaleByAProduct: forall a, b: K; forall v: L; scale(mulK(a, b), v) = scale(a, scale(b, v))
+proof
+  @generalize-a |
+    fix a: K {
+      @generalize-b |
+        fix b: K {
+          @generalize-v |
+            fix v: L {
+              @the-scaling |
+                scale(mulK(a, b), v) = mulL(embed(mulK(a, b)), v)
+                [using specialize definition(scale)(mulK(a, b), v)]
+              @the-embedded-product |
+                embed(mulK(a, b)) = mulL(embed(a), embed(b))
+                [using specialize embedMultiplies(a, b)]
+              @the-scaling-by-the-embedded-product |
+                scale(mulK(a, b), v) = mulL(mulL(embed(a), embed(b)), v)
+                [by rewrite the-embedded-product the-scaling]
+              @the-product-regrouped |
+                mulL(mulL(embed(a), embed(b)), v) = mulL(embed(a), mulL(embed(b), v))
+                [using specialize mulLIsAssociative(embed(a), embed(b), v)]
+              @the-inner-scaling |
+                scale(b, v) = mulL(embed(b), v)
+                [using specialize definition(scale)(b, v)]
+              @the-outer-scaling |
+                scale(a, scale(b, v)) = mulL(embed(a), scale(b, v))
+                [using specialize definition(scale)(a, scale(b, v))]
+              @the-iterated-scaling |
+                scale(a, scale(b, v)) = mulL(embed(a), mulL(embed(b), v))
+                [by rewrite the-inner-scaling the-outer-scaling]
+              @the-scaling-regrouped |
+                scale(mulK(a, b), v) = mulL(embed(a), mulL(embed(b), v))
+                [by rewrite the-product-regrouped the-scaling-by-the-embedded-product]
+              @conclusion-scaling-by-a-product-iterates |
+                scale(mulK(a, b), v) = scale(a, scale(b, v))
+                [by rewrite the-iterated-scaling the-scaling-regrouped]
+            }
+          @discharge-v |
+            forall v: L; scale(mulK(a, b), v) = scale(a, scale(b, v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: K; forall v: L; scale(mulK(a, b), v) = scale(a, scale(b, v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: K; forall v: L; scale(mulK(a, b), v) = scale(a, scale(b, v))
+    [by generalize generalize-a]
+qed
+
+// a·(u + v) = a·u + a·v.
+lemma scaleDistributesOverAdd:
+  forall a: K; forall u, v: L; scale(a, addL(u, v)) = addL(scale(a, u), scale(a, v))
+proof
+  @generalize-a |
+    fix a: K {
+      @generalize-u |
+        fix u: L {
+          @generalize-v |
+            fix v: L {
+              @the-scaling |
+                scale(a, addL(u, v)) = mulL(embed(a), addL(u, v))
+                [using specialize definition(scale)(a, addL(u, v))]
+              @the-distribution |
+                mulL(embed(a), addL(u, v)) = addL(mulL(embed(a), u), mulL(embed(a), v))
+                [using specialize mulLDistributesOverAddLeft(embed(a), u, v)]
+              @the-scaling-of-u |
+                scale(a, u) = mulL(embed(a), u)
+                [using specialize definition(scale)(a, u)]
+              @the-scaling-of-v |
+                scale(a, v) = mulL(embed(a), v)
+                [using specialize definition(scale)(a, v)]
+              @the-scaled-sum |
+                scale(a, addL(u, v)) = addL(mulL(embed(a), u), mulL(embed(a), v))
+                [by rewrite the-distribution the-scaling]
+              @the-sum-with-the-first-scaling |
+                scale(a, addL(u, v)) = addL(scale(a, u), mulL(embed(a), v))
+                [by rewrite the-scaling-of-u the-scaled-sum]
+              @conclusion-scaling-distributes-over-the-sum |
+                scale(a, addL(u, v)) = addL(scale(a, u), scale(a, v))
+                [by rewrite the-scaling-of-v the-sum-with-the-first-scaling]
+            }
+          @discharge-v |
+            forall v: L; scale(a, addL(u, v)) = addL(scale(a, u), scale(a, v))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: L; scale(a, addL(u, v)) = addL(scale(a, u), scale(a, v))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall a: K; forall u, v: L; scale(a, addL(u, v)) = addL(scale(a, u), scale(a, v))
+    [by generalize generalize-a]
+qed
+
+// (a + b)·v = a·v + b·v.
+lemma aSumOfScalarsDistributes:
+  forall a, b: K; forall v: L; scale(addK(a, b), v) = addL(scale(a, v), scale(b, v))
+proof
+  @generalize-a |
+    fix a: K {
+      @generalize-b |
+        fix b: K {
+          @generalize-v |
+            fix v: L {
+              @the-scaling |
+                scale(addK(a, b), v) = mulL(embed(addK(a, b)), v)
+                [using specialize definition(scale)(addK(a, b), v)]
+              @the-embedded-sum |
+                embed(addK(a, b)) = addL(embed(a), embed(b))
+                [using specialize embedAdds(a, b)]
+              @the-scaling-by-the-embedded-sum |
+                scale(addK(a, b), v) = mulL(addL(embed(a), embed(b)), v)
+                [by rewrite the-embedded-sum the-scaling]
+              @the-distribution |
+                mulL(addL(embed(a), embed(b)), v) = addL(mulL(embed(a), v), mulL(embed(b), v))
+                [using specialize mulLDistributesOverAddRight(embed(a), embed(b), v)]
+              @the-scaling-of-a |
+                scale(a, v) = mulL(embed(a), v)
+                [using specialize definition(scale)(a, v)]
+              @the-scaling-of-b |
+                scale(b, v) = mulL(embed(b), v)
+                [using specialize definition(scale)(b, v)]
+              @the-scaled-sum |
+                scale(addK(a, b), v) = addL(mulL(embed(a), v), mulL(embed(b), v))
+                [by rewrite the-distribution the-scaling-by-the-embedded-sum]
+              @the-sum-with-the-first-scaling |
+                scale(addK(a, b), v) = addL(scale(a, v), mulL(embed(b), v))
+                [by rewrite the-scaling-of-a the-scaled-sum]
+              @conclusion-a-sum-of-scalars-distributes |
+                scale(addK(a, b), v) = addL(scale(a, v), scale(b, v))
+                [by rewrite the-scaling-of-b the-sum-with-the-first-scaling]
+            }
+          @discharge-v |
+            forall v: L; scale(addK(a, b), v) = addL(scale(a, v), scale(b, v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: K; forall v: L; scale(addK(a, b), v) = addL(scale(a, v), scale(b, v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: K; forall v: L; scale(addK(a, b), v) = addL(scale(a, v), scale(b, v))
+    [by generalize generalize-a]
+qed
+
+lemma combinationIsGrounded:
+  forall coefficients: ScalarSeq; forall s: VectorSeq; forall k: Nat;
+    k != ZERO_NAT -> combinationGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      combinationGrounded(k) iff (combinationGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition combinationGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => combinationGrounded(index))) the-generated-clause]
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @conclusion-grounded-at-every-k |
+            forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+            [using tautology grounded]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall s: VectorSeq; forall k: Nat;
+      k != ZERO_NAT -> combinationGrounded(k)
+    [by generalize generalize-coefficients]
+qed
+
+model LIsAVectorSpaceOverK {
+  ring.Ring: K
+  ring.ZERO: ZERO_K
+  ring.ONE: ONE_K
+  ring.add: addK
+  ring.mul: mulK
+  ring.neg: negK
+  ring.nonzero <- nonzeroK
+  ring.sub <- sub
+  ring.addIsAssociative <- addKIsAssociative
+  ring.addZeroLeft <- addKZeroLeft
+  ring.addNegLeft <- addKNegLeft
+  ring.addIsCommutative <- addKIsCommutative
+  ring.mulIsAssociative <- mulKIsAssociative
+  ring.mulOneLeft <- mulKOneLeft
+  ring.mulOneRight <- mulKOneRight
+  ring.mulDistributesOverAddLeft <- mulKDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulKDistributesOverAddRight
+  field.recip: recipK
+  field.recipMulLeft <- recipKMulLeft
+  field.oneNotZero <- oneKNotZero
+  module.Module: L
+  module.ZERO: ZERO_L
+  module.add: addL
+  module.neg: negL
+  module.scale: scale
+  module.sub <- subL
+  module.ScalarSeq: ScalarSeq
+  module.ModuleSeq: VectorSeq
+  module.atScalarSeq: atScalarSeq
+  module.atModuleSeq: atVectorSeq
+  module.combination <- combination
+  module.inSpan <- inSpan
+  module.addIsAssociative <- addLIsAssociative
+  module.addZeroLeft <- addLZeroLeft
+  module.addNegLeft <- addLNegLeft
+  module.addIsCommutative <- addLIsCommutative
+  module.scaleByOne <- scaleByOne
+  module.scaleByAProduct <- scaleByAProduct
+  module.scaleDistributesOverAdd <- scaleDistributesOverAdd
+  module.aSumOfScalarsDistributes <- aSumOfScalarsDistributes
+  module.scalarSeqExtensionality <- scalarSeqExtensionality
+  module.scalarSeqFromSpec <- scalarSeqFromSpec
+  vector.linearlyIndependent <- linearlyIndependent
+  vector.spans <- spans
+  vector.isABasis <- isABasis
+  dimension.linearlyDependent <- linearlyDependent
+  dimension.hasDimension <- hasDegree
+  dimension.vectorSeqSingleton <- vectorSeqSingleton
+  dimension.vectorSeqConcat <- vectorSeqConcat
+}
+
+// Two bases of L over K have the same length.
+theorem theDegreeIsUnique: forall m, n: Nat; hasDegree(m) -> hasDegree(n) -> m = n
+proof
+  @conclusion |
+    forall m, n: Nat; hasDegree(m) -> hasDegree(n) -> m = n
+    [using model(LIsAVectorSpaceOverK) dimension.dimensionIsUnique]
+qed
+
+// A vector has one set of coordinates in a basis over K.
+theorem aBasisOverTheSubfieldGivesUniqueCoordinates:
+  forall s: VectorSeq; forall k: Nat;
+    isABasis(s, k) ->
+    (forall v: L; exists coefficients: ScalarSeq;
+       v = combination(coefficients, s, k) and
+       (forall rival: ScalarSeq;
+          v = combination(rival, s, k) ->
+          (forall i: Nat;
+             lessThanNat(i, k) -> atScalarSeq(rival, i) = atScalarSeq(coefficients, i))))
+proof
+  @conclusion |
+    forall s: VectorSeq; forall k: Nat;
+      isABasis(s, k) ->
+      (forall v: L; exists coefficients: ScalarSeq;
+         v = combination(coefficients, s, k) and
+         (forall rival: ScalarSeq;
+            v = combination(rival, s, k) ->
+            (forall i: Nat;
+               lessThanNat(i, k) -> atScalarSeq(rival, i) = atScalarSeq(coefficients, i))))
+    [using model(LIsAVectorSpaceOverK) vector.aBasisGivesUniqueCoordinates]
+qed
+
+// -- the embedding preserves zero and negation ---------------------------------------------------
+lemma addCancelRightL: forall a, b, c: L; addL(a, c) = addL(b, c) -> a = b
+proof
+  @conclusion |
+    forall a, b, c: L; addL(a, c) = addL(b, c) -> a = b
+    [using model(LIsAField) ring.addCancelRight]
+qed
+
+lemma addNegRightK: forall a: K; addK(a, negK(a)) = ZERO_K
+proof
+  @conclusion |
+    forall a: K; addK(a, negK(a)) = ZERO_K
+    [using model(KIsAField) ring.addNegRight]
+qed
+
+lemma additiveInverseUniqueL: forall a, b: L; addL(a, b) = ZERO_L -> b = negL(a)
+proof
+  @conclusion |
+    forall a, b: L; addL(a, b) = ZERO_L -> b = negL(a)
+    [using model(LIsAField) ring.additiveInverseUnique]
+qed
+
+// The embedding sends the zero of K to the zero of L.
+theorem embedZero: embed(ZERO_K) = ZERO_L
+proof
+  @the-embedded-sum |
+    embed(addK(ZERO_K, ZERO_K)) = addL(embed(ZERO_K), embed(ZERO_K))
+    [using specialize embedAdds(ZERO_K, ZERO_K)]
+  @the-zero-sum |
+    addK(ZERO_K, ZERO_K) = ZERO_K
+    [using specialize addKZeroLeft(ZERO_K)]
+  @the-zero-is-its-own-double |
+    embed(ZERO_K) = addL(embed(ZERO_K), embed(ZERO_K))
+    [by rewrite the-zero-sum the-embedded-sum]
+  @the-double-is-the-zero-flipped |
+    addL(embed(ZERO_K), embed(ZERO_K)) = embed(ZERO_K)
+    [by symmetry the-zero-is-its-own-double]
+  @the-zero-on-the-left |
+    addL(ZERO_L, embed(ZERO_K)) = embed(ZERO_K)
+    [using specialize addLZeroLeft(embed(ZERO_K))]
+  @the-two-sums-agree |
+    addL(embed(ZERO_K), embed(ZERO_K)) = addL(ZERO_L, embed(ZERO_K))
+    [by rewrite the-zero-on-the-left the-double-is-the-zero-flipped]
+  @conclusion |
+    embed(ZERO_K) = ZERO_L
+    [using specialize addCancelRightL(embed(ZERO_K), ZERO_L, embed(ZERO_K)) the-two-sums-agree]
+qed
+
+// The embedding sends the negation of an element to the negation of its image.
+theorem embedNeg: forall a: K; embed(negK(a)) = negL(embed(a))
+proof
+  @the-image-of-zero |
+    embed(ZERO_K) = ZERO_L
+    [by cite embedZero]
+  @generalize-a |
+    fix a: K {
+      @the-embedded-sum |
+        embed(addK(a, negK(a))) = addL(embed(a), embed(negK(a)))
+        [using specialize embedAdds(a, negK(a))]
+      @the-sum-is-zero |
+        addK(a, negK(a)) = ZERO_K
+        [using specialize addNegRightK(a)]
+      @the-embedded-sum-is-the-embedded-zero |
+        embed(ZERO_K) = addL(embed(a), embed(negK(a)))
+        [by rewrite the-sum-is-zero the-embedded-sum]
+      @the-zero-is-the-images-sum |
+        ZERO_L = addL(embed(a), embed(negK(a)))
+        [by rewrite the-image-of-zero the-embedded-sum-is-the-embedded-zero]
+      @the-images-sum-to-zero-flipped |
+        addL(embed(a), embed(negK(a))) = ZERO_L
+        [by symmetry the-zero-is-the-images-sum]
+      @conclusion-the-embedded-negation-is-the-negation |
+        embed(negK(a)) = negL(embed(a))
+        [using specialize additiveInverseUniqueL(embed(a), embed(negK(a)))
+          the-images-sum-to-zero-flipped]
+    }
+  @conclusion |
+    forall a: K; embed(negK(a)) = negL(embed(a))
+    [by generalize generalize-a]
+qed
+
+// An element of K whose image is zero is zero.
+theorem anElementWithZeroImageIsZero: forall a: K; embed(a) = ZERO_L -> a = ZERO_K
+proof
+  @the-image-of-zero |
+    embed(ZERO_K) = ZERO_L
+    [by cite embedZero]
+  @generalize-a |
+    fix a: K {
+      @given-the-image-is-zero |
+        assume embed(a) = ZERO_L {
+          @the-image-is-zero |
+            embed(a) = ZERO_L
+            [by hypothesis given-the-image-is-zero]
+          @the-images-agree |
+            embed(a) = embed(ZERO_K)
+            [by rewrite the-image-of-zero the-image-is-zero]
+          @conclusion-the-element-is-zero |
+            a = ZERO_K
+            [using specialize embedIsInjective(a, ZERO_K) the-images-agree]
+        }
+      @conclusion-the-image-zero-implies-zero |
+        embed(a) = ZERO_L -> a = ZERO_K
+        [by discharge given-the-image-is-zero]
+    }
+  @conclusion |
+    forall a: K; embed(a) = ZERO_L -> a = ZERO_K
+    [by generalize generalize-a]
+qed
