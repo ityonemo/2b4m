@@ -1,0 +1,1193 @@
+// std/mat.b4m — MATRICES that carry their shape: the rectangular arrays of scalars of a ring, at
+// every shape at once.
+
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+// `Mat` is a bag sort over the scalars of `std/ring.b4m`'s ring. `rows(matrix)` and `cols(matrix)`
+// are opers, and `entry(matrix, i, j)` is the entry at the row i and the column j, guarded on both
+// `i < rows(matrix)` and `j < cols(matrix)`, so an entry outside the array cannot be written. The
+// sum of two matrices is guarded on equal shapes, so a sum across two shapes cannot be written.
+
+// Two axioms fix the matrices. A matrix is determined by its shape and its entries
+// (`matExtensionality`), and a rule that gives each cell of a shape exactly one value is followed
+// by a matrix of that shape (`matFromSpec`): the construction of the matrices, from which each
+// operation's existence is proved. The rule is a schema parameter, so an operation states its
+// entries only at the cells where the matrices it reads have them.
+
+// A definition of an operation states its result's shape and entries together, and repeats the
+// shapes of its operands as conditions on the result, so that two results of one definition have
+// the same shape without a guard of their own.
+
+theory ring <<< "std/ring.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Scalar = ring.Ring
+
+oper addScalar = ring.add
+
+// What this file proves:
+
+intheory aSumOfMatricesHasTheCommonShape
+intheory aSumOfMatricesAddsTheEntries
+
+sort Mat
+
+oper rows(matrix: Mat) => Nat
+oper cols(matrix: Mat) => Nat
+oper entry(matrix: Mat, i: Nat, j: Nat) => Scalar
+  requires peano.lessThan(i, rows(matrix)) and peano.lessThan(j, cols(matrix))
+
+// Two matrices of one shape whose entries agree at every cell inside both are equal.
+axiom matExtensionality:
+  forall first_matrix, second_matrix: Mat;
+    rows(first_matrix) = rows(second_matrix) ->
+    cols(first_matrix) = cols(second_matrix) ->
+    (forall i, j: Nat;
+       (peano.lessThan(i, rows(first_matrix)) and peano.lessThan(j, cols(first_matrix))) ->
+       (peano.lessThan(i, rows(second_matrix)) and peano.lessThan(j, cols(second_matrix))) ->
+       entry(first_matrix, i, j) = entry(second_matrix, i, j)) ->
+    first_matrix = second_matrix
+
+// A rule that gives each cell inside a shape exactly one scalar is followed by a matrix of that
+// shape, whose entries satisfy the rule at every cell.
+axiom matFromSpec(spec(Nat, Nat, Scalar)):
+  forall m, n: Nat;
+    (forall i, j: Nat;
+       peano.lessThan(i, m) ->
+       peano.lessThan(j, n) ->
+       exists a: Scalar; spec(i, j, a) and (forall a2: Scalar; spec(i, j, a2) -> a = a2)) ->
+    exists the_matrix: Mat;
+      rows(the_matrix) = m and
+      cols(the_matrix) = n and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_matrix)) ->
+         peano.lessThan(j, cols(the_matrix)) ->
+         spec(i, j, entry(the_matrix, i, j)))
+
+// The sum of two matrices of one shape has that shape and, at every cell, the sum of the entries.
+
+oper add(first_matrix: Mat, second_matrix: Mat) => Mat
+  requires rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix):
+  rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+    cols(add(first_matrix, second_matrix)) = cols(first_matrix) and
+    rows(add(first_matrix, second_matrix)) = rows(second_matrix) and
+    cols(add(first_matrix, second_matrix)) = cols(second_matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+       peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+       peano.lessThan(i, rows(first_matrix)) ->
+       peano.lessThan(j, cols(first_matrix)) ->
+       peano.lessThan(i, rows(second_matrix)) ->
+       peano.lessThan(j, cols(second_matrix)) ->
+       entry(add(first_matrix, second_matrix), i, j) =
+         addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))).
+  existence: aSumExists,
+  uniqueness: aSumIsUnique
+
+// A sum exists: the rule that reads the sum of the two entries gives each cell one value, so
+// `matFromSpec` supplies a matrix of the common shape that follows it.
+lemma aSumExists:
+  forall first_matrix, second_matrix: Mat;
+    (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+    exists the_sum: Mat;
+      rows(the_sum) = rows(first_matrix) and
+      cols(the_sum) = cols(first_matrix) and
+      rows(the_sum) = rows(second_matrix) and
+      cols(the_sum) = cols(second_matrix) and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_sum)) ->
+         peano.lessThan(j, cols(the_sum)) ->
+         peano.lessThan(i, rows(first_matrix)) ->
+         peano.lessThan(j, cols(first_matrix)) ->
+         peano.lessThan(i, rows(second_matrix)) ->
+         peano.lessThan(j, cols(second_matrix)) ->
+         entry(the_sum, i, j) = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+proof
+  @generalize-first-matrix |
+    fix first_matrix: Mat {
+      @generalize-second-matrix |
+        fix second_matrix: Mat {
+          @given-the-shapes-agree |
+            assume (rows(first_matrix) = rows(second_matrix) and
+               cols(first_matrix) = cols(second_matrix)) {
+              @the-shapes-agree |
+                rows(first_matrix) = rows(second_matrix) and
+                cols(first_matrix) = cols(second_matrix)
+                [by hypothesis given-the-shapes-agree]
+              @the-rows-agree |
+                rows(first_matrix) = rows(second_matrix)
+                [by and_lhs the-shapes-agree]
+              @the-columns-agree |
+                cols(first_matrix) = cols(second_matrix)
+                [by and_rhs the-shapes-agree]
+              @the-schema |
+                forall m, n: Nat;
+                  (forall i, j: Nat;
+                     peano.lessThan(i, m) ->
+                     peano.lessThan(j, n) ->
+                     exists a: Scalar;
+                       (peano.lessThan(i, rows(first_matrix)) ->
+                        peano.lessThan(j, cols(first_matrix)) ->
+                        peano.lessThan(i, rows(second_matrix)) ->
+                        peano.lessThan(j, cols(second_matrix)) ->
+                        a = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) and
+                       (forall a2: Scalar;
+                          (peano.lessThan(i, rows(first_matrix)) ->
+                           peano.lessThan(j, cols(first_matrix)) ->
+                           peano.lessThan(i, rows(second_matrix)) ->
+                           peano.lessThan(j, cols(second_matrix)) ->
+                           a2 = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) ->
+                          a = a2)) ->
+                  exists the_matrix: Mat;
+                    rows(the_matrix) = m and
+                    cols(the_matrix) = n and
+                    (forall i, j: Nat;
+                       peano.lessThan(i, rows(the_matrix)) ->
+                       peano.lessThan(j, cols(the_matrix)) ->
+                       peano.lessThan(i, rows(first_matrix)) ->
+                       peano.lessThan(j, cols(first_matrix)) ->
+                       peano.lessThan(i, rows(second_matrix)) ->
+                       peano.lessThan(j, cols(second_matrix)) ->
+                       entry(the_matrix, i, j) =
+                         addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                [using instantiation matFromSpec(
+                  (fun i, j: Nat, a: Scalar =>
+                     peano.lessThan(i, rows(first_matrix)) ->
+                     peano.lessThan(j, cols(first_matrix)) ->
+                     peano.lessThan(i, rows(second_matrix)) ->
+                     peano.lessThan(j, cols(second_matrix)) ->
+                     a = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))))]
+              @generalize-row |
+                fix i: Nat {
+                  @generalize-column |
+                    fix j: Nat {
+                      @given-row-below |
+                        assume peano.lessThan(i, rows(first_matrix)) {
+                          @row-below-first |
+                            peano.lessThan(i, rows(first_matrix))
+                            [by hypothesis given-row-below]
+                          @given-column-below |
+                            assume peano.lessThan(j, cols(first_matrix)) {
+                              @column-below-first |
+                                peano.lessThan(j, cols(first_matrix))
+                                [by hypothesis given-column-below]
+                              @row-below-second |
+                                peano.lessThan(i, rows(second_matrix))
+                                [by rewrite the-rows-agree row-below-first]
+                              @column-below-second |
+                                peano.lessThan(j, cols(second_matrix))
+                                [by rewrite the-columns-agree column-below-first]
+                              @both-below-first |
+                                peano.lessThan(i, rows(first_matrix)) and
+                                peano.lessThan(j, cols(first_matrix))
+                                [by both row-below-first column-below-first]
+                              @both-below-second |
+                                peano.lessThan(i, rows(second_matrix)) and
+                                peano.lessThan(j, cols(second_matrix))
+                                [by both row-below-second column-below-second]
+                              @the-value-is-itself |
+                                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)) =
+                                  addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+                                [by reflexivity]
+                              @the-value-meets-the-spec |
+                                peano.lessThan(i, rows(first_matrix)) ->
+                                peano.lessThan(j, cols(first_matrix)) ->
+                                peano.lessThan(i, rows(second_matrix)) ->
+                                peano.lessThan(j, cols(second_matrix)) ->
+                                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)) =
+                                  addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+                                [using tautology the-value-is-itself]
+                              @generalize-other-value |
+                                fix other_value: Scalar {
+                                  @given-other-meets-the-spec |
+                                    assume (peano.lessThan(i, rows(first_matrix)) ->
+                                       peano.lessThan(j, cols(first_matrix)) ->
+                                       peano.lessThan(i, rows(second_matrix)) ->
+                                       peano.lessThan(j, cols(second_matrix)) ->
+                                       other_value =
+                                         addScalar(entry(first_matrix, i, j),
+                                           entry(second_matrix, i, j))) {
+                                      @other-meets-the-spec |
+                                        peano.lessThan(i, rows(first_matrix)) ->
+                                        peano.lessThan(j, cols(first_matrix)) ->
+                                        peano.lessThan(i, rows(second_matrix)) ->
+                                        peano.lessThan(j, cols(second_matrix)) ->
+                                        other_value =
+                                          addScalar(entry(first_matrix, i, j),
+                                            entry(second_matrix, i, j))
+                                        [by hypothesis given-other-meets-the-spec]
+                                      @other-is-the-value |
+                                        other_value =
+                                          addScalar(entry(first_matrix, i, j),
+                                            entry(second_matrix, i, j))
+                                        [using tautology other-meets-the-spec row-below-first
+                                          column-below-first row-below-second column-below-second]
+                                      @other-is-the-value-flipped |
+                                        addScalar(entry(first_matrix, i, j),
+                                          entry(second_matrix, i, j)) =
+                                          other_value
+                                        [by symmetry other-is-the-value]
+                                    }
+                                  @the-spec-implies-the-value-is-the-other |
+                                    (peano.lessThan(i, rows(first_matrix)) ->
+                                     peano.lessThan(j, cols(first_matrix)) ->
+                                     peano.lessThan(i, rows(second_matrix)) ->
+                                     peano.lessThan(j, cols(second_matrix)) ->
+                                     other_value =
+                                       addScalar(entry(first_matrix, i, j),
+                                         entry(second_matrix, i, j))) ->
+                                    addScalar(entry(first_matrix, i, j),
+                                      entry(second_matrix, i, j)) =
+                                      other_value
+                                    [by discharge given-other-meets-the-spec]
+                                }
+                              @the-value-is-unique |
+                                forall other_value: Scalar;
+                                  (peano.lessThan(i, rows(first_matrix)) ->
+                                   peano.lessThan(j, cols(first_matrix)) ->
+                                   peano.lessThan(i, rows(second_matrix)) ->
+                                   peano.lessThan(j, cols(second_matrix)) ->
+                                   other_value =
+                                     addScalar(entry(first_matrix, i, j),
+                                       entry(second_matrix, i, j))) ->
+                                  addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)) =
+                                    other_value
+                                [by generalize generalize-other-value]
+                              @the-value-meets-the-spec-uniquely |
+                                (peano.lessThan(i, rows(first_matrix)) ->
+                                 peano.lessThan(j, cols(first_matrix)) ->
+                                 peano.lessThan(i, rows(second_matrix)) ->
+                                 peano.lessThan(j, cols(second_matrix)) ->
+                                 addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)) =
+                                   addScalar(entry(first_matrix, i, j),
+                                     entry(second_matrix, i, j))) and
+                                (forall other_value: Scalar;
+                                   (peano.lessThan(i, rows(first_matrix)) ->
+                                    peano.lessThan(j, cols(first_matrix)) ->
+                                    peano.lessThan(i, rows(second_matrix)) ->
+                                    peano.lessThan(j, cols(second_matrix)) ->
+                                    other_value =
+                                      addScalar(entry(first_matrix, i, j),
+                                        entry(second_matrix, i, j))) ->
+                                   addScalar(entry(first_matrix, i, j),
+                                     entry(second_matrix, i, j)) =
+                                     other_value)
+                                [by both the-value-meets-the-spec the-value-is-unique]
+                              @conclusion-the-cell-has-one-value |
+                                exists a: Scalar;
+                                  (peano.lessThan(i, rows(first_matrix)) ->
+                                   peano.lessThan(j, cols(first_matrix)) ->
+                                   peano.lessThan(i, rows(second_matrix)) ->
+                                   peano.lessThan(j, cols(second_matrix)) ->
+                                   a =
+                                     addScalar(entry(first_matrix, i, j),
+                                       entry(second_matrix, i, j))) and
+                                  (forall a2: Scalar;
+                                     (peano.lessThan(i, rows(first_matrix)) ->
+                                      peano.lessThan(j, cols(first_matrix)) ->
+                                      peano.lessThan(i, rows(second_matrix)) ->
+                                      peano.lessThan(j, cols(second_matrix)) ->
+                                      a2 =
+                                        addScalar(entry(first_matrix, i, j),
+                                          entry(second_matrix, i, j))) ->
+                                     a = a2)
+                                [by witness(
+                                  addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                                  the-value-meets-the-spec-uniquely]
+                            }
+                          @column-below-implies-the-cell-has-one-value |
+                            peano.lessThan(j, cols(first_matrix)) ->
+                            exists a: Scalar;
+                              (peano.lessThan(i, rows(first_matrix)) ->
+                               peano.lessThan(j, cols(first_matrix)) ->
+                               peano.lessThan(i, rows(second_matrix)) ->
+                               peano.lessThan(j, cols(second_matrix)) ->
+                               a =
+                                 addScalar(entry(first_matrix, i, j),
+                                   entry(second_matrix, i, j))) and
+                              (forall a2: Scalar;
+                                 (peano.lessThan(i, rows(first_matrix)) ->
+                                  peano.lessThan(j, cols(first_matrix)) ->
+                                  peano.lessThan(i, rows(second_matrix)) ->
+                                  peano.lessThan(j, cols(second_matrix)) ->
+                                  a2 =
+                                    addScalar(entry(first_matrix, i, j),
+                                      entry(second_matrix, i, j))) ->
+                                 a = a2)
+                            [by discharge given-column-below]
+                        }
+                      @row-below-implies-column-below-implies-the-cell-has-one-value |
+                        peano.lessThan(i, rows(first_matrix)) ->
+                        peano.lessThan(j, cols(first_matrix)) ->
+                        exists a: Scalar;
+                          (peano.lessThan(i, rows(first_matrix)) ->
+                           peano.lessThan(j, cols(first_matrix)) ->
+                           peano.lessThan(i, rows(second_matrix)) ->
+                           peano.lessThan(j, cols(second_matrix)) ->
+                           a = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) and
+                          (forall a2: Scalar;
+                             (peano.lessThan(i, rows(first_matrix)) ->
+                              peano.lessThan(j, cols(first_matrix)) ->
+                              peano.lessThan(i, rows(second_matrix)) ->
+                              peano.lessThan(j, cols(second_matrix)) ->
+                              a2 =
+                                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) ->
+                             a = a2)
+                        [by discharge given-row-below]
+                    }
+                  @discharge-column |
+                    forall j: Nat;
+                      peano.lessThan(i, rows(first_matrix)) ->
+                      peano.lessThan(j, cols(first_matrix)) ->
+                      exists a: Scalar;
+                        (peano.lessThan(i, rows(first_matrix)) ->
+                         peano.lessThan(j, cols(first_matrix)) ->
+                         peano.lessThan(i, rows(second_matrix)) ->
+                         peano.lessThan(j, cols(second_matrix)) ->
+                         a = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) and
+                        (forall a2: Scalar;
+                           (peano.lessThan(i, rows(first_matrix)) ->
+                            peano.lessThan(j, cols(first_matrix)) ->
+                            peano.lessThan(i, rows(second_matrix)) ->
+                            peano.lessThan(j, cols(second_matrix)) ->
+                            a2 =
+                              addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) ->
+                           a = a2)
+                    [by generalize generalize-column]
+                }
+              @discharge-row |
+                forall i, j: Nat;
+                  peano.lessThan(i, rows(first_matrix)) ->
+                  peano.lessThan(j, cols(first_matrix)) ->
+                  exists a: Scalar;
+                    (peano.lessThan(i, rows(first_matrix)) ->
+                     peano.lessThan(j, cols(first_matrix)) ->
+                     peano.lessThan(i, rows(second_matrix)) ->
+                     peano.lessThan(j, cols(second_matrix)) ->
+                     a = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) and
+                    (forall a2: Scalar;
+                       (peano.lessThan(i, rows(first_matrix)) ->
+                        peano.lessThan(j, cols(first_matrix)) ->
+                        peano.lessThan(i, rows(second_matrix)) ->
+                        peano.lessThan(j, cols(second_matrix)) ->
+                        a2 = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) ->
+                       a = a2)
+                [by generalize generalize-row]
+              @the-schema-at-the-shape |
+                (forall i, j: Nat;
+                   peano.lessThan(i, rows(first_matrix)) ->
+                   peano.lessThan(j, cols(first_matrix)) ->
+                   exists a: Scalar;
+                     (peano.lessThan(i, rows(first_matrix)) ->
+                      peano.lessThan(j, cols(first_matrix)) ->
+                      peano.lessThan(i, rows(second_matrix)) ->
+                      peano.lessThan(j, cols(second_matrix)) ->
+                      a = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) and
+                     (forall a2: Scalar;
+                        (peano.lessThan(i, rows(first_matrix)) ->
+                         peano.lessThan(j, cols(first_matrix)) ->
+                         peano.lessThan(i, rows(second_matrix)) ->
+                         peano.lessThan(j, cols(second_matrix)) ->
+                         a2 = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))) ->
+                        a = a2)) ->
+                exists the_matrix: Mat;
+                  rows(the_matrix) = rows(first_matrix) and
+                  cols(the_matrix) = cols(first_matrix) and
+                  (forall i, j: Nat;
+                     peano.lessThan(i, rows(the_matrix)) ->
+                     peano.lessThan(j, cols(the_matrix)) ->
+                     peano.lessThan(i, rows(first_matrix)) ->
+                     peano.lessThan(j, cols(first_matrix)) ->
+                     peano.lessThan(i, rows(second_matrix)) ->
+                     peano.lessThan(j, cols(second_matrix)) ->
+                     entry(the_matrix, i, j) =
+                       addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                [by apply_at(rows(first_matrix), cols(first_matrix)) the-schema]
+              @a-matrix-following-the-spec-exists |
+                exists the_matrix: Mat;
+                  rows(the_matrix) = rows(first_matrix) and
+                  cols(the_matrix) = cols(first_matrix) and
+                  (forall i, j: Nat;
+                     peano.lessThan(i, rows(the_matrix)) ->
+                     peano.lessThan(j, cols(the_matrix)) ->
+                     peano.lessThan(i, rows(first_matrix)) ->
+                     peano.lessThan(j, cols(first_matrix)) ->
+                     peano.lessThan(i, rows(second_matrix)) ->
+                     peano.lessThan(j, cols(second_matrix)) ->
+                     entry(the_matrix, i, j) =
+                       addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                [by modus_ponens the-schema-at-the-shape discharge-row]
+              @with-matrix-the-matrix |
+                unpack the_matrix: Mat from a-matrix-following-the-spec-exists {
+                  @the-matrix-meets-the-spec |
+                    rows(the_matrix) = rows(first_matrix) and
+                    cols(the_matrix) = cols(first_matrix) and
+                    (forall i, j: Nat;
+                       peano.lessThan(i, rows(the_matrix)) ->
+                       peano.lessThan(j, cols(the_matrix)) ->
+                       peano.lessThan(i, rows(first_matrix)) ->
+                       peano.lessThan(j, cols(first_matrix)) ->
+                       peano.lessThan(i, rows(second_matrix)) ->
+                       peano.lessThan(j, cols(second_matrix)) ->
+                       entry(the_matrix, i, j) =
+                         addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                    [by hypothesis with-matrix-the-matrix]
+                  @the-matrix-has-the-first-rows |
+                    rows(the_matrix) = rows(first_matrix)
+                    [using tautology the-matrix-meets-the-spec]
+                  @the-matrix-has-the-first-columns |
+                    cols(the_matrix) = cols(first_matrix)
+                    [using tautology the-matrix-meets-the-spec]
+                  @the-matrix-has-the-second-rows |
+                    rows(the_matrix) = rows(second_matrix)
+                    [by rewrite the-rows-agree the-matrix-has-the-first-rows]
+                  @the-matrix-has-the-second-columns |
+                    cols(the_matrix) = cols(second_matrix)
+                    [by rewrite the-columns-agree the-matrix-has-the-first-columns]
+                  @the-matrix-adds-the-entries |
+                    forall i, j: Nat;
+                      peano.lessThan(i, rows(the_matrix)) ->
+                      peano.lessThan(j, cols(the_matrix)) ->
+                      peano.lessThan(i, rows(first_matrix)) ->
+                      peano.lessThan(j, cols(first_matrix)) ->
+                      peano.lessThan(i, rows(second_matrix)) ->
+                      peano.lessThan(j, cols(second_matrix)) ->
+                      entry(the_matrix, i, j) =
+                        addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+                    [using tautology the-matrix-meets-the-spec]
+                  @the-matrix-meets-the-sum-spec |
+                    rows(the_matrix) = rows(first_matrix) and
+                    cols(the_matrix) = cols(first_matrix) and
+                    rows(the_matrix) = rows(second_matrix) and
+                    cols(the_matrix) = cols(second_matrix) and
+                    (forall i, j: Nat;
+                       peano.lessThan(i, rows(the_matrix)) ->
+                       peano.lessThan(j, cols(the_matrix)) ->
+                       peano.lessThan(i, rows(first_matrix)) ->
+                       peano.lessThan(j, cols(first_matrix)) ->
+                       peano.lessThan(i, rows(second_matrix)) ->
+                       peano.lessThan(j, cols(second_matrix)) ->
+                       entry(the_matrix, i, j) =
+                         addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                    [using tautology the-matrix-has-the-first-rows the-matrix-has-the-first-columns
+                      the-matrix-has-the-second-rows the-matrix-has-the-second-columns
+                      the-matrix-adds-the-entries]
+                  @conclusion-the-sum-exists |
+                    exists the_sum: Mat;
+                      rows(the_sum) = rows(first_matrix) and
+                      cols(the_sum) = cols(first_matrix) and
+                      rows(the_sum) = rows(second_matrix) and
+                      cols(the_sum) = cols(second_matrix) and
+                      (forall i, j: Nat;
+                         peano.lessThan(i, rows(the_sum)) ->
+                         peano.lessThan(j, cols(the_sum)) ->
+                         peano.lessThan(i, rows(first_matrix)) ->
+                         peano.lessThan(j, cols(first_matrix)) ->
+                         peano.lessThan(i, rows(second_matrix)) ->
+                         peano.lessThan(j, cols(second_matrix)) ->
+                         entry(the_sum, i, j) =
+                           addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                    [by witness(the_matrix) the-matrix-meets-the-sum-spec]
+                }
+              @conclusion-a-sum-exists |
+                exists the_sum: Mat;
+                  rows(the_sum) = rows(first_matrix) and
+                  cols(the_sum) = cols(first_matrix) and
+                  rows(the_sum) = rows(second_matrix) and
+                  cols(the_sum) = cols(second_matrix) and
+                  (forall i, j: Nat;
+                     peano.lessThan(i, rows(the_sum)) ->
+                     peano.lessThan(j, cols(the_sum)) ->
+                     peano.lessThan(i, rows(first_matrix)) ->
+                     peano.lessThan(j, cols(first_matrix)) ->
+                     peano.lessThan(i, rows(second_matrix)) ->
+                     peano.lessThan(j, cols(second_matrix)) ->
+                     entry(the_sum, i, j) =
+                       addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                [by unpacked with-matrix-the-matrix]
+            }
+          @shapes-agree-implies-a-sum-exists |
+            (rows(first_matrix) = rows(second_matrix) and
+             cols(first_matrix) = cols(second_matrix)) ->
+            exists the_sum: Mat;
+              rows(the_sum) = rows(first_matrix) and
+              cols(the_sum) = cols(first_matrix) and
+              rows(the_sum) = rows(second_matrix) and
+              cols(the_sum) = cols(second_matrix) and
+              (forall i, j: Nat;
+                 peano.lessThan(i, rows(the_sum)) ->
+                 peano.lessThan(j, cols(the_sum)) ->
+                 peano.lessThan(i, rows(first_matrix)) ->
+                 peano.lessThan(j, cols(first_matrix)) ->
+                 peano.lessThan(i, rows(second_matrix)) ->
+                 peano.lessThan(j, cols(second_matrix)) ->
+                 entry(the_sum, i, j) =
+                   addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+            [by discharge given-the-shapes-agree]
+        }
+      @discharge-second-matrix |
+        forall second_matrix: Mat;
+          (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+          exists the_sum: Mat;
+            rows(the_sum) = rows(first_matrix) and
+            cols(the_sum) = cols(first_matrix) and
+            rows(the_sum) = rows(second_matrix) and
+            cols(the_sum) = cols(second_matrix) and
+            (forall i, j: Nat;
+               peano.lessThan(i, rows(the_sum)) ->
+               peano.lessThan(j, cols(the_sum)) ->
+               peano.lessThan(i, rows(first_matrix)) ->
+               peano.lessThan(j, cols(first_matrix)) ->
+               peano.lessThan(i, rows(second_matrix)) ->
+               peano.lessThan(j, cols(second_matrix)) ->
+               entry(the_sum, i, j) =
+                 addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+        [by generalize generalize-second-matrix]
+    }
+  @conclusion |
+    forall first_matrix, second_matrix: Mat;
+      (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+      exists the_sum: Mat;
+        rows(the_sum) = rows(first_matrix) and
+        cols(the_sum) = cols(first_matrix) and
+        rows(the_sum) = rows(second_matrix) and
+        cols(the_sum) = cols(second_matrix) and
+        (forall i, j: Nat;
+           peano.lessThan(i, rows(the_sum)) ->
+           peano.lessThan(j, cols(the_sum)) ->
+           peano.lessThan(i, rows(first_matrix)) ->
+           peano.lessThan(j, cols(first_matrix)) ->
+           peano.lessThan(i, rows(second_matrix)) ->
+           peano.lessThan(j, cols(second_matrix)) ->
+           entry(the_sum, i, j) = addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+    [by generalize generalize-first-matrix]
+qed
+
+// A sum is unique: two matrices with the common shape and the summed entries have equal entries
+// wherever both are defined, so extensionality applies.
+lemma aSumIsUnique:
+  forall first_matrix, second_matrix, first_sum, second_sum: Mat;
+    (rows(first_sum) = rows(first_matrix) and
+     cols(first_sum) = cols(first_matrix) and
+     rows(first_sum) = rows(second_matrix) and
+     cols(first_sum) = cols(second_matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_sum)) ->
+        peano.lessThan(j, cols(first_sum)) ->
+        peano.lessThan(i, rows(first_matrix)) ->
+        peano.lessThan(j, cols(first_matrix)) ->
+        peano.lessThan(i, rows(second_matrix)) ->
+        peano.lessThan(j, cols(second_matrix)) ->
+        entry(first_sum, i, j) =
+          addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+    (rows(second_sum) = rows(first_matrix) and
+     cols(second_sum) = cols(first_matrix) and
+     rows(second_sum) = rows(second_matrix) and
+     cols(second_sum) = cols(second_matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_sum)) ->
+        peano.lessThan(j, cols(second_sum)) ->
+        peano.lessThan(i, rows(first_matrix)) ->
+        peano.lessThan(j, cols(first_matrix)) ->
+        peano.lessThan(i, rows(second_matrix)) ->
+        peano.lessThan(j, cols(second_matrix)) ->
+        entry(second_sum, i, j) =
+          addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+    first_sum = second_sum
+proof
+  @generalize-first-matrix |
+    fix first_matrix: Mat {
+      @generalize-second-matrix |
+        fix second_matrix: Mat {
+          @generalize-first-sum |
+            fix first_sum: Mat {
+              @generalize-second-sum |
+                fix second_sum: Mat {
+                  @given-first-sum-adds |
+                    assume (rows(first_sum) = rows(first_matrix) and
+                       cols(first_sum) = cols(first_matrix) and
+                       rows(first_sum) = rows(second_matrix) and
+                       cols(first_sum) = cols(second_matrix) and
+                       (forall i, j: Nat;
+                          peano.lessThan(i, rows(first_sum)) ->
+                          peano.lessThan(j, cols(first_sum)) ->
+                          peano.lessThan(i, rows(first_matrix)) ->
+                          peano.lessThan(j, cols(first_matrix)) ->
+                          peano.lessThan(i, rows(second_matrix)) ->
+                          peano.lessThan(j, cols(second_matrix)) ->
+                          entry(first_sum, i, j) =
+                            addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) {
+                      @first-sum-adds |
+                        rows(first_sum) = rows(first_matrix) and
+                        cols(first_sum) = cols(first_matrix) and
+                        rows(first_sum) = rows(second_matrix) and
+                        cols(first_sum) = cols(second_matrix) and
+                        (forall i, j: Nat;
+                           peano.lessThan(i, rows(first_sum)) ->
+                           peano.lessThan(j, cols(first_sum)) ->
+                           peano.lessThan(i, rows(first_matrix)) ->
+                           peano.lessThan(j, cols(first_matrix)) ->
+                           peano.lessThan(i, rows(second_matrix)) ->
+                           peano.lessThan(j, cols(second_matrix)) ->
+                           entry(first_sum, i, j) =
+                             addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                        [by hypothesis given-first-sum-adds]
+                      @first-sum-has-the-first-rows |
+                        rows(first_sum) = rows(first_matrix)
+                        [using tautology first-sum-adds]
+                      @first-sum-has-the-first-columns |
+                        cols(first_sum) = cols(first_matrix)
+                        [using tautology first-sum-adds]
+                      @first-sum-has-the-second-rows |
+                        rows(first_sum) = rows(second_matrix)
+                        [using tautology first-sum-adds]
+                      @first-sum-has-the-second-columns |
+                        cols(first_sum) = cols(second_matrix)
+                        [using tautology first-sum-adds]
+                      @first-sum-reads-its-entries |
+                        forall i, j: Nat;
+                          peano.lessThan(i, rows(first_sum)) ->
+                          peano.lessThan(j, cols(first_sum)) ->
+                          peano.lessThan(i, rows(first_matrix)) ->
+                          peano.lessThan(j, cols(first_matrix)) ->
+                          peano.lessThan(i, rows(second_matrix)) ->
+                          peano.lessThan(j, cols(second_matrix)) ->
+                          entry(first_sum, i, j) =
+                            addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+                        [using tautology first-sum-adds]
+                      @given-second-sum-adds |
+                        assume (rows(second_sum) = rows(first_matrix) and
+                           cols(second_sum) = cols(first_matrix) and
+                           rows(second_sum) = rows(second_matrix) and
+                           cols(second_sum) = cols(second_matrix) and
+                           (forall i, j: Nat;
+                              peano.lessThan(i, rows(second_sum)) ->
+                              peano.lessThan(j, cols(second_sum)) ->
+                              peano.lessThan(i, rows(first_matrix)) ->
+                              peano.lessThan(j, cols(first_matrix)) ->
+                              peano.lessThan(i, rows(second_matrix)) ->
+                              peano.lessThan(j, cols(second_matrix)) ->
+                              entry(second_sum, i, j) =
+                                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) {
+                          @second-sum-adds |
+                            rows(second_sum) = rows(first_matrix) and
+                            cols(second_sum) = cols(first_matrix) and
+                            rows(second_sum) = rows(second_matrix) and
+                            cols(second_sum) = cols(second_matrix) and
+                            (forall i, j: Nat;
+                               peano.lessThan(i, rows(second_sum)) ->
+                               peano.lessThan(j, cols(second_sum)) ->
+                               peano.lessThan(i, rows(first_matrix)) ->
+                               peano.lessThan(j, cols(first_matrix)) ->
+                               peano.lessThan(i, rows(second_matrix)) ->
+                               peano.lessThan(j, cols(second_matrix)) ->
+                               entry(second_sum, i, j) =
+                                 addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                            [by hypothesis given-second-sum-adds]
+                          @second-sum-has-the-first-rows |
+                            rows(second_sum) = rows(first_matrix)
+                            [using tautology second-sum-adds]
+                          @second-sum-has-the-first-columns |
+                            cols(second_sum) = cols(first_matrix)
+                            [using tautology second-sum-adds]
+                          @second-sum-reads-its-entries |
+                            forall i, j: Nat;
+                              peano.lessThan(i, rows(second_sum)) ->
+                              peano.lessThan(j, cols(second_sum)) ->
+                              peano.lessThan(i, rows(first_matrix)) ->
+                              peano.lessThan(j, cols(first_matrix)) ->
+                              peano.lessThan(i, rows(second_matrix)) ->
+                              peano.lessThan(j, cols(second_matrix)) ->
+                              entry(second_sum, i, j) =
+                                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+                            [using tautology second-sum-adds]
+                          @the-sums-have-equal-rows |
+                            rows(first_sum) = rows(second_sum)
+                            [by rewrite second-sum-has-the-first-rows first-sum-has-the-first-rows]
+                          @the-sums-have-equal-columns |
+                            cols(first_sum) = cols(second_sum)
+                            [by rewrite second-sum-has-the-first-columns
+                              first-sum-has-the-first-columns]
+                          @generalize-row |
+                            fix i: Nat {
+                              @generalize-column |
+                                fix j: Nat {
+                                  @given-the-cell-is-below-the-first-sum |
+                                    assume (peano.lessThan(i, rows(first_sum)) and
+                                       peano.lessThan(j, cols(first_sum))) {
+                                      @the-cell-is-below-the-first-sum |
+                                        peano.lessThan(i, rows(first_sum)) and
+                                        peano.lessThan(j, cols(first_sum))
+                                        [by hypothesis given-the-cell-is-below-the-first-sum]
+                                      @given-the-cell-is-below-the-second-sum |
+                                        assume (peano.lessThan(i, rows(second_sum)) and
+                                           peano.lessThan(j, cols(second_sum))) {
+                                          @the-cell-is-below-the-second-sum |
+                                            peano.lessThan(i, rows(second_sum)) and
+                                            peano.lessThan(j, cols(second_sum))
+                                            [by hypothesis given-the-cell-is-below-the-second-sum]
+                                          @row-below-first-sum |
+                                            peano.lessThan(i, rows(first_sum))
+                                            [using tautology the-cell-is-below-the-first-sum]
+                                          @column-below-first-sum |
+                                            peano.lessThan(j, cols(first_sum))
+                                            [using tautology the-cell-is-below-the-first-sum]
+                                          @row-below-second-sum |
+                                            peano.lessThan(i, rows(second_sum))
+                                            [using tautology the-cell-is-below-the-second-sum]
+                                          @column-below-second-sum |
+                                            peano.lessThan(j, cols(second_sum))
+                                            [using tautology the-cell-is-below-the-second-sum]
+                                          @row-in-the-first |
+                                            peano.lessThan(i, rows(first_matrix))
+                                            [by rewrite first-sum-has-the-first-rows
+                                              row-below-first-sum]
+                                          @column-in-the-first |
+                                            peano.lessThan(j, cols(first_matrix))
+                                            [by rewrite first-sum-has-the-first-columns
+                                              column-below-first-sum]
+                                          @row-in-the-second |
+                                            peano.lessThan(i, rows(second_matrix))
+                                            [by rewrite first-sum-has-the-second-rows
+                                              row-below-first-sum]
+                                          @column-in-the-second |
+                                            peano.lessThan(j, cols(second_matrix))
+                                            [by rewrite first-sum-has-the-second-columns
+                                              column-below-first-sum]
+                                          @both-below-first-matrix |
+                                            peano.lessThan(i, rows(first_matrix)) and
+                                            peano.lessThan(j, cols(first_matrix))
+                                            [by both row-in-the-first column-in-the-first]
+                                          @both-below-second-matrix |
+                                            peano.lessThan(i, rows(second_matrix)) and
+                                            peano.lessThan(j, cols(second_matrix))
+                                            [by both row-in-the-second column-in-the-second]
+                                          @first-sum-reads-at-the-cell |
+                                            peano.lessThan(i, rows(first_sum)) ->
+                                            peano.lessThan(j, cols(first_sum)) ->
+                                            peano.lessThan(i, rows(first_matrix)) ->
+                                            peano.lessThan(j, cols(first_matrix)) ->
+                                            peano.lessThan(i, rows(second_matrix)) ->
+                                            peano.lessThan(j, cols(second_matrix)) ->
+                                            entry(first_sum, i, j) =
+                                              addScalar(entry(first_matrix, i, j),
+                                                entry(second_matrix, i, j))
+                                            [by apply_at(i, j) first-sum-reads-its-entries]
+                                          @first-sum-entry |
+                                            entry(first_sum, i, j) =
+                                              addScalar(entry(first_matrix, i, j),
+                                                entry(second_matrix, i, j))
+                                            [using tautology first-sum-reads-at-the-cell
+                                              row-below-first-sum column-below-first-sum row-in-the-first
+                                              column-in-the-first row-in-the-second column-in-the-second]
+                                          @second-sum-reads-at-the-cell |
+                                            peano.lessThan(i, rows(second_sum)) ->
+                                            peano.lessThan(j, cols(second_sum)) ->
+                                            peano.lessThan(i, rows(first_matrix)) ->
+                                            peano.lessThan(j, cols(first_matrix)) ->
+                                            peano.lessThan(i, rows(second_matrix)) ->
+                                            peano.lessThan(j, cols(second_matrix)) ->
+                                            entry(second_sum, i, j) =
+                                              addScalar(entry(first_matrix, i, j),
+                                                entry(second_matrix, i, j))
+                                            [by apply_at(i, j) second-sum-reads-its-entries]
+                                          @second-sum-entry |
+                                            entry(second_sum, i, j) =
+                                              addScalar(entry(first_matrix, i, j),
+                                                entry(second_matrix, i, j))
+                                            [using tautology second-sum-reads-at-the-cell
+                                              row-below-second-sum column-below-second-sum
+                                              row-in-the-first column-in-the-first row-in-the-second
+                                              column-in-the-second]
+                                          @conclusion-the-entries-agree |
+                                            entry(first_sum, i, j) = entry(second_sum, i, j)
+                                            [by rewrite second-sum-entry first-sum-entry]
+                                        }
+                                      @below-the-second-sum-implies-the-entries-agree |
+                                        (peano.lessThan(i, rows(second_sum)) and
+                                         peano.lessThan(j, cols(second_sum))) ->
+                                        entry(first_sum, i, j) = entry(second_sum, i, j)
+                                        [by discharge given-the-cell-is-below-the-second-sum]
+                                    }
+                                  @below-the-first-sum-implies-the-entries-agree |
+                                    (peano.lessThan(i, rows(first_sum)) and
+                                     peano.lessThan(j, cols(first_sum))) ->
+                                    (peano.lessThan(i, rows(second_sum)) and
+                                     peano.lessThan(j, cols(second_sum))) ->
+                                    entry(first_sum, i, j) = entry(second_sum, i, j)
+                                    [by discharge given-the-cell-is-below-the-first-sum]
+                                }
+                              @discharge-column |
+                                forall j: Nat;
+                                  (peano.lessThan(i, rows(first_sum)) and
+                                   peano.lessThan(j, cols(first_sum))) ->
+                                  (peano.lessThan(i, rows(second_sum)) and
+                                   peano.lessThan(j, cols(second_sum))) ->
+                                  entry(first_sum, i, j) = entry(second_sum, i, j)
+                                [by generalize generalize-column]
+                            }
+                          @the-entries-agree |
+                            forall i, j: Nat;
+                              (peano.lessThan(i, rows(first_sum)) and
+                               peano.lessThan(j, cols(first_sum))) ->
+                              (peano.lessThan(i, rows(second_sum)) and
+                               peano.lessThan(j, cols(second_sum))) ->
+                              entry(first_sum, i, j) = entry(second_sum, i, j)
+                            [by generalize generalize-row]
+                          @matrices-with-equal-entries-are-equal |
+                            forall the_left, the_right: Mat;
+                              rows(the_left) = rows(the_right) ->
+                              cols(the_left) = cols(the_right) ->
+                              (forall i, j: Nat;
+                                 (peano.lessThan(i, rows(the_left)) and
+                                  peano.lessThan(j, cols(the_left))) ->
+                                 (peano.lessThan(i, rows(the_right)) and
+                                  peano.lessThan(j, cols(the_right))) ->
+                                 entry(the_left, i, j) = entry(the_right, i, j)) ->
+                              the_left = the_right
+                            [by cite matExtensionality]
+                          @extensionality-at-the-sums |
+                            rows(first_sum) = rows(second_sum) ->
+                            cols(first_sum) = cols(second_sum) ->
+                            (forall i, j: Nat;
+                               (peano.lessThan(i, rows(first_sum)) and
+                                peano.lessThan(j, cols(first_sum))) ->
+                               (peano.lessThan(i, rows(second_sum)) and
+                                peano.lessThan(j, cols(second_sum))) ->
+                               entry(first_sum, i, j) = entry(second_sum, i, j)) ->
+                            first_sum = second_sum
+                            [by apply_at(first_sum, second_sum)
+                              matrices-with-equal-entries-are-equal]
+                          @conclusion-the-sums-are-equal |
+                            first_sum = second_sum
+                            [using tautology extensionality-at-the-sums the-sums-have-equal-rows
+                              the-sums-have-equal-columns the-entries-agree]
+                        }
+                      @second-sum-adds-implies-the-sums-are-equal |
+                        (rows(second_sum) = rows(first_matrix) and
+                         cols(second_sum) = cols(first_matrix) and
+                         rows(second_sum) = rows(second_matrix) and
+                         cols(second_sum) = cols(second_matrix) and
+                         (forall i, j: Nat;
+                            peano.lessThan(i, rows(second_sum)) ->
+                            peano.lessThan(j, cols(second_sum)) ->
+                            peano.lessThan(i, rows(first_matrix)) ->
+                            peano.lessThan(j, cols(first_matrix)) ->
+                            peano.lessThan(i, rows(second_matrix)) ->
+                            peano.lessThan(j, cols(second_matrix)) ->
+                            entry(second_sum, i, j) =
+                              addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+                        first_sum = second_sum
+                        [by discharge given-second-sum-adds]
+                    }
+                  @first-sum-adds-implies-the-sums-are-equal |
+                    (rows(first_sum) = rows(first_matrix) and
+                     cols(first_sum) = cols(first_matrix) and
+                     rows(first_sum) = rows(second_matrix) and
+                     cols(first_sum) = cols(second_matrix) and
+                     (forall i, j: Nat;
+                        peano.lessThan(i, rows(first_sum)) ->
+                        peano.lessThan(j, cols(first_sum)) ->
+                        peano.lessThan(i, rows(first_matrix)) ->
+                        peano.lessThan(j, cols(first_matrix)) ->
+                        peano.lessThan(i, rows(second_matrix)) ->
+                        peano.lessThan(j, cols(second_matrix)) ->
+                        entry(first_sum, i, j) =
+                          addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+                    (rows(second_sum) = rows(first_matrix) and
+                     cols(second_sum) = cols(first_matrix) and
+                     rows(second_sum) = rows(second_matrix) and
+                     cols(second_sum) = cols(second_matrix) and
+                     (forall i, j: Nat;
+                        peano.lessThan(i, rows(second_sum)) ->
+                        peano.lessThan(j, cols(second_sum)) ->
+                        peano.lessThan(i, rows(first_matrix)) ->
+                        peano.lessThan(j, cols(first_matrix)) ->
+                        peano.lessThan(i, rows(second_matrix)) ->
+                        peano.lessThan(j, cols(second_matrix)) ->
+                        entry(second_sum, i, j) =
+                          addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+                    first_sum = second_sum
+                    [by discharge given-first-sum-adds]
+                }
+              @discharge-second-sum |
+                forall second_sum: Mat;
+                  (rows(first_sum) = rows(first_matrix) and
+                   cols(first_sum) = cols(first_matrix) and
+                   rows(first_sum) = rows(second_matrix) and
+                   cols(first_sum) = cols(second_matrix) and
+                   (forall i, j: Nat;
+                      peano.lessThan(i, rows(first_sum)) ->
+                      peano.lessThan(j, cols(first_sum)) ->
+                      peano.lessThan(i, rows(first_matrix)) ->
+                      peano.lessThan(j, cols(first_matrix)) ->
+                      peano.lessThan(i, rows(second_matrix)) ->
+                      peano.lessThan(j, cols(second_matrix)) ->
+                      entry(first_sum, i, j) =
+                        addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+                  (rows(second_sum) = rows(first_matrix) and
+                   cols(second_sum) = cols(first_matrix) and
+                   rows(second_sum) = rows(second_matrix) and
+                   cols(second_sum) = cols(second_matrix) and
+                   (forall i, j: Nat;
+                      peano.lessThan(i, rows(second_sum)) ->
+                      peano.lessThan(j, cols(second_sum)) ->
+                      peano.lessThan(i, rows(first_matrix)) ->
+                      peano.lessThan(j, cols(first_matrix)) ->
+                      peano.lessThan(i, rows(second_matrix)) ->
+                      peano.lessThan(j, cols(second_matrix)) ->
+                      entry(second_sum, i, j) =
+                        addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+                  first_sum = second_sum
+                [by generalize generalize-second-sum]
+            }
+          @discharge-first-sum |
+            forall first_sum, second_sum: Mat;
+              (rows(first_sum) = rows(first_matrix) and
+               cols(first_sum) = cols(first_matrix) and
+               rows(first_sum) = rows(second_matrix) and
+               cols(first_sum) = cols(second_matrix) and
+               (forall i, j: Nat;
+                  peano.lessThan(i, rows(first_sum)) ->
+                  peano.lessThan(j, cols(first_sum)) ->
+                  peano.lessThan(i, rows(first_matrix)) ->
+                  peano.lessThan(j, cols(first_matrix)) ->
+                  peano.lessThan(i, rows(second_matrix)) ->
+                  peano.lessThan(j, cols(second_matrix)) ->
+                  entry(first_sum, i, j) =
+                    addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+              (rows(second_sum) = rows(first_matrix) and
+               cols(second_sum) = cols(first_matrix) and
+               rows(second_sum) = rows(second_matrix) and
+               cols(second_sum) = cols(second_matrix) and
+               (forall i, j: Nat;
+                  peano.lessThan(i, rows(second_sum)) ->
+                  peano.lessThan(j, cols(second_sum)) ->
+                  peano.lessThan(i, rows(first_matrix)) ->
+                  peano.lessThan(j, cols(first_matrix)) ->
+                  peano.lessThan(i, rows(second_matrix)) ->
+                  peano.lessThan(j, cols(second_matrix)) ->
+                  entry(second_sum, i, j) =
+                    addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+              first_sum = second_sum
+            [by generalize generalize-first-sum]
+        }
+      @discharge-second-matrix |
+        forall second_matrix, first_sum, second_sum: Mat;
+          (rows(first_sum) = rows(first_matrix) and
+           cols(first_sum) = cols(first_matrix) and
+           rows(first_sum) = rows(second_matrix) and
+           cols(first_sum) = cols(second_matrix) and
+           (forall i, j: Nat;
+              peano.lessThan(i, rows(first_sum)) ->
+              peano.lessThan(j, cols(first_sum)) ->
+              peano.lessThan(i, rows(first_matrix)) ->
+              peano.lessThan(j, cols(first_matrix)) ->
+              peano.lessThan(i, rows(second_matrix)) ->
+              peano.lessThan(j, cols(second_matrix)) ->
+              entry(first_sum, i, j) =
+                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+          (rows(second_sum) = rows(first_matrix) and
+           cols(second_sum) = cols(first_matrix) and
+           rows(second_sum) = rows(second_matrix) and
+           cols(second_sum) = cols(second_matrix) and
+           (forall i, j: Nat;
+              peano.lessThan(i, rows(second_sum)) ->
+              peano.lessThan(j, cols(second_sum)) ->
+              peano.lessThan(i, rows(first_matrix)) ->
+              peano.lessThan(j, cols(first_matrix)) ->
+              peano.lessThan(i, rows(second_matrix)) ->
+              peano.lessThan(j, cols(second_matrix)) ->
+              entry(second_sum, i, j) =
+                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+          first_sum = second_sum
+        [by generalize generalize-second-matrix]
+    }
+  @conclusion |
+    forall first_matrix, second_matrix, first_sum, second_sum: Mat;
+      (rows(first_sum) = rows(first_matrix) and
+       cols(first_sum) = cols(first_matrix) and
+       rows(first_sum) = rows(second_matrix) and
+       cols(first_sum) = cols(second_matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_sum)) ->
+          peano.lessThan(j, cols(first_sum)) ->
+          peano.lessThan(i, rows(first_matrix)) ->
+          peano.lessThan(j, cols(first_matrix)) ->
+          peano.lessThan(i, rows(second_matrix)) ->
+          peano.lessThan(j, cols(second_matrix)) ->
+          entry(first_sum, i, j) =
+            addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+      (rows(second_sum) = rows(first_matrix) and
+       cols(second_sum) = cols(first_matrix) and
+       rows(second_sum) = rows(second_matrix) and
+       cols(second_sum) = cols(second_matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_sum)) ->
+          peano.lessThan(j, cols(second_sum)) ->
+          peano.lessThan(i, rows(first_matrix)) ->
+          peano.lessThan(j, cols(first_matrix)) ->
+          peano.lessThan(i, rows(second_matrix)) ->
+          peano.lessThan(j, cols(second_matrix)) ->
+          entry(second_sum, i, j) =
+            addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+      first_sum = second_sum
+    [by generalize generalize-first-matrix]
+qed
+
+// The sum of two matrices of one shape has that shape.
+theorem aSumOfMatricesHasTheCommonShape:
+  forall first_matrix, second_matrix: Mat;
+    (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+    (rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+     cols(add(first_matrix, second_matrix)) = cols(first_matrix))
+proof
+  @generalize-first-matrix |
+    fix first_matrix: Mat {
+      @generalize-second-matrix |
+        fix second_matrix: Mat {
+          @given-the-shapes-agree |
+            assume (rows(first_matrix) = rows(second_matrix) and
+               cols(first_matrix) = cols(second_matrix)) {
+              @the-shapes-agree |
+                rows(first_matrix) = rows(second_matrix) and
+                cols(first_matrix) = cols(second_matrix)
+                [by hypothesis given-the-shapes-agree]
+              @the-sum-clause-at-the-matrices |
+                rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+                cols(add(first_matrix, second_matrix)) = cols(first_matrix) and
+                rows(add(first_matrix, second_matrix)) = rows(second_matrix) and
+                cols(add(first_matrix, second_matrix)) = cols(second_matrix) and
+                (forall i, j: Nat;
+                   peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+                   peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+                   peano.lessThan(i, rows(first_matrix)) ->
+                   peano.lessThan(j, cols(first_matrix)) ->
+                   peano.lessThan(i, rows(second_matrix)) ->
+                   peano.lessThan(j, cols(second_matrix)) ->
+                   entry(add(first_matrix, second_matrix), i, j) =
+                     addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                [using specialize definition(add)(first_matrix, second_matrix) the-shapes-agree]
+              @conclusion-the-sum-has-the-common-shape |
+                rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+                cols(add(first_matrix, second_matrix)) = cols(first_matrix)
+                [using tautology the-sum-clause-at-the-matrices]
+            }
+          @shapes-agree-implies-the-sum-has-the-common-shape |
+            (rows(first_matrix) = rows(second_matrix) and
+             cols(first_matrix) = cols(second_matrix)) ->
+            (rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+             cols(add(first_matrix, second_matrix)) = cols(first_matrix))
+            [by discharge given-the-shapes-agree]
+        }
+      @discharge-second-matrix |
+        forall second_matrix: Mat;
+          (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+          (rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+           cols(add(first_matrix, second_matrix)) = cols(first_matrix))
+        [by generalize generalize-second-matrix]
+    }
+  @conclusion |
+    forall first_matrix, second_matrix: Mat;
+      (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+      (rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+       cols(add(first_matrix, second_matrix)) = cols(first_matrix))
+    [by generalize generalize-first-matrix]
+qed
+
+// The entry of a sum of matrices of one shape is the sum of the entries.
+theorem aSumOfMatricesAddsTheEntries:
+  forall first_matrix, second_matrix: Mat;
+    (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+    forall i, j: Nat;
+      peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+      peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+      peano.lessThan(i, rows(first_matrix)) ->
+      peano.lessThan(j, cols(first_matrix)) ->
+      peano.lessThan(i, rows(second_matrix)) ->
+      peano.lessThan(j, cols(second_matrix)) ->
+      entry(add(first_matrix, second_matrix), i, j) =
+        addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+proof
+  @generalize-first-matrix |
+    fix first_matrix: Mat {
+      @generalize-second-matrix |
+        fix second_matrix: Mat {
+          @given-the-shapes-agree |
+            assume (rows(first_matrix) = rows(second_matrix) and
+               cols(first_matrix) = cols(second_matrix)) {
+              @the-shapes-agree |
+                rows(first_matrix) = rows(second_matrix) and
+                cols(first_matrix) = cols(second_matrix)
+                [by hypothesis given-the-shapes-agree]
+              @the-sum-clause-at-the-matrices |
+                rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+                cols(add(first_matrix, second_matrix)) = cols(first_matrix) and
+                rows(add(first_matrix, second_matrix)) = rows(second_matrix) and
+                cols(add(first_matrix, second_matrix)) = cols(second_matrix) and
+                (forall i, j: Nat;
+                   peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+                   peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+                   peano.lessThan(i, rows(first_matrix)) ->
+                   peano.lessThan(j, cols(first_matrix)) ->
+                   peano.lessThan(i, rows(second_matrix)) ->
+                   peano.lessThan(j, cols(second_matrix)) ->
+                   entry(add(first_matrix, second_matrix), i, j) =
+                     addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+                [using specialize definition(add)(first_matrix, second_matrix) the-shapes-agree]
+              @conclusion-the-sum-adds-the-entries |
+                forall i, j: Nat;
+                  peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+                  peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+                  peano.lessThan(i, rows(first_matrix)) ->
+                  peano.lessThan(j, cols(first_matrix)) ->
+                  peano.lessThan(i, rows(second_matrix)) ->
+                  peano.lessThan(j, cols(second_matrix)) ->
+                  entry(add(first_matrix, second_matrix), i, j) =
+                    addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+                [using tautology the-sum-clause-at-the-matrices]
+            }
+          @shapes-agree-implies-the-sum-adds-the-entries |
+            (rows(first_matrix) = rows(second_matrix) and
+             cols(first_matrix) = cols(second_matrix)) ->
+            forall i, j: Nat;
+              peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+              peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+              peano.lessThan(i, rows(first_matrix)) ->
+              peano.lessThan(j, cols(first_matrix)) ->
+              peano.lessThan(i, rows(second_matrix)) ->
+              peano.lessThan(j, cols(second_matrix)) ->
+              entry(add(first_matrix, second_matrix), i, j) =
+                addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+            [by discharge given-the-shapes-agree]
+        }
+      @discharge-second-matrix |
+        forall second_matrix: Mat;
+          (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+          forall i, j: Nat;
+            peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+            peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+            peano.lessThan(i, rows(first_matrix)) ->
+            peano.lessThan(j, cols(first_matrix)) ->
+            peano.lessThan(i, rows(second_matrix)) ->
+            peano.lessThan(j, cols(second_matrix)) ->
+            entry(add(first_matrix, second_matrix), i, j) =
+              addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+        [by generalize generalize-second-matrix]
+    }
+  @conclusion |
+    forall first_matrix, second_matrix: Mat;
+      (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+      forall i, j: Nat;
+        peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+        peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+        peano.lessThan(i, rows(first_matrix)) ->
+        peano.lessThan(j, cols(first_matrix)) ->
+        peano.lessThan(i, rows(second_matrix)) ->
+        peano.lessThan(j, cols(second_matrix)) ->
+        entry(add(first_matrix, second_matrix), i, j) =
+          addScalar(entry(first_matrix, i, j), entry(second_matrix, i, j))
+    [by generalize generalize-first-matrix]
+qed
