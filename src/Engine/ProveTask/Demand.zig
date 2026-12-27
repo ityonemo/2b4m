@@ -68,6 +68,18 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
             if (home != InternPool.Index.none and home != target_file) miss: {
                 if (ctx.fileOf(target_file)) |tfid| {
                     if (ctx.declOf(tfid, r.name) != null) break :miss; // declared at source — no fallback
+                    // A definition CLAUSE of a symbol the source file ALIASES (`pred p = lib.p`,
+                    // cited `[by definition p]`) has no declaration under its mangled name, yet
+                    // it IS the source's: `factAlias` binds it to the origin's clause, and the
+                    // process pass looks it up at the source (`Site.resolveFactIn`). A home file
+                    // that defines its own `p` — the very definition its model discharges the
+                    // source's with — must not capture the demand: retargeting it there left the
+                    // source-side binding undemanded, so the citer ran its process pass while
+                    // another task's demand of that binding was still in flight.
+                    if (InternPool.definitionClauseParts(ctx.interner.stringBytes(r.name))) |parts| {
+                        const symbol = try ctx.interner.internString(parts.symbol);
+                        if (ctx.declOf(tfid, symbol) != null) break :miss;
+                    }
                 }
                 const hfid = ctx.fileOf(home) orelse break :miss;
                 if (ctx.declOf(hfid, r.name) == null) break :miss; // not in home either
