@@ -1,0 +1,958 @@
+// std/ring/polynomial/multivariate/target-map.b4m — THE COEFFICIENTWISE IMAGE OF A POLYNOMIAL
+// ALONG A RING MAP, AND EVALUATION INTO AN ALGEBRA.
+//
+// A ring map `iota` from the coefficient ring of `multivariate.b4m` to the target ring `B` of
+// `target.b4m` carries a multivariate polynomial to a `B`-polynomial, coefficient by coefficient,
+// and this image commutes with sum, monomial and product. The value of a polynomial at a point
+// of `B` through `iota` is then the value of its image:
+//
+//   `iota(a)`             the image of a coefficient
+//   `mapPoly(p)`          the `B`-polynomial whose coefficient at `m` is `iota(coeff(p, m))`
+//   `aeval(p, pt)`        the value of `p` at a point of `B` through `iota`:
+//                         `evaluateBPoly(mapPoly(p), pt)`
+//
+// WHAT THE FILE ASSUMES, besides `target.b4m` and `target-evaluation.b4m`: that `iota` preserves
+// addition and multiplication (`iotaPreservesAddition`, `iotaPreservesMultiplication`), the two
+// axioms of a ring homomorphism (`std/ring/homomorphism.b4m`); `IotaIsARingHomomorphism` is its
+// model, from which `iotaPreservesZero` follows.
+//
+// WHAT THE FILE PROVIDES. `mapPoly` exists by induction over the monomials of a polynomial
+// (`std/ring/polynomial/multivariate/monomial-sum.b4m`): a monomial polynomial maps to the
+// monomial polynomial of the image coefficient, and the image of a sum is the sum of the images.
+// Then `mapPolyOfASum`, `mapPolyOfAMonomial` and `mapPolyOfAProduct`, and the evaluation laws
+// `aevalOfASum` and `aevalOfAProduct`, which follow from those of `target-evaluation.b4m`. The
+// distributivity of the product of `B`-polynomials and the product of two monomial polynomials
+// are transferred from the multivariate development to prove the product case.
+
+theory accessed <<< "std/accessed.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory homomorphism <<< "std/ring/homomorphism.b4m"
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory product <<< "std/ring/polynomial/multivariate/product.b4m"
+theory product_monomial <<< "std/ring/polynomial/multivariate/product-monomial.b4m"
+theory product_distributive <<< "std/ring/polynomial/multivariate/product-distributive.b4m"
+theory monomial_sum <<< "std/ring/polynomial/multivariate/monomial-sum.b4m"
+theory target <<< "std/ring/polynomial/multivariate/target.b4m"
+theory target_evaluation <<< "std/ring/polynomial/multivariate/target-evaluation.b4m"
+
+sort Ring = multivariate.Ring
+sort Monomial = multivariate.Monomial
+sort Poly = multivariate.Poly
+sort B = target.B
+sort BPoly = target.BPoly
+sort RingMapB = target_evaluation.RingMapB
+
+const ZERO_RING = multivariate.ZERO_RING
+const ONE_RING = commutative.ONE
+const ZERO_B = target.ZERO_B
+const ONE_B = target.ONE_B
+
+oper addRing = multivariate.addRing
+oper mulRing = commutative.mul
+oper negRing = multivariate.negRing
+oper addB = target.addB
+oper mulB = target.mulB
+oper negB = target.negB
+oper coeff = multivariate.coeff
+oper add = multivariate.add
+oper monomial = multivariate.monomial
+oper mulMonomial = multivariate.mulMonomial
+oper mul = product.mul
+oper coeffBPoly = target.coeffBPoly
+oper addBPoly = target.addBPoly
+oper monomialBPoly = target.monomialBPoly
+oper mulBPoly = target_evaluation.mulBPoly
+oper evaluateBPoly = target_evaluation.evaluateBPoly
+
+fact addRingIsAssociative = multivariate.addRingIsAssociative
+fact addRingZeroLeft = multivariate.addRingZeroLeft
+fact addRingNegLeft = multivariate.addRingNegLeft
+fact addRingIsCommutative = multivariate.addRingIsCommutative
+fact mulRingIsAssociative = commutative.mulIsAssociative
+fact mulRingOneLeft = commutative.mulOneLeft
+fact mulRingOneRight = commutative.mulOneRight
+fact mulRingDistributesOverAddLeft = commutative.mulDistributesOverAddLeft
+fact mulRingDistributesOverAddRight = commutative.mulDistributesOverAddRight
+fact addBIsAssociative = target.addBIsAssociative
+fact addBZeroLeft = target.addBZeroLeft
+fact addBNegLeft = target.addBNegLeft
+fact addBIsCommutative = target.addBIsCommutative
+fact mulBIsAssociative = target.mulBIsAssociative
+fact mulBOneLeft = target.mulBOneLeft
+fact mulBOneRight = target.mulBOneRight
+fact mulBDistributesOverAddLeft = target.mulBDistributesOverAddLeft
+fact mulBDistributesOverAddRight = target.mulBDistributesOverAddRight
+fact bPolyExtensionality = target.bPolyExtensionality
+fact addCoeff = multivariate.addCoeff
+fact addCoeffBPoly = target.addCoeffBPoly
+fact monomialCoeffAtItsMonomial = multivariate.monomialCoeffAtItsMonomial
+fact monomialCoeffElsewhere = multivariate.monomialCoeffElsewhere
+fact evaluateBPolyOfASum = target_evaluation.evaluateBPolyOfASum
+fact evaluateBPolyOfAProduct = target_evaluation.evaluateBPolyOfAProduct
+
+// -- a ring map iota from the generic coefficient ring to B ----------------------------------
+
+oper iota(a: Ring) => B
+
+axiom iotaPreservesAddition: forall a, b: Ring; iota(addRing(a, b)) = addB(iota(a), iota(b))
+
+axiom iotaPreservesMultiplication: forall a, b: Ring; iota(mulRing(a, b)) = mulB(iota(a), iota(b))
+
+oper mapPoly(p: Poly) => BPoly:
+  coeffBPoly(mapPoly(p), term) = iota(coeff(p, term)).
+  existence: aMappedPolynomialExists,
+  uniqueness: theMappedPolynomialIsDeterminedByItsCoefficients
+
+intheory mapPolyCoeff
+intheory mapPolyOfASum
+intheory mapPolyOfAMonomial
+intheory mulBPolyDistributesOverAddLeft
+intheory mulBPolyDistributesOverAddRight
+intheory theProductOfMonomialBPolysIsAMonomialBPoly
+intheory mapPolyOfAProduct
+
+oper aeval(p: Poly, point: RingMapB) => B = evaluateBPoly(mapPoly(p), point)
+
+intheory aevalOfASum
+intheory aevalOfAProduct
+
+model IotaIsARingHomomorphism {
+  homomorphism.A: Ring
+  homomorphism.ZERO_A: ZERO_RING
+  homomorphism.ONE_A: ONE_RING
+  homomorphism.addA: addRing
+  homomorphism.mulA: mulRing
+  homomorphism.negA: negRing
+  homomorphism.addAIsAssociative <- addRingIsAssociative
+  homomorphism.addAZeroLeft <- addRingZeroLeft
+  homomorphism.addANegLeft <- addRingNegLeft
+  homomorphism.addAIsCommutative <- addRingIsCommutative
+  homomorphism.mulAIsAssociative <- mulRingIsAssociative
+  homomorphism.mulAOneLeft <- mulRingOneLeft
+  homomorphism.mulAOneRight <- mulRingOneRight
+  homomorphism.mulADistributesOverAddLeft <- mulRingDistributesOverAddLeft
+  homomorphism.mulADistributesOverAddRight <- mulRingDistributesOverAddRight
+  homomorphism.B: B
+  homomorphism.ZERO_B: ZERO_B
+  homomorphism.ONE_B: ONE_B
+  homomorphism.addB: addB
+  homomorphism.mulB: mulB
+  homomorphism.negB: negB
+  homomorphism.addBIsAssociative <- addBIsAssociative
+  homomorphism.addBZeroLeft <- addBZeroLeft
+  homomorphism.addBNegLeft <- addBNegLeft
+  homomorphism.addBIsCommutative <- addBIsCommutative
+  homomorphism.mulBIsAssociative <- mulBIsAssociative
+  homomorphism.mulBOneLeft <- mulBOneLeft
+  homomorphism.mulBOneRight <- mulBOneRight
+  homomorphism.mulBDistributesOverAddLeft <- mulBDistributesOverAddLeft
+  homomorphism.mulBDistributesOverAddRight <- mulBDistributesOverAddRight
+  homomorphism.phi: iota
+  homomorphism.phiPreservesAddition <- iotaPreservesAddition
+  homomorphism.phiPreservesMultiplication <- iotaPreservesMultiplication
+}
+
+lemma iotaPreservesZero: iota(ZERO_RING) = ZERO_B
+proof
+  @conclusion |
+    iota(ZERO_RING) = ZERO_B
+    [using model(IotaIsARingHomomorphism) homomorphism.phiPreservesZero]
+qed
+
+lemma monomialBPolyCoeffAtItsMonomial:
+  forall a: B; forall term: Monomial; coeffBPoly(monomialBPoly(a, term), term) = a
+proof
+  @conclusion |
+    forall a: B; forall term: Monomial; coeffBPoly(monomialBPoly(a, term), term) = a
+    [by definition(0) monomialBPoly]
+qed
+
+lemma monomialBPolyCoeffElsewhere:
+  forall a: B; forall term, other_term: Monomial;
+    (not (other_term = term)) -> coeffBPoly(monomialBPoly(a, term), other_term) = ZERO_B
+proof
+  @conclusion |
+    forall a: B; forall term, other_term: Monomial;
+      (not (other_term = term)) -> coeffBPoly(monomialBPoly(a, term), other_term) = ZERO_B
+    [by definition(1) monomialBPoly]
+qed
+
+// The image polynomial exists: by induction over monomials, a monomial polynomial maps to the
+// monomial polynomial of the image coefficient, and a sum of images is the image of the sum.
+lemma aMappedPolynomialExists:
+  forall p: Poly; exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(p, term))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-other-term |
+            fix other_term: Monomial {
+              @the-monomial-polynomial-is-at-its-monomial |
+                coeffBPoly(monomialBPoly(iota(a), term), term) = iota(a)
+                [using specialize monomialBPolyCoeffAtItsMonomial(iota(a), term)]
+              @the-monomial-polynomial-vanishes-elsewhere |
+                (not (other_term = term)) ->
+                coeffBPoly(monomialBPoly(iota(a), term), other_term) = ZERO_B
+                [using specialize monomialBPolyCoeffElsewhere(iota(a), term, other_term)]
+              @the-source-is-at-its-monomial |
+                coeff(monomial(a, term), term) = a
+                [using specialize monomialCoeffAtItsMonomial(a, term)]
+              @the-source-vanishes-elsewhere |
+                (not (other_term = term)) -> coeff(monomial(a, term), other_term) = ZERO_RING
+                [using specialize monomialCoeffElsewhere(a, term, other_term)]
+              @the-image-of-zero |
+                iota(ZERO_RING) = ZERO_B
+                [by cite iotaPreservesZero]
+              @the-split |
+                other_term = term or (not (other_term = term))
+                [using tautology]
+              @when-same-term |
+                assume other_term = term {
+                  @same-term |
+                    other_term = term
+                    [by hypothesis when-same-term]
+                  @conclusion-same-term |
+                    coeffBPoly(monomialBPoly(iota(a), term), other_term) =
+                      iota(coeff(monomial(a, term), other_term))
+                    [using simplify same-term the-monomial-polynomial-is-at-its-monomial
+                      the-source-is-at-its-monomial]
+                }
+              @when-other-term |
+                assume not (other_term = term) {
+                  @other-term |
+                    not (other_term = term)
+                    [by hypothesis when-other-term]
+                  @the-image-vanishes |
+                    coeffBPoly(monomialBPoly(iota(a), term), other_term) = ZERO_B
+                    [using specialize the-monomial-polynomial-vanishes-elsewhere other-term]
+                  @the-source-vanishes |
+                    coeff(monomial(a, term), other_term) = ZERO_RING
+                    [using specialize the-source-vanishes-elsewhere other-term]
+                  @conclusion-other-term |
+                    coeffBPoly(monomialBPoly(iota(a), term), other_term) =
+                      iota(coeff(monomial(a, term), other_term))
+                    [using simplify the-image-vanishes the-source-vanishes the-image-of-zero]
+                }
+              @conclusion-the-coefficients-agree |
+                coeffBPoly(monomialBPoly(iota(a), term), other_term) =
+                  iota(coeff(monomial(a, term), other_term))
+                [by common_conclusion the-split when-same-term when-other-term]
+            }
+          @discharge-other-term |
+            forall other_term: Monomial;
+              coeffBPoly(monomialBPoly(iota(a), term), other_term) =
+                iota(coeff(monomial(a, term), other_term))
+            [by generalize generalize-other-term]
+          @conclusion-the-image-witness |
+            exists r: BPoly; forall other_term: Monomial;
+              coeffBPoly(r, other_term) = iota(coeff(monomial(a, term), other_term))
+            [by witness(monomialBPoly(iota(a), term)) discharge-other-term]
+        }
+      @discharge-term |
+        forall term: Monomial; exists r: BPoly; forall other_term: Monomial;
+          coeffBPoly(r, other_term) = iota(coeff(monomial(a, term), other_term))
+        [by generalize generalize-term]
+    }
+  @the-monomials-map |
+    forall a: Ring; forall term: Monomial; exists r: BPoly; forall other_term: Monomial;
+      coeffBPoly(r, other_term) = iota(coeff(monomial(a, term), other_term))
+    [by generalize generalize-a]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @given-p-image-exists |
+            assume exists r: BPoly; forall term: Monomial;
+                coeffBPoly(r, term) = iota(coeff(p, term)) {
+              @given-q-image-exists |
+                assume exists r: BPoly; forall term: Monomial;
+                    coeffBPoly(r, term) = iota(coeff(q, term)) {
+                  @p-image-exists |
+                    exists r: BPoly; forall term: Monomial;
+                      coeffBPoly(r, term) = iota(coeff(p, term))
+                    [by hypothesis given-p-image-exists]
+                  @q-image-exists |
+                    exists r: BPoly; forall term: Monomial;
+                      coeffBPoly(r, term) = iota(coeff(q, term))
+                    [by hypothesis given-q-image-exists]
+                  @with-first-image |
+                    unpack first_image: BPoly from p-image-exists {
+                      @with-second-image |
+                        unpack second_image: BPoly from q-image-exists {
+                          @the-image-of-p |
+                            forall term: Monomial;
+                              coeffBPoly(first_image, term) = iota(coeff(p, term))
+                            [by hypothesis with-first-image]
+                          @the-image-of-q |
+                            forall term: Monomial;
+                              coeffBPoly(second_image, term) = iota(coeff(q, term))
+                            [by hypothesis with-second-image]
+                          @generalize-term |
+                            fix term2: Monomial {
+                              @the-sum-of-images-at-term2 |
+                                coeffBPoly(addBPoly(first_image, second_image), term2) =
+                                  addB(coeffBPoly(first_image, term2),
+                                    coeffBPoly(second_image, term2))
+                                [using specialize addCoeffBPoly(first_image, second_image, term2)]
+                              @the-image-of-p-at-term2 |
+                                coeffBPoly(first_image, term2) = iota(coeff(p, term2))
+                                [using specialize the-image-of-p(term2)]
+                              @the-image-of-q-at-term2 |
+                                coeffBPoly(second_image, term2) = iota(coeff(q, term2))
+                                [using specialize the-image-of-q(term2)]
+                              @the-source-sum-at-term2 |
+                                coeff(add(p, q), term2) = addRing(coeff(p, term2), coeff(q, term2))
+                                [using specialize addCoeff(p, q, term2)]
+                              @the-image-adds |
+                                iota(addRing(coeff(p, term2), coeff(q, term2))) =
+                                  addB(iota(coeff(p, term2)), iota(coeff(q, term2)))
+                                [using specialize iotaPreservesAddition(coeff(p, term2),
+                                  coeff(q, term2))]
+                              @conclusion-the-sum-of-images-is-the-image-of-the-sum |
+                                coeffBPoly(addBPoly(first_image, second_image), term2) =
+                                  iota(coeff(add(p, q), term2))
+                                [using simplify the-sum-of-images-at-term2 the-image-of-p-at-term2
+                                  the-image-of-q-at-term2 the-source-sum-at-term2 the-image-adds]
+                            }
+                          @discharge-term |
+                            forall term: Monomial;
+                              coeffBPoly(addBPoly(first_image, second_image), term) =
+                                iota(coeff(add(p, q), term))
+                            [by generalize generalize-term]
+                          @conclusion-the-sum-has-an-image |
+                            exists r: BPoly; forall term: Monomial;
+                              coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+                            [by witness(addBPoly(first_image, second_image)) discharge-term]
+                        }
+                      @conclusion-the-sum-has-an-image-q |
+                        exists r: BPoly; forall term: Monomial;
+                          coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+                        [by unpacked with-second-image]
+                    }
+                  @conclusion-the-sum-has-an-image-p |
+                    exists r: BPoly; forall term: Monomial;
+                      coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+                    [by unpacked with-first-image]
+                }
+              @the-second-image-exists-implies-the-sum-has-an-image |
+                (exists r: BPoly; forall term: Monomial;
+                   coeffBPoly(r, term) = iota(coeff(q, term))) ->
+                exists r: BPoly; forall term: Monomial;
+                  coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+                [by discharge given-q-image-exists]
+            }
+          @the-first-image-exists-implies-the-sum-has-an-image |
+            (exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(p, term))) ->
+            (exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(q, term))) ->
+            exists r: BPoly; forall term: Monomial;
+              coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+            [by discharge given-p-image-exists]
+        }
+      @discharge-q |
+        forall q: Poly;
+          (exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(p, term))) ->
+          (exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(q, term))) ->
+          exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+        [by generalize generalize-q]
+    }
+  @sums-keep-the-image |
+    forall p, q: Poly;
+      (exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(p, term))) ->
+      (exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(q, term))) ->
+      exists r: BPoly; forall term: Monomial; coeffBPoly(r, term) = iota(coeff(add(p, q), term))
+    [by generalize generalize-p]
+  @conclusion |
+    forall p: Poly; exists r: BPoly; forall term: Monomial;
+      coeffBPoly(r, term) = iota(coeff(p, term))
+    [using instantiation monomial_sum.aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial(
+      (fun p: Poly => exists r: BPoly; forall term: Monomial;
+         coeffBPoly(r, term) = iota(coeff(p, term)))) the-monomials-map sums-keep-the-image]
+qed
+
+lemma theMappedPolynomialIsDeterminedByItsCoefficients:
+  forall p: Poly; forall r1, r2: BPoly;
+    (forall term: Monomial; coeffBPoly(r1, term) = iota(coeff(p, term))) ->
+    (forall term: Monomial; coeffBPoly(r2, term) = iota(coeff(p, term))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: Poly {
+      @conclusion-mapped-is-determined |
+        forall r1, r2: BPoly;
+          (forall term: Monomial; coeffBPoly(r1, term) = iota(coeff(p, term))) ->
+          (forall term: Monomial; coeffBPoly(r2, term) = iota(coeff(p, term))) ->
+          r1 = r2
+        [using model(target.BPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+            (fun term: Monomial => iota(coeff(p, term))))]
+    }
+  @conclusion |
+    forall p: Poly; forall r1, r2: BPoly;
+      (forall term: Monomial; coeffBPoly(r1, term) = iota(coeff(p, term))) ->
+      (forall term: Monomial; coeffBPoly(r2, term) = iota(coeff(p, term))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+theorem mapPolyCoeff:
+  forall p: Poly; forall term: Monomial; coeffBPoly(mapPoly(p), term) = iota(coeff(p, term))
+proof
+  @conclusion |
+    forall p: Poly; forall term: Monomial; coeffBPoly(mapPoly(p), term) = iota(coeff(p, term))
+    [by definition mapPoly]
+qed
+
+theorem mapPolyOfASum: forall p, q: Poly; mapPoly(add(p, q)) = addBPoly(mapPoly(p), mapPoly(q))
+proof
+  @extensionality |
+    forall r1, r2: BPoly;
+      (forall term: Monomial; coeffBPoly(r1, term) = coeffBPoly(r2, term)) -> r1 = r2
+    [by cite bPolyExtensionality]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-term |
+            fix term: Monomial {
+              @image-of-the-sum |
+                coeffBPoly(mapPoly(add(p, q)), term) = iota(coeff(add(p, q), term))
+                [using specialize mapPolyCoeff(add(p, q), term)]
+              @source-sum |
+                coeff(add(p, q), term) = addRing(coeff(p, term), coeff(q, term))
+                [using specialize addCoeff(p, q, term)]
+              @image-adds |
+                iota(addRing(coeff(p, term), coeff(q, term))) =
+                  addB(iota(coeff(p, term)), iota(coeff(q, term)))
+                [using specialize iotaPreservesAddition(coeff(p, term), coeff(q, term))]
+              @image-of-p |
+                coeffBPoly(mapPoly(p), term) = iota(coeff(p, term))
+                [using specialize mapPolyCoeff(p, term)]
+              @image-of-q |
+                coeffBPoly(mapPoly(q), term) = iota(coeff(q, term))
+                [using specialize mapPolyCoeff(q, term)]
+              @sum-of-images |
+                coeffBPoly(addBPoly(mapPoly(p), mapPoly(q)), term) =
+                  addB(coeffBPoly(mapPoly(p), term), coeffBPoly(mapPoly(q), term))
+                [using specialize addCoeffBPoly(mapPoly(p), mapPoly(q), term)]
+              @conclusion-coefficients-agree |
+                coeffBPoly(mapPoly(add(p, q)), term) =
+                  coeffBPoly(addBPoly(mapPoly(p), mapPoly(q)), term)
+                [using simplify image-of-the-sum source-sum image-adds image-of-p image-of-q
+                  sum-of-images]
+            }
+          @discharge-term |
+            forall term: Monomial;
+              coeffBPoly(mapPoly(add(p, q)), term) =
+                coeffBPoly(addBPoly(mapPoly(p), mapPoly(q)), term)
+            [by generalize generalize-term]
+          @conclusion-images-agree |
+            mapPoly(add(p, q)) = addBPoly(mapPoly(p), mapPoly(q))
+            [using specialize extensionality(mapPoly(add(p, q)), addBPoly(mapPoly(p), mapPoly(q)))
+              discharge-term]
+        }
+      @discharge-q |
+        forall q: Poly; mapPoly(add(p, q)) = addBPoly(mapPoly(p), mapPoly(q))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; mapPoly(add(p, q)) = addBPoly(mapPoly(p), mapPoly(q))
+    [by generalize generalize-p]
+qed
+
+theorem mapPolyOfAMonomial:
+  forall a: Ring; forall term: Monomial; mapPoly(monomial(a, term)) = monomialBPoly(iota(a), term)
+proof
+  @extensionality |
+    forall r1, r2: BPoly;
+      (forall term: Monomial; coeffBPoly(r1, term) = coeffBPoly(r2, term)) -> r1 = r2
+    [by cite bPolyExtensionality]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-other-term |
+            fix other_term: Monomial {
+              @image-coefficient |
+                coeffBPoly(mapPoly(monomial(a, term)), other_term) =
+                  iota(coeff(monomial(a, term), other_term))
+                [using specialize mapPolyCoeff(monomial(a, term), other_term)]
+              @the-monomial-polynomial-is-at-its-monomial |
+                coeffBPoly(monomialBPoly(iota(a), term), term) = iota(a)
+                [using specialize monomialBPolyCoeffAtItsMonomial(iota(a), term)]
+              @the-monomial-polynomial-vanishes-elsewhere |
+                (not (other_term = term)) ->
+                coeffBPoly(monomialBPoly(iota(a), term), other_term) = ZERO_B
+                [using specialize monomialBPolyCoeffElsewhere(iota(a), term, other_term)]
+              @the-source-is-at-its-monomial |
+                coeff(monomial(a, term), term) = a
+                [using specialize monomialCoeffAtItsMonomial(a, term)]
+              @the-source-vanishes-elsewhere |
+                (not (other_term = term)) -> coeff(monomial(a, term), other_term) = ZERO_RING
+                [using specialize monomialCoeffElsewhere(a, term, other_term)]
+              @the-image-of-zero |
+                iota(ZERO_RING) = ZERO_B
+                [by cite iotaPreservesZero]
+              @the-split |
+                other_term = term or (not (other_term = term))
+                [using tautology]
+              @when-same-term |
+                assume other_term = term {
+                  @same-term |
+                    other_term = term
+                    [by hypothesis when-same-term]
+                  @image-coefficient-at-the-term |
+                    coeffBPoly(mapPoly(monomial(a, term)), term) =
+                      iota(coeff(monomial(a, term), term))
+                    [using specialize mapPolyCoeff(monomial(a, term), term)]
+                  @conclusion-same-term |
+                    coeffBPoly(mapPoly(monomial(a, term)), other_term) =
+                      coeffBPoly(monomialBPoly(iota(a), term), other_term)
+                    [using simplify same-term image-coefficient-at-the-term
+                      the-monomial-polynomial-is-at-its-monomial the-source-is-at-its-monomial]
+                }
+              @when-other-term |
+                assume not (other_term = term) {
+                  @other-term |
+                    not (other_term = term)
+                    [by hypothesis when-other-term]
+                  @the-image-vanishes |
+                    coeffBPoly(monomialBPoly(iota(a), term), other_term) = ZERO_B
+                    [using specialize the-monomial-polynomial-vanishes-elsewhere other-term]
+                  @the-source-vanishes |
+                    coeff(monomial(a, term), other_term) = ZERO_RING
+                    [using specialize the-source-vanishes-elsewhere other-term]
+                  @conclusion-other-term |
+                    coeffBPoly(mapPoly(monomial(a, term)), other_term) =
+                      coeffBPoly(monomialBPoly(iota(a), term), other_term)
+                    [using simplify image-coefficient the-image-vanishes the-source-vanishes
+                      the-image-of-zero]
+                }
+              @conclusion-the-coefficients-agree |
+                coeffBPoly(mapPoly(monomial(a, term)), other_term) =
+                  coeffBPoly(monomialBPoly(iota(a), term), other_term)
+                [by common_conclusion the-split when-same-term when-other-term]
+            }
+          @discharge-other-term |
+            forall other_term: Monomial;
+              coeffBPoly(mapPoly(monomial(a, term)), other_term) =
+                coeffBPoly(monomialBPoly(iota(a), term), other_term)
+            [by generalize generalize-other-term]
+          @conclusion-the-images-agree |
+            mapPoly(monomial(a, term)) = monomialBPoly(iota(a), term)
+            [using specialize extensionality(mapPoly(monomial(a, term)),
+              monomialBPoly(iota(a), term)) discharge-other-term]
+        }
+      @discharge-term |
+        forall term: Monomial; mapPoly(monomial(a, term)) = monomialBPoly(iota(a), term)
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall a: Ring; forall term: Monomial; mapPoly(monomial(a, term)) = monomialBPoly(iota(a), term)
+    [by generalize generalize-a]
+qed
+
+theorem mulBPolyDistributesOverAddLeft:
+  forall p, q, r: BPoly; mulBPoly(p, addBPoly(q, r)) = addBPoly(mulBPoly(p, q), mulBPoly(p, r))
+proof
+  @conclusion |
+    forall p, q, r: BPoly; mulBPoly(p, addBPoly(q, r)) = addBPoly(mulBPoly(p, q), mulBPoly(p, r))
+    [using model(target_evaluation.BPolyHasProducts) product_distributive.mulDistributesOverAddLeft]
+qed
+
+theorem mulBPolyDistributesOverAddRight:
+  forall p, q, r: BPoly; mulBPoly(addBPoly(p, q), r) = addBPoly(mulBPoly(p, r), mulBPoly(q, r))
+proof
+  @conclusion |
+    forall p, q, r: BPoly; mulBPoly(addBPoly(p, q), r) = addBPoly(mulBPoly(p, r), mulBPoly(q, r))
+    [using model(target_evaluation.BPolyHasProducts) product_distributive.mulDistributesOverAddRight]
+qed
+
+theorem theProductOfMonomialBPolysIsAMonomialBPoly:
+  forall scalar, other_scalar: B; forall term, other_term: Monomial;
+    mulBPoly(monomialBPoly(scalar, term), monomialBPoly(other_scalar, other_term)) =
+      monomialBPoly(mulB(scalar, other_scalar), mulMonomial(term, other_term))
+proof
+  @conclusion |
+    forall scalar, other_scalar: B; forall term, other_term: Monomial;
+      mulBPoly(monomialBPoly(scalar, term), monomialBPoly(other_scalar, other_term)) =
+        monomialBPoly(mulB(scalar, other_scalar), mulMonomial(term, other_term))
+    [using model(target_evaluation.BPolyHasProducts) product_monomial.theProductOfMonomialPolynomialsIsAMonomialPolynomial]
+qed
+
+// A monomial polynomial times q maps to the image monomial polynomial times the image of q.
+lemma mapPolyOfAMonomialMultiple:
+  forall a: Ring; forall term: Monomial; forall q: Poly;
+    mapPoly(mul(monomial(a, term), q)) = mulBPoly(monomialBPoly(iota(a), term), mapPoly(q))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-b |
+            fix b: Ring {
+              @generalize-other-term |
+                fix other_term: Monomial {
+                  @source-product |
+                    mul(monomial(a, term), monomial(b, other_term)) =
+                      monomial(mulRing(a, b), mulMonomial(term, other_term))
+                    [using specialize product_monomial.theProductOfMonomialPolynomialsIsAMonomialPolynomial(
+                      a, b, term, other_term)]
+                  @image-of-the-source-product |
+                    mapPoly(monomial(mulRing(a, b), mulMonomial(term, other_term))) =
+                      monomialBPoly(iota(mulRing(a, b)), mulMonomial(term, other_term))
+                    [using specialize mapPolyOfAMonomial(mulRing(a, b),
+                      mulMonomial(term, other_term))]
+                  @image-multiplies |
+                    iota(mulRing(a, b)) = mulB(iota(a), iota(b))
+                    [using specialize iotaPreservesMultiplication(a, b)]
+                  @image-of-the-second-factor |
+                    mapPoly(monomial(b, other_term)) = monomialBPoly(iota(b), other_term)
+                    [using specialize mapPolyOfAMonomial(b, other_term)]
+                  @target-product |
+                    mulBPoly(monomialBPoly(iota(a), term), monomialBPoly(iota(b), other_term)) =
+                      monomialBPoly(mulB(iota(a), iota(b)), mulMonomial(term, other_term))
+                    [using specialize theProductOfMonomialBPolysIsAMonomialBPoly(iota(a), iota(b),
+                      term, other_term)]
+                  @conclusion-monomial-factors |
+                    mapPoly(mul(monomial(a, term), monomial(b, other_term))) =
+                      mulBPoly(monomialBPoly(iota(a), term), mapPoly(monomial(b, other_term)))
+                    [using simplify source-product image-of-the-source-product image-multiplies
+                      image-of-the-second-factor target-product]
+                }
+              @discharge-other-term |
+                forall other_term: Monomial;
+                  mapPoly(mul(monomial(a, term), monomial(b, other_term))) =
+                    mulBPoly(monomialBPoly(iota(a), term), mapPoly(monomial(b, other_term)))
+                [by generalize generalize-other-term]
+            }
+          @the-monomial-case |
+            forall b: Ring; forall other_term: Monomial;
+              mapPoly(mul(monomial(a, term), monomial(b, other_term))) =
+                mulBPoly(monomialBPoly(iota(a), term), mapPoly(monomial(b, other_term)))
+            [by generalize generalize-b]
+          @generalize-first |
+            fix first: Poly {
+              @generalize-second |
+                fix second: Poly {
+                  @given-the-first-factor |
+                    assume mapPoly(mul(monomial(a, term), first)) =
+                        mulBPoly(monomialBPoly(iota(a), term), mapPoly(first)) {
+                      @given-the-second-factor |
+                        assume mapPoly(mul(monomial(a, term), second)) =
+                            mulBPoly(monomialBPoly(iota(a), term), mapPoly(second)) {
+                          @first-factor |
+                            mapPoly(mul(monomial(a, term), first)) =
+                              mulBPoly(monomialBPoly(iota(a), term), mapPoly(first))
+                            [by hypothesis given-the-first-factor]
+                          @second-factor |
+                            mapPoly(mul(monomial(a, term), second)) =
+                              mulBPoly(monomialBPoly(iota(a), term), mapPoly(second))
+                            [by hypothesis given-the-second-factor]
+                          @source-distributes |
+                            mul(monomial(a, term), add(first, second)) =
+                              add(mul(monomial(a, term), first), mul(monomial(a, term), second))
+                            [using specialize product_distributive.mulDistributesOverAddLeft(
+                              monomial(a, term), first, second)]
+                          @image-of-the-source-sum |
+                            mapPoly(
+                              add(mul(monomial(a, term), first), mul(monomial(a, term), second))) =
+                              addBPoly(mapPoly(mul(monomial(a, term), first)),
+                                mapPoly(mul(monomial(a, term), second)))
+                            [using specialize mapPolyOfASum(mul(monomial(a, term), first),
+                              mul(monomial(a, term), second))]
+                          @image-of-the-second-sum |
+                            mapPoly(add(first, second)) = addBPoly(mapPoly(first), mapPoly(second))
+                            [using specialize mapPolyOfASum(first, second)]
+                          @target-distributes |
+                            mulBPoly(monomialBPoly(iota(a), term),
+                              addBPoly(mapPoly(first), mapPoly(second))) =
+                              addBPoly(mulBPoly(monomialBPoly(iota(a), term), mapPoly(first)),
+                                mulBPoly(monomialBPoly(iota(a), term), mapPoly(second)))
+                            [using specialize mulBPolyDistributesOverAddLeft(
+                              monomialBPoly(iota(a), term), mapPoly(first), mapPoly(second))]
+                          @conclusion-the-sum-case |
+                            mapPoly(mul(monomial(a, term), add(first, second))) =
+                              mulBPoly(monomialBPoly(iota(a), term), mapPoly(add(first, second)))
+                            [using simplify source-distributes image-of-the-source-sum
+                              image-of-the-second-sum target-distributes first-factor second-factor]
+                        }
+                      @the-second-factor-law-implies-the-sum-law |
+                        mapPoly(mul(monomial(a, term), second)) =
+                          mulBPoly(monomialBPoly(iota(a), term), mapPoly(second)) ->
+                        mapPoly(mul(monomial(a, term), add(first, second))) =
+                          mulBPoly(monomialBPoly(iota(a), term), mapPoly(add(first, second)))
+                        [by discharge given-the-second-factor]
+                    }
+                  @the-first-factor-law-implies-the-second-factor-law-implies-the-sum-law |
+                    mapPoly(mul(monomial(a, term), first)) =
+                      mulBPoly(monomialBPoly(iota(a), term), mapPoly(first)) ->
+                    mapPoly(mul(monomial(a, term), second)) =
+                      mulBPoly(monomialBPoly(iota(a), term), mapPoly(second)) ->
+                    mapPoly(mul(monomial(a, term), add(first, second))) =
+                      mulBPoly(monomialBPoly(iota(a), term), mapPoly(add(first, second)))
+                    [by discharge given-the-first-factor]
+                }
+              @discharge-second |
+                forall second: Poly;
+                  mapPoly(mul(monomial(a, term), first)) =
+                    mulBPoly(monomialBPoly(iota(a), term), mapPoly(first)) ->
+                  mapPoly(mul(monomial(a, term), second)) =
+                    mulBPoly(monomialBPoly(iota(a), term), mapPoly(second)) ->
+                  mapPoly(mul(monomial(a, term), add(first, second))) =
+                    mulBPoly(monomialBPoly(iota(a), term), mapPoly(add(first, second)))
+                [by generalize generalize-second]
+            }
+          @the-sum-case |
+            forall first, second: Poly;
+              mapPoly(mul(monomial(a, term), first)) =
+                mulBPoly(monomialBPoly(iota(a), term), mapPoly(first)) ->
+              mapPoly(mul(monomial(a, term), second)) =
+                mulBPoly(monomialBPoly(iota(a), term), mapPoly(second)) ->
+              mapPoly(mul(monomial(a, term), add(first, second))) =
+                mulBPoly(monomialBPoly(iota(a), term), mapPoly(add(first, second)))
+            [by generalize generalize-first]
+          @conclusion-the-multiple |
+            forall q: Poly;
+              mapPoly(mul(monomial(a, term), q)) =
+                mulBPoly(monomialBPoly(iota(a), term), mapPoly(q))
+            [using instantiation monomial_sum.aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial(
+              (fun q: Poly =>
+                 mapPoly(mul(monomial(a, term), q)) =
+                   mulBPoly(monomialBPoly(iota(a), term), mapPoly(q)))) the-monomial-case
+              the-sum-case]
+        }
+      @discharge-term |
+        forall term: Monomial; forall q: Poly;
+          mapPoly(mul(monomial(a, term), q)) = mulBPoly(monomialBPoly(iota(a), term), mapPoly(q))
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall a: Ring; forall term: Monomial; forall q: Poly;
+      mapPoly(mul(monomial(a, term), q)) = mulBPoly(monomialBPoly(iota(a), term), mapPoly(q))
+    [by generalize generalize-a]
+qed
+
+// The map is multiplicative: induction on the first factor, the monomial case being the lemma.
+theorem mapPolyOfAProduct: forall p, q: Poly; mapPoly(mul(p, q)) = mulBPoly(mapPoly(p), mapPoly(q))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-term |
+        fix term: Monomial {
+          @the-monomial-multiple |
+            forall q: Poly;
+              mapPoly(mul(monomial(a, term), q)) =
+                mulBPoly(monomialBPoly(iota(a), term), mapPoly(q))
+            [using specialize mapPolyOfAMonomialMultiple(a, term)]
+          @the-image-of-the-monomial |
+            mapPoly(monomial(a, term)) = monomialBPoly(iota(a), term)
+            [using specialize mapPolyOfAMonomial(a, term)]
+          @generalize-q |
+            fix q: Poly {
+              @the-multiple-at-q |
+                mapPoly(mul(monomial(a, term), q)) =
+                  mulBPoly(monomialBPoly(iota(a), term), mapPoly(q))
+                [using specialize the-monomial-multiple(q)]
+              @conclusion-the-monomial-factor |
+                mapPoly(mul(monomial(a, term), q)) =
+                  mulBPoly(mapPoly(monomial(a, term)), mapPoly(q))
+                [using simplify the-multiple-at-q the-image-of-the-monomial]
+            }
+          @discharge-q |
+            forall q: Poly;
+              mapPoly(mul(monomial(a, term), q)) = mulBPoly(mapPoly(monomial(a, term)), mapPoly(q))
+            [by generalize generalize-q]
+        }
+      @discharge-term |
+        forall term: Monomial; forall q: Poly;
+          mapPoly(mul(monomial(a, term), q)) = mulBPoly(mapPoly(monomial(a, term)), mapPoly(q))
+        [by generalize generalize-term]
+    }
+  @the-monomial-case |
+    forall a: Ring; forall term: Monomial; forall q: Poly;
+      mapPoly(mul(monomial(a, term), q)) = mulBPoly(mapPoly(monomial(a, term)), mapPoly(q))
+    [by generalize generalize-a]
+  @generalize-first |
+    fix first: Poly {
+      @generalize-second |
+        fix second: Poly {
+          @given-the-first-factor |
+            assume forall q: Poly; mapPoly(mul(first, q)) = mulBPoly(mapPoly(first), mapPoly(q)) {
+              @given-the-second-factor |
+                assume forall q: Poly;
+                    mapPoly(mul(second, q)) = mulBPoly(mapPoly(second), mapPoly(q)) {
+                  @generalize-q |
+                    fix q2: Poly {
+                      @first-factor |
+                        forall other_q: Poly;
+                          mapPoly(mul(first, other_q)) = mulBPoly(mapPoly(first), mapPoly(other_q))
+                        [by hypothesis given-the-first-factor]
+                      @second-factor |
+                        forall other_q: Poly;
+                          mapPoly(mul(second, other_q)) =
+                            mulBPoly(mapPoly(second), mapPoly(other_q))
+                        [by hypothesis given-the-second-factor]
+                      @first-at-q2 |
+                        mapPoly(mul(first, q2)) = mulBPoly(mapPoly(first), mapPoly(q2))
+                        [using specialize first-factor(q2)]
+                      @second-at-q2 |
+                        mapPoly(mul(second, q2)) = mulBPoly(mapPoly(second), mapPoly(q2))
+                        [using specialize second-factor(q2)]
+                      @source-distributes |
+                        mul(add(first, second), q2) = add(mul(first, q2), mul(second, q2))
+                        [using specialize product_distributive.mulDistributesOverAddRight(first,
+                          second, q2)]
+                      @image-of-the-source-sum |
+                        mapPoly(add(mul(first, q2), mul(second, q2))) =
+                          addBPoly(mapPoly(mul(first, q2)), mapPoly(mul(second, q2)))
+                        [using specialize mapPolyOfASum(mul(first, q2), mul(second, q2))]
+                      @image-of-the-first-sum |
+                        mapPoly(add(first, second)) = addBPoly(mapPoly(first), mapPoly(second))
+                        [using specialize mapPolyOfASum(first, second)]
+                      @target-distributes |
+                        mulBPoly(addBPoly(mapPoly(first), mapPoly(second)), mapPoly(q2)) =
+                          addBPoly(mulBPoly(mapPoly(first), mapPoly(q2)),
+                            mulBPoly(mapPoly(second), mapPoly(q2)))
+                        [using specialize mulBPolyDistributesOverAddRight(mapPoly(first),
+                          mapPoly(second), mapPoly(q2))]
+                      @conclusion-the-sum-case |
+                        mapPoly(mul(add(first, second), q2)) =
+                          mulBPoly(mapPoly(add(first, second)), mapPoly(q2))
+                        [using simplify source-distributes image-of-the-source-sum
+                          image-of-the-first-sum target-distributes first-at-q2 second-at-q2]
+                    }
+                  @discharge-q2 |
+                    forall q: Poly;
+                      mapPoly(mul(add(first, second), q)) =
+                        mulBPoly(mapPoly(add(first, second)), mapPoly(q))
+                    [by generalize generalize-q]
+                }
+              @the-second-factor-law-implies-the-sum-law |
+                (forall q: Poly; mapPoly(mul(second, q)) = mulBPoly(mapPoly(second), mapPoly(q))) ->
+                forall q: Poly;
+                  mapPoly(mul(add(first, second), q)) =
+                    mulBPoly(mapPoly(add(first, second)), mapPoly(q))
+                [by discharge given-the-second-factor]
+            }
+          @the-first-factor-law-implies-the-second-factor-law-implies-the-sum-law |
+            (forall q: Poly; mapPoly(mul(first, q)) = mulBPoly(mapPoly(first), mapPoly(q))) ->
+            (forall q: Poly; mapPoly(mul(second, q)) = mulBPoly(mapPoly(second), mapPoly(q))) ->
+            forall q: Poly;
+              mapPoly(mul(add(first, second), q)) =
+                mulBPoly(mapPoly(add(first, second)), mapPoly(q))
+            [by discharge given-the-first-factor]
+        }
+      @discharge-second |
+        forall second: Poly;
+          (forall q: Poly; mapPoly(mul(first, q)) = mulBPoly(mapPoly(first), mapPoly(q))) ->
+          (forall q: Poly; mapPoly(mul(second, q)) = mulBPoly(mapPoly(second), mapPoly(q))) ->
+          forall q: Poly;
+            mapPoly(mul(add(first, second), q)) = mulBPoly(mapPoly(add(first, second)), mapPoly(q))
+        [by generalize generalize-second]
+    }
+  @the-sum-case |
+    forall first, second: Poly;
+      (forall q: Poly; mapPoly(mul(first, q)) = mulBPoly(mapPoly(first), mapPoly(q))) ->
+      (forall q: Poly; mapPoly(mul(second, q)) = mulBPoly(mapPoly(second), mapPoly(q))) ->
+      forall q: Poly;
+        mapPoly(mul(add(first, second), q)) = mulBPoly(mapPoly(add(first, second)), mapPoly(q))
+    [by generalize generalize-first]
+  @conclusion |
+    forall p, q: Poly; mapPoly(mul(p, q)) = mulBPoly(mapPoly(p), mapPoly(q))
+    [using instantiation monomial_sum.aPropertyOfTheMonomialsKeptBySumsHoldsOfEveryPolynomial(
+      (fun p: Poly => forall q: Poly; mapPoly(mul(p, q)) = mulBPoly(mapPoly(p), mapPoly(q))))
+      the-monomial-case the-sum-case]
+qed
+
+// -- evaluation of a polynomial over the coefficient ring at a point of B -------------------------
+theorem aevalOfASum:
+  forall p, q: Poly; forall point: RingMapB;
+    aeval(add(p, q), point) = addB(aeval(p, point), aeval(q, point))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: RingMapB {
+              @the-image-of-the-sum |
+                mapPoly(add(p, q)) = addBPoly(mapPoly(p), mapPoly(q))
+                [using specialize mapPolyOfASum(p, q)]
+              @the-value-of-the-image-sum |
+                evaluateBPoly(addBPoly(mapPoly(p), mapPoly(q)), point) =
+                  addB(evaluateBPoly(mapPoly(p), point), evaluateBPoly(mapPoly(q), point))
+                [using specialize evaluateBPolyOfASum(mapPoly(p), mapPoly(q), point)]
+              @unfolded-sum |
+                aeval(add(p, q), point) = evaluateBPoly(mapPoly(add(p, q)), point)
+                [using specialize definition(aeval)(add(p, q), point)]
+              @unfolded-p |
+                aeval(p, point) = evaluateBPoly(mapPoly(p), point)
+                [using specialize definition(aeval)(p, point)]
+              @unfolded-q |
+                aeval(q, point) = evaluateBPoly(mapPoly(q), point)
+                [using specialize definition(aeval)(q, point)]
+              @conclusion-the-value-of-the-sum |
+                aeval(add(p, q), point) = addB(aeval(p, point), aeval(q, point))
+                [using simplify the-image-of-the-sum the-value-of-the-image-sum unfolded-sum
+                  unfolded-p unfolded-q]
+            }
+          @discharge-point |
+            forall point: RingMapB; aeval(add(p, q), point) = addB(aeval(p, point), aeval(q, point))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: RingMapB;
+          aeval(add(p, q), point) = addB(aeval(p, point), aeval(q, point))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: RingMapB;
+      aeval(add(p, q), point) = addB(aeval(p, point), aeval(q, point))
+    [by generalize generalize-p]
+qed
+
+theorem aevalOfAProduct:
+  forall p, q: Poly; forall point: RingMapB;
+    aeval(mul(p, q), point) = mulB(aeval(p, point), aeval(q, point))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: RingMapB {
+              @the-image-of-the-product |
+                mapPoly(mul(p, q)) = mulBPoly(mapPoly(p), mapPoly(q))
+                [using specialize mapPolyOfAProduct(p, q)]
+              @the-value-of-the-image-product |
+                evaluateBPoly(mulBPoly(mapPoly(p), mapPoly(q)), point) =
+                  mulB(evaluateBPoly(mapPoly(p), point), evaluateBPoly(mapPoly(q), point))
+                [using specialize evaluateBPolyOfAProduct(mapPoly(p), mapPoly(q), point)]
+              @unfolded-product |
+                aeval(mul(p, q), point) = evaluateBPoly(mapPoly(mul(p, q)), point)
+                [using specialize definition(aeval)(mul(p, q), point)]
+              @unfolded-p |
+                aeval(p, point) = evaluateBPoly(mapPoly(p), point)
+                [using specialize definition(aeval)(p, point)]
+              @unfolded-q |
+                aeval(q, point) = evaluateBPoly(mapPoly(q), point)
+                [using specialize definition(aeval)(q, point)]
+              @conclusion-the-value-of-the-product |
+                aeval(mul(p, q), point) = mulB(aeval(p, point), aeval(q, point))
+                [using simplify the-image-of-the-product the-value-of-the-image-product
+                  unfolded-product unfolded-p unfolded-q]
+            }
+          @discharge-point |
+            forall point: RingMapB; aeval(mul(p, q), point) = mulB(aeval(p, point), aeval(q, point))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: RingMapB;
+          aeval(mul(p, q), point) = mulB(aeval(p, point), aeval(q, point))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: RingMapB;
+      aeval(mul(p, q), point) = mulB(aeval(p, point), aeval(q, point))
+    [by generalize generalize-p]
+qed
