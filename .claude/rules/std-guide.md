@@ -77,6 +77,14 @@ TOTAL reciprocal divides by it — the proof discharges, the junk value propagat
 formal artifact flags nothing. You can crash an airplane with verified code. A guarded
 operation turns "prove the count is nonzero" into an obligation where the division happens.
 
+**THE ONE EXCEPTION is a convention that belongs to THAT operation** (user, 2026-12-27): an
+`oper` or `pred` may be total where mathematicians themselves write the total value for this
+very operation — `0! = 1`, `gcd(0, 0) = 0`, the empty sum and product. The test is the
+literature on this operation, not convenience: a value that exists only so a total sort, a
+graph or a lemma's hypothesis has something to say off the domain is invented, and no comment
+excuses it. State the fact on the domain instead (a guarded operation, or an existence theorem
+that constrains only the domain).
+
 **The guarded-AXIOM dodge is the same violation.** A total `oper recip` plus
 `axiom recipMulLeft: a != ZERO -> mul(recip(a), a) = ONE` makes `recip(ZERO)` unusable in a
 proof but still WRITABLE in a statement, so a term can still mean nothing. **And there are no

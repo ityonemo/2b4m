@@ -88,9 +88,13 @@ const ZERO_NAT  = peano.ZERO          oper addNat  = peano.add
 against a `lessThan` that does not exist and reads as a collision where there is none. If
 no local declaration claims the bare name, take it.
 
-**2. No totalizing functions** — unless the standard mathematical convention *is* total
-(`gcd(0,0) = 0`, `0! = 1`). A function that is undefined somewhere gets a `requires` guard;
-inventing a value at the gap makes every downstream theorem quietly weaker than it reads.
+**2. No totalizing functions** — unless the standard mathematical convention for THAT
+function or predicate *is* total (`gcd(0,0) = 0`, `0! = 1`): the test is whether mathematicians
+themselves write the value for this very operation, not whether a total form would be
+convenient. A function that is undefined somewhere gets a `requires` guard; inventing a value
+at the gap makes every downstream theorem quietly weaker than it reads. A value supplied only
+to satisfy the engine (a graph for a total sort, a helper arm off the domain) is invented, and
+is not excused by a comment; state the fact on the domain instead.
 
 **3. Alias what exists; declare bare only what is new.** A file that re-declares a symbol
 its import already provides creates a second entity that merely looks like the first.
