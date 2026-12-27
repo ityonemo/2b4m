@@ -5,8 +5,11 @@
 // about sequences, and the form every "finitely many of these suffice" argument reads.
 //
 // ℝ's point sets, its open sets and its covers are `std/real/metric/compact.b4m`'s at the
-// distance `|x - y|`, so what that file proves of covers holds here. A `RealSet` is opaque: it
-// is known by its members, and the theorem is about any set whose members are those of `[a, b]`.
+// distance `|x - y|`, so what that file proves of covers holds here. A `RealSet` is known by its
+// members: sets with the same members are equal, and the reals satisfying a formula form a set. From those two assumptions the
+// set algebra, the neighbourhoods, the interior and the closure are defined, and `RealSetsAreATopology`
+// makes ℝ's sets a topological space whose open sets are ℝ's, so `std/topology.b4m` holds of them.
+// The theorem is about any set whose members are those of `[a, b]`.
 //
 // The proof is an instance of `aLocalPropertyHoldsOnTheInterval`: "finitely many members of the
 // cover reach every point of `[low, high]`" joins across a shared endpoint, by joining the two
@@ -14,9 +17,16 @@
 
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
+
+// the models below name each symbol at the sub-theory that declares it
+
 theory metric <<< "std/real/metric.b4m"
 theory open <<< "std/real/metric/open.b4m"
 theory compact <<< "std/real/metric/compact.b4m"
+theory metric_topology <<< "std/real/metric/topology.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory topology <<< "std/topology.b4m"
 
 sort Nat = peano.Nat
 sort Real = real.Real
@@ -83,6 +93,64 @@ axiom sequenceFromSpec(spec(Nat, RealSet)):
   (forall i: Nat; exists A: RealSet; spec(i, A) and (forall A2: RealSet; spec(i, A2) -> A = A2)) ->
   (exists s: RealSetSeq; forall i: Nat; spec(i, at(s, i)))
 
+// Sets of reals with the same members are equal.
+axiom realSetsWithTheSameMembersAreEqual:
+  forall A, B: RealSet; (forall x: Real; member(x, A) iff member(x, B)) -> A = B
+
+// The reals satisfying a formula form a set.
+axiom aRealSetOfAGivenSpecificationExists(specification(Real)):
+  exists A: RealSet; forall x: Real; member(x, A) iff specification(x)
+
+// the set algebra, each operation read by `member`
+
+oper union(A: RealSet, B: RealSet) => RealSet:
+  forall x: Real; member(x, union(A, B)) iff (member(x, A) or member(x, B)).
+  existence: theUnionExists,
+  uniqueness: theUnionIsDetermined
+oper intersection(A: RealSet, B: RealSet) => RealSet:
+  forall x: Real; member(x, intersection(A, B)) iff (member(x, A) and member(x, B)).
+  existence: theIntersectionExists,
+  uniqueness: theIntersectionIsDetermined
+oper difference(A: RealSet, B: RealSet) => RealSet:
+  forall x: Real; member(x, difference(A, B)) iff (member(x, A) and (not member(x, B))).
+  existence: theDifferenceExists,
+  uniqueness: theDifferenceIsDetermined
+oper complement(A: RealSet) => RealSet:
+  forall x: Real; member(x, complement(A)) iff (not member(x, A)).
+  existence: theComplementExists,
+  uniqueness: theComplementIsDetermined
+oper singleton(z: Real) => RealSet:
+  forall x: Real; member(x, singleton(z)) iff x = z.
+  existence: theSingletonExists,
+  uniqueness: theSingletonIsDetermined
+
+const EMPTY_SET: RealSet:
+  forall x: Real; not member(x, EMPTY_SET).
+  existence: theEmptySetExists,
+  uniqueness: theEmptySetIsDetermined
+const WHOLE_SPACE: RealSet = complement(EMPTY_SET)
+
+// `Neighbourhood` is a NEIGHBOURHOOD of `x`: an open set about `x` lies inside it.
+
+pred isNeighbourhood(Neighbourhood: RealSet, x: Real) iff
+  (exists OpenSet: RealSet;
+     isOpen(OpenSet) and
+     member(x, OpenSet) and
+     (forall y: Real; member(y, OpenSet) -> member(y, Neighbourhood)))
+
+// The INTERIOR of `A`: the points of which `A` is a neighbourhood.
+
+oper interior(A: RealSet) => RealSet:
+  forall x: Real; member(x, interior(A)) iff isNeighbourhood(A, x).
+  existence: theInteriorExists,
+  uniqueness: theInteriorIsDetermined
+
+// The CLOSURE of `A`: the complement of the interior of the complement.
+
+oper closure(A: RealSet) => RealSet = complement(interior(complement(A)))
+
+pred isClosed(A: RealSet) iff isOpen(complement(A))
+
 // What this file proves:
 
 intheory heineBorelTheorem
@@ -127,6 +195,830 @@ model RealHasCompactSetLists {
   compact.PointSetsAreACompactTopology@subsets.setSeqSingleton <- aRealSetListOfOneExists
   compact.PointSetsAreACompactTopology@subsets.setSeqConcat <- aRealSetListsConcatenate
 }
+
+// ℝ's sets are the metric point sets at the distance `|x - y|`, with the set algebra, the
+// neighbourhoods, the interior and the closure the metric topology reads off their members.
+model RealSetsAreAPointSetTopology {
+  metric.Point: Real
+  metric.dist: dist
+  open.PointSet: RealSet
+  open.member: member
+  open.isOpen: isOpen
+  open.isOpen <- isOpen
+  open.pointSetsWithTheSameMembersAreEqual <- realSetsWithTheSameMembersAreEqual
+  open.thePointsWithinARadiusFormASet <- aRealSetOfThePointsWithinARadiusExists
+  metric_topology.EMPTY_SET: EMPTY_SET
+  metric_topology.union: union
+  metric_topology.intersection: intersection
+  metric_topology.difference: difference
+  metric_topology.complement: complement
+  metric_topology.singleton: singleton
+  metric_topology.unionMember <- definition(union)
+  metric_topology.intersectionMember <- definition(intersection)
+  metric_topology.differenceMember <- definition(difference)
+  metric_topology.complementMember <- definition(complement)
+  metric_topology.emptySetMember <- definition(EMPTY_SET)
+  metric_topology.singletonMember <- definition(singleton)
+  metric_topology.setFromPredicate <- aRealSetOfAGivenSpecificationExists
+  metric_topology.isNeighbourhood <- isNeighbourhood
+  metric_topology.interior <- interior
+  metric_topology.closure <- closure
+  metric_topology.isClosed <- isClosed
+  metric_topology.WHOLE_SPACE <- WHOLE_SPACE
+}
+
+// ℝ's sets form a set algebra and a topological space whose open sets are the open sets of ℝ.
+model RealSetsAreATopology {
+  element.Element: Real
+  set.Set: RealSet
+  set.member: member
+  set.EMPTY_SET: EMPTY_SET
+  set.union: union
+  set.intersection: intersection
+  set.difference: difference
+  set.complement: complement
+  set.singleton: singleton
+  set.unionMember <- definition(union)
+  set.intersectionMember <- definition(intersection)
+  set.differenceMember <- definition(difference)
+  set.complementMember <- definition(complement)
+  set.emptySetMember <- definition(EMPTY_SET)
+  set.singletonMember <- definition(singleton)
+  set.setFromPredicate <- aRealSetOfAGivenSpecificationExists
+  set.extensionality <- realSetsWithEachInTheOtherAreEqual
+  topology.Element: Real
+  topology.Set: RealSet
+  topology.member: member
+  topology.EMPTY_SET: EMPTY_SET
+  topology.union: union
+  topology.intersection: intersection
+  topology.complement: complement
+  topology.singleton: singleton
+  topology.isOpen: isOpen
+  topology.isClosed <- isClosed
+  topology.isNeighbourhood <- isNeighbourhood
+  topology.interior <- interior
+  topology.closure <- closure
+  topology.WHOLE_SPACE <- WHOLE_SPACE
+  topology.theWholeSpaceIsOpen <- theWholeSpaceOfRealsIsOpen
+  topology.openSetsMeetInAnOpenSet <- openRealSetsMeetInAnOpenSet
+  topology.aLocallyOpenSetIsOpen <- aLocallyOpenRealSetIsOpen
+}
+
+// The reals within a radius of a real form a set.
+lemma aRealSetOfThePointsWithinARadiusExists:
+  forall y: Real; forall r: Real; exists A: RealSet; forall x: Real;
+    member(x, A) iff lessThan(dist(x, y), r)
+proof
+  @generalize-y |
+    fix y: Real {
+      @generalize-r |
+        fix r: Real {
+          @conclusion-the-set-exists |
+            exists A: RealSet; forall x: Real; member(x, A) iff lessThan(dist(x, y), r)
+            [using instantiation aRealSetOfAGivenSpecificationExists(
+              (fun x: Real => lessThan(dist(x, y), r)))]
+        }
+      @discharge-r |
+        forall r: Real; exists A: RealSet; forall x: Real; member(x, A) iff lessThan(dist(x, y), r)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall y: Real; forall r: Real; exists A: RealSet; forall x: Real;
+      member(x, A) iff lessThan(dist(x, y), r)
+    [by generalize generalize-y]
+qed
+
+// The whole space of reals is open.
+lemma theWholeSpaceOfRealsIsOpen: isOpen(WHOLE_SPACE)
+proof
+  @conclusion |
+    isOpen(WHOLE_SPACE)
+    [using model(RealSetsAreAPointSetTopology) metric_topology.theWholeSpaceIsOpen]
+qed
+
+// Sets of reals that each lie in the other are equal.
+lemma realSetsWithEachInTheOtherAreEqual:
+  forall A, B: RealSet;
+    (forall x: Real; member(x, A) -> member(x, B)) ->
+    (forall x: Real; member(x, B) -> member(x, A)) ->
+    A = B
+proof
+  @conclusion |
+    forall A, B: RealSet;
+      (forall x: Real; member(x, A) -> member(x, B)) ->
+      (forall x: Real; member(x, B) -> member(x, A)) ->
+      A = B
+    [using model(RealSetsAreAPointSetTopology) metric_topology.extensionality]
+qed
+
+// Two open sets of reals meet in an open set.
+lemma openRealSetsMeetInAnOpenSet:
+  forall A, B: RealSet; isOpen(A) -> isOpen(B) -> isOpen(intersection(A, B))
+proof
+  @conclusion |
+    forall A, B: RealSet; isOpen(A) -> isOpen(B) -> isOpen(intersection(A, B))
+    [using model(RealSetsAreAPointSetTopology) metric_topology.openSetsMeetInAnOpenSet]
+qed
+
+// A set of reals holding an open set about each of its points is open.
+lemma aLocallyOpenRealSetIsOpen:
+  forall A: RealSet;
+    (forall x: Real;
+       member(x, A) ->
+       exists OpenSet: RealSet;
+         isOpen(OpenSet) and
+         member(x, OpenSet) and
+         (forall y: Real; member(y, OpenSet) -> member(y, A))) ->
+    isOpen(A)
+proof
+  @conclusion |
+    forall A: RealSet;
+      (forall x: Real;
+         member(x, A) ->
+         exists OpenSet: RealSet;
+           isOpen(OpenSet) and
+           member(x, OpenSet) and
+           (forall y: Real; member(y, OpenSet) -> member(y, A))) ->
+      isOpen(A)
+    [using model(RealSetsAreAPointSetTopology) metric_topology.aLocallyOpenSetIsOpen]
+qed
+
+lemma theEmptySetExists: exists Y: RealSet; forall x: Real; not member(x, Y)
+proof
+  @the-set-exists |
+    exists Y: RealSet; forall x: Real; member(x, Y) iff (x != x)
+    [using instantiation aRealSetOfAGivenSpecificationExists((fun x: Real => x != x))]
+  @with-empty-set-y |
+    unpack Y: RealSet from the-set-exists {
+      @y-described |
+        forall x: Real; member(x, Y) iff (x != x)
+        [by hypothesis with-empty-set-y]
+      @generalize-x |
+        fix x: Real {
+          @y-at-x |
+            member(x, Y) iff (x != x)
+            [using specialize y-described(x)]
+          @x-equals-x |
+            x = x
+            [by reflexivity]
+          @conclusion-x-is-not-in-y |
+            not member(x, Y)
+            [using tautology y-at-x x-equals-x]
+        }
+      @discharge-x |
+        forall x: Real; not member(x, Y)
+        [by generalize generalize-x]
+      @conclusion-the-empty-set-exists |
+        exists Y2: RealSet; forall x: Real; not member(x, Y2)
+        [by witness(Y) discharge-x]
+    }
+  @conclusion |
+    exists Y: RealSet; forall x: Real; not member(x, Y)
+    [by unpacked with-empty-set-y]
+qed
+
+lemma theEmptySetIsDetermined:
+  forall Y: RealSet; forall Y2: RealSet;
+    (forall x: Real; not member(x, Y)) -> (forall x: Real; not member(x, Y2)) -> Y = Y2
+proof
+  @generalize-y |
+    fix Y: RealSet {
+      @generalize-y2 |
+        fix Y2: RealSet {
+          @given-y-is-empty |
+            assume forall x: Real; not member(x, Y) {
+              @y-is-empty |
+                forall x: Real; not member(x, Y)
+                [by hypothesis given-y-is-empty]
+              @given-y2-is-empty |
+                assume forall x: Real; not member(x, Y2) {
+                  @y2-is-empty |
+                    forall x: Real; not member(x, Y2)
+                    [by hypothesis given-y2-is-empty]
+                  @generalize-x |
+                    fix x: Real {
+                      @y-lacks-x |
+                        not member(x, Y)
+                        [using specialize y-is-empty(x)]
+                      @y2-lacks-x |
+                        not member(x, Y2)
+                        [using specialize y2-is-empty(x)]
+                      @conclusion-the-members-agree |
+                        member(x, Y) iff member(x, Y2)
+                        [using tautology y-lacks-x y2-lacks-x]
+                    }
+                  @discharge-x |
+                    forall x: Real; member(x, Y) iff member(x, Y2)
+                    [by generalize generalize-x]
+                  @conclusion-the-sets-are-equal |
+                    Y = Y2
+                    [using specialize realSetsWithTheSameMembersAreEqual(Y, Y2) discharge-x]
+                }
+              @y2-is-empty-implies-equal |
+                (forall x: Real; not member(x, Y2)) -> Y = Y2
+                [by discharge given-y2-is-empty]
+            }
+          @y-is-empty-implies-equal |
+            (forall x: Real; not member(x, Y)) -> (forall x: Real; not member(x, Y2)) -> Y = Y2
+            [by discharge given-y-is-empty]
+        }
+      @discharge-y2 |
+        forall Y2: RealSet;
+          (forall x: Real; not member(x, Y)) -> (forall x: Real; not member(x, Y2)) -> Y = Y2
+        [by generalize generalize-y2]
+    }
+  @conclusion |
+    forall Y: RealSet; forall Y2: RealSet;
+      (forall x: Real; not member(x, Y)) -> (forall x: Real; not member(x, Y2)) -> Y = Y2
+    [by generalize generalize-y]
+qed
+
+lemma theUnionExists:
+  forall A: RealSet; forall B: RealSet; exists Y: RealSet; forall x: Real;
+    member(x, Y) iff (member(x, A) or member(x, B))
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @conclusion-the-set-exists |
+            exists Y: RealSet; forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))
+            [using instantiation aRealSetOfAGivenSpecificationExists(
+              (fun x: Real => member(x, A) or member(x, B)))]
+        }
+      @discharge-b |
+        forall B: RealSet; exists Y: RealSet; forall x: Real;
+          member(x, Y) iff (member(x, A) or member(x, B))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B: RealSet; exists Y: RealSet; forall x: Real;
+      member(x, Y) iff (member(x, A) or member(x, B))
+    [by generalize generalize-a]
+qed
+
+lemma theUnionIsDetermined:
+  forall A: RealSet; forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+    (forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))) ->
+    (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) ->
+    Y = Y2
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @generalize-y |
+            fix Y: RealSet {
+              @generalize-y2 |
+                fix Y2: RealSet {
+                  @given-y-described |
+                    assume forall x: Real; member(x, Y) iff (member(x, A) or member(x, B)) {
+                      @y-described |
+                        forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))
+                        [by hypothesis given-y-described]
+                      @given-y2-described |
+                        assume forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B)) {
+                          @y2-described |
+                            forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))
+                            [by hypothesis given-y2-described]
+                          @generalize-x |
+                            fix x: Real {
+                              @y-at-x |
+                                member(x, Y) iff (member(x, A) or member(x, B))
+                                [using specialize y-described(x)]
+                              @y2-at-x |
+                                member(x, Y2) iff (member(x, A) or member(x, B))
+                                [using specialize y2-described(x)]
+                              @conclusion-the-members-agree |
+                                member(x, Y) iff member(x, Y2)
+                                [using tautology y-at-x y2-at-x]
+                            }
+                          @discharge-x |
+                            forall x: Real; member(x, Y) iff member(x, Y2)
+                            [by generalize generalize-x]
+                          @conclusion-the-sets-are-equal |
+                            Y = Y2
+                            [using specialize realSetsWithTheSameMembersAreEqual(Y, Y2) discharge-x]
+                        }
+                      @y2-described-implies-equal |
+                        (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) -> Y = Y2
+                        [by discharge given-y2-described]
+                    }
+                  @y-described-implies-equal |
+                    (forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))) ->
+                    (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) ->
+                    Y = Y2
+                    [by discharge given-y-described]
+                }
+              @discharge-y2 |
+                forall Y2: RealSet;
+                  (forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))) ->
+                  (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) ->
+                  Y = Y2
+                [by generalize generalize-y2]
+            }
+          @discharge-y |
+            forall Y: RealSet; forall Y2: RealSet;
+              (forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))) ->
+              (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) ->
+              Y = Y2
+            [by generalize generalize-y]
+        }
+      @discharge-b |
+        forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+          (forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))) ->
+          (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) ->
+          Y = Y2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+      (forall x: Real; member(x, Y) iff (member(x, A) or member(x, B))) ->
+      (forall x: Real; member(x, Y2) iff (member(x, A) or member(x, B))) ->
+      Y = Y2
+    [by generalize generalize-a]
+qed
+
+lemma theIntersectionExists:
+  forall A: RealSet; forall B: RealSet; exists Y: RealSet; forall x: Real;
+    member(x, Y) iff (member(x, A) and member(x, B))
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @conclusion-the-set-exists |
+            exists Y: RealSet; forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))
+            [using instantiation aRealSetOfAGivenSpecificationExists(
+              (fun x: Real => member(x, A) and member(x, B)))]
+        }
+      @discharge-b |
+        forall B: RealSet; exists Y: RealSet; forall x: Real;
+          member(x, Y) iff (member(x, A) and member(x, B))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B: RealSet; exists Y: RealSet; forall x: Real;
+      member(x, Y) iff (member(x, A) and member(x, B))
+    [by generalize generalize-a]
+qed
+
+lemma theIntersectionIsDetermined:
+  forall A: RealSet; forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+    (forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))) ->
+    (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+    Y = Y2
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @generalize-y |
+            fix Y: RealSet {
+              @generalize-y2 |
+                fix Y2: RealSet {
+                  @given-y-described |
+                    assume forall x: Real; member(x, Y) iff (member(x, A) and member(x, B)) {
+                      @y-described |
+                        forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))
+                        [by hypothesis given-y-described]
+                      @given-y2-described |
+                        assume forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B)) {
+                          @y2-described |
+                            forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))
+                            [by hypothesis given-y2-described]
+                          @generalize-x |
+                            fix x: Real {
+                              @y-at-x |
+                                member(x, Y) iff (member(x, A) and member(x, B))
+                                [using specialize y-described(x)]
+                              @y2-at-x |
+                                member(x, Y2) iff (member(x, A) and member(x, B))
+                                [using specialize y2-described(x)]
+                              @conclusion-the-members-agree |
+                                member(x, Y) iff member(x, Y2)
+                                [using tautology y-at-x y2-at-x]
+                            }
+                          @discharge-x |
+                            forall x: Real; member(x, Y) iff member(x, Y2)
+                            [by generalize generalize-x]
+                          @conclusion-the-sets-are-equal |
+                            Y = Y2
+                            [using specialize realSetsWithTheSameMembersAreEqual(Y, Y2) discharge-x]
+                        }
+                      @y2-described-implies-equal |
+                        (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+                        Y = Y2
+                        [by discharge given-y2-described]
+                    }
+                  @y-described-implies-equal |
+                    (forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))) ->
+                    (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+                    Y = Y2
+                    [by discharge given-y-described]
+                }
+              @discharge-y2 |
+                forall Y2: RealSet;
+                  (forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))) ->
+                  (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+                  Y = Y2
+                [by generalize generalize-y2]
+            }
+          @discharge-y |
+            forall Y: RealSet; forall Y2: RealSet;
+              (forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))) ->
+              (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+              Y = Y2
+            [by generalize generalize-y]
+        }
+      @discharge-b |
+        forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+          (forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))) ->
+          (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+          Y = Y2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+      (forall x: Real; member(x, Y) iff (member(x, A) and member(x, B))) ->
+      (forall x: Real; member(x, Y2) iff (member(x, A) and member(x, B))) ->
+      Y = Y2
+    [by generalize generalize-a]
+qed
+
+lemma theDifferenceExists:
+  forall A: RealSet; forall B: RealSet; exists Y: RealSet; forall x: Real;
+    member(x, Y) iff (member(x, A) and (not member(x, B)))
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @conclusion-the-set-exists |
+            exists Y: RealSet; forall x: Real;
+              member(x, Y) iff (member(x, A) and (not member(x, B)))
+            [using instantiation aRealSetOfAGivenSpecificationExists(
+              (fun x: Real => member(x, A) and (not member(x, B))))]
+        }
+      @discharge-b |
+        forall B: RealSet; exists Y: RealSet; forall x: Real;
+          member(x, Y) iff (member(x, A) and (not member(x, B)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B: RealSet; exists Y: RealSet; forall x: Real;
+      member(x, Y) iff (member(x, A) and (not member(x, B)))
+    [by generalize generalize-a]
+qed
+
+lemma theDifferenceIsDetermined:
+  forall A: RealSet; forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+    (forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))) ->
+    (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+    Y = Y2
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @generalize-y |
+            fix Y: RealSet {
+              @generalize-y2 |
+                fix Y2: RealSet {
+                  @given-y-described |
+                    assume forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B))) {
+                      @y-described |
+                        forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))
+                        [by hypothesis given-y-described]
+                      @given-y2-described |
+                        assume forall x: Real;
+                            member(x, Y2) iff (member(x, A) and (not member(x, B))) {
+                          @y2-described |
+                            forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))
+                            [by hypothesis given-y2-described]
+                          @generalize-x |
+                            fix x: Real {
+                              @y-at-x |
+                                member(x, Y) iff (member(x, A) and (not member(x, B)))
+                                [using specialize y-described(x)]
+                              @y2-at-x |
+                                member(x, Y2) iff (member(x, A) and (not member(x, B)))
+                                [using specialize y2-described(x)]
+                              @conclusion-the-members-agree |
+                                member(x, Y) iff member(x, Y2)
+                                [using tautology y-at-x y2-at-x]
+                            }
+                          @discharge-x |
+                            forall x: Real; member(x, Y) iff member(x, Y2)
+                            [by generalize generalize-x]
+                          @conclusion-the-sets-are-equal |
+                            Y = Y2
+                            [using specialize realSetsWithTheSameMembersAreEqual(Y, Y2) discharge-x]
+                        }
+                      @y2-described-implies-equal |
+                        (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+                        Y = Y2
+                        [by discharge given-y2-described]
+                    }
+                  @y-described-implies-equal |
+                    (forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))) ->
+                    (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+                    Y = Y2
+                    [by discharge given-y-described]
+                }
+              @discharge-y2 |
+                forall Y2: RealSet;
+                  (forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))) ->
+                  (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+                  Y = Y2
+                [by generalize generalize-y2]
+            }
+          @discharge-y |
+            forall Y: RealSet; forall Y2: RealSet;
+              (forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))) ->
+              (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+              Y = Y2
+            [by generalize generalize-y]
+        }
+      @discharge-b |
+        forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+          (forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))) ->
+          (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+          Y = Y2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B: RealSet; forall Y: RealSet; forall Y2: RealSet;
+      (forall x: Real; member(x, Y) iff (member(x, A) and (not member(x, B)))) ->
+      (forall x: Real; member(x, Y2) iff (member(x, A) and (not member(x, B)))) ->
+      Y = Y2
+    [by generalize generalize-a]
+qed
+
+lemma theComplementExists:
+  forall A: RealSet; exists Y: RealSet; forall x: Real; member(x, Y) iff (not member(x, A))
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @conclusion-the-set-exists |
+        exists Y: RealSet; forall x: Real; member(x, Y) iff (not member(x, A))
+        [using instantiation aRealSetOfAGivenSpecificationExists((fun x: Real => not member(x, A)))]
+    }
+  @conclusion |
+    forall A: RealSet; exists Y: RealSet; forall x: Real; member(x, Y) iff (not member(x, A))
+    [by generalize generalize-a]
+qed
+
+lemma theComplementIsDetermined:
+  forall A: RealSet; forall Y: RealSet; forall Y2: RealSet;
+    (forall x: Real; member(x, Y) iff (not member(x, A))) ->
+    (forall x: Real; member(x, Y2) iff (not member(x, A))) ->
+    Y = Y2
+proof
+  @generalize-a |
+    fix A: RealSet {
+      @generalize-y |
+        fix Y: RealSet {
+          @generalize-y2 |
+            fix Y2: RealSet {
+              @given-y-described |
+                assume forall x: Real; member(x, Y) iff (not member(x, A)) {
+                  @y-described |
+                    forall x: Real; member(x, Y) iff (not member(x, A))
+                    [by hypothesis given-y-described]
+                  @given-y2-described |
+                    assume forall x: Real; member(x, Y2) iff (not member(x, A)) {
+                      @y2-described |
+                        forall x: Real; member(x, Y2) iff (not member(x, A))
+                        [by hypothesis given-y2-described]
+                      @generalize-x |
+                        fix x: Real {
+                          @y-at-x |
+                            member(x, Y) iff (not member(x, A))
+                            [using specialize y-described(x)]
+                          @y2-at-x |
+                            member(x, Y2) iff (not member(x, A))
+                            [using specialize y2-described(x)]
+                          @conclusion-the-members-agree |
+                            member(x, Y) iff member(x, Y2)
+                            [using tautology y-at-x y2-at-x]
+                        }
+                      @discharge-x |
+                        forall x: Real; member(x, Y) iff member(x, Y2)
+                        [by generalize generalize-x]
+                      @conclusion-the-sets-are-equal |
+                        Y = Y2
+                        [using specialize realSetsWithTheSameMembersAreEqual(Y, Y2) discharge-x]
+                    }
+                  @y2-described-implies-equal |
+                    (forall x: Real; member(x, Y2) iff (not member(x, A))) -> Y = Y2
+                    [by discharge given-y2-described]
+                }
+              @y-described-implies-equal |
+                (forall x: Real; member(x, Y) iff (not member(x, A))) ->
+                (forall x: Real; member(x, Y2) iff (not member(x, A))) ->
+                Y = Y2
+                [by discharge given-y-described]
+            }
+          @discharge-y2 |
+            forall Y2: RealSet;
+              (forall x: Real; member(x, Y) iff (not member(x, A))) ->
+              (forall x: Real; member(x, Y2) iff (not member(x, A))) ->
+              Y = Y2
+            [by generalize generalize-y2]
+        }
+      @discharge-y |
+        forall Y: RealSet; forall Y2: RealSet;
+          (forall x: Real; member(x, Y) iff (not member(x, A))) ->
+          (forall x: Real; member(x, Y2) iff (not member(x, A))) ->
+          Y = Y2
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall A: RealSet; forall Y: RealSet; forall Y2: RealSet;
+      (forall x: Real; member(x, Y) iff (not member(x, A))) ->
+      (forall x: Real; member(x, Y2) iff (not member(x, A))) ->
+      Y = Y2
+    [by generalize generalize-a]
+qed
+
+lemma theSingletonExists:
+  forall z: Real; exists Y: RealSet; forall x: Real; member(x, Y) iff (x = z)
+proof
+  @generalize-z |
+    fix z: Real {
+      @conclusion-the-set-exists |
+        exists Y: RealSet; forall x: Real; member(x, Y) iff (x = z)
+        [using instantiation aRealSetOfAGivenSpecificationExists((fun x: Real => x = z))]
+    }
+  @conclusion |
+    forall z: Real; exists Y: RealSet; forall x: Real; member(x, Y) iff (x = z)
+    [by generalize generalize-z]
+qed
+
+lemma theSingletonIsDetermined:
+  forall z: Real; forall Y: RealSet; forall Y2: RealSet;
+    (forall x: Real; member(x, Y) iff (x = z)) ->
+    (forall x: Real; member(x, Y2) iff (x = z)) ->
+    Y = Y2
+proof
+  @generalize-z |
+    fix z: Real {
+      @generalize-y |
+        fix Y: RealSet {
+          @generalize-y2 |
+            fix Y2: RealSet {
+              @given-y-described |
+                assume forall x: Real; member(x, Y) iff (x = z) {
+                  @y-described |
+                    forall x: Real; member(x, Y) iff (x = z)
+                    [by hypothesis given-y-described]
+                  @given-y2-described |
+                    assume forall x: Real; member(x, Y2) iff (x = z) {
+                      @y2-described |
+                        forall x: Real; member(x, Y2) iff (x = z)
+                        [by hypothesis given-y2-described]
+                      @generalize-x |
+                        fix x: Real {
+                          @y-at-x |
+                            member(x, Y) iff (x = z)
+                            [using specialize y-described(x)]
+                          @y2-at-x |
+                            member(x, Y2) iff (x = z)
+                            [using specialize y2-described(x)]
+                          @conclusion-the-members-agree |
+                            member(x, Y) iff member(x, Y2)
+                            [using tautology y-at-x y2-at-x]
+                        }
+                      @discharge-x |
+                        forall x: Real; member(x, Y) iff member(x, Y2)
+                        [by generalize generalize-x]
+                      @conclusion-the-sets-are-equal |
+                        Y = Y2
+                        [using specialize realSetsWithTheSameMembersAreEqual(Y, Y2) discharge-x]
+                    }
+                  @y2-described-implies-equal |
+                    (forall x: Real; member(x, Y2) iff (x = z)) -> Y = Y2
+                    [by discharge given-y2-described]
+                }
+              @y-described-implies-equal |
+                (forall x: Real; member(x, Y) iff (x = z)) ->
+                (forall x: Real; member(x, Y2) iff (x = z)) ->
+                Y = Y2
+                [by discharge given-y-described]
+            }
+          @discharge-y2 |
+            forall Y2: RealSet;
+              (forall x: Real; member(x, Y) iff (x = z)) ->
+              (forall x: Real; member(x, Y2) iff (x = z)) ->
+              Y = Y2
+            [by generalize generalize-y2]
+        }
+      @discharge-y |
+        forall Y: RealSet; forall Y2: RealSet;
+          (forall x: Real; member(x, Y) iff (x = z)) ->
+          (forall x: Real; member(x, Y2) iff (x = z)) ->
+          Y = Y2
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall z: Real; forall Y: RealSet; forall Y2: RealSet;
+      (forall x: Real; member(x, Y) iff (x = z)) ->
+      (forall x: Real; member(x, Y2) iff (x = z)) ->
+      Y = Y2
+    [by generalize generalize-z]
+qed
+
+// The interior is the set comprehension of the points having the set as x neighbourhood.
+lemma theInteriorExists:
+  forall A: RealSet; exists B: RealSet; forall x: Real; member(x, B) iff isNeighbourhood(A, x)
+proof
+  @generalize-set-a |
+    fix A: RealSet {
+      @conclusion-the-set-exists |
+        exists B: RealSet; forall x: Real; member(x, B) iff isNeighbourhood(A, x)
+        [using instantiation aRealSetOfAGivenSpecificationExists(
+          (fun x: Real => isNeighbourhood(A, x)))]
+    }
+  @conclusion |
+    forall A: RealSet; exists B: RealSet; forall x: Real; member(x, B) iff isNeighbourhood(A, x)
+    [by generalize generalize-set-a]
+qed
+
+// Two sets with the members of the interior are equal.
+lemma theInteriorIsDetermined:
+  forall A: RealSet; forall B, B2: RealSet;
+    (forall x: Real; member(x, B) iff isNeighbourhood(A, x)) ->
+    (forall x: Real; member(x, B2) iff isNeighbourhood(A, x)) ->
+    B = B2
+proof
+  @generalize-set-a |
+    fix A: RealSet {
+      @generalize-b |
+        fix B: RealSet {
+          @generalize-b2 |
+            fix B2: RealSet {
+              @given-b-described |
+                assume forall x: Real; member(x, B) iff isNeighbourhood(A, x) {
+                  @b-described |
+                    forall x: Real; member(x, B) iff isNeighbourhood(A, x)
+                    [by hypothesis given-b-described]
+                  @given-b2-described |
+                    assume forall x: Real; member(x, B2) iff isNeighbourhood(A, x) {
+                      @b2-described |
+                        forall x: Real; member(x, B2) iff isNeighbourhood(A, x)
+                        [by hypothesis given-b2-described]
+                      @generalize-x |
+                        fix x: Real {
+                          @b-at-x |
+                            member(x, B) iff isNeighbourhood(A, x)
+                            [using specialize b-described(x)]
+                          @b2-at-x |
+                            member(x, B2) iff isNeighbourhood(A, x)
+                            [using specialize b2-described(x)]
+                          @conclusion-the-members-agree |
+                            member(x, B) iff member(x, B2)
+                            [using tautology b-at-x b2-at-x]
+                        }
+                      @discharge-x |
+                        forall x: Real; member(x, B) iff member(x, B2)
+                        [by generalize generalize-x]
+                      @conclusion-the-sets-are-equal |
+                        B = B2
+                        [using specialize realSetsWithTheSameMembersAreEqual(B, B2) discharge-x]
+                    }
+                  @b2-described-implies-equal |
+                    (forall x: Real; member(x, B2) iff isNeighbourhood(A, x)) -> B = B2
+                    [by discharge given-b2-described]
+                }
+              @b-described-implies-equal |
+                (forall x: Real; member(x, B) iff isNeighbourhood(A, x)) ->
+                (forall x: Real; member(x, B2) iff isNeighbourhood(A, x)) ->
+                B = B2
+                [by discharge given-b-described]
+            }
+          @discharge-b2 |
+            forall B2: RealSet;
+              (forall x: Real; member(x, B) iff isNeighbourhood(A, x)) ->
+              (forall x: Real; member(x, B2) iff isNeighbourhood(A, x)) ->
+              B = B2
+            [by generalize generalize-b2]
+        }
+      @discharge-b |
+        forall B, B2: RealSet;
+          (forall x: Real; member(x, B) iff isNeighbourhood(A, x)) ->
+          (forall x: Real; member(x, B2) iff isNeighbourhood(A, x)) ->
+          B = B2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: RealSet; forall B, B2: RealSet;
+      (forall x: Real; member(x, B) iff isNeighbourhood(A, x)) ->
+      (forall x: Real; member(x, B2) iff isNeighbourhood(A, x)) ->
+      B = B2
+    [by generalize generalize-set-a]
+qed
 
 // A one-entry list of sets exists.
 lemma aRealSetListOfOneExists: forall A: RealSet; exists s: RealSetSeq; at(s, ZERO_NAT) = A
