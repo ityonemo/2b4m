@@ -34,7 +34,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 | wave | entries |
 |---|---|
 | 1 | the ℝ/ℂ topology refactor; finite Galois theory; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory; the choice file |
-| 2 | measure and the Lebesgue integral; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 2 | measure and the Lebesgue integral; the gauge integral; the multivariate polynomials over a target ring; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
@@ -308,6 +308,14 @@ Immediately after wave 1. Depends on: nothing. Two quirks reported by the multiv
 
 - A `using simplify` step inside a file-local lemma that discharges a model's `<-` obligation passes `--fast` and fails strict, because strict reaches the lemma only when the model is used. This breaks the `--fast`/strict agreement in the direction that `--fast` accepts and strict rejects; the cheatsheet allows that asymmetry only for a theorem checked by name that never reaches a broken law. Decide whether a model's discharging lemmas are demanded by a file check even when nothing uses the model.
 - `[by definition X]` on a definition with parameters fails with "the axiom derives forall …". The working forms are `[using specialize definition(X)(args)]` for one clause, or `[by definition(k) X]` into a local step and then a specialize. Decide whether `by definition X` should accept the instantiated use or the error should say which form to write.
+
+## Then: std: the multivariate polynomials over a target ring, as a model of the coefficient-ring development
+
+Wave 2. Depends on: the multivariate remainder (evaluation is built). Unlocks: the pinned item "evaluation into an algebra and substitution of polynomials for variables" (`PINNED.md` 25).
+
+Direction (user, 2026-12-27): do not re-prove evaluation for a second ring. Build the polynomial algebra over a target ring B the way ℂ takes ℝ's exponential development: the evaluation development of `std/ring/polynomial/multivariate/` is equational (sums over a finite cover, products of monomial values, multiplicativity, the homomorphism), so a model sends the coefficient ring to B and the theorems transfer, and evaluation into an algebra over A is then the coefficientwise image of the polynomial along the ring map A → B (as `std/field/polynomial/map.b4m` does for one variable) followed by evaluation over B. Substitution is the case where B is a polynomial ring.
+
+Open questions to settle before building, each by a fixture: (1) `std/ring/polynomial/multivariate.b4m` declares its `Poly` and `Monomial` sorts with their existence axioms at one coefficient ring, so a second coefficient ring needs its own polynomial sort and its own axioms, or the theory is restated so that one declaration serves both (state which, and whether the axioms are domain-prescribed existence in the style already approved); (2) a model is module-level, so the point and the ring map are fixed constants at each instance, as `EVALUATION_POINT` is in `evaluation-homomorphism.b4m`; (3) the coefficientwise map of a multivariate polynomial along a ring map, with its commutation with sum, product and evaluation (the GRH row `MvPolynomial.map_bind₁`).
 
 ## Then: std: matrices acting on vectors
 
