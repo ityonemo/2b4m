@@ -1,0 +1,721 @@
+// std/field/polynomial/cyclotomic.b4m — the product of the linear factors X - root^j over the
+// exponents j up to n that are coprime to n.
+//
+// For a primitive n-th root of unity `root`, the polynomial `cyclotomicProduct(root, n, n)` is the
+// n-th cyclotomic polynomial: its roots are the primitive n-th roots, root^j for j coprime to n.
+// This file builds it by recursion on the exponent bound k, multiplying in the factor X - root^k
+// when k is coprime to n and the unit otherwise. The degree is `coprimeCountNat(n, k)`, the number of
+// exponents up to k coprime to n, so the cyclotomic polynomial of order n has the totient of n as
+// its degree; it is monic, and its zeros are exactly the powers root^j with j coprime to n.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory totient <<< "std/integer/totient.b4m"
+theory roots <<< "std/field/polynomial/roots.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ONE_FIELD = field_poly.ONE_FIELD
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper monomial = field_poly.monomial
+oper mul = field_poly.mul
+oper coeff = field_poly.coeff
+oper power = field_poly.power
+oper mulField = field.mul
+oper addNat = peano.add
+oper succNat = peano.succ
+oper prevNat = peano.prev
+oper gcdNat = peano.gcd
+oper coprimeCountNat = totient.coprimeCount
+oper coprimeIndicator = totient.coprimeIndicator
+oper linearPower = roots.linearPower
+oper totientNat = totient.totient
+
+macro linear(root) = field_poly.linear(root)
+
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred lessThanNat = peano.lessThan
+
+fact theProductsLeadingCoefficient = field_poly.theProductsLeadingCoefficient
+fact theProductVanishesAboveTheDegreeSum = field_poly.theProductVanishesAboveTheDegreeSum
+fact theLinearPolynomialVanishesAboveOne = field_poly.theLinearPolynomialVanishesAboveOne
+fact theLinearPolynomialLeadsWithOne = field_poly.theLinearPolynomialLeadsWithOne
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact monomialCoeffElsewhere = field_poly.monomialCoeffElsewhere
+fact lessThanIsStrictNat = peano.lessThanIsStrict
+fact aCoprimeSuccessorRaisesTheCountByOne = totient.aCoprimeSuccessorRaisesTheCountByOne
+fact aNonCoprimeSuccessorKeepsTheCount = totient.aNonCoprimeSuccessorKeepsTheCount
+fact aCoprimeIndicatorIsOneAtACoprimePair = totient.aCoprimeIndicatorIsOneAtACoprimePair
+fact aCoprimeIndicatorIsZeroAtAPairSharingAFactor = totient.aCoprimeIndicatorIsZeroAtAPairSharingAFactor
+fact aLinearPowerAtZeroIsTheUnit = roots.aLinearPowerAtZeroIsTheUnit
+fact aLinearPowerAtOneIsTheLinearFactor = roots.aLinearPowerAtOneIsTheLinearFactor
+fact theTotientIsTheCoprimeCountUpToItself = totient.theTotientIsTheCoprimeCountUpToItself
+fact mulOneRightField = field.mulOneRight
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact inductionNat = peano.induction
+
+// The factor at the exponent j: X - root^j when j is coprime to n, and the unit otherwise.
+
+oper cyclotomicFactor(root: Field, n: Nat, j: Nat) => Poly =
+  linearPower(coprimeIndicator(j, n), power(root, j))
+
+// The product of the factors at the exponents 1, ..., k.
+
+oper cyclotomicProduct(root: Field, n: Nat, k: Nat) => Poly:
+  cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT);
+  cyclotomicProduct(root, n, k) =
+      mul(cyclotomicFactor(root, n, k), cyclotomicProduct(root, n, prevNat(k)))
+    when k != ZERO_NAT.
+  termination(peano): _, {cyclotomicProductIsGrounded, cyclotomicProductGrounded}
+
+// What this file proves:
+
+intheory theCyclotomicProductIsMonicOfTheCoprimeCount
+intheory theCyclotomicPolynomialAndItsExpansionHaveTheExpectedDegrees
+
+lemma cyclotomicProductIsGrounded:
+  forall root: Field; forall n: Nat; forall k: Nat; k != ZERO_NAT -> cyclotomicProductGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      cyclotomicProductGrounded(k) iff
+      (cyclotomicProductGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition cyclotomicProductGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> cyclotomicProductGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => cyclotomicProductGrounded(index))) the-generated-clause]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @conclusion-grounded-at-k |
+                k != ZERO_NAT -> cyclotomicProductGrounded(k)
+                [using specialize grounded(k)]
+            }
+          @discharge-k |
+            forall k: Nat; k != ZERO_NAT -> cyclotomicProductGrounded(k)
+            [by generalize generalize-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat; k != ZERO_NAT -> cyclotomicProductGrounded(k)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall k: Nat; k != ZERO_NAT -> cyclotomicProductGrounded(k)
+    [by generalize generalize-root]
+qed
+
+// The recursion arm, read at the successor.
+lemma aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor:
+  forall root: Field; forall n: Nat; forall k: Nat;
+    cyclotomicProduct(root, n, succNat(k)) =
+      mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+proof
+  @the-clause |
+    forall root: Field; forall n: Nat; forall k: Nat;
+      k != ZERO_NAT ->
+      cyclotomicProduct(root, n, k) =
+        mul(cyclotomicFactor(root, n, k), cyclotomicProduct(root, n, prevNat(k)))
+    [by definition(1) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNotZeroNat(k)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevOfSuccIsIdentityNat(k)]
+              @the-recursion-arm |
+                cyclotomicProduct(root, n, succNat(k)) =
+                  mul(cyclotomicFactor(root, n, succNat(k)),
+                    cyclotomicProduct(root, n, prevNat(succNat(k))))
+                [using specialize the-clause(root, n, succNat(k)) the-successor-is-nonzero]
+              @conclusion-successor-product |
+                cyclotomicProduct(root, n, succNat(k)) =
+                  mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-k |
+            forall k: Nat;
+              cyclotomicProduct(root, n, succNat(k)) =
+                mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+            [by generalize generalize-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat;
+          cyclotomicProduct(root, n, succNat(k)) =
+            mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall k: Nat;
+      cyclotomicProduct(root, n, succNat(k)) =
+        mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+    [by generalize generalize-root]
+qed
+
+// A linear factor multiplied into a monic polynomial of degree c gives one of degree c + 1.
+lemma aLinearFactorRaisesAMonicPolynomialByOneDegree:
+  forall p: Poly; forall a: Field; forall degree_bound: Nat;
+    (hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD) ->
+    (hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) and
+     coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD)
+proof
+  @the-degree-bound-unfolds |
+    forall q: Poly; forall m: Nat;
+      hasDegreeAtMost(q, m) iff (forall i: Nat; lessThanNat(m, i) -> coeff(q, i) = ZERO_FIELD)
+    [by definition hasDegreeAtMost]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-a |
+        fix a: Field {
+          @generalize-degree-bound |
+            fix degree_bound: Nat {
+              @given-p-is-monic |
+                assume hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD {
+                  @p-is-monic |
+                    hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD
+                    [by hypothesis given-p-is-monic]
+                  @p-is-bounded |
+                    hasDegreeAtMost(p, degree_bound)
+                    [using tautology p-is-monic]
+                  @p-leads-with-one |
+                    coeff(p, degree_bound) = ONE_FIELD
+                    [using tautology p-is-monic]
+                  @the-linear-factor-is-bounded |
+                    hasDegreeAtMost(linear(a), succNat(ZERO_NAT))
+                    [using specialize theLinearPolynomialVanishesAboveOne(a)]
+                  @the-linear-factor-leads-with-one |
+                    coeff(linear(a), succNat(ZERO_NAT)) = ONE_FIELD
+                    [using specialize theLinearPolynomialLeadsWithOne(a)]
+                  @the-degree-sum |
+                    addNat(succNat(ZERO_NAT), degree_bound) = succNat(degree_bound)
+                    [using arithmetic(peano)]
+                  @the-leading-coefficient |
+                    coeff(mul(linear(a), p), addNat(succNat(ZERO_NAT), degree_bound)) =
+                      mulField(coeff(linear(a), succNat(ZERO_NAT)), coeff(p, degree_bound))
+                    [using specialize theProductsLeadingCoefficient(linear(a), p, succNat(ZERO_NAT),
+                      degree_bound) the-linear-factor-is-bounded p-is-bounded]
+                  @one-times-one |
+                    mulField(ONE_FIELD, ONE_FIELD) = ONE_FIELD
+                    [using specialize mulOneRightField(ONE_FIELD)]
+                  @the-leading-coefficient-is-one |
+                    coeff(mul(linear(a), p), addNat(succNat(ZERO_NAT), degree_bound)) = ONE_FIELD
+                    [using simplify the-leading-coefficient the-linear-factor-leads-with-one
+                      p-leads-with-one one-times-one]
+                  @the-leading-coefficient-at-the-successor |
+                    coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD
+                    [by rewrite the-degree-sum the-leading-coefficient-is-one]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-the-index-is-above |
+                        assume lessThanNat(succNat(degree_bound), i) {
+                          @the-index-is-above |
+                            lessThanNat(succNat(degree_bound), i)
+                            [by hypothesis given-the-index-is-above]
+                          @the-index-is-above-the-degree-sum |
+                            lessThanNat(addNat(succNat(ZERO_NAT), degree_bound), i)
+                            [by rewrite the-degree-sum the-index-is-above]
+                          @conclusion-the-product-vanishes-at-the-index |
+                            coeff(mul(linear(a), p), i) = ZERO_FIELD
+                            [using specialize theProductVanishesAboveTheDegreeSum(linear(a), p,
+                              succNat(ZERO_NAT), degree_bound, i) the-linear-factor-is-bounded
+                              p-is-bounded the-index-is-above-the-degree-sum]
+                        }
+                      @the-index-is-above-implies-the-product-vanishes |
+                        lessThanNat(succNat(degree_bound), i) ->
+                        coeff(mul(linear(a), p), i) = ZERO_FIELD
+                        [by discharge given-the-index-is-above]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      lessThanNat(succNat(degree_bound), i) ->
+                      coeff(mul(linear(a), p), i) = ZERO_FIELD
+                    [by generalize generalize-i]
+                  @the-product-bound-unfolds |
+                    hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) iff
+                    (forall i: Nat;
+                       lessThanNat(succNat(degree_bound), i) ->
+                       coeff(mul(linear(a), p), i) = ZERO_FIELD)
+                    [using specialize the-degree-bound-unfolds(mul(linear(a), p),
+                      succNat(degree_bound))]
+                  @the-product-is-bounded |
+                    hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound))
+                    [using tautology the-product-bound-unfolds discharge-i]
+                  @conclusion-the-product-is-monic |
+                    hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) and
+                    coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD
+                    [by both the-product-is-bounded the-leading-coefficient-at-the-successor]
+                }
+              @p-is-monic-implies-the-product-is-monic |
+                (hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD) ->
+                (hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) and
+                 coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD)
+                [by discharge given-p-is-monic]
+            }
+          @discharge-degree-bound |
+            forall degree_bound: Nat;
+              (hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD) ->
+              (hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) and
+               coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD)
+            [by generalize generalize-degree-bound]
+        }
+      @discharge-a |
+        forall a: Field; forall degree_bound: Nat;
+          (hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD) ->
+          (hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) and
+           coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall p: Poly; forall a: Field; forall degree_bound: Nat;
+      (hasDegreeAtMost(p, degree_bound) and coeff(p, degree_bound) = ONE_FIELD) ->
+      (hasDegreeAtMost(mul(linear(a), p), succNat(degree_bound)) and
+       coeff(mul(linear(a), p), succNat(degree_bound)) = ONE_FIELD)
+    [by generalize generalize-p]
+qed
+
+// At an exponent coprime to n the factor is X - root^j.
+lemma aCyclotomicFactorAtACoprimeExponentIsLinear:
+  forall root: Field; forall n: Nat; forall j: Nat;
+    gcdNat(j, n) = ONE_NAT -> cyclotomicFactor(root, n, j) = linear(power(root, j))
+proof
+  @the-factor |
+    forall root: Field; forall n: Nat; forall j: Nat;
+      cyclotomicFactor(root, n, j) = linearPower(coprimeIndicator(j, n), power(root, j))
+    [by definition cyclotomicFactor]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-exponent-is-coprime |
+                assume gcdNat(j, n) = ONE_NAT {
+                  @the-exponent-is-coprime |
+                    gcdNat(j, n) = ONE_NAT
+                    [by hypothesis given-the-exponent-is-coprime]
+                  @the-indicator-is-one |
+                    coprimeIndicator(j, n) = ONE_NAT
+                    [using specialize aCoprimeIndicatorIsOneAtACoprimePair(j, n)
+                      the-exponent-is-coprime]
+                  @the-factor-here |
+                    cyclotomicFactor(root, n, j) =
+                      linearPower(coprimeIndicator(j, n), power(root, j))
+                    [using specialize the-factor(root, n, j)]
+                  @the-factor-is-the-first-power |
+                    cyclotomicFactor(root, n, j) = linearPower(ONE_NAT, power(root, j))
+                    [by rewrite the-indicator-is-one the-factor-here]
+                  @the-first-power |
+                    linearPower(ONE_NAT, power(root, j)) = linear(power(root, j))
+                    [using specialize aLinearPowerAtOneIsTheLinearFactor(power(root, j))]
+                  @conclusion-the-factor-is-linear |
+                    cyclotomicFactor(root, n, j) = linear(power(root, j))
+                    [using chain the-factor-is-the-first-power the-first-power]
+                }
+              @the-exponent-is-coprime-implies-the-factor-is-linear |
+                gcdNat(j, n) = ONE_NAT -> cyclotomicFactor(root, n, j) = linear(power(root, j))
+                [by discharge given-the-exponent-is-coprime]
+            }
+          @discharge-j |
+            forall j: Nat;
+              gcdNat(j, n) = ONE_NAT -> cyclotomicFactor(root, n, j) = linear(power(root, j))
+            [by generalize generalize-j]
+        }
+      @discharge-n |
+        forall n: Nat; forall j: Nat;
+          gcdNat(j, n) = ONE_NAT -> cyclotomicFactor(root, n, j) = linear(power(root, j))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall j: Nat;
+      gcdNat(j, n) = ONE_NAT -> cyclotomicFactor(root, n, j) = linear(power(root, j))
+    [by generalize generalize-root]
+qed
+
+// At an exponent sharing a factor with n the factor is the unit.
+lemma aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit:
+  forall root: Field; forall n: Nat; forall j: Nat;
+    gcdNat(j, n) != ONE_NAT -> cyclotomicFactor(root, n, j) = monomial(ONE_FIELD, ZERO_NAT)
+proof
+  @the-factor |
+    forall root: Field; forall n: Nat; forall j: Nat;
+      cyclotomicFactor(root, n, j) = linearPower(coprimeIndicator(j, n), power(root, j))
+    [by definition cyclotomicFactor]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-exponent-shares-a-factor |
+                assume gcdNat(j, n) != ONE_NAT {
+                  @the-exponent-shares-a-factor |
+                    gcdNat(j, n) != ONE_NAT
+                    [by hypothesis given-the-exponent-shares-a-factor]
+                  @the-indicator-is-zero |
+                    coprimeIndicator(j, n) = ZERO_NAT
+                    [using specialize aCoprimeIndicatorIsZeroAtAPairSharingAFactor(j, n)
+                      the-exponent-shares-a-factor]
+                  @the-factor-here |
+                    cyclotomicFactor(root, n, j) =
+                      linearPower(coprimeIndicator(j, n), power(root, j))
+                    [using specialize the-factor(root, n, j)]
+                  @the-factor-is-the-zeroth-power |
+                    cyclotomicFactor(root, n, j) = linearPower(ZERO_NAT, power(root, j))
+                    [by rewrite the-indicator-is-zero the-factor-here]
+                  @the-zeroth-power |
+                    linearPower(ZERO_NAT, power(root, j)) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using specialize aLinearPowerAtZeroIsTheUnit(power(root, j))]
+                  @conclusion-the-factor-is-the-unit |
+                    cyclotomicFactor(root, n, j) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using chain the-factor-is-the-zeroth-power the-zeroth-power]
+                }
+              @the-exponent-shares-a-factor-implies-the-factor-is-the-unit |
+                gcdNat(j, n) != ONE_NAT ->
+                cyclotomicFactor(root, n, j) = monomial(ONE_FIELD, ZERO_NAT)
+                [by discharge given-the-exponent-shares-a-factor]
+            }
+          @discharge-j |
+            forall j: Nat;
+              gcdNat(j, n) != ONE_NAT ->
+              cyclotomicFactor(root, n, j) = monomial(ONE_FIELD, ZERO_NAT)
+            [by generalize generalize-j]
+        }
+      @discharge-n |
+        forall n: Nat; forall j: Nat;
+          gcdNat(j, n) != ONE_NAT -> cyclotomicFactor(root, n, j) = monomial(ONE_FIELD, ZERO_NAT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall j: Nat;
+      gcdNat(j, n) != ONE_NAT -> cyclotomicFactor(root, n, j) = monomial(ONE_FIELD, ZERO_NAT)
+    [by generalize generalize-root]
+qed
+
+// The product up to k is monic of degree the number of exponents up to k coprime to n.
+theorem theCyclotomicProductIsMonicOfTheCoprimeCount:
+  forall root: Field; forall n: Nat; forall k: Nat;
+    hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+    coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+proof
+  @the-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @the-count-at-zero |
+    forall n: Nat; coprimeCountNat(n, ZERO_NAT) = ZERO_NAT
+    [by definition(0) coprimeCountNat]
+  @the-bound-unfolds |
+    forall q: Poly; forall m: Nat;
+      hasDegreeAtMost(q, m) iff (forall i: Nat; lessThanNat(m, i) -> coeff(q, i) = ZERO_FIELD)
+    [by definition hasDegreeAtMost]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @the-unit-leads-with-one |
+            coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+            [using specialize monomialCoeffAtItsIndex(ONE_FIELD, ZERO_NAT)]
+          @generalize-index |
+            fix i: Nat {
+              @given-zero-is-below-the-index |
+                assume lessThanNat(ZERO_NAT, i) {
+                  @zero-is-below-the-index |
+                    lessThanNat(ZERO_NAT, i)
+                    [by hypothesis given-zero-is-below-the-index]
+                  @zero-is-not-the-index |
+                    ZERO_NAT != i
+                    [using specialize lessThanIsStrictNat(ZERO_NAT, i) zero-is-below-the-index]
+                  @the-index-is-not-zero |
+                    i != ZERO_NAT
+                    [using disequality_symmetry zero-is-not-the-index]
+                  @conclusion-the-unit-vanishes-at-the-index |
+                    coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+                    [using specialize monomialCoeffElsewhere(ONE_FIELD, ZERO_NAT, i)
+                      the-index-is-not-zero]
+                }
+              @zero-is-below-the-index-implies-the-unit-vanishes |
+                lessThanNat(ZERO_NAT, i) -> coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+                [by discharge given-zero-is-below-the-index]
+            }
+          @discharge-index |
+            forall i: Nat;
+              lessThanNat(ZERO_NAT, i) -> coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+            [by generalize generalize-index]
+          @the-unit-bound-unfolds |
+            hasDegreeAtMost(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) iff
+            (forall i: Nat;
+               lessThanNat(ZERO_NAT, i) -> coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD)
+            [using specialize the-bound-unfolds(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)]
+          @the-unit-is-bounded |
+            hasDegreeAtMost(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)
+            [using tautology the-unit-bound-unfolds discharge-index]
+          @the-product-at-zero-here |
+            cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize the-product-at-zero(root, n)]
+          @the-count-at-zero-here |
+            coprimeCountNat(n, ZERO_NAT) = ZERO_NAT
+            [using specialize the-count-at-zero(n)]
+          @the-product-at-zero-here-flipped |
+            monomial(ONE_FIELD, ZERO_NAT) = cyclotomicProduct(root, n, ZERO_NAT)
+            [by symmetry the-product-at-zero-here]
+          @the-unit-is-monic |
+            hasDegreeAtMost(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) and
+            coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+            [using tautology the-unit-is-bounded the-unit-leads-with-one]
+          @the-product-at-zero-here-flipped-with-the-unit-bound |
+            hasDegreeAtMost(cyclotomicProduct(root, n, ZERO_NAT), ZERO_NAT) and
+            coeff(cyclotomicProduct(root, n, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+            [by rewrite the-product-at-zero-here-flipped the-unit-is-monic]
+          @base-case |
+            hasDegreeAtMost(cyclotomicProduct(root, n, ZERO_NAT), coprimeCountNat(n, ZERO_NAT)) and
+            coeff(cyclotomicProduct(root, n, ZERO_NAT), coprimeCountNat(n, ZERO_NAT)) = ONE_FIELD
+            [by rewrite the-count-at-zero-here the-product-at-zero-here-flipped-with-the-unit-bound]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+                  coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD {
+                  @inductive-hypothesis |
+                    hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+                    coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-successor-product |
+                    cyclotomicProduct(root, n, succNat(k)) =
+                      mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+                    [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                      root, n, k)]
+                  @given-the-successor-is-coprime |
+                    assume gcdNat(succNat(k), n) = ONE_NAT {
+                      @the-successor-is-coprime |
+                        gcdNat(succNat(k), n) = ONE_NAT
+                        [by hypothesis given-the-successor-is-coprime]
+                      @the-factor-is-linear |
+                        cyclotomicFactor(root, n, succNat(k)) = linear(power(root, succNat(k)))
+                        [using specialize aCyclotomicFactorAtACoprimeExponentIsLinear(root, n,
+                          succNat(k)) the-successor-is-coprime]
+                      @the-count-rises |
+                        coprimeCountNat(n, succNat(k)) = succNat(coprimeCountNat(n, k))
+                        [using specialize aCoprimeSuccessorRaisesTheCountByOne(n, k)
+                          the-successor-is-coprime]
+                      @the-linear-step |
+                        (hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+                         coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD) ->
+                        (hasDegreeAtMost(
+                           mul(linear(power(root, succNat(k))), cyclotomicProduct(root, n, k)),
+                           succNat(coprimeCountNat(n, k))) and
+                         coeff(mul(linear(power(root, succNat(k))), cyclotomicProduct(root, n, k)),
+                           succNat(coprimeCountNat(n, k))) =
+                           ONE_FIELD)
+                        [using specialize aLinearFactorRaisesAMonicPolynomialByOneDegree(
+                          cyclotomicProduct(root, n, k), power(root, succNat(k)),
+                          coprimeCountNat(n, k))]
+                      @the-linear-product-is-monic |
+                        hasDegreeAtMost(
+                          mul(linear(power(root, succNat(k))), cyclotomicProduct(root, n, k)),
+                          succNat(coprimeCountNat(n, k))) and
+                        coeff(mul(linear(power(root, succNat(k))), cyclotomicProduct(root, n, k)),
+                          succNat(coprimeCountNat(n, k))) =
+                          ONE_FIELD
+                        [using tautology the-linear-step inductive-hypothesis]
+                      @the-successor-product-is-the-linear-product |
+                        cyclotomicProduct(root, n, succNat(k)) =
+                          mul(linear(power(root, succNat(k))), cyclotomicProduct(root, n, k))
+                        [by rewrite the-factor-is-linear the-successor-product]
+                      @the-linear-product-is-the-successor-product-flipped |
+                        mul(linear(power(root, succNat(k))), cyclotomicProduct(root, n, k)) =
+                          cyclotomicProduct(root, n, succNat(k))
+                        [by symmetry the-successor-product-is-the-linear-product]
+                      @the-count-rises-flipped |
+                        succNat(coprimeCountNat(n, k)) = coprimeCountNat(n, succNat(k))
+                        [by symmetry the-count-rises]
+                      @the-linear-product-is-monic-at-the-successor |
+                        hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                          succNat(coprimeCountNat(n, k))) and
+                        coeff(cyclotomicProduct(root, n, succNat(k)),
+                          succNat(coprimeCountNat(n, k))) =
+                          ONE_FIELD
+                        [by rewrite the-linear-product-is-the-successor-product-flipped
+                          the-linear-product-is-monic]
+                      @conclusion-the-coprime-case |
+                        hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                          coprimeCountNat(n, succNat(k))) and
+                        coeff(cyclotomicProduct(root, n, succNat(k)),
+                          coprimeCountNat(n, succNat(k))) =
+                          ONE_FIELD
+                        [by rewrite the-count-rises-flipped
+                          the-linear-product-is-monic-at-the-successor]
+                    }
+                  @the-successor-is-coprime-implies-monic |
+                    gcdNat(succNat(k), n) = ONE_NAT ->
+                    (hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                       coprimeCountNat(n, succNat(k))) and
+                     coeff(cyclotomicProduct(root, n, succNat(k)), coprimeCountNat(n, succNat(k))) =
+                       ONE_FIELD)
+                    [by discharge given-the-successor-is-coprime]
+                  @given-the-successor-is-not-coprime |
+                    assume gcdNat(succNat(k), n) != ONE_NAT {
+                      @the-successor-is-not-coprime |
+                        gcdNat(succNat(k), n) != ONE_NAT
+                        [by hypothesis given-the-successor-is-not-coprime]
+                      @the-factor-is-the-unit |
+                        cyclotomicFactor(root, n, succNat(k)) = monomial(ONE_FIELD, ZERO_NAT)
+                        [using specialize aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit(root,
+                          n, succNat(k)) the-successor-is-not-coprime]
+                      @the-count-stays |
+                        coprimeCountNat(n, succNat(k)) = coprimeCountNat(n, k)
+                        [using specialize aNonCoprimeSuccessorKeepsTheCount(n, k)
+                          the-successor-is-not-coprime]
+                      @the-unit-times-the-product |
+                        mul(monomial(ONE_FIELD, ZERO_NAT), cyclotomicProduct(root, n, k)) =
+                          cyclotomicProduct(root, n, k)
+                        [using specialize theOneMonomialIsTheIdentity(
+                          cyclotomicProduct(root, n, k))]
+                      @the-product-is-unchanged |
+                        cyclotomicProduct(root, n, succNat(k)) = cyclotomicProduct(root, n, k)
+                        [using chain the-successor-product the-factor-is-the-unit
+                          the-unit-times-the-product]
+                      @the-product-is-unchanged-flipped |
+                        cyclotomicProduct(root, n, k) = cyclotomicProduct(root, n, succNat(k))
+                        [by symmetry the-product-is-unchanged]
+                      @the-count-stays-flipped |
+                        coprimeCountNat(n, k) = coprimeCountNat(n, succNat(k))
+                        [by symmetry the-count-stays]
+                      @the-product-is-monic-at-the-count |
+                        hasDegreeAtMost(cyclotomicProduct(root, n, k),
+                          coprimeCountNat(n, succNat(k))) and
+                        coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, succNat(k))) =
+                          ONE_FIELD
+                        [by rewrite the-count-stays-flipped inductive-hypothesis]
+                      @conclusion-the-other-case |
+                        hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                          coprimeCountNat(n, succNat(k))) and
+                        coeff(cyclotomicProduct(root, n, succNat(k)),
+                          coprimeCountNat(n, succNat(k))) =
+                          ONE_FIELD
+                        [by rewrite the-product-is-unchanged-flipped
+                          the-product-is-monic-at-the-count]
+                    }
+                  @the-successor-is-not-coprime-implies-monic |
+                    gcdNat(succNat(k), n) != ONE_NAT ->
+                    (hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                       coprimeCountNat(n, succNat(k))) and
+                     coeff(cyclotomicProduct(root, n, succNat(k)), coprimeCountNat(n, succNat(k))) =
+                       ONE_FIELD)
+                    [by discharge given-the-successor-is-not-coprime]
+                  @conclusion-the-successor-product-is-monic |
+                    hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                      coprimeCountNat(n, succNat(k))) and
+                    coeff(cyclotomicProduct(root, n, succNat(k)), coprimeCountNat(n, succNat(k))) =
+                      ONE_FIELD
+                    [using tautology the-successor-is-coprime-implies-monic
+                      the-successor-is-not-coprime-implies-monic]
+                }
+              @induction-step-at-k |
+                (hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+                 coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD) ->
+                (hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                   coprimeCountNat(n, succNat(k))) and
+                 coeff(cyclotomicProduct(root, n, succNat(k)), coprimeCountNat(n, succNat(k))) =
+                   ONE_FIELD)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+               coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD) ->
+              (hasDegreeAtMost(cyclotomicProduct(root, n, succNat(k)),
+                 coprimeCountNat(n, succNat(k))) and
+               coeff(cyclotomicProduct(root, n, succNat(k)), coprimeCountNat(n, succNat(k))) =
+                 ONE_FIELD)
+            [by generalize induction-step]
+          @conclusion-for-this-root-and-order |
+            forall k: Nat;
+              hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+              coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+                 coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD)) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat;
+          hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+          coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall k: Nat;
+      hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+      coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+    [by generalize generalize-root]
+qed
+
+// The product over all exponents up to n is monic of degree the totient of n.
+theorem theCyclotomicPolynomialAndItsExpansionHaveTheExpectedDegrees:
+  forall root: Field; forall n: Nat;
+    n != ZERO_NAT ->
+    (hasDegreeAtMost(cyclotomicProduct(root, n, n), totientNat(n)) and
+     coeff(cyclotomicProduct(root, n, n), totientNat(n)) = ONE_FIELD)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-order-is-nonzero |
+            assume n != ZERO_NAT {
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-the-order-is-nonzero]
+              @the-totient-is-the-count |
+                totientNat(n) = coprimeCountNat(n, n)
+                [using specialize theTotientIsTheCoprimeCountUpToItself(n) the-order-is-nonzero]
+              @the-product-is-monic |
+                hasDegreeAtMost(cyclotomicProduct(root, n, n), coprimeCountNat(n, n)) and
+                coeff(cyclotomicProduct(root, n, n), coprimeCountNat(n, n)) = ONE_FIELD
+                [using specialize theCyclotomicProductIsMonicOfTheCoprimeCount(root, n, n)]
+              @the-totient-is-the-count-flipped |
+                coprimeCountNat(n, n) = totientNat(n)
+                [by symmetry the-totient-is-the-count]
+              @conclusion-the-polynomial-is-monic-of-the-totient-degree |
+                hasDegreeAtMost(cyclotomicProduct(root, n, n), totientNat(n)) and
+                coeff(cyclotomicProduct(root, n, n), totientNat(n)) = ONE_FIELD
+                [by rewrite the-totient-is-the-count-flipped the-product-is-monic]
+            }
+          @the-order-is-nonzero-implies-the-degree |
+            n != ZERO_NAT ->
+            (hasDegreeAtMost(cyclotomicProduct(root, n, n), totientNat(n)) and
+             coeff(cyclotomicProduct(root, n, n), totientNat(n)) = ONE_FIELD)
+            [by discharge given-the-order-is-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          (hasDegreeAtMost(cyclotomicProduct(root, n, n), totientNat(n)) and
+           coeff(cyclotomicProduct(root, n, n), totientNat(n)) = ONE_FIELD)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      n != ZERO_NAT ->
+      (hasDegreeAtMost(cyclotomicProduct(root, n, n), totientNat(n)) and
+       coeff(cyclotomicProduct(root, n, n), totientNat(n)) = ONE_FIELD)
+    [by generalize generalize-root]
+qed
