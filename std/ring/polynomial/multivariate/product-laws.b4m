@@ -1,0 +1,1036 @@
+// std/ring/polynomial/multivariate/product-laws.b4m — THE PRODUCT OF POLYNOMIALS IS COMMUTATIVE.
+//
+// The coefficient of `mul(p, q)` at a monomial is a sum over the divisors of the monomial
+// (`product.b4m`). Each divisor `a` has a complement, the monomial that completes the product to
+// the target, and `a ↦ complement(a)` is a bijection of the divisor set onto itself. Reindexing the
+// sum of `mul(p, q)` along it reads the summand of `mul(q, p)`, the two products of coefficients
+// being equal by commutativity of the coefficient ring.
+
+theory product <<< "std/ring/polynomial/multivariate/product.b4m"
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory partial <<< "std/function/partial.b4m"
+theory multivariate_quotient <<< "std/ring/polynomial/multivariate/quotient.b4m"
+theory set <<< "std/set.b4m"
+
+sort Ring = product.Ring
+sort Monomial = product.Monomial
+sort Poly = product.Poly
+sort Set = product.Set
+sort RingMap = product.RingMap
+sort Fn = homogeneous.Fn
+
+const ZERO_RING = product.ZERO_RING
+
+oper mulRing = product.mulRing
+oper mulMonomial = product.mulMonomial
+oper coeff = product.coeff
+oper valueAt = product.valueAt
+oper setSum = product.setSum
+oper mul = product.mul
+oper apply = homogeneous.apply
+oper quotient = multivariate_quotient.quotient
+
+pred member = product.member
+pred dividesMonomial = product.dividesMonomial
+
+macro isFinite(A) = product.isFinite(A)
+macro isProductSummands(f, p, q, target) = product.isProductSummands(f, p, q, target)
+macro bijectsOnto(f, A, B) = set.bijectsOnto(f, A, B)
+
+fact theQuotientExists = multivariate_quotient.theQuotientExists
+fact theQuotientIsUnique = multivariate_quotient.theQuotientIsUnique
+fact aFunctionOnADomainExists = partial.aFunctionOnADomainExists
+fact aDivisorSetExists = product.aDivisorSetExists
+fact aProductSummandsExist = product.aProductSummandsExist
+fact mulMonomialCancelLeft = product.mulMonomialCancelLeft
+fact mulMonomialCancelRight = product.mulMonomialCancelRight
+fact mulMonomialIsCommutative = multivariate.mulMonomialIsCommutative
+fact mulCoeff = product.mulCoeff
+fact mulRingIsCommutative = ring.mulIsCommutative
+fact theRingSumIsUnchangedByReindexing = sums.theRingSumIsUnchangedByReindexing
+
+// `value` is the quotient of `target` by `a` where `a` divides `target`. The macro says nothing
+// about `value` at a monomial that does not divide `target`.
+
+macro complementOf(target, a, value) = dividesMonomial(a, target) -> value = quotient(target, a)
+
+intheory mulIsCommutative
+intheory aProductSummandReadsAnyComplement
+intheory aComplementMapExists
+intheory theComplementMapCompletesADivisor
+intheory aListedDivisorDivides
+
+// A member of a set listing the divisors divides the target.
+theorem aListedDivisorDivides:
+  forall target: Monomial; forall Divisors: Set; forall a: Monomial;
+    (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+    member(a, Divisors) ->
+    dividesMonomial(a, target)
+proof
+  @generalize-target |
+    fix target: Monomial {
+      @generalize-divisors |
+        fix Divisors: Set {
+          @generalize-a |
+            fix a: Monomial {
+              @given-the-divisors-are-listed |
+                assume forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target) {
+                  @the-divisors-are-listed |
+                    forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)
+                    [by hypothesis given-the-divisors-are-listed]
+                  @listed-at-a |
+                    member(a, Divisors) iff dividesMonomial(a, target)
+                    [using specialize the-divisors-are-listed(a)]
+                  @conclusion-a-listed-divides |
+                    member(a, Divisors) -> dividesMonomial(a, target)
+                    [by equiv_forward listed-at-a]
+                }
+              @conclusion-listed-divisors-divide |
+                (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+                member(a, Divisors) ->
+                dividesMonomial(a, target)
+                [by discharge given-the-divisors-are-listed]
+            }
+          @discharge-a |
+            forall a: Monomial;
+              (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+              member(a, Divisors) ->
+              dividesMonomial(a, target)
+            [by generalize generalize-a]
+        }
+      @discharge-divisors |
+        forall Divisors: Set; forall a: Monomial;
+          (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+          member(a, Divisors) ->
+          dividesMonomial(a, target)
+        [by generalize generalize-divisors]
+    }
+  @conclusion |
+    forall target: Monomial; forall Divisors: Set; forall a: Monomial;
+      (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+      member(a, Divisors) ->
+      dividesMonomial(a, target)
+    [by generalize generalize-target]
+qed
+
+// A monomial dividing the target is a member of a set listing the divisors.
+lemma aDividingMonomialIsListed:
+  forall target: Monomial; forall Divisors: Set; forall a: Monomial;
+    (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+    dividesMonomial(a, target) ->
+    member(a, Divisors)
+proof
+  @generalize-target |
+    fix target: Monomial {
+      @generalize-divisors |
+        fix Divisors: Set {
+          @generalize-a |
+            fix a: Monomial {
+              @given-the-divisors-are-listed |
+                assume forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target) {
+                  @the-divisors-are-listed |
+                    forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)
+                    [by hypothesis given-the-divisors-are-listed]
+                  @listed-at-a |
+                    member(a, Divisors) iff dividesMonomial(a, target)
+                    [using specialize the-divisors-are-listed(a)]
+                  @conclusion-a-divides-listed |
+                    dividesMonomial(a, target) -> member(a, Divisors)
+                    [by equiv_converse listed-at-a]
+                }
+              @conclusion-dividing-monomials-are-listed |
+                (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+                dividesMonomial(a, target) ->
+                member(a, Divisors)
+                [by discharge given-the-divisors-are-listed]
+            }
+          @discharge-a |
+            forall a: Monomial;
+              (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+              dividesMonomial(a, target) ->
+              member(a, Divisors)
+            [by generalize generalize-a]
+        }
+      @discharge-divisors |
+        forall Divisors: Set; forall a: Monomial;
+          (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+          dividesMonomial(a, target) ->
+          member(a, Divisors)
+        [by generalize generalize-divisors]
+    }
+  @conclusion |
+    forall target: Monomial; forall Divisors: Set; forall a: Monomial;
+      (forall x: Monomial; member(x, Divisors) iff dividesMonomial(x, target)) ->
+      dividesMonomial(a, target) ->
+      member(a, Divisors)
+    [by generalize generalize-target]
+qed
+
+// A map of monomials sending each divisor of the target to its quotient exists. The statement
+// constrains the map at the divisors alone.
+theorem aComplementMapExists:
+  forall target: Monomial; exists complement: Fn; forall a: Monomial;
+    complementOf(target, a, apply(complement, a))
+proof
+  @generalize-target |
+    fix target: Monomial {
+      @generalize-a |
+        fix a: Monomial {
+          @given-a-divides-target |
+            assume dividesMonomial(a, target) {
+              @a-divides-target |
+                dividesMonomial(a, target)
+                [by hypothesis given-a-divides-target]
+              @a-completion-exists |
+                exists value: Monomial; mulMonomial(a, value) = target
+                [using specialize theQuotientExists(target, a) a-divides-target]
+              @with-completion-value |
+                unpack value: Monomial from a-completion-exists {
+                  @the-completion-completes-the-target |
+                    mulMonomial(a, value) = target
+                    [by hypothesis with-completion-value]
+                  @generalize-other-value |
+                    fix other_value: Monomial {
+                      @given-other-value-completes |
+                        assume mulMonomial(a, other_value) = target {
+                          @other-value-completes |
+                            mulMonomial(a, other_value) = target
+                            [by hypothesis given-other-value-completes]
+                          @conclusion-the-values-agree |
+                            value = other_value
+                            [using specialize theQuotientIsUnique(target, a, value, other_value)
+                              the-completion-completes-the-target other-value-completes]
+                        }
+                      @conclusion-other-value-completes-implies-equal |
+                        mulMonomial(a, other_value) = target -> value = other_value
+                        [by discharge given-other-value-completes]
+                    }
+                  @every-completion-agrees |
+                    forall other_value: Monomial;
+                      mulMonomial(a, other_value) = target -> value = other_value
+                    [by generalize generalize-other-value]
+                  @the-completion-clauses |
+                    mulMonomial(a, value) = target and
+                    (forall other_value: Monomial;
+                       mulMonomial(a, other_value) = target -> value = other_value)
+                    [by both the-completion-completes-the-target every-completion-agrees]
+                  @conclusion-the-completion-is-single-valued |
+                    exists completion: Monomial;
+                      mulMonomial(a, completion) = target and
+                      (forall other_value: Monomial;
+                         mulMonomial(a, other_value) = target -> completion = other_value)
+                    [by witness(value) the-completion-clauses]
+                }
+              @conclusion-a-divisor-has-one-completion |
+                exists completion: Monomial;
+                  mulMonomial(a, completion) = target and
+                  (forall other_value: Monomial;
+                     mulMonomial(a, other_value) = target -> completion = other_value)
+                [by unpacked with-completion-value]
+            }
+          @conclusion-a-divides-implies-one-completion |
+            dividesMonomial(a, target) ->
+            exists completion: Monomial;
+              mulMonomial(a, completion) = target and
+              (forall other_value: Monomial;
+                 mulMonomial(a, other_value) = target -> completion = other_value)
+            [by discharge given-a-divides-target]
+        }
+      @discharge-a |
+        forall a: Monomial;
+          dividesMonomial(a, target) ->
+          exists completion: Monomial;
+            mulMonomial(a, completion) = target and
+            (forall other_value: Monomial;
+               mulMonomial(a, other_value) = target -> completion = other_value)
+        [by generalize generalize-a]
+      @the-completion-map-exists |
+        exists complement: Fn; forall a: Monomial;
+          dividesMonomial(a, target) -> mulMonomial(a, apply(complement, a)) = target
+        [using instantiation aFunctionOnADomainExists(
+          (fun a: Monomial => dividesMonomial(a, target)),
+          (fun a: Monomial, value: Monomial => mulMonomial(a, value) = target)) discharge-a]
+      @with-completion-complement |
+        unpack complement: Fn from the-completion-map-exists {
+          @the-completion-map-completes |
+            forall a: Monomial;
+              dividesMonomial(a, target) -> mulMonomial(a, apply(complement, a)) = target
+            [by hypothesis with-completion-complement]
+          @generalize-divisor |
+            fix divisor: Monomial {
+              @given-the-divisor-divides-target |
+                assume dividesMonomial(divisor, target) {
+                  @the-divisor-divides-target |
+                    dividesMonomial(divisor, target)
+                    [by hypothesis given-the-divisor-divides-target]
+                  @the-map-completes-the-divisor |
+                    mulMonomial(divisor, apply(complement, divisor)) = target
+                    [using specialize the-completion-map-completes(divisor)
+                      the-divisor-divides-target]
+                  @the-quotient-completes-the-divisor |
+                    mulMonomial(divisor, quotient(target, divisor)) = target
+                    [using specialize definition(multivariate_quotient.quotient)(target, divisor)
+                      the-divisor-divides-target]
+                  @the-two-products-agree |
+                    mulMonomial(divisor, apply(complement, divisor)) =
+                      mulMonomial(divisor, quotient(target, divisor))
+                    [using simplify the-map-completes-the-divisor
+                      the-quotient-completes-the-divisor]
+                  @conclusion-the-map-is-the-quotient |
+                    apply(complement, divisor) = quotient(target, divisor)
+                    [using specialize mulMonomialCancelLeft(divisor, apply(complement, divisor),
+                      quotient(target, divisor)) the-two-products-agree]
+                }
+              @conclusion-the-divisor-divides-implies-the-quotient |
+                dividesMonomial(divisor, target) ->
+                apply(complement, divisor) = quotient(target, divisor)
+                [by discharge given-the-divisor-divides-target]
+            }
+          @discharge-divisor |
+            forall divisor: Monomial; complementOf(target, divisor, apply(complement, divisor))
+            [by generalize generalize-divisor]
+          @conclusion-the-complement-map-exists |
+            exists complement2: Fn; forall a: Monomial;
+              complementOf(target, a, apply(complement2, a))
+            [by witness(complement) discharge-divisor]
+        }
+      @conclusion-the-complement-map-exists-at-target |
+        exists complement: Fn; forall a: Monomial; complementOf(target, a, apply(complement, a))
+        [by unpacked with-completion-complement]
+    }
+  @conclusion |
+    forall target: Monomial; exists complement: Fn; forall a: Monomial;
+      complementOf(target, a, apply(complement, a))
+    [by generalize generalize-target]
+qed
+
+// At a divisor the complement map returns the monomial completing the product.
+theorem theComplementMapCompletesADivisor:
+  forall target: Monomial; forall complement: Fn; forall a: Monomial;
+    (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+    dividesMonomial(a, target) ->
+    mulMonomial(a, apply(complement, a)) = target
+proof
+  @generalize-target |
+    fix target: Monomial {
+      @generalize-complement |
+        fix complement: Fn {
+          @generalize-a |
+            fix a: Monomial {
+              @given-the-complement-map-lists-complements |
+                assume forall x: Monomial; complementOf(target, x, apply(complement, x)) {
+                  @the-complement-map-lists-complements |
+                    forall x: Monomial; complementOf(target, x, apply(complement, x))
+                    [by hypothesis given-the-complement-map-lists-complements]
+                  @given-a-divides-target |
+                    assume dividesMonomial(a, target) {
+                      @a-divides-target |
+                        dividesMonomial(a, target)
+                        [by hypothesis given-a-divides-target]
+                      @the-complement-at-a |
+                        complementOf(target, a, apply(complement, a))
+                        [using specialize the-complement-map-lists-complements(a)]
+                      @the-complement-is-the-quotient |
+                        apply(complement, a) = quotient(target, a)
+                        [using specialize the-complement-at-a a-divides-target]
+                      @the-quotient-completes-a |
+                        mulMonomial(a, quotient(target, a)) = target
+                        [using specialize definition(multivariate_quotient.quotient)(target, a)
+                          a-divides-target]
+                      @conclusion-a-times-the-complement |
+                        mulMonomial(a, apply(complement, a)) = target
+                        [using simplify the-complement-is-the-quotient the-quotient-completes-a]
+                    }
+                  @conclusion-a-divides-implies-completes |
+                    dividesMonomial(a, target) -> mulMonomial(a, apply(complement, a)) = target
+                    [by discharge given-a-divides-target]
+                }
+              @conclusion-the-complement-map-completes |
+                (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+                dividesMonomial(a, target) ->
+                mulMonomial(a, apply(complement, a)) = target
+                [by discharge given-the-complement-map-lists-complements]
+            }
+          @discharge-a |
+            forall a: Monomial;
+              (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+              dividesMonomial(a, target) ->
+              mulMonomial(a, apply(complement, a)) = target
+            [by generalize generalize-a]
+        }
+      @discharge-complement |
+        forall complement: Fn; forall a: Monomial;
+          (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+          dividesMonomial(a, target) ->
+          mulMonomial(a, apply(complement, a)) = target
+        [by generalize generalize-complement]
+    }
+  @conclusion |
+    forall target: Monomial; forall complement: Fn; forall a: Monomial;
+      (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+      dividesMonomial(a, target) ->
+      mulMonomial(a, apply(complement, a)) = target
+    [by generalize generalize-target]
+qed
+
+// The complement of a divisor is a divisor, and its own complement is the divisor.
+lemma theComplementOfADivisorIsADivisorWithTheDivisorAsItsComplement:
+  forall target: Monomial; forall complement: Fn; forall a: Monomial;
+    (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+    dividesMonomial(a, target) ->
+    (dividesMonomial(apply(complement, a), target) and apply(complement, apply(complement, a)) = a)
+proof
+  @generalize-target |
+    fix target: Monomial {
+      @generalize-complement |
+        fix complement: Fn {
+          @generalize-a |
+            fix a: Monomial {
+              @given-the-complement-map-lists-complements |
+                assume forall x: Monomial; complementOf(target, x, apply(complement, x)) {
+                  @the-complement-map-lists-complements |
+                    forall x: Monomial; complementOf(target, x, apply(complement, x))
+                    [by hypothesis given-the-complement-map-lists-complements]
+                  @given-a-divides-target |
+                    assume dividesMonomial(a, target) {
+                      @a-divides-target |
+                        dividesMonomial(a, target)
+                        [by hypothesis given-a-divides-target]
+                      @a-times-its-complement |
+                        mulMonomial(a, apply(complement, a)) = target
+                        [using specialize theComplementMapCompletesADivisor(target, complement, a)
+                          the-complement-map-lists-complements a-divides-target]
+                      @the-factors-commute |
+                        mulMonomial(apply(complement, a), a) = mulMonomial(a, apply(complement, a))
+                        [using specialize mulMonomialIsCommutative(apply(complement, a), a)]
+                      @its-complement-times-a |
+                        mulMonomial(apply(complement, a), a) = target
+                        [using chain the-factors-commute a-times-its-complement]
+                      @its-complement-divides-the-target-exists |
+                        exists b: Monomial; mulMonomial(apply(complement, a), b) = target
+                        [by witness(a) its-complement-times-a]
+                      @divides-unfolded |
+                        dividesMonomial(apply(complement, a), target) iff
+                        (exists b: Monomial; mulMonomial(apply(complement, a), b) = target)
+                        [using specialize definition(product.dividesMonomial)(apply(complement, a),
+                          target)]
+                      @its-complement-divides-the-target |
+                        dividesMonomial(apply(complement, a), target)
+                        [using tautology divides-unfolded its-complement-divides-the-target-exists]
+                      @the-complement-of-its-complement-completes |
+                        mulMonomial(apply(complement, a), apply(complement, apply(complement, a))) =
+                          target
+                        [using specialize theComplementMapCompletesADivisor(target, complement,
+                          apply(complement, a)) the-complement-map-lists-complements
+                          its-complement-divides-the-target]
+                      @the-two-products-agree |
+                        mulMonomial(apply(complement, a), apply(complement, apply(complement, a))) =
+                          mulMonomial(apply(complement, a), a)
+                        [using simplify the-complement-of-its-complement-completes
+                          its-complement-times-a]
+                      @conclusion-the-complement-of-its-complement |
+                        apply(complement, apply(complement, a)) = a
+                        [using specialize mulMonomialCancelLeft(apply(complement, a),
+                          apply(complement, apply(complement, a)), a) the-two-products-agree]
+                      @conclusion-both |
+                        dividesMonomial(apply(complement, a), target) and
+                        apply(complement, apply(complement, a)) = a
+                        [by both its-complement-divides-the-target
+                          conclusion-the-complement-of-its-complement]
+                    }
+                  @conclusion-a-divides-implies-both |
+                    dividesMonomial(a, target) ->
+                    (dividesMonomial(apply(complement, a), target) and
+                     apply(complement, apply(complement, a)) = a)
+                    [by discharge given-a-divides-target]
+                }
+              @conclusion-the-complement-map-pairs-divisors |
+                (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+                dividesMonomial(a, target) ->
+                (dividesMonomial(apply(complement, a), target) and
+                 apply(complement, apply(complement, a)) = a)
+                [by discharge given-the-complement-map-lists-complements]
+            }
+          @discharge-a |
+            forall a: Monomial;
+              (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+              dividesMonomial(a, target) ->
+              (dividesMonomial(apply(complement, a), target) and
+               apply(complement, apply(complement, a)) = a)
+            [by generalize generalize-a]
+        }
+      @discharge-complement |
+        forall complement: Fn; forall a: Monomial;
+          (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+          dividesMonomial(a, target) ->
+          (dividesMonomial(apply(complement, a), target) and
+           apply(complement, apply(complement, a)) = a)
+        [by generalize generalize-complement]
+    }
+  @conclusion |
+    forall target: Monomial; forall complement: Fn; forall a: Monomial;
+      (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+      dividesMonomial(a, target) ->
+      (dividesMonomial(apply(complement, a), target) and
+       apply(complement, apply(complement, a)) = a)
+    [by generalize generalize-target]
+qed
+
+// The complement map sends the divisor set onto itself, one to one.
+lemma theComplementMapBijectsTheDivisors:
+  forall target: Monomial; forall complement: Fn; forall Divisors: Set;
+    (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+    bijectsOnto(complement, Divisors, Divisors)
+proof
+  @generalize-target |
+    fix target: Monomial {
+      @generalize-complement |
+        fix complement: Fn {
+          @generalize-divisors |
+            fix Divisors: Set {
+              @given-the-complement-map-lists-complements |
+                assume forall x: Monomial; complementOf(target, x, apply(complement, x)) {
+                  @the-complement-map-lists-complements |
+                    forall x: Monomial; complementOf(target, x, apply(complement, x))
+                    [by hypothesis given-the-complement-map-lists-complements]
+                  @given-the-divisors-are-listed |
+                    assume forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target) {
+                      @the-divisors-are-listed |
+                        forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)
+                        [by hypothesis given-the-divisors-are-listed]
+                      @generalize-pair-a |
+                        fix a: Monomial {
+                          @conclusion-the-pair-at-a |
+                            dividesMonomial(a, target) ->
+                            (dividesMonomial(apply(complement, a), target) and
+                             apply(complement, apply(complement, a)) = a)
+                            [using specialize theComplementOfADivisorIsADivisorWithTheDivisorAsItsComplement(
+                              target, complement, a) the-complement-map-lists-complements]
+                        }
+                      @a-divisor-has-a-divisor-complement |
+                        forall a: Monomial;
+                          dividesMonomial(a, target) ->
+                          (dividesMonomial(apply(complement, a), target) and
+                           apply(complement, apply(complement, a)) = a)
+                        [by generalize generalize-pair-a]
+                      @generalize-mapped-divisor |
+                        fix divisor: Monomial {
+                          @given-divisor-is-listed |
+                            assume member(divisor, Divisors) {
+                              @divisor-is-listed |
+                                member(divisor, Divisors)
+                                [by hypothesis given-divisor-is-listed]
+                              @divisor-divides-target-listed |
+                                dividesMonomial(divisor, target)
+                                [using specialize aListedDivisorDivides(target, Divisors, divisor)
+                                  the-divisors-are-listed divisor-is-listed]
+                              @divisor-pairs-up |
+                                dividesMonomial(apply(complement, divisor), target) and
+                                apply(complement, apply(complement, divisor)) = divisor
+                                [using specialize a-divisor-has-a-divisor-complement(divisor)
+                                  divisor-divides-target-listed]
+                              @its-complement-divides |
+                                dividesMonomial(apply(complement, divisor), target)
+                                [using tautology divisor-pairs-up]
+                              @conclusion-its-complement-is-listed |
+                                member(apply(complement, divisor), Divisors)
+                                [using specialize aDividingMonomialIsListed(target, Divisors,
+                                  apply(complement, divisor)) the-divisors-are-listed
+                                  its-complement-divides]
+                            }
+                          @conclusion-divisor-listed-implies-image-listed |
+                            member(divisor, Divisors) ->
+                            member(apply(complement, divisor), Divisors)
+                            [by discharge given-divisor-is-listed]
+                        }
+                      @the-complement-map-maps-into |
+                        forall divisor: Monomial;
+                          member(divisor, Divisors) -> member(apply(complement, divisor), Divisors)
+                        [by generalize generalize-mapped-divisor]
+                      @generalize-x |
+                        fix x: Monomial {
+                          @generalize-y |
+                            fix y: Monomial {
+                              @given-x-is-a-divisor |
+                                assume member(x, Divisors) {
+                                  @given-y-is-a-divisor |
+                                    assume member(y, Divisors) {
+                                      @given-the-images-agree |
+                                        assume apply(complement, x) = apply(complement, y) {
+                                          @the-images-agree |
+                                            apply(complement, x) = apply(complement, y)
+                                            [by hypothesis given-the-images-agree]
+                                          @x-is-a-divisor |
+                                            member(x, Divisors)
+                                            [by hypothesis given-x-is-a-divisor]
+                                          @y-is-a-divisor |
+                                            member(y, Divisors)
+                                            [by hypothesis given-y-is-a-divisor]
+                                          @x-divides-target |
+                                            dividesMonomial(x, target)
+                                            [using specialize aListedDivisorDivides(target, Divisors, x)
+                                              the-divisors-are-listed x-is-a-divisor]
+                                          @y-divides-target |
+                                            dividesMonomial(y, target)
+                                            [using specialize aListedDivisorDivides(target, Divisors, y)
+                                              the-divisors-are-listed y-is-a-divisor]
+                                          @x-pairs-up2 |
+                                            (dividesMonomial(apply(complement, x), target) and
+                                             apply(complement, apply(complement, x)) = x)
+                                            [using specialize a-divisor-has-a-divisor-complement(x)
+                                              x-divides-target]
+                                          @x-is-its-double-complement |
+                                            apply(complement, apply(complement, x)) = x
+                                            [using tautology x-pairs-up2]
+                                          @y-pairs-up2 |
+                                            (dividesMonomial(apply(complement, y), target) and
+                                             apply(complement, apply(complement, y)) = y)
+                                            [using specialize a-divisor-has-a-divisor-complement(y)
+                                              y-divides-target]
+                                          @y-is-its-double-complement |
+                                            apply(complement, apply(complement, y)) = y
+                                            [using tautology y-pairs-up2]
+                                          @the-double-complements-agree |
+                                            apply(complement, apply(complement, x)) =
+                                              apply(complement, apply(complement, y))
+                                            [using simplify the-images-agree]
+                                          @x-is-its-double-complement-flipped |
+                                            x = apply(complement, apply(complement, x))
+                                            [by symmetry x-is-its-double-complement]
+                                          @conclusion-x-is-y |
+                                            x = y
+                                            [using chain x-is-its-double-complement-flipped
+                                              the-double-complements-agree y-is-its-double-complement]
+                                        }
+                                      @conclusion-equal-images-imply-equal |
+                                        apply(complement, x) = apply(complement, y) -> x = y
+                                        [by discharge given-the-images-agree]
+                                    }
+                                  @conclusion-for-y-a-divisor |
+                                    member(y, Divisors) ->
+                                    apply(complement, x) = apply(complement, y) ->
+                                    x = y
+                                    [by discharge given-y-is-a-divisor]
+                                }
+                              @conclusion-for-x-a-divisor |
+                                member(x, Divisors) ->
+                                member(y, Divisors) ->
+                                apply(complement, x) = apply(complement, y) ->
+                                x = y
+                                [by discharge given-x-is-a-divisor]
+                            }
+                          @discharge-y |
+                            forall y: Monomial;
+                              member(x, Divisors) ->
+                              member(y, Divisors) ->
+                              apply(complement, x) = apply(complement, y) ->
+                              x = y
+                            [by generalize generalize-y]
+                        }
+                      @the-complement-map-is-injective |
+                        forall x: Monomial; forall y: Monomial;
+                          member(x, Divisors) ->
+                          member(y, Divisors) ->
+                          apply(complement, x) = apply(complement, y) ->
+                          x = y
+                        [by generalize generalize-x]
+                      @generalize-image |
+                        fix image_point: Monomial {
+                          @given-image-point-is-in-the-divisors |
+                            assume member(image_point, Divisors) {
+                              @image-point-is-in-the-divisors |
+                                member(image_point, Divisors)
+                                [by hypothesis given-image-point-is-in-the-divisors]
+                              @image-point-divides-target2 |
+                                dividesMonomial(image_point, target)
+                                [using specialize aListedDivisorDivides(target, Divisors,
+                                  image_point) the-divisors-are-listed
+                                  image-point-is-in-the-divisors]
+                              @image-point-has-its-complement |
+                                dividesMonomial(apply(complement, image_point), target) and
+                                apply(complement, apply(complement, image_point)) = image_point
+                                [using specialize a-divisor-has-a-divisor-complement(image_point)
+                                  image-point-divides-target2]
+                              @the-complement-is-a-divisor |
+                                member(apply(complement, image_point), Divisors)
+                                [using specialize the-complement-map-maps-into(image_point)
+                                  image-point-is-in-the-divisors]
+                              @the-preimage-maps-to-image-point |
+                                member(apply(complement, image_point), Divisors) and
+                                apply(complement, apply(complement, image_point)) = image_point
+                                [using tautology the-complement-is-a-divisor
+                                  image-point-has-its-complement]
+                              @conclusion-image-point-has-a-preimage |
+                                exists x: Monomial;
+                                  member(x, Divisors) and apply(complement, x) = image_point
+                                [by witness(apply(complement, image_point))
+                                  the-preimage-maps-to-image-point]
+                            }
+                          @conclusion-image-point-in-the-divisors-has-a-preimage |
+                            member(image_point, Divisors) ->
+                            exists x: Monomial;
+                              member(x, Divisors) and apply(complement, x) = image_point
+                            [by discharge given-image-point-is-in-the-divisors]
+                        }
+                      @the-complement-map-is-onto |
+                        forall image_point: Monomial;
+                          member(image_point, Divisors) ->
+                          exists x: Monomial;
+                            member(x, Divisors) and apply(complement, x) = image_point
+                        [by generalize generalize-image]
+                      @conclusion-the-complement-map-bijects |
+                        bijectsOnto(complement, Divisors, Divisors)
+                        [using tautology the-complement-map-maps-into
+                          the-complement-map-is-injective the-complement-map-is-onto]
+                    }
+                  @conclusion-listed-divisors-imply-bijection |
+                    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                    bijectsOnto(complement, Divisors, Divisors)
+                    [by discharge given-the-divisors-are-listed]
+                }
+              @conclusion-the-complement-map-lists-implies-bijection |
+                (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+                (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+                bijectsOnto(complement, Divisors, Divisors)
+                [by discharge given-the-complement-map-lists-complements]
+            }
+          @discharge-divisors |
+            forall Divisors: Set;
+              (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+              (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+              bijectsOnto(complement, Divisors, Divisors)
+            [by generalize generalize-divisors]
+        }
+      @discharge-complement |
+        forall complement: Fn; forall Divisors: Set;
+          (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+          (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+          bijectsOnto(complement, Divisors, Divisors)
+        [by generalize generalize-complement]
+    }
+  @conclusion |
+    forall target: Monomial; forall complement: Fn; forall Divisors: Set;
+      (forall x: Monomial; complementOf(target, x, apply(complement, x))) ->
+      (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+      bijectsOnto(complement, Divisors, Divisors)
+    [by generalize generalize-target]
+qed
+
+// A summand map of a product reads at a monomial the product of the coefficients at it and at
+// any complement.
+theorem aProductSummandReadsAnyComplement:
+  forall p, q: Poly; forall target: Monomial; forall f: RingMap; forall a, b: Monomial;
+    isProductSummands(f, p, q, target) ->
+    mulMonomial(a, b) = target ->
+    valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-target |
+            fix target: Monomial {
+              @generalize-f |
+                fix f: RingMap {
+                  @generalize-a |
+                    fix a: Monomial {
+                      @generalize-b |
+                        fix b: Monomial {
+                          @given-f-lists-the-terms |
+                            assume isProductSummands(f, p, q, target) {
+                              @f-lists-the-terms |
+                                isProductSummands(f, p, q, target)
+                                [by hypothesis given-f-lists-the-terms]
+                              @given-a-times-b |
+                                assume mulMonomial(a, b) = target {
+                                  @a-times-b |
+                                    mulMonomial(a, b) = target
+                                    [by hypothesis given-a-times-b]
+                                  @the-term-at-a |
+                                    (exists b2: Monomial;
+                                       mulMonomial(a, b2) = target and
+                                       valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b2))) or
+                                    ((not dividesMonomial(a, target)) and valueAt(f, a) = ZERO_RING)
+                                    [using specialize f-lists-the-terms(a)]
+                                  @divides-unfolded |
+                                    dividesMonomial(a, target) iff
+                                    (exists b2: Monomial; mulMonomial(a, b2) = target)
+                                    [using specialize definition(product.dividesMonomial)(a,
+                                      target)]
+                                  @a-complement-exists |
+                                    exists b2: Monomial; mulMonomial(a, b2) = target
+                                    [by witness(b) a-times-b]
+                                  @a-divides-target |
+                                    dividesMonomial(a, target)
+                                    [using tautology divides-unfolded a-complement-exists]
+                                  @when-the-term-has-a-complement |
+                                    assume exists b2: Monomial;
+                                        mulMonomial(a, b2) = target and
+                                        valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b2)) {
+                                      @the-complement-exists |
+                                        exists b2: Monomial;
+                                          mulMonomial(a, b2) = target and
+                                          valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b2))
+                                        [by hypothesis when-the-term-has-a-complement]
+                                      @with-complement-b2 |
+                                        unpack b2: Monomial from the-complement-exists {
+                                          @the-complement-facts |
+                                            mulMonomial(a, b2) = target and
+                                            valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b2))
+                                            [by hypothesis with-complement-b2]
+                                          @a-times-b2 |
+                                            mulMonomial(a, b2) = target
+                                            [using tautology the-complement-facts]
+                                          @the-value |
+                                            valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b2))
+                                            [using tautology the-complement-facts]
+                                          @the-products-agree |
+                                            mulMonomial(a, b2) = mulMonomial(a, b)
+                                            [using simplify a-times-b2 a-times-b]
+                                          @the-complements-agree |
+                                            b2 = b
+                                            [using specialize mulMonomialCancelLeft(a, b2, b)
+                                              the-products-agree]
+                                          @conclusion-the-value-from-b2 |
+                                            valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                                            [using simplify the-value the-complements-agree]
+                                        }
+                                      @conclusion-the-value-from-a-complement |
+                                        valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                                        [by unpacked with-complement-b2]
+                                    }
+                                  @when-the-term-is-zero |
+                                    assume (not dividesMonomial(a, target)) and
+                                      valueAt(f, a) = ZERO_RING {
+                                      @the-term-is-zero |
+                                        (not dividesMonomial(a, target)) and
+                                        valueAt(f, a) = ZERO_RING
+                                        [by hypothesis when-the-term-is-zero]
+                                      @conclusion-contradiction |
+                                        valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                                        [using tautology the-term-is-zero a-divides-target]
+                                    }
+                                  @conclusion-the-term-is-the-product |
+                                    valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                                    [by common_conclusion the-term-at-a
+                                      when-the-term-has-a-complement when-the-term-is-zero]
+                                }
+                              @conclusion-a-times-b-implies-the-term |
+                                mulMonomial(a, b) = target ->
+                                valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                                [by discharge given-a-times-b]
+                            }
+                          @conclusion-f-lists-implies-the-term |
+                            isProductSummands(f, p, q, target) ->
+                            mulMonomial(a, b) = target ->
+                            valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                            [by discharge given-f-lists-the-terms]
+                        }
+                      @discharge-b |
+                        forall b: Monomial;
+                          isProductSummands(f, p, q, target) ->
+                          mulMonomial(a, b) = target ->
+                          valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                        [by generalize generalize-b]
+                    }
+                  @discharge-a |
+                    forall a, b: Monomial;
+                      isProductSummands(f, p, q, target) ->
+                      mulMonomial(a, b) = target ->
+                      valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                    [by generalize generalize-a]
+                }
+              @discharge-f |
+                forall f: RingMap; forall a, b: Monomial;
+                  isProductSummands(f, p, q, target) ->
+                  mulMonomial(a, b) = target ->
+                  valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+                [by generalize generalize-f]
+            }
+          @discharge-target |
+            forall target: Monomial; forall f: RingMap; forall a, b: Monomial;
+              isProductSummands(f, p, q, target) ->
+              mulMonomial(a, b) = target ->
+              valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+            [by generalize generalize-target]
+        }
+      @discharge-q |
+        forall q: Poly; forall target: Monomial; forall f: RingMap; forall a, b: Monomial;
+          isProductSummands(f, p, q, target) ->
+          mulMonomial(a, b) = target ->
+          valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall target: Monomial; forall f: RingMap; forall a, b: Monomial;
+      isProductSummands(f, p, q, target) ->
+      mulMonomial(a, b) = target ->
+      valueAt(f, a) = mulRing(coeff(p, a), coeff(q, b))
+    [by generalize generalize-p]
+qed
+
+// The product of polynomials is commutative.
+theorem mulIsCommutative: forall p, q: Poly; mul(p, q) = mul(q, p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-target |
+            fix target: Monomial {
+              @the-divisor-set-exists |
+                exists Divisors: Set;
+                  isFinite(Divisors) and
+                  (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target))
+                [using specialize aDivisorSetExists(target)]
+              @with-divisor-set-divisors |
+                unpack Divisors: Set from the-divisor-set-exists {
+                  @the-divisor-facts |
+                    isFinite(Divisors) and
+                    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target))
+                    [by hypothesis with-divisor-set-divisors]
+                  @the-divisors-are-finite |
+                    isFinite(Divisors)
+                    [using tautology the-divisor-facts]
+                  @the-divisors-are-listed |
+                    forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)
+                    [using tautology the-divisor-facts]
+                  @the-complement-map-exists |
+                    exists complement: Fn; forall a: Monomial;
+                      complementOf(target, a, apply(complement, a))
+                    [using specialize aComplementMapExists(target)]
+                  @with-complement-map-complement |
+                    unpack complement: Fn from the-complement-map-exists {
+                      @the-complement-map-lists-complements |
+                        forall a: Monomial; complementOf(target, a, apply(complement, a))
+                        [by hypothesis with-complement-map-complement]
+                      @the-complement-map-bijects |
+                        bijectsOnto(complement, Divisors, Divisors)
+                        [using specialize theComplementMapBijectsTheDivisors(target, complement,
+                          Divisors) the-complement-map-lists-complements the-divisors-are-listed]
+                      @the-first-summand-map-exists |
+                        exists f: RingMap; isProductSummands(f, p, q, target)
+                        [using specialize aProductSummandsExist(p, q, target)]
+                      @with-first-summands-f |
+                        unpack f: RingMap from the-first-summand-map-exists {
+                          @f-lists-the-terms |
+                            isProductSummands(f, p, q, target)
+                            [by hypothesis with-first-summands-f]
+                          @the-second-summand-map-exists |
+                            exists g: RingMap; isProductSummands(g, q, p, target)
+                            [using specialize aProductSummandsExist(q, p, target)]
+                          @with-second-summands-g |
+                            unpack g: RingMap from the-second-summand-map-exists {
+                              @g-lists-the-terms |
+                                isProductSummands(g, q, p, target)
+                                [by hypothesis with-second-summands-g]
+                              @generalize-a |
+                                fix a: Monomial {
+                                  @given-a-is-a-divisor |
+                                    assume member(a, Divisors) {
+                                      @a-is-a-divisor |
+                                        member(a, Divisors)
+                                        [by hypothesis given-a-is-a-divisor]
+                                      @a-divides-target |
+                                        dividesMonomial(a, target)
+                                        [using specialize aListedDivisorDivides(target, Divisors, a)
+                                          the-divisors-are-listed a-is-a-divisor]
+                                      @a-times-its-complement |
+                                        mulMonomial(a, apply(complement, a)) = target
+                                        [using specialize theComplementMapCompletesADivisor(target,
+                                          complement, a) the-complement-map-lists-complements
+                                          a-divides-target]
+                                      @the-first-term |
+                                        valueAt(f, a) =
+                                          mulRing(coeff(p, a), coeff(q, apply(complement, a)))
+                                        [using specialize aProductSummandReadsAnyComplement(p, q,
+                                          target, f, a, apply(complement, a)) f-lists-the-terms
+                                          a-times-its-complement]
+                                      @the-product-commutes |
+                                        mulMonomial(apply(complement, a), a) =
+                                          mulMonomial(a, apply(complement, a))
+                                        [using specialize mulMonomialIsCommutative(
+                                          apply(complement, a), a)]
+                                      @its-complement-times-a |
+                                        mulMonomial(apply(complement, a), a) = target
+                                        [using chain the-product-commutes a-times-its-complement]
+                                      @the-second-term |
+                                        valueAt(g, apply(complement, a)) =
+                                          mulRing(coeff(q, apply(complement, a)), coeff(p, a))
+                                        [using specialize aProductSummandReadsAnyComplement(q, p,
+                                          target, g, apply(complement, a), a) g-lists-the-terms
+                                          its-complement-times-a]
+                                      @the-factors-commute |
+                                        mulRing(coeff(p, a), coeff(q, apply(complement, a))) =
+                                          mulRing(coeff(q, apply(complement, a)), coeff(p, a))
+                                        [using specialize mulRingIsCommutative(coeff(p, a),
+                                          coeff(q, apply(complement, a)))]
+                                      @conclusion-the-terms-correspond |
+                                        valueAt(f, a) = valueAt(g, apply(complement, a))
+                                        [using simplify the-first-term the-second-term
+                                          the-factors-commute]
+                                    }
+                                  @conclusion-a-divisor-has-corresponding-terms |
+                                    member(a, Divisors) ->
+                                    valueAt(f, a) = valueAt(g, apply(complement, a))
+                                    [by discharge given-a-is-a-divisor]
+                                }
+                              @the-terms-correspond |
+                                forall a: Monomial;
+                                  member(a, Divisors) ->
+                                  valueAt(f, a) = valueAt(g, apply(complement, a))
+                                [by generalize generalize-a]
+                              @the-sums-agree |
+                                setSum(Divisors, g) = setSum(Divisors, f)
+                                [using specialize theRingSumIsUnchangedByReindexing(Divisors,
+                                  Divisors, complement, f, g) the-divisors-are-finite
+                                  the-complement-map-bijects the-terms-correspond]
+                              @the-first-coefficient |
+                                coeff(mul(p, q), target) = setSum(Divisors, f)
+                                [using specialize mulCoeff(p, q, Divisors, target, f)
+                                  the-divisors-are-finite the-divisors-are-listed f-lists-the-terms]
+                              @the-second-coefficient |
+                                coeff(mul(q, p), target) = setSum(Divisors, g)
+                                [using specialize mulCoeff(q, p, Divisors, target, g)
+                                  the-divisors-are-finite the-divisors-are-listed g-lists-the-terms]
+                              @conclusion-the-coefficients-agree-from-the-maps |
+                                coeff(mul(p, q), target) = coeff(mul(q, p), target)
+                                [using simplify the-first-coefficient the-second-coefficient
+                                  the-sums-agree]
+                            }
+                          @conclusion-the-coefficients-agree-from-the-first-map |
+                            coeff(mul(p, q), target) = coeff(mul(q, p), target)
+                            [by unpacked with-second-summands-g]
+                        }
+                      @conclusion-the-coefficients-agree-from-the-complement-map |
+                        coeff(mul(p, q), target) = coeff(mul(q, p), target)
+                        [by unpacked with-first-summands-f]
+                    }
+                  @conclusion-the-coefficients-agree-from-the-divisors |
+                    coeff(mul(p, q), target) = coeff(mul(q, p), target)
+                    [by unpacked with-complement-map-complement]
+                }
+              @conclusion-the-coefficients-agree |
+                coeff(mul(p, q), target) = coeff(mul(q, p), target)
+                [by unpacked with-divisor-set-divisors]
+            }
+          @discharge-target |
+            forall target: Monomial; coeff(mul(p, q), target) = coeff(mul(q, p), target)
+            [by generalize generalize-target]
+          @conclusion-the-products-agree |
+            mul(p, q) = mul(q, p)
+            [using specialize multivariate.polyExtensionality(mul(p, q), mul(q, p))
+              discharge-target]
+        }
+      @discharge-q |
+        forall q: Poly; mul(p, q) = mul(q, p)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; mul(p, q) = mul(q, p)
+    [by generalize generalize-p]
+qed

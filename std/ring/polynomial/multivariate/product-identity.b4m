@@ -1,0 +1,326 @@
+// std/ring/polynomial/multivariate/product-identity.b4m — THE IDENTITY OF THE PRODUCT OF POLYNOMIALS.
+//
+// `ONE` is the polynomial with coefficient one at the one monomial and zero elsewhere. In the
+// divisor sum for the coefficient of `mul(ONE, p)` at a monomial, the one monomial divides the
+// target with the target as its complement and every other term has a zero first factor, so the
+// sum is `p`'s coefficient at the target.
+
+theory product_laws <<< "std/ring/polynomial/multivariate/product-laws.b4m"
+theory product <<< "std/ring/polynomial/multivariate/product.b4m"
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory set <<< "std/set.b4m"
+
+sort Ring = product.Ring
+sort Monomial = product.Monomial
+sort Poly = product.Poly
+sort Set = product.Set
+sort RingMap = product.RingMap
+sort Fn = homogeneous.Fn
+
+const ZERO_RING = product.ZERO_RING
+const ONE_RING = ring.ONE_RING
+const ONE_MONOMIAL = multivariate.ONE_MONOMIAL
+
+oper mulRing = product.mulRing
+oper addRing = ring.addRing
+oper mulMonomial = product.mulMonomial
+oper coeff = product.coeff
+oper valueAt = product.valueAt
+oper setSum = product.setSum
+oper mul = product.mul
+oper monomial = multivariate.monomial
+oper apply = homogeneous.apply
+oper difference = set.difference
+oper singleton = set.singleton
+
+pred member = product.member
+pred dividesMonomial = product.dividesMonomial
+
+macro isFinite(A) = product.isFinite(A)
+macro isProductSummands(f, p, q, target) = product.isProductSummands(f, p, q, target)
+macro complementOf(target, a, value) = product_laws.complementOf(target, a, value)
+
+fact aDivisorSetExists = product.aDivisorSetExists
+fact aProductSummandsExist = product.aProductSummandsExist
+fact mulCoeff = product.mulCoeff
+fact aProductSummandReadsAnyComplement = product_laws.aProductSummandReadsAnyComplement
+fact aComplementMapExists = product_laws.aComplementMapExists
+fact theComplementMapCompletesADivisor = product_laws.theComplementMapCompletesADivisor
+fact aListedDivisorDivides = product_laws.aListedDivisorDivides
+fact mulIsCommutative = product_laws.mulIsCommutative
+fact mulMonomialOneLeft = multivariate.mulMonomialOneLeft
+fact monomialCoeffAtItsMonomial = multivariate.monomialCoeffAtItsMonomial
+fact monomialCoeffElsewhere = multivariate.monomialCoeffElsewhere
+fact aFiniteRingSumSplitsOffAnyMember = sums.aFiniteRingSumSplitsOffAnyMember
+fact aRingSumOfZeroValuesIsZero = sums.aRingSumOfZeroValuesIsZero
+fact differenceSingletonMember = set.differenceSingletonMember
+fact singletonMember = set.singletonMember
+fact mulOneLeftRing = ring.mulOneLeft
+fact addZeroLeftRing = ring.addZeroLeft
+fact mulZeroLeftRing = commutative.mulZeroLeft
+
+// The polynomial one: the monomial polynomial of the one monomial with coefficient one.
+
+const ONE: Poly = monomial(ONE_RING, ONE_MONOMIAL)
+
+intheory mulOneLeft
+intheory mulOneRight
+
+// The coefficient of one at the one monomial is one.
+lemma theCoefficientOfOneAtTheOneMonomialIsOne: coeff(ONE, ONE_MONOMIAL) = ONE_RING
+proof
+  @one-is-the-monomial |
+    ONE = monomial(ONE_RING, ONE_MONOMIAL)
+    [by definition ONE]
+  @the-monomial-at-its-monomial |
+    coeff(monomial(ONE_RING, ONE_MONOMIAL), ONE_MONOMIAL) = ONE_RING
+    [using specialize monomialCoeffAtItsMonomial(ONE_RING, ONE_MONOMIAL)]
+  @conclusion |
+    coeff(ONE, ONE_MONOMIAL) = ONE_RING
+    [using simplify one-is-the-monomial the-monomial-at-its-monomial]
+qed
+
+// The coefficient of one at any other monomial is zero.
+lemma theCoefficientOfOneElsewhereIsZero:
+  forall a: Monomial; (not (a = ONE_MONOMIAL)) -> coeff(ONE, a) = ZERO_RING
+proof
+  @generalize-a |
+    fix a: Monomial {
+      @given-a-is-not-the-one-monomial |
+        assume not (a = ONE_MONOMIAL) {
+          @a-is-not-the-one-monomial |
+            not (a = ONE_MONOMIAL)
+            [by hypothesis given-a-is-not-the-one-monomial]
+          @one-is-the-monomial |
+            ONE = monomial(ONE_RING, ONE_MONOMIAL)
+            [by definition ONE]
+          @the-monomial-elsewhere |
+            coeff(monomial(ONE_RING, ONE_MONOMIAL), a) = ZERO_RING
+            [using specialize monomialCoeffElsewhere(ONE_RING, ONE_MONOMIAL, a)
+              a-is-not-the-one-monomial]
+          @conclusion-the-coefficient-is-zero |
+            coeff(ONE, a) = ZERO_RING
+            [using simplify one-is-the-monomial the-monomial-elsewhere]
+        }
+      @conclusion-not-one-implies-zero |
+        (not (a = ONE_MONOMIAL)) -> coeff(ONE, a) = ZERO_RING
+        [by discharge given-a-is-not-the-one-monomial]
+    }
+  @conclusion |
+    forall a: Monomial; (not (a = ONE_MONOMIAL)) -> coeff(ONE, a) = ZERO_RING
+    [by generalize generalize-a]
+qed
+
+// One is a left identity of the product.
+theorem mulOneLeft: forall p: Poly; mul(ONE, p) = p
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-target |
+        fix target: Monomial {
+          @the-divisor-set-exists |
+            exists Divisors: Set;
+              isFinite(Divisors) and
+              (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target))
+            [using specialize aDivisorSetExists(target)]
+          @with-divisor-set-divisors |
+            unpack Divisors: Set from the-divisor-set-exists {
+              @the-divisor-facts |
+                isFinite(Divisors) and
+                (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target))
+                [by hypothesis with-divisor-set-divisors]
+              @the-divisors-are-finite |
+                isFinite(Divisors)
+                [using tautology the-divisor-facts]
+              @the-divisors-are-listed |
+                forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)
+                [using tautology the-divisor-facts]
+              @the-complement-map-exists |
+                exists complement: Fn; forall a: Monomial;
+                  complementOf(target, a, apply(complement, a))
+                [using specialize aComplementMapExists(target)]
+              @with-complement-map-complement |
+                unpack complement: Fn from the-complement-map-exists {
+                  @the-complement-map-lists-complements |
+                    forall a: Monomial; complementOf(target, a, apply(complement, a))
+                    [by hypothesis with-complement-map-complement]
+                  @the-summand-map-exists |
+                    exists f: RingMap; isProductSummands(f, ONE, p, target)
+                    [using specialize aProductSummandsExist(ONE, p, target)]
+                  @with-summand-map-f |
+                    unpack f: RingMap from the-summand-map-exists {
+                      @f-lists-the-terms |
+                        isProductSummands(f, ONE, p, target)
+                        [by hypothesis with-summand-map-f]
+                      @one-times-the-target |
+                        mulMonomial(ONE_MONOMIAL, target) = target
+                        [using specialize mulMonomialOneLeft(target)]
+                      @one-has-a-complement-exists |
+                        exists b: Monomial; mulMonomial(ONE_MONOMIAL, b) = target
+                        [by witness(target) one-times-the-target]
+                      @one-divides-unfolded |
+                        dividesMonomial(ONE_MONOMIAL, target) iff
+                        (exists b: Monomial; mulMonomial(ONE_MONOMIAL, b) = target)
+                        [using specialize definition(product.dividesMonomial)(ONE_MONOMIAL, target)]
+                      @one-divides-the-target |
+                        dividesMonomial(ONE_MONOMIAL, target)
+                        [using tautology one-divides-unfolded one-has-a-complement-exists]
+                      @one-is-listed-iff |
+                        member(ONE_MONOMIAL, Divisors) iff dividesMonomial(ONE_MONOMIAL, target)
+                        [using specialize the-divisors-are-listed(ONE_MONOMIAL)]
+                      @one-is-a-divisor |
+                        member(ONE_MONOMIAL, Divisors)
+                        [using tautology one-is-listed-iff one-divides-the-target]
+                      @the-sum-splits-off-one |
+                        isFinite(difference(Divisors, singleton(ONE_MONOMIAL))) and
+                        setSum(Divisors, f) =
+                          addRing(setSum(difference(Divisors, singleton(ONE_MONOMIAL)), f),
+                            valueAt(f, ONE_MONOMIAL))
+                        [using specialize aFiniteRingSumSplitsOffAnyMember(Divisors, f,
+                          ONE_MONOMIAL) the-divisors-are-finite one-is-a-divisor]
+                      @the-rest-is-finite |
+                        isFinite(difference(Divisors, singleton(ONE_MONOMIAL)))
+                        [using tautology the-sum-splits-off-one]
+                      @the-split-sum |
+                        setSum(Divisors, f) =
+                          addRing(setSum(difference(Divisors, singleton(ONE_MONOMIAL)), f),
+                            valueAt(f, ONE_MONOMIAL))
+                        [using tautology the-sum-splits-off-one]
+                      @generalize-a |
+                        fix a: Monomial {
+                          @given-a-is-in-the-rest |
+                            assume member(a, difference(Divisors, singleton(ONE_MONOMIAL))) {
+                              @a-is-in-the-rest |
+                                member(a, difference(Divisors, singleton(ONE_MONOMIAL)))
+                                [by hypothesis given-a-is-in-the-rest]
+                              @a-is-in-the-rest-iff |
+                                member(a, difference(Divisors, singleton(ONE_MONOMIAL))) iff
+                                (member(a, Divisors) and a != ONE_MONOMIAL)
+                                [using specialize differenceSingletonMember(Divisors, ONE_MONOMIAL,
+                                  a)]
+                              @a-is-a-divisor-other-than-one |
+                                member(a, Divisors) and a != ONE_MONOMIAL
+                                [using tautology a-is-in-the-rest-iff a-is-in-the-rest]
+                              @a-is-a-divisor |
+                                member(a, Divisors)
+                                [using tautology a-is-a-divisor-other-than-one]
+                              @a-is-not-one |
+                                not (a = ONE_MONOMIAL)
+                                [using tautology a-is-a-divisor-other-than-one]
+                              @a-divides-the-target |
+                                dividesMonomial(a, target)
+                                [using specialize aListedDivisorDivides(target, Divisors, a)
+                                  the-divisors-are-listed a-is-a-divisor]
+                              @a-times-its-complement |
+                                mulMonomial(a, apply(complement, a)) = target
+                                [using specialize theComplementMapCompletesADivisor(target,
+                                  complement, a) the-complement-map-lists-complements
+                                  a-divides-the-target]
+                              @the-term-at-a |
+                                valueAt(f, a) =
+                                  mulRing(coeff(ONE, a), coeff(p, apply(complement, a)))
+                                [using specialize aProductSummandReadsAnyComplement(ONE, p, target,
+                                  f, a, apply(complement, a)) f-lists-the-terms
+                                  a-times-its-complement]
+                              @one-vanishes-at-a |
+                                coeff(ONE, a) = ZERO_RING
+                                [using specialize theCoefficientOfOneElsewhereIsZero(a)
+                                  a-is-not-one]
+                              @the-zero-multiple |
+                                mulRing(ZERO_RING, coeff(p, apply(complement, a))) = ZERO_RING
+                                [using specialize mulZeroLeftRing(coeff(p, apply(complement, a)))]
+                              @conclusion-the-term-is-zero |
+                                valueAt(f, a) = ZERO_RING
+                                [using simplify the-term-at-a one-vanishes-at-a the-zero-multiple]
+                            }
+                          @conclusion-a-term-of-the-rest-is-zero |
+                            member(a, difference(Divisors, singleton(ONE_MONOMIAL))) ->
+                            valueAt(f, a) = ZERO_RING
+                            [by discharge given-a-is-in-the-rest]
+                        }
+                      @the-terms-of-the-rest-are-zero |
+                        forall a: Monomial;
+                          member(a, difference(Divisors, singleton(ONE_MONOMIAL))) ->
+                          valueAt(f, a) = ZERO_RING
+                        [by generalize generalize-a]
+                      @the-rest-sums-to-zero |
+                        setSum(difference(Divisors, singleton(ONE_MONOMIAL)), f) = ZERO_RING
+                        [using specialize aRingSumOfZeroValuesIsZero(
+                          difference(Divisors, singleton(ONE_MONOMIAL)), f) the-rest-is-finite
+                          the-terms-of-the-rest-are-zero]
+                      @the-term-at-one |
+                        valueAt(f, ONE_MONOMIAL) =
+                          mulRing(coeff(ONE, ONE_MONOMIAL), coeff(p, target))
+                        [using specialize aProductSummandReadsAnyComplement(ONE, p, target, f,
+                          ONE_MONOMIAL, target) f-lists-the-terms one-times-the-target]
+                      @one-at-one |
+                        coeff(ONE, ONE_MONOMIAL) = ONE_RING
+                        [by cite theCoefficientOfOneAtTheOneMonomialIsOne]
+                      @the-unit-multiple |
+                        mulRing(ONE_RING, coeff(p, target)) = coeff(p, target)
+                        [using specialize mulOneLeftRing(coeff(p, target))]
+                      @the-term-at-one-is-the-coefficient |
+                        valueAt(f, ONE_MONOMIAL) = coeff(p, target)
+                        [using simplify the-term-at-one one-at-one the-unit-multiple]
+                      @the-zero-sum |
+                        addRing(ZERO_RING, coeff(p, target)) = coeff(p, target)
+                        [using specialize addZeroLeftRing(coeff(p, target))]
+                      @the-sum-is-the-coefficient |
+                        setSum(Divisors, f) = coeff(p, target)
+                        [using simplify the-split-sum the-rest-sums-to-zero
+                          the-term-at-one-is-the-coefficient the-zero-sum]
+                      @the-product-coefficient |
+                        coeff(mul(ONE, p), target) = setSum(Divisors, f)
+                        [using specialize mulCoeff(ONE, p, Divisors, target, f)
+                          the-divisors-are-finite the-divisors-are-listed f-lists-the-terms]
+                      @conclusion-the-coefficients-agree-from-the-summand-map |
+                        coeff(mul(ONE, p), target) = coeff(p, target)
+                        [using simplify the-product-coefficient the-sum-is-the-coefficient]
+                    }
+                  @conclusion-the-coefficients-agree-from-the-complement-map |
+                    coeff(mul(ONE, p), target) = coeff(p, target)
+                    [by unpacked with-summand-map-f]
+                }
+              @conclusion-the-coefficients-agree-from-the-divisors |
+                coeff(mul(ONE, p), target) = coeff(p, target)
+                [by unpacked with-complement-map-complement]
+            }
+          @conclusion-the-coefficients-agree |
+            coeff(mul(ONE, p), target) = coeff(p, target)
+            [by unpacked with-divisor-set-divisors]
+        }
+      @discharge-target |
+        forall target: Monomial; coeff(mul(ONE, p), target) = coeff(p, target)
+        [by generalize generalize-target]
+      @conclusion-the-product-is-p |
+        mul(ONE, p) = p
+        [using specialize multivariate.polyExtensionality(mul(ONE, p), p) discharge-target]
+    }
+  @conclusion |
+    forall p: Poly; mul(ONE, p) = p
+    [by generalize generalize-p]
+qed
+
+// One is a right identity of the product.
+theorem mulOneRight: forall p: Poly; mul(p, ONE) = p
+proof
+  @generalize-p |
+    fix p: Poly {
+      @the-product-commutes |
+        mul(p, ONE) = mul(ONE, p)
+        [using specialize mulIsCommutative(p, ONE)]
+      @one-on-the-left |
+        mul(ONE, p) = p
+        [using specialize mulOneLeft(p)]
+      @conclusion-the-product-is-p |
+        mul(p, ONE) = p
+        [using chain the-product-commutes one-on-the-left]
+    }
+  @conclusion |
+    forall p: Poly; mul(p, ONE) = p
+    [by generalize generalize-p]
+qed
