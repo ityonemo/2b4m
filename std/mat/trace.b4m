@@ -1,0 +1,875 @@
+// std/mat/trace.b4m — the TRACE of a square matrix: the finite sum of its diagonal entries.
+
+// `trace(matrix)` is guarded on the matrix being square. It is `setSum` over the segment of the
+// rows of a family of ring elements that reads the diagonal entry at the numeral of each index.
+
+theory mat <<< "std/mat.b4m"
+theory partial <<< "std/set/monoid/ring/partial.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+sort Element = element.Element
+sort RingMap = ring.RingMap
+
+pred lessThan = peano.lessThan
+pred member = set.member
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper numeral = set.numeral
+oper segment = set.segment
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+
+fact numeralInjective = set.numeralInjective
+fact numeralInSegment = set.numeralInSegment
+fact segmentMember = set.segmentMember
+fact equinumerousReflexive = set.equinumerousReflexive
+fact aRingMapOnADomainExists = partial.aRingMapOnADomainExists
+fact theRingSumFollowsTheSummandOnTheSet = sums.theRingSumFollowsTheSummandOnTheSet
+
+// The diagonal summand at an element: the diagonal entry at the index the element numbers.
+
+macro diagonalAt(matrix, x, diagonal_value) =
+  (exists k: Nat;
+     ((lessThan(k, rows(matrix)) and lessThan(k, cols(matrix))) and x = numeral(k)) and
+     diagonal_value = entry(matrix, k, k))
+macro isDiagonal(f, matrix) =
+  (forall x: Element; member(x, segment(rows(matrix))) -> diagonalAt(matrix, x, valueAt(f, x)))
+macro entriesOfTrace(matrix, trace_value) =
+  (forall f: RingMap; isDiagonal(f, matrix) -> trace_value = setSum(segment(rows(matrix)), f))
+macro isATrace(matrix, trace_value) =
+  (rows(matrix) = cols(matrix) and
+   (set.isFinite(segment(rows(matrix))) and entriesOfTrace(matrix, trace_value)))
+
+oper trace(matrix: Mat) => Scalar requires rows(matrix) = cols(matrix):
+  rows(matrix) = cols(matrix) and
+    (set.isFinite(segment(rows(matrix))) and entriesOfTrace(matrix, trace(matrix))).
+  existence: aTraceExists,
+  uniqueness: aTraceIsUnique
+
+// What this file proves:
+
+intheory theTraceIsTheSumOfAnyDiagonalFamily
+intheory aDiagonalFamilyReadsTheDiagonalEntries
+intheory aDiagonalFamilyExists
+
+// The diagonal summand at a member of the segment of the rows is the diagonal entry.
+lemma aDiagonalValueHasOneValue:
+  forall matrix: Mat; forall x: Element;
+    rows(matrix) = cols(matrix) ->
+    member(x, segment(rows(matrix))) ->
+    exists diagonal_value: Scalar;
+      diagonalAt(matrix, x, diagonal_value) and
+      (forall other_value: Scalar;
+         diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-x |
+        fix x: Element {
+          @given-the-matrix-is-square |
+            assume (rows(matrix) = cols(matrix)) {
+              @the-matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by hypothesis given-the-matrix-is-square]
+              @given-x-is-a-member |
+                assume member(x, segment(rows(matrix))) {
+                  @x-is-a-member |
+                    member(x, segment(rows(matrix)))
+                    [by hypothesis given-x-is-a-member]
+                  @x-member-unfolds |
+                    member(x, segment(rows(matrix))) iff
+                    (exists k: Nat; lessThan(k, rows(matrix)) and x = numeral(k))
+                    [using specialize segmentMember(rows(matrix), x)]
+                  @an-index-exists |
+                    exists k: Nat; lessThan(k, rows(matrix)) and x = numeral(k)
+                    [using tautology x-member-unfolds x-is-a-member]
+                  @with-the-index-chosen |
+                    unpack chosen: Nat from an-index-exists {
+                      @index-facts |
+                        lessThan(chosen, rows(matrix)) and x = numeral(chosen)
+                        [by hypothesis with-the-index-chosen]
+                      @chosen-below-the-rows |
+                        lessThan(chosen, rows(matrix))
+                        [by and_lhs index-facts]
+                      @x-numbers-chosen |
+                        x = numeral(chosen)
+                        [by and_rhs index-facts]
+                      @chosen-below-the-columns |
+                        lessThan(chosen, cols(matrix))
+                        [by rewrite the-matrix-is-square chosen-below-the-rows]
+                      @chosen-guard |
+                        lessThan(chosen, rows(matrix)) and lessThan(chosen, cols(matrix))
+                        [by both chosen-below-the-rows chosen-below-the-columns]
+                      @chosen-is-on-the-diagonal |
+                        (lessThan(chosen, rows(matrix)) and lessThan(chosen, cols(matrix))) and
+                        x = numeral(chosen)
+                        [by both chosen-guard x-numbers-chosen]
+                      @the-entry-is-itself |
+                        entry(matrix, chosen, chosen) = entry(matrix, chosen, chosen)
+                        [by reflexivity]
+                      @the-diagonal-entry |
+                        ((lessThan(chosen, rows(matrix)) and lessThan(chosen, cols(matrix))) and
+                         x = numeral(chosen)) and
+                        entry(matrix, chosen, chosen) = entry(matrix, chosen, chosen)
+                        [by both chosen-is-on-the-diagonal the-entry-is-itself]
+                      @the-entry-is-a-diagonal-value |
+                        diagonalAt(matrix, x, entry(matrix, chosen, chosen))
+                        [by witness(chosen) the-diagonal-entry]
+                      @generalize-other-value |
+                        fix other_value: Scalar {
+                          @given-other-is-a-diagonal-value |
+                            assume diagonalAt(matrix, x, other_value) {
+                              @other-diagonal-value-exists |
+                                diagonalAt(matrix, x, other_value)
+                                [by hypothesis given-other-is-a-diagonal-value]
+                              @with-the-diagonal-other-index |
+                                unpack other_index: Nat from other-diagonal-value-exists {
+                                  @other-facts |
+                                    ((lessThan(other_index, rows(matrix)) and
+                                      lessThan(other_index, cols(matrix))) and
+                                     x = numeral(other_index)) and
+                                    other_value = entry(matrix, other_index, other_index)
+                                    [by hypothesis with-the-diagonal-other-index]
+                                  @other-is-on-the-diagonal |
+                                    (lessThan(other_index, rows(matrix)) and
+                                     lessThan(other_index, cols(matrix))) and
+                                    x = numeral(other_index)
+                                    [by and_lhs other-facts]
+                                  @other-value-is-the-entry |
+                                    other_value = entry(matrix, other_index, other_index)
+                                    [by and_rhs other-facts]
+                                  @x-numbers-the-other-index |
+                                    x = numeral(other_index)
+                                    [by and_rhs other-is-on-the-diagonal]
+                                  @the-numerals-agree |
+                                    numeral(chosen) = numeral(other_index)
+                                    [by rewrite x-numbers-chosen x-numbers-the-other-index]
+                                  @the-indices-agree |
+                                    chosen = other_index
+                                    [using specialize numeralInjective(chosen, other_index)
+                                      the-numerals-agree]
+                                  @the-entries-agree |
+                                    entry(matrix, chosen, chosen) =
+                                      entry(matrix, other_index, other_index)
+                                    [by rewrite the-indices-agree]
+                                  @conclusion-the-entry-is-the-other-value |
+                                    entry(matrix, chosen, chosen) = other_value
+                                    [by rewrite other-value-is-the-entry the-entries-agree]
+                                }
+                              @conclusion-the-entry-is-the-other-value-unpacked |
+                                entry(matrix, chosen, chosen) = other_value
+                                [by unpacked with-the-diagonal-other-index]
+                            }
+                          @conclusion-other-is-a-diagonal-value-implies-the-conclusion |
+                            diagonalAt(matrix, x, other_value) ->
+                            (entry(matrix, chosen, chosen) = other_value)
+                            [by discharge given-other-is-a-diagonal-value]
+                        }
+                      @discharge-other-value |
+                        forall other_value: Scalar;
+                          diagonalAt(matrix, x, other_value) ->
+                          (entry(matrix, chosen, chosen) = other_value)
+                        [by generalize generalize-other-value]
+                      @the-entry-is-the-only-diagonal-value |
+                        diagonalAt(matrix, x, entry(matrix, chosen, chosen)) and
+                        (forall other_value: Scalar;
+                           diagonalAt(matrix, x, other_value) ->
+                           entry(matrix, chosen, chosen) = other_value)
+                        [by both the-entry-is-a-diagonal-value discharge-other-value]
+                      @conclusion-the-diagonal-value-exists |
+                        exists diagonal_value: Scalar;
+                          diagonalAt(matrix, x, diagonal_value) and
+                          (forall other_value: Scalar;
+                             diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)
+                        [by witness(entry(matrix, chosen, chosen))
+                          the-entry-is-the-only-diagonal-value]
+                    }
+                  @conclusion-the-diagonal-value-exists-unpacked |
+                    exists diagonal_value: Scalar;
+                      diagonalAt(matrix, x, diagonal_value) and
+                      (forall other_value: Scalar;
+                         diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)
+                    [by unpacked with-the-index-chosen]
+                }
+              @conclusion-x-is-a-member-implies-the-conclusion |
+                member(x, segment(rows(matrix))) ->
+                (exists diagonal_value: Scalar;
+                   diagonalAt(matrix, x, diagonal_value) and
+                   (forall other_value: Scalar;
+                      diagonalAt(matrix, x, other_value) -> diagonal_value = other_value))
+                [by discharge given-x-is-a-member]
+            }
+          @conclusion-the-matrix-is-square-implies-the-conclusion |
+            (rows(matrix) = cols(matrix)) ->
+            (member(x, segment(rows(matrix))) ->
+             (exists diagonal_value: Scalar;
+                diagonalAt(matrix, x, diagonal_value) and
+                (forall other_value: Scalar;
+                   diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)))
+            [by discharge given-the-matrix-is-square]
+        }
+      @conclusion-discharge-x |
+        forall x: Element;
+          (rows(matrix) = cols(matrix)) ->
+          (member(x, segment(rows(matrix))) ->
+           (exists diagonal_value: Scalar;
+              diagonalAt(matrix, x, diagonal_value) and
+              (forall other_value: Scalar;
+                 diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)))
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall matrix: Mat; forall x: Element;
+      (rows(matrix) = cols(matrix)) ->
+      (member(x, segment(rows(matrix))) ->
+       (exists diagonal_value: Scalar;
+          diagonalAt(matrix, x, diagonal_value) and
+          (forall other_value: Scalar;
+             diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)))
+    [by generalize generalize-matrix]
+qed
+
+// A segment is finite.
+lemma aSegmentIsFinite: forall n: Nat; set.isFinite(segment(n))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-segment-is-equinumerous-with-itself |
+        set.equinumerous(segment(n), segment(n))
+        [using specialize equinumerousReflexive(segment(n))]
+      @conclusion-the-segment-is-finite |
+        set.isFinite(segment(n))
+        [by witness(n) the-segment-is-equinumerous-with-itself]
+    }
+  @conclusion |
+    forall n: Nat; set.isFinite(segment(n))
+    [by generalize generalize-n]
+qed
+
+// A diagonal family of a square matrix exists.
+theorem aDiagonalFamilyExists:
+  forall matrix: Mat; rows(matrix) = cols(matrix) -> exists f: RingMap; isDiagonal(f, matrix)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume (rows(matrix) = cols(matrix)) {
+          @the-matrix-is-square |
+            rows(matrix) = cols(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @generalize-every-member-has-one-diagonal-value |
+            fix x: Element {
+              @given-x-is-a-member |
+                assume member(x, segment(rows(matrix))) {
+                  @x-is-a-member |
+                    member(x, segment(rows(matrix)))
+                    [by hypothesis given-x-is-a-member]
+                  @conclusion-the-diagonal-value-exists |
+                    exists diagonal_value: Scalar;
+                      diagonalAt(matrix, x, diagonal_value) and
+                      (forall other_value: Scalar;
+                         diagonalAt(matrix, x, other_value) -> diagonal_value = other_value)
+                    [using specialize aDiagonalValueHasOneValue(matrix, x) the-matrix-is-square
+                      x-is-a-member]
+                }
+              @conclusion-x-is-a-member-implies-the-conclusion |
+                member(x, segment(rows(matrix))) ->
+                (exists diagonal_value: Scalar;
+                   diagonalAt(matrix, x, diagonal_value) and
+                   (forall other_value: Scalar;
+                      diagonalAt(matrix, x, other_value) -> diagonal_value = other_value))
+                [by discharge given-x-is-a-member]
+            }
+          @every-member-has-one-diagonal-value |
+            forall x: Element;
+              member(x, segment(rows(matrix))) ->
+              (exists diagonal_value: Scalar;
+                 diagonalAt(matrix, x, diagonal_value) and
+                 (forall other_value: Scalar;
+                    diagonalAt(matrix, x, other_value) -> diagonal_value = other_value))
+            [by generalize generalize-every-member-has-one-diagonal-value]
+          @conclusion-the-diagonal-family-exists |
+            exists f: RingMap; isDiagonal(f, matrix)
+            [using instantiation aRingMapOnADomainExists(
+              (fun y: Element => member(y, segment(rows(matrix)))),
+              (fun y: Element, value: Scalar => diagonalAt(matrix, y, value)))
+              every-member-has-one-diagonal-value]
+        }
+      @conclusion-the-matrix-is-square-implies-the-conclusion |
+        (rows(matrix) = cols(matrix)) -> (exists f: RingMap; isDiagonal(f, matrix))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat; (rows(matrix) = cols(matrix)) -> (exists f: RingMap; isDiagonal(f, matrix))
+    [by generalize generalize-matrix]
+qed
+
+// Two diagonal families of one square matrix have the one sum.
+lemma twoDiagonalFamiliesHaveTheOneSum:
+  forall matrix: Mat; forall f, g: RingMap;
+    rows(matrix) = cols(matrix) ->
+    isDiagonal(f, matrix) ->
+    isDiagonal(g, matrix) ->
+    setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-f |
+        fix f: RingMap {
+          @generalize-g |
+            fix g: RingMap {
+              @given-the-matrix-is-square |
+                assume (rows(matrix) = cols(matrix)) {
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by hypothesis given-the-matrix-is-square]
+                  @given-f-is-diagonal |
+                    assume isDiagonal(f, matrix) {
+                      @f-is-diagonal |
+                        isDiagonal(f, matrix)
+                        [by hypothesis given-f-is-diagonal]
+                      @given-g-is-diagonal |
+                        assume isDiagonal(g, matrix) {
+                          @g-is-diagonal |
+                            isDiagonal(g, matrix)
+                            [by hypothesis given-g-is-diagonal]
+                          @the-segment-is-finite |
+                            set.isFinite(segment(rows(matrix)))
+                            [using specialize aSegmentIsFinite(rows(matrix))]
+                          @generalize-a |
+                            fix a: Element {
+                              @given-a-is-a-member |
+                                assume member(a, segment(rows(matrix))) {
+                                  @a-is-a-member |
+                                    member(a, segment(rows(matrix)))
+                                    [by hypothesis given-a-is-a-member]
+                                  @conclusion-the-diagonal-value-exists |
+                                    exists diagonal_value: Scalar;
+                                      diagonalAt(matrix, a, diagonal_value) and
+                                      (forall other_value: Scalar;
+                                         diagonalAt(matrix, a, other_value) ->
+                                         diagonal_value = other_value)
+                                    [using specialize aDiagonalValueHasOneValue(matrix, a)
+                                      the-matrix-is-square a-is-a-member]
+                                  @f-value-if-a-member |
+                                    member(a, segment(rows(matrix))) ->
+                                    diagonalAt(matrix, a, valueAt(f, a))
+                                    [by apply_at(a) f-is-diagonal]
+                                  @f-value |
+                                    diagonalAt(matrix, a, valueAt(f, a))
+                                    [by modus_ponens f-value-if-a-member a-is-a-member]
+                                  @g-value-if-a-member |
+                                    member(a, segment(rows(matrix))) ->
+                                    diagonalAt(matrix, a, valueAt(g, a))
+                                    [by apply_at(a) g-is-diagonal]
+                                  @g-value |
+                                    diagonalAt(matrix, a, valueAt(g, a))
+                                    [by modus_ponens g-value-if-a-member a-is-a-member]
+                                  @with-the-value-diagonal-value |
+                                    unpack diagonal_value: Scalar from conclusion-the-diagonal-value-exists {
+                                      @the-value-facts |
+                                        diagonalAt(matrix, a, diagonal_value) and
+                                        (forall other_value: Scalar;
+                                           diagonalAt(matrix, a, other_value) ->
+                                           diagonal_value = other_value)
+                                        [by hypothesis with-the-value-diagonal-value]
+                                      @the-value-is-unique |
+                                        forall other_value: Scalar;
+                                          diagonalAt(matrix, a, other_value) ->
+                                          diagonal_value = other_value
+                                        [by and_rhs the-value-facts]
+                                      @the-value-is-f-if-a-value |
+                                        diagonalAt(matrix, a, valueAt(f, a)) ->
+                                        diagonal_value = valueAt(f, a)
+                                        [by apply_at(valueAt(f, a)) the-value-is-unique]
+                                      @the-value-is-g-if-a-value |
+                                        diagonalAt(matrix, a, valueAt(g, a)) ->
+                                        diagonal_value = valueAt(g, a)
+                                        [by apply_at(valueAt(g, a)) the-value-is-unique]
+                                      @the-value-is-f |
+                                        diagonal_value = valueAt(f, a)
+                                        [by modus_ponens the-value-is-f-if-a-value f-value]
+                                      @the-value-is-g |
+                                        diagonal_value = valueAt(g, a)
+                                        [by modus_ponens the-value-is-g-if-a-value g-value]
+                                      @conclusion-the-values-agree |
+                                        valueAt(f, a) = valueAt(g, a)
+                                        [by rewrite the-value-is-f the-value-is-g]
+                                    }
+                                  @conclusion-the-values-agree-unpacked |
+                                    valueAt(f, a) = valueAt(g, a)
+                                    [by unpacked with-the-value-diagonal-value]
+                                }
+                              @conclusion-a-is-a-member-implies-the-conclusion |
+                                member(a, segment(rows(matrix))) -> (valueAt(f, a) = valueAt(g, a))
+                                [by discharge given-a-is-a-member]
+                            }
+                          @discharge-a |
+                            forall a: Element;
+                              member(a, segment(rows(matrix))) -> (valueAt(f, a) = valueAt(g, a))
+                            [by generalize generalize-a]
+                          @conclusion-the-sums-agree |
+                            setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g)
+                            [using specialize theRingSumFollowsTheSummandOnTheSet(
+                              segment(rows(matrix)), f, g) the-segment-is-finite discharge-a]
+                        }
+                      @conclusion-g-is-diagonal-implies-the-conclusion |
+                        isDiagonal(g, matrix) ->
+                        (setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g))
+                        [by discharge given-g-is-diagonal]
+                    }
+                  @conclusion-f-is-diagonal-implies-the-conclusion |
+                    isDiagonal(f, matrix) ->
+                    (isDiagonal(g, matrix) ->
+                     (setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g)))
+                    [by discharge given-f-is-diagonal]
+                }
+              @conclusion-the-matrix-is-square-implies-the-conclusion |
+                (rows(matrix) = cols(matrix)) ->
+                (isDiagonal(f, matrix) ->
+                 (isDiagonal(g, matrix) ->
+                  (setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g))))
+                [by discharge given-the-matrix-is-square]
+            }
+          @conclusion-discharge-g |
+            forall g: RingMap;
+              (rows(matrix) = cols(matrix)) ->
+              (isDiagonal(f, matrix) ->
+               (isDiagonal(g, matrix) ->
+                (setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g))))
+            [by generalize generalize-g]
+        }
+      @conclusion-discharge-f |
+        forall f: RingMap; forall g: RingMap;
+          (rows(matrix) = cols(matrix)) ->
+          (isDiagonal(f, matrix) ->
+           (isDiagonal(g, matrix) ->
+            (setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g))))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall matrix: Mat; forall f: RingMap; forall g: RingMap;
+      (rows(matrix) = cols(matrix)) ->
+      (isDiagonal(f, matrix) ->
+       (isDiagonal(g, matrix) ->
+        (setSum(segment(rows(matrix)), f) = setSum(segment(rows(matrix)), g))))
+    [by generalize generalize-matrix]
+qed
+
+// A trace exists.
+lemma aTraceExists:
+  forall matrix: Mat;
+    rows(matrix) = cols(matrix) -> exists trace_value: Scalar; isATrace(matrix, trace_value)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume (rows(matrix) = cols(matrix)) {
+          @the-matrix-is-square |
+            rows(matrix) = cols(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @the-diagonal-families-exists |
+            exists f: RingMap; isDiagonal(f, matrix)
+            [using specialize aDiagonalFamilyExists(matrix) the-matrix-is-square]
+          @with-the-family-diagonal-family |
+            unpack diagonal_family: RingMap from the-diagonal-families-exists {
+              @the-family-is-diagonal |
+                isDiagonal(diagonal_family, matrix)
+                [by hypothesis with-the-family-diagonal-family]
+              @generalize-g |
+                fix g: RingMap {
+                  @given-g-is-diagonal |
+                    assume isDiagonal(g, matrix) {
+                      @g-is-diagonal |
+                        isDiagonal(g, matrix)
+                        [by hypothesis given-g-is-diagonal]
+                      @conclusion-the-sums-agree |
+                        setSum(segment(rows(matrix)), diagonal_family) =
+                          setSum(segment(rows(matrix)), g)
+                        [using specialize twoDiagonalFamiliesHaveTheOneSum(matrix, diagonal_family,
+                          g) the-matrix-is-square the-family-is-diagonal g-is-diagonal]
+                    }
+                  @conclusion-g-is-diagonal-implies-the-conclusion |
+                    isDiagonal(g, matrix) ->
+                    (setSum(segment(rows(matrix)), diagonal_family) =
+                       setSum(segment(rows(matrix)), g))
+                    [by discharge given-g-is-diagonal]
+                }
+              @discharge-g |
+                forall g: RingMap;
+                  isDiagonal(g, matrix) ->
+                  (setSum(segment(rows(matrix)), diagonal_family) =
+                     setSum(segment(rows(matrix)), g))
+                [by generalize generalize-g]
+              @the-clause-holds |
+                set.isFinite(segment(rows(matrix))) and
+                entriesOfTrace(matrix, setSum(segment(rows(matrix)), diagonal_family))
+                [by both the-segment-is-finite discharge-g]
+              @conclusion-the-trace-follows-the-definition |
+                isATrace(matrix, setSum(segment(rows(matrix)), diagonal_family))
+                [by both the-matrix-is-square the-clause-holds]
+              @conclusion-the-trace-exists |
+                exists trace_value: Scalar; isATrace(matrix, trace_value)
+                [by witness(setSum(segment(rows(matrix)), diagonal_family))
+                  conclusion-the-trace-follows-the-definition]
+            }
+          @conclusion-the-family-claim-unpacked |
+            exists trace_value: Scalar; isATrace(matrix, trace_value)
+            [by unpacked with-the-family-diagonal-family]
+        }
+      @conclusion-the-matrix-is-square-implies-the-conclusion |
+        (rows(matrix) = cols(matrix)) -> (exists trace_value: Scalar; isATrace(matrix, trace_value))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      (rows(matrix) = cols(matrix)) -> (exists trace_value: Scalar; isATrace(matrix, trace_value))
+    [by generalize generalize-matrix]
+qed
+
+// A trace is unique.
+lemma aTraceIsUnique:
+  forall matrix: Mat; forall first_trace, second_trace: Scalar;
+    isATrace(matrix, first_trace) -> isATrace(matrix, second_trace) -> first_trace = second_trace
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-first-trace |
+        fix first_trace: Scalar {
+          @generalize-second-trace |
+            fix second_trace: Scalar {
+              @given-first-is-a-trace |
+                assume isATrace(matrix, first_trace) {
+                  @first-is-a-trace |
+                    isATrace(matrix, first_trace)
+                    [by hypothesis given-first-is-a-trace]
+                  @given-second-is-a-trace |
+                    assume isATrace(matrix, second_trace) {
+                      @second-is-a-trace |
+                        isATrace(matrix, second_trace)
+                        [by hypothesis given-second-is-a-trace]
+                      @the-matrix-is-square |
+                        rows(matrix) = cols(matrix)
+                        [by and_lhs first-is-a-trace]
+                      @first-clause |
+                        set.isFinite(segment(rows(matrix))) and entriesOfTrace(matrix, first_trace)
+                        [by and_rhs first-is-a-trace]
+                      @second-clause |
+                        set.isFinite(segment(rows(matrix))) and entriesOfTrace(matrix, second_trace)
+                        [by and_rhs second-is-a-trace]
+                      @first-entries |
+                        entriesOfTrace(matrix, first_trace)
+                        [by and_rhs first-clause]
+                      @second-entries |
+                        entriesOfTrace(matrix, second_trace)
+                        [by and_rhs second-clause]
+                      @the-diagonal-families-exists |
+                        exists f: RingMap; isDiagonal(f, matrix)
+                        [using specialize aDiagonalFamilyExists(matrix) the-matrix-is-square]
+                      @with-the-family-diagonal-family |
+                        unpack diagonal_family: RingMap from the-diagonal-families-exists {
+                          @the-family-is-diagonal |
+                            isDiagonal(diagonal_family, matrix)
+                            [by hypothesis with-the-family-diagonal-family]
+                          @first-at-the-family |
+                            isDiagonal(diagonal_family, matrix) ->
+                            first_trace = setSum(segment(rows(matrix)), diagonal_family)
+                            [by apply_at(diagonal_family) first-entries]
+                          @second-at-the-family |
+                            isDiagonal(diagonal_family, matrix) ->
+                            second_trace = setSum(segment(rows(matrix)), diagonal_family)
+                            [by apply_at(diagonal_family) second-entries]
+                          @first-is-the-sum |
+                            first_trace = setSum(segment(rows(matrix)), diagonal_family)
+                            [by modus_ponens first-at-the-family the-family-is-diagonal]
+                          @second-is-the-sum |
+                            second_trace = setSum(segment(rows(matrix)), diagonal_family)
+                            [by modus_ponens second-at-the-family the-family-is-diagonal]
+                          @conclusion-the-traces-agree |
+                            first_trace = second_trace
+                            [by rewrite second-is-the-sum first-is-the-sum]
+                        }
+                      @conclusion-the-family-claim-unpacked |
+                        first_trace = second_trace
+                        [by unpacked with-the-family-diagonal-family]
+                    }
+                  @conclusion-second-is-a-trace-implies-the-conclusion |
+                    isATrace(matrix, second_trace) -> (first_trace = second_trace)
+                    [by discharge given-second-is-a-trace]
+                }
+              @conclusion-first-is-a-trace-implies-the-conclusion |
+                isATrace(matrix, first_trace) ->
+                (isATrace(matrix, second_trace) -> (first_trace = second_trace))
+                [by discharge given-first-is-a-trace]
+            }
+          @conclusion-discharge-second-trace |
+            forall second_trace: Scalar;
+              isATrace(matrix, first_trace) ->
+              (isATrace(matrix, second_trace) -> (first_trace = second_trace))
+            [by generalize generalize-second-trace]
+        }
+      @conclusion-discharge-first-trace |
+        forall first_trace: Scalar; forall second_trace: Scalar;
+          isATrace(matrix, first_trace) ->
+          (isATrace(matrix, second_trace) -> (first_trace = second_trace))
+        [by generalize generalize-first-trace]
+    }
+  @conclusion |
+    forall matrix: Mat; forall first_trace: Scalar; forall second_trace: Scalar;
+      isATrace(matrix, first_trace) ->
+      (isATrace(matrix, second_trace) -> (first_trace = second_trace))
+    [by generalize generalize-matrix]
+qed
+
+// A trace follows its definition.
+lemma aTraceFollowsItsDefinition:
+  forall matrix: Mat; rows(matrix) = cols(matrix) -> isATrace(matrix, trace(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume (rows(matrix) = cols(matrix)) {
+          @conclusion-the-trace-follows-the-definition |
+            isATrace(matrix, trace(matrix))
+            [using specialize definition(trace)(matrix)]
+        }
+      @conclusion-the-matrix-is-square-implies-the-conclusion |
+        (rows(matrix) = cols(matrix)) -> isATrace(matrix, trace(matrix))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat; (rows(matrix) = cols(matrix)) -> isATrace(matrix, trace(matrix))
+    [by generalize generalize-matrix]
+qed
+
+// The trace of a square matrix is the sum, over the segment of the rows, of any diagonal family.
+theorem theTraceIsTheSumOfAnyDiagonalFamily:
+  forall matrix: Mat; forall f: RingMap;
+    rows(matrix) = cols(matrix) ->
+    isDiagonal(f, matrix) ->
+    trace(matrix) = setSum(segment(rows(matrix)), f)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-f |
+        fix f: RingMap {
+          @given-the-matrix-is-square |
+            assume (rows(matrix) = cols(matrix)) {
+              @the-matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by hypothesis given-the-matrix-is-square]
+              @given-f-is-diagonal |
+                assume isDiagonal(f, matrix) {
+                  @f-is-diagonal |
+                    isDiagonal(f, matrix)
+                    [by hypothesis given-f-is-diagonal]
+                  @the-trace-follows-its-definition |
+                    isATrace(matrix, trace(matrix))
+                    [using specialize aTraceFollowsItsDefinition(matrix) the-matrix-is-square]
+                  @the-trace-clause |
+                    set.isFinite(segment(rows(matrix))) and entriesOfTrace(matrix, trace(matrix))
+                    [by and_rhs the-trace-follows-its-definition]
+                  @the-trace-entries |
+                    entriesOfTrace(matrix, trace(matrix))
+                    [by and_rhs the-trace-clause]
+                  @the-trace-at-the-family |
+                    isDiagonal(f, matrix) -> trace(matrix) = setSum(segment(rows(matrix)), f)
+                    [by apply_at(f) the-trace-entries]
+                  @conclusion-the-trace-is-the-sum |
+                    trace(matrix) = setSum(segment(rows(matrix)), f)
+                    [by modus_ponens the-trace-at-the-family f-is-diagonal]
+                }
+              @conclusion-f-is-diagonal-implies-the-conclusion |
+                isDiagonal(f, matrix) -> (trace(matrix) = setSum(segment(rows(matrix)), f))
+                [by discharge given-f-is-diagonal]
+            }
+          @conclusion-the-matrix-is-square-implies-the-conclusion |
+            (rows(matrix) = cols(matrix)) ->
+            (isDiagonal(f, matrix) -> (trace(matrix) = setSum(segment(rows(matrix)), f)))
+            [by discharge given-the-matrix-is-square]
+        }
+      @conclusion-discharge-f |
+        forall f: RingMap;
+          (rows(matrix) = cols(matrix)) ->
+          (isDiagonal(f, matrix) -> (trace(matrix) = setSum(segment(rows(matrix)), f)))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall matrix: Mat; forall f: RingMap;
+      (rows(matrix) = cols(matrix)) ->
+      (isDiagonal(f, matrix) -> (trace(matrix) = setSum(segment(rows(matrix)), f)))
+    [by generalize generalize-matrix]
+qed
+
+// A diagonal family reads, at the numeral of each index, the diagonal entry there.
+theorem aDiagonalFamilyReadsTheDiagonalEntries:
+  forall matrix: Mat; forall k: Nat; forall f: RingMap;
+    rows(matrix) = cols(matrix) ->
+    lessThan(k, rows(matrix)) ->
+    lessThan(k, cols(matrix)) ->
+    isDiagonal(f, matrix) ->
+    valueAt(f, numeral(k)) = entry(matrix, k, k)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-f |
+            fix f: RingMap {
+              @given-the-matrix-is-square |
+                assume (rows(matrix) = cols(matrix)) {
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by hypothesis given-the-matrix-is-square]
+                  @given-k-below-the-rows |
+                    assume lessThan(k, rows(matrix)) {
+                      @k-below-the-rows |
+                        lessThan(k, rows(matrix))
+                        [by hypothesis given-k-below-the-rows]
+                      @given-k-below-the-columns |
+                        assume lessThan(k, cols(matrix)) {
+                          @k-below-the-columns |
+                            lessThan(k, cols(matrix))
+                            [by hypothesis given-k-below-the-columns]
+                          @given-f-is-diagonal |
+                            assume isDiagonal(f, matrix) {
+                              @f-is-diagonal |
+                                isDiagonal(f, matrix)
+                                [by hypothesis given-f-is-diagonal]
+                              @the-numeral-membership |
+                                member(numeral(k), segment(rows(matrix))) iff
+                                lessThan(k, rows(matrix))
+                                [using specialize numeralInSegment(rows(matrix), k)]
+                              @the-numeral-is-a-member |
+                                member(numeral(k), segment(rows(matrix)))
+                                [using tautology the-numeral-membership k-below-the-rows]
+                              @conclusion-the-diagonal-value-exists |
+                                exists diagonal_value: Scalar;
+                                  diagonalAt(matrix, numeral(k), diagonal_value) and
+                                  (forall other_value: Scalar;
+                                     diagonalAt(matrix, numeral(k), other_value) ->
+                                     diagonal_value = other_value)
+                                [using specialize aDiagonalValueHasOneValue(matrix, numeral(k))
+                                  the-matrix-is-square the-numeral-is-a-member]
+                              @f-value-if-a-member |
+                                member(numeral(k), segment(rows(matrix))) ->
+                                diagonalAt(matrix, numeral(k), valueAt(f, numeral(k)))
+                                [by apply_at(numeral(k)) f-is-diagonal]
+                              @f-value |
+                                diagonalAt(matrix, numeral(k), valueAt(f, numeral(k)))
+                                [by modus_ponens f-value-if-a-member the-numeral-is-a-member]
+                              @the-guard |
+                                lessThan(k, rows(matrix)) and lessThan(k, cols(matrix))
+                                [by both k-below-the-rows k-below-the-columns]
+                              @with-the-value-diagonal-value |
+                                unpack diagonal_value: Scalar from conclusion-the-diagonal-value-exists {
+                                  @the-value-facts |
+                                    diagonalAt(matrix, numeral(k), diagonal_value) and
+                                    (forall other_value: Scalar;
+                                       diagonalAt(matrix, numeral(k), other_value) ->
+                                       diagonal_value = other_value)
+                                    [by hypothesis with-the-value-diagonal-value]
+                                  @the-value-is-unique |
+                                    forall other_value: Scalar;
+                                      diagonalAt(matrix, numeral(k), other_value) ->
+                                      diagonal_value = other_value
+                                    [by and_rhs the-value-facts]
+                                  @the-numeral-is-itself |
+                                    numeral(k) = numeral(k)
+                                    [by reflexivity]
+                                  @k-is-on-the-diagonal |
+                                    (lessThan(k, rows(matrix)) and lessThan(k, cols(matrix))) and
+                                    numeral(k) = numeral(k)
+                                    [by both the-guard the-numeral-is-itself]
+                                  @the-entry-is-itself |
+                                    entry(matrix, k, k) = entry(matrix, k, k)
+                                    [by reflexivity]
+                                  @the-diagonal-entry |
+                                    ((lessThan(k, rows(matrix)) and lessThan(k, cols(matrix))) and
+                                     numeral(k) = numeral(k)) and
+                                    entry(matrix, k, k) = entry(matrix, k, k)
+                                    [by both k-is-on-the-diagonal the-entry-is-itself]
+                                  @the-entry-is-a-diagonal-value |
+                                    diagonalAt(matrix, numeral(k), entry(matrix, k, k))
+                                    [by witness(k) the-diagonal-entry]
+                                  @the-value-is-f-if-a-value |
+                                    diagonalAt(matrix, numeral(k), valueAt(f, numeral(k))) ->
+                                    diagonal_value = valueAt(f, numeral(k))
+                                    [by apply_at(valueAt(f, numeral(k))) the-value-is-unique]
+                                  @the-value-is-the-entry-if-a-value |
+                                    diagonalAt(matrix, numeral(k), entry(matrix, k, k)) ->
+                                    diagonal_value = entry(matrix, k, k)
+                                    [by apply_at(entry(matrix, k, k)) the-value-is-unique]
+                                  @the-value-is-f |
+                                    diagonal_value = valueAt(f, numeral(k))
+                                    [by modus_ponens the-value-is-f-if-a-value f-value]
+                                  @the-value-is-the-entry |
+                                    diagonal_value = entry(matrix, k, k)
+                                    [by modus_ponens the-value-is-the-entry-if-a-value
+                                      the-entry-is-a-diagonal-value]
+                                  @conclusion-the-family-reads-the-entry |
+                                    valueAt(f, numeral(k)) = entry(matrix, k, k)
+                                    [by rewrite the-value-is-f the-value-is-the-entry]
+                                }
+                              @conclusion-the-values-agree-unpacked |
+                                valueAt(f, numeral(k)) = entry(matrix, k, k)
+                                [by unpacked with-the-value-diagonal-value]
+                            }
+                          @conclusion-f-is-diagonal-implies-the-conclusion |
+                            isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k))
+                            [by discharge given-f-is-diagonal]
+                        }
+                      @conclusion-k-below-the-columns-implies-the-conclusion |
+                        lessThan(k, cols(matrix)) ->
+                        (isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k)))
+                        [by discharge given-k-below-the-columns]
+                    }
+                  @conclusion-k-below-the-rows-implies-the-conclusion |
+                    lessThan(k, rows(matrix)) ->
+                    (lessThan(k, cols(matrix)) ->
+                     (isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k))))
+                    [by discharge given-k-below-the-rows]
+                }
+              @conclusion-the-matrix-is-square-implies-the-conclusion |
+                (rows(matrix) = cols(matrix)) ->
+                (lessThan(k, rows(matrix)) ->
+                 (lessThan(k, cols(matrix)) ->
+                  (isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k)))))
+                [by discharge given-the-matrix-is-square]
+            }
+          @conclusion-discharge-f |
+            forall f: RingMap;
+              (rows(matrix) = cols(matrix)) ->
+              (lessThan(k, rows(matrix)) ->
+               (lessThan(k, cols(matrix)) ->
+                (isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k)))))
+            [by generalize generalize-f]
+        }
+      @conclusion-discharge-k |
+        forall k: Nat; forall f: RingMap;
+          (rows(matrix) = cols(matrix)) ->
+          (lessThan(k, rows(matrix)) ->
+           (lessThan(k, cols(matrix)) ->
+            (isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k)))))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall matrix: Mat; forall k: Nat; forall f: RingMap;
+      (rows(matrix) = cols(matrix)) ->
+      (lessThan(k, rows(matrix)) ->
+       (lessThan(k, cols(matrix)) ->
+        (isDiagonal(f, matrix) -> (valueAt(f, numeral(k)) = entry(matrix, k, k)))))
+    [by generalize generalize-matrix]
+qed
