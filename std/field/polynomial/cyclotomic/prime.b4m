@@ -1,0 +1,1173 @@
+// std/field/polynomial/cyclotomic/prime.b4m — the cyclotomic polynomial of a prime order p takes
+// the value p at one.
+//
+// The prime is given by its coprimality characterization: p exceeds one and every exponent j with
+// 0 < j < p is coprime to p. For a primitive p-th root `root` the factors of
+// `cyclotomicProduct(root, p, p)` are then the linear factors X - root^j at 1 <= j < p, the factor
+// at p being the unit, so it is the product Q of those linear factors. Since root^p = 1, X - 1 times
+// Q is Xᵖ - 1, and comparing coefficients in that the-unit-monomial-is-the-identity gives every coefficient of Q below p equal
+// to one. The value of Q at one is the sum of its first p coefficients, the p-fold sum of one,
+// which this file declares as `naturalInField(n)` by recursion on n: a field carries no
+// embedding of the natural numbers of its own.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory cyclotomic <<< "std/field/polynomial/cyclotomic.b4m"
+theory power_minus_one <<< "std/field/polynomial/cyclotomic/power-minus-one.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ONE_FIELD = field_poly.ONE_FIELD
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+const ZERO_POLY = field_poly.ZERO
+
+oper monomial = field_poly.monomial
+oper mul = field_poly.mul
+oper add = field_poly.add
+oper neg = field_poly.neg
+oper coeff = field_poly.coeff
+oper addField = field_poly.addField
+oper negField = field_poly.negField
+oper mulField = field_poly.mulField
+oper succNat = peano.succ
+oper gcdNat = peano.gcd
+oper power = field_poly.power
+oper cyclotomicProduct = cyclotomic.cyclotomicProduct
+oper cyclotomicFactor = cyclotomic.cyclotomicFactor
+oper prevNat = peano.prev
+oper convolution = field_poly.convolution
+oper evalUpTo = field_poly.evalUpTo
+oper degree = field_poly.degree
+
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred isAPrimitiveRoot = power_minus_one.isAPrimitiveRoot
+
+macro dividesNat(d, n) = peano.divides(d, n)
+macro linear(root) = field_poly.linear(root)
+macro evaluate(p, a) = field_poly.evaluate(p, a)
+macro powerMinusOne(n) = power_minus_one.powerMinusOne(n)
+
+fact mulDistributesOverAddRight = field_poly.mulDistributesOverAddRight
+fact mulNegLeft = field_poly.mulNegLeft
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact addPolyCoeff = field_poly.addPolyCoeff
+fact negPolyCoeff = field_poly.negPolyCoeff
+fact mulPolyCoeff = field_poly.mulPolyCoeff
+fact convolutionZero = field_poly.convolutionZero
+fact theMonomialShiftsEveryCoefficient = field_poly.theMonomialShiftsEveryCoefficient
+fact monomialCoeffElsewhere = field_poly.monomialCoeffElsewhere
+fact onePlusIsSucc = field_poly.onePlusIsSucc
+fact addZeroLeftField = field.addZeroLeft
+fact mulZeroLeftField = field.mulZeroLeft
+fact mulOneLeftField = field.mulOneLeft
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact aSuccessorBoundIsAStrictBoundNat = peano.aSuccessorBoundIsAStrictBound
+fact lessThanToLessOrEqualNat = peano.lessThanToLessOrEqual
+fact thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot = power_minus_one.thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot
+fact theProductOverTheExponentsIsMonicOfTheBound = power_minus_one.theProductOverTheExponentsIsMonicOfTheBound
+fact evaluateAtAnyLargerBound = field_poly.evaluateAtAnyLargerBound
+fact evalSucc = field_poly.evalSucc
+fact evalZero = field_poly.evalZero
+fact subPolyCoeff = field_poly.subPolyCoeff
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact zeroPolyCoeff = field_poly.zeroPolyCoeff
+fact negZeroField = field.negZero
+fact oneNotZeroField = field.oneNotZero
+fact powerAtNaturalOfOneField = power_minus_one.powerAtNaturalOfOne
+fact aBoundedPolynomialHasABoundedDegree = field_poly.aBoundedPolynomialHasABoundedDegree
+fact notLessThanZeroNat = peano.notLessThanZero
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact inductionNat = peano.induction
+fact gcdGreatestNat = peano.gcdGreatest
+fact dividesOneIsOneNat = peano.dividesOneIsOne
+fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
+fact aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit = cyclotomic.aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit
+fact lessThanTransitiveNat = peano.lessThanTransitive
+fact lessThanSelfNat = peano.lessThanSelf
+fact aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor = cyclotomic.aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor
+fact aCyclotomicFactorAtACoprimeExponentIsLinear = cyclotomic.aCyclotomicFactorAtACoprimeExponentIsLinear
+fact theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor = power_minus_one.theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor
+
+// The n-fold sum of one in the field.
+
+oper naturalInField(n: Nat) => Field:
+  naturalInField(ZERO_NAT) = ZERO_FIELD;
+  naturalInField(n) = addField(naturalInField(prevNat(n)), ONE_FIELD) when n != ZERO_NAT.
+  termination(peano): _, {naturalInFieldIsGrounded, naturalInFieldGrounded}
+
+// What this file proves:
+
+intheory theCyclotomicPolynomialOfAPrimeOrderEvaluatesAtOneToThePrime
+
+// Multiplying by X - 1 multiplies by X and subtracts the polynomial.
+lemma theLinearFactorAtOneMultipliesByXAndSubtracts:
+  forall q: Poly;
+    mul(linear(ONE_FIELD), q) = add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q))
+proof
+  @generalize-q |
+    fix q: Poly {
+      @the-sum-distributes |
+        mul(linear(ONE_FIELD), q) =
+          add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q),
+            mul(neg(monomial(ONE_FIELD, ZERO_NAT)), q))
+        [using specialize mulDistributesOverAddRight(monomial(ONE_FIELD, succNat(ZERO_NAT)),
+          neg(monomial(ONE_FIELD, ZERO_NAT)), q)]
+      @the-negation-passes-through |
+        mul(neg(monomial(ONE_FIELD, ZERO_NAT)), q) = neg(mul(monomial(ONE_FIELD, ZERO_NAT), q))
+        [using specialize mulNegLeft(monomial(ONE_FIELD, ZERO_NAT), q)]
+      @the-unit-monomial-is-the-identity |
+        mul(monomial(ONE_FIELD, ZERO_NAT), q) = q
+        [using specialize theOneMonomialIsTheIdentity(q)]
+      @conclusion-at-q |
+        mul(linear(ONE_FIELD), q) = add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q))
+        [using simplify the-sum-distributes the-negation-passes-through
+          the-unit-monomial-is-the-identity]
+    }
+  @conclusion |
+    forall q: Poly;
+      mul(linear(ONE_FIELD), q) = add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q))
+    [by generalize generalize-q]
+qed
+
+// At index zero the coefficient of the product with X - 1 is minus the constant coefficient.
+lemma theLinearFactorAtOneNegatesTheConstantCoefficient:
+  forall q: Poly; coeff(mul(linear(ONE_FIELD), q), ZERO_NAT) = negField(coeff(q, ZERO_NAT))
+proof
+  @the-successor-is-not-zero |
+    succNat(ZERO_NAT) != ZERO_NAT
+    [using specialize succNotZeroNat(ZERO_NAT)]
+  @the-zero-is-not-the-successor |
+    ZERO_NAT != succNat(ZERO_NAT)
+    [using disequality_symmetry the-successor-is-not-zero]
+  @generalize-q |
+    fix q: Poly {
+      @the-product |
+        mul(linear(ONE_FIELD), q) = add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q))
+        [using specialize theLinearFactorAtOneMultipliesByXAndSubtracts(q)]
+      @the-sum-coefficient |
+        coeff(add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q)), ZERO_NAT) =
+          addField(coeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), ZERO_NAT),
+            coeff(neg(q), ZERO_NAT))
+        [using specialize addPolyCoeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q),
+          ZERO_NAT)]
+      @the-negation-coefficient |
+        coeff(neg(q), ZERO_NAT) = negField(coeff(q, ZERO_NAT))
+        [using specialize negPolyCoeff(q, ZERO_NAT)]
+      @the-shifted-coefficient |
+        coeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), ZERO_NAT) =
+          convolution(monomial(ONE_FIELD, succNat(ZERO_NAT)), q, ZERO_NAT, ZERO_NAT)
+        [using specialize mulPolyCoeff(monomial(ONE_FIELD, succNat(ZERO_NAT)), q, ZERO_NAT)]
+      @the-convolution |
+        convolution(monomial(ONE_FIELD, succNat(ZERO_NAT)), q, ZERO_NAT, ZERO_NAT) =
+          mulField(coeff(monomial(ONE_FIELD, succNat(ZERO_NAT)), ZERO_NAT), coeff(q, ZERO_NAT))
+        [using specialize convolutionZero(monomial(ONE_FIELD, succNat(ZERO_NAT)), q, ZERO_NAT)]
+      @the-monomial-coefficient |
+        coeff(monomial(ONE_FIELD, succNat(ZERO_NAT)), ZERO_NAT) = ZERO_FIELD
+        [using specialize monomialCoeffElsewhere(ONE_FIELD, succNat(ZERO_NAT), ZERO_NAT)
+          the-zero-is-not-the-successor]
+      @zero-times |
+        mulField(ZERO_FIELD, coeff(q, ZERO_NAT)) = ZERO_FIELD
+        [using specialize mulZeroLeftField(coeff(q, ZERO_NAT))]
+      @zero-plus |
+        addField(ZERO_FIELD, negField(coeff(q, ZERO_NAT))) = negField(coeff(q, ZERO_NAT))
+        [using specialize addZeroLeftField(negField(coeff(q, ZERO_NAT)))]
+      @conclusion-at-q |
+        coeff(mul(linear(ONE_FIELD), q), ZERO_NAT) = negField(coeff(q, ZERO_NAT))
+        [using simplify the-product the-sum-coefficient the-negation-coefficient
+          the-shifted-coefficient the-convolution the-monomial-coefficient zero-times zero-plus]
+    }
+  @conclusion |
+    forall q: Poly; coeff(mul(linear(ONE_FIELD), q), ZERO_NAT) = negField(coeff(q, ZERO_NAT))
+    [by generalize generalize-q]
+qed
+
+// At a successor index it is the previous coefficient minus the coefficient there.
+lemma theLinearFactorAtOneDifferencesTheCoefficients:
+  forall q: Poly; forall n: Nat;
+    coeff(mul(linear(ONE_FIELD), q), succNat(n)) =
+      addField(coeff(q, n), negField(coeff(q, succNat(n))))
+proof
+  @generalize-q |
+    fix q: Poly {
+      @generalize-n |
+        fix n: Nat {
+          @the-product |
+            mul(linear(ONE_FIELD), q) = add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q))
+            [using specialize theLinearFactorAtOneMultipliesByXAndSubtracts(q)]
+          @the-sum-coefficient |
+            coeff(add(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q)), succNat(n)) =
+              addField(coeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), succNat(n)),
+                coeff(neg(q), succNat(n)))
+            [using specialize addPolyCoeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), neg(q),
+              succNat(n))]
+          @the-negation-coefficient |
+            coeff(neg(q), succNat(n)) = negField(coeff(q, succNat(n)))
+            [using specialize negPolyCoeff(q, succNat(n))]
+          @the-raw-shifted-coefficient |
+            coeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), peano.add(succNat(ZERO_NAT), n)) =
+              mulField(ONE_FIELD, coeff(q, n))
+            [using specialize theMonomialShiftsEveryCoefficient(q, ONE_FIELD, succNat(ZERO_NAT), n)]
+          @the-index |
+            peano.add(succNat(ZERO_NAT), n) = succNat(n)
+            [using specialize onePlusIsSucc(n)]
+          @the-shifted-coefficient |
+            coeff(mul(monomial(ONE_FIELD, succNat(ZERO_NAT)), q), succNat(n)) =
+              mulField(ONE_FIELD, coeff(q, n))
+            [by rewrite the-index the-raw-shifted-coefficient]
+          @one-times |
+            mulField(ONE_FIELD, coeff(q, n)) = coeff(q, n)
+            [using specialize mulOneLeftField(coeff(q, n))]
+          @conclusion-at-n |
+            coeff(mul(linear(ONE_FIELD), q), succNat(n)) =
+              addField(coeff(q, n), negField(coeff(q, succNat(n))))
+            [using simplify the-product the-sum-coefficient the-negation-coefficient
+              the-shifted-coefficient one-times]
+        }
+      @discharge-n |
+        forall n: Nat;
+          coeff(mul(linear(ONE_FIELD), q), succNat(n)) =
+            addField(coeff(q, n), negField(coeff(q, succNat(n))))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall q: Poly; forall n: Nat;
+      coeff(mul(linear(ONE_FIELD), q), succNat(n)) =
+        addField(coeff(q, n), negField(coeff(q, succNat(n))))
+    [by generalize generalize-q]
+qed
+
+// The product at the exponents coprime to a prime order is the product over all the exponents
+// below the prime.
+lemma theProductAtAPrimeOrderIsTheProductOverAllTheExponentsBelowIt:
+  forall root: Field; forall p: Nat;
+    (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+    forall k: Nat;
+      lessThanNat(k, p) -> cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+proof
+  @the-clause-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-p |
+        fix p: Nat {
+          @given-the-exponents-are-coprime |
+            assume forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT {
+              @the-exponents-are-coprime |
+                forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT
+                [by hypothesis given-the-exponents-are-coprime]
+              @the-zero-at-p |
+                cyclotomicProduct(root, p, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize the-clause-at-zero(root, p)]
+              @the-zero-at-one |
+                cyclotomicProduct(root, ONE_NAT, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize the-clause-at-zero(root, ONE_NAT)]
+              @the-base-products-agree |
+                cyclotomicProduct(root, p, ZERO_NAT) = cyclotomicProduct(root, ONE_NAT, ZERO_NAT)
+                [using simplify the-zero-at-p the-zero-at-one]
+              @base-case |
+                lessThanNat(ZERO_NAT, p) ->
+                cyclotomicProduct(root, p, ZERO_NAT) = cyclotomicProduct(root, ONE_NAT, ZERO_NAT)
+                [using tautology the-base-products-agree]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (lessThanNat(k, p) ->
+                       cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)) {
+                      @inductive-hypothesis |
+                        lessThanNat(k, p) ->
+                        cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-successor-is-below |
+                        assume lessThanNat(succNat(k), p) {
+                          @the-successor-is-below |
+                            lessThanNat(succNat(k), p)
+                            [by hypothesis given-the-successor-is-below]
+                          @k-is-below-the-successor |
+                            lessThanNat(k, succNat(k))
+                            [using specialize lessThanSelfNat(k)]
+                          @k-is-below |
+                            lessThanNat(k, p)
+                            [using specialize lessThanTransitiveNat(k, succNat(k), p)
+                              k-is-below-the-successor the-successor-is-below]
+                          @the-products-agree-below |
+                            cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+                            [using specialize inductive-hypothesis k-is-below]
+                          @the-successor-is-nonzero |
+                            succNat(k) != ZERO_NAT
+                            [using specialize succNotZeroNat(k)]
+                          @the-gcd |
+                            gcdNat(succNat(k), p) = ONE_NAT
+                            [using specialize the-exponents-are-coprime(succNat(k))
+                              the-successor-is-nonzero the-successor-is-below]
+                          @the-recursion-arm |
+                            cyclotomicProduct(root, p, succNat(k)) =
+                              mul(cyclotomicFactor(root, p, succNat(k)),
+                                cyclotomicProduct(root, p, k))
+                            [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                              root, p, k)]
+                          @the-factor |
+                            cyclotomicFactor(root, p, succNat(k)) = linear(power(root, succNat(k)))
+                            [using specialize aCyclotomicFactorAtACoprimeExponentIsLinear(root, p,
+                              succNat(k)) the-gcd]
+                          @the-recursion-arm-at-one |
+                            cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+                              mul(linear(power(root, succNat(k))),
+                                cyclotomicProduct(root, ONE_NAT, k))
+                            [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                              root, k)]
+                          @conclusion-at-the-successor |
+                            cyclotomicProduct(root, p, succNat(k)) =
+                              cyclotomicProduct(root, ONE_NAT, succNat(k))
+                            [using simplify the-recursion-arm the-factor the-products-agree-below
+                              the-recursion-arm-at-one]
+                        }
+                      @the-successor-is-below-implies-the-products-agree |
+                        lessThanNat(succNat(k), p) ->
+                        cyclotomicProduct(root, p, succNat(k)) =
+                          cyclotomicProduct(root, ONE_NAT, succNat(k))
+                        [by discharge given-the-successor-is-below]
+                    }
+                  @induction-step-at-k |
+                    (lessThanNat(k, p) ->
+                     cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)) ->
+                    (lessThanNat(succNat(k), p) ->
+                     cyclotomicProduct(root, p, succNat(k)) =
+                       cyclotomicProduct(root, ONE_NAT, succNat(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (lessThanNat(k, p) ->
+                   cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)) ->
+                  (lessThanNat(succNat(k), p) ->
+                   cyclotomicProduct(root, p, succNat(k)) =
+                     cyclotomicProduct(root, ONE_NAT, succNat(k)))
+                [by generalize induction-step]
+              @conclusion-at-p |
+                forall k: Nat;
+                  lessThanNat(k, p) ->
+                  cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+                [using instantiation inductionNat(
+                  (fun k: Nat =>
+                     lessThanNat(k, p) ->
+                     cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k))) base-case
+                  induction-step-for-all-k]
+            }
+          @the-exponents-are-coprime-implies-the-products-agree |
+            (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+            forall k: Nat;
+              lessThanNat(k, p) ->
+              cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+            [by discharge given-the-exponents-are-coprime]
+        }
+      @discharge-p |
+        forall p: Nat;
+          (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+          forall k: Nat;
+            lessThanNat(k, p) -> cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall root: Field; forall p: Nat;
+      (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+      forall k: Nat;
+        lessThanNat(k, p) -> cyclotomicProduct(root, p, k) = cyclotomicProduct(root, ONE_NAT, k)
+    [by generalize generalize-root]
+qed
+
+// At a prime order the factor at the order is the unit, so the product is the product over the
+// exponents below the prime.
+lemma theProductAtAPrimeOrderIsTheProductOverTheExponentsBelowIt:
+  forall root: Field; forall m: Nat;
+    lessThanNat(ONE_NAT, succNat(m)) ->
+    (forall j: Nat;
+       j != ZERO_NAT -> lessThanNat(j, succNat(m)) -> gcdNat(j, succNat(m)) = ONE_NAT) ->
+    cyclotomicProduct(root, succNat(m), succNat(m)) = cyclotomicProduct(root, ONE_NAT, m)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-m |
+        fix m: Nat {
+          @given-the-order-exceeds-one |
+            assume lessThanNat(ONE_NAT, succNat(m)) {
+              @the-order-exceeds-one |
+                lessThanNat(ONE_NAT, succNat(m))
+                [by hypothesis given-the-order-exceeds-one]
+              @given-the-exponents-are-coprime |
+                assume forall j: Nat;
+                    j != ZERO_NAT -> lessThanNat(j, succNat(m)) -> gcdNat(j, succNat(m)) = ONE_NAT {
+                  @the-exponents-are-coprime |
+                    forall j: Nat;
+                      j != ZERO_NAT -> lessThanNat(j, succNat(m)) -> gcdNat(j, succNat(m)) = ONE_NAT
+                    [by hypothesis given-the-exponents-are-coprime]
+                  @given-the-order-is-coprime-to-itself |
+                    assume gcdNat(succNat(m), succNat(m)) = ONE_NAT {
+                      @the-gcd-is-one |
+                        gcdNat(succNat(m), succNat(m)) = ONE_NAT
+                        [by hypothesis given-the-order-is-coprime-to-itself]
+                      @the-order-divides-itself |
+                        dividesNat(succNat(m), succNat(m))
+                        [using specialize peano.dividesRefl(succNat(m))]
+                      @the-order-divides-the-gcd |
+                        dividesNat(succNat(m), gcdNat(succNat(m), succNat(m)))
+                        [using specialize gcdGreatestNat(succNat(m), succNat(m), succNat(m))
+                          the-order-divides-itself the-order-divides-itself]
+                      @the-order-divides-one |
+                        dividesNat(succNat(m), ONE_NAT)
+                        [by rewrite the-gcd-is-one the-order-divides-the-gcd]
+                      @the-order-is-one |
+                        succNat(m) = ONE_NAT
+                        [using specialize dividesOneIsOneNat(succNat(m)) the-order-divides-one]
+                      @one-is-below-one |
+                        lessThanNat(ONE_NAT, ONE_NAT)
+                        [by rewrite the-order-is-one the-order-exceeds-one]
+                      @one-is-not-below-one |
+                        not lessThanNat(ONE_NAT, ONE_NAT)
+                        [using specialize lessThanIrreflexiveNat(ONE_NAT)]
+                    }
+                  @the-order-shares-a-factor-with-itself |
+                    gcdNat(succNat(m), succNat(m)) != ONE_NAT
+                    [by contradiction given-the-order-is-coprime-to-itself one-is-below-one
+                      one-is-not-below-one]
+                  @the-factor-is-the-unit |
+                    cyclotomicFactor(root, succNat(m), succNat(m)) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using specialize aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit(root,
+                      succNat(m), succNat(m)) the-order-shares-a-factor-with-itself]
+                  @the-recursion-arm |
+                    cyclotomicProduct(root, succNat(m), succNat(m)) =
+                      mul(cyclotomicFactor(root, succNat(m), succNat(m)),
+                        cyclotomicProduct(root, succNat(m), m))
+                    [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                      root, succNat(m), m)]
+                  @m-is-below-the-order |
+                    lessThanNat(m, succNat(m))
+                    [using specialize lessThanSelfNat(m)]
+                  @the-products-agree-at-every-exponent |
+                    forall k: Nat;
+                      lessThanNat(k, succNat(m)) ->
+                      cyclotomicProduct(root, succNat(m), k) = cyclotomicProduct(root, ONE_NAT, k)
+                    [using specialize theProductAtAPrimeOrderIsTheProductOverAllTheExponentsBelowIt(
+                      root, succNat(m)) the-exponents-are-coprime]
+                  @the-products-agree-below |
+                    cyclotomicProduct(root, succNat(m), m) = cyclotomicProduct(root, ONE_NAT, m)
+                    [using specialize the-products-agree-at-every-exponent(m) m-is-below-the-order]
+                  @the-unit-is-the-identity |
+                    mul(monomial(ONE_FIELD, ZERO_NAT), cyclotomicProduct(root, ONE_NAT, m)) =
+                      cyclotomicProduct(root, ONE_NAT, m)
+                    [using specialize theOneMonomialIsTheIdentity(
+                      cyclotomicProduct(root, ONE_NAT, m))]
+                  @conclusion-at-m |
+                    cyclotomicProduct(root, succNat(m), succNat(m)) =
+                      cyclotomicProduct(root, ONE_NAT, m)
+                    [using simplify the-recursion-arm the-factor-is-the-unit
+                      the-products-agree-below the-unit-is-the-identity]
+                }
+              @the-exponents-are-coprime-implies-the-product-is-the-product-below |
+                (forall j: Nat;
+                   j != ZERO_NAT ->
+                   lessThanNat(j, succNat(m)) ->
+                   gcdNat(j, succNat(m)) = ONE_NAT) ->
+                cyclotomicProduct(root, succNat(m), succNat(m)) =
+                  cyclotomicProduct(root, ONE_NAT, m)
+                [by discharge given-the-exponents-are-coprime]
+            }
+          @the-order-exceeds-one-implies-the-product-is-the-product-below |
+            lessThanNat(ONE_NAT, succNat(m)) ->
+            (forall j: Nat;
+               j != ZERO_NAT -> lessThanNat(j, succNat(m)) -> gcdNat(j, succNat(m)) = ONE_NAT) ->
+            cyclotomicProduct(root, succNat(m), succNat(m)) = cyclotomicProduct(root, ONE_NAT, m)
+            [by discharge given-the-order-exceeds-one]
+        }
+      @discharge-m |
+        forall m: Nat;
+          lessThanNat(ONE_NAT, succNat(m)) ->
+          (forall j: Nat;
+             j != ZERO_NAT -> lessThanNat(j, succNat(m)) -> gcdNat(j, succNat(m)) = ONE_NAT) ->
+          cyclotomicProduct(root, succNat(m), succNat(m)) = cyclotomicProduct(root, ONE_NAT, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall root: Field; forall m: Nat;
+      lessThanNat(ONE_NAT, succNat(m)) ->
+      (forall j: Nat;
+         j != ZERO_NAT -> lessThanNat(j, succNat(m)) -> gcdNat(j, succNat(m)) = ONE_NAT) ->
+      cyclotomicProduct(root, succNat(m), succNat(m)) = cyclotomicProduct(root, ONE_NAT, m)
+    [by generalize generalize-root]
+qed
+
+// The descent by one reaches zero.
+lemma naturalInFieldIsGrounded: forall n: Nat; n != ZERO_NAT -> naturalInFieldGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      naturalInFieldGrounded(n) iff (naturalInFieldGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition naturalInFieldGrounded]
+  @conclusion |
+    forall n: Nat; n != ZERO_NAT -> naturalInFieldGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => naturalInFieldGrounded(index))) the-generated-clause]
+qed
+
+// The sum at the successor adds one.
+lemma naturalInFieldAtTheSuccessorAddsOne:
+  forall n: Nat; naturalInField(succNat(n)) = addField(naturalInField(n), ONE_FIELD)
+proof
+  @the-clause |
+    forall n: Nat;
+      n != ZERO_NAT -> naturalInField(n) = addField(naturalInField(prevNat(n)), ONE_FIELD)
+    [by definition(1) naturalInField]
+  @generalize-n |
+    fix n: Nat {
+      @the-successor-is-nonzero |
+        succNat(n) != ZERO_NAT
+        [using specialize succNotZeroNat(n)]
+      @the-predecessor-of-the-successor |
+        prevNat(succNat(n)) = n
+        [using specialize prevOfSuccIsIdentityNat(n)]
+      @the-recursion-arm |
+        naturalInField(succNat(n)) = addField(naturalInField(prevNat(succNat(n))), ONE_FIELD)
+        [using specialize the-clause(succNat(n)) the-successor-is-nonzero]
+      @conclusion-at-n |
+        naturalInField(succNat(n)) = addField(naturalInField(n), ONE_FIELD)
+        [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+    }
+  @conclusion |
+    forall n: Nat; naturalInField(succNat(n)) = addField(naturalInField(n), ONE_FIELD)
+    [by generalize generalize-n]
+qed
+
+// With a primitive root of the order, Xⁿ - 1 is X - 1 times the product over the exponents below
+// the order.
+lemma thePowerMinusOneIsTheLinearFactorAtOneTimesTheProductBelowTheOrder:
+  forall root: Field; forall m: Nat;
+    isAPrimitiveRoot(root, succNat(m)) ->
+    powerMinusOne(succNat(m)) = mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m))
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Field {
+      @generalize-m |
+        fix m: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, succNat(m)) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, succNat(m))
+                [by hypothesis given-the-root-is-primitive]
+              @the-unfolding |
+                isAPrimitiveRoot(root, succNat(m)) iff
+                (succNat(m) != ZERO_NAT and
+                 power(root, succNat(m)) = ONE_FIELD and
+                 (forall k: Nat;
+                    k != ZERO_NAT -> lessThanNat(k, succNat(m)) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, succNat(m))]
+              @the-power-is-one |
+                power(root, succNat(m)) = ONE_FIELD
+                [using tautology the-unfolding the-root-is-primitive]
+              @the-power-minus-one |
+                powerMinusOne(succNat(m)) = cyclotomicProduct(root, ONE_NAT, succNat(m))
+                [using specialize thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot(root,
+                  succNat(m)) the-root-is-primitive]
+              @the-successor-arm |
+                cyclotomicProduct(root, ONE_NAT, succNat(m)) =
+                  mul(linear(power(root, succNat(m))), cyclotomicProduct(root, ONE_NAT, m))
+                [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                  root, m)]
+              @conclusion-at-m |
+                powerMinusOne(succNat(m)) =
+                  mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m))
+                [using simplify the-power-minus-one the-successor-arm the-power-is-one]
+            }
+          @the-root-is-primitive-implies-the-factorization |
+            isAPrimitiveRoot(root, succNat(m)) ->
+            powerMinusOne(succNat(m)) = mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m))
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-m |
+        forall m: Nat;
+          isAPrimitiveRoot(root, succNat(m)) ->
+          powerMinusOne(succNat(m)) = mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall root: Field; forall m: Nat;
+      isAPrimitiveRoot(root, succNat(m)) ->
+      powerMinusOne(succNat(m)) = mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m))
+    [by generalize generalize-root]
+qed
+
+// Comparing coefficients in (X - 1) Q = Xⁿ - 1 gives the constant coefficient one, and each
+// coefficient below the order equal to the one before it.
+lemma theCoefficientsOfTheProductBelowTheOrderAreOne:
+  forall root: Field; forall m: Nat;
+    isAPrimitiveRoot(root, succNat(m)) ->
+    forall k: Nat;
+      lessThanNat(k, succNat(m)) -> coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-m |
+        fix m: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, succNat(m)) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, succNat(m))
+                [by hypothesis given-the-root-is-primitive]
+              @the-successor-is-not-zero |
+                succNat(m) != ZERO_NAT
+                [using specialize succNotZeroNat(m)]
+              @the-zero-is-not-the-order |
+                ZERO_NAT != succNat(m)
+                [using disequality_symmetry the-successor-is-not-zero]
+              @the-factorization |
+                powerMinusOne(succNat(m)) =
+                  mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m))
+                [using specialize thePowerMinusOneIsTheLinearFactorAtOneTimesTheProductBelowTheOrder(
+                  root, m) the-root-is-primitive]
+              @the-constant-coefficient-of-the-product |
+                coeff(mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m)), ZERO_NAT) =
+                  negField(coeff(cyclotomicProduct(root, ONE_NAT, m), ZERO_NAT))
+                [using specialize theLinearFactorAtOneNegatesTheConstantCoefficient(
+                  cyclotomicProduct(root, ONE_NAT, m))]
+              @the-constant-coefficient-of-the-difference |
+                coeff(powerMinusOne(succNat(m)), ZERO_NAT) =
+                  addField(coeff(monomial(ONE_FIELD, succNat(m)), ZERO_NAT),
+                    negField(coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)))
+                [using specialize subPolyCoeff(monomial(ONE_FIELD, succNat(m)),
+                  monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)]
+              @the-high-monomial-at-zero |
+                coeff(monomial(ONE_FIELD, succNat(m)), ZERO_NAT) = ZERO_FIELD
+                [using specialize monomialCoeffElsewhere(ONE_FIELD, succNat(m), ZERO_NAT)
+                  the-zero-is-not-the-order]
+              @the-unit-monomial-at-zero |
+                coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+                [using specialize monomialCoeffAtItsIndex(ONE_FIELD, ZERO_NAT)]
+              @zero-plus |
+                addField(ZERO_FIELD, negField(ONE_FIELD)) = negField(ONE_FIELD)
+                [using specialize addZeroLeftField(negField(ONE_FIELD))]
+              @the-product-coefficient-at-zero-flipped |
+                negField(coeff(cyclotomicProduct(root, ONE_NAT, m), ZERO_NAT)) =
+                  coeff(mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m)), ZERO_NAT)
+                [by symmetry the-constant-coefficient-of-the-product]
+              @the-product-is-the-difference |
+                coeff(mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m)), ZERO_NAT) =
+                  coeff(powerMinusOne(succNat(m)), ZERO_NAT)
+                [using simplify the-factorization]
+              @the-constant-coefficients-evaluated |
+                addField(coeff(monomial(ONE_FIELD, succNat(m)), ZERO_NAT),
+                  negField(coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT))) =
+                  addField(ZERO_FIELD, negField(ONE_FIELD))
+                [using simplify the-high-monomial-at-zero the-unit-monomial-at-zero]
+              @the-negated-constant-coefficient |
+                negField(coeff(cyclotomicProduct(root, ONE_NAT, m), ZERO_NAT)) = negField(ONE_FIELD)
+                [using chain the-product-coefficient-at-zero-flipped the-product-is-the-difference
+                  the-constant-coefficient-of-the-difference the-constant-coefficients-evaluated
+                  zero-plus]
+              @the-constant-coefficient-is-one |
+                coeff(cyclotomicProduct(root, ONE_NAT, m), ZERO_NAT) = ONE_FIELD
+                [using linear_combination(field) the-negated-constant-coefficient]
+              @base-case |
+                lessThanNat(ZERO_NAT, succNat(m)) ->
+                coeff(cyclotomicProduct(root, ONE_NAT, m), ZERO_NAT) = ONE_FIELD
+                [using tautology the-constant-coefficient-is-one]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (lessThanNat(k, succNat(m)) ->
+                       coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD) {
+                      @inductive-hypothesis |
+                        lessThanNat(k, succNat(m)) ->
+                        coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-successor-is-below |
+                        assume lessThanNat(succNat(k), succNat(m)) {
+                          @the-successor-is-below |
+                            lessThanNat(succNat(k), succNat(m))
+                            [by hypothesis given-the-successor-is-below]
+                          @k-is-below-the-successor |
+                            lessThanNat(k, succNat(k))
+                            [using specialize lessThanSelfNat(k)]
+                          @k-is-below |
+                            lessThanNat(k, succNat(m))
+                            [using specialize lessThanTransitiveNat(k, succNat(k), succNat(m))
+                              k-is-below-the-successor the-successor-is-below]
+                          @the-previous-coefficient-is-one |
+                            coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+                            [using specialize inductive-hypothesis k-is-below]
+                          @given-the-successor-is-the-order |
+                            assume succNat(k) = succNat(m) {
+                              @the-successor-is-the-order |
+                                succNat(k) = succNat(m)
+                                [by hypothesis given-the-successor-is-the-order]
+                              @the-order-is-below-itself |
+                                lessThanNat(succNat(m), succNat(m))
+                                [by rewrite the-successor-is-the-order the-successor-is-below]
+                              @the-order-is-not-below-itself |
+                                not lessThanNat(succNat(m), succNat(m))
+                                [using specialize lessThanIrreflexiveNat(succNat(m))]
+                            }
+                          @the-successor-is-not-the-order |
+                            succNat(k) != succNat(m)
+                            [by contradiction given-the-successor-is-the-order
+                              the-order-is-below-itself the-order-is-not-below-itself]
+                          @the-successor-is-not-zero-at-k |
+                            succNat(k) != ZERO_NAT
+                            [using specialize succNotZeroNat(k)]
+                          @the-coefficient-of-the-product |
+                            coeff(mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m)),
+                              succNat(k)) =
+                              addField(coeff(cyclotomicProduct(root, ONE_NAT, m), k),
+                                negField(coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k))))
+                            [using specialize theLinearFactorAtOneDifferencesTheCoefficients(
+                              cyclotomicProduct(root, ONE_NAT, m), k)]
+                          @the-coefficient-of-the-difference |
+                            coeff(powerMinusOne(succNat(m)), succNat(k)) =
+                              addField(coeff(monomial(ONE_FIELD, succNat(m)), succNat(k)),
+                                negField(coeff(monomial(ONE_FIELD, ZERO_NAT), succNat(k))))
+                            [using specialize subPolyCoeff(monomial(ONE_FIELD, succNat(m)),
+                              monomial(ONE_FIELD, ZERO_NAT), succNat(k))]
+                          @the-high-monomial |
+                            coeff(monomial(ONE_FIELD, succNat(m)), succNat(k)) = ZERO_FIELD
+                            [using specialize monomialCoeffElsewhere(ONE_FIELD, succNat(m),
+                              succNat(k)) the-successor-is-not-the-order]
+                          @the-unit-monomial |
+                            coeff(monomial(ONE_FIELD, ZERO_NAT), succNat(k)) = ZERO_FIELD
+                            [using specialize monomialCoeffElsewhere(ONE_FIELD, ZERO_NAT,
+                              succNat(k)) the-successor-is-not-zero-at-k]
+                          @the-negated-zero |
+                            negField(ZERO_FIELD) = ZERO_FIELD
+                            [by cite negZeroField]
+                          @zero-plus-zero |
+                            addField(ZERO_FIELD, ZERO_FIELD) = ZERO_FIELD
+                            [using specialize addZeroLeftField(ZERO_FIELD)]
+                          @the-coefficient-of-the-product-flipped |
+                            addField(coeff(cyclotomicProduct(root, ONE_NAT, m), k),
+                              negField(coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k)))) =
+                              coeff(mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m)),
+                                succNat(k))
+                            [by symmetry the-coefficient-of-the-product]
+                          @the-coefficient-of-the-product-is-the-difference |
+                            coeff(mul(linear(ONE_FIELD), cyclotomicProduct(root, ONE_NAT, m)),
+                              succNat(k)) =
+                              coeff(powerMinusOne(succNat(m)), succNat(k))
+                            [using simplify the-factorization]
+                          @the-coefficients-evaluated |
+                            addField(coeff(monomial(ONE_FIELD, succNat(m)), succNat(k)),
+                              negField(coeff(monomial(ONE_FIELD, ZERO_NAT), succNat(k)))) =
+                              addField(ZERO_FIELD, negField(ZERO_FIELD))
+                            [using simplify the-high-monomial the-unit-monomial]
+                          @the-negated-zeros |
+                            addField(ZERO_FIELD, negField(ZERO_FIELD)) = ZERO_FIELD
+                            [using simplify the-negated-zero zero-plus-zero]
+                          @the-difference-of-coefficients-vanishes |
+                            addField(coeff(cyclotomicProduct(root, ONE_NAT, m), k),
+                              negField(coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k)))) =
+                              ZERO_FIELD
+                            [using chain the-coefficient-of-the-product-flipped
+                              the-coefficient-of-the-product-is-the-difference
+                              the-coefficient-of-the-difference the-coefficients-evaluated
+                              the-negated-zeros]
+                          @conclusion-at-the-successor |
+                            coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k)) = ONE_FIELD
+                            [using linear_combination(field) the-difference-of-coefficients-vanishes
+                              the-previous-coefficient-is-one]
+                        }
+                      @the-successor-is-below-implies-the-coefficient-is-one |
+                        lessThanNat(succNat(k), succNat(m)) ->
+                        coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k)) = ONE_FIELD
+                        [by discharge given-the-successor-is-below]
+                    }
+                  @induction-step-at-k |
+                    (lessThanNat(k, succNat(m)) ->
+                     coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD) ->
+                    (lessThanNat(succNat(k), succNat(m)) ->
+                     coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k)) = ONE_FIELD)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (lessThanNat(k, succNat(m)) ->
+                   coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD) ->
+                  (lessThanNat(succNat(k), succNat(m)) ->
+                   coeff(cyclotomicProduct(root, ONE_NAT, m), succNat(k)) = ONE_FIELD)
+                [by generalize induction-step]
+              @conclusion-at-m |
+                forall k: Nat;
+                  lessThanNat(k, succNat(m)) ->
+                  coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+                [using instantiation inductionNat(
+                  (fun k: Nat =>
+                     lessThanNat(k, succNat(m)) ->
+                     coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD)) base-case
+                  induction-step-for-all-k]
+            }
+          @the-root-is-primitive-implies-the-coefficients-are-one |
+            isAPrimitiveRoot(root, succNat(m)) ->
+            forall k: Nat;
+              lessThanNat(k, succNat(m)) ->
+              coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-m |
+        forall m: Nat;
+          isAPrimitiveRoot(root, succNat(m)) ->
+          forall k: Nat;
+            lessThanNat(k, succNat(m)) -> coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall root: Field; forall m: Nat;
+      isAPrimitiveRoot(root, succNat(m)) ->
+      forall k: Nat;
+        lessThanNat(k, succNat(m)) -> coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+    [by generalize generalize-root]
+qed
+
+// The sum of the first k terms at one is the k-fold sum of one while the terms are below the
+// order, because each coefficient there is one.
+lemma theProductBelowTheOrderSumsToTheCountAtOne:
+  forall root: Field; forall m: Nat;
+    isAPrimitiveRoot(root, succNat(m)) ->
+    forall k: Nat;
+      lessOrEqualNat(k, succNat(m)) ->
+      evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) = naturalInField(k)
+proof
+  @the-natural-at-zero |
+    naturalInField(ZERO_NAT) = ZERO_FIELD
+    [by definition(0) naturalInField]
+  @generalize-root |
+    fix root: Field {
+      @generalize-m |
+        fix m: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, succNat(m)) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, succNat(m))
+                [by hypothesis given-the-root-is-primitive]
+              @the-coefficients-are-one |
+                forall k: Nat;
+                  lessThanNat(k, succNat(m)) ->
+                  coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+                [using specialize theCoefficientsOfTheProductBelowTheOrderAreOne(root, m)
+                  the-root-is-primitive]
+              @the-evaluation-at-zero |
+                evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, ZERO_NAT) = ZERO_FIELD
+                [using specialize evalZero(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD)]
+              @the-base-evaluation |
+                evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, ZERO_NAT) =
+                  naturalInField(ZERO_NAT)
+                [using simplify the-evaluation-at-zero the-natural-at-zero]
+              @base-case |
+                lessOrEqualNat(ZERO_NAT, succNat(m)) ->
+                evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, ZERO_NAT) =
+                  naturalInField(ZERO_NAT)
+                [using tautology the-base-evaluation]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (lessOrEqualNat(k, succNat(m)) ->
+                       evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) =
+                         naturalInField(k)) {
+                      @inductive-hypothesis |
+                        lessOrEqualNat(k, succNat(m)) ->
+                        evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) =
+                          naturalInField(k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-successor-is-at-most-the-order |
+                        assume lessOrEqualNat(succNat(k), succNat(m)) {
+                          @the-successor-is-at-most-the-order |
+                            lessOrEqualNat(succNat(k), succNat(m))
+                            [by hypothesis given-the-successor-is-at-most-the-order]
+                          @k-is-below-the-order |
+                            lessThanNat(k, succNat(m))
+                            [using specialize aSuccessorBoundIsAStrictBoundNat(k, succNat(m))
+                              the-successor-is-at-most-the-order]
+                          @k-is-at-most-the-order |
+                            lessOrEqualNat(k, succNat(m))
+                            [using specialize lessThanToLessOrEqualNat(k, succNat(m))
+                              k-is-below-the-order]
+                          @the-evaluation-at-k |
+                            evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) =
+                              naturalInField(k)
+                            [using specialize inductive-hypothesis k-is-at-most-the-order]
+                          @the-coefficient-at-k |
+                            coeff(cyclotomicProduct(root, ONE_NAT, m), k) = ONE_FIELD
+                            [using specialize the-coefficients-are-one(k) k-is-below-the-order]
+                          @the-evaluation-at-the-successor |
+                            evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(k)) =
+                              addField(evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k),
+                                mulField(coeff(cyclotomicProduct(root, ONE_NAT, m), k),
+                                  power(ONE_FIELD, k)))
+                            [using specialize evalSucc(cyclotomicProduct(root, ONE_NAT, m),
+                              ONE_FIELD, k)]
+                          @the-power-of-one |
+                            power(ONE_FIELD, k) = ONE_FIELD
+                            [using specialize powerAtNaturalOfOneField(k)]
+                          @one-times-one |
+                            mulField(ONE_FIELD, ONE_FIELD) = ONE_FIELD
+                            [using specialize mulOneLeftField(ONE_FIELD)]
+                          @the-natural-at-the-successor |
+                            naturalInField(succNat(k)) = addField(naturalInField(k), ONE_FIELD)
+                            [using specialize naturalInFieldAtTheSuccessorAddsOne(k)]
+                          @conclusion-at-the-successor |
+                            evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(k)) =
+                              naturalInField(succNat(k))
+                            [using simplify the-evaluation-at-the-successor the-evaluation-at-k
+                              the-coefficient-at-k the-power-of-one one-times-one
+                              the-natural-at-the-successor]
+                        }
+                      @the-successor-is-at-most-the-order-implies-the-sum-is-the-count |
+                        lessOrEqualNat(succNat(k), succNat(m)) ->
+                        evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(k)) =
+                          naturalInField(succNat(k))
+                        [by discharge given-the-successor-is-at-most-the-order]
+                    }
+                  @induction-step-at-k |
+                    (lessOrEqualNat(k, succNat(m)) ->
+                     evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) =
+                       naturalInField(k)) ->
+                    (lessOrEqualNat(succNat(k), succNat(m)) ->
+                     evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(k)) =
+                       naturalInField(succNat(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (lessOrEqualNat(k, succNat(m)) ->
+                   evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) =
+                     naturalInField(k)) ->
+                  (lessOrEqualNat(succNat(k), succNat(m)) ->
+                   evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(k)) =
+                     naturalInField(succNat(k)))
+                [by generalize induction-step]
+              @conclusion-at-m |
+                forall k: Nat;
+                  lessOrEqualNat(k, succNat(m)) ->
+                  evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) = naturalInField(k)
+                [using instantiation inductionNat(
+                  (fun k: Nat =>
+                     lessOrEqualNat(k, succNat(m)) ->
+                     evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) =
+                       naturalInField(k))) base-case induction-step-for-all-k]
+            }
+          @the-root-is-primitive-implies-the-sums-are-the-counts |
+            isAPrimitiveRoot(root, succNat(m)) ->
+            forall k: Nat;
+              lessOrEqualNat(k, succNat(m)) ->
+              evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) = naturalInField(k)
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-m |
+        forall m: Nat;
+          isAPrimitiveRoot(root, succNat(m)) ->
+          forall k: Nat;
+            lessOrEqualNat(k, succNat(m)) ->
+            evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) = naturalInField(k)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall root: Field; forall m: Nat;
+      isAPrimitiveRoot(root, succNat(m)) ->
+      forall k: Nat;
+        lessOrEqualNat(k, succNat(m)) ->
+        evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, k) = naturalInField(k)
+    [by generalize generalize-root]
+qed
+
+// A prime order is a successor, and below it every exponent is coprime to it, so the cyclotomic
+// polynomial is the product of X - root^j over 1 <= j < p, whose coefficients are all one; its
+// value at one is the p-fold sum of one.
+theorem theCyclotomicPolynomialOfAPrimeOrderEvaluatesAtOneToThePrime:
+  forall root: Field; forall p: Nat;
+    lessThanNat(ONE_NAT, p) ->
+    (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+    isAPrimitiveRoot(root, p) ->
+    evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-p |
+        fix p: Nat {
+          @given-the-order-exceeds-one |
+            assume lessThanNat(ONE_NAT, p) {
+              @the-order-exceeds-one |
+                lessThanNat(ONE_NAT, p)
+                [by hypothesis given-the-order-exceeds-one]
+              @given-the-exponents-are-coprime |
+                assume forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT {
+                  @the-exponents-are-coprime |
+                    forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT
+                    [by hypothesis given-the-exponents-are-coprime]
+                  @given-the-root-is-primitive |
+                    assume isAPrimitiveRoot(root, p) {
+                      @the-root-is-primitive |
+                        isAPrimitiveRoot(root, p)
+                        [by hypothesis given-the-root-is-primitive]
+                      @given-the-order-is-zero |
+                        assume p = ZERO_NAT {
+                          @the-order-is-zero |
+                            p = ZERO_NAT
+                            [by hypothesis given-the-order-is-zero]
+                          @one-is-below-zero |
+                            lessThanNat(ONE_NAT, ZERO_NAT)
+                            [by rewrite the-order-is-zero the-order-exceeds-one]
+                          @nothing-is-below-zero |
+                            not lessThanNat(ONE_NAT, ZERO_NAT)
+                            [using specialize notLessThanZeroNat(ONE_NAT)]
+                        }
+                      @the-order-is-nonzero |
+                        p != ZERO_NAT
+                        [by contradiction given-the-order-is-zero one-is-below-zero
+                          nothing-is-below-zero]
+                      @the-order-is-zero-or-a-successor |
+                        p = ZERO_NAT or (exists m: Nat; p = succNat(m))
+                        [using specialize zeroOrSuccNat(p)]
+                      @the-predecessor-exists |
+                        exists m: Nat; p = succNat(m)
+                        [using tautology the-order-is-zero-or-a-successor the-order-is-nonzero]
+                      @with-witness-m |
+                        unpack m: Nat from the-predecessor-exists {
+                          @the-order-is-the-successor |
+                            p = succNat(m)
+                            [by hypothesis with-witness-m]
+                          @the-successor-exceeds-one |
+                            lessThanNat(ONE_NAT, succNat(m))
+                            [by rewrite the-order-is-the-successor the-order-exceeds-one]
+                          @the-successor-is-coprime-below |
+                            forall j: Nat;
+                              j != ZERO_NAT ->
+                              lessThanNat(j, succNat(m)) ->
+                              gcdNat(j, succNat(m)) = ONE_NAT
+                            [by rewrite the-order-is-the-successor the-exponents-are-coprime]
+                          @the-successor-is-primitive |
+                            isAPrimitiveRoot(root, succNat(m))
+                            [by rewrite the-order-is-the-successor the-root-is-primitive]
+                          @the-product-is-the-product-below |
+                            cyclotomicProduct(root, succNat(m), succNat(m)) =
+                              cyclotomicProduct(root, ONE_NAT, m)
+                            [using specialize theProductAtAPrimeOrderIsTheProductOverTheExponentsBelowIt(
+                              root, m) the-successor-exceeds-one the-successor-is-coprime-below]
+                          @the-product-is-monic |
+                            hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, m), m) and
+                            coeff(cyclotomicProduct(root, ONE_NAT, m), m) = ONE_FIELD
+                            [using specialize theProductOverTheExponentsIsMonicOfTheBound(root, m)]
+                          @the-product-has-degree-at-most-m |
+                            hasDegreeAtMost(cyclotomicProduct(root, ONE_NAT, m), m)
+                            [using tautology the-product-is-monic]
+                          @the-leading-coefficient |
+                            coeff(cyclotomicProduct(root, ONE_NAT, m), m) = ONE_FIELD
+                            [using tautology the-product-is-monic]
+                          @given-the-product-is-zero |
+                            assume cyclotomicProduct(root, ONE_NAT, m) = ZERO_POLY {
+                              @the-product-is-zero |
+                                cyclotomicProduct(root, ONE_NAT, m) = ZERO_POLY
+                                [by hypothesis given-the-product-is-zero]
+                              @the-zero-coefficient |
+                                coeff(ZERO_POLY, m) = ZERO_FIELD
+                                [using specialize zeroPolyCoeff(m)]
+                              @the-leading-coefficient-flipped |
+                                ONE_FIELD = coeff(cyclotomicProduct(root, ONE_NAT, m), m)
+                                [by symmetry the-leading-coefficient]
+                              @the-leading-coefficient-of-zero |
+                                coeff(cyclotomicProduct(root, ONE_NAT, m), m) = coeff(ZERO_POLY, m)
+                                [using simplify the-product-is-zero]
+                              @one-is-zero |
+                                ONE_FIELD = ZERO_FIELD
+                                [using chain the-leading-coefficient-flipped
+                                  the-leading-coefficient-of-zero the-zero-coefficient]
+                              @one-is-not-zero |
+                                ONE_FIELD != ZERO_FIELD
+                                [by cite oneNotZeroField]
+                            }
+                          @the-product-is-nonzero |
+                            cyclotomicProduct(root, ONE_NAT, m) != ZERO_POLY
+                            [by contradiction given-the-product-is-zero one-is-zero one-is-not-zero]
+                          @the-degree-is-at-most-m |
+                            lessOrEqualNat(degree(cyclotomicProduct(root, ONE_NAT, m)), m)
+                            [using specialize aBoundedPolynomialHasABoundedDegree(
+                              cyclotomicProduct(root, ONE_NAT, m), m) the-product-is-nonzero
+                              the-product-has-degree-at-most-m]
+                          @the-evaluation-is-the-partial-sum |
+                            evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(m)) =
+                              evaluate(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD)
+                            [using specialize evaluateAtAnyLargerBound(
+                              cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, m)
+                              the-product-is-nonzero the-degree-is-at-most-m]
+                          @the-order-is-at-most-itself |
+                            lessOrEqualNat(succNat(m), succNat(m))
+                            [using specialize peano.lessOrEqualRefl(succNat(m))]
+                          @the-partial-sum |
+                            evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(m)) =
+                              naturalInField(succNat(m))
+                            [using specialize theProductBelowTheOrderSumsToTheCountAtOne(root, m,
+                              succNat(m)) the-successor-is-primitive the-order-is-at-most-itself]
+                          @the-value-below |
+                            evaluate(cyclotomicProduct(root, succNat(m), succNat(m)), ONE_FIELD) =
+                              evaluate(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD)
+                            [using simplify the-product-is-the-product-below]
+                          @the-evaluation-is-the-partial-sum-flipped |
+                            evaluate(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD) =
+                              evalUpTo(cyclotomicProduct(root, ONE_NAT, m), ONE_FIELD, succNat(m))
+                            [by symmetry the-evaluation-is-the-partial-sum]
+                          @the-value-at-the-successor |
+                            evaluate(cyclotomicProduct(root, succNat(m), succNat(m)), ONE_FIELD) =
+                              naturalInField(succNat(m))
+                            [using chain the-value-below the-evaluation-is-the-partial-sum-flipped
+                              the-partial-sum]
+                          @conclusion-at-the-order |
+                            evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+                            [by rewrite the-order-is-the-successor the-value-at-the-successor]
+                        }
+                      @conclusion-the-value-is-the-prime |
+                        evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+                        [by unpacked with-witness-m]
+                    }
+                  @the-root-is-primitive-implies-the-value-is-the-prime |
+                    isAPrimitiveRoot(root, p) ->
+                    evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+                    [by discharge given-the-root-is-primitive]
+                }
+              @the-exponents-are-coprime-implies-the-value-is-the-prime |
+                (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+                isAPrimitiveRoot(root, p) ->
+                evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+                [by discharge given-the-exponents-are-coprime]
+            }
+          @the-order-exceeds-one-implies-the-value-is-the-prime |
+            lessThanNat(ONE_NAT, p) ->
+            (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+            isAPrimitiveRoot(root, p) ->
+            evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+            [by discharge given-the-order-exceeds-one]
+        }
+      @discharge-p |
+        forall p: Nat;
+          lessThanNat(ONE_NAT, p) ->
+          (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+          isAPrimitiveRoot(root, p) ->
+          evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall root: Field; forall p: Nat;
+      lessThanNat(ONE_NAT, p) ->
+      (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) ->
+      isAPrimitiveRoot(root, p) ->
+      evaluate(cyclotomicProduct(root, p, p), ONE_FIELD) = naturalInField(p)
+    [by generalize generalize-root]
+qed
