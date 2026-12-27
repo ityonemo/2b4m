@@ -1,0 +1,1033 @@
+// std/field/galois/infinite.b4m — the KRULL TOPOLOGY of a group of automorphisms of a field.
+//
+// A group `G` acts on the points of a field, and its elements are the automorphisms of the
+// extension it acts on: the identity acts as the identity, a product acts as the composite, and
+// the action is FAITHFUL, so an element is the automorphism it induces. The group is the ambient
+// topological group of `std/topology/group.b4m`, its elements the points `Element`, and the
+// points of the field are `Element` as well. The field's own operations are not read: the
+// topology is the one of pointwise convergence of the action on the field's points, each point
+// carrying the discrete topology.
+//
+// THE KRULL TOPOLOGY. A set of automorphisms is open exactly when it holds, about each of its
+// elements, every element that agrees with it on some finite set of points of the field. This is
+// the one axiom that ties the ambient `isOpen` to the action; a Galois group of an infinite
+// extension reaches this theory by a model that proves it. The basic open sets are therefore the
+// cosets of the stabilisers of finite sets of points.
+//
+// WHAT FOLLOWS. The elements fixing a finite set of points form an open subgroup, so the
+// stabiliser of a point is an open, and closed, subgroup: the action on the field is continuous.
+// The Krull topology is Hausdorff, since two automorphisms that differ differ at a point.
+// Compactness is not asserted: the group is profinite exactly when every orbit of the action is
+// finite, a hypothesis this theory does not carry, as an infinite family of independent
+// automorphisms of a transcendental extension is not compact in this topology.
+
+theory group <<< "std/topology/group.b4m"
+theory topology <<< "std/topology.b4m"
+theory profinite <<< "std/topology/profinite.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = group.Element
+sort Point = group.Element
+sort Set = group.Set
+
+const E = group.E
+const EMPTY_SET = topology.EMPTY_SET
+const ZERO_NAT = peano.ZERO
+
+oper op = group.op
+oper inverse = group.inverse
+oper singleton = topology.singleton
+oper union = topology.union
+oper intersection = topology.intersection
+oper succNat = peano.succ
+
+pred member = group.member
+pred isOpen = topology.isOpen
+pred isHausdorff = topology.isHausdorff
+
+macro isFinite(A) = set.isFinite(A)
+macro hasSize(A, n) = set.hasSize(A, n)
+macro isOpenSubgroup(Subgroup) = profinite.isOpenSubgroup(Subgroup)
+
+fact opInverseLeft = group.opInverseLeft
+fact unionMember = topology.unionMember
+fact intersectionMember = topology.intersectionMember
+fact singletonMember = topology.singletonMember
+fact emptySetMember = topology.emptySetMember
+fact sameMembersMeansEqual = topology.sameMembersMeansEqual
+fact setFromPredicate = topology.setFromPredicate
+fact emptySetHasSizeZero = set.emptySetHasSizeZero
+fact addingAnElementRaisesTheSize = set.addingAnElementRaisesTheSize
+
+// -- the action ---------------------------------------------------------------------------------
+
+// The image of a point of the field under an automorphism.
+
+oper act(g: Element, x: Point) => Point
+
+// The identity acts as the identity, and a product acts as the composite.
+axiom actIdentity: forall x: Point; act(E, x) = x
+
+axiom actCompose: forall g, h, x: Point; act(op(g, h), x) = act(g, act(h, x))
+
+// Two automorphisms inducing the same map on the points are equal.
+axiom actIsFaithful: forall g, h: Element; (forall x: Point; act(g, x) = act(h, x)) -> g = h
+
+// A set of automorphisms is open exactly when it holds, about each of its elements, everything
+// that agrees with the element on a finite set of points.
+axiom theOpenSetsAreTheKrullOpenSets:
+  forall OpenSet: Set;
+    isOpen(OpenSet) iff
+    (forall g: Element;
+       member(g, OpenSet) ->
+       exists Points: Set;
+         isFinite(Points) and
+         (forall h: Element;
+            (forall x: Point; member(x, Points) -> act(h, x) = act(g, x)) -> member(h, OpenSet)))
+
+// What this file proves:
+
+intheory theElementsFixingAPointFormAnOpenSubgroup
+intheory theKrullTopologyIsHausdorff
+intheory theElementsFixingAFiniteSetOfPointsFormAnOpenSubgroup
+
+// -- finite sets of points -----------------------------------------------------------------------
+
+// A single point is a finite set: the empty set has size zero, and adding the point gives size one.
+lemma aSingletonIsFinite: forall x: Point; isFinite(singleton(x))
+proof
+  @generalize-x |
+    fix x: Point {
+      @the-empty-set-has-size-zero |
+        hasSize(EMPTY_SET, ZERO_NAT)
+        [by cite emptySetHasSizeZero]
+      @x-is-not-in-the-empty-set |
+        not member(x, EMPTY_SET)
+        [using specialize emptySetMember(x)]
+      @adding-x-gives-size-one |
+        hasSize(union(EMPTY_SET, singleton(x)), succNat(ZERO_NAT))
+        [using specialize addingAnElementRaisesTheSize(EMPTY_SET, x, ZERO_NAT)
+          the-empty-set-has-size-zero x-is-not-in-the-empty-set]
+      @generalize-y |
+        fix y: Point {
+          @union-test |
+            member(y, union(EMPTY_SET, singleton(x))) iff
+            (member(y, EMPTY_SET) or member(y, singleton(x)))
+            [using specialize unionMember(EMPTY_SET, singleton(x), y)]
+          @empty-test |
+            not member(y, EMPTY_SET)
+            [using specialize emptySetMember(y)]
+          @conclusion-the-union-has-the-members-of-the-singleton |
+            member(y, union(EMPTY_SET, singleton(x))) iff member(y, singleton(x))
+            [using tautology union-test empty-test]
+        }
+      @the-members-agree |
+        forall y: Point; member(y, union(EMPTY_SET, singleton(x))) iff member(y, singleton(x))
+        [by generalize generalize-y]
+      @the-union-is-the-singleton |
+        union(EMPTY_SET, singleton(x)) = singleton(x)
+        [using specialize sameMembersMeansEqual(union(EMPTY_SET, singleton(x)), singleton(x))
+          the-members-agree]
+      @the-singleton-has-size-one |
+        hasSize(singleton(x), succNat(ZERO_NAT))
+        [by rewrite the-union-is-the-singleton adding-x-gives-size-one]
+      @conclusion-the-singleton-is-finite |
+        isFinite(singleton(x))
+        [by witness(succNat(ZERO_NAT)) the-singleton-has-size-one]
+    }
+  @conclusion |
+    forall x: Point; isFinite(singleton(x))
+    [by generalize generalize-x]
+qed
+
+// -- stabilisers ---------------------------------------------------------------------------------
+
+// The elements fixing every point of a finite set form a subgroup, and it is open: an element
+// agreeing with a fixing element on the set fixes the set.
+theorem theElementsFixingAFiniteSetOfPointsFormAnOpenSubgroup:
+  forall Points: Set;
+    isFinite(Points) ->
+    exists Stabiliser: Set;
+      (forall g: Element;
+         member(g, Stabiliser) iff (forall x: Point; member(x, Points) -> act(g, x) = x)) and
+      isOpenSubgroup(Stabiliser)
+proof
+  @generalize-points |
+    fix Points: Set {
+      @given-the-points-are-finite |
+        assume isFinite(Points) {
+          @the-points-are-finite |
+            isFinite(Points)
+            [by hypothesis given-the-points-are-finite]
+          @a-stabiliser-exists |
+            exists Stabiliser: Set; forall g: Element;
+              member(g, Stabiliser) iff (forall x: Point; member(x, Points) -> act(g, x) = x)
+            [using instantiation setFromPredicate(
+              (fun g: Element => forall x: Point; member(x, Points) -> act(g, x) = x))]
+          @with-witness-stabiliser |
+            unpack Stabiliser: Set from a-stabiliser-exists {
+              @the-stabiliser-members |
+                forall g: Element;
+                  member(g, Stabiliser) iff (forall x: Point; member(x, Points) -> act(g, x) = x)
+                [by hypothesis with-witness-stabiliser]
+              @generalize-g |
+                fix g: Element {
+                  @members-test |
+                    member(g, Stabiliser) iff (forall x: Point; member(x, Points) -> act(g, x) = x)
+                    [using specialize the-stabiliser-members(g)]
+                  @conclusion-the-members-fix-the-points |
+                    member(g, Stabiliser) -> (forall x: Point; member(x, Points) -> act(g, x) = x)
+                    [using tautology members-test]
+                }
+              @members-fix |
+                forall g: Element;
+                  member(g, Stabiliser) -> (forall x: Point; member(x, Points) -> act(g, x) = x)
+                [by generalize generalize-g]
+              @generalize-g2 |
+                fix g2: Element {
+                  @members-test2 |
+                    member(g2, Stabiliser) iff
+                    (forall x: Point; member(x, Points) -> act(g2, x) = x)
+                    [using specialize the-stabiliser-members(g2)]
+                  @conclusion-the-fixing-elements-are-members |
+                    (forall x: Point; member(x, Points) -> act(g2, x) = x) -> member(g2, Stabiliser)
+                    [using tautology members-test2]
+                }
+              @fixing-members |
+                forall g: Element;
+                  (forall x: Point; member(x, Points) -> act(g, x) = x) -> member(g, Stabiliser)
+                [by generalize generalize-g2]
+              @generalize-x2 |
+                fix x2: Element {
+                  @the-identity-acts-at-x |
+                    act(E, x2) = x2
+                    [using specialize actIdentity(x2)]
+                  @conclusion-the-identity-fixes-x |
+                    member(x2, Points) -> act(E, x2) = x2
+                    [using tautology the-identity-acts-at-x]
+                }
+              @the-identity-fixes-the-points |
+                forall x: Point; member(x, Points) -> act(E, x) = x
+                [by generalize generalize-x2]
+              @the-identity-is-in-the-stabiliser |
+                member(E, Stabiliser)
+                [using specialize fixing-members(E) the-identity-fixes-the-points]
+              @generalize-g3 |
+                fix g3: Element {
+                  @generalize-h |
+                    fix h: Element {
+                      @given-g-is-in-the-stabiliser |
+                        assume member(g3, Stabiliser) {
+                          @given-h-is-in-the-stabiliser |
+                            assume member(h, Stabiliser) {
+                              @g-is-in-the-stabiliser |
+                                member(g3, Stabiliser)
+                                [by hypothesis given-g-is-in-the-stabiliser]
+                              @h-is-in-the-stabiliser |
+                                member(h, Stabiliser)
+                                [by hypothesis given-h-is-in-the-stabiliser]
+                              @g-fixes-the-points |
+                                forall x: Point; member(x, Points) -> act(g3, x) = x
+                                [using specialize members-fix(g3) g-is-in-the-stabiliser]
+                              @h-fixes-the-points |
+                                forall x: Point; member(x, Points) -> act(h, x) = x
+                                [using specialize members-fix(h) h-is-in-the-stabiliser]
+                              @generalize-x3 |
+                                fix x3: Element {
+                                  @given-x-is-in-the-points |
+                                    assume member(x3, Points) {
+                                      @x-is-in-the-points |
+                                        member(x3, Points)
+                                        [by hypothesis given-x-is-in-the-points]
+                                      @h-fixes-x |
+                                        act(h, x3) = x3
+                                        [using specialize h-fixes-the-points(x3) x-is-in-the-points]
+                                      @g-fixes-x |
+                                        act(g3, x3) = x3
+                                        [using specialize g-fixes-the-points(x3) x-is-in-the-points]
+                                      @the-composite-acts |
+                                        act(op(g3, h), x3) = act(g3, act(h, x3))
+                                        [using specialize actCompose(g3, h, x3)]
+                                      @g-fixes-the-image-of-x |
+                                        act(g3, act(h, x3)) = act(h, x3)
+                                        [by rewrite h-fixes-x g-fixes-x]
+                                      @the-composite-fixes-the-image |
+                                        act(op(g3, h), x3) = act(h, x3)
+                                        [by rewrite g-fixes-the-image-of-x the-composite-acts]
+                                      @conclusion-the-composite-fixes-x |
+                                        act(op(g3, h), x3) = x3
+                                        [by rewrite h-fixes-x the-composite-fixes-the-image]
+                                    }
+                                  @x-in-the-points-implies-the-product-fixes-x |
+                                    member(x3, Points) -> act(op(g3, h), x3) = x3
+                                    [by discharge given-x-is-in-the-points]
+                                }
+                              @the-product-fixes-the-points |
+                                forall x: Point; member(x, Points) -> act(op(g3, h), x) = x
+                                [by generalize generalize-x3]
+                              @conclusion-the-product-is-in-the-stabiliser |
+                                member(op(g3, h), Stabiliser)
+                                [using specialize fixing-members(op(g3, h))
+                                  the-product-fixes-the-points]
+                            }
+                          @h-in-the-stabiliser-implies-the-product-is |
+                            member(h, Stabiliser) -> member(op(g3, h), Stabiliser)
+                            [by discharge given-h-is-in-the-stabiliser]
+                        }
+                      @g-in-the-stabiliser-implies-the-product-is |
+                        member(g3, Stabiliser) ->
+                        member(h, Stabiliser) ->
+                        member(op(g3, h), Stabiliser)
+                        [by discharge given-g-is-in-the-stabiliser]
+                    }
+                  @discharge-h |
+                    forall h: Element;
+                      member(g3, Stabiliser) ->
+                      member(h, Stabiliser) ->
+                      member(op(g3, h), Stabiliser)
+                    [by generalize generalize-h]
+                }
+              @the-stabiliser-closes-under-products |
+                forall g, h: Element;
+                  member(g, Stabiliser) -> member(h, Stabiliser) -> member(op(g, h), Stabiliser)
+                [by generalize generalize-g3]
+              @generalize-g4 |
+                fix g4: Element {
+                  @given-g-is-in-the-stabiliser2 |
+                    assume member(g4, Stabiliser) {
+                      @g-is-in-the-stabiliser2 |
+                        member(g4, Stabiliser)
+                        [by hypothesis given-g-is-in-the-stabiliser2]
+                      @g-fixes-the-points2 |
+                        forall x: Point; member(x, Points) -> act(g4, x) = x
+                        [using specialize members-fix(g4) g-is-in-the-stabiliser2]
+                      @generalize-x4 |
+                        fix x4: Element {
+                          @given-x-is-in-the-points2 |
+                            assume member(x4, Points) {
+                              @x-is-in-the-points2 |
+                                member(x4, Points)
+                                [by hypothesis given-x-is-in-the-points2]
+                              @g-fixes-x2 |
+                                act(g4, x4) = x4
+                                [using specialize g-fixes-the-points2(x4) x-is-in-the-points2]
+                              @the-composite-acts2 |
+                                act(op(inverse(g4), g4), x4) = act(inverse(g4), act(g4, x4))
+                                [using specialize actCompose(inverse(g4), g4, x4)]
+                              @the-product-is-the-identity |
+                                op(inverse(g4), g4) = E
+                                [using specialize opInverseLeft(g4)]
+                              @the-identity-acts |
+                                act(E, x4) = act(inverse(g4), act(g4, x4))
+                                [by rewrite the-product-is-the-identity the-composite-acts2]
+                              @the-inverse-acts-on-x |
+                                act(E, x4) = act(inverse(g4), x4)
+                                [by rewrite g-fixes-x2 the-identity-acts]
+                              @the-identity-acts-on-x |
+                                act(E, x4) = x4
+                                [using specialize actIdentity(x4)]
+                              @the-inverse-fixes-x-flipped |
+                                x4 = act(inverse(g4), x4)
+                                [by rewrite the-identity-acts-on-x the-inverse-acts-on-x]
+                              @conclusion-the-inverse-fixes-x-flipped |
+                                act(inverse(g4), x4) = x4
+                                [by symmetry the-inverse-fixes-x-flipped]
+                            }
+                          @x-in-the-points-implies-the-inverse-fixes-x |
+                            member(x4, Points) -> act(inverse(g4), x4) = x4
+                            [by discharge given-x-is-in-the-points2]
+                        }
+                      @the-inverse-fixes-the-points |
+                        forall x: Point; member(x, Points) -> act(inverse(g4), x) = x
+                        [by generalize generalize-x4]
+                      @conclusion-the-inverse-is-in-the-stabiliser |
+                        member(inverse(g4), Stabiliser)
+                        [using specialize fixing-members(inverse(g4)) the-inverse-fixes-the-points]
+                    }
+                  @g-in-the-stabiliser-implies-the-inverse-is |
+                    member(g4, Stabiliser) -> member(inverse(g4), Stabiliser)
+                    [by discharge given-g-is-in-the-stabiliser2]
+                }
+              @the-stabiliser-closes-under-inverses |
+                forall g: Element; member(g, Stabiliser) -> member(inverse(g), Stabiliser)
+                [by generalize generalize-g4]
+              @the-stabiliser-is-a-subgroup |
+                member(E, Stabiliser) and
+                (forall g, h: Element;
+                   member(g, Stabiliser) ->
+                   member(h, Stabiliser) ->
+                   member(op(g, h), Stabiliser)) and
+                (forall g: Element; member(g, Stabiliser) -> member(inverse(g), Stabiliser))
+                [using tautology the-identity-is-in-the-stabiliser
+                  the-stabiliser-closes-under-products the-stabiliser-closes-under-inverses]
+              @the-krull-condition |
+                isOpen(Stabiliser) iff
+                (forall g: Element;
+                   member(g, Stabiliser) ->
+                   exists Points2: Set;
+                     isFinite(Points2) and
+                     (forall h: Element;
+                        (forall x: Point; member(x, Points2) -> act(h, x) = act(g, x)) ->
+                        member(h, Stabiliser)))
+                [using specialize theOpenSetsAreTheKrullOpenSets(Stabiliser)]
+              @generalize-g5 |
+                fix g5: Element {
+                  @given-g-is-in-the-stabiliser3 |
+                    assume member(g5, Stabiliser) {
+                      @g-is-in-the-stabiliser3 |
+                        member(g5, Stabiliser)
+                        [by hypothesis given-g-is-in-the-stabiliser3]
+                      @g-fixes-the-points3 |
+                        forall x: Point; member(x, Points) -> act(g5, x) = x
+                        [using specialize members-fix(g5) g-is-in-the-stabiliser3]
+                      @generalize-h2 |
+                        fix h2: Element {
+                          @given-h-agrees-with-g |
+                            assume forall x: Point; member(x, Points) -> act(h2, x) = act(g5, x) {
+                              @h-agrees-with-g |
+                                forall x: Point; member(x, Points) -> act(h2, x) = act(g5, x)
+                                [by hypothesis given-h-agrees-with-g]
+                              @generalize-x5 |
+                                fix x5: Element {
+                                  @given-x-is-in-the-points3 |
+                                    assume member(x5, Points) {
+                                      @x-is-in-the-points3 |
+                                        member(x5, Points)
+                                        [by hypothesis given-x-is-in-the-points3]
+                                      @h-acts-as-g-on-x |
+                                        act(h2, x5) = act(g5, x5)
+                                        [using specialize h-agrees-with-g(x5) x-is-in-the-points3]
+                                      @g-fixes-x3 |
+                                        act(g5, x5) = x5
+                                        [using specialize g-fixes-the-points3(x5)
+                                          x-is-in-the-points3]
+                                      @conclusion-h-fixes-x |
+                                        act(h2, x5) = x5
+                                        [by rewrite g-fixes-x3 h-acts-as-g-on-x]
+                                    }
+                                  @x-in-the-points-implies-h-fixes-x |
+                                    member(x5, Points) -> act(h2, x5) = x5
+                                    [by discharge given-x-is-in-the-points3]
+                                }
+                              @h-fixes-the-points |
+                                forall x: Point; member(x, Points) -> act(h2, x) = x
+                                [by generalize generalize-x5]
+                              @conclusion-h-is-in-the-stabiliser |
+                                member(h2, Stabiliser)
+                                [using specialize fixing-members(h2) h-fixes-the-points]
+                            }
+                          @agreement-implies-membership |
+                            (forall x: Point; member(x, Points) -> act(h2, x) = act(g5, x)) ->
+                            member(h2, Stabiliser)
+                            [by discharge given-h-agrees-with-g]
+                        }
+                      @every-agreeing-element-is-in-the-stabiliser |
+                        forall h: Element;
+                          (forall x: Point; member(x, Points) -> act(h, x) = act(g5, x)) ->
+                          member(h, Stabiliser)
+                        [by generalize generalize-h2]
+                      @the-points-serve |
+                        isFinite(Points) and
+                        (forall h: Element;
+                           (forall x: Point; member(x, Points) -> act(h, x) = act(g5, x)) ->
+                           member(h, Stabiliser))
+                        [using tautology the-points-are-finite
+                          every-agreeing-element-is-in-the-stabiliser]
+                      @conclusion-a-finite-set-of-points-exists |
+                        exists Points2: Set;
+                          isFinite(Points2) and
+                          (forall h: Element;
+                             (forall x: Point; member(x, Points2) -> act(h, x) = act(g5, x)) ->
+                             member(h, Stabiliser))
+                        [by witness(Points) the-points-serve]
+                    }
+                  @g-in-the-stabiliser-implies-a-finite-set-exists |
+                    member(g5, Stabiliser) ->
+                    exists Points2: Set;
+                      isFinite(Points2) and
+                      (forall h: Element;
+                         (forall x: Point; member(x, Points2) -> act(h, x) = act(g5, x)) ->
+                         member(h, Stabiliser))
+                    [by discharge given-g-is-in-the-stabiliser3]
+                }
+              @every-element-has-a-finite-set |
+                forall g: Element;
+                  member(g, Stabiliser) ->
+                  exists Points2: Set;
+                    isFinite(Points2) and
+                    (forall h: Element;
+                       (forall x: Point; member(x, Points2) -> act(h, x) = act(g, x)) ->
+                       member(h, Stabiliser))
+                [by generalize generalize-g5]
+              @the-stabiliser-is-open |
+                isOpen(Stabiliser)
+                [using tautology the-krull-condition every-element-has-a-finite-set]
+              @the-stabiliser-is-an-open-subgroup |
+                isOpenSubgroup(Stabiliser)
+                [using tautology the-stabiliser-is-a-subgroup the-stabiliser-is-open]
+              @the-stabiliser-has-the-two-properties |
+                (forall g: Element;
+                   member(g, Stabiliser) iff
+                   (forall x: Point; member(x, Points) -> act(g, x) = x)) and
+                isOpenSubgroup(Stabiliser)
+                [using tautology the-stabiliser-members the-stabiliser-is-an-open-subgroup]
+              @conclusion-a-stabiliser-exists |
+                exists Stabiliser2: Set;
+                  (forall g: Element;
+                     member(g, Stabiliser2) iff
+                     (forall x: Point; member(x, Points) -> act(g, x) = x)) and
+                  isOpenSubgroup(Stabiliser2)
+                [by witness(Stabiliser) the-stabiliser-has-the-two-properties]
+            }
+          @conclusion-the-stabiliser-exists |
+            exists Stabiliser: Set;
+              (forall g: Element;
+                 member(g, Stabiliser) iff
+                 (forall x: Point; member(x, Points) -> act(g, x) = x)) and
+              isOpenSubgroup(Stabiliser)
+            [by unpacked with-witness-stabiliser]
+        }
+      @finite-implies-a-stabiliser-exists |
+        isFinite(Points) ->
+        exists Stabiliser: Set;
+          (forall g: Element;
+             member(g, Stabiliser) iff (forall x: Point; member(x, Points) -> act(g, x) = x)) and
+          isOpenSubgroup(Stabiliser)
+        [by discharge given-the-points-are-finite]
+    }
+  @conclusion |
+    forall Points: Set;
+      isFinite(Points) ->
+      exists Stabiliser: Set;
+        (forall g: Element;
+           member(g, Stabiliser) iff (forall x: Point; member(x, Points) -> act(g, x) = x)) and
+        isOpenSubgroup(Stabiliser)
+    [by generalize generalize-points]
+qed
+
+// The elements sending a point to a given image form an open set: an element agreeing with one of
+// them at the point sends the point to the same image.
+lemma theElementsSendingAPointToAGivenImageFormAnOpenSet:
+  forall x: Point; forall y: Point; exists OpenSet: Set;
+    (forall c: Element; member(c, OpenSet) iff act(c, x) = y) and isOpen(OpenSet)
+proof
+  @generalize-x |
+    fix x: Point {
+      @generalize-y |
+        fix y: Point {
+          @an-image-set-exists |
+            exists OpenSet: Set; forall c: Element; member(c, OpenSet) iff act(c, x) = y
+            [using instantiation setFromPredicate((fun c: Element => act(c, x) = y))]
+          @with-witness-open-set |
+            unpack OpenSet: Set from an-image-set-exists {
+              @the-image-set-members |
+                forall c: Element; member(c, OpenSet) iff act(c, x) = y
+                [by hypothesis with-witness-open-set]
+              @x-singleton-test |
+                member(x, singleton(x)) iff x = x
+                [using specialize singletonMember(x, x)]
+              @x-is-x |
+                x = x
+                [by reflexivity]
+              @x-is-in-its-singleton |
+                member(x, singleton(x))
+                [using tautology x-singleton-test x-is-x]
+              @the-singleton-is-finite |
+                isFinite(singleton(x))
+                [using specialize aSingletonIsFinite(x)]
+              @the-krull-condition |
+                isOpen(OpenSet) iff
+                (forall g: Element;
+                   member(g, OpenSet) ->
+                   exists Points: Set;
+                     isFinite(Points) and
+                     (forall h: Element;
+                        (forall point: Point;
+                           member(point, Points) -> act(h, point) = act(g, point)) ->
+                        member(h, OpenSet)))
+                [using specialize theOpenSetsAreTheKrullOpenSets(OpenSet)]
+              @generalize-g |
+                fix g: Element {
+                  @given-g-is-in-the-image-set |
+                    assume member(g, OpenSet) {
+                      @g-is-in-the-image-set |
+                        member(g, OpenSet)
+                        [by hypothesis given-g-is-in-the-image-set]
+                      @g-test |
+                        member(g, OpenSet) iff act(g, x) = y
+                        [using specialize the-image-set-members(g)]
+                      @g-sends-x-to-y |
+                        act(g, x) = y
+                        [using tautology g-test g-is-in-the-image-set]
+                      @generalize-h |
+                        fix h: Element {
+                          @given-h-agrees-with-g |
+                            assume forall point: Point;
+                                member(point, singleton(x)) -> act(h, point) = act(g, point) {
+                              @h-agrees-with-g |
+                                forall point: Point;
+                                  member(point, singleton(x)) -> act(h, point) = act(g, point)
+                                [by hypothesis given-h-agrees-with-g]
+                              @h-acts-as-g-on-x |
+                                act(h, x) = act(g, x)
+                                [using specialize h-agrees-with-g(x) x-is-in-its-singleton]
+                              @h-sends-x-to-y |
+                                act(h, x) = y
+                                [by rewrite g-sends-x-to-y h-acts-as-g-on-x]
+                              @h-test |
+                                member(h, OpenSet) iff act(h, x) = y
+                                [using specialize the-image-set-members(h)]
+                              @conclusion-h-is-in-the-image-set |
+                                member(h, OpenSet)
+                                [using tautology h-test h-sends-x-to-y]
+                            }
+                          @agreement-implies-membership |
+                            (forall point: Point;
+                               member(point, singleton(x)) -> act(h, point) = act(g, point)) ->
+                            member(h, OpenSet)
+                            [by discharge given-h-agrees-with-g]
+                        }
+                      @every-agreeing-element-is-in-the-image-set |
+                        forall h: Element;
+                          (forall point: Point;
+                             member(point, singleton(x)) -> act(h, point) = act(g, point)) ->
+                          member(h, OpenSet)
+                        [by generalize generalize-h]
+                      @the-singleton-serves |
+                        isFinite(singleton(x)) and
+                        (forall h: Element;
+                           (forall point: Point;
+                              member(point, singleton(x)) -> act(h, point) = act(g, point)) ->
+                           member(h, OpenSet))
+                        [using tautology the-singleton-is-finite
+                          every-agreeing-element-is-in-the-image-set]
+                      @conclusion-a-finite-set-of-points-exists |
+                        exists Points: Set;
+                          isFinite(Points) and
+                          (forall h: Element;
+                             (forall point: Point;
+                                member(point, Points) -> act(h, point) = act(g, point)) ->
+                             member(h, OpenSet))
+                        [by witness(singleton(x)) the-singleton-serves]
+                    }
+                  @g-in-the-image-set-implies-a-finite-set-exists |
+                    member(g, OpenSet) ->
+                    exists Points: Set;
+                      isFinite(Points) and
+                      (forall h: Element;
+                         (forall point: Point;
+                            member(point, Points) -> act(h, point) = act(g, point)) ->
+                         member(h, OpenSet))
+                    [by discharge given-g-is-in-the-image-set]
+                }
+              @every-element-has-a-finite-set |
+                forall g: Element;
+                  member(g, OpenSet) ->
+                  exists Points: Set;
+                    isFinite(Points) and
+                    (forall h: Element;
+                       (forall point: Point;
+                          member(point, Points) -> act(h, point) = act(g, point)) ->
+                       member(h, OpenSet))
+                [by generalize generalize-g]
+              @the-image-set-is-open |
+                isOpen(OpenSet)
+                [using tautology the-krull-condition every-element-has-a-finite-set]
+              @the-image-set-has-the-two-properties |
+                (forall c: Element; member(c, OpenSet) iff act(c, x) = y) and isOpen(OpenSet)
+                [using tautology the-image-set-members the-image-set-is-open]
+              @conclusion-an-open-image-set-exists |
+                exists OpenSet2: Set;
+                  (forall c: Element; member(c, OpenSet2) iff act(c, x) = y) and isOpen(OpenSet2)
+                [by witness(OpenSet) the-image-set-has-the-two-properties]
+            }
+          @conclusion-the-open-image-set-exists |
+            exists OpenSet: Set;
+              (forall c: Element; member(c, OpenSet) iff act(c, x) = y) and isOpen(OpenSet)
+            [by unpacked with-witness-open-set]
+        }
+      @discharge-y |
+        forall y: Point; exists OpenSet: Set;
+          (forall c: Element; member(c, OpenSet) iff act(c, x) = y) and isOpen(OpenSet)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x: Point; forall y: Point; exists OpenSet: Set;
+      (forall c: Element; member(c, OpenSet) iff act(c, x) = y) and isOpen(OpenSet)
+    [by generalize generalize-x]
+qed
+
+// The stabiliser of a point is the stabiliser of the singleton holding it.
+theorem theElementsFixingAPointFormAnOpenSubgroup:
+  forall x: Point; exists Stabiliser: Set;
+    (forall g: Element; member(g, Stabiliser) iff act(g, x) = x) and isOpenSubgroup(Stabiliser)
+proof
+  @generalize-x |
+    fix x: Point {
+      @the-singleton-is-finite |
+        isFinite(singleton(x))
+        [using specialize aSingletonIsFinite(x)]
+      @x-singleton-test |
+        member(x, singleton(x)) iff x = x
+        [using specialize singletonMember(x, x)]
+      @x-is-x |
+        x = x
+        [by reflexivity]
+      @x-is-in-its-singleton |
+        member(x, singleton(x))
+        [using tautology x-singleton-test x-is-x]
+      @a-stabiliser-of-the-singleton-exists |
+        exists Stabiliser: Set;
+          (forall g: Element;
+             member(g, Stabiliser) iff
+             (forall point: Point; member(point, singleton(x)) -> act(g, point) = point)) and
+          isOpenSubgroup(Stabiliser)
+        [using specialize theElementsFixingAFiniteSetOfPointsFormAnOpenSubgroup(singleton(x))
+          the-singleton-is-finite]
+      @with-witness-stabiliser |
+        unpack Stabiliser: Set from a-stabiliser-of-the-singleton-exists {
+          @the-stabiliser-facts |
+            (forall g: Element;
+               member(g, Stabiliser) iff
+               (forall point: Point; member(point, singleton(x)) -> act(g, point) = point)) and
+            isOpenSubgroup(Stabiliser)
+            [by hypothesis with-witness-stabiliser]
+          @the-stabiliser-members |
+            forall g: Element;
+              member(g, Stabiliser) iff
+              (forall point: Point; member(point, singleton(x)) -> act(g, point) = point)
+            [using tautology the-stabiliser-facts]
+          @the-stabiliser-is-an-open-subgroup |
+            isOpenSubgroup(Stabiliser)
+            [using tautology the-stabiliser-facts]
+          @generalize-g |
+            fix g: Element {
+              @members-test |
+                member(g, Stabiliser) iff
+                (forall point: Point; member(point, singleton(x)) -> act(g, point) = point)
+                [using specialize the-stabiliser-members(g)]
+              @given-g-fixes-x |
+                assume act(g, x) = x {
+                  @g-fixes-x |
+                    act(g, x) = x
+                    [by hypothesis given-g-fixes-x]
+                  @generalize-point |
+                    fix point: Point {
+                      @given-point-is-in-the-singleton |
+                        assume member(point, singleton(x)) {
+                          @point-is-in-the-singleton |
+                            member(point, singleton(x))
+                            [by hypothesis given-point-is-in-the-singleton]
+                          @singleton-test |
+                            member(point, singleton(x)) iff point = x
+                            [using specialize singletonMember(x, point)]
+                          @point-is-x |
+                            point = x
+                            [using tautology singleton-test point-is-in-the-singleton]
+                          @conclusion-g-fixes-point |
+                            act(g, point) = point
+                            [by rewrite point-is-x g-fixes-x]
+                        }
+                      @point-in-the-singleton-implies-g-fixes-point |
+                        member(point, singleton(x)) -> act(g, point) = point
+                        [by discharge given-point-is-in-the-singleton]
+                    }
+                  @g-fixes-the-singleton |
+                    forall point: Point; member(point, singleton(x)) -> act(g, point) = point
+                    [by generalize generalize-point]
+                  @conclusion-g-is-in-the-stabiliser |
+                    member(g, Stabiliser)
+                    [using tautology members-test g-fixes-the-singleton]
+                }
+              @g-fixes-x-implies-g-is-in-the-stabiliser |
+                act(g, x) = x -> member(g, Stabiliser)
+                [by discharge given-g-fixes-x]
+              @given-g-is-in-the-stabiliser |
+                assume member(g, Stabiliser) {
+                  @g-is-in-the-stabiliser |
+                    member(g, Stabiliser)
+                    [by hypothesis given-g-is-in-the-stabiliser]
+                  @g-fixes-the-singleton2 |
+                    forall point: Point; member(point, singleton(x)) -> act(g, point) = point
+                    [using tautology members-test g-is-in-the-stabiliser]
+                  @conclusion-g-fixes-x2 |
+                    act(g, x) = x
+                    [using specialize g-fixes-the-singleton2(x) x-is-in-its-singleton]
+                }
+              @g-is-in-the-stabiliser-implies-g-fixes-x |
+                member(g, Stabiliser) -> act(g, x) = x
+                [by discharge given-g-is-in-the-stabiliser]
+              @conclusion-membership-is-fixing-x |
+                member(g, Stabiliser) iff act(g, x) = x
+                [using tautology g-fixes-x-implies-g-is-in-the-stabiliser
+                  g-is-in-the-stabiliser-implies-g-fixes-x]
+            }
+          @discharge-g |
+            forall g: Element; member(g, Stabiliser) iff act(g, x) = x
+            [by generalize generalize-g]
+          @the-point-stabiliser-has-the-two-properties |
+            (forall g: Element; member(g, Stabiliser) iff act(g, x) = x) and
+            isOpenSubgroup(Stabiliser)
+            [using tautology discharge-g the-stabiliser-is-an-open-subgroup]
+          @conclusion-a-point-stabiliser-exists |
+            exists Stabiliser2: Set;
+              (forall g: Element; member(g, Stabiliser2) iff act(g, x) = x) and
+              isOpenSubgroup(Stabiliser2)
+            [by witness(Stabiliser) the-point-stabiliser-has-the-two-properties]
+        }
+      @conclusion-the-point-stabiliser-exists |
+        exists Stabiliser: Set;
+          (forall g: Element; member(g, Stabiliser) iff act(g, x) = x) and
+          isOpenSubgroup(Stabiliser)
+        [by unpacked with-witness-stabiliser]
+    }
+  @conclusion |
+    forall x: Point; exists Stabiliser: Set;
+      (forall g: Element; member(g, Stabiliser) iff act(g, x) = x) and isOpenSubgroup(Stabiliser)
+    [by generalize generalize-x]
+qed
+
+// Two automorphisms that differ differ at a point, and the sets of elements sending that point to
+// each of the two images are disjoint open sets about them.
+theorem theKrullTopologyIsHausdorff: isHausdorff()
+proof
+  @hausdorff-means |
+    isHausdorff() iff
+    (forall a, b: Element;
+       a != b ->
+       exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+         isOpen(FirstOpenSet) and
+         isOpen(SecondOpenSet) and
+         member(a, FirstOpenSet) and
+         member(b, SecondOpenSet) and
+         intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET)
+    [by definition isHausdorff]
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @given-a-and-b-differ |
+            assume a != b {
+              @a-and-b-differ |
+                a != b
+                [by hypothesis given-a-and-b-differ]
+              @faithfulness |
+                (forall x: Point; act(a, x) = act(b, x)) -> a = b
+                [using specialize actIsFaithful(a, b)]
+              @the-actions-differ |
+                not (forall x: Point; act(a, x) = act(b, x))
+                [using tautology faithfulness a-and-b-differ]
+              @a-point-of-difference-exists |
+                exists x: Point; not (act(a, x) = act(b, x))
+                [using quantifier_negation the-actions-differ]
+              @with-witness-x |
+                unpack x: Point from a-point-of-difference-exists {
+                  @the-images-differ |
+                    not (act(a, x) = act(b, x))
+                    [by hypothesis with-witness-x]
+                  @a-first-set-exists |
+                    exists FirstOpenSet: Set;
+                      (forall c: Element; member(c, FirstOpenSet) iff act(c, x) = act(a, x)) and
+                      isOpen(FirstOpenSet)
+                    [using specialize theElementsSendingAPointToAGivenImageFormAnOpenSet(x,
+                      act(a, x))]
+                  @with-witness-first-open-set |
+                    unpack FirstOpenSet: Set from a-first-set-exists {
+                      @a-second-set-exists |
+                        exists SecondOpenSet: Set;
+                          (forall c: Element;
+                             member(c, SecondOpenSet) iff act(c, x) = act(b, x)) and
+                          isOpen(SecondOpenSet)
+                        [using specialize theElementsSendingAPointToAGivenImageFormAnOpenSet(x,
+                          act(b, x))]
+                      @with-witness-second-open-set |
+                        unpack SecondOpenSet: Set from a-second-set-exists {
+                          @the-first-set-facts |
+                            (forall c: Element;
+                               member(c, FirstOpenSet) iff act(c, x) = act(a, x)) and
+                            isOpen(FirstOpenSet)
+                            [by hypothesis with-witness-first-open-set]
+                          @the-second-set-facts |
+                            (forall c: Element;
+                               member(c, SecondOpenSet) iff act(c, x) = act(b, x)) and
+                            isOpen(SecondOpenSet)
+                            [by hypothesis with-witness-second-open-set]
+                          @the-first-set-members |
+                            forall c: Element; member(c, FirstOpenSet) iff act(c, x) = act(a, x)
+                            [using tautology the-first-set-facts]
+                          @the-second-set-members |
+                            forall c: Element; member(c, SecondOpenSet) iff act(c, x) = act(b, x)
+                            [using tautology the-second-set-facts]
+                          @the-first-set-is-open |
+                            isOpen(FirstOpenSet)
+                            [using tautology the-first-set-facts]
+                          @the-second-set-is-open |
+                            isOpen(SecondOpenSet)
+                            [using tautology the-second-set-facts]
+                          @a-sends-x-to-its-image |
+                            act(a, x) = act(a, x)
+                            [by reflexivity]
+                          @b-sends-x-to-its-image |
+                            act(b, x) = act(b, x)
+                            [by reflexivity]
+                          @a-first-test |
+                            member(a, FirstOpenSet) iff act(a, x) = act(a, x)
+                            [using specialize the-first-set-members(a)]
+                          @a-is-in-the-first-set |
+                            member(a, FirstOpenSet)
+                            [using tautology a-first-test a-sends-x-to-its-image]
+                          @b-second-test |
+                            member(b, SecondOpenSet) iff act(b, x) = act(b, x)
+                            [using specialize the-second-set-members(b)]
+                          @b-is-in-the-second-set |
+                            member(b, SecondOpenSet)
+                            [using tautology b-second-test b-sends-x-to-its-image]
+                          @generalize-c |
+                            fix c: Element {
+                              @intersection-test |
+                                member(c, intersection(FirstOpenSet, SecondOpenSet)) iff
+                                (member(c, FirstOpenSet) and member(c, SecondOpenSet))
+                                [using specialize intersectionMember(FirstOpenSet, SecondOpenSet,
+                                  c)]
+                              @first-test |
+                                member(c, FirstOpenSet) iff act(c, x) = act(a, x)
+                                [using specialize the-first-set-members(c)]
+                              @second-test |
+                                member(c, SecondOpenSet) iff act(c, x) = act(b, x)
+                                [using specialize the-second-set-members(c)]
+                              @empty-test |
+                                not member(c, EMPTY_SET)
+                                [using specialize emptySetMember(c)]
+                              @given-c-is-in-the-first-image |
+                                assume act(c, x) = act(a, x) {
+                                  @c-sends-x-to-the-first-image |
+                                    act(c, x) = act(a, x)
+                                    [by hypothesis given-c-is-in-the-first-image]
+                                  @given-c-is-in-the-second-image |
+                                    assume act(c, x) = act(b, x) {
+                                      @c-sends-x-to-the-second-image |
+                                        act(c, x) = act(b, x)
+                                        [by hypothesis given-c-is-in-the-second-image]
+                                      @the-first-image-is-the-second |
+                                        act(a, x) = act(b, x)
+                                        [by rewrite c-sends-x-to-the-first-image
+                                          c-sends-x-to-the-second-image]
+                                      @conclusion-the-images-agree-against-the-difference |
+                                        (not (act(a, x) = act(b, x))) and act(a, x) = act(b, x)
+                                        [using tautology the-images-differ
+                                          the-first-image-is-the-second]
+                                    }
+                                  @second-image-implies-contradiction |
+                                    act(c, x) = act(b, x) ->
+                                    ((not (act(a, x) = act(b, x))) and act(a, x) = act(b, x))
+                                    [by discharge given-c-is-in-the-second-image]
+                                }
+                              @first-image-implies-no-second-image |
+                                act(c, x) = act(a, x) ->
+                                act(c, x) = act(b, x) ->
+                                ((not (act(a, x) = act(b, x))) and act(a, x) = act(b, x))
+                                [by discharge given-c-is-in-the-first-image]
+                              @conclusion-the-intersection-is-empty-at-c |
+                                member(c, intersection(FirstOpenSet, SecondOpenSet)) iff
+                                member(c, EMPTY_SET)
+                                [using tautology intersection-test first-test second-test empty-test
+                                  first-image-implies-no-second-image]
+                            }
+                          @the-intersection-has-no-members |
+                            forall c: Element;
+                              member(c, intersection(FirstOpenSet, SecondOpenSet)) iff
+                              member(c, EMPTY_SET)
+                            [by generalize generalize-c]
+                          @the-sets-are-disjoint |
+                            intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                            [using specialize sameMembersMeansEqual(
+                              intersection(FirstOpenSet, SecondOpenSet), EMPTY_SET)
+                              the-intersection-has-no-members]
+                          @the-separation-holds |
+                            isOpen(FirstOpenSet) and
+                            isOpen(SecondOpenSet) and
+                            member(a, FirstOpenSet) and
+                            member(b, SecondOpenSet) and
+                            intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                            [using tautology the-first-set-is-open the-second-set-is-open
+                              a-is-in-the-first-set b-is-in-the-second-set the-sets-are-disjoint]
+                          @conclusion-a-second-set-separates |
+                            exists SecondOpenSet2: Set;
+                              isOpen(FirstOpenSet) and
+                              isOpen(SecondOpenSet2) and
+                              member(a, FirstOpenSet) and
+                              member(b, SecondOpenSet2) and
+                              intersection(FirstOpenSet, SecondOpenSet2) = EMPTY_SET
+                            [by witness(SecondOpenSet) the-separation-holds]
+                          @conclusion-two-sets-separate-after-witnessing |
+                            exists FirstOpenSet2: Set; exists SecondOpenSet2: Set;
+                              isOpen(FirstOpenSet2) and
+                              isOpen(SecondOpenSet2) and
+                              member(a, FirstOpenSet2) and
+                              member(b, SecondOpenSet2) and
+                              intersection(FirstOpenSet2, SecondOpenSet2) = EMPTY_SET
+                            [by witness(FirstOpenSet) conclusion-a-second-set-separates]
+                        }
+                      @conclusion-two-sets-separate-after-second |
+                        exists FirstOpenSet2: Set; exists SecondOpenSet2: Set;
+                          isOpen(FirstOpenSet2) and
+                          isOpen(SecondOpenSet2) and
+                          member(a, FirstOpenSet2) and
+                          member(b, SecondOpenSet2) and
+                          intersection(FirstOpenSet2, SecondOpenSet2) = EMPTY_SET
+                        [by unpacked with-witness-second-open-set]
+                    }
+                  @conclusion-two-open-sets-separate |
+                    exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+                      isOpen(FirstOpenSet) and
+                      isOpen(SecondOpenSet) and
+                      member(a, FirstOpenSet) and
+                      member(b, SecondOpenSet) and
+                      intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                    [by unpacked with-witness-first-open-set]
+                }
+              @conclusion-the-open-sets-exist |
+                exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+                  isOpen(FirstOpenSet) and
+                  isOpen(SecondOpenSet) and
+                  member(a, FirstOpenSet) and
+                  member(b, SecondOpenSet) and
+                  intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+                [by unpacked with-witness-x]
+            }
+          @distinct-implies-separated |
+            a != b ->
+            exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+              isOpen(FirstOpenSet) and
+              isOpen(SecondOpenSet) and
+              member(a, FirstOpenSet) and
+              member(b, SecondOpenSet) and
+              intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+            [by discharge given-a-and-b-differ]
+        }
+      @discharge-b |
+        forall b: Element;
+          a != b ->
+          exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+            isOpen(FirstOpenSet) and
+            isOpen(SecondOpenSet) and
+            member(a, FirstOpenSet) and
+            member(b, SecondOpenSet) and
+            intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+        [by generalize generalize-b]
+    }
+  @distinct-points-are-separated |
+    forall a, b: Element;
+      a != b ->
+      exists FirstOpenSet: Set; exists SecondOpenSet: Set;
+        isOpen(FirstOpenSet) and
+        isOpen(SecondOpenSet) and
+        member(a, FirstOpenSet) and
+        member(b, SecondOpenSet) and
+        intersection(FirstOpenSet, SecondOpenSet) = EMPTY_SET
+    [by generalize generalize-a]
+  @conclusion |
+    isHausdorff()
+    [using tautology hausdorff-means distinct-points-are-separated]
+qed
