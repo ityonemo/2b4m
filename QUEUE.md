@@ -247,10 +247,6 @@ Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,co
 
 Built after the matrix convention above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
 
-## Fix: `check std --library` fails about one run in six on unchanged text
-
-The failure is `std/topology/compact/lists.b4m:61:20: cites 'listedIn', whose proof has not completed (self-citation or a failed/cyclic dependency)`, and on other runs the same message naming `hasFiniteSubcover`. A single-file check of that file and of `std/real` passes every time, so it appears only in the whole-library sweep. The cited definitions are unfolded by `by definition` in `lists.b4m` while model transfers pair definition blocks arm for arm with `<-`; the cause is probably a scheduling race between a citing proof and the definition it unfolds. Reproduce with repeated `check std --library` runs; read `design/` on the demand engine before touching the scheduler.
-
 ## Then: std: the matrix remainder
 
 The matrix product is proved and awaits one review point: collapse modus-ponens ladders and single-argument `apply_at` chains into multi-argument `apply_at` and `tautology` in `theEntryOfAProductIsTheSumOfItsSummands` and `aProductIsUnique`. Then, each its own file under `std/mat/`: `product.b4m` (entry as `setSum` over the column segment, the clause carries `isFinite` as its leading conjunct), `determinant.b4m` (Leibniz sum over permutations through the `setSum` family pattern, over a commutative ring), `trace.b4m`, `adjugate.b4m`, `block.b4m`, `charpoly.b4m` (matrices over the polynomial ring need a second `Mat` sort or a model), `conjugate.b4m`. Reconcile the `std/matrix.b4m` paths that `GAPS.md` names with the `std/mat*` files.
