@@ -1,0 +1,742 @@
+// std/integer/residue/chinese-remainder.b4m — THE CHINESE REMAINDER THEOREM for the residues at
+// every modulus: for coprime positive moduli m and k, residues x at m and y at k have a common
+// lift to a residue at the modulus m·k, and the lift is unique.
+
+// The lift z reduces to x at m and to y at k, with `reduce` the reduction of
+// `std/integer/residue/units.b4m`. Existence and uniqueness are the integer theorems of
+// `std/integer/chinese-remainder.b4m` at the representatives.
+
+theory residue <<< "std/integer/residue.b4m"
+theory units <<< "std/integer/residue/units.b4m"
+theory integer <<< "std/integer.b4m"
+theory integer_chinese_remainder <<< "std/integer/chinese-remainder.b4m"
+
+sort Int = residue.Int
+sort Residue = residue.Residue
+
+const ZERO_INT = residue.ZERO_INT
+const ONE_INT = residue.ONE_INT
+
+oper mulInt = residue.mulInt
+oper subInt = residue.subInt
+oper gcdInt = integer.gcd
+oper modulus = residue.modulus
+oper cls = residue.cls
+oper reduce = units.reduce
+
+pred lessThanInt = residue.lessThanInt
+
+macro dividesInt(d, n) = residue.dividesInt(d, n)
+
+// What this file proves:
+
+intheory residuesAtCoprimeModuliHaveACommonLift
+intheory aCommonLiftOfResiduesAtCoprimeModuliIsUnique
+
+// A positive integer is nonzero.
+lemma aPositiveIntegerIsNonzero: forall n: Int; lessThanInt(ZERO_INT, n) -> n != ZERO_INT
+proof
+  @generalize-n |
+    fix n: Int {
+      @given-m-is-positive |
+        assume lessThanInt(ZERO_INT, n) {
+          @m-is-positive |
+            lessThanInt(ZERO_INT, n)
+            [by hypothesis given-m-is-positive]
+          @given-m-is-zero |
+            assume n = ZERO_INT {
+              @m-is-zero |
+                n = ZERO_INT
+                [by hypothesis given-m-is-zero]
+              @zero-is-positive |
+                lessThanInt(ZERO_INT, ZERO_INT)
+                [by rewrite m-is-zero m-is-positive]
+              @zero-is-not-below-zero |
+                not lessThanInt(ZERO_INT, ZERO_INT)
+                [using specialize integer.lessThanIrreflexive(ZERO_INT)]
+            }
+          @conclusion-n-is-not-zero |
+            not (n = ZERO_INT)
+            [by contradiction given-m-is-zero zero-is-positive zero-is-not-below-zero]
+        }
+      @m-is-positive-implies-conclusion-n-is-not-zero |
+        lessThanInt(ZERO_INT, n) -> n != ZERO_INT
+        [by discharge given-m-is-positive]
+    }
+  @conclusion |
+    forall n: Int; lessThanInt(ZERO_INT, n) -> n != ZERO_INT
+    [by generalize generalize-n]
+qed
+
+// A residue of modulus n is the class of some integer at n.
+lemma aResidueOfModulusNIsAClassAtN:
+  forall a: Residue; forall n: Int;
+    modulus(a) = n -> exists m1: Int; lessThanInt(ZERO_INT, n) and a = cls(n, m1)
+proof
+  @generalize-a |
+    fix a: Residue {
+      @generalize-n |
+        fix n: Int {
+          @given-the-modulus-is-n |
+            assume modulus(a) = n {
+              @the-modulus-is-n |
+                modulus(a) = n
+                [by hypothesis given-the-modulus-is-n]
+              @modulus-of-x-is-positive |
+                lessThanInt(ZERO_INT, modulus(a))
+                [using specialize residue.modulusIsPositive(a)]
+              @x-is-its-class |
+                a = cls(modulus(a), residue.representative(a))
+                [using specialize residue.classOfRepresentative(a) modulus-of-x-is-positive]
+              @n-is-positive |
+                lessThanInt(ZERO_INT, n)
+                [by rewrite the-modulus-is-n modulus-of-x-is-positive]
+              @x-is-its-class-at-n |
+                a = cls(n, residue.representative(a))
+                [by rewrite the-modulus-is-n x-is-its-class]
+              @x-is-a-class-with-its-guard |
+                lessThanInt(ZERO_INT, n) and a = cls(n, residue.representative(a))
+                [by both n-is-positive x-is-its-class-at-n]
+              @conclusion-x-is-a-class-at-n |
+                exists m1: Int; lessThanInt(ZERO_INT, n) and a = cls(n, m1)
+                [by witness(residue.representative(a)) x-is-a-class-with-its-guard]
+            }
+          @the-modulus-is-n-implies-x-is-a-class-at-n |
+            modulus(a) = n -> exists m1: Int; lessThanInt(ZERO_INT, n) and a = cls(n, m1)
+            [by discharge given-the-modulus-is-n]
+        }
+      @discharge-n |
+        forall n: Int; modulus(a) = n -> exists m1: Int; lessThanInt(ZERO_INT, n) and a = cls(n, m1)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Residue; forall n: Int;
+      modulus(a) = n -> exists m1: Int; lessThanInt(ZERO_INT, n) and a = cls(n, m1)
+    [by generalize generalize-a]
+qed
+
+// Residues at coprime moduli m and k have a common lift to the modulus m·k.
+theorem residuesAtCoprimeModuliHaveACommonLift:
+  forall a, b: Residue; forall m, n: Int;
+    lessThanInt(ZERO_INT, m) ->
+    lessThanInt(ZERO_INT, n) ->
+    gcdInt(m, n) = ONE_INT ->
+    modulus(a) = m ->
+    modulus(b) = n ->
+    exists c: Residue; modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+proof
+  @generalize-a |
+    fix a: Residue {
+      @generalize-b |
+        fix b: Residue {
+          @generalize-m |
+            fix m: Int {
+              @generalize-n |
+                fix n: Int {
+                  @given-m-is-positive |
+                    assume lessThanInt(ZERO_INT, m) {
+                      @m-is-positive |
+                        lessThanInt(ZERO_INT, m)
+                        [by hypothesis given-m-is-positive]
+                      @given-k-is-positive |
+                        assume lessThanInt(ZERO_INT, n) {
+                          @k-is-positive |
+                            lessThanInt(ZERO_INT, n)
+                            [by hypothesis given-k-is-positive]
+                          @given-m-and-k-are-coprime |
+                            assume gcdInt(m, n) = ONE_INT {
+                              @m-and-k-are-coprime |
+                                gcdInt(m, n) = ONE_INT
+                                [by hypothesis given-m-and-k-are-coprime]
+                              @given-x-has-modulus-m |
+                                assume modulus(a) = m {
+                                  @x-has-modulus-m |
+                                    modulus(a) = m
+                                    [by hypothesis given-x-has-modulus-m]
+                                  @given-y-has-modulus-k |
+                                    assume modulus(b) = n {
+                                      @y-has-modulus-k |
+                                        modulus(b) = n
+                                        [by hypothesis given-y-has-modulus-k]
+                                      @m-is-not-zero |
+                                        m != ZERO_INT
+                                        [using specialize aPositiveIntegerIsNonzero(m)
+                                          m-is-positive]
+                                      @k-is-not-zero |
+                                        n != ZERO_INT
+                                        [using specialize aPositiveIntegerIsNonzero(n)
+                                          k-is-positive]
+                                      @the-product-is-positive |
+                                        lessThanInt(ZERO_INT, mulInt(m, n))
+                                        [using specialize integer.aProductOfPositivesIsPositive(m,
+                                          n) m-is-positive k-is-positive]
+                                      @m-divides-itself |
+                                        dividesInt(m, m)
+                                        [using specialize integer.dividesRefl(m)]
+                                      @m-divides-the-product |
+                                        dividesInt(m, mulInt(m, n))
+                                        [using specialize integer.dividesMul(m, m, n)
+                                          m-divides-itself]
+                                      @k-divides-itself |
+                                        dividesInt(n, n)
+                                        [using specialize integer.dividesRefl(n)]
+                                      @k-divides-the-product-in-the-other-order |
+                                        dividesInt(n, mulInt(n, m))
+                                        [using specialize integer.dividesMul(n, n, m)
+                                          k-divides-itself]
+                                      @the-product-commutes |
+                                        mulInt(n, m) = mulInt(m, n)
+                                        [using specialize integer.mulIsCommutative(n, m)]
+                                      @k-divides-the-product |
+                                        dividesInt(n, mulInt(m, n))
+                                        [by rewrite the-product-commutes
+                                          k-divides-the-product-in-the-other-order]
+                                      @x-is-a-class-exists |
+                                        exists m1: Int; lessThanInt(ZERO_INT, m) and a = cls(m, m1)
+                                        [using specialize aResidueOfModulusNIsAClassAtN(a, m)
+                                          x-has-modulus-m]
+                                      @y-is-a-class-exists |
+                                        exists m2: Int; lessThanInt(ZERO_INT, n) and b = cls(n, m2)
+                                        [using specialize aResidueOfModulusNIsAClassAtN(b, n)
+                                          y-has-modulus-k]
+                                      @with-representative-m1 |
+                                        unpack m1: Int from x-is-a-class-exists {
+                                          @x-is-a-class-with-its-guard |
+                                            lessThanInt(ZERO_INT, m) and a = cls(m, m1)
+                                            [by hypothesis with-representative-m1]
+                                          @x-is-a-class |
+                                            a = cls(m, m1)
+                                            [by and_rhs x-is-a-class-with-its-guard]
+                                          @with-representative-m2 |
+                                            unpack m2: Int from y-is-a-class-exists {
+                                              @y-is-a-class-with-its-guard |
+                                                lessThanInt(ZERO_INT, n) and b = cls(n, m2)
+                                                [by hypothesis with-representative-m2]
+                                              @y-is-a-class |
+                                                b = cls(n, m2)
+                                                [by and_rhs y-is-a-class-with-its-guard]
+                                              @a-solution-exists |
+                                                exists solution: Int;
+                                                  dividesInt(m, subInt(solution, m1)) and
+                                                  dividesInt(n, subInt(solution, m2))
+                                                [using specialize integer_chinese_remainder.congruencesModuloCoprimeIntegersHaveACommonSolution(
+                                                  m, n, m1, m2) m-is-not-zero k-is-not-zero
+                                                  m-and-k-are-coprime]
+                                              @with-witness-solution |
+                                                unpack solution: Int from a-solution-exists {
+                                                  @the-congruences |
+                                                    dividesInt(m, subInt(solution, m1)) and
+                                                    dividesInt(n, subInt(solution, m2))
+                                                    [by hypothesis with-witness-solution]
+                                                  @m-divides-the-first-difference |
+                                                    dividesInt(m, subInt(solution, m1))
+                                                    [by and_lhs the-congruences]
+                                                  @k-divides-the-second-difference |
+                                                    dividesInt(n, subInt(solution, m2))
+                                                    [by and_rhs the-congruences]
+                                                  @the-lift-has-modulus-mk |
+                                                    modulus(cls(mulInt(m, n), solution)) = mulInt(m, n)
+                                                    [using specialize residue.modulusOfClass(mulInt(m, n),
+                                                      solution) the-product-is-positive]
+                                                  @m-divides-the-modulus-of-the-lift |
+                                                    dividesInt(m, modulus(cls(mulInt(m, n), solution)))
+                                                    [by rewrite the-lift-has-modulus-mk m-divides-the-product]
+                                                  @k-divides-the-modulus-of-the-lift |
+                                                    dividesInt(n, modulus(cls(mulInt(m, n), solution)))
+                                                    [by rewrite the-lift-has-modulus-mk k-divides-the-product]
+                                                  @the-reduction-to-m-is-defined |
+                                                    lessThanInt(ZERO_INT, m) and
+                                                    dividesInt(m, modulus(cls(mulInt(m, n), solution)))
+                                                    [by both m-is-positive m-divides-the-modulus-of-the-lift]
+                                                  @the-reduction-to-k-is-defined |
+                                                    lessThanInt(ZERO_INT, n) and
+                                                    dividesInt(n, modulus(cls(mulInt(m, n), solution)))
+                                                    [by both k-is-positive k-divides-the-modulus-of-the-lift]
+                                                  @the-lift-is-itself |
+                                                    cls(mulInt(m, n), solution) = cls(mulInt(m, n), solution)
+                                                    [by reflexivity]
+                                                  @the-reduction-to-m |
+                                                    reduce(cls(mulInt(m, n), solution), m) = cls(m, solution)
+                                                    [using specialize units.theReductionOfAClassIsTheClassAtTheDivisor(
+                                                      cls(mulInt(m, n), solution), mulInt(m, n), solution, m)
+                                                      the-product-is-positive the-lift-is-itself m-is-positive
+                                                      m-divides-the-product]
+                                                  @the-reduction-to-k |
+                                                    reduce(cls(mulInt(m, n), solution), n) = cls(n, solution)
+                                                    [using specialize units.theReductionOfAClassIsTheClassAtTheDivisor(
+                                                      cls(mulInt(m, n), solution), mulInt(m, n), solution, n)
+                                                      the-product-is-positive the-lift-is-itself k-is-positive
+                                                      k-divides-the-product]
+                                                  @the-classes-at-m-agree-exactly-when-congruent |
+                                                    cls(m, solution) = cls(m, m1) iff
+                                                    dividesInt(m, subInt(solution, m1))
+                                                    [using specialize residue.twoClassesAtOneModulusAreEqualExactlyWhenTheModulusDividesTheDifference(
+                                                      m, solution, m1) m-is-positive]
+                                                  @the-classes-at-k-agree-exactly-when-congruent |
+                                                    cls(n, solution) = cls(n, m2) iff
+                                                    dividesInt(n, subInt(solution, m2))
+                                                    [using specialize residue.twoClassesAtOneModulusAreEqualExactlyWhenTheModulusDividesTheDifference(
+                                                      n, solution, m2) k-is-positive]
+                                                  @the-classes-at-m-agree |
+                                                    cls(m, solution) = cls(m, m1)
+                                                    [using tautology
+                                                      the-classes-at-m-agree-exactly-when-congruent
+                                                      m-divides-the-first-difference]
+                                                  @the-classes-at-k-agree |
+                                                    cls(n, solution) = cls(n, m2)
+                                                    [using tautology
+                                                      the-classes-at-k-agree-exactly-when-congruent
+                                                      k-divides-the-second-difference]
+                                                  @the-lift-reduces-to-x |
+                                                    reduce(cls(mulInt(m, n), solution), m) = a
+                                                    [using chain the-reduction-to-m the-classes-at-m-agree
+                                                      x-is-a-class]
+                                                  @the-lift-reduces-to-y |
+                                                    reduce(cls(mulInt(m, n), solution), n) = b
+                                                    [using chain the-reduction-to-k the-classes-at-k-agree
+                                                      y-is-a-class]
+                                                  @the-modulus-and-the-first-reduction |
+                                                    modulus(cls(mulInt(m, n), solution)) = mulInt(m, n) and
+                                                    reduce(cls(mulInt(m, n), solution), m) = a
+                                                    [by both the-lift-has-modulus-mk the-lift-reduces-to-x]
+                                                  @the-lift-has-every-property |
+                                                    (modulus(cls(mulInt(m, n), solution)) = mulInt(m, n) and
+                                                     reduce(cls(mulInt(m, n), solution), m) = a) and
+                                                    reduce(cls(mulInt(m, n), solution), n) = b
+                                                    [by both the-modulus-and-the-first-reduction
+                                                      the-lift-reduces-to-y]
+                                                  @conclusion-a-lift-exists |
+                                                    exists c: Residue;
+                                                      modulus(c) = mulInt(m, n) and
+                                                      reduce(c, m) = a and
+                                                      reduce(c, n) = b
+                                                    [by witness(cls(mulInt(m, n), solution))
+                                                      the-lift-has-every-property]
+                                                }
+                                              @conclusion-with-witness-solution |
+                                                exists c: Residue;
+                                                  modulus(c) = mulInt(m, n) and
+                                                  reduce(c, m) = a and
+                                                  reduce(c, n) = b
+                                                [by unpacked with-witness-solution]
+                                            }
+                                          @conclusion-with-representative-m2 |
+                                            exists c: Residue;
+                                              modulus(c) = mulInt(m, n) and
+                                              reduce(c, m) = a and
+                                              reduce(c, n) = b
+                                            [by unpacked with-representative-m2]
+                                        }
+                                      @conclusion-with-representative-m1 |
+                                        exists c: Residue;
+                                          modulus(c) = mulInt(m, n) and
+                                          reduce(c, m) = a and
+                                          reduce(c, n) = b
+                                        [by unpacked with-representative-m1]
+                                    }
+                                  @y-has-modulus-k-implies-a-lift-exists |
+                                    modulus(b) = n ->
+                                    exists c: Residue;
+                                      modulus(c) = mulInt(m, n) and
+                                      reduce(c, m) = a and
+                                      reduce(c, n) = b
+                                    [by discharge given-y-has-modulus-k]
+                                }
+                              @x-has-modulus-m-implies-a-lift-exists |
+                                modulus(a) = m ->
+                                modulus(b) = n ->
+                                exists c: Residue;
+                                  modulus(c) = mulInt(m, n) and
+                                  reduce(c, m) = a and
+                                  reduce(c, n) = b
+                                [by discharge given-x-has-modulus-m]
+                            }
+                          @m-and-k-are-coprime-implies-a-lift-exists |
+                            gcdInt(m, n) = ONE_INT ->
+                            modulus(a) = m ->
+                            modulus(b) = n ->
+                            exists c: Residue;
+                              modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+                            [by discharge given-m-and-k-are-coprime]
+                        }
+                      @k-is-positive-implies-a-lift-exists |
+                        lessThanInt(ZERO_INT, n) ->
+                        gcdInt(m, n) = ONE_INT ->
+                        modulus(a) = m ->
+                        modulus(b) = n ->
+                        exists c: Residue;
+                          modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+                        [by discharge given-k-is-positive]
+                    }
+                  @m-is-positive-implies-a-lift-exists |
+                    lessThanInt(ZERO_INT, m) ->
+                    lessThanInt(ZERO_INT, n) ->
+                    gcdInt(m, n) = ONE_INT ->
+                    modulus(a) = m ->
+                    modulus(b) = n ->
+                    exists c: Residue;
+                      modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+                    [by discharge given-m-is-positive]
+                }
+              @discharge-n |
+                forall n: Int;
+                  lessThanInt(ZERO_INT, m) ->
+                  lessThanInt(ZERO_INT, n) ->
+                  gcdInt(m, n) = ONE_INT ->
+                  modulus(a) = m ->
+                  modulus(b) = n ->
+                  exists c: Residue;
+                    modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+                [by generalize generalize-n]
+            }
+          @discharge-m |
+            forall m, n: Int;
+              lessThanInt(ZERO_INT, m) ->
+              lessThanInt(ZERO_INT, n) ->
+              gcdInt(m, n) = ONE_INT ->
+              modulus(a) = m ->
+              modulus(b) = n ->
+              exists c: Residue; modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+            [by generalize generalize-m]
+        }
+      @discharge-b |
+        forall b: Residue; forall m, n: Int;
+          lessThanInt(ZERO_INT, m) ->
+          lessThanInt(ZERO_INT, n) ->
+          gcdInt(m, n) = ONE_INT ->
+          modulus(a) = m ->
+          modulus(b) = n ->
+          exists c: Residue; modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Residue; forall m, n: Int;
+      lessThanInt(ZERO_INT, m) ->
+      lessThanInt(ZERO_INT, n) ->
+      gcdInt(m, n) = ONE_INT ->
+      modulus(a) = m ->
+      modulus(b) = n ->
+      exists c: Residue; modulus(c) = mulInt(m, n) and reduce(c, m) = a and reduce(c, n) = b
+    [by generalize generalize-a]
+qed
+
+// Two lifts of the same residues at coprime moduli m and k to the modulus m·k are equal.
+theorem aCommonLiftOfResiduesAtCoprimeModuliIsUnique:
+  forall a, b: Residue; forall m, n: Int;
+    lessThanInt(ZERO_INT, m) ->
+    lessThanInt(ZERO_INT, n) ->
+    gcdInt(m, n) = ONE_INT ->
+    modulus(a) = mulInt(m, n) ->
+    modulus(b) = mulInt(m, n) ->
+    reduce(a, m) = reduce(b, m) ->
+    reduce(a, n) = reduce(b, n) ->
+    a = b
+proof
+  @generalize-a |
+    fix a: Residue {
+      @generalize-b |
+        fix b: Residue {
+          @generalize-m |
+            fix m: Int {
+              @generalize-n |
+                fix n: Int {
+                  @given-m-is-positive |
+                    assume lessThanInt(ZERO_INT, m) {
+                      @m-is-positive |
+                        lessThanInt(ZERO_INT, m)
+                        [by hypothesis given-m-is-positive]
+                      @given-k-is-positive |
+                        assume lessThanInt(ZERO_INT, n) {
+                          @k-is-positive |
+                            lessThanInt(ZERO_INT, n)
+                            [by hypothesis given-k-is-positive]
+                          @given-m-and-k-are-coprime |
+                            assume gcdInt(m, n) = ONE_INT {
+                              @m-and-k-are-coprime |
+                                gcdInt(m, n) = ONE_INT
+                                [by hypothesis given-m-and-k-are-coprime]
+                              @given-z-has-modulus-mk |
+                                assume modulus(a) = mulInt(m, n) {
+                                  @z-has-modulus-mk |
+                                    modulus(a) = mulInt(m, n)
+                                    [by hypothesis given-z-has-modulus-mk]
+                                  @given-w-has-modulus-mk |
+                                    assume modulus(b) = mulInt(m, n) {
+                                      @w-has-modulus-mk |
+                                        modulus(b) = mulInt(m, n)
+                                        [by hypothesis given-w-has-modulus-mk]
+                                      @m-is-not-zero |
+                                        m != ZERO_INT
+                                        [using specialize aPositiveIntegerIsNonzero(m)
+                                          m-is-positive]
+                                      @k-is-not-zero |
+                                        n != ZERO_INT
+                                        [using specialize aPositiveIntegerIsNonzero(n)
+                                          k-is-positive]
+                                      @the-product-is-positive |
+                                        lessThanInt(ZERO_INT, mulInt(m, n))
+                                        [using specialize integer.aProductOfPositivesIsPositive(m,
+                                          n) m-is-positive k-is-positive]
+                                      @m-divides-itself |
+                                        dividesInt(m, m)
+                                        [using specialize integer.dividesRefl(m)]
+                                      @m-divides-the-product |
+                                        dividesInt(m, mulInt(m, n))
+                                        [using specialize integer.dividesMul(m, m, n)
+                                          m-divides-itself]
+                                      @k-divides-itself |
+                                        dividesInt(n, n)
+                                        [using specialize integer.dividesRefl(n)]
+                                      @k-divides-the-product-in-the-other-order |
+                                        dividesInt(n, mulInt(n, m))
+                                        [using specialize integer.dividesMul(n, n, m)
+                                          k-divides-itself]
+                                      @the-product-commutes |
+                                        mulInt(n, m) = mulInt(m, n)
+                                        [using specialize integer.mulIsCommutative(n, m)]
+                                      @k-divides-the-product |
+                                        dividesInt(n, mulInt(m, n))
+                                        [by rewrite the-product-commutes
+                                          k-divides-the-product-in-the-other-order]
+                                      @m-divides-the-modulus-of-z |
+                                        dividesInt(m, modulus(a))
+                                        [by rewrite z-has-modulus-mk m-divides-the-product]
+                                      @k-divides-the-modulus-of-z |
+                                        dividesInt(n, modulus(a))
+                                        [by rewrite z-has-modulus-mk k-divides-the-product]
+                                      @m-divides-the-modulus-of-w |
+                                        dividesInt(m, modulus(b))
+                                        [by rewrite w-has-modulus-mk m-divides-the-product]
+                                      @k-divides-the-modulus-of-w |
+                                        dividesInt(n, modulus(b))
+                                        [by rewrite w-has-modulus-mk k-divides-the-product]
+                                      @the-reduction-of-z-to-m-is-defined |
+                                        lessThanInt(ZERO_INT, m) and dividesInt(m, modulus(a))
+                                        [by both m-is-positive m-divides-the-modulus-of-z]
+                                      @the-reduction-of-z-to-k-is-defined |
+                                        lessThanInt(ZERO_INT, n) and dividesInt(n, modulus(a))
+                                        [by both k-is-positive k-divides-the-modulus-of-z]
+                                      @the-reduction-of-w-to-m-is-defined |
+                                        lessThanInt(ZERO_INT, m) and dividesInt(m, modulus(b))
+                                        [by both m-is-positive m-divides-the-modulus-of-w]
+                                      @the-reduction-of-w-to-k-is-defined |
+                                        lessThanInt(ZERO_INT, n) and dividesInt(n, modulus(b))
+                                        [by both k-is-positive k-divides-the-modulus-of-w]
+                                      @given-the-reductions-to-m-agree |
+                                        assume reduce(a, m) = reduce(b, m) {
+                                          @the-reductions-to-m-agree |
+                                            reduce(a, m) = reduce(b, m)
+                                            [by hypothesis given-the-reductions-to-m-agree]
+                                          @given-the-reductions-to-k-agree |
+                                            assume reduce(a, n) = reduce(b, n) {
+                                              @the-reductions-to-k-agree |
+                                                reduce(a, n) = reduce(b, n)
+                                                [by hypothesis given-the-reductions-to-k-agree]
+                                              @z-is-a-class-exists |
+                                                exists m1: Int;
+                                                  lessThanInt(ZERO_INT, mulInt(m, n)) and
+                                                  a = cls(mulInt(m, n), m1)
+                                                [using specialize aResidueOfModulusNIsAClassAtN(a,
+                                                  mulInt(m, n)) z-has-modulus-mk]
+                                              @w-is-a-class-exists |
+                                                exists m2: Int;
+                                                  lessThanInt(ZERO_INT, mulInt(m, n)) and
+                                                  b = cls(mulInt(m, n), m2)
+                                                [using specialize aResidueOfModulusNIsAClassAtN(b,
+                                                  mulInt(m, n)) w-has-modulus-mk]
+                                              @with-representative-m1 |
+                                                unpack m1: Int from z-is-a-class-exists {
+                                                  @z-is-a-class-with-its-guard |
+                                                    lessThanInt(ZERO_INT, mulInt(m, n)) and
+                                                    a = cls(mulInt(m, n), m1)
+                                                    [by hypothesis with-representative-m1]
+                                                  @z-is-a-class |
+                                                    a = cls(mulInt(m, n), m1)
+                                                    [by and_rhs z-is-a-class-with-its-guard]
+                                                  @with-representative-m2 |
+                                                    unpack m2: Int from w-is-a-class-exists {
+                                                      @w-is-a-class-with-its-guard |
+                                                        lessThanInt(ZERO_INT, mulInt(m, n)) and
+                                                        b = cls(mulInt(m, n), m2)
+                                                        [by hypothesis with-representative-m2]
+                                                      @w-is-a-class |
+                                                        b = cls(mulInt(m, n), m2)
+                                                        [by and_rhs w-is-a-class-with-its-guard]
+                                                      @z-reduces-to-m |
+                                                        reduce(a, m) = cls(m, m1)
+                                                        [using specialize units.theReductionOfAClassIsTheClassAtTheDivisor(
+                                                          a, mulInt(m, n), m1, m) the-product-is-positive z-is-a-class
+                                                          m-is-positive m-divides-the-product]
+                                                      @w-reduces-to-m |
+                                                        reduce(b, m) = cls(m, m2)
+                                                        [using specialize units.theReductionOfAClassIsTheClassAtTheDivisor(
+                                                          b, mulInt(m, n), m2, m) the-product-is-positive w-is-a-class
+                                                          m-is-positive m-divides-the-product]
+                                                      @z-reduces-to-k |
+                                                        reduce(a, n) = cls(n, m1)
+                                                        [using specialize units.theReductionOfAClassIsTheClassAtTheDivisor(
+                                                          a, mulInt(m, n), m1, n) the-product-is-positive z-is-a-class
+                                                          k-is-positive k-divides-the-product]
+                                                      @w-reduces-to-k |
+                                                        reduce(b, n) = cls(n, m2)
+                                                        [using specialize units.theReductionOfAClassIsTheClassAtTheDivisor(
+                                                          b, mulInt(m, n), m2, n) the-product-is-positive w-is-a-class
+                                                          k-is-positive k-divides-the-product]
+                                                      @the-classes-at-m-agree |
+                                                        cls(m, m1) = cls(m, m2)
+                                                        [using chain z-reduces-to-m the-reductions-to-m-agree
+                                                          w-reduces-to-m]
+                                                      @the-classes-at-k-agree |
+                                                        cls(n, m1) = cls(n, m2)
+                                                        [using chain z-reduces-to-k the-reductions-to-k-agree
+                                                          w-reduces-to-k]
+                                                      @the-classes-at-m-agree-exactly-when-congruent |
+                                                        cls(m, m1) = cls(m, m2) iff dividesInt(m, subInt(m1, m2))
+                                                        [using specialize residue.twoClassesAtOneModulusAreEqualExactlyWhenTheModulusDividesTheDifference(
+                                                          m, m1, m2) m-is-positive]
+                                                      @the-classes-at-k-agree-exactly-when-congruent |
+                                                        cls(n, m1) = cls(n, m2) iff dividesInt(n, subInt(m1, m2))
+                                                        [using specialize residue.twoClassesAtOneModulusAreEqualExactlyWhenTheModulusDividesTheDifference(
+                                                          n, m1, m2) k-is-positive]
+                                                      @m-divides-the-difference |
+                                                        dividesInt(m, subInt(m1, m2))
+                                                        [using tautology
+                                                          the-classes-at-m-agree-exactly-when-congruent
+                                                          the-classes-at-m-agree]
+                                                      @k-divides-the-difference |
+                                                        dividesInt(n, subInt(m1, m2))
+                                                        [using tautology
+                                                          the-classes-at-k-agree-exactly-when-congruent
+                                                          the-classes-at-k-agree]
+                                                      @mk-divides-the-difference |
+                                                        dividesInt(mulInt(m, n), subInt(m1, m2))
+                                                        [using specialize integer_chinese_remainder.theProductOfCoprimeDivisorsDivides(
+                                                          m, n, subInt(m1, m2)) m-is-not-zero k-is-not-zero
+                                                          m-and-k-are-coprime m-divides-the-difference
+                                                          k-divides-the-difference]
+                                                      @the-classes-at-mk-agree-exactly-when-congruent |
+                                                        cls(mulInt(m, n), m1) = cls(mulInt(m, n), m2) iff
+                                                        dividesInt(mulInt(m, n), subInt(m1, m2))
+                                                        [using specialize residue.twoClassesAtOneModulusAreEqualExactlyWhenTheModulusDividesTheDifference(
+                                                          mulInt(m, n), m1, m2) the-product-is-positive]
+                                                      @the-classes-at-mk-agree |
+                                                        cls(mulInt(m, n), m1) = cls(mulInt(m, n), m2)
+                                                        [using tautology
+                                                          the-classes-at-mk-agree-exactly-when-congruent
+                                                          mk-divides-the-difference]
+                                                      @conclusion-the-lifts-are-equal |
+                                                        a = b
+                                                        [using chain z-is-a-class the-classes-at-mk-agree
+                                                          w-is-a-class]
+                                                    }
+                                                  @conclusion-with-representative-m2 |
+                                                    a = b
+                                                    [by unpacked with-representative-m2]
+                                                }
+                                              @conclusion-with-representative-m1 |
+                                                a = b
+                                                [by unpacked with-representative-m1]
+                                            }
+                                          @the-reductions-to-k-agree-implies-the-lifts-are-equal |
+                                            reduce(a, n) = reduce(b, n) -> a = b
+                                            [by discharge given-the-reductions-to-k-agree]
+                                        }
+                                      @the-reductions-to-m-agree-implies-the-lifts-are-equal |
+                                        reduce(a, m) = reduce(b, m) ->
+                                        reduce(a, n) = reduce(b, n) ->
+                                        a = b
+                                        [by discharge given-the-reductions-to-m-agree]
+                                    }
+                                  @w-has-modulus-mk-implies-the-lifts-are-equal |
+                                    modulus(b) = mulInt(m, n) ->
+                                    reduce(a, m) = reduce(b, m) ->
+                                    reduce(a, n) = reduce(b, n) ->
+                                    a = b
+                                    [by discharge given-w-has-modulus-mk]
+                                }
+                              @z-has-modulus-mk-implies-the-lifts-are-equal |
+                                modulus(a) = mulInt(m, n) ->
+                                modulus(b) = mulInt(m, n) ->
+                                reduce(a, m) = reduce(b, m) ->
+                                reduce(a, n) = reduce(b, n) ->
+                                a = b
+                                [by discharge given-z-has-modulus-mk]
+                            }
+                          @m-and-k-are-coprime-implies-the-lifts-are-equal |
+                            gcdInt(m, n) = ONE_INT ->
+                            modulus(a) = mulInt(m, n) ->
+                            modulus(b) = mulInt(m, n) ->
+                            reduce(a, m) = reduce(b, m) ->
+                            reduce(a, n) = reduce(b, n) ->
+                            a = b
+                            [by discharge given-m-and-k-are-coprime]
+                        }
+                      @k-is-positive-implies-the-lifts-are-equal |
+                        lessThanInt(ZERO_INT, n) ->
+                        gcdInt(m, n) = ONE_INT ->
+                        modulus(a) = mulInt(m, n) ->
+                        modulus(b) = mulInt(m, n) ->
+                        reduce(a, m) = reduce(b, m) ->
+                        reduce(a, n) = reduce(b, n) ->
+                        a = b
+                        [by discharge given-k-is-positive]
+                    }
+                  @m-is-positive-implies-the-lifts-are-equal |
+                    lessThanInt(ZERO_INT, m) ->
+                    lessThanInt(ZERO_INT, n) ->
+                    gcdInt(m, n) = ONE_INT ->
+                    modulus(a) = mulInt(m, n) ->
+                    modulus(b) = mulInt(m, n) ->
+                    reduce(a, m) = reduce(b, m) ->
+                    reduce(a, n) = reduce(b, n) ->
+                    a = b
+                    [by discharge given-m-is-positive]
+                }
+              @discharge-n |
+                forall n: Int;
+                  lessThanInt(ZERO_INT, m) ->
+                  lessThanInt(ZERO_INT, n) ->
+                  gcdInt(m, n) = ONE_INT ->
+                  modulus(a) = mulInt(m, n) ->
+                  modulus(b) = mulInt(m, n) ->
+                  reduce(a, m) = reduce(b, m) ->
+                  reduce(a, n) = reduce(b, n) ->
+                  a = b
+                [by generalize generalize-n]
+            }
+          @discharge-m |
+            forall m, n: Int;
+              lessThanInt(ZERO_INT, m) ->
+              lessThanInt(ZERO_INT, n) ->
+              gcdInt(m, n) = ONE_INT ->
+              modulus(a) = mulInt(m, n) ->
+              modulus(b) = mulInt(m, n) ->
+              reduce(a, m) = reduce(b, m) ->
+              reduce(a, n) = reduce(b, n) ->
+              a = b
+            [by generalize generalize-m]
+        }
+      @discharge-b |
+        forall b: Residue; forall m, n: Int;
+          lessThanInt(ZERO_INT, m) ->
+          lessThanInt(ZERO_INT, n) ->
+          gcdInt(m, n) = ONE_INT ->
+          modulus(a) = mulInt(m, n) ->
+          modulus(b) = mulInt(m, n) ->
+          reduce(a, m) = reduce(b, m) ->
+          reduce(a, n) = reduce(b, n) ->
+          a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Residue; forall m, n: Int;
+      lessThanInt(ZERO_INT, m) ->
+      lessThanInt(ZERO_INT, n) ->
+      gcdInt(m, n) = ONE_INT ->
+      modulus(a) = mulInt(m, n) ->
+      modulus(b) = mulInt(m, n) ->
+      reduce(a, m) = reduce(b, m) ->
+      reduce(a, n) = reduce(b, n) ->
+      a = b
+    [by generalize generalize-a]
+qed
