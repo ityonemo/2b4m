@@ -253,7 +253,7 @@ Built: the product, trace, block matrices, the algebra laws and the commutative 
 
 ## Then: std: the multivariate remainder
 
-Built: the monomial and polynomial products, their laws including associativity, the quotient, decomposition and the monomial value at a point. Remaining: `evaluation.b4m` (multiplicativity of evaluation) needs a finite set covering a polynomial's support, and the monomial theory has no constructor from exponents and no induction on monomials. Ruling: no new axiom and no caller-supplied set. Prove that a box of exponents is a finite set of monomials: a monomial exists with any prescribed exponents on the first `n` variables (products of variable monomials), and the box injects into an initial segment of the naturals by a digit encoding. That gives every polynomial a finite covering set, so evaluation is an operation of the polynomial and the point alone, and the same counting lemma proves `aDivisorSetExists`, which then stops being an axiom.
+Built: the monomial and polynomial products and their laws, the quotient, decomposition, the finite set of a box of exponents (so a support and a divisor set are finite by proof), induction over the monomial polynomials, and evaluation at a point with its values on a sum, a monomial polynomial and a product. Remaining: the evaluation of the zero polynomial, the unit polynomial and a variable, which make evaluation a ring homomorphism; a sum over a singleton and the uniqueness of a set sum exported at the ring layer of `std/set/monoid/ring.b4m`.
 
 ## Then: std: cyclotomic polynomials and the splitting remainder
 

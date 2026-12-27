@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 93 or higher** (92 is the highest number ever used); bump this line
+entry. **A new entry takes 97 or higher** (96 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -98,3 +98,22 @@ unchanged text.** Label shapes (`@conclusion-` only on a nested block's final st
 `@base-case-proof` for the assume block feeding `@base-case`, `if-and-only-if` spelled out),
 single-letter variables and import naming recur. The library gate also rejects an `intheory`
 line after the first proof in a file, which a file-level check does not.
+
+**93. An implicit `definition` clause is classified by its shape, and two natural shapes are
+refused.** A clause `guards -> f(p, x) = g(S, h)` with `S` and `h` free of the left side is
+classed explicit, so `existence:` and `uniqueness:` are refused; flipped to `g(S, h) = f(p, x)`
+it is classed recursive and demands `termination:`. The form that works wraps the clause in a
+predicate, `isValueOf(f(p, x), p, x)` (`std/ring/polynomial/multivariate/evaluation.b4m`). The
+classifier is `clauseIsExplicit` and the right-hand-side recursion scan in `src/parser.zig`.
+
+**94. `arithmetic(peano)` abstains on negated order goals and on goals with opaque terms.** A
+goal such as `not lessThan(exponent(term, i), n)` gives "no certifier" or "decision exceeded the
+work limit". Named peano order facts with `tautology` carry it.
+
+**95. `2b4m edit prune` deletes a pass-through alias that another file reaches.** Its check is
+file-local, so `sort Nat = …` or `oper exponent = …` that only downstream files use as
+`product.Nat` is removed, and the downstream file then fails.
+
+**96. A step can owe two label shapes at once.** A block's final step is `@conclusion-…`, a
+`symmetry` step ends `-flipped`, and a `discharge` reads `-implies-`; a step that is two of these
+is rejected for whichever rule the review picks. `@conclusion-…-flipped` passes.
