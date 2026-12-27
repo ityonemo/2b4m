@@ -1,0 +1,873 @@
+// std/field/polynomial/cyclotomic/zeros.b4m — the zeros of the cyclotomic product at the order n
+// are the powers root^j of the exponents 1 <= j <= n coprime to n.
+//
+// The product over the exponents up to k multiplies in one linear factor X − root^j for each
+// exponent j <= k coprime to n, and a unit for every other exponent. A zero of a product of a linear
+// factor and a nonzero polynomial is the root of the factor or a zero of the cofactor, because a
+// field has no zero divisors, so the zeros of the product are the roots of its factors.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory cyclotomic <<< "std/field/polynomial/cyclotomic.b4m"
+theory zero_count <<< "std/field/polynomial/zero-count.b4m"
+theory peano <<< "std/peano.b4m"
+theory totient <<< "std/integer/totient.b4m"
+theory power_minus_one <<< "std/field/polynomial/cyclotomic/power-minus-one.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ONE_FIELD = field_poly.ONE_FIELD
+const ZERO_POLY = field_poly.ZERO
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper succNat = peano.succ
+oper gcdNat = peano.gcd
+oper mul = field_poly.mul
+oper monomial = field_poly.monomial
+oper power = field_poly.power
+oper evaluate = field_poly.evaluate
+oper coeff = field_poly.coeff
+oper mulField = field.mul
+oper addField = field.add
+oper negField = field.neg
+oper cyclotomicProduct = cyclotomic.cyclotomicProduct
+oper cyclotomicFactor = cyclotomic.cyclotomicFactor
+oper coprimeCountNat = totient.coprimeCount
+oper totientNat = totient.totient
+
+macro linear(root) = field_poly.linear(root)
+
+pred isZeroOf = field_poly.isZeroOf
+pred isAPrimitiveRoot = power_minus_one.isAPrimitiveRoot
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+
+fact mulZeroLeft = field.mulZeroLeft
+fact oneNotZeroField = field.oneNotZero
+fact zeroOrPositiveNat = peano.zeroOrPositive
+fact succNotZeroNat = peano.succNotZero
+fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
+fact lessThanTransitiveNat = peano.lessThanTransitive
+fact lessOrEqualSplitNat = peano.lessOrEqualSplit
+fact lessOrEqualToLessThanSuccNat = peano.lessOrEqualToLessThanSucc
+fact lessThanSuccToLessOrEqualNat = peano.lessThanSuccToLessOrEqual
+fact lessOrEqualReflNat = peano.lessOrEqualRefl
+fact thePowersFromOneToTheOrderAreDistinct = power_minus_one.thePowersFromOneToTheOrderAreDistinct
+fact theTotientIsTheCoprimeCountUpToItself = totient.theTotientIsTheCoprimeCountUpToItself
+fact mulZeroRight = field.mulZeroRight
+fact addNegRight = field.addNegRight
+fact aLinearFactorMultipliesTheEvaluation = field_poly.aLinearFactorMultipliesTheEvaluation
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact zeroPolyCoeff = field_poly.zeroPolyCoeff
+fact anotherZeroIsAZeroOfTheCofactor = zero_count.anotherZeroIsAZeroOfTheCofactor
+fact aNonzeroConstantHasNoZeros = zero_count.aNonzeroConstantHasNoZeros
+fact theCyclotomicProductIsMonicOfTheCoprimeCount = cyclotomic.theCyclotomicProductIsMonicOfTheCoprimeCount
+fact aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor = cyclotomic.aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor
+fact aCyclotomicFactorAtACoprimeExponentIsLinear = cyclotomic.aCyclotomicFactorAtACoprimeExponentIsLinear
+fact aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit = cyclotomic.aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit
+
+macro hasACoprimePowerAtMost(a, root, n, k) =
+  exists j: Nat;
+    lessThanNat(ZERO_NAT, j) and
+    lessOrEqualNat(j, k) and
+    gcdNat(j, n) = ONE_NAT and
+    a = power(root, j)
+macro theZerosAreTotientManyDistinctPowers(root, n) =
+  (forall a: Field;
+     isZeroOf(a, cyclotomicProduct(root, n, n)) iff hasACoprimePowerAtMost(a, root, n, n)) and
+  (forall i: Nat; forall j: Nat;
+     i != ZERO_NAT ->
+     lessThanNat(i, j) ->
+     lessOrEqualNat(j, n) ->
+     power(root, i) != power(root, j)) and
+  totientNat(n) = coprimeCountNat(n, n)
+
+// What this file proves:
+
+intheory theZerosOfTheCyclotomicProductAreThePowersAtTheCoprimeExponents
+intheory theZerosOfTheCyclotomicProductAreTotientManyDistinctPowers
+
+// A zero of a linear factor times a nonzero polynomial is the root of the factor or a zero of the
+// polynomial.
+lemma theZerosOfALinearFactorTimesAPolynomialAreTheRootAndTheZerosOfThePolynomial:
+  forall q: Poly; forall root: Field; forall a: Field;
+    q != ZERO_POLY -> (isZeroOf(a, mul(linear(root), q)) iff (a = root or isZeroOf(a, q)))
+proof
+  @the-zero-clause |
+    forall a: Field; forall p: Poly; isZeroOf(a, p) iff evaluate(p, a) = ZERO_FIELD
+    [by definition isZeroOf]
+  @generalize-q |
+    fix q: Poly {
+      @generalize-root |
+        fix root: Field {
+          @generalize-a |
+            fix a: Field {
+              @given-q-is-nonzero |
+                assume q != ZERO_POLY {
+                  @q-is-nonzero |
+                    q != ZERO_POLY
+                    [by hypothesis given-q-is-nonzero]
+                  @given-a-is-a-zero-of-the-product |
+                    assume isZeroOf(a, mul(linear(root), q)) {
+                      @a-is-a-zero-of-the-product |
+                        isZeroOf(a, mul(linear(root), q))
+                        [by hypothesis given-a-is-a-zero-of-the-product]
+                      @a-is-the-root-or-not |
+                        a = root or (not (a = root))
+                        [using tautology]
+                      @conclusion-a-is-the-root-or-a-zero-of-q |
+                        a = root or isZeroOf(a, q)
+                        case a-is-the-root-or-not {
+                          @when-a-is-the-root |
+                            assume a = root {
+                              @a-is-the-root |
+                                a = root
+                                [by hypothesis when-a-is-the-root]
+                              @conclusion-the-root-case |
+                                a = root or isZeroOf(a, q)
+                                [using tautology a-is-the-root]
+                            }
+                          @when-a-is-not-the-root |
+                            assume not (a = root) {
+                              @a-is-not-the-root |
+                                not (a = root)
+                                [by hypothesis when-a-is-not-the-root]
+                              @a-is-a-zero-of-q |
+                                isZeroOf(a, q)
+                                [using specialize anotherZeroIsAZeroOfTheCofactor(q, root, a)
+                                  q-is-nonzero a-is-not-the-root a-is-a-zero-of-the-product]
+                              @conclusion-the-cofactor-case |
+                                a = root or isZeroOf(a, q)
+                                [using tautology a-is-a-zero-of-q]
+                            }
+                        }
+                    }
+                  @a-is-a-zero-of-the-product-implies-the-root-or-a-zero |
+                    isZeroOf(a, mul(linear(root), q)) -> (a = root or isZeroOf(a, q))
+                    [by discharge given-a-is-a-zero-of-the-product]
+                  @given-the-root-or-a-zero |
+                    assume a = root or isZeroOf(a, q) {
+                      @the-root-or-a-zero |
+                        a = root or isZeroOf(a, q)
+                        [by hypothesis given-the-root-or-a-zero]
+                      @the-evaluation-of-the-product |
+                        evaluate(mul(linear(root), q), a) =
+                          mulField(addField(a, negField(root)), evaluate(q, a))
+                        [using specialize aLinearFactorMultipliesTheEvaluation(q, root, a)
+                          q-is-nonzero]
+                      @the-product-clause |
+                        isZeroOf(a, mul(linear(root), q)) iff
+                        evaluate(mul(linear(root), q), a) = ZERO_FIELD
+                        [using specialize the-zero-clause(a, mul(linear(root), q))]
+                      @the-cofactor-clause |
+                        isZeroOf(a, q) iff evaluate(q, a) = ZERO_FIELD
+                        [using specialize the-zero-clause(a, q)]
+                      @conclusion-the-product-vanishes |
+                        isZeroOf(a, mul(linear(root), q))
+                        case the-root-or-a-zero {
+                          @when-the-root-is-a |
+                            assume a = root {
+                              @a-is-the-root |
+                                a = root
+                                [by hypothesis when-the-root-is-a]
+                              @the-root-cancels |
+                                addField(root, negField(root)) = ZERO_FIELD
+                                [using specialize addNegRight(root)]
+                              @the-difference-vanishes |
+                                addField(a, negField(root)) = ZERO_FIELD
+                                [using simplify a-is-the-root the-root-cancels]
+                              @the-zero-product |
+                                mulField(ZERO_FIELD, evaluate(q, a)) = ZERO_FIELD
+                                [using specialize mulZeroLeft(evaluate(q, a))]
+                              @the-evaluation-vanishes |
+                                evaluate(mul(linear(root), q), a) = ZERO_FIELD
+                                [using simplify the-evaluation-of-the-product
+                                  the-difference-vanishes the-zero-product]
+                              @conclusion-a-is-a-zero-through-the-root |
+                                isZeroOf(a, mul(linear(root), q))
+                                [using tautology the-product-clause the-evaluation-vanishes]
+                            }
+                          @when-a-is-a-zero-of-q |
+                            assume isZeroOf(a, q) {
+                              @a-is-a-zero-of-q |
+                                isZeroOf(a, q)
+                                [by hypothesis when-a-is-a-zero-of-q]
+                              @the-cofactor-vanishes |
+                                evaluate(q, a) = ZERO_FIELD
+                                [using tautology the-cofactor-clause a-is-a-zero-of-q]
+                              @the-zero-product |
+                                mulField(addField(a, negField(root)), ZERO_FIELD) = ZERO_FIELD
+                                [using specialize mulZeroRight(addField(a, negField(root)))]
+                              @the-evaluation-vanishes |
+                                evaluate(mul(linear(root), q), a) = ZERO_FIELD
+                                [using simplify the-evaluation-of-the-product the-cofactor-vanishes
+                                  the-zero-product]
+                              @conclusion-a-is-a-zero-through-the-cofactor |
+                                isZeroOf(a, mul(linear(root), q))
+                                [using tautology the-product-clause the-evaluation-vanishes]
+                            }
+                        }
+                    }
+                  @the-root-or-a-zero-implies-a-zero-of-the-product |
+                    (a = root or isZeroOf(a, q)) -> isZeroOf(a, mul(linear(root), q))
+                    [by discharge given-the-root-or-a-zero]
+                  @conclusion-the-zeros-are-the-root-and-the-zeros-of-q |
+                    isZeroOf(a, mul(linear(root), q)) iff (a = root or isZeroOf(a, q))
+                    [using tautology a-is-a-zero-of-the-product-implies-the-root-or-a-zero
+                      the-root-or-a-zero-implies-a-zero-of-the-product]
+                }
+              @q-is-nonzero-implies-the-zeros-are-the-root-and-the-zeros-of-q |
+                q != ZERO_POLY ->
+                (isZeroOf(a, mul(linear(root), q)) iff (a = root or isZeroOf(a, q)))
+                [by discharge given-q-is-nonzero]
+            }
+          @discharge-a |
+            forall a: Field;
+              q != ZERO_POLY -> (isZeroOf(a, mul(linear(root), q)) iff (a = root or isZeroOf(a, q)))
+            [by generalize generalize-a]
+        }
+      @discharge-root |
+        forall root: Field; forall a: Field;
+          q != ZERO_POLY -> (isZeroOf(a, mul(linear(root), q)) iff (a = root or isZeroOf(a, q)))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall q: Poly; forall root: Field; forall a: Field;
+      q != ZERO_POLY -> (isZeroOf(a, mul(linear(root), q)) iff (a = root or isZeroOf(a, q)))
+    [by generalize generalize-q]
+qed
+
+// The cyclotomic products have a nonzero leading coefficient, so they are nonzero.
+lemma theCyclotomicProductIsNonzero:
+  forall root: Field; forall n: Nat; forall k: Nat; cyclotomicProduct(root, n, k) != ZERO_POLY
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @the-product-is-monic |
+                hasDegreeAtMost(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) and
+                coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+                [using specialize theCyclotomicProductIsMonicOfTheCoprimeCount(root, n, k)]
+              @given-the-product-is-zero |
+                assume cyclotomicProduct(root, n, k) = ZERO_POLY {
+                  @the-product-is-zero |
+                    cyclotomicProduct(root, n, k) = ZERO_POLY
+                    [by hypothesis given-the-product-is-zero]
+                  @the-leading-coefficient |
+                    coeff(cyclotomicProduct(root, n, k), coprimeCountNat(n, k)) = ONE_FIELD
+                    [using tautology the-product-is-monic]
+                  @the-zero-polynomial-coefficient |
+                    coeff(ZERO_POLY, coprimeCountNat(n, k)) = ZERO_FIELD
+                    [using specialize zeroPolyCoeff(coprimeCountNat(n, k))]
+                  @the-coefficient-of-the-zero-polynomial-is-one |
+                    coeff(ZERO_POLY, coprimeCountNat(n, k)) = ONE_FIELD
+                    [by rewrite the-product-is-zero the-leading-coefficient]
+                  @zero-is-one |
+                    ZERO_FIELD = ONE_FIELD
+                    [by rewrite the-zero-polynomial-coefficient
+                      the-coefficient-of-the-zero-polynomial-is-one]
+                  @one-is-zero-flipped |
+                    ONE_FIELD = ZERO_FIELD
+                    [by symmetry zero-is-one]
+                  @conclusion-one-is-not-zero |
+                    ONE_FIELD != ZERO_FIELD
+                    [by cite oneNotZeroField]
+                }
+              @conclusion-the-product-is-nonzero |
+                cyclotomicProduct(root, n, k) != ZERO_POLY
+                [by contradiction given-the-product-is-zero one-is-zero-flipped
+                  conclusion-one-is-not-zero]
+            }
+          @discharge-k |
+            forall k: Nat; cyclotomicProduct(root, n, k) != ZERO_POLY
+            [by generalize generalize-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat; cyclotomicProduct(root, n, k) != ZERO_POLY
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall k: Nat; cyclotomicProduct(root, n, k) != ZERO_POLY
+    [by generalize generalize-root]
+qed
+
+// No exponent lies between 0 and 0.
+lemma noPowerHasAnExponentBetweenZeroAndZero:
+  forall a: Field; forall root: Field; forall n: Nat;
+    not hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @given-a-power-exists |
+                assume hasACoprimePowerAtMost(a, root, n, ZERO_NAT) {
+                  @a-power-exists |
+                    hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+                    [by hypothesis given-a-power-exists]
+                  @with-witness-j |
+                    unpack j: Nat from a-power-exists {
+                      @the-witness |
+                        lessThanNat(ZERO_NAT, j) and
+                        lessOrEqualNat(j, ZERO_NAT) and
+                        gcdNat(j, n) = ONE_NAT and
+                        a = power(root, j)
+                        [by hypothesis with-witness-j]
+                      @zero-is-below-j |
+                        lessThanNat(ZERO_NAT, j)
+                        [using tautology the-witness]
+                      @j-is-at-most-zero |
+                        lessOrEqualNat(j, ZERO_NAT)
+                        [using tautology the-witness]
+                      @j-is-below-zero-or-zero |
+                        lessThanNat(j, ZERO_NAT) or j = ZERO_NAT
+                        [using specialize lessOrEqualSplitNat(j, ZERO_NAT) j-is-at-most-zero]
+                      @conclusion-zero-is-below-zero |
+                        lessThanNat(ZERO_NAT, ZERO_NAT)
+                        case j-is-below-zero-or-zero {
+                          @when-j-is-below-zero |
+                            assume lessThanNat(j, ZERO_NAT) {
+                              @j-is-below-zero |
+                                lessThanNat(j, ZERO_NAT)
+                                [by hypothesis when-j-is-below-zero]
+                              @conclusion-zero-is-below-zero-through-j |
+                                lessThanNat(ZERO_NAT, ZERO_NAT)
+                                [using specialize lessThanTransitiveNat(ZERO_NAT, j, ZERO_NAT)
+                                  zero-is-below-j j-is-below-zero]
+                            }
+                          @when-j-is-zero |
+                            assume j = ZERO_NAT {
+                              @j-is-zero |
+                                j = ZERO_NAT
+                                [by hypothesis when-j-is-zero]
+                              @conclusion-zero-is-below-zero-at-j |
+                                lessThanNat(ZERO_NAT, ZERO_NAT)
+                                [by rewrite j-is-zero zero-is-below-j]
+                            }
+                        }
+                    }
+                  @zero-is-below-zero |
+                    lessThanNat(ZERO_NAT, ZERO_NAT)
+                    [by unpacked with-witness-j]
+                  @conclusion-zero-is-not-below-zero |
+                    not lessThanNat(ZERO_NAT, ZERO_NAT)
+                    [using specialize lessThanIrreflexiveNat(ZERO_NAT)]
+                }
+              @conclusion-no-power-exists |
+                not hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+                [by contradiction given-a-power-exists zero-is-below-zero
+                  conclusion-zero-is-not-below-zero]
+            }
+          @discharge-n |
+            forall n: Nat; not hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; not hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall a: Field; forall root: Field; forall n: Nat;
+      not hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+    [by generalize generalize-a]
+qed
+
+// A coprime power with exponent at most k + 1 is the one at k + 1, when that exponent is coprime, or
+// one with exponent at most k.
+lemma theCoprimePowersAtMostTheSuccessorAreTheNewOneAndTheOldOnes:
+  forall a: Field; forall root: Field; forall n: Nat; forall k: Nat;
+    hasACoprimePowerAtMost(a, root, n, succNat(k)) iff
+    ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+     hasACoprimePowerAtMost(a, root, n, k))
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @given-a-power-at-most-the-successor |
+                    assume hasACoprimePowerAtMost(a, root, n, succNat(k)) {
+                      @a-power-at-most-the-successor-exists |
+                        hasACoprimePowerAtMost(a, root, n, succNat(k))
+                        [by hypothesis given-a-power-at-most-the-successor]
+                      @with-witness-j |
+                        unpack j: Nat from a-power-at-most-the-successor-exists {
+                          @the-witness |
+                            lessThanNat(ZERO_NAT, j) and
+                            lessOrEqualNat(j, succNat(k)) and
+                            gcdNat(j, n) = ONE_NAT and
+                            a = power(root, j)
+                            [by hypothesis with-witness-j]
+                          @j-is-at-most-the-successor |
+                            lessOrEqualNat(j, succNat(k))
+                            [using tautology the-witness]
+                          @j-is-below-the-successor-or-equal |
+                            lessThanNat(j, succNat(k)) or j = succNat(k)
+                            [using specialize lessOrEqualSplitNat(j, succNat(k))
+                              j-is-at-most-the-successor]
+                          @conclusion-the-new-power-or-an-old-one |
+                            (gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                            hasACoprimePowerAtMost(a, root, n, k)
+                            case j-is-below-the-successor-or-equal {
+                              @when-j-is-below-the-successor |
+                                assume lessThanNat(j, succNat(k)) {
+                                  @j-is-below-the-successor |
+                                    lessThanNat(j, succNat(k))
+                                    [by hypothesis when-j-is-below-the-successor]
+                                  @j-is-at-most-k |
+                                    lessOrEqualNat(j, k)
+                                    [using specialize lessThanSuccToLessOrEqualNat(j, k)
+                                      j-is-below-the-successor]
+                                  @the-old-witness |
+                                    lessThanNat(ZERO_NAT, j) and
+                                    lessOrEqualNat(j, k) and
+                                    gcdNat(j, n) = ONE_NAT and
+                                    a = power(root, j)
+                                    [using tautology the-witness j-is-at-most-k]
+                                  @the-old-power |
+                                    hasACoprimePowerAtMost(a, root, n, k)
+                                    [by witness(j) the-old-witness]
+                                  @conclusion-an-old-power |
+                                    (gcdNat(succNat(k), n) = ONE_NAT and
+                                     a = power(root, succNat(k))) or
+                                    hasACoprimePowerAtMost(a, root, n, k)
+                                    [using tautology the-old-power]
+                                }
+                              @when-j-is-the-successor |
+                                assume j = succNat(k) {
+                                  @j-is-the-successor |
+                                    j = succNat(k)
+                                    [by hypothesis when-j-is-the-successor]
+                                  @the-gcd-at-j |
+                                    gcdNat(j, n) = ONE_NAT
+                                    [using tautology the-witness]
+                                  @the-power-at-j |
+                                    a = power(root, j)
+                                    [using tautology the-witness]
+                                  @the-gcd-at-the-successor |
+                                    gcdNat(succNat(k), n) = ONE_NAT
+                                    [by rewrite j-is-the-successor the-gcd-at-j]
+                                  @the-power-at-the-successor |
+                                    a = power(root, succNat(k))
+                                    [by rewrite j-is-the-successor the-power-at-j]
+                                  @conclusion-the-new-power |
+                                    (gcdNat(succNat(k), n) = ONE_NAT and
+                                     a = power(root, succNat(k))) or
+                                    hasACoprimePowerAtMost(a, root, n, k)
+                                    [using tautology the-gcd-at-the-successor
+                                      the-power-at-the-successor]
+                                }
+                            }
+                        }
+                      @conclusion-the-power-is-new-or-old |
+                        (gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                        hasACoprimePowerAtMost(a, root, n, k)
+                        [by unpacked with-witness-j]
+                    }
+                  @a-power-at-most-the-successor-implies-the-new-or-an-old-one |
+                    hasACoprimePowerAtMost(a, root, n, succNat(k)) ->
+                    ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                     hasACoprimePowerAtMost(a, root, n, k))
+                    [by discharge given-a-power-at-most-the-successor]
+                  @given-the-new-or-an-old-power |
+                    assume (gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                      hasACoprimePowerAtMost(a, root, n, k) {
+                      @the-new-or-an-old-power |
+                        (gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                        hasACoprimePowerAtMost(a, root, n, k)
+                        [by hypothesis given-the-new-or-an-old-power]
+                      @conclusion-a-power-at-most-the-successor |
+                        hasACoprimePowerAtMost(a, root, n, succNat(k))
+                        case the-new-or-an-old-power {
+                          @when-the-power-is-new |
+                            assume gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k)) {
+                              @the-new-power |
+                                gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))
+                                [by hypothesis when-the-power-is-new]
+                              @zero-or-positive |
+                                succNat(k) = ZERO_NAT or lessThanNat(ZERO_NAT, succNat(k))
+                                [using specialize zeroOrPositiveNat(succNat(k))]
+                              @the-successor-is-nonzero |
+                                succNat(k) != ZERO_NAT
+                                [using specialize succNotZeroNat(k)]
+                              @zero-is-below-the-successor |
+                                lessThanNat(ZERO_NAT, succNat(k))
+                                [using tautology zero-or-positive the-successor-is-nonzero]
+                              @the-successor-is-at-most-itself |
+                                lessOrEqualNat(succNat(k), succNat(k))
+                                [using specialize lessOrEqualReflNat(succNat(k))]
+                              @the-new-witness |
+                                lessThanNat(ZERO_NAT, succNat(k)) and
+                                lessOrEqualNat(succNat(k), succNat(k)) and
+                                gcdNat(succNat(k), n) = ONE_NAT and
+                                a = power(root, succNat(k))
+                                [using tautology zero-is-below-the-successor
+                                  the-successor-is-at-most-itself the-new-power]
+                              @conclusion-the-new-power-at-most-the-successor |
+                                hasACoprimePowerAtMost(a, root, n, succNat(k))
+                                [by witness(succNat(k)) the-new-witness]
+                            }
+                          @when-the-power-is-old |
+                            assume hasACoprimePowerAtMost(a, root, n, k) {
+                              @the-old-power-exists |
+                                hasACoprimePowerAtMost(a, root, n, k)
+                                [by hypothesis when-the-power-is-old]
+                              @with-witness-j2 |
+                                unpack j2: Nat from the-old-power-exists {
+                                  @the-witness |
+                                    lessThanNat(ZERO_NAT, j2) and
+                                    lessOrEqualNat(j2, k) and
+                                    gcdNat(j2, n) = ONE_NAT and
+                                    a = power(root, j2)
+                                    [by hypothesis with-witness-j2]
+                                  @j-is-at-most-k |
+                                    lessOrEqualNat(j2, k)
+                                    [using tautology the-witness]
+                                  @j-is-below-the-successor |
+                                    lessThanNat(j2, succNat(k))
+                                    [using specialize lessOrEqualToLessThanSuccNat(j2, k)
+                                      j-is-at-most-k]
+                                  @the-new-witness |
+                                    lessThanNat(ZERO_NAT, j2) and
+                                    lessOrEqualNat(j2, succNat(k)) and
+                                    gcdNat(j2, n) = ONE_NAT and
+                                    a = power(root, j2)
+                                    [using tautology the-witness j-is-below-the-successor]
+                                  @conclusion-a-power-at-most-the-successor-from-j2 |
+                                    hasACoprimePowerAtMost(a, root, n, succNat(k))
+                                    [by witness(j2) the-new-witness]
+                                }
+                              @conclusion-the-old-power-is-at-most-the-successor |
+                                hasACoprimePowerAtMost(a, root, n, succNat(k))
+                                [by unpacked with-witness-j2]
+                            }
+                        }
+                    }
+                  @the-new-or-an-old-power-implies-a-power-at-most-the-successor |
+                    ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                     hasACoprimePowerAtMost(a, root, n, k)) ->
+                    hasACoprimePowerAtMost(a, root, n, succNat(k))
+                    [by discharge given-the-new-or-an-old-power]
+                  @conclusion-the-powers-agree |
+                    hasACoprimePowerAtMost(a, root, n, succNat(k)) iff
+                    ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                     hasACoprimePowerAtMost(a, root, n, k))
+                    [using tautology a-power-at-most-the-successor-implies-the-new-or-an-old-one
+                      the-new-or-an-old-power-implies-a-power-at-most-the-successor]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  hasACoprimePowerAtMost(a, root, n, succNat(k)) iff
+                  ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+                   hasACoprimePowerAtMost(a, root, n, k))
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n: Nat; forall k: Nat;
+              hasACoprimePowerAtMost(a, root, n, succNat(k)) iff
+              ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+               hasACoprimePowerAtMost(a, root, n, k))
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; forall k: Nat;
+          hasACoprimePowerAtMost(a, root, n, succNat(k)) iff
+          ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+           hasACoprimePowerAtMost(a, root, n, k))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall a: Field; forall root: Field; forall n: Nat; forall k: Nat;
+      hasACoprimePowerAtMost(a, root, n, succNat(k)) iff
+      ((gcdNat(succNat(k), n) = ONE_NAT and a = power(root, succNat(k))) or
+       hasACoprimePowerAtMost(a, root, n, k))
+    [by generalize generalize-a]
+qed
+
+// The zeros of the cyclotomic product up to the exponent k are the powers at the exponents up to k
+// coprime to n.
+theorem theZerosOfTheCyclotomicProductAreThePowersAtTheCoprimeExponents:
+  forall root: Field; forall n: Nat; forall k: Nat; forall a: Field;
+    isZeroOf(a, cyclotomicProduct(root, n, k)) iff hasACoprimePowerAtMost(a, root, n, k)
+proof
+  @the-count-at-zero |
+    forall n: Nat; coprimeCountNat(n, ZERO_NAT) = ZERO_NAT
+    [by definition(0) coprimeCountNat]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @base-case-proof |
+            fix a: Field {
+              @the-product-is-monic |
+                hasDegreeAtMost(cyclotomicProduct(root, n, ZERO_NAT),
+                  coprimeCountNat(n, ZERO_NAT)) and
+                coeff(cyclotomicProduct(root, n, ZERO_NAT), coprimeCountNat(n, ZERO_NAT)) =
+                  ONE_FIELD
+                [using specialize theCyclotomicProductIsMonicOfTheCoprimeCount(root, n, ZERO_NAT)]
+              @the-count-here |
+                coprimeCountNat(n, ZERO_NAT) = ZERO_NAT
+                [using specialize the-count-at-zero(n)]
+              @the-product-is-monic-left |
+                hasDegreeAtMost(cyclotomicProduct(root, n, ZERO_NAT), coprimeCountNat(n, ZERO_NAT))
+                [using tautology the-product-is-monic]
+              @the-degree-bound |
+                hasDegreeAtMost(cyclotomicProduct(root, n, ZERO_NAT), ZERO_NAT)
+                [by rewrite the-count-here the-product-is-monic-left]
+              @the-product-is-nonzero |
+                cyclotomicProduct(root, n, ZERO_NAT) != ZERO_POLY
+                [using specialize theCyclotomicProductIsNonzero(root, n, ZERO_NAT)]
+              @the-product-has-no-zeros |
+                not isZeroOf(a, cyclotomicProduct(root, n, ZERO_NAT))
+                [using specialize aNonzeroConstantHasNoZeros(cyclotomicProduct(root, n, ZERO_NAT),
+                  a) the-product-is-nonzero the-degree-bound]
+              @no-power-exists |
+                not hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+                [using specialize noPowerHasAnExponentBetweenZeroAndZero(a, root, n)]
+              @conclusion-the-zeros-agree-at-zero |
+                isZeroOf(a, cyclotomicProduct(root, n, ZERO_NAT)) iff
+                hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+                [using tautology the-product-has-no-zeros no-power-exists]
+            }
+          @base-case |
+            forall a: Field;
+              isZeroOf(a, cyclotomicProduct(root, n, ZERO_NAT)) iff
+              hasACoprimePowerAtMost(a, root, n, ZERO_NAT)
+            [by generalize base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume forall a: Field;
+                    isZeroOf(a, cyclotomicProduct(root, n, k)) iff
+                    hasACoprimePowerAtMost(a, root, n, k) {
+                  @inductive-hypothesis |
+                    forall a: Field;
+                      isZeroOf(a, cyclotomicProduct(root, n, k)) iff
+                      hasACoprimePowerAtMost(a, root, n, k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-product-at-the-successor |
+                    cyclotomicProduct(root, n, succNat(k)) =
+                      mul(cyclotomicFactor(root, n, succNat(k)), cyclotomicProduct(root, n, k))
+                    [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                      root, n, k)]
+                  @the-cofactor-is-nonzero |
+                    cyclotomicProduct(root, n, k) != ZERO_POLY
+                    [using specialize theCyclotomicProductIsNonzero(root, n, k)]
+                  @generalize-a2 |
+                    fix a2: Field {
+                      @the-cofactor-zeros |
+                        isZeroOf(a2, cyclotomicProduct(root, n, k)) iff
+                        hasACoprimePowerAtMost(a2, root, n, k)
+                        [using specialize inductive-hypothesis(a2)]
+                      @the-powers-at-the-successor |
+                        hasACoprimePowerAtMost(a2, root, n, succNat(k)) iff
+                        ((gcdNat(succNat(k), n) = ONE_NAT and a2 = power(root, succNat(k))) or
+                         hasACoprimePowerAtMost(a2, root, n, k))
+                        [using specialize theCoprimePowersAtMostTheSuccessorAreTheNewOneAndTheOldOnes(
+                          a2, root, n, k)]
+                      @the-gcd-is-one-or-not |
+                        gcdNat(succNat(k), n) = ONE_NAT or gcdNat(succNat(k), n) != ONE_NAT
+                        [using tautology]
+                      @conclusion-the-zeros-agree-at-the-successor |
+                        isZeroOf(a2, cyclotomicProduct(root, n, succNat(k))) iff
+                        hasACoprimePowerAtMost(a2, root, n, succNat(k))
+                        case the-gcd-is-one-or-not {
+                          @when-the-exponent-is-coprime |
+                            assume gcdNat(succNat(k), n) = ONE_NAT {
+                              @the-exponent-is-coprime |
+                                gcdNat(succNat(k), n) = ONE_NAT
+                                [by hypothesis when-the-exponent-is-coprime]
+                              @the-factor-is-linear |
+                                cyclotomicFactor(root, n, succNat(k)) =
+                                  linear(power(root, succNat(k)))
+                                [using specialize aCyclotomicFactorAtACoprimeExponentIsLinear(root,
+                                  n, succNat(k)) the-exponent-is-coprime]
+                              @the-product-is-a-linear-multiple |
+                                cyclotomicProduct(root, n, succNat(k)) =
+                                  mul(linear(power(root, succNat(k))),
+                                    cyclotomicProduct(root, n, k))
+                                [using simplify the-product-at-the-successor the-factor-is-linear]
+                              @the-linear-zeros |
+                                isZeroOf(a2,
+                                  mul(linear(power(root, succNat(k))),
+                                    cyclotomicProduct(root, n, k))) iff
+                                (a2 = power(root, succNat(k)) or
+                                 isZeroOf(a2, cyclotomicProduct(root, n, k)))
+                                [using specialize theZerosOfALinearFactorTimesAPolynomialAreTheRootAndTheZerosOfThePolynomial(
+                                  cyclotomicProduct(root, n, k), power(root, succNat(k)), a2)
+                                  the-cofactor-is-nonzero]
+                              @the-zeros-at-the-successor |
+                                isZeroOf(a2, cyclotomicProduct(root, n, succNat(k))) iff
+                                (a2 = power(root, succNat(k)) or
+                                 isZeroOf(a2, cyclotomicProduct(root, n, k)))
+                                [by rewrite the-product-is-a-linear-multiple the-linear-zeros]
+                              @conclusion-the-zeros-agree-with-the-coprime-exponent |
+                                isZeroOf(a2, cyclotomicProduct(root, n, succNat(k))) iff
+                                hasACoprimePowerAtMost(a2, root, n, succNat(k))
+                                [using tautology the-zeros-at-the-successor the-cofactor-zeros
+                                  the-powers-at-the-successor the-exponent-is-coprime]
+                            }
+                          @when-the-exponent-shares-a-factor |
+                            assume gcdNat(succNat(k), n) != ONE_NAT {
+                              @the-exponent-shares-a-factor |
+                                gcdNat(succNat(k), n) != ONE_NAT
+                                [by hypothesis when-the-exponent-shares-a-factor]
+                              @the-factor-is-the-unit |
+                                cyclotomicFactor(root, n, succNat(k)) =
+                                  monomial(ONE_FIELD, ZERO_NAT)
+                                [using specialize aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit(
+                                  root, n, succNat(k)) the-exponent-shares-a-factor]
+                              @the-unit-times-the-product |
+                                mul(monomial(ONE_FIELD, ZERO_NAT), cyclotomicProduct(root, n, k)) =
+                                  cyclotomicProduct(root, n, k)
+                                [using specialize theOneMonomialIsTheIdentity(
+                                  cyclotomicProduct(root, n, k))]
+                              @the-product-is-unchanged |
+                                cyclotomicProduct(root, n, succNat(k)) =
+                                  cyclotomicProduct(root, n, k)
+                                [using simplify the-product-at-the-successor the-factor-is-the-unit
+                                  the-unit-times-the-product]
+                              @the-zeros-reflexive |
+                                isZeroOf(a2, cyclotomicProduct(root, n, k)) iff
+                                isZeroOf(a2, cyclotomicProduct(root, n, k))
+                                [using tautology]
+                              @the-zeros-are-unchanged |
+                                isZeroOf(a2, cyclotomicProduct(root, n, succNat(k))) iff
+                                isZeroOf(a2, cyclotomicProduct(root, n, k))
+                                [by rewrite the-product-is-unchanged the-zeros-reflexive]
+                              @conclusion-the-zeros-agree-with-the-shared-factor |
+                                isZeroOf(a2, cyclotomicProduct(root, n, succNat(k))) iff
+                                hasACoprimePowerAtMost(a2, root, n, succNat(k))
+                                [using tautology the-zeros-are-unchanged the-cofactor-zeros
+                                  the-powers-at-the-successor the-exponent-shares-a-factor]
+                            }
+                        }
+                    }
+                  @conclusion-the-zeros-agree-for-all-a2 |
+                    forall a2: Field;
+                      isZeroOf(a2, cyclotomicProduct(root, n, succNat(k))) iff
+                      hasACoprimePowerAtMost(a2, root, n, succNat(k))
+                    [by generalize generalize-a2]
+                }
+              @induction-step-at-k |
+                (forall a: Field;
+                   isZeroOf(a, cyclotomicProduct(root, n, k)) iff
+                   hasACoprimePowerAtMost(a, root, n, k)) ->
+                forall a: Field;
+                  isZeroOf(a, cyclotomicProduct(root, n, succNat(k))) iff
+                  hasACoprimePowerAtMost(a, root, n, succNat(k))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall a: Field;
+                 isZeroOf(a, cyclotomicProduct(root, n, k)) iff
+                 hasACoprimePowerAtMost(a, root, n, k)) ->
+              forall a: Field;
+                isZeroOf(a, cyclotomicProduct(root, n, succNat(k))) iff
+                hasACoprimePowerAtMost(a, root, n, succNat(k))
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat; forall a: Field;
+              isZeroOf(a, cyclotomicProduct(root, n, k)) iff hasACoprimePowerAtMost(a, root, n, k)
+            [using instantiation peano.induction(
+              (fun k: Nat => forall a: Field;
+                 isZeroOf(a, cyclotomicProduct(root, n, k)) iff
+                 hasACoprimePowerAtMost(a, root, n, k))) base-case induction-step-for-all-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat; forall a: Field;
+          isZeroOf(a, cyclotomicProduct(root, n, k)) iff hasACoprimePowerAtMost(a, root, n, k)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall k: Nat; forall a: Field;
+      isZeroOf(a, cyclotomicProduct(root, n, k)) iff hasACoprimePowerAtMost(a, root, n, k)
+    [by generalize generalize-root]
+qed
+
+// For a primitive root of order n, the zeros of the cyclotomic product at n are the powers
+// root^j at the exponents 1 <= j <= n coprime to n; those powers are pairwise distinct; and the
+// number of such exponents is the totient of n. The exponent map is therefore a bijection from
+// the totient-many coprime exponents onto the zeros.
+theorem theZerosOfTheCyclotomicProductAreTotientManyDistinctPowers:
+  forall root: Field; forall n: Nat;
+    n != ZERO_NAT -> isAPrimitiveRoot(root, n) -> theZerosAreTotientManyDistinctPowers(root, n)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-is-nonzero |
+            assume n != ZERO_NAT {
+              @n-is-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-is-nonzero]
+              @given-the-root-is-primitive |
+                assume isAPrimitiveRoot(root, n) {
+                  @the-root-is-primitive |
+                    isAPrimitiveRoot(root, n)
+                    [by hypothesis given-the-root-is-primitive]
+                  @generalize-a |
+                    fix a: Field {
+                      @conclusion-the-zeros-at-a |
+                        isZeroOf(a, cyclotomicProduct(root, n, n)) iff
+                        hasACoprimePowerAtMost(a, root, n, n)
+                        [using specialize theZerosOfTheCyclotomicProductAreThePowersAtTheCoprimeExponents(
+                          root, n, n, a)]
+                    }
+                  @discharge-a |
+                    forall a: Field;
+                      isZeroOf(a, cyclotomicProduct(root, n, n)) iff
+                      hasACoprimePowerAtMost(a, root, n, n)
+                    [by generalize generalize-a]
+                  @the-powers-are-distinct |
+                    forall i: Nat; forall j: Nat;
+                      i != ZERO_NAT ->
+                      lessThanNat(i, j) ->
+                      lessOrEqualNat(j, n) ->
+                      power(root, i) != power(root, j)
+                    [using specialize thePowersFromOneToTheOrderAreDistinct(root, n)
+                      the-root-is-primitive]
+                  @the-totient-is-the-count |
+                    totientNat(n) = coprimeCountNat(n, n)
+                    [using specialize theTotientIsTheCoprimeCountUpToItself(n) n-is-nonzero]
+                  @conclusion-the-zeros-are-totient-many-distinct-powers |
+                    theZerosAreTotientManyDistinctPowers(root, n)
+                    [using tautology discharge-a the-powers-are-distinct the-totient-is-the-count]
+                }
+              @the-root-is-primitive-implies-the-zeros-are-totient-many |
+                isAPrimitiveRoot(root, n) -> theZerosAreTotientManyDistinctPowers(root, n)
+                [by discharge given-the-root-is-primitive]
+            }
+          @n-is-nonzero-implies-the-zeros-are-totient-many |
+            n != ZERO_NAT ->
+            isAPrimitiveRoot(root, n) ->
+            theZerosAreTotientManyDistinctPowers(root, n)
+            [by discharge given-n-is-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          isAPrimitiveRoot(root, n) ->
+          theZerosAreTotientManyDistinctPowers(root, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      n != ZERO_NAT -> isAPrimitiveRoot(root, n) -> theZerosAreTotientManyDistinctPowers(root, n)
+    [by generalize generalize-root]
+qed
