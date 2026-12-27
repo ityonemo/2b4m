@@ -1,0 +1,1677 @@
+// std/field/polynomial/splitting.b4m — a polynomial that is a product of linear factors, and the
+// multiset of its roots.
+//
+// A LISTING is a sequence of field elements. `linearProduct(listing, n)` is the product of the
+// linear factors X - listing(0), ..., X - listing(n-1), and `count(listing, a, n)` is the number
+// of those entries equal to `a`. The roots of a product of linear factors, with multiplicity, are
+// the entries of its listing: the multiplicity of `a` in `linearProduct(listing, n)` is
+// `count(listing, a, n)`. Over a field in which every nonconstant polynomial has a zero, every
+// nonzero polynomial is a nonzero constant times such a product.
+
+theory roots <<< "std/field/polynomial/roots.b4m"
+theory module <<< "std/ring/module.b4m"
+theory field_poly <<< "std/field/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = roots.Field
+sort Poly = roots.Poly
+sort Nat = roots.Nat
+sort ScalarSeq = module.ScalarSeq
+
+const ZERO_POLY = roots.ZERO_POLY
+const ONE_FIELD = roots.ONE_FIELD
+const ZERO_NAT = roots.ZERO_NAT
+const ZERO_FIELD = roots.ZERO_FIELD
+
+oper monomial = roots.monomial
+oper mul = roots.mul
+oper degree = roots.degree
+oper coeff = roots.coeff
+oper prevNat = roots.prevNat
+oper succNat = roots.succNat
+oper addNat = roots.addNat
+oper atScalarSeq = module.atScalarSeq
+
+macro linear(root) = roots.linear(root)
+
+pred hasRootMultiplicity = roots.hasRootMultiplicity
+pred hasDegreeAtMost = roots.hasDegreeAtMost
+pred isZeroOf = roots.isZeroOf
+pred lessThanNat = peano.lessThan
+
+fact aProductOfNonzerosIsNonzero = roots.aProductOfNonzerosIsNonzero
+fact theLinearPolynomialIsNonzero = roots.theLinearPolynomialIsNonzero
+fact theUnitPolynomialIsNonzeroOfDegreeZero = roots.theUnitPolynomialIsNonzeroOfDegreeZero
+fact theUnitPolynomialHasMultiplicityZero = roots.theUnitPolynomialHasMultiplicityZero
+fact aLinearFactorRaisesTheMultiplicityByOne = roots.aLinearFactorRaisesTheMultiplicityByOne
+fact aLinearFactorAtAnotherRootKeepsTheMultiplicity = roots.aLinearFactorAtAnotherRootKeepsTheMultiplicity
+fact inductionNat = peano.induction
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact addZeroRightNat = peano.addZeroRight
+fact addSuccRightNat = peano.addSuccRight
+fact scalarSeqFromSpec = module.scalarSeqFromSpec
+fact polyExtensionality = field_poly.polyExtensionality
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact monomialCoeffElsewhere = field_poly.monomialCoeffElsewhere
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact mulIsCommutative = field_poly.mulIsCommutative
+fact zeroPolyCoeff = field_poly.zeroPolyCoeff
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact zeroBelowSuccNat = peano.zeroBelowSucc
+fact aZeroPeelsOffALinearFactor = roots.aZeroPeelsOffALinearFactor
+fact mulLeftSwap = field_poly.mulLeftSwap
+fact degreeBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
+
+// Every nonconstant polynomial has a zero.
+
+pred isAlgebraicallyClosed() iff
+  forall p: Poly;
+    p != ZERO_POLY -> (not hasDegreeAtMost(p, ZERO_NAT)) -> exists a: Field; isZeroOf(a, p)
+
+// A nonzero polynomial is a nonzero constant times a product of linear factors.
+
+macro isAConstantTimesALinearProduct(p) =
+  (exists listing: ScalarSeq; exists m: Nat; exists c: Field;
+     c != ZERO_FIELD and p = mul(monomial(c, ZERO_NAT), linearProduct(listing, m)))
+
+// The entries of the extended listing: those of `listing` below `n`, then `x`.
+
+macro extendedEntry(listing, n, new_entry, i, a) =
+  ((lessThanNat(i, n) and a = atScalarSeq(listing, i)) or
+   ((not lessThanNat(i, n)) and a = new_entry))
+
+// The product of the first n linear factors of a listing.
+
+oper linearProduct(listing: ScalarSeq, n: Nat) => Poly:
+  linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT);
+  linearProduct(listing, n) =
+      mul(linear(atScalarSeq(listing, prevNat(n))), linearProduct(listing, prevNat(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {linearProductIsGrounded, linearProductGrounded}
+
+// The number of the first n entries of a listing that equal a.
+
+oper agreement(entry: Field, a: Field) => Nat:
+  agreement(entry, a) = succNat(ZERO_NAT) when entry = a;
+  agreement(entry, a) = ZERO_NAT when entry != a.
+oper count(listing: ScalarSeq, a: Field, n: Nat) => Nat:
+  count(listing, a, ZERO_NAT) = ZERO_NAT;
+  count(listing, a, n) =
+      addNat(count(listing, a, prevNat(n)), agreement(atScalarSeq(listing, prevNat(n)), a))
+    when n != ZERO_NAT.
+  termination(peano): _, {countIsGrounded, countGrounded}
+
+// What this file proves:
+
+intheory theMultiplicityOfALinearProductIsTheCount
+intheory aPolynomialOverAnAlgebraicallyClosedFieldIsTheProductOfItsLinearFactors
+
+lemma linearProductIsGrounded:
+  forall listing: ScalarSeq; forall n: Nat; n != ZERO_NAT -> linearProductGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      linearProductGrounded(n) iff (linearProductGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition linearProductGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> linearProductGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => linearProductGrounded(index))) the-generated-clause]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-n |
+        fix n: Nat {
+          @conclusion-grounded-at-n |
+            n != ZERO_NAT -> linearProductGrounded(n)
+            [using specialize grounded(n)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> linearProductGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall n: Nat; n != ZERO_NAT -> linearProductGrounded(n)
+    [by generalize generalize-listing]
+qed
+
+lemma countIsGrounded:
+  forall listing: ScalarSeq; forall a: Field; forall n: Nat; n != ZERO_NAT -> countGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat; countGrounded(n) iff (countGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition countGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> countGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => countGrounded(index)))
+      the-generated-clause]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-a |
+        fix a: Field {
+          @generalize-n |
+            fix n: Nat {
+              @conclusion-grounded-at-n |
+                n != ZERO_NAT -> countGrounded(n)
+                [using specialize grounded(n)]
+            }
+          @discharge-n |
+            forall n: Nat; n != ZERO_NAT -> countGrounded(n)
+            [by generalize generalize-n]
+        }
+      @discharge-a |
+        forall a: Field; forall n: Nat; n != ZERO_NAT -> countGrounded(n)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall a: Field; forall n: Nat; n != ZERO_NAT -> countGrounded(n)
+    [by generalize generalize-listing]
+qed
+
+// The recursion arms, read at the successor.
+lemma aLinearProductAtTheSuccessorMultipliesByTheNextFactor:
+  forall listing: ScalarSeq; forall k: Nat;
+    linearProduct(listing, succNat(k)) =
+      mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+proof
+  @the-clause |
+    forall listing: ScalarSeq; forall n: Nat;
+      n != ZERO_NAT ->
+      linearProduct(listing, n) =
+        mul(linear(atScalarSeq(listing, prevNat(n))), linearProduct(listing, prevNat(n)))
+    [by definition(1) linearProduct]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-k |
+        fix k: Nat {
+          @the-successor-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using specialize succNotZeroNat(k)]
+          @the-predecessor-of-the-successor |
+            prevNat(succNat(k)) = k
+            [using specialize prevOfSuccIsIdentityNat(k)]
+          @the-recursion-arm |
+            linearProduct(listing, succNat(k)) =
+              mul(linear(atScalarSeq(listing, prevNat(succNat(k)))),
+                linearProduct(listing, prevNat(succNat(k))))
+            [using specialize the-clause(listing, succNat(k)) the-successor-is-nonzero]
+          @conclusion-successor-product |
+            linearProduct(listing, succNat(k)) =
+              mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+            [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+        }
+      @discharge-k |
+        forall k: Nat;
+          linearProduct(listing, succNat(k)) =
+            mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall k: Nat;
+      linearProduct(listing, succNat(k)) =
+        mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+    [by generalize generalize-listing]
+qed
+
+lemma aCountAtTheSuccessorAddsTheAgreement:
+  forall listing: ScalarSeq; forall a: Field; forall k: Nat;
+    count(listing, a, succNat(k)) =
+      addNat(count(listing, a, k), agreement(atScalarSeq(listing, k), a))
+proof
+  @the-clause |
+    forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+      n != ZERO_NAT ->
+      count(listing, a, n) =
+        addNat(count(listing, a, prevNat(n)), agreement(atScalarSeq(listing, prevNat(n)), a))
+    [by definition(1) count]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-a |
+        fix a: Field {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNotZeroNat(k)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevOfSuccIsIdentityNat(k)]
+              @the-recursion-arm |
+                count(listing, a, succNat(k)) =
+                  addNat(count(listing, a, prevNat(succNat(k))),
+                    agreement(atScalarSeq(listing, prevNat(succNat(k))), a))
+                [using specialize the-clause(listing, a, succNat(k)) the-successor-is-nonzero]
+              @conclusion-successor-count |
+                count(listing, a, succNat(k)) =
+                  addNat(count(listing, a, k), agreement(atScalarSeq(listing, k), a))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-k |
+            forall k: Nat;
+              count(listing, a, succNat(k)) =
+                addNat(count(listing, a, k), agreement(atScalarSeq(listing, k), a))
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: Field; forall k: Nat;
+          count(listing, a, succNat(k)) =
+            addNat(count(listing, a, k), agreement(atScalarSeq(listing, k), a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall a: Field; forall k: Nat;
+      count(listing, a, succNat(k)) =
+        addNat(count(listing, a, k), agreement(atScalarSeq(listing, k), a))
+    [by generalize generalize-listing]
+qed
+
+// A product of linear factors is nonzero: each factor is nonzero and the unit is nonzero.
+lemma aLinearProductIsNonzero:
+  forall listing: ScalarSeq; forall n: Nat; linearProduct(listing, n) != ZERO_POLY
+proof
+  @the-zeroth-product |
+    forall listing: ScalarSeq; linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearProduct]
+  @the-unit-facts |
+    monomial(ONE_FIELD, ZERO_NAT) != ZERO_POLY and degree(monomial(ONE_FIELD, ZERO_NAT)) = ZERO_NAT
+    [by cite theUnitPolynomialIsNonzeroOfDegreeZero]
+  @the-unit-is-nonzero |
+    monomial(ONE_FIELD, ZERO_NAT) != ZERO_POLY
+    [using tautology the-unit-facts]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @the-zeroth-product-at-listing |
+        linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+        [using specialize the-zeroth-product(listing)]
+      @base-case |
+        linearProduct(listing, ZERO_NAT) != ZERO_POLY
+        [by rewrite the-zeroth-product-at-listing the-unit-is-nonzero]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume linearProduct(listing, k) != ZERO_POLY {
+              @inductive-hypothesis |
+                linearProduct(listing, k) != ZERO_POLY
+                [by hypothesis given-inductive-hypothesis]
+              @the-successor-product |
+                linearProduct(listing, succNat(k)) =
+                  mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+                [using specialize aLinearProductAtTheSuccessorMultipliesByTheNextFactor(listing, k)]
+              @the-next-factor-is-nonzero |
+                linear(atScalarSeq(listing, k)) != ZERO_POLY
+                [using specialize theLinearPolynomialIsNonzero(atScalarSeq(listing, k))]
+              @the-product-is-nonzero |
+                mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)) != ZERO_POLY
+                [using specialize aProductOfNonzerosIsNonzero(linear(atScalarSeq(listing, k)),
+                  linearProduct(listing, k)) the-next-factor-is-nonzero inductive-hypothesis]
+              @conclusion-the-successor-product-is-nonzero |
+                linearProduct(listing, succNat(k)) != ZERO_POLY
+                [by rewrite the-successor-product the-product-is-nonzero]
+            }
+          @induction-step-at-k |
+            linearProduct(listing, k) != ZERO_POLY ->
+            linearProduct(listing, succNat(k)) != ZERO_POLY
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          linearProduct(listing, k) != ZERO_POLY -> linearProduct(listing, succNat(k)) != ZERO_POLY
+        [by generalize induction-step]
+      @conclusion-nonzero-at-every-n |
+        forall n: Nat; linearProduct(listing, n) != ZERO_POLY
+        [using instantiation inductionNat((fun k: Nat => linearProduct(listing, k) != ZERO_POLY))
+          base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall n: Nat; linearProduct(listing, n) != ZERO_POLY
+    [by generalize generalize-listing]
+qed
+
+// The multiplicity of a root in a product of linear factors is the number of entries equal to it:
+// a factor at the root raises the multiplicity by one and any other factor leaves it alone.
+theorem theMultiplicityOfALinearProductIsTheCount:
+  forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+    hasRootMultiplicity(linearProduct(listing, n), a, count(listing, a, n))
+proof
+  @the-zeroth-product |
+    forall listing: ScalarSeq; linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearProduct]
+  @the-zeroth-count |
+    forall listing: ScalarSeq; forall a: Field; count(listing, a, ZERO_NAT) = ZERO_NAT
+    [by definition(0) count]
+  @an-equal-entry-agrees |
+    forall entry: Field; forall a: Field; entry = a -> agreement(entry, a) = succNat(ZERO_NAT)
+    [by definition(0) agreement]
+  @an-unequal-entry-disagrees |
+    forall entry: Field; forall a: Field; entry != a -> agreement(entry, a) = ZERO_NAT
+    [by definition(1) agreement]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-a |
+        fix a: Field {
+          @the-zeroth-product-at-listing |
+            linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize the-zeroth-product(listing)]
+          @the-zeroth-count-at-listing-and-a |
+            count(listing, a, ZERO_NAT) = ZERO_NAT
+            [using specialize the-zeroth-count(listing, a)]
+          @the-unit-has-multiplicity-zero |
+            hasRootMultiplicity(monomial(ONE_FIELD, ZERO_NAT), a, ZERO_NAT)
+            [using specialize theUnitPolynomialHasMultiplicityZero(a)]
+          @the-product-has-multiplicity-zero |
+            hasRootMultiplicity(linearProduct(listing, ZERO_NAT), a, ZERO_NAT)
+            [by rewrite the-zeroth-product-at-listing the-unit-has-multiplicity-zero]
+          @base-case |
+            hasRootMultiplicity(linearProduct(listing, ZERO_NAT), a, count(listing, a, ZERO_NAT))
+            [by rewrite the-zeroth-count-at-listing-and-a the-product-has-multiplicity-zero]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume hasRootMultiplicity(linearProduct(listing, k), a, count(listing, a, k)) {
+                  @inductive-hypothesis |
+                    hasRootMultiplicity(linearProduct(listing, k), a, count(listing, a, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-successor-product |
+                    linearProduct(listing, succNat(k)) =
+                      mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+                    [using specialize aLinearProductAtTheSuccessorMultipliesByTheNextFactor(listing,
+                      k)]
+                  @the-successor-count |
+                    count(listing, a, succNat(k)) =
+                      addNat(count(listing, a, k), agreement(atScalarSeq(listing, k), a))
+                    [using specialize aCountAtTheSuccessorAddsTheAgreement(listing, a, k)]
+                  @the-entry-is-or-is-not-the-root |
+                    atScalarSeq(listing, k) = a or atScalarSeq(listing, k) != a
+                    [using tautology]
+                  @conclusion-the-multiplicity-is-the-count |
+                    hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                      count(listing, a, succNat(k)))
+                    case the-entry-is-or-is-not-the-root {
+                      @when-the-entry-is-the-root |
+                        assume atScalarSeq(listing, k) = a {
+                          @the-entry-is-the-root |
+                            atScalarSeq(listing, k) = a
+                            [by hypothesis when-the-entry-is-the-root]
+                          @the-agreement-is-one |
+                            agreement(atScalarSeq(listing, k), a) = succNat(ZERO_NAT)
+                            [using specialize an-equal-entry-agrees(atScalarSeq(listing, k), a)
+                              the-entry-is-the-root]
+                          @the-sum-with-the-successor |
+                            addNat(count(listing, a, k), succNat(ZERO_NAT)) =
+                              succNat(addNat(count(listing, a, k), ZERO_NAT))
+                            [using specialize addSuccRightNat(count(listing, a, k), ZERO_NAT)]
+                          @the-sum-with-zero |
+                            addNat(count(listing, a, k), ZERO_NAT) = count(listing, a, k)
+                            [using specialize addZeroRightNat(count(listing, a, k))]
+                          @the-count-is-one-more |
+                            count(listing, a, succNat(k)) = succNat(count(listing, a, k))
+                            [using simplify the-successor-count the-agreement-is-one
+                              the-sum-with-the-successor the-sum-with-zero]
+                          @the-raised-multiplicity |
+                            hasRootMultiplicity(mul(linear(a), linearProduct(listing, k)), a,
+                              succNat(count(listing, a, k)))
+                            [using specialize aLinearFactorRaisesTheMultiplicityByOne(
+                              linearProduct(listing, k), a, count(listing, a, k))
+                              inductive-hypothesis]
+                          @the-raised-multiplicity-at-the-entry |
+                            hasRootMultiplicity(
+                              mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)), a,
+                              succNat(count(listing, a, k)))
+                            [by rewrite the-entry-is-the-root the-raised-multiplicity]
+                          @the-raised-multiplicity-of-the-successor-product |
+                            hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                              succNat(count(listing, a, k)))
+                            [by rewrite the-successor-product the-raised-multiplicity-at-the-entry]
+                          @conclusion-the-raised-multiplicity-is-the-count |
+                            hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                              count(listing, a, succNat(k)))
+                            [by rewrite the-count-is-one-more
+                              the-raised-multiplicity-of-the-successor-product]
+                        }
+                      @when-the-entry-is-not-the-root |
+                        assume atScalarSeq(listing, k) != a {
+                          @the-entry-is-not-the-root |
+                            atScalarSeq(listing, k) != a
+                            [by hypothesis when-the-entry-is-not-the-root]
+                          @the-root-is-not-the-entry |
+                            a != atScalarSeq(listing, k)
+                            [using disequality_symmetry the-entry-is-not-the-root]
+                          @the-agreement-is-zero |
+                            agreement(atScalarSeq(listing, k), a) = ZERO_NAT
+                            [using specialize an-unequal-entry-disagrees(atScalarSeq(listing, k), a)
+                              the-entry-is-not-the-root]
+                          @the-sum-with-zero |
+                            addNat(count(listing, a, k), ZERO_NAT) = count(listing, a, k)
+                            [using specialize addZeroRightNat(count(listing, a, k))]
+                          @the-count-is-unchanged |
+                            count(listing, a, succNat(k)) = count(listing, a, k)
+                            [using simplify the-successor-count the-agreement-is-zero
+                              the-sum-with-zero]
+                          @the-product-is-nonzero |
+                            linearProduct(listing, k) != ZERO_POLY
+                            [using specialize aLinearProductIsNonzero(listing, k)]
+                          @the-kept-multiplicity |
+                            hasRootMultiplicity(
+                              mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)), a,
+                              count(listing, a, k))
+                            [using specialize aLinearFactorAtAnotherRootKeepsTheMultiplicity(
+                              linearProduct(listing, k), a, atScalarSeq(listing, k),
+                              count(listing, a, k)) the-product-is-nonzero the-root-is-not-the-entry
+                              inductive-hypothesis]
+                          @the-kept-multiplicity-of-the-successor-product |
+                            hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                              count(listing, a, k))
+                            [by rewrite the-successor-product the-kept-multiplicity]
+                          @conclusion-the-kept-multiplicity-is-the-count |
+                            hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                              count(listing, a, succNat(k)))
+                            [by rewrite the-count-is-unchanged
+                              the-kept-multiplicity-of-the-successor-product]
+                        }
+                    }
+                }
+              @induction-step-at-k |
+                hasRootMultiplicity(linearProduct(listing, k), a, count(listing, a, k)) ->
+                hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                  count(listing, a, succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              hasRootMultiplicity(linearProduct(listing, k), a, count(listing, a, k)) ->
+              hasRootMultiplicity(linearProduct(listing, succNat(k)), a,
+                count(listing, a, succNat(k)))
+            [by generalize induction-step]
+          @conclusion-at-every-n |
+            forall n: Nat; hasRootMultiplicity(linearProduct(listing, n), a, count(listing, a, n))
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 hasRootMultiplicity(linearProduct(listing, k), a, count(listing, a, k)))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-a |
+        forall a: Field; forall n: Nat;
+          hasRootMultiplicity(linearProduct(listing, n), a, count(listing, a, n))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+      hasRootMultiplicity(linearProduct(listing, n), a, count(listing, a, n))
+    [by generalize generalize-listing]
+qed
+
+// A listing exists.
+lemma aListingExists: exists listing: ScalarSeq; forall i: Nat; atScalarSeq(listing, i) = ZERO_FIELD
+proof
+  @zero-equals-zero |
+    ZERO_FIELD = ZERO_FIELD
+    [by reflexivity]
+  @generalize-other-value |
+    fix other_value: Field {
+      @given-the-other-value-is-zero |
+        assume other_value = ZERO_FIELD {
+          @the-other-value-is-zero |
+            other_value = ZERO_FIELD
+            [by hypothesis given-the-other-value-is-zero]
+          @conclusion-zero-is-the-other-value-flipped |
+            ZERO_FIELD = other_value
+            [by symmetry the-other-value-is-zero]
+        }
+      @the-other-value-is-zero-implies-it-is-zero |
+        other_value = ZERO_FIELD -> ZERO_FIELD = other_value
+        [by discharge given-the-other-value-is-zero]
+    }
+  @discharge-other-value |
+    forall other_value: Field; other_value = ZERO_FIELD -> ZERO_FIELD = other_value
+    [by generalize generalize-other-value]
+  @the-zero-entry-is-the-only-value |
+    ZERO_FIELD = ZERO_FIELD and
+    (forall other_value: Field; other_value = ZERO_FIELD -> ZERO_FIELD = other_value)
+    [by both zero-equals-zero discharge-other-value]
+  @generalize-i |
+    fix i: Nat {
+      @conclusion-the-index-has-exactly-one-value |
+        exists a: Field;
+          a = ZERO_FIELD and
+          (forall other_value: Field; other_value = ZERO_FIELD -> a = other_value)
+        [by witness(ZERO_FIELD) the-zero-entry-is-the-only-value]
+    }
+  @discharge-i |
+    forall i: Nat; exists a: Field;
+      a = ZERO_FIELD and (forall other_value: Field; other_value = ZERO_FIELD -> a = other_value)
+    [by generalize generalize-i]
+  @conclusion |
+    exists listing: ScalarSeq; forall i: Nat; atScalarSeq(listing, i) = ZERO_FIELD
+    [using instantiation scalarSeqFromSpec((fun i: Nat, a: Field => a = ZERO_FIELD)) discharge-i]
+qed
+
+// Each index of the extended listing has exactly one entry.
+lemma everyIndexOfTheExtendedListingHasExactlyOneEntry:
+  forall listing: ScalarSeq; forall n: Nat; forall new_entry: Field; forall i: Nat; exists a: Field;
+    extendedEntry(listing, n, new_entry, i, a) and
+    (forall other_value: Field;
+       extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+proof
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-new-entry |
+            fix new_entry: Field {
+              @generalize-i |
+                fix i: Nat {
+                  @the-index-is-below-or-not |
+                    lessThanNat(i, n) or (not lessThanNat(i, n))
+                    [using tautology]
+                  @conclusion-the-index-has-exactly-one-entry |
+                    exists a: Field;
+                      extendedEntry(listing, n, new_entry, i, a) and
+                      (forall other_value: Field;
+                         extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+                    case the-index-is-below-or-not {
+                      @when-the-index-is-below |
+                        assume lessThanNat(i, n) {
+                          @the-index-is-below |
+                            lessThanNat(i, n)
+                            [by hypothesis when-the-index-is-below]
+                          @the-kept-entry-is-itself |
+                            atScalarSeq(listing, i) = atScalarSeq(listing, i)
+                            [by reflexivity]
+                          @the-kept-entry-qualifies |
+                            extendedEntry(listing, n, new_entry, i, atScalarSeq(listing, i))
+                            [using tautology the-index-is-below the-kept-entry-is-itself]
+                          @generalize-other-value |
+                            fix other_value: Field {
+                              @given-the-other-entry-qualifies |
+                                assume extendedEntry(listing, n, new_entry, i, other_value) {
+                                  @the-other-entry-qualifies |
+                                    extendedEntry(listing, n, new_entry, i, other_value)
+                                    [by hypothesis given-the-other-entry-qualifies]
+                                  @the-other-entry-is-the-kept-entry |
+                                    other_value = atScalarSeq(listing, i)
+                                    [using tautology the-other-entry-qualifies the-index-is-below]
+                                  @conclusion-the-kept-entry-is-the-other-entry-flipped |
+                                    atScalarSeq(listing, i) = other_value
+                                    [by symmetry the-other-entry-is-the-kept-entry]
+                                }
+                              @the-other-entry-qualifies-implies-it-is-kept |
+                                extendedEntry(listing, n, new_entry, i, other_value) ->
+                                atScalarSeq(listing, i) = other_value
+                                [by discharge given-the-other-entry-qualifies]
+                            }
+                          @discharge-other-value |
+                            forall other_value: Field;
+                              extendedEntry(listing, n, new_entry, i, other_value) ->
+                              atScalarSeq(listing, i) = other_value
+                            [by generalize generalize-other-value]
+                          @the-kept-entry-is-the-only-entry |
+                            extendedEntry(listing, n, new_entry, i, atScalarSeq(listing, i)) and
+                            (forall other_value: Field;
+                               extendedEntry(listing, n, new_entry, i, other_value) ->
+                               atScalarSeq(listing, i) = other_value)
+                            [by both the-kept-entry-qualifies discharge-other-value]
+                          @conclusion-the-index-has-an-entry-below |
+                            exists a: Field;
+                              extendedEntry(listing, n, new_entry, i, a) and
+                              (forall other_value: Field;
+                                 extendedEntry(listing, n, new_entry, i, other_value) ->
+                                 a = other_value)
+                            [by witness(atScalarSeq(listing, i)) the-kept-entry-is-the-only-entry]
+                        }
+                      @when-the-index-is-not-below |
+                        assume not lessThanNat(i, n) {
+                          @the-index-is-not-below |
+                            not lessThanNat(i, n)
+                            [by hypothesis when-the-index-is-not-below]
+                          @the-new-entry-is-itself |
+                            new_entry = new_entry
+                            [by reflexivity]
+                          @the-new-entry-qualifies |
+                            extendedEntry(listing, n, new_entry, i, new_entry)
+                            [using tautology the-index-is-not-below the-new-entry-is-itself]
+                          @generalize-other-value |
+                            fix other_value2: Field {
+                              @given-the-other-entry-qualifies |
+                                assume extendedEntry(listing, n, new_entry, i, other_value2) {
+                                  @the-other-entry-qualifies |
+                                    extendedEntry(listing, n, new_entry, i, other_value2)
+                                    [by hypothesis given-the-other-entry-qualifies]
+                                  @the-other-entry-is-the-new-entry |
+                                    other_value2 = new_entry
+                                    [using tautology the-other-entry-qualifies
+                                      the-index-is-not-below]
+                                  @conclusion-the-new-entry-is-the-other-entry-flipped |
+                                    new_entry = other_value2
+                                    [by symmetry the-other-entry-is-the-new-entry]
+                                }
+                              @the-other-entry-qualifies-implies-it-is-new |
+                                extendedEntry(listing, n, new_entry, i, other_value2) ->
+                                new_entry = other_value2
+                                [by discharge given-the-other-entry-qualifies]
+                            }
+                          @discharge-other-value |
+                            forall other_value2: Field;
+                              extendedEntry(listing, n, new_entry, i, other_value2) ->
+                              new_entry = other_value2
+                            [by generalize generalize-other-value]
+                          @the-new-entry-is-the-only-entry |
+                            extendedEntry(listing, n, new_entry, i, new_entry) and
+                            (forall other_value2: Field;
+                               extendedEntry(listing, n, new_entry, i, other_value2) ->
+                               new_entry = other_value2)
+                            [by both the-new-entry-qualifies discharge-other-value]
+                          @conclusion-the-index-has-an-entry-above |
+                            exists a: Field;
+                              extendedEntry(listing, n, new_entry, i, a) and
+                              (forall other_value2: Field;
+                                 extendedEntry(listing, n, new_entry, i, other_value2) ->
+                                 a = other_value2)
+                            [by witness(new_entry) the-new-entry-is-the-only-entry]
+                        }
+                    }
+                }
+              @discharge-i |
+                forall i: Nat; exists a: Field;
+                  extendedEntry(listing, n, new_entry, i, a) and
+                  (forall other_value: Field;
+                     extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+                [by generalize generalize-i]
+            }
+          @discharge-new-entry |
+            forall new_entry: Field; forall i: Nat; exists a: Field;
+              extendedEntry(listing, n, new_entry, i, a) and
+              (forall other_value: Field;
+                 extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+            [by generalize generalize-new-entry]
+        }
+      @discharge-n |
+        forall n: Nat; forall new_entry: Field; forall i: Nat; exists a: Field;
+          extendedEntry(listing, n, new_entry, i, a) and
+          (forall other_value: Field;
+             extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall n: Nat; forall new_entry: Field; forall i: Nat;
+    exists a: Field;
+      extendedEntry(listing, n, new_entry, i, a) and
+      (forall other_value: Field;
+         extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+    [by generalize generalize-listing]
+qed
+
+// A listing extends: the entries below n are kept and the entry at n is anything.
+lemma aListingExtendsByOneEntry:
+  forall listing: ScalarSeq; forall n: Nat; forall new_entry: Field;
+  exists extended_listing: ScalarSeq;
+    (forall i: Nat;
+       lessThanNat(i, n) -> atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)) and
+    atScalarSeq(extended_listing, n) = new_entry
+proof
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-new-entry |
+            fix new_entry: Field {
+              @every-index-has-one-entry |
+                forall i: Nat; exists a: Field;
+                  extendedEntry(listing, n, new_entry, i, a) and
+                  (forall other_value: Field;
+                     extendedEntry(listing, n, new_entry, i, other_value) -> a = other_value)
+                [using specialize everyIndexOfTheExtendedListingHasExactlyOneEntry(listing, n,
+                  new_entry)]
+              @the-extended-listing-exists |
+                exists extended_listing: ScalarSeq; forall i: Nat;
+                  extendedEntry(listing, n, new_entry, i, atScalarSeq(extended_listing, i))
+                [using instantiation scalarSeqFromSpec(
+                  (fun i: Nat, a: Field => extendedEntry(listing, n, new_entry, i, a)))
+                  every-index-has-one-entry]
+              @with-witness-extended-listing |
+                unpack extended_listing: ScalarSeq from the-extended-listing-exists {
+                  @the-extended-entries |
+                    forall i: Nat;
+                      extendedEntry(listing, n, new_entry, i, atScalarSeq(extended_listing, i))
+                    [by hypothesis with-witness-extended-listing]
+                  @generalize-i |
+                    fix i: Nat {
+                      @the-extended-entry-at-i |
+                        extendedEntry(listing, n, new_entry, i, atScalarSeq(extended_listing, i))
+                        [using specialize the-extended-entries(i)]
+                      @given-the-index-is-below |
+                        assume lessThanNat(i, n) {
+                          @the-index-is-below |
+                            lessThanNat(i, n)
+                            [by hypothesis given-the-index-is-below]
+                          @conclusion-the-entry-is-kept |
+                            atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)
+                            [using tautology the-extended-entry-at-i the-index-is-below]
+                        }
+                      @the-index-is-below-implies-the-entry-is-kept |
+                        lessThanNat(i, n) ->
+                        atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)
+                        [by discharge given-the-index-is-below]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      lessThanNat(i, n) ->
+                      atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)
+                    [by generalize generalize-i]
+                  @the-extended-entry-at-n |
+                    extendedEntry(listing, n, new_entry, n, atScalarSeq(extended_listing, n))
+                    [using specialize the-extended-entries(n)]
+                  @n-is-not-below-itself |
+                    not lessThanNat(n, n)
+                    [using specialize lessThanIrreflexiveNat(n)]
+                  @the-entry-at-n-is-x |
+                    atScalarSeq(extended_listing, n) = new_entry
+                    [using tautology the-extended-entry-at-n n-is-not-below-itself]
+                  @the-listing-has-both |
+                    (forall i: Nat;
+                       lessThanNat(i, n) ->
+                       atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)) and
+                    atScalarSeq(extended_listing, n) = new_entry
+                    [by both discharge-i the-entry-at-n-is-x]
+                  @conclusion-an-extension-exists |
+                    exists extension: ScalarSeq;
+                      (forall i: Nat;
+                         lessThanNat(i, n) ->
+                         atScalarSeq(extension, i) = atScalarSeq(listing, i)) and
+                      atScalarSeq(extension, n) = new_entry
+                    [by witness(extended_listing) the-listing-has-both]
+                }
+              @conclusion-the-extension-exists |
+                exists extended_listing: ScalarSeq;
+                  (forall i: Nat;
+                     lessThanNat(i, n) ->
+                     atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)) and
+                  atScalarSeq(extended_listing, n) = new_entry
+                [by unpacked with-witness-extended-listing]
+            }
+          @discharge-new-entry |
+            forall new_entry: Field; exists extended_listing: ScalarSeq;
+              (forall i: Nat;
+                 lessThanNat(i, n) ->
+                 atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)) and
+              atScalarSeq(extended_listing, n) = new_entry
+            [by generalize generalize-new-entry]
+        }
+      @discharge-n |
+        forall n: Nat; forall new_entry: Field; exists extended_listing: ScalarSeq;
+          (forall i: Nat;
+             lessThanNat(i, n) -> atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)) and
+          atScalarSeq(extended_listing, n) = new_entry
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall n: Nat; forall new_entry: Field;
+    exists extended_listing: ScalarSeq;
+      (forall i: Nat;
+         lessThanNat(i, n) -> atScalarSeq(extended_listing, i) = atScalarSeq(listing, i)) and
+      atScalarSeq(extended_listing, n) = new_entry
+    [by generalize generalize-listing]
+qed
+
+// Listings that agree below n have the same product of the first n factors.
+lemma listingsThatAgreeBelowNHaveTheSameProduct:
+  forall listing, other_listing: ScalarSeq; forall n: Nat;
+    (forall i: Nat; lessThanNat(i, n) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+    linearProduct(listing, n) = linearProduct(other_listing, n)
+proof
+  @the-zeroth-product |
+    forall listing: ScalarSeq; linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearProduct]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-other-listing |
+        fix other_listing: ScalarSeq {
+          @the-zeroth-product-at-listing |
+            linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize the-zeroth-product(listing)]
+          @the-zeroth-product-at-other-listing |
+            linearProduct(other_listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize the-zeroth-product(other_listing)]
+          @the-zeroth-products-agree |
+            linearProduct(listing, ZERO_NAT) = linearProduct(other_listing, ZERO_NAT)
+            [using simplify the-zeroth-product-at-listing the-zeroth-product-at-other-listing]
+          @base-case |
+            (forall i: Nat;
+               lessThanNat(i, ZERO_NAT) ->
+               atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+            linearProduct(listing, ZERO_NAT) = linearProduct(other_listing, ZERO_NAT)
+            [using tautology the-zeroth-products-agree]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i: Nat;
+                     lessThanNat(i, k) ->
+                     atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+                  linearProduct(listing, k) = linearProduct(other_listing, k) {
+                  @inductive-hypothesis |
+                    (forall i: Nat;
+                       lessThanNat(i, k) ->
+                       atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+                    linearProduct(listing, k) = linearProduct(other_listing, k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-the-listings-agree-below-the-successor |
+                    assume forall i: Nat;
+                        lessThanNat(i, succNat(k)) ->
+                        atScalarSeq(listing, i) = atScalarSeq(other_listing, i) {
+                      @the-listings-agree-below-the-successor |
+                        forall i: Nat;
+                          lessThanNat(i, succNat(k)) ->
+                          atScalarSeq(listing, i) = atScalarSeq(other_listing, i)
+                        [by hypothesis given-the-listings-agree-below-the-successor]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-the-index-is-below-k |
+                            assume lessThanNat(i, k) {
+                              @the-index-is-below-k |
+                                lessThanNat(i, k)
+                                [by hypothesis given-the-index-is-below-k]
+                              @the-index-is-below-the-successor |
+                                lessThanNat(i, succNat(k))
+                                [using specialize lessThanSuccRightNat(i, k) the-index-is-below-k]
+                              @conclusion-the-entries-agree |
+                                atScalarSeq(listing, i) = atScalarSeq(other_listing, i)
+                                [using specialize the-listings-agree-below-the-successor(i)
+                                  the-index-is-below-the-successor]
+                            }
+                          @the-index-is-below-k-implies-the-entries-agree |
+                            lessThanNat(i, k) ->
+                            atScalarSeq(listing, i) = atScalarSeq(other_listing, i)
+                            [by discharge given-the-index-is-below-k]
+                        }
+                      @the-listings-agree-below-k |
+                        forall i: Nat;
+                          lessThanNat(i, k) ->
+                          atScalarSeq(listing, i) = atScalarSeq(other_listing, i)
+                        [by generalize generalize-i]
+                      @the-products-agree-at-k |
+                        linearProduct(listing, k) = linearProduct(other_listing, k)
+                        [using specialize inductive-hypothesis the-listings-agree-below-k]
+                      @k-is-below-the-successor |
+                        lessThanNat(k, succNat(k))
+                        [using specialize lessThanSelfNat(k)]
+                      @the-entries-agree-at-k |
+                        atScalarSeq(listing, k) = atScalarSeq(other_listing, k)
+                        [using specialize the-listings-agree-below-the-successor(k)
+                          k-is-below-the-successor]
+                      @the-successor-product |
+                        linearProduct(listing, succNat(k)) =
+                          mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+                        [using specialize aLinearProductAtTheSuccessorMultipliesByTheNextFactor(
+                          listing, k)]
+                      @the-successor-product-of-the-other-listing |
+                        linearProduct(other_listing, succNat(k)) =
+                          mul(linear(atScalarSeq(other_listing, k)),
+                            linearProduct(other_listing, k))
+                        [using specialize aLinearProductAtTheSuccessorMultipliesByTheNextFactor(
+                          other_listing, k)]
+                      @conclusion-the-successor-products-agree |
+                        linearProduct(listing, succNat(k)) =
+                          linearProduct(other_listing, succNat(k))
+                        [using simplify the-successor-product
+                          the-successor-product-of-the-other-listing the-entries-agree-at-k
+                          the-products-agree-at-k]
+                    }
+                  @the-listings-agree-implies-the-products-agree |
+                    (forall i: Nat;
+                       lessThanNat(i, succNat(k)) ->
+                       atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+                    linearProduct(listing, succNat(k)) = linearProduct(other_listing, succNat(k))
+                    [by discharge given-the-listings-agree-below-the-successor]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat;
+                    lessThanNat(i, k) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+                 linearProduct(listing, k) = linearProduct(other_listing, k)) ->
+                (forall i: Nat;
+                   lessThanNat(i, succNat(k)) ->
+                   atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+                linearProduct(listing, succNat(k)) = linearProduct(other_listing, succNat(k))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat;
+                  lessThanNat(i, k) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+               linearProduct(listing, k) = linearProduct(other_listing, k)) ->
+              (forall i: Nat;
+                 lessThanNat(i, succNat(k)) ->
+                 atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+              linearProduct(listing, succNat(k)) = linearProduct(other_listing, succNat(k))
+            [by generalize induction-step]
+          @conclusion-at-every-n |
+            forall n: Nat;
+              (forall i: Nat;
+                 lessThanNat(i, n) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+              linearProduct(listing, n) = linearProduct(other_listing, n)
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 (forall i: Nat;
+                    lessThanNat(i, k) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+                 linearProduct(listing, k) = linearProduct(other_listing, k))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-other-listing |
+        forall other_listing: ScalarSeq; forall n: Nat;
+          (forall i: Nat;
+             lessThanNat(i, n) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+          linearProduct(listing, n) = linearProduct(other_listing, n)
+        [by generalize generalize-other-listing]
+    }
+  @conclusion |
+    forall listing, other_listing: ScalarSeq; forall n: Nat;
+      (forall i: Nat;
+         lessThanNat(i, n) -> atScalarSeq(listing, i) = atScalarSeq(other_listing, i)) ->
+      linearProduct(listing, n) = linearProduct(other_listing, n)
+    [by generalize generalize-listing]
+qed
+
+// A nonzero polynomial of degree at most zero is a nonzero constant times the empty product.
+lemma aNonzeroConstantIsAConstantTimesTheEmptyProduct:
+  forall p: Poly; forall listing: ScalarSeq;
+    p != ZERO_POLY ->
+    hasDegreeAtMost(p, ZERO_NAT) ->
+    exists c: Field;
+      c != ZERO_FIELD and p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+proof
+  @the-zeroth-product |
+    forall listing: ScalarSeq; linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearProduct]
+  @the-degree-bound-unfolds |
+    forall p: Poly; forall n: Nat;
+      hasDegreeAtMost(p, n) iff (forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_FIELD)
+    [by definition hasDegreeAtMost]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-listing |
+        fix listing: ScalarSeq {
+          @given-p-is-nonzero |
+            assume p != ZERO_POLY {
+              @p-is-nonzero |
+                p != ZERO_POLY
+                [by hypothesis given-p-is-nonzero]
+              @given-p-is-constant |
+                assume hasDegreeAtMost(p, ZERO_NAT) {
+                  @p-is-constant |
+                    hasDegreeAtMost(p, ZERO_NAT)
+                    [by hypothesis given-p-is-constant]
+                  @the-bound-unfolds-at-p |
+                    hasDegreeAtMost(p, ZERO_NAT) iff
+                    (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD)
+                    [using specialize the-degree-bound-unfolds(p, ZERO_NAT)]
+                  @the-coefficients-above-vanish |
+                    forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD
+                    [using tautology the-bound-unfolds-at-p p-is-constant]
+                  @the-constant-coefficient-is-the-leading-one |
+                    coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), ZERO_NAT) = coeff(p, ZERO_NAT)
+                    [using specialize monomialCoeffAtItsIndex(coeff(p, ZERO_NAT), ZERO_NAT)]
+                  @generalize-i |
+                    fix i: Nat {
+                      @the-index-is-zero-or-a-successor |
+                        i = ZERO_NAT or (exists j: Nat; i = succNat(j))
+                        [using specialize zeroOrSuccNat(i)]
+                      @conclusion-the-coefficients-agree |
+                        coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)
+                        case the-index-is-zero-or-a-successor {
+                          @when-the-index-is-zero |
+                            assume i = ZERO_NAT {
+                              @the-index-is-zero |
+                                i = ZERO_NAT
+                                [by hypothesis when-the-index-is-zero]
+                              @the-coefficients-agree-at-zero-flipped |
+                                coeff(p, ZERO_NAT) =
+                                  coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), ZERO_NAT)
+                                [by symmetry the-constant-coefficient-is-the-leading-one]
+                              @conclusion-the-coefficients-agree-at-the-index |
+                                coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)
+                                [by rewrite the-index-is-zero
+                                  the-coefficients-agree-at-zero-flipped]
+                            }
+                          @when-the-index-is-a-successor |
+                            assume exists j: Nat; i = succNat(j) {
+                              @the-successor-index-exists |
+                                exists j: Nat; i = succNat(j)
+                                [by hypothesis when-the-index-is-a-successor]
+                              @with-witness-j |
+                                unpack j: Nat from the-successor-index-exists {
+                                  @the-index-is-the-successor-of-j |
+                                    i = succNat(j)
+                                    [by hypothesis with-witness-j]
+                                  @zero-is-below-the-successor |
+                                    lessThanNat(ZERO_NAT, succNat(j))
+                                    [using specialize zeroBelowSuccNat(j)]
+                                  @p-vanishes-at-the-successor |
+                                    coeff(p, succNat(j)) = ZERO_FIELD
+                                    [using specialize the-coefficients-above-vanish(succNat(j))
+                                      zero-is-below-the-successor]
+                                  @the-successor-is-nonzero |
+                                    succNat(j) != ZERO_NAT
+                                    [using specialize succNotZeroNat(j)]
+                                  @the-monomial-vanishes-at-the-successor |
+                                    coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), succNat(j)) =
+                                      ZERO_FIELD
+                                    [using specialize monomialCoeffElsewhere(coeff(p, ZERO_NAT),
+                                      ZERO_NAT, succNat(j)) the-successor-is-nonzero]
+                                  @the-coefficients-agree-at-the-successor |
+                                    coeff(p, succNat(j)) =
+                                      coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), succNat(j))
+                                    [using simplify p-vanishes-at-the-successor
+                                      the-monomial-vanishes-at-the-successor]
+                                  @conclusion-the-coefficients-agree-at-the-successor-index |
+                                    coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)
+                                    [by rewrite the-index-is-the-successor-of-j
+                                      the-coefficients-agree-at-the-successor]
+                                }
+                              @conclusion-the-coefficients-agree-after-j |
+                                coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)
+                                [by unpacked with-witness-j]
+                            }
+                        }
+                    }
+                  @the-coefficients-agree |
+                    forall i: Nat; coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)
+                    [by generalize generalize-i]
+                  @p-is-the-constant |
+                    p = monomial(coeff(p, ZERO_NAT), ZERO_NAT)
+                    [using specialize polyExtensionality(p, monomial(coeff(p, ZERO_NAT), ZERO_NAT))
+                      the-coefficients-agree]
+                  @given-the-constant-is-zero |
+                    assume coeff(p, ZERO_NAT) = ZERO_FIELD {
+                      @the-constant-is-zero |
+                        coeff(p, ZERO_NAT) = ZERO_FIELD
+                        [by hypothesis given-the-constant-is-zero]
+                      @generalize-j |
+                        fix j2: Nat {
+                          @the-index-is-zero-or-a-successor-of-j |
+                            j2 = ZERO_NAT or (exists m: Nat; j2 = succNat(m))
+                            [using specialize zeroOrSuccNat(j2)]
+                          @conclusion-the-coefficient-is-zero |
+                            coeff(p, j2) = coeff(ZERO_POLY, j2)
+                            case the-index-is-zero-or-a-successor-of-j {
+                              @when-j-is-zero |
+                                assume j2 = ZERO_NAT {
+                                  @j-is-zero |
+                                    j2 = ZERO_NAT
+                                    [by hypothesis when-j-is-zero]
+                                  @the-zero-polynomial-coefficient-at-zero |
+                                    coeff(ZERO_POLY, ZERO_NAT) = ZERO_FIELD
+                                    [using specialize zeroPolyCoeff(ZERO_NAT)]
+                                  @the-coefficients-agree-at-zero-index |
+                                    coeff(p, ZERO_NAT) = coeff(ZERO_POLY, ZERO_NAT)
+                                    [using simplify the-constant-is-zero
+                                      the-zero-polynomial-coefficient-at-zero]
+                                  @conclusion-the-coefficient-at-j-is-zero |
+                                    coeff(p, j2) = coeff(ZERO_POLY, j2)
+                                    [by rewrite j-is-zero the-coefficients-agree-at-zero-index]
+                                }
+                              @when-j-is-a-successor |
+                                assume exists m: Nat; j2 = succNat(m) {
+                                  @the-successor-of-j-exists |
+                                    exists m: Nat; j2 = succNat(m)
+                                    [by hypothesis when-j-is-a-successor]
+                                  @with-witness-m |
+                                    unpack m: Nat from the-successor-of-j-exists {
+                                      @j-is-the-successor-of-m |
+                                        j2 = succNat(m)
+                                        [by hypothesis with-witness-m]
+                                      @zero-is-below-the-successor-of-m |
+                                        lessThanNat(ZERO_NAT, succNat(m))
+                                        [using specialize zeroBelowSuccNat(m)]
+                                      @p-vanishes-at-the-successor-of-m |
+                                        coeff(p, succNat(m)) = ZERO_FIELD
+                                        [using specialize the-coefficients-above-vanish(succNat(m))
+                                          zero-is-below-the-successor-of-m]
+                                      @the-zero-polynomial-vanishes-at-the-successor-of-m |
+                                        coeff(ZERO_POLY, succNat(m)) = ZERO_FIELD
+                                        [using specialize zeroPolyCoeff(succNat(m))]
+                                      @the-coefficients-agree-at-the-successor-of-m |
+                                        coeff(p, succNat(m)) = coeff(ZERO_POLY, succNat(m))
+                                        [using simplify p-vanishes-at-the-successor-of-m
+                                          the-zero-polynomial-vanishes-at-the-successor-of-m]
+                                      @conclusion-the-coefficient-at-j-is-zero-above |
+                                        coeff(p, j2) = coeff(ZERO_POLY, j2)
+                                        [by rewrite j-is-the-successor-of-m
+                                          the-coefficients-agree-at-the-successor-of-m]
+                                    }
+                                  @conclusion-the-coefficient-is-zero-after-m |
+                                    coeff(p, j2) = coeff(ZERO_POLY, j2)
+                                    [by unpacked with-witness-m]
+                                }
+                            }
+                        }
+                      @the-coefficients-of-p-are-zero |
+                        forall j2: Nat; coeff(p, j2) = coeff(ZERO_POLY, j2)
+                        [by generalize generalize-j]
+                      @conclusion-p-is-zero |
+                        p = ZERO_POLY
+                        [using specialize polyExtensionality(p, ZERO_POLY)
+                          the-coefficients-of-p-are-zero]
+                    }
+                  @the-constant-is-nonzero |
+                    coeff(p, ZERO_NAT) != ZERO_FIELD
+                    [by contradiction given-the-constant-is-zero conclusion-p-is-zero p-is-nonzero]
+                  @the-zeroth-product-at-listing |
+                    linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using specialize the-zeroth-product(listing)]
+                  @the-unit-is-the-identity |
+                    mul(monomial(ONE_FIELD, ZERO_NAT), monomial(coeff(p, ZERO_NAT), ZERO_NAT)) =
+                      monomial(coeff(p, ZERO_NAT), ZERO_NAT)
+                    [using specialize theOneMonomialIsTheIdentity(
+                      monomial(coeff(p, ZERO_NAT), ZERO_NAT))]
+                  @the-product-commutes |
+                    mul(monomial(coeff(p, ZERO_NAT), ZERO_NAT), monomial(ONE_FIELD, ZERO_NAT)) =
+                      mul(monomial(ONE_FIELD, ZERO_NAT), monomial(coeff(p, ZERO_NAT), ZERO_NAT))
+                    [using specialize mulIsCommutative(monomial(coeff(p, ZERO_NAT), ZERO_NAT),
+                      monomial(ONE_FIELD, ZERO_NAT))]
+                  @the-constant-times-the-unit |
+                    mul(monomial(coeff(p, ZERO_NAT), ZERO_NAT), monomial(ONE_FIELD, ZERO_NAT)) =
+                      monomial(coeff(p, ZERO_NAT), ZERO_NAT)
+                    [using chain the-product-commutes the-unit-is-the-identity]
+                  @the-constant-times-the-empty-product |
+                    mul(monomial(coeff(p, ZERO_NAT), ZERO_NAT), linearProduct(listing, ZERO_NAT)) =
+                      monomial(coeff(p, ZERO_NAT), ZERO_NAT)
+                    [by rewrite the-zeroth-product-at-listing the-constant-times-the-unit]
+                  @the-constant-is-the-constant-times-the-empty-product-flipped |
+                    monomial(coeff(p, ZERO_NAT), ZERO_NAT) =
+                      mul(monomial(coeff(p, ZERO_NAT), ZERO_NAT), linearProduct(listing, ZERO_NAT))
+                    [by symmetry the-constant-times-the-empty-product]
+                  @p-is-the-constant-times-the-empty-product |
+                    p =
+                      mul(monomial(coeff(p, ZERO_NAT), ZERO_NAT), linearProduct(listing, ZERO_NAT))
+                    [using chain p-is-the-constant
+                      the-constant-is-the-constant-times-the-empty-product-flipped]
+                  @the-constant-and-product |
+                    coeff(p, ZERO_NAT) != ZERO_FIELD and
+                    p =
+                      mul(monomial(coeff(p, ZERO_NAT), ZERO_NAT), linearProduct(listing, ZERO_NAT))
+                    [by both the-constant-is-nonzero p-is-the-constant-times-the-empty-product]
+                  @conclusion-the-constant-exists |
+                    exists c: Field;
+                      c != ZERO_FIELD and
+                      p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+                    [by witness(coeff(p, ZERO_NAT)) the-constant-and-product]
+                }
+              @p-is-constant-implies-the-constant-exists |
+                hasDegreeAtMost(p, ZERO_NAT) ->
+                exists c: Field;
+                  c != ZERO_FIELD and
+                  p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+                [by discharge given-p-is-constant]
+            }
+          @p-is-nonzero-implies-the-rest |
+            p != ZERO_POLY ->
+            hasDegreeAtMost(p, ZERO_NAT) ->
+            exists c: Field;
+              c != ZERO_FIELD and p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+            [by discharge given-p-is-nonzero]
+        }
+      @discharge-listing |
+        forall listing: ScalarSeq;
+          p != ZERO_POLY ->
+          hasDegreeAtMost(p, ZERO_NAT) ->
+          exists c: Field;
+            c != ZERO_FIELD and p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall p: Poly; forall listing: ScalarSeq;
+      p != ZERO_POLY ->
+      hasDegreeAtMost(p, ZERO_NAT) ->
+      exists c: Field;
+        c != ZERO_FIELD and p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+    [by generalize generalize-p]
+qed
+
+// A nonzero constant is a constant times the empty product.
+lemma aNonzeroConstantIsAConstantTimesALinearProduct:
+  forall p: Poly;
+    p != ZERO_POLY -> hasDegreeAtMost(p, ZERO_NAT) -> isAConstantTimesALinearProduct(p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @given-p-is-nonzero |
+        assume p != ZERO_POLY {
+          @p-is-nonzero |
+            p != ZERO_POLY
+            [by hypothesis given-p-is-nonzero]
+          @given-p-is-constant |
+            assume hasDegreeAtMost(p, ZERO_NAT) {
+              @p-is-constant |
+                hasDegreeAtMost(p, ZERO_NAT)
+                [by hypothesis given-p-is-constant]
+              @a-listing-exists |
+                exists listing: ScalarSeq; forall i: Nat; atScalarSeq(listing, i) = ZERO_FIELD
+                [by cite aListingExists]
+              @with-witness-listing |
+                unpack listing: ScalarSeq from a-listing-exists {
+                  @the-constant-exists |
+                    exists c: Field;
+                      c != ZERO_FIELD and
+                      p = mul(monomial(c, ZERO_NAT), linearProduct(listing, ZERO_NAT))
+                    [using specialize aNonzeroConstantIsAConstantTimesTheEmptyProduct(p, listing)
+                      p-is-nonzero p-is-constant]
+                  @the-product-exists-with-no-factors |
+                    exists m: Nat; exists c: Field;
+                      c != ZERO_FIELD and p = mul(monomial(c, ZERO_NAT), linearProduct(listing, m))
+                    [by witness(ZERO_NAT) the-constant-exists]
+                  @conclusion-a-listing-exists-for-the-constant |
+                    isAConstantTimesALinearProduct(p)
+                    [by witness(listing) the-product-exists-with-no-factors]
+                }
+              @conclusion-the-constant-is-a-product |
+                isAConstantTimesALinearProduct(p)
+                [by unpacked with-witness-listing]
+            }
+          @p-is-constant-implies-it-is-a-product |
+            hasDegreeAtMost(p, ZERO_NAT) -> isAConstantTimesALinearProduct(p)
+            [by discharge given-p-is-constant]
+        }
+      @p-is-nonzero-implies-the-rest |
+        p != ZERO_POLY -> hasDegreeAtMost(p, ZERO_NAT) -> isAConstantTimesALinearProduct(p)
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: Poly;
+      p != ZERO_POLY -> hasDegreeAtMost(p, ZERO_NAT) -> isAConstantTimesALinearProduct(p)
+    [by generalize generalize-p]
+qed
+
+// Another linear factor keeps a polynomial a constant times a product of linear factors: the
+// listing is extended by the new root, and the new product agrees with the old below the end.
+lemma aLinearFactorTimesAProductIsAProduct:
+  forall root: Field; forall q: Poly;
+    isAConstantTimesALinearProduct(q) -> isAConstantTimesALinearProduct(mul(linear(root), q))
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-q |
+        fix q: Poly {
+          @given-q-is-a-product |
+            assume isAConstantTimesALinearProduct(q) {
+              @a-product-for-q-exists |
+                isAConstantTimesALinearProduct(q)
+                [by hypothesis given-q-is-a-product]
+              @with-witness-original-listing |
+                unpack original_listing: ScalarSeq from a-product-for-q-exists {
+                  @a-count-for-q-exists |
+                    exists m: Nat; exists c: Field;
+                      c != ZERO_FIELD and
+                      q = mul(monomial(c, ZERO_NAT), linearProduct(original_listing, m))
+                    [by hypothesis with-witness-original-listing]
+                  @with-witness-m |
+                    unpack m: Nat from a-count-for-q-exists {
+                      @a-constant-for-q-exists |
+                        exists c: Field;
+                          c != ZERO_FIELD and
+                          q = mul(monomial(c, ZERO_NAT), linearProduct(original_listing, m))
+                        [by hypothesis with-witness-m]
+                      @with-witness-c |
+                        unpack c: Field from a-constant-for-q-exists {
+                          @q-is-the-constant-times-the-product |
+                            c != ZERO_FIELD and
+                            q = mul(monomial(c, ZERO_NAT), linearProduct(original_listing, m))
+                            [by hypothesis with-witness-c]
+                          @c-is-nonzero |
+                            c != ZERO_FIELD
+                            [using tautology q-is-the-constant-times-the-product]
+                          @q-is-the-product |
+                            q = mul(monomial(c, ZERO_NAT), linearProduct(original_listing, m))
+                            [using tautology q-is-the-constant-times-the-product]
+                          @a-listing-extension-exists |
+                            exists extended_listing: ScalarSeq;
+                              (forall i: Nat;
+                                 lessThanNat(i, m) ->
+                                 atScalarSeq(extended_listing, i) =
+                                   atScalarSeq(original_listing, i)) and
+                              atScalarSeq(extended_listing, m) = root
+                            [using specialize aListingExtendsByOneEntry(original_listing, m, root)]
+                          @with-witness-extended-listing |
+                            unpack extended_listing: ScalarSeq from a-listing-extension-exists {
+                              @extended-listing-extends-original-listing |
+                                (forall i: Nat;
+                                   lessThanNat(i, m) ->
+                                   atScalarSeq(extended_listing, i) =
+                                     atScalarSeq(original_listing, i)) and
+                                atScalarSeq(extended_listing, m) = root
+                                [by hypothesis with-witness-extended-listing]
+                              @extended-listing-agrees-below-m |
+                                forall i: Nat;
+                                  lessThanNat(i, m) ->
+                                  atScalarSeq(extended_listing, i) =
+                                    atScalarSeq(original_listing, i)
+                                [using tautology extended-listing-extends-original-listing]
+                              @extended-listing-has-the-root-at-m |
+                                atScalarSeq(extended_listing, m) = root
+                                [using tautology extended-listing-extends-original-listing]
+                              @the-products-agree |
+                                linearProduct(extended_listing, m) =
+                                  linearProduct(original_listing, m)
+                                [using specialize listingsThatAgreeBelowNHaveTheSameProduct(
+                                  extended_listing, original_listing, m)
+                                  extended-listing-agrees-below-m]
+                              @the-successor-product |
+                                linearProduct(extended_listing, succNat(m)) =
+                                  mul(linear(atScalarSeq(extended_listing, m)),
+                                    linearProduct(extended_listing, m))
+                                [using specialize aLinearProductAtTheSuccessorMultipliesByTheNextFactor(
+                                  extended_listing, m)]
+                              @the-successor-product-at-the-root |
+                                linearProduct(extended_listing, succNat(m)) =
+                                  mul(linear(root), linearProduct(original_listing, m))
+                                [using simplify the-successor-product
+                                  extended-listing-has-the-root-at-m the-products-agree]
+                              @the-factor-moves-inside |
+                                mul(linear(root),
+                                  mul(monomial(c, ZERO_NAT), linearProduct(original_listing, m))) =
+                                  mul(monomial(c, ZERO_NAT),
+                                    mul(linear(root), linearProduct(original_listing, m)))
+                                [using specialize mulLeftSwap(linear(root), monomial(c, ZERO_NAT),
+                                  linearProduct(original_listing, m))]
+                              @the-product-after-substitution |
+                                mul(linear(root), q) =
+                                  mul(linear(root),
+                                    mul(monomial(c, ZERO_NAT), linearProduct(original_listing, m)))
+                                [using simplify q-is-the-product]
+                              @the-product-with-the-new-factor |
+                                mul(linear(root), q) =
+                                  mul(monomial(c, ZERO_NAT),
+                                    mul(linear(root), linearProduct(original_listing, m)))
+                                [using chain the-product-after-substitution the-factor-moves-inside]
+                              @the-product-of-the-extended-listing |
+                                mul(linear(root), q) =
+                                  mul(monomial(c, ZERO_NAT),
+                                    linearProduct(extended_listing, succNat(m)))
+                                [by rewrite the-successor-product-at-the-root
+                                  the-product-with-the-new-factor]
+                              @the-constant-and-product |
+                                c != ZERO_FIELD and
+                                mul(linear(root), q) =
+                                  mul(monomial(c, ZERO_NAT),
+                                    linearProduct(extended_listing, succNat(m)))
+                                [by both c-is-nonzero the-product-of-the-extended-listing]
+                              @the-constant-exists |
+                                exists constant: Field;
+                                  constant != ZERO_FIELD and
+                                  mul(linear(root), q) =
+                                    mul(monomial(constant, ZERO_NAT),
+                                      linearProduct(extended_listing, succNat(m)))
+                                [by witness(c) the-constant-and-product]
+                              @the-count-exists |
+                                exists m2: Nat; exists constant: Field;
+                                  constant != ZERO_FIELD and
+                                  mul(linear(root), q) =
+                                    mul(monomial(constant, ZERO_NAT),
+                                      linearProduct(extended_listing, m2))
+                                [by witness(succNat(m)) the-constant-exists]
+                              @conclusion-the-extended-product |
+                                isAConstantTimesALinearProduct(mul(linear(root), q))
+                                [by witness(extended_listing) the-count-exists]
+                            }
+                          @conclusion-after-extended-listing |
+                            isAConstantTimesALinearProduct(mul(linear(root), q))
+                            [by unpacked with-witness-extended-listing]
+                        }
+                      @conclusion-after-c |
+                        isAConstantTimesALinearProduct(mul(linear(root), q))
+                        [by unpacked with-witness-c]
+                    }
+                  @conclusion-after-m |
+                    isAConstantTimesALinearProduct(mul(linear(root), q))
+                    [by unpacked with-witness-m]
+                }
+              @conclusion-after-original-listing |
+                isAConstantTimesALinearProduct(mul(linear(root), q))
+                [by unpacked with-witness-original-listing]
+            }
+          @q-is-a-product-implies-the-extension-is |
+            isAConstantTimesALinearProduct(q) ->
+            isAConstantTimesALinearProduct(mul(linear(root), q))
+            [by discharge given-q-is-a-product]
+        }
+      @discharge-q |
+        forall q: Poly;
+          isAConstantTimesALinearProduct(q) -> isAConstantTimesALinearProduct(mul(linear(root), q))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall root: Field; forall q: Poly;
+      isAConstantTimesALinearProduct(q) -> isAConstantTimesALinearProduct(mul(linear(root), q))
+    [by generalize generalize-root]
+qed
+
+// By induction on the degree bound: peel off a linear factor at a zero and apply the hypothesis to
+// the cofactor.
+lemma aNonzeroPolynomialOfBoundedDegreeIsAConstantTimesALinearProduct:
+  forall n: Nat;
+    isAlgebraicallyClosed() ->
+    (forall p: Poly; p != ZERO_POLY -> hasDegreeAtMost(p, n) -> isAConstantTimesALinearProduct(p))
+proof
+  @the-closure-unfolds |
+    isAlgebraicallyClosed() iff
+    (forall p: Poly;
+       p != ZERO_POLY -> (not hasDegreeAtMost(p, ZERO_NAT)) -> exists a: Field; isZeroOf(a, p))
+    [by definition isAlgebraicallyClosed]
+  @base-case |
+    isAlgebraicallyClosed() ->
+    (forall p: Poly;
+       p != ZERO_POLY -> hasDegreeAtMost(p, ZERO_NAT) -> isAConstantTimesALinearProduct(p))
+    [using tautology aNonzeroConstantIsAConstantTimesALinearProduct]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume isAlgebraicallyClosed() ->
+          (forall p: Poly;
+             p != ZERO_POLY -> hasDegreeAtMost(p, k) -> isAConstantTimesALinearProduct(p)) {
+          @inductive-hypothesis |
+            isAlgebraicallyClosed() ->
+            (forall p: Poly;
+               p != ZERO_POLY -> hasDegreeAtMost(p, k) -> isAConstantTimesALinearProduct(p))
+            [by hypothesis given-inductive-hypothesis]
+          @given-the-field-is-closed |
+            assume isAlgebraicallyClosed() {
+              @the-field-is-closed |
+                isAlgebraicallyClosed()
+                [by hypothesis given-the-field-is-closed]
+              @the-bound-at-k |
+                forall p: Poly;
+                  p != ZERO_POLY -> hasDegreeAtMost(p, k) -> isAConstantTimesALinearProduct(p)
+                [using tautology inductive-hypothesis the-field-is-closed]
+              @every-nonconstant-polynomial-has-a-zero |
+                forall p: Poly;
+                  p != ZERO_POLY ->
+                  (not hasDegreeAtMost(p, ZERO_NAT)) ->
+                  exists a: Field; isZeroOf(a, p)
+                [using tautology the-closure-unfolds the-field-is-closed]
+              @generalize-p |
+                fix p: Poly {
+                  @given-p-is-nonzero |
+                    assume p != ZERO_POLY {
+                      @p-is-nonzero |
+                        p != ZERO_POLY
+                        [by hypothesis given-p-is-nonzero]
+                      @given-the-degree-is-at-most-the-successor |
+                        assume hasDegreeAtMost(p, succNat(k)) {
+                          @the-degree-is-at-most-the-successor |
+                            hasDegreeAtMost(p, succNat(k))
+                            [by hypothesis given-the-degree-is-at-most-the-successor]
+                          @p-is-constant-or-not |
+                            hasDegreeAtMost(p, ZERO_NAT) or (not hasDegreeAtMost(p, ZERO_NAT))
+                            [using tautology]
+                          @conclusion-p-is-a-product |
+                            isAConstantTimesALinearProduct(p)
+                            case p-is-constant-or-not {
+                              @when-p-is-constant |
+                                assume hasDegreeAtMost(p, ZERO_NAT) {
+                                  @p-is-constant |
+                                    hasDegreeAtMost(p, ZERO_NAT)
+                                    [by hypothesis when-p-is-constant]
+                                  @conclusion-the-constant-is-a-product |
+                                    isAConstantTimesALinearProduct(p)
+                                    [using specialize aNonzeroConstantIsAConstantTimesALinearProduct(
+                                      p) p-is-nonzero p-is-constant]
+                                }
+                              @when-p-is-not-constant |
+                                assume not hasDegreeAtMost(p, ZERO_NAT) {
+                                  @p-is-not-constant |
+                                    not hasDegreeAtMost(p, ZERO_NAT)
+                                    [by hypothesis when-p-is-not-constant]
+                                  @a-zero-exists |
+                                    exists a: Field; isZeroOf(a, p)
+                                    [using specialize every-nonconstant-polynomial-has-a-zero(p)
+                                      p-is-nonzero p-is-not-constant]
+                                  @with-witness-root |
+                                    unpack root: Field from a-zero-exists {
+                                      @root-is-a-zero |
+                                        isZeroOf(root, p)
+                                        [by hypothesis with-witness-root]
+                                      @the-cofactor-exists |
+                                        exists q: Poly;
+                                          q != ZERO_POLY and
+                                          hasDegreeAtMost(q, k) and
+                                          p = mul(linear(root), q)
+                                        [using specialize aZeroPeelsOffALinearFactor(p, root, k)
+                                          p-is-nonzero the-degree-is-at-most-the-successor
+                                          root-is-a-zero]
+                                      @with-witness-q |
+                                        unpack q: Poly from the-cofactor-exists {
+                                          @the-cofactor-facts |
+                                            q != ZERO_POLY and
+                                            hasDegreeAtMost(q, k) and
+                                            p = mul(linear(root), q)
+                                            [by hypothesis with-witness-q]
+                                          @q-is-nonzero |
+                                            q != ZERO_POLY
+                                            [using tautology the-cofactor-facts]
+                                          @q-has-a-small-degree |
+                                            hasDegreeAtMost(q, k)
+                                            [using tautology the-cofactor-facts]
+                                          @p-is-the-linear-times-q |
+                                            p = mul(linear(root), q)
+                                            [using tautology the-cofactor-facts]
+                                          @q-is-a-product |
+                                            isAConstantTimesALinearProduct(q)
+                                            [using specialize the-bound-at-k(q) q-is-nonzero
+                                              q-has-a-small-degree]
+                                          @the-extension-is-a-product |
+                                            isAConstantTimesALinearProduct(mul(linear(root), q))
+                                            [using specialize aLinearFactorTimesAProductIsAProduct(root,
+                                              q) q-is-a-product]
+                                          @conclusion-p-is-the-extended-product |
+                                            isAConstantTimesALinearProduct(p)
+                                            [by rewrite p-is-the-linear-times-q
+                                              the-extension-is-a-product]
+                                        }
+                                      @conclusion-p-is-a-product-after-q |
+                                        isAConstantTimesALinearProduct(p)
+                                        [by unpacked with-witness-q]
+                                    }
+                                  @conclusion-p-is-a-product-after-the-root |
+                                    isAConstantTimesALinearProduct(p)
+                                    [by unpacked with-witness-root]
+                                }
+                            }
+                        }
+                      @the-degree-bound-implies-p-is-a-product |
+                        hasDegreeAtMost(p, succNat(k)) -> isAConstantTimesALinearProduct(p)
+                        [by discharge given-the-degree-is-at-most-the-successor]
+                    }
+                  @p-is-nonzero-implies-the-rest |
+                    p != ZERO_POLY ->
+                    hasDegreeAtMost(p, succNat(k)) ->
+                    isAConstantTimesALinearProduct(p)
+                    [by discharge given-p-is-nonzero]
+                }
+              @conclusion-at-the-successor |
+                forall p: Poly;
+                  p != ZERO_POLY ->
+                  hasDegreeAtMost(p, succNat(k)) ->
+                  isAConstantTimesALinearProduct(p)
+                [by generalize generalize-p]
+            }
+          @the-field-is-closed-implies-the-successor-bound |
+            isAlgebraicallyClosed() ->
+            (forall p: Poly;
+               p != ZERO_POLY ->
+               hasDegreeAtMost(p, succNat(k)) ->
+               isAConstantTimesALinearProduct(p))
+            [by discharge given-the-field-is-closed]
+        }
+      @induction-step-at-k |
+        (isAlgebraicallyClosed() ->
+         (forall p: Poly;
+            p != ZERO_POLY -> hasDegreeAtMost(p, k) -> isAConstantTimesALinearProduct(p))) ->
+        (isAlgebraicallyClosed() ->
+         (forall p: Poly;
+            p != ZERO_POLY -> hasDegreeAtMost(p, succNat(k)) -> isAConstantTimesALinearProduct(p)))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (isAlgebraicallyClosed() ->
+       (forall p: Poly;
+          p != ZERO_POLY -> hasDegreeAtMost(p, k) -> isAConstantTimesALinearProduct(p))) ->
+      (isAlgebraicallyClosed() ->
+       (forall p: Poly;
+          p != ZERO_POLY -> hasDegreeAtMost(p, succNat(k)) -> isAConstantTimesALinearProduct(p)))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat;
+      isAlgebraicallyClosed() ->
+      (forall p: Poly; p != ZERO_POLY -> hasDegreeAtMost(p, n) -> isAConstantTimesALinearProduct(p))
+    [using instantiation inductionNat(
+      (fun k: Nat =>
+         isAlgebraicallyClosed() ->
+         (forall p: Poly;
+            p != ZERO_POLY -> hasDegreeAtMost(p, k) -> isAConstantTimesALinearProduct(p))))
+      base-case induction-step-for-all-k]
+qed
+
+// Over a field in which every nonconstant polynomial has a zero, a nonzero polynomial is a nonzero
+// constant times a product of linear factors, one for each root counted with multiplicity.
+theorem aPolynomialOverAnAlgebraicallyClosedFieldIsTheProductOfItsLinearFactors:
+  forall p: Poly; isAlgebraicallyClosed() -> p != ZERO_POLY -> isAConstantTimesALinearProduct(p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @given-the-field-is-closed |
+        assume isAlgebraicallyClosed() {
+          @the-field-is-closed |
+            isAlgebraicallyClosed()
+            [by hypothesis given-the-field-is-closed]
+          @given-p-is-nonzero |
+            assume p != ZERO_POLY {
+              @p-is-nonzero |
+                p != ZERO_POLY
+                [by hypothesis given-p-is-nonzero]
+              @the-degree-bound |
+                hasDegreeAtMost(p, degree(p))
+                [using specialize degreeBoundsTheCoefficients(p) p-is-nonzero]
+              @the-bound-at-the-degree |
+                forall q: Poly;
+                  q != ZERO_POLY ->
+                  hasDegreeAtMost(q, degree(p)) ->
+                  isAConstantTimesALinearProduct(q)
+                [using specialize aNonzeroPolynomialOfBoundedDegreeIsAConstantTimesALinearProduct(
+                  degree(p)) the-field-is-closed]
+              @conclusion-p-is-a-product |
+                isAConstantTimesALinearProduct(p)
+                [using specialize the-bound-at-the-degree(p) p-is-nonzero the-degree-bound]
+            }
+          @p-is-nonzero-implies-p-is-a-product |
+            p != ZERO_POLY -> isAConstantTimesALinearProduct(p)
+            [by discharge given-p-is-nonzero]
+        }
+      @the-field-is-closed-implies-the-rest |
+        isAlgebraicallyClosed() -> p != ZERO_POLY -> isAConstantTimesALinearProduct(p)
+        [by discharge given-the-field-is-closed]
+    }
+  @conclusion |
+    forall p: Poly; isAlgebraicallyClosed() -> p != ZERO_POLY -> isAConstantTimesALinearProduct(p)
+    [by generalize generalize-p]
+qed
