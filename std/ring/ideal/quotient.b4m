@@ -1,0 +1,611 @@
+// std/ring/ideal/quotient.b4m — the quotient ring R/I by a fixed ideal.
+//
+// The ideal `MODULUS` is a constant of this theory: the quotient is built for one ideal at a
+// time, and a consumer reaches another ideal through a model of this file. `Quot` is the sort of
+// classes, `cls(a)` is the class a + I, and the class map is onto with `cls(a) = cls(b)` exactly
+// when a - b lies in the ideal; the induced operations are given by their values on classes. These
+// are the construction axioms of the factor ring of std/ring/factor.b4m, and the model
+// `RingModIdealIsAFactorRing` sends that theory to this one, so its ring laws and its kernel
+// theorem transfer. The members of the ideal are the elements whose class is zero, and the class
+// of an element modulo a principal ideal is zero exactly when the generator divides it.
+
+theory ideal <<< "std/ring/ideal.b4m"
+theory factor <<< "std/ring/factor.b4m"
+theory ring <<< "std/ring.b4m"
+
+sort Ring = ideal.Ring
+sort Ideal = ideal.Ideal
+
+const ZERO = ideal.ZERO
+const ONE = ideal.ONE
+const TOP = ideal.TOP
+
+oper add = ideal.add
+oper mul = ideal.mul
+oper neg = ideal.neg
+oper principal = ideal.principal
+
+pred inIdeal = ideal.inIdeal
+pred isPrimeIdeal = ideal.isPrimeIdeal
+
+fact idealHasZero = ideal.idealHasZero
+fact addIsCommutative = ring.addIsCommutative
+fact aSumCancelsItsRightSummand = ring.aSumCancelsItsRightSummand
+fact idealClosedAdd = ideal.idealClosedAdd
+fact idealClosedNeg = ideal.idealClosedNeg
+fact idealClosedMul = ideal.idealClosedMul
+fact idealClosedMulRight = ideal.idealClosedMulRight
+fact anElementLiesInAPrincipalIdealExactlyWhenItIsAMultipleOfTheGenerator = ideal.anElementLiesInAPrincipalIdealExactlyWhenItIsAMultipleOfTheGenerator
+
+// The ideal the quotient is taken by, and its membership as a predicate of elements.
+
+const MODULUS: Ideal
+
+pred inModulus(a: Ring) iff inIdeal(a, MODULUS)
+
+// The classes of R modulo the ideal, and the operations on them.
+
+sort Quot
+
+oper cls(a: Ring) => Quot
+
+const ZERO_QUOT: Quot
+const ONE_QUOT: Quot
+
+oper addQuot(a: Quot, b: Quot) => Quot
+oper mulQuot(a: Quot, b: Quot) => Quot
+oper negQuot(a: Quot) => Quot
+
+axiom clsSurjective:
+  forall quotient_class: Quot; exists representative: Ring; quotient_class = cls(representative)
+
+axiom clsCongruent: forall a, b: Ring; cls(a) = cls(b) iff inModulus(add(a, neg(b)))
+
+axiom zeroQuotIsClsZero: ZERO_QUOT = cls(ZERO)
+
+axiom oneQuotIsClsOne: ONE_QUOT = cls(ONE)
+
+axiom addQuotHom: forall a, b: Ring; addQuot(cls(a), cls(b)) = cls(add(a, b))
+
+axiom mulQuotHom: forall a, b: Ring; mulQuot(cls(a), cls(b)) = cls(mul(a, b))
+
+axiom negQuotHom: forall a: Ring; negQuot(cls(a)) = cls(neg(a))
+
+// What this file proves:
+
+intheory anElementOfTheQuotientIsZeroExactlyWhenItLiesInTheIdeal
+intheory anElementOfTheQuotientByAPrincipalIdealIsZeroExactlyWhenTheGeneratorDividesIt
+intheory theQuotientByAnIdealIsFreeOfZeroDivisorsExactlyWhenTheIdealIsPrime
+
+// The ideal axioms of the factor theory, at the modulus.
+lemma theModulusHasZero: inModulus(ZERO)
+proof
+  @membership-unfolds |
+    inModulus(ZERO) iff inIdeal(ZERO, MODULUS)
+    [using specialize definition(inModulus)(ZERO)]
+  @zero-in |
+    inIdeal(ZERO, MODULUS)
+    [using specialize idealHasZero(MODULUS)]
+  @conclusion |
+    inModulus(ZERO)
+    [using tautology membership-unfolds zero-in]
+qed
+
+lemma theModulusIsClosedUnderAddition:
+  forall a, b: Ring; inModulus(a) -> inModulus(b) -> inModulus(add(a, b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfolded-a |
+            inModulus(a) iff inIdeal(a, MODULUS)
+            [using specialize definition(inModulus)(a)]
+          @unfolded-b |
+            inModulus(b) iff inIdeal(b, MODULUS)
+            [using specialize definition(inModulus)(b)]
+          @unfolded-sum |
+            inModulus(add(a, b)) iff inIdeal(add(a, b), MODULUS)
+            [using specialize definition(inModulus)(add(a, b))]
+          @sum-in |
+            inIdeal(a, MODULUS) -> inIdeal(b, MODULUS) -> inIdeal(add(a, b), MODULUS)
+            [using specialize idealClosedAdd(MODULUS, a, b)]
+          @conclusion-closed |
+            inModulus(a) -> inModulus(b) -> inModulus(add(a, b))
+            [using tautology unfolded-a unfolded-b unfolded-sum sum-in]
+        }
+      @discharge-b |
+        forall b: Ring; inModulus(a) -> inModulus(b) -> inModulus(add(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; inModulus(a) -> inModulus(b) -> inModulus(add(a, b))
+    [by generalize generalize-a]
+qed
+
+lemma theModulusIsClosedUnderNegation: forall a: Ring; inModulus(a) -> inModulus(neg(a))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @unfolded-a |
+        inModulus(a) iff inIdeal(a, MODULUS)
+        [using specialize definition(inModulus)(a)]
+      @unfolded-negation |
+        inModulus(neg(a)) iff inIdeal(neg(a), MODULUS)
+        [using specialize definition(inModulus)(neg(a))]
+      @negation-in |
+        inIdeal(a, MODULUS) -> inIdeal(neg(a), MODULUS)
+        [using specialize idealClosedNeg(MODULUS, a)]
+      @conclusion-closed |
+        inModulus(a) -> inModulus(neg(a))
+        [using tautology unfolded-a unfolded-negation negation-in]
+    }
+  @conclusion |
+    forall a: Ring; inModulus(a) -> inModulus(neg(a))
+    [by generalize generalize-a]
+qed
+
+lemma theModulusAbsorbsOnTheRight: forall a, b: Ring; inModulus(a) -> inModulus(mul(a, b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfolded-a |
+            inModulus(a) iff inIdeal(a, MODULUS)
+            [using specialize definition(inModulus)(a)]
+          @unfolded-product |
+            inModulus(mul(a, b)) iff inIdeal(mul(a, b), MODULUS)
+            [using specialize definition(inModulus)(mul(a, b))]
+          @product-in |
+            inIdeal(a, MODULUS) -> inIdeal(mul(a, b), MODULUS)
+            [using specialize idealClosedMulRight(MODULUS, a, b)]
+          @conclusion-absorbs |
+            inModulus(a) -> inModulus(mul(a, b))
+            [using tautology unfolded-a unfolded-product product-in]
+        }
+      @discharge-b |
+        forall b: Ring; inModulus(a) -> inModulus(mul(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; inModulus(a) -> inModulus(mul(a, b))
+    [by generalize generalize-a]
+qed
+
+lemma theModulusAbsorbsOnTheLeft: forall a, b: Ring; inModulus(a) -> inModulus(mul(b, a))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfolded-a |
+            inModulus(a) iff inIdeal(a, MODULUS)
+            [using specialize definition(inModulus)(a)]
+          @unfolded-product |
+            inModulus(mul(b, a)) iff inIdeal(mul(b, a), MODULUS)
+            [using specialize definition(inModulus)(mul(b, a))]
+          @product-in |
+            inIdeal(a, MODULUS) -> inIdeal(mul(b, a), MODULUS)
+            [using specialize idealClosedMul(MODULUS, b, a)]
+          @conclusion-absorbs |
+            inModulus(a) -> inModulus(mul(b, a))
+            [using tautology unfolded-a unfolded-product product-in]
+        }
+      @discharge-b |
+        forall b: Ring; inModulus(a) -> inModulus(mul(b, a))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; inModulus(a) -> inModulus(mul(b, a))
+    [by generalize generalize-a]
+qed
+
+// The factor group structure of the additive group modulo the modulus.
+lemma theModulusIsNormal: forall a, b: Ring; inModulus(b) -> inModulus(add(add(a, b), neg(a)))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @sum-commutes |
+            add(a, b) = add(b, a)
+            [using specialize addIsCommutative(a, b)]
+          @summand-cancels |
+            add(add(b, a), neg(a)) = b
+            [using specialize aSumCancelsItsRightSummand(b, a)]
+          @conjugate-is-b |
+            add(add(a, b), neg(a)) = b
+            [using chain sum-commutes summand-cancels]
+          @given-b-in-ideal |
+            assume inModulus(b) {
+              @b-in-ideal |
+                inModulus(b)
+                [by hypothesis given-b-in-ideal]
+              @conclusion-conjugate-in-ideal |
+                inModulus(add(add(a, b), neg(a)))
+                [by rewrite conjugate-is-b b-in-ideal]
+            }
+          @b-in-ideal-implies-conjugate-in-ideal |
+            inModulus(b) -> inModulus(add(add(a, b), neg(a)))
+            [by discharge given-b-in-ideal]
+        }
+      @discharge-b |
+        forall b: Ring; inModulus(b) -> inModulus(add(add(a, b), neg(a)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; inModulus(b) -> inModulus(add(add(a, b), neg(a)))
+    [by generalize generalize-a]
+qed
+
+// The congruence of b and a is that b - a is in I, and b - a is -a + b.
+lemma theClassesAreEqualExactlyWhenTheNegatedFirstPlusSecondIsInTheModulus:
+  forall a, b: Ring; cls(a) = cls(b) iff inModulus(add(neg(a), b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @congruence-at-b-a |
+            cls(b) = cls(a) iff inModulus(add(b, neg(a)))
+            [using specialize clsCongruent(b, a)]
+          @sum-commutes |
+            add(b, neg(a)) = add(neg(a), b)
+            [using specialize addIsCommutative(b, neg(a))]
+          @congruence-commuted |
+            cls(b) = cls(a) iff inModulus(add(neg(a), b))
+            [by rewrite sum-commutes congruence-at-b-a]
+          @given-a-class-is-b-class |
+            assume cls(a) = cls(b) {
+              @a-class-is-b-class |
+                cls(a) = cls(b)
+                [by hypothesis given-a-class-is-b-class]
+              @conclusion-b-class-is-a-class-flipped |
+                cls(b) = cls(a)
+                [by symmetry a-class-is-b-class]
+            }
+          @a-class-is-b-class-implies-flipped |
+            cls(a) = cls(b) -> cls(b) = cls(a)
+            [by discharge given-a-class-is-b-class]
+          @given-b-class-is-a-class |
+            assume cls(b) = cls(a) {
+              @b-class-is-a-class |
+                cls(b) = cls(a)
+                [by hypothesis given-b-class-is-a-class]
+              @conclusion-a-class-is-b-class-flipped |
+                cls(a) = cls(b)
+                [by symmetry b-class-is-a-class]
+            }
+          @b-class-is-a-class-implies-flipped |
+            cls(b) = cls(a) -> cls(a) = cls(b)
+            [by discharge given-b-class-is-a-class]
+          @conclusion-congruence-at-a-b |
+            cls(a) = cls(b) iff inModulus(add(neg(a), b))
+            [using tautology congruence-commuted a-class-is-b-class-implies-flipped
+              b-class-is-a-class-implies-flipped]
+        }
+      @discharge-b |
+        forall b: Ring; cls(a) = cls(b) iff inModulus(add(neg(a), b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; cls(a) = cls(b) iff inModulus(add(neg(a), b))
+    [by generalize generalize-a]
+qed
+
+// The factor ring of the ring by the modulus.
+model RingModIdealIsAFactorRing {
+  factor.inIdeal: inModulus
+  factor.Quot: Quot
+  factor.cls: cls
+  factor.ZERO_QUOT: ZERO_QUOT
+  factor.ONE_QUOT: ONE_QUOT
+  factor.addQuot: addQuot
+  factor.mulQuot: mulQuot
+  factor.negQuot: negQuot
+  factor.idealHasZero <- theModulusHasZero
+  factor.idealClosedUnderAdd <- theModulusIsClosedUnderAddition
+  factor.idealClosedUnderNeg <- theModulusIsClosedUnderNegation
+  factor.idealAbsorbsRight <- theModulusAbsorbsOnTheRight
+  factor.idealAbsorbsLeft <- theModulusAbsorbsOnTheLeft
+  factor.RModIIsAFactorGroup@group_factor.nIsNormal <- theModulusIsNormal
+  factor.RModIIsAFactorGroup@group_factor.clsCongruent <- theClassesAreEqualExactlyWhenTheNegatedFirstPlusSecondIsInTheModulus
+  factor.clsSurjective <- clsSurjective
+  factor.clsCongruent <- clsCongruent
+  factor.zeroQuotIsClsZero <- zeroQuotIsClsZero
+  factor.oneQuotIsClsOne <- oneQuotIsClsOne
+  factor.addQuotHom <- addQuotHom
+  factor.mulQuotHom <- mulQuotHom
+  factor.negQuotHom <- negQuotHom
+}
+
+// A class is zero exactly when its element is in the ideal.
+theorem anElementOfTheQuotientIsZeroExactlyWhenItLiesInTheIdeal:
+  forall a: Ring; cls(a) = ZERO_QUOT iff inIdeal(a, MODULUS)
+proof
+  @kernel-is-the-modulus |
+    forall a: Ring; cls(a) = ZERO_QUOT iff inModulus(a)
+    [using model(RingModIdealIsAFactorRing) factor.clsKernelIsTheIdeal]
+  @generalize-a |
+    fix a: Ring {
+      @kernel-at-a |
+        cls(a) = ZERO_QUOT iff inModulus(a)
+        [using specialize kernel-is-the-modulus(a)]
+      @membership-unfolds |
+        inModulus(a) iff inIdeal(a, MODULUS)
+        [using specialize definition(inModulus)(a)]
+      @conclusion-kernel |
+        cls(a) = ZERO_QUOT iff inIdeal(a, MODULUS)
+        [using tautology kernel-at-a membership-unfolds]
+    }
+  @conclusion |
+    forall a: Ring; cls(a) = ZERO_QUOT iff inIdeal(a, MODULUS)
+    [by generalize generalize-a]
+qed
+
+// The ideal is the principal ideal of the generator, whose members are its multiples.
+theorem anElementOfTheQuotientByAPrincipalIdealIsZeroExactlyWhenTheGeneratorDividesIt:
+  forall a: Ring;
+    MODULUS = principal(a) -> forall b: Ring; cls(b) = ZERO_QUOT iff (exists c: Ring; b = mul(a, c))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @given-principal |
+        assume MODULUS = principal(a) {
+          @modulus-is-principal |
+            MODULUS = principal(a)
+            [by hypothesis given-principal]
+          @generalize-b |
+            fix b: Ring {
+              @kernel |
+                cls(b) = ZERO_QUOT iff inIdeal(b, MODULUS)
+                [using specialize anElementOfTheQuotientIsZeroExactlyWhenItLiesInTheIdeal(b)]
+              @in-principal |
+                inIdeal(b, principal(a)) iff (exists c: Ring; b = mul(a, c))
+                [using specialize anElementLiesInAPrincipalIdealExactlyWhenItIsAMultipleOfTheGenerator(
+                  a, b)]
+              @kernel-principal |
+                cls(b) = ZERO_QUOT iff inIdeal(b, principal(a))
+                [by rewrite modulus-is-principal kernel]
+              @conclusion-zero-iff-multiple |
+                cls(b) = ZERO_QUOT iff (exists c: Ring; b = mul(a, c))
+                [using tautology kernel-principal in-principal]
+            }
+          @discharge-b |
+            forall b: Ring; cls(b) = ZERO_QUOT iff (exists c: Ring; b = mul(a, c))
+            [by generalize generalize-b]
+        }
+      @principal-implies-zero-iff-multiple |
+        MODULUS = principal(a) ->
+        forall b: Ring; cls(b) = ZERO_QUOT iff (exists c: Ring; b = mul(a, c))
+        [by discharge given-principal]
+    }
+  @conclusion |
+    forall a: Ring;
+      MODULUS = principal(a) ->
+      forall b: Ring; cls(b) = ZERO_QUOT iff (exists c: Ring; b = mul(a, c))
+    [by generalize generalize-a]
+qed
+
+// Classes are classes of elements, the class of a product is the product of classes, and a class
+// is zero exactly when its element is in the ideal.
+lemma theFactorPropertyOfTheIdealIsTheFactorPropertyOfTheClasses:
+  (forall a, b: Ring;
+     inIdeal(mul(a, b), MODULUS) -> (inIdeal(a, MODULUS) or inIdeal(b, MODULUS))) iff
+  (forall first_class, second_class: Quot;
+     mulQuot(first_class, second_class) = ZERO_QUOT ->
+     (first_class = ZERO_QUOT or second_class = ZERO_QUOT))
+proof
+  @kernel |
+    forall a: Ring; cls(a) = ZERO_QUOT iff inIdeal(a, MODULUS)
+    [by cite anElementOfTheQuotientIsZeroExactlyWhenItLiesInTheIdeal]
+  @product-class |
+    forall a, b: Ring; mulQuot(cls(a), cls(b)) = cls(mul(a, b))
+    [by cite mulQuotHom]
+  @onto |
+    forall quotient_class: Quot; exists representative: Ring; quotient_class = cls(representative)
+    [by cite clsSurjective]
+  @given-ideal-form |
+    assume forall a, b: Ring;
+        inIdeal(mul(a, b), MODULUS) -> (inIdeal(a, MODULUS) or inIdeal(b, MODULUS)) {
+      @ideal-form |
+        forall a, b: Ring;
+          inIdeal(mul(a, b), MODULUS) -> (inIdeal(a, MODULUS) or inIdeal(b, MODULUS))
+        [by hypothesis given-ideal-form]
+      @generalize-first-class |
+        fix first_class: Quot {
+          @generalize-second-class |
+            fix second_class: Quot {
+              @given-product-is-zero |
+                assume mulQuot(first_class, second_class) = ZERO_QUOT {
+                  @product-is-zero |
+                    mulQuot(first_class, second_class) = ZERO_QUOT
+                    [by hypothesis given-product-is-zero]
+                  @first-representative-exists |
+                    exists a: Ring; first_class = cls(a)
+                    [using specialize onto(first_class)]
+                  @with-first-representative-a |
+                    unpack a: Ring from first-representative-exists {
+                      @first-is-class-a |
+                        first_class = cls(a)
+                        [by hypothesis with-first-representative-a]
+                      @second-representative-exists |
+                        exists b: Ring; second_class = cls(b)
+                        [using specialize onto(second_class)]
+                      @with-second-representative-b |
+                        unpack b: Ring from second-representative-exists {
+                          @second-is-class-b |
+                            second_class = cls(b)
+                            [by hypothesis with-second-representative-b]
+                          @first-class-is-class-a-in-product |
+                            mulQuot(cls(a), second_class) = ZERO_QUOT
+                            [by rewrite first-is-class-a product-is-zero]
+                          @classes-multiply-to-zero |
+                            mulQuot(cls(a), cls(b)) = ZERO_QUOT
+                            [by rewrite second-is-class-b first-class-is-class-a-in-product]
+                          @product-class-at-a-b |
+                            mulQuot(cls(a), cls(b)) = cls(mul(a, b))
+                            [using specialize product-class(a, b)]
+                          @class-product-is-zero |
+                            cls(mul(a, b)) = ZERO_QUOT
+                            [by rewrite product-class-at-a-b classes-multiply-to-zero]
+                          @kernel-at-product |
+                            cls(mul(a, b)) = ZERO_QUOT iff inIdeal(mul(a, b), MODULUS)
+                            [using specialize kernel(mul(a, b))]
+                          @kernel-at-a |
+                            cls(a) = ZERO_QUOT iff inIdeal(a, MODULUS)
+                            [using specialize kernel(a)]
+                          @kernel-at-b |
+                            cls(b) = ZERO_QUOT iff inIdeal(b, MODULUS)
+                            [using specialize kernel(b)]
+                          @product-in |
+                            inIdeal(mul(a, b), MODULUS)
+                            [using tautology kernel-at-product class-product-is-zero]
+                          @factor-in |
+                            inIdeal(a, MODULUS) or inIdeal(b, MODULUS)
+                            [using specialize ideal-form(a, b) product-in]
+                          @classes-factor |
+                            cls(a) = ZERO_QUOT or cls(b) = ZERO_QUOT
+                            [using tautology kernel-at-a kernel-at-b factor-in]
+                          @first-class-factor |
+                            first_class = ZERO_QUOT or cls(b) = ZERO_QUOT
+                            [by rewrite first-is-class-a classes-factor]
+                          @conclusion-class-factor |
+                            first_class = ZERO_QUOT or second_class = ZERO_QUOT
+                            [by rewrite second-is-class-b first-class-factor]
+                        }
+                      @conclusion-class-factor-under-b |
+                        first_class = ZERO_QUOT or second_class = ZERO_QUOT
+                        [by unpacked with-second-representative-b]
+                    }
+                  @conclusion-class-factor-under-a |
+                    first_class = ZERO_QUOT or second_class = ZERO_QUOT
+                    [by unpacked with-first-representative-a]
+                }
+              @product-zero-implies-class-factor |
+                mulQuot(first_class, second_class) = ZERO_QUOT ->
+                (first_class = ZERO_QUOT or second_class = ZERO_QUOT)
+                [by discharge given-product-is-zero]
+            }
+          @discharge-second-class |
+            forall second_class: Quot;
+              mulQuot(first_class, second_class) = ZERO_QUOT ->
+              (first_class = ZERO_QUOT or second_class = ZERO_QUOT)
+            [by generalize generalize-second-class]
+        }
+      @conclusion-class-form |
+        forall first_class, second_class: Quot;
+          mulQuot(first_class, second_class) = ZERO_QUOT ->
+          (first_class = ZERO_QUOT or second_class = ZERO_QUOT)
+        [by generalize generalize-first-class]
+    }
+  @ideal-form-implies-class-form |
+    (forall a, b: Ring;
+       inIdeal(mul(a, b), MODULUS) -> (inIdeal(a, MODULUS) or inIdeal(b, MODULUS))) ->
+    (forall first_class, second_class: Quot;
+       mulQuot(first_class, second_class) = ZERO_QUOT ->
+       (first_class = ZERO_QUOT or second_class = ZERO_QUOT))
+    [by discharge given-ideal-form]
+  @given-class-form |
+    assume forall first_class, second_class: Quot;
+        mulQuot(first_class, second_class) = ZERO_QUOT ->
+        (first_class = ZERO_QUOT or second_class = ZERO_QUOT) {
+      @class-form |
+        forall first_class, second_class: Quot;
+          mulQuot(first_class, second_class) = ZERO_QUOT ->
+          (first_class = ZERO_QUOT or second_class = ZERO_QUOT)
+        [by hypothesis given-class-form]
+      @generalize-a2 |
+        fix a2: Ring {
+          @generalize-b2 |
+            fix b2: Ring {
+              @given-product-in |
+                assume inIdeal(mul(a2, b2), MODULUS) {
+                  @product-in |
+                    inIdeal(mul(a2, b2), MODULUS)
+                    [by hypothesis given-product-in]
+                  @kernel-at-product |
+                    cls(mul(a2, b2)) = ZERO_QUOT iff inIdeal(mul(a2, b2), MODULUS)
+                    [using specialize kernel(mul(a2, b2))]
+                  @kernel-at-a |
+                    cls(a2) = ZERO_QUOT iff inIdeal(a2, MODULUS)
+                    [using specialize kernel(a2)]
+                  @kernel-at-b |
+                    cls(b2) = ZERO_QUOT iff inIdeal(b2, MODULUS)
+                    [using specialize kernel(b2)]
+                  @product-class-at-a-b |
+                    mulQuot(cls(a2), cls(b2)) = cls(mul(a2, b2))
+                    [using specialize product-class(a2, b2)]
+                  @class-product-is-zero |
+                    cls(mul(a2, b2)) = ZERO_QUOT
+                    [using tautology kernel-at-product product-in]
+                  @classes-multiply-to-zero |
+                    mulQuot(cls(a2), cls(b2)) = ZERO_QUOT
+                    [by rewrite product-class-at-a-b class-product-is-zero]
+                  @classes-factor |
+                    cls(a2) = ZERO_QUOT or cls(b2) = ZERO_QUOT
+                    [using specialize class-form(cls(a2), cls(b2)) classes-multiply-to-zero]
+                  @conclusion-factor-in |
+                    inIdeal(a2, MODULUS) or inIdeal(b2, MODULUS)
+                    [using tautology kernel-at-a kernel-at-b classes-factor]
+                }
+              @product-in-implies-factor-in |
+                inIdeal(mul(a2, b2), MODULUS) -> (inIdeal(a2, MODULUS) or inIdeal(b2, MODULUS))
+                [by discharge given-product-in]
+            }
+          @discharge-b2 |
+            forall b2: Ring;
+              inIdeal(mul(a2, b2), MODULUS) -> (inIdeal(a2, MODULUS) or inIdeal(b2, MODULUS))
+            [by generalize generalize-b2]
+        }
+      @conclusion-ideal-form |
+        forall a2, b2: Ring;
+          inIdeal(mul(a2, b2), MODULUS) -> (inIdeal(a2, MODULUS) or inIdeal(b2, MODULUS))
+        [by generalize generalize-a2]
+    }
+  @class-form-implies-ideal-form |
+    (forall first_class, second_class: Quot;
+       mulQuot(first_class, second_class) = ZERO_QUOT ->
+       (first_class = ZERO_QUOT or second_class = ZERO_QUOT)) ->
+    (forall a2, b2: Ring;
+       inIdeal(mul(a2, b2), MODULUS) -> (inIdeal(a2, MODULUS) or inIdeal(b2, MODULUS)))
+    [by discharge given-class-form]
+  @conclusion |
+    (forall a2, b2: Ring;
+       inIdeal(mul(a2, b2), MODULUS) -> (inIdeal(a2, MODULUS) or inIdeal(b2, MODULUS))) iff
+    (forall first_class, second_class: Quot;
+       mulQuot(first_class, second_class) = ZERO_QUOT ->
+       (first_class = ZERO_QUOT or second_class = ZERO_QUOT))
+    [by make_equivalence ideal-form-implies-class-form class-form-implies-ideal-form]
+qed
+
+// The ideal is prime when it is proper and has the factor property, which is the class form.
+theorem theQuotientByAnIdealIsFreeOfZeroDivisorsExactlyWhenTheIdealIsPrime:
+  isPrimeIdeal(MODULUS) iff
+  (MODULUS != TOP and
+   (forall first_class, second_class: Quot;
+      mulQuot(first_class, second_class) = ZERO_QUOT ->
+      (first_class = ZERO_QUOT or second_class = ZERO_QUOT)))
+proof
+  @prime-iff |
+    isPrimeIdeal(MODULUS) iff
+    (MODULUS != TOP and
+     (forall a, b: Ring;
+        inIdeal(mul(a, b), MODULUS) -> (inIdeal(a, MODULUS) or inIdeal(b, MODULUS))))
+    [using specialize definition(isPrimeIdeal)(MODULUS)]
+  @factor-forms |
+    (forall a, b: Ring;
+       inIdeal(mul(a, b), MODULUS) -> (inIdeal(a, MODULUS) or inIdeal(b, MODULUS))) iff
+    (forall first_class, second_class: Quot;
+       mulQuot(first_class, second_class) = ZERO_QUOT ->
+       (first_class = ZERO_QUOT or second_class = ZERO_QUOT))
+    [by cite theFactorPropertyOfTheIdealIsTheFactorPropertyOfTheClasses]
+  @conclusion |
+    isPrimeIdeal(MODULUS) iff
+    (MODULUS != TOP and
+     (forall first_class, second_class: Quot;
+        mulQuot(first_class, second_class) = ZERO_QUOT ->
+        (first_class = ZERO_QUOT or second_class = ZERO_QUOT)))
+    [using tautology prime-iff factor-forms]
+qed
