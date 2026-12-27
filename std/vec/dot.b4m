@@ -1,0 +1,942 @@
+// std/vec/dot.b4m — the DOT PRODUCT of two vectors that carry their length: the sum of the
+// products of their entries.
+//
+// The sum of the first k entries of a scalar sequence is defined by recursion on k, so it is
+// total. The dot product is guarded on equal lengths; it reads the entries through sequences that
+// follow the two vectors (agree with their entries below their lengths), so no entry past the end
+// is read. The sum of the entries, and so the dot product, does not depend on the sequence chosen.
+
+theory vec <<< "std/vec.b4m"
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Scalar = ring.Ring
+sort ScalarSeq = vec.ScalarSeq
+sort Vec = vec.Vec
+
+const ZERO = peano.ZERO
+const ZERO_SCALAR = ring.ZERO
+
+oper succ = peano.succ
+oper prev = peano.prev
+oper addScalar = ring.add
+oper mulScalar = ring.mul
+oper atScalarSeq = vec.atScalarSeq
+oper len = vec.len
+oper entry = vec.entry
+
+pred lessThan = peano.lessThan
+
+fact succNotZero = peano.succNotZero
+fact prevOfSuccIsIdentity = peano.prevOfSuccIsIdentity
+fact lessThanSuccRight = peano.lessThanSuccRight
+fact lessThanSelf = peano.lessThanSelf
+fact coefficientsWithPrescribedEntriesExist = vec.coefficientsWithPrescribedEntriesExist
+fact aSequenceFollowsAVec = vec.aSequenceFollowsAVec
+fact mulIsCommutative = commutative.mulIsCommutative
+
+macro dotSums(v, w, dot_value) =
+  (forall first_seq, second_seq, product_seq: ScalarSeq;
+     (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+     (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+     (forall i: Nat;
+        atScalarSeq(product_seq, i) =
+          mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+     dot_value = sumTo(len(v), product_seq))
+
+// What this file proves:
+
+intheory sumOfNoEntriesIsZero
+intheory aSumGainsTheEntryAtASuccessor
+intheory sumsOfAgreeingSequencesAgree
+intheory aDotProductIsTheSumOfTheProducts
+intheory dotIsCommutative
+
+// The sum of the first k entries of a sequence: s₀ + ⋯ + s₍ₖ₋₁₎, and zero for k = 0.
+
+oper sumTo(k: Nat, s: ScalarSeq) => Scalar:
+  sumTo(ZERO, s) = ZERO_SCALAR;
+  sumTo(k, s) = addScalar(sumTo(prev(k), s), atScalarSeq(s, prev(k))) when k != ZERO.
+  termination(peano): _, {sumToIsGrounded, sumToGrounded}
+
+// The recursion descends by one on k; the sequence rides along.
+lemma sumToIsGrounded: forall k: Nat; forall s: ScalarSeq; k != ZERO -> sumToGrounded(k)
+proof
+  @grounded-iff-the-predecessor-is-grounded |
+    forall k: Nat; sumToGrounded(k) iff (sumToGrounded(prev(k)) or prev(k) = ZERO)
+    [by definition sumToGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO -> sumToGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => sumToGrounded(index)))
+      grounded-iff-the-predecessor-is-grounded]
+  @generalize-k |
+    fix k: Nat {
+      @generalize-s |
+        fix s: ScalarSeq {
+          @conclusion-grounded-at-k |
+            k != ZERO -> sumToGrounded(k)
+            [by apply_at(k) grounded]
+        }
+      @discharge-s |
+        forall s: ScalarSeq; k != ZERO -> sumToGrounded(k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall k: Nat; forall s: ScalarSeq; k != ZERO -> sumToGrounded(k)
+    [by generalize generalize-k]
+qed
+
+// The sum of no entries is zero.
+theorem sumOfNoEntriesIsZero: forall s: ScalarSeq; sumTo(ZERO, s) = ZERO_SCALAR
+proof
+  @conclusion |
+    forall s: ScalarSeq; sumTo(ZERO, s) = ZERO_SCALAR
+    [by definition(0) sumTo]
+qed
+
+// One more entry adds itself: the sum of k + 1 entries is the sum of k plus the entry at k.
+theorem aSumGainsTheEntryAtASuccessor:
+  forall s: ScalarSeq; forall k: Nat; sumTo(succ(k), s) = addScalar(sumTo(k, s), atScalarSeq(s, k))
+proof
+  @the-recursive-clause |
+    forall k: Nat; forall s: ScalarSeq;
+      k != ZERO -> sumTo(k, s) = addScalar(sumTo(prev(k), s), atScalarSeq(s, prev(k)))
+    [by definition(1) sumTo]
+  @generalize-s |
+    fix s: ScalarSeq {
+      @generalize-k |
+        fix k: Nat {
+          @the-successor-is-nonzero |
+            succ(k) != ZERO
+            [using specialize succNotZero(k)]
+          @the-clause-at-the-successor |
+            succ(k) != ZERO ->
+            sumTo(succ(k), s) = addScalar(sumTo(prev(succ(k)), s), atScalarSeq(s, prev(succ(k))))
+            [by apply_at(succ(k), s) the-recursive-clause]
+          @the-sum-unfolds |
+            sumTo(succ(k), s) = addScalar(sumTo(prev(succ(k)), s), atScalarSeq(s, prev(succ(k))))
+            [by modus_ponens the-clause-at-the-successor the-successor-is-nonzero]
+          @the-predecessor-of-the-successor-is-k |
+            prev(succ(k)) = k
+            [using specialize prevOfSuccIsIdentity(k)]
+          @conclusion-one-more-entry |
+            sumTo(succ(k), s) = addScalar(sumTo(k, s), atScalarSeq(s, k))
+            [by rewrite the-predecessor-of-the-successor-is-k the-sum-unfolds]
+        }
+      @discharge-k |
+        forall k: Nat; sumTo(succ(k), s) = addScalar(sumTo(k, s), atScalarSeq(s, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: ScalarSeq; forall k: Nat;
+      sumTo(succ(k), s) = addScalar(sumTo(k, s), atScalarSeq(s, k))
+    [by generalize generalize-s]
+qed
+
+// Sequences that agree below k have the same sum of the first k entries; induction on k.
+theorem sumsOfAgreeingSequencesAgree:
+  forall s: ScalarSeq; forall t: ScalarSeq; forall k: Nat;
+    (forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+    sumTo(k, t) = sumTo(k, s)
+proof
+  @generalize-s |
+    fix s: ScalarSeq {
+      @generalize-t |
+        fix t: ScalarSeq {
+          @the-empty-sums-agree |
+            sumTo(ZERO, t) = sumTo(ZERO, s)
+            [using simplify sumOfNoEntriesIsZero]
+          @base-case |
+            (forall i: Nat; lessThan(i, ZERO) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+            sumTo(ZERO, t) = sumTo(ZERO, s)
+            [using tautology the-empty-sums-agree]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume ((forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+                   sumTo(k, t) = sumTo(k, s)) {
+                  @inductive-hypothesis |
+                    (forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+                    sumTo(k, t) = sumTo(k, s)
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-the-sequences-agree-below-the-successor |
+                    assume (forall i: Nat;
+                         lessThan(i, succ(k)) -> atScalarSeq(t, i) = atScalarSeq(s, i)) {
+                      @the-sequences-agree-below-the-successor |
+                        forall i: Nat; lessThan(i, succ(k)) -> atScalarSeq(t, i) = atScalarSeq(s, i)
+                        [by hypothesis given-the-sequences-agree-below-the-successor]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-is-below-k |
+                            assume lessThan(i, k) {
+                              @i-is-below-k |
+                                lessThan(i, k)
+                                [by hypothesis given-i-is-below-k]
+                              @i-is-below-the-successor |
+                                lessThan(i, succ(k))
+                                [using specialize lessThanSuccRight(i, k) i-is-below-k]
+                              @conclusion-the-sequences-agree-at-i |
+                                atScalarSeq(t, i) = atScalarSeq(s, i)
+                                [using specialize the-sequences-agree-below-the-successor(i)
+                                  i-is-below-the-successor]
+                            }
+                          @i-is-below-k-implies-the-sequences-agree-at-i |
+                            lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)
+                            [by discharge given-i-is-below-k]
+                        }
+                      @the-sequences-agree-below-k |
+                        forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)
+                        [by generalize generalize-i]
+                      @the-sums-agree-at-k |
+                        sumTo(k, t) = sumTo(k, s)
+                        [using specialize inductive-hypothesis the-sequences-agree-below-k]
+                      @k-is-below-the-successor |
+                        lessThan(k, succ(k))
+                        [using specialize lessThanSelf(k)]
+                      @the-entries-agree-at-k |
+                        atScalarSeq(t, k) = atScalarSeq(s, k)
+                        [using specialize the-sequences-agree-below-the-successor(k)
+                          k-is-below-the-successor]
+                      @the-first-sum-gains-an-entry |
+                        sumTo(succ(k), t) = addScalar(sumTo(k, t), atScalarSeq(t, k))
+                        [using specialize aSumGainsTheEntryAtASuccessor(t, k)]
+                      @the-second-sum-gains-an-entry |
+                        sumTo(succ(k), s) = addScalar(sumTo(k, s), atScalarSeq(s, k))
+                        [using specialize aSumGainsTheEntryAtASuccessor(s, k)]
+                      @conclusion-the-sums-agree-at-the-successor |
+                        sumTo(succ(k), t) = sumTo(succ(k), s)
+                        [using simplify the-first-sum-gains-an-entry the-second-sum-gains-an-entry
+                          the-sums-agree-at-k the-entries-agree-at-k]
+                    }
+                  @the-sequences-agree-below-the-successor-implies-the-sums-agree |
+                    (forall i: Nat;
+                       lessThan(i, succ(k)) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+                    sumTo(succ(k), t) = sumTo(succ(k), s)
+                    [by discharge given-the-sequences-agree-below-the-successor]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+                 sumTo(k, t) = sumTo(k, s)) ->
+                (forall i: Nat; lessThan(i, succ(k)) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+                sumTo(succ(k), t) = sumTo(succ(k), s)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+               sumTo(k, t) = sumTo(k, s)) ->
+              (forall i: Nat; lessThan(i, succ(k)) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+              sumTo(succ(k), t) = sumTo(succ(k), s)
+            [by generalize induction-step]
+          @conclusion-every-k |
+            forall k: Nat;
+              (forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+              sumTo(k, t) = sumTo(k, s)
+            [using instantiation peano.induction(
+              (fun k: Nat =>
+                 (forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+                 sumTo(k, t) = sumTo(k, s))) base-case induction-step-for-all-k]
+        }
+      @discharge-t |
+        forall t: ScalarSeq; forall k: Nat;
+          (forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+          sumTo(k, t) = sumTo(k, s)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s: ScalarSeq; forall t: ScalarSeq; forall k: Nat;
+      (forall i: Nat; lessThan(i, k) -> atScalarSeq(t, i) = atScalarSeq(s, i)) ->
+      sumTo(k, t) = sumTo(k, s)
+    [by generalize generalize-s]
+qed
+
+// The dot product reads the entries through sequences that follow the two vectors, and sums the
+// entrywise products over the common length.
+
+oper dot(v: Vec, w: Vec) => Scalar requires len(v) = len(w):
+  forall first_seq, second_seq, product_seq: ScalarSeq;
+      (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+      (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+      (forall i: Nat;
+         atScalarSeq(product_seq, i) =
+           mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+      dot(v, w) = sumTo(len(v), product_seq).
+  existence: aDotProductExists,
+  uniqueness: aDotProductIsUnique
+
+// A dot product exists: follow both vectors by sequences, take the sequence of the products of
+// their entries, and sum its first entries; any other following sequences agree with these below
+// the length, so they give the same sum.
+lemma aDotProductExists:
+  forall v, w: Vec;
+    len(v) = len(w) ->
+    exists the_dot: Scalar;
+      (forall first_seq, second_seq, product_seq: ScalarSeq;
+         (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+         (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+         (forall i: Nat;
+            atScalarSeq(product_seq, i) =
+              mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+         the_dot = sumTo(len(v), product_seq))
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @given-the-lengths-agree |
+            assume len(v) = len(w) {
+              @the-lengths-agree |
+                len(v) = len(w)
+                [by hypothesis given-the-lengths-agree]
+              @a-sequence-following-v-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+                [using specialize aSequenceFollowsAVec(v)]
+              @a-sequence-following-w-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  lessThan(i, len(w)) -> atScalarSeq(s, i) = entry(w, i)
+                [using specialize aSequenceFollowsAVec(w)]
+              @with-v-sequence-v-sequence |
+                unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                  @v-sequence-follows-v |
+                    forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(v_seq, i) = entry(v, i)
+                    [by hypothesis with-v-sequence-v-sequence]
+                  @with-w-sequence-w-sequence |
+                    unpack w_seq: ScalarSeq from a-sequence-following-w-exists {
+                      @w-sequence-follows-w |
+                        forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(w_seq, i) = entry(w, i)
+                        [by hypothesis with-w-sequence-w-sequence]
+                      @the-product-sequence-exists |
+                        exists s: ScalarSeq; forall i: Nat;
+                          atScalarSeq(s, i) =
+                            mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                        [using instantiation coefficientsWithPrescribedEntriesExist(
+                          (fun i: Nat => mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))))]
+                      @with-product-sequence-product-sequence |
+                        unpack product_sequence: ScalarSeq from the-product-sequence-exists {
+                          @p-is-the-product-sequence |
+                            forall i: Nat;
+                              atScalarSeq(product_sequence, i) =
+                                mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                            [by hypothesis with-product-sequence-product-sequence]
+                          @generalize-first-sequence |
+                            fix first_seq: ScalarSeq {
+                              @generalize-second-sequence |
+                                fix second_seq: ScalarSeq {
+                                  @generalize-product-sequence |
+                                    fix product_seq: ScalarSeq {
+                                      @given-first-sequence-follows-v |
+                                        assume (forall i: Nat;
+                                             lessThan(i, len(v)) ->
+                                             atScalarSeq(first_seq, i) = entry(v, i)) {
+                                          @first-sequence-follows-v |
+                                            forall i: Nat;
+                                              lessThan(i, len(v)) ->
+                                              atScalarSeq(first_seq, i) = entry(v, i)
+                                            [by hypothesis given-first-sequence-follows-v]
+                                          @given-second-sequence-follows-w |
+                                            assume (forall i: Nat;
+                                                 lessThan(i, len(w)) ->
+                                                 atScalarSeq(second_seq, i) = entry(w, i)) {
+                                              @second-sequence-follows-w |
+                                                forall i: Nat;
+                                                  lessThan(i, len(w)) ->
+                                                  atScalarSeq(second_seq, i) = entry(w, i)
+                                                [by hypothesis given-second-sequence-follows-w]
+                                              @given-product-sequence-multiplies |
+                                                assume (forall i: Nat;
+                                                     atScalarSeq(product_seq, i) =
+                                                       mulScalar(atScalarSeq(first_seq, i),
+                                                         atScalarSeq(second_seq, i))) {
+                                                  @product-sequence-multiplies |
+                                                    forall i: Nat;
+                                                      atScalarSeq(product_seq, i) =
+                                                        mulScalar(atScalarSeq(first_seq, i),
+                                                          atScalarSeq(second_seq, i))
+                                                    [by hypothesis given-product-sequence-multiplies]
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @given-i-is-below-the-length |
+                                                        assume lessThan(i, len(v)) {
+                                                          @i-is-below-the-length |
+                                                            lessThan(i, len(v))
+                                                            [by hypothesis given-i-is-below-the-length]
+                                                          @i-is-below-the-length-of-w |
+                                                            lessThan(i, len(w))
+                                                            [by rewrite the-lengths-agree i-is-below-the-length]
+                                                          @first-sequence-at-i |
+                                                            atScalarSeq(first_seq, i) = entry(v, i)
+                                                            [using specialize first-sequence-follows-v(i)
+                                                              i-is-below-the-length]
+                                                          @second-sequence-at-i |
+                                                            atScalarSeq(second_seq, i) = entry(w, i)
+                                                            [using specialize second-sequence-follows-w(i)
+                                                              i-is-below-the-length-of-w]
+                                                          @v-sequence-at-i |
+                                                            atScalarSeq(v_seq, i) = entry(v, i)
+                                                            [using specialize v-sequence-follows-v(i)
+                                                              i-is-below-the-length]
+                                                          @w-sequence-at-i |
+                                                            atScalarSeq(w_seq, i) = entry(w, i)
+                                                            [using specialize w-sequence-follows-w(i)
+                                                              i-is-below-the-length-of-w]
+                                                          @product-sequence-at-i |
+                                                            atScalarSeq(product_seq, i) =
+                                                              mulScalar(atScalarSeq(first_seq, i),
+                                                                atScalarSeq(second_seq, i))
+                                                            [using specialize product-sequence-multiplies(i)]
+                                                          @p-at-i |
+                                                            atScalarSeq(product_sequence, i) =
+                                                              mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                                            [using specialize p-is-the-product-sequence(i)]
+                                                          @conclusion-the-product-sequences-agree-at-i |
+                                                            atScalarSeq(product_seq, i) =
+                                                              atScalarSeq(product_sequence, i)
+                                                            [using simplify product-sequence-at-i p-at-i
+                                                              first-sequence-at-i second-sequence-at-i v-sequence-at-i
+                                                              w-sequence-at-i]
+                                                        }
+                                                      @i-is-below-the-length-implies-the-product-sequences-agree |
+                                                        lessThan(i, len(v)) ->
+                                                        atScalarSeq(product_seq, i) =
+                                                          atScalarSeq(product_sequence, i)
+                                                        [by discharge given-i-is-below-the-length]
+                                                    }
+                                                  @the-product-sequences-agree-below-the-length |
+                                                    forall i: Nat;
+                                                      lessThan(i, len(v)) ->
+                                                      atScalarSeq(product_seq, i) =
+                                                        atScalarSeq(product_sequence, i)
+                                                    [by generalize generalize-i]
+                                                  @the-sums-agree |
+                                                    sumTo(len(v), product_seq) = sumTo(len(v), product_sequence)
+                                                    [using specialize sumsOfAgreeingSequencesAgree(
+                                                      product_sequence, product_seq, len(v))
+                                                      the-product-sequences-agree-below-the-length]
+                                                  @conclusion-the-dot-is-the-sum-flipped |
+                                                    sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                                                    [by symmetry the-sums-agree]
+                                                }
+                                              @product-sequence-multiplies-implies-the-dot-is-the-sum |
+                                                (forall i: Nat;
+                                                   atScalarSeq(product_seq, i) =
+                                                     mulScalar(atScalarSeq(first_seq, i),
+                                                       atScalarSeq(second_seq, i))) ->
+                                                sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                                                [by discharge given-product-sequence-multiplies]
+                                            }
+                                          @second-sequence-follows-w-implies-the-dot-is-the-sum |
+                                            (forall i: Nat;
+                                               lessThan(i, len(w)) ->
+                                               atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                            (forall i: Nat;
+                                               atScalarSeq(product_seq, i) =
+                                                 mulScalar(atScalarSeq(first_seq, i),
+                                                   atScalarSeq(second_seq, i))) ->
+                                            sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                                            [by discharge given-second-sequence-follows-w]
+                                        }
+                                      @first-sequence-follows-v-implies-the-dot-is-the-sum |
+                                        (forall i: Nat;
+                                           lessThan(i, len(v)) ->
+                                           atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                        (forall i: Nat;
+                                           lessThan(i, len(w)) ->
+                                           atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                        (forall i: Nat;
+                                           atScalarSeq(product_seq, i) =
+                                             mulScalar(atScalarSeq(first_seq, i),
+                                               atScalarSeq(second_seq, i))) ->
+                                        sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                                        [by discharge given-first-sequence-follows-v]
+                                    }
+                                  @discharge-product-sequence |
+                                    forall product_seq: ScalarSeq;
+                                      (forall i: Nat;
+                                         lessThan(i, len(v)) ->
+                                         atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                      (forall i: Nat;
+                                         lessThan(i, len(w)) ->
+                                         atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                      (forall i: Nat;
+                                         atScalarSeq(product_seq, i) =
+                                           mulScalar(atScalarSeq(first_seq, i),
+                                             atScalarSeq(second_seq, i))) ->
+                                      sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                                    [by generalize generalize-product-sequence]
+                                }
+                              @discharge-second-sequence |
+                                forall second_seq, product_seq: ScalarSeq;
+                                  (forall i: Nat;
+                                     lessThan(i, len(v)) ->
+                                     atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                  (forall i: Nat;
+                                     lessThan(i, len(w)) ->
+                                     atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                  (forall i: Nat;
+                                     atScalarSeq(product_seq, i) =
+                                       mulScalar(atScalarSeq(first_seq, i),
+                                         atScalarSeq(second_seq, i))) ->
+                                  sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                                [by generalize generalize-second-sequence]
+                            }
+                          @discharge-first-sequence |
+                            forall first_seq, second_seq, product_seq: ScalarSeq;
+                              (forall i: Nat;
+                                 lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                              (forall i: Nat;
+                                 lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                              (forall i: Nat;
+                                 atScalarSeq(product_seq, i) =
+                                   mulScalar(atScalarSeq(first_seq, i),
+                                     atScalarSeq(second_seq, i))) ->
+                              sumTo(len(v), product_sequence) = sumTo(len(v), product_seq)
+                            [by generalize generalize-first-sequence]
+                          @conclusion-a-dot-exists |
+                            exists the_dot: Scalar;
+                              (forall first_seq, second_seq, product_seq: ScalarSeq;
+                                 (forall i: Nat;
+                                    lessThan(i, len(v)) ->
+                                    atScalarSeq(first_seq, i) = entry(v, i)) ->
+                                 (forall i: Nat;
+                                    lessThan(i, len(w)) ->
+                                    atScalarSeq(second_seq, i) = entry(w, i)) ->
+                                 (forall i: Nat;
+                                    atScalarSeq(product_seq, i) =
+                                      mulScalar(atScalarSeq(first_seq, i),
+                                        atScalarSeq(second_seq, i))) ->
+                                 the_dot = sumTo(len(v), product_seq))
+                            [by witness(sumTo(len(v), product_sequence)) discharge-first-sequence]
+                        }
+                      @conclusion-a-dot-exists-from-p |
+                        exists the_dot: Scalar;
+                          (forall first_seq, second_seq, product_seq: ScalarSeq;
+                             (forall i: Nat;
+                                lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                             (forall i: Nat;
+                                lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                             (forall i: Nat;
+                                atScalarSeq(product_seq, i) =
+                                  mulScalar(atScalarSeq(first_seq, i),
+                                    atScalarSeq(second_seq, i))) ->
+                             the_dot = sumTo(len(v), product_seq))
+                        [by unpacked with-product-sequence-product-sequence]
+                    }
+                  @conclusion-a-dot-exists-from-w-sequence |
+                    exists the_dot: Scalar;
+                      (forall first_seq, second_seq, product_seq: ScalarSeq;
+                         (forall i: Nat;
+                            lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                         (forall i: Nat;
+                            lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                         (forall i: Nat;
+                            atScalarSeq(product_seq, i) =
+                              mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+                         the_dot = sumTo(len(v), product_seq))
+                    [by unpacked with-w-sequence-w-sequence]
+                }
+              @conclusion-a-dot-exists-from-the-sequences |
+                exists the_dot: Scalar;
+                  (forall first_seq, second_seq, product_seq: ScalarSeq;
+                     (forall i: Nat;
+                        lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                     (forall i: Nat;
+                        lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                     (forall i: Nat;
+                        atScalarSeq(product_seq, i) =
+                          mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+                     the_dot = sumTo(len(v), product_seq))
+                [by unpacked with-v-sequence-v-sequence]
+            }
+          @the-lengths-agree-implies-a-dot-exists |
+            len(v) = len(w) ->
+            exists the_dot: Scalar;
+              (forall first_seq, second_seq, product_seq: ScalarSeq;
+                 (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                 (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                 (forall i: Nat;
+                    atScalarSeq(product_seq, i) =
+                      mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+                 the_dot = sumTo(len(v), product_seq))
+            [by discharge given-the-lengths-agree]
+        }
+      @discharge-w |
+        forall w: Vec;
+          len(v) = len(w) ->
+          exists the_dot: Scalar;
+            (forall first_seq, second_seq, product_seq: ScalarSeq;
+               (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+               (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+               (forall i: Nat;
+                  atScalarSeq(product_seq, i) =
+                    mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+               the_dot = sumTo(len(v), product_seq))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec;
+      len(v) = len(w) ->
+      exists the_dot: Scalar;
+        (forall first_seq, second_seq, product_seq: ScalarSeq;
+           (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+           (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+           (forall i: Nat;
+              atScalarSeq(product_seq, i) =
+                mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+           the_dot = sumTo(len(v), product_seq))
+    [by generalize generalize-v]
+qed
+
+// Two dot products agree: follow both vectors by sequences, take the sequence of the products of
+// their entries, and both equal its sum.
+lemma aDotProductIsUnique:
+  forall v, w: Vec; forall first_dot, second_dot: Scalar;
+    (forall first_seq, second_seq, product_seq: ScalarSeq;
+       (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+       (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+       (forall i: Nat;
+          atScalarSeq(product_seq, i) =
+            mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+       first_dot = sumTo(len(v), product_seq)) ->
+    (forall first_seq, second_seq, product_seq: ScalarSeq;
+       (forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+       (forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+       (forall i: Nat;
+          atScalarSeq(product_seq, i) =
+            mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+       second_dot = sumTo(len(v), product_seq)) ->
+    first_dot = second_dot
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @generalize-first-dot |
+            fix first_dot: Scalar {
+              @generalize-second-dot |
+                fix second_dot: Scalar {
+                  @given-the-first-dot-sums |
+                    assume (forall first_seq, second_seq, product_seq: ScalarSeq;
+                         (forall i: Nat;
+                            lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                         (forall i: Nat;
+                            lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                         (forall i: Nat;
+                            atScalarSeq(product_seq, i) =
+                              mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+                         first_dot = sumTo(len(v), product_seq)) {
+                      @the-first-dot-sums |
+                        forall first_seq, second_seq, product_seq: ScalarSeq;
+                          (forall i: Nat;
+                             lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                          (forall i: Nat;
+                             lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                          (forall i: Nat;
+                             atScalarSeq(product_seq, i) =
+                               mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+                          first_dot = sumTo(len(v), product_seq)
+                        [by hypothesis given-the-first-dot-sums]
+                      @given-the-second-dot-sums |
+                        assume (forall first_seq, second_seq, product_seq: ScalarSeq;
+                             (forall i: Nat;
+                                lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                             (forall i: Nat;
+                                lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                             (forall i: Nat;
+                                atScalarSeq(product_seq, i) =
+                                  mulScalar(atScalarSeq(first_seq, i),
+                                    atScalarSeq(second_seq, i))) ->
+                             second_dot = sumTo(len(v), product_seq)) {
+                          @the-second-dot-sums |
+                            forall first_seq, second_seq, product_seq: ScalarSeq;
+                              (forall i: Nat;
+                                 lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                              (forall i: Nat;
+                                 lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                              (forall i: Nat;
+                                 atScalarSeq(product_seq, i) =
+                                   mulScalar(atScalarSeq(first_seq, i),
+                                     atScalarSeq(second_seq, i))) ->
+                              second_dot = sumTo(len(v), product_seq)
+                            [by hypothesis given-the-second-dot-sums]
+                          @a-sequence-following-v-exists |
+                            exists s: ScalarSeq; forall i: Nat;
+                              lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+                            [using specialize aSequenceFollowsAVec(v)]
+                          @a-sequence-following-w-exists |
+                            exists s: ScalarSeq; forall i: Nat;
+                              lessThan(i, len(w)) -> atScalarSeq(s, i) = entry(w, i)
+                            [using specialize aSequenceFollowsAVec(w)]
+                          @with-v-sequence-v-sequence |
+                            unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                              @v-sequence-follows-v |
+                                forall i: Nat;
+                                  lessThan(i, len(v)) -> atScalarSeq(v_seq, i) = entry(v, i)
+                                [by hypothesis with-v-sequence-v-sequence]
+                              @with-w-sequence-w-sequence |
+                                unpack w_seq: ScalarSeq from a-sequence-following-w-exists {
+                                  @w-sequence-follows-w |
+                                    forall i: Nat;
+                                      lessThan(i, len(w)) -> atScalarSeq(w_seq, i) = entry(w, i)
+                                    [by hypothesis with-w-sequence-w-sequence]
+                                  @the-product-sequence-exists |
+                                    exists s: ScalarSeq; forall i: Nat;
+                                      atScalarSeq(s, i) =
+                                        mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                    [using instantiation coefficientsWithPrescribedEntriesExist(
+                                      (fun i: Nat =>
+                                         mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))))]
+                                  @with-product-sequence-product-sequence |
+                                    unpack product_sequence: ScalarSeq from the-product-sequence-exists {
+                                      @p-is-the-product-sequence |
+                                        forall i: Nat;
+                                          atScalarSeq(product_sequence, i) =
+                                            mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                        [by hypothesis with-product-sequence-product-sequence]
+                                      @the-first-dot-is-the-sum |
+                                        first_dot = sumTo(len(v), product_sequence)
+                                        [using specialize the-first-dot-sums(v_seq, w_seq,
+                                          product_sequence) v-sequence-follows-v w-sequence-follows-w
+                                          p-is-the-product-sequence]
+                                      @the-second-dot-is-the-sum |
+                                        second_dot = sumTo(len(v), product_sequence)
+                                        [using specialize the-second-dot-sums(v_seq, w_seq,
+                                          product_sequence) v-sequence-follows-v w-sequence-follows-w
+                                          p-is-the-product-sequence]
+                                      @conclusion-the-dots-agree-from-p |
+                                        first_dot = second_dot
+                                        [using simplify the-first-dot-is-the-sum
+                                          the-second-dot-is-the-sum]
+                                    }
+                                  @conclusion-the-dots-agree-from-w-sequence |
+                                    first_dot = second_dot
+                                    [by unpacked with-product-sequence-product-sequence]
+                                }
+                              @conclusion-the-dots-agree-from-v-sequence |
+                                first_dot = second_dot
+                                [by unpacked with-w-sequence-w-sequence]
+                            }
+                          @conclusion-the-dots-agree |
+                            first_dot = second_dot
+                            [by unpacked with-v-sequence-v-sequence]
+                        }
+                      @the-second-dot-sums-implies-the-dots-agree |
+                        (forall first_seq, second_seq, product_seq: ScalarSeq;
+                           (forall i: Nat;
+                              lessThan(i, len(v)) -> atScalarSeq(first_seq, i) = entry(v, i)) ->
+                           (forall i: Nat;
+                              lessThan(i, len(w)) -> atScalarSeq(second_seq, i) = entry(w, i)) ->
+                           (forall i: Nat;
+                              atScalarSeq(product_seq, i) =
+                                mulScalar(atScalarSeq(first_seq, i), atScalarSeq(second_seq, i))) ->
+                           second_dot = sumTo(len(v), product_seq)) ->
+                        first_dot = second_dot
+                        [by discharge given-the-second-dot-sums]
+                    }
+                  @the-first-dot-sums-implies-the-dots-agree |
+                    dotSums(v, w, first_dot) -> dotSums(v, w, second_dot) -> first_dot = second_dot
+                    [by discharge given-the-first-dot-sums]
+                }
+              @discharge-second-dot |
+                forall second_dot: Scalar;
+                  dotSums(v, w, first_dot) -> dotSums(v, w, second_dot) -> first_dot = second_dot
+                [by generalize generalize-second-dot]
+            }
+          @discharge-first-dot |
+            forall first_dot, second_dot: Scalar;
+              dotSums(v, w, first_dot) -> dotSums(v, w, second_dot) -> first_dot = second_dot
+            [by generalize generalize-first-dot]
+        }
+      @discharge-w |
+        forall w: Vec; forall first_dot, second_dot: Scalar;
+          dotSums(v, w, first_dot) -> dotSums(v, w, second_dot) -> first_dot = second_dot
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec; forall first_dot, second_dot: Scalar;
+      dotSums(v, w, first_dot) -> dotSums(v, w, second_dot) -> first_dot = second_dot
+    [by generalize generalize-v]
+qed
+
+// The dot product is the sum of the entrywise products, along any sequences that follow the two
+// vectors.
+theorem aDotProductIsTheSumOfTheProducts:
+  forall v, w: Vec; len(v) = len(w) -> dotSums(v, w, dot(v, w))
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @given-the-lengths-agree |
+            assume len(v) = len(w) {
+              @the-lengths-agree |
+                len(v) = len(w)
+                [by hypothesis given-the-lengths-agree]
+              @conclusion-the-dot-sums |
+                dotSums(v, w, dot(v, w))
+                [using specialize definition(dot)(v, w) the-lengths-agree]
+            }
+          @the-lengths-agree-implies-the-dot-sums |
+            len(v) = len(w) -> dotSums(v, w, dot(v, w))
+            [by discharge given-the-lengths-agree]
+        }
+      @discharge-w |
+        forall w: Vec; len(v) = len(w) -> dotSums(v, w, dot(v, w))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec; len(v) = len(w) -> dotSums(v, w, dot(v, w))
+    [by generalize generalize-v]
+qed
+
+// Follow both vectors by sequences; the two orders of product sequences agree entry by entry,
+// because the scalars commute, so their sums agree.
+theorem dotIsCommutative: forall v, w: Vec; len(v) = len(w) -> dot(v, w) = dot(w, v)
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-w |
+        fix w: Vec {
+          @given-the-lengths-agree |
+            assume len(v) = len(w) {
+              @the-lengths-agree |
+                len(v) = len(w)
+                [by hypothesis given-the-lengths-agree]
+              @the-lengths-agree-flipped |
+                len(w) = len(v)
+                [by symmetry the-lengths-agree]
+              @the-first-dot-sums |
+                dotSums(v, w, dot(v, w))
+                [using specialize aDotProductIsTheSumOfTheProducts(v, w) the-lengths-agree]
+              @the-second-dot-sums |
+                dotSums(w, v, dot(w, v))
+                [using specialize aDotProductIsTheSumOfTheProducts(w, v) the-lengths-agree-flipped]
+              @a-sequence-following-v-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  lessThan(i, len(v)) -> atScalarSeq(s, i) = entry(v, i)
+                [using specialize aSequenceFollowsAVec(v)]
+              @a-sequence-following-w-exists |
+                exists s: ScalarSeq; forall i: Nat;
+                  lessThan(i, len(w)) -> atScalarSeq(s, i) = entry(w, i)
+                [using specialize aSequenceFollowsAVec(w)]
+              @with-v-sequence-v-sequence |
+                unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                  @v-sequence-follows-v |
+                    forall i: Nat; lessThan(i, len(v)) -> atScalarSeq(v_seq, i) = entry(v, i)
+                    [by hypothesis with-v-sequence-v-sequence]
+                  @with-w-sequence-w-sequence |
+                    unpack w_seq: ScalarSeq from a-sequence-following-w-exists {
+                      @w-sequence-follows-w |
+                        forall i: Nat; lessThan(i, len(w)) -> atScalarSeq(w_seq, i) = entry(w, i)
+                        [by hypothesis with-w-sequence-w-sequence]
+                      @the-first-product-sequence-exists |
+                        exists s: ScalarSeq; forall i: Nat;
+                          atScalarSeq(s, i) =
+                            mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                        [using instantiation coefficientsWithPrescribedEntriesExist(
+                          (fun i: Nat => mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))))]
+                      @the-second-product-sequence-exists |
+                        exists s: ScalarSeq; forall i: Nat;
+                          atScalarSeq(s, i) =
+                            mulScalar(atScalarSeq(w_seq, i), atScalarSeq(v_seq, i))
+                        [using instantiation coefficientsWithPrescribedEntriesExist(
+                          (fun i: Nat => mulScalar(atScalarSeq(w_seq, i), atScalarSeq(v_seq, i))))]
+                      @with-first-product-sequence-first-product-sequence |
+                        unpack first_product_sequence: ScalarSeq from the-first-product-sequence-exists {
+                          @p-is-the-first-product-sequence |
+                            forall i: Nat;
+                              atScalarSeq(first_product_sequence, i) =
+                                mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                            [by hypothesis with-first-product-sequence-first-product-sequence]
+                          @with-second-product-sequence-second-product-sequence |
+                            unpack second_product_sequence: ScalarSeq from the-second-product-sequence-exists {
+                              @q-is-the-second-product-sequence |
+                                forall i: Nat;
+                                  atScalarSeq(second_product_sequence, i) =
+                                    mulScalar(atScalarSeq(w_seq, i), atScalarSeq(v_seq, i))
+                                [by hypothesis with-second-product-sequence-second-product-sequence]
+                              @the-first-dot-is-the-sum |
+                                dot(v, w) = sumTo(len(v), first_product_sequence)
+                                [using specialize the-first-dot-sums(v_seq, w_seq,
+                                  first_product_sequence) v-sequence-follows-v w-sequence-follows-w
+                                  p-is-the-first-product-sequence]
+                              @the-second-dot-is-the-sum |
+                                dot(w, v) = sumTo(len(w), second_product_sequence)
+                                [using specialize the-second-dot-sums(w_seq, v_seq,
+                                  second_product_sequence) w-sequence-follows-w v-sequence-follows-v
+                                  q-is-the-second-product-sequence]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @the-scalars-commute |
+                                    mulScalar(atScalarSeq(w_seq, i), atScalarSeq(v_seq, i)) =
+                                      mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                    [using specialize mulIsCommutative(atScalarSeq(w_seq, i),
+                                      atScalarSeq(v_seq, i))]
+                                  @p-at-i |
+                                    atScalarSeq(first_product_sequence, i) =
+                                      mulScalar(atScalarSeq(v_seq, i), atScalarSeq(w_seq, i))
+                                    [using specialize p-is-the-first-product-sequence(i)]
+                                  @q-at-i |
+                                    atScalarSeq(second_product_sequence, i) =
+                                      mulScalar(atScalarSeq(w_seq, i), atScalarSeq(v_seq, i))
+                                    [using specialize q-is-the-second-product-sequence(i)]
+                                  @the-product-sequences-agree-at-i |
+                                    atScalarSeq(second_product_sequence, i) =
+                                      atScalarSeq(first_product_sequence, i)
+                                    [using simplify p-at-i q-at-i the-scalars-commute]
+                                  @conclusion-the-product-sequences-agree-below-the-length-at-i |
+                                    lessThan(i, len(v)) ->
+                                    atScalarSeq(second_product_sequence, i) =
+                                      atScalarSeq(first_product_sequence, i)
+                                    [using tautology the-product-sequences-agree-at-i]
+                                }
+                              @the-product-sequences-agree-below-the-length |
+                                forall i: Nat;
+                                  lessThan(i, len(v)) ->
+                                  atScalarSeq(second_product_sequence, i) =
+                                    atScalarSeq(first_product_sequence, i)
+                                [by generalize generalize-i]
+                              @the-sums-agree |
+                                sumTo(len(v), second_product_sequence) =
+                                  sumTo(len(v), first_product_sequence)
+                                [using specialize sumsOfAgreeingSequencesAgree(
+                                  first_product_sequence, second_product_sequence, len(v))
+                                  the-product-sequences-agree-below-the-length]
+                              @the-second-dot-is-the-sum-at-the-length-of-v |
+                                dot(w, v) = sumTo(len(v), second_product_sequence)
+                                [by rewrite the-lengths-agree-flipped the-second-dot-is-the-sum]
+                              @conclusion-the-dots-commute-from-q |
+                                dot(v, w) = dot(w, v)
+                                [using simplify the-first-dot-is-the-sum
+                                  the-second-dot-is-the-sum-at-the-length-of-v the-sums-agree]
+                            }
+                          @conclusion-the-dots-commute-from-p |
+                            dot(v, w) = dot(w, v)
+                            [by unpacked with-second-product-sequence-second-product-sequence]
+                        }
+                      @conclusion-the-dots-commute-from-w-sequence |
+                        dot(v, w) = dot(w, v)
+                        [by unpacked with-first-product-sequence-first-product-sequence]
+                    }
+                  @conclusion-the-dots-commute-from-v-sequence |
+                    dot(v, w) = dot(w, v)
+                    [by unpacked with-w-sequence-w-sequence]
+                }
+              @conclusion-the-dots-commute |
+                dot(v, w) = dot(w, v)
+                [by unpacked with-v-sequence-v-sequence]
+            }
+          @the-lengths-agree-implies-the-dots-commute |
+            len(v) = len(w) -> dot(v, w) = dot(w, v)
+            [by discharge given-the-lengths-agree]
+        }
+      @discharge-w |
+        forall w: Vec; len(v) = len(w) -> dot(v, w) = dot(w, v)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Vec; len(v) = len(w) -> dot(v, w) = dot(w, v)
+    [by generalize generalize-v]
+qed
