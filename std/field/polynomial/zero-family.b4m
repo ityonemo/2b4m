@@ -1,0 +1,427 @@
+// std/field/polynomial/zero-family.b4m — a nonzero polynomial has at most deg many DISTINCT zeros.
+//
+// The zeros are given as a labelled family `zeroAt(0), ..., zeroAt(m - 1)` of pairwise distinct
+// field elements, each a zero of the polynomial p: if p is nonzero of degree at most j, then
+// m <= j. `zeroAt` is the family, a parameter of the theory: a consumer maps it to its own
+// sequence of elements. Nothing is assumed of the family beyond the two hypotheses, so the bound
+// holds without the zeros being powers of one element (`std/field/polynomial/root-count.b4m`) and
+// without a labelling of the field in the countable universe of sets
+// (`std/field/polynomial/zero-count.b4m`).
+//
+// The induction is on j, with p and m quantified inside the property. A zero `zeroAt(k)` peels off
+// a linear factor, p = (X - zeroAt(k)) · q with q nonzero of degree at most k - 1; every earlier
+// zero differs from `zeroAt(k)` and so is a zero of q.
+
+theory zero_count <<< "std/field/polynomial/zero-count.b4m"
+theory field_poly <<< "std/field/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+const ZERO_POLY = field_poly.ZERO
+
+oper succNat = peano.succ
+oper mul = field_poly.mul
+
+pred lessThanNat = peano.lessThan
+pred isZeroOf = field_poly.isZeroOf
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+
+macro lessOrEqualNat(n, m) = peano.lessOrEqual(n, m)
+
+fact aNonzeroConstantHasNoZeros = zero_count.aNonzeroConstantHasNoZeros
+fact anotherZeroIsAZeroOfTheCofactor = zero_count.anotherZeroIsAZeroOfTheCofactor
+fact aZeroPeelsOffALinearFactor = zero_count.aZeroPeelsOffALinearFactor
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanTransitiveNat = peano.lessThanTransitive
+fact zeroBelowSuccNat = peano.zeroBelowSucc
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact succPreservesAtMostNat = peano.succPreservesAtMost
+
+// The family of zeros.
+
+oper zeroAt(i: Nat) => Field
+
+macro hasZerosBelow(p, m) = forall i: Nat; lessThanNat(i, m) -> isZeroOf(zeroAt(i), p)
+macro hasDistinctZerosBelow(m) =
+  forall i, k: Nat; lessThanNat(i, k) -> lessThanNat(k, m) -> zeroAt(i) != zeroAt(k)
+
+// What this file proves:
+
+intheory aNonzeroPolynomialHasAtMostItsDegreeManyDistinctZeros
+
+// A nonzero p of degree at most j with m distinct zeros below m has m at most j.
+
+macro isBoundedByTheDegree(j, p, m) =
+  p != ZERO_POLY ->
+  hasDegreeAtMost(p, j) ->
+  hasZerosBelow(p, m) ->
+  hasDistinctZerosBelow(m) ->
+  lessOrEqualNat(m, j)
+macro isBoundedAtEveryPolynomial(j) = forall p: Poly; forall m: Nat; isBoundedByTheDegree(j, p, m)
+
+// BASE: a nonzero polynomial of degree at most 0 has no zero, so the family below m is empty.
+lemma aFamilyOfZerosOfAConstantIsEmpty: isBoundedAtEveryPolynomial(ZERO_NAT)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-m |
+        fix m: Nat {
+          @given-p-is-nonzero |
+            assume p != ZERO_POLY {
+              @p-is-nonzero |
+                p != ZERO_POLY
+                [by hypothesis given-p-is-nonzero]
+              @given-degree-bound |
+                assume hasDegreeAtMost(p, ZERO_NAT) {
+                  @degree-bound |
+                    hasDegreeAtMost(p, ZERO_NAT)
+                    [by hypothesis given-degree-bound]
+                  @given-p-vanishes-below-m |
+                    assume hasZerosBelow(p, m) {
+                      @p-vanishes-below-m |
+                        hasZerosBelow(p, m)
+                        [by hypothesis given-p-vanishes-below-m]
+                      @given-the-zeros-are-distinct |
+                        assume hasDistinctZerosBelow(m) {
+                          @m-is-zero-or-a-successor |
+                            m = ZERO_NAT or (exists m2: Nat; m = succNat(m2))
+                            [using specialize zeroOrSuccNat(m)]
+                          @when-m-is-zero |
+                            m = ZERO_NAT -> lessOrEqualNat(m, ZERO_NAT)
+                            [using tautology]
+                          @given-m-is-a-successor |
+                            assume exists m2: Nat; m = succNat(m2) {
+                              @successor-exists |
+                                exists m2: Nat; m = succNat(m2)
+                                [by hypothesis given-m-is-a-successor]
+                              @with-predecessor-m2 |
+                                unpack m2: Nat from successor-exists {
+                                  @m-is-the-successor |
+                                    m = succNat(m2)
+                                    [by hypothesis with-predecessor-m2]
+                                  @zero-is-below-the-successor |
+                                    lessThanNat(ZERO_NAT, succNat(m2))
+                                    [using specialize zeroBelowSuccNat(m2)]
+                                  @zero-is-below-m |
+                                    lessThanNat(ZERO_NAT, m)
+                                    [by rewrite m-is-the-successor zero-is-below-the-successor]
+                                  @the-first-element-is-a-zero |
+                                    isZeroOf(zeroAt(ZERO_NAT), p)
+                                    [using specialize p-vanishes-below-m(ZERO_NAT) zero-is-below-m]
+                                  @the-first-element-is-not-a-zero |
+                                    (not isZeroOf(zeroAt(ZERO_NAT), p))
+                                    [using specialize aNonzeroConstantHasNoZeros(p,
+                                      zeroAt(ZERO_NAT)) p-is-nonzero degree-bound]
+                                  @conclusion-m-is-at-most-zero-after-all |
+                                    lessOrEqualNat(m, ZERO_NAT)
+                                    [using tautology the-first-element-is-a-zero
+                                      the-first-element-is-not-a-zero]
+                                }
+                              @conclusion-m-is-at-most-zero-from-a-successor |
+                                lessOrEqualNat(m, ZERO_NAT)
+                                [by unpacked with-predecessor-m2]
+                            }
+                          @when-m-is-a-successor |
+                            (exists m2: Nat; m = succNat(m2)) -> lessOrEqualNat(m, ZERO_NAT)
+                            [by discharge given-m-is-a-successor]
+                          @conclusion-m-is-at-most-zero |
+                            lessOrEqualNat(m, ZERO_NAT)
+                            [using tautology m-is-zero-or-a-successor when-m-is-zero
+                              when-m-is-a-successor]
+                        }
+                      @distinct-zeros-imply-m-is-at-most-zero |
+                        hasDistinctZerosBelow(m) -> lessOrEqualNat(m, ZERO_NAT)
+                        [by discharge given-the-zeros-are-distinct]
+                    }
+                  @zeros-imply-distinct-zeros-imply-the-bound |
+                    hasZerosBelow(p, m) -> hasDistinctZerosBelow(m) -> lessOrEqualNat(m, ZERO_NAT)
+                    [by discharge given-p-vanishes-below-m]
+                }
+              @degree-implies-the-bound |
+                hasDegreeAtMost(p, ZERO_NAT) ->
+                hasZerosBelow(p, m) ->
+                hasDistinctZerosBelow(m) ->
+                lessOrEqualNat(m, ZERO_NAT)
+                [by discharge given-degree-bound]
+            }
+          @nonzero-implies-the-bound |
+            isBoundedByTheDegree(ZERO_NAT, p, m)
+            [by discharge given-p-is-nonzero]
+        }
+      @discharge-m |
+        forall m: Nat; isBoundedByTheDegree(ZERO_NAT, p, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    isBoundedAtEveryPolynomial(ZERO_NAT)
+    [by generalize generalize-p]
+qed
+
+// STEP: the bound at k passes to k + 1. The last zero peels off a linear factor; the earlier zeros
+// are zeros of the cofactor, which has degree at most k.
+lemma theBoundPassesFromADegreeToItsSuccessor:
+  forall k: Nat; isBoundedAtEveryPolynomial(k) -> isBoundedAtEveryPolynomial(succNat(k))
+proof
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume isBoundedAtEveryPolynomial(k) {
+          @inductive-hypothesis |
+            isBoundedAtEveryPolynomial(k)
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-p |
+            fix p: Poly {
+              @generalize-m |
+                fix m: Nat {
+                  @given-p-is-nonzero |
+                    assume p != ZERO_POLY {
+                      @p-is-nonzero |
+                        p != ZERO_POLY
+                        [by hypothesis given-p-is-nonzero]
+                      @given-degree-bound |
+                        assume hasDegreeAtMost(p, succNat(k)) {
+                          @degree-bound |
+                            hasDegreeAtMost(p, succNat(k))
+                            [by hypothesis given-degree-bound]
+                          @given-p-vanishes-below-m |
+                            assume hasZerosBelow(p, m) {
+                              @p-vanishes-below-m |
+                                hasZerosBelow(p, m)
+                                [by hypothesis given-p-vanishes-below-m]
+                              @given-the-zeros-are-distinct |
+                                assume hasDistinctZerosBelow(m) {
+                                  @the-zeros-are-distinct |
+                                    hasDistinctZerosBelow(m)
+                                    [by hypothesis given-the-zeros-are-distinct]
+                                  @m-is-zero-or-a-successor |
+                                    m = ZERO_NAT or (exists m2: Nat; m = succNat(m2))
+                                    [using specialize zeroOrSuccNat(m)]
+                                  @given-m-is-zero |
+                                    assume m = ZERO_NAT {
+                                      @m-is-zero |
+                                        m = ZERO_NAT
+                                        [by hypothesis given-m-is-zero]
+                                      @zero-is-below-the-successor-of-k |
+                                        lessThanNat(ZERO_NAT, succNat(k))
+                                        [using specialize zeroBelowSuccNat(k)]
+                                      @zero-is-at-most-the-successor-of-k |
+                                        lessOrEqualNat(ZERO_NAT, succNat(k))
+                                        [using tautology zero-is-below-the-successor-of-k]
+                                      @conclusion-m-is-at-most-the-successor-when-zero |
+                                        lessOrEqualNat(m, succNat(k))
+                                        [by rewrite m-is-zero zero-is-at-most-the-successor-of-k]
+                                    }
+                                  @when-m-is-zero |
+                                    m = ZERO_NAT -> lessOrEqualNat(m, succNat(k))
+                                    [by discharge given-m-is-zero]
+                                  @given-m-is-a-successor |
+                                    assume exists m2: Nat; m = succNat(m2) {
+                                      @successor-exists |
+                                        exists m2: Nat; m = succNat(m2)
+                                        [by hypothesis given-m-is-a-successor]
+                                      @with-predecessor-m2 |
+                                        unpack m2: Nat from successor-exists {
+                                          @m-is-the-successor |
+                                            m = succNat(m2)
+                                            [by hypothesis with-predecessor-m2]
+                                          @m2-is-below-the-successor |
+                                            lessThanNat(m2, succNat(m2))
+                                            [using specialize lessThanSelfNat(m2)]
+                                          @m2-is-below-m |
+                                            lessThanNat(m2, m)
+                                            [by rewrite m-is-the-successor m2-is-below-the-successor]
+                                          @p-vanishes-at-the-last-element |
+                                            isZeroOf(zeroAt(m2), p)
+                                            [using specialize p-vanishes-below-m(m2) m2-is-below-m]
+                                          @the-factor-exists |
+                                            exists q: Poly;
+                                              q != ZERO_POLY and
+                                              hasDegreeAtMost(q, k) and
+                                              p = mul(field_poly.linear(zeroAt(m2)), q)
+                                            [using specialize aZeroPeelsOffALinearFactor(p, zeroAt(m2),
+                                              k) p-is-nonzero degree-bound p-vanishes-at-the-last-element]
+                                          @with-cofactor-q |
+                                            unpack q: Poly from the-factor-exists {
+                                              @cofactor-facts |
+                                                q != ZERO_POLY and
+                                                hasDegreeAtMost(q, k) and
+                                                p = mul(field_poly.linear(zeroAt(m2)), q)
+                                                [by hypothesis with-cofactor-q]
+                                              @q-is-nonzero |
+                                                q != ZERO_POLY
+                                                [using tautology cofactor-facts]
+                                              @q-has-the-bound |
+                                                hasDegreeAtMost(q, k)
+                                                [using tautology cofactor-facts]
+                                              @p-is-the-product |
+                                                p = mul(field_poly.linear(zeroAt(m2)), q)
+                                                [using tautology cofactor-facts]
+                                              @generalize-i |
+                                                fix i: Nat {
+                                                  @given-i-is-below-m2 |
+                                                    assume lessThanNat(i, m2) {
+                                                      @i-is-below-m2 |
+                                                        lessThanNat(i, m2)
+                                                        [by hypothesis given-i-is-below-m2]
+                                                      @i-is-below-m |
+                                                        lessThanNat(i, m)
+                                                        [using specialize lessThanTransitiveNat(i, m2, m)
+                                                          i-is-below-m2 m2-is-below-m]
+                                                      @p-vanishes-at-the-ith-element |
+                                                        isZeroOf(zeroAt(i), p)
+                                                        [using specialize p-vanishes-below-m(i) i-is-below-m]
+                                                      @the-ith-element-differs-from-the-last |
+                                                        zeroAt(i) != zeroAt(m2)
+                                                        [using specialize the-zeros-are-distinct(i, m2)
+                                                          i-is-below-m2 m2-is-below-m]
+                                                      @the-product-vanishes-at-the-ith-element |
+                                                        isZeroOf(zeroAt(i), mul(field_poly.linear(zeroAt(m2)), q))
+                                                        [by rewrite p-is-the-product p-vanishes-at-the-ith-element]
+                                                      @conclusion-q-vanishes-at-the-ith-element |
+                                                        isZeroOf(zeroAt(i), q)
+                                                        [using specialize anotherZeroIsAZeroOfTheCofactor(q,
+                                                          zeroAt(m2), zeroAt(i)) q-is-nonzero
+                                                          the-ith-element-differs-from-the-last
+                                                          the-product-vanishes-at-the-ith-element]
+                                                    }
+                                                  @i-below-m2-implies-q-vanishes |
+                                                    lessThanNat(i, m2) -> isZeroOf(zeroAt(i), q)
+                                                    [by discharge given-i-is-below-m2]
+                                                }
+                                              @discharge-i |
+                                                forall i: Nat; lessThanNat(i, m2) -> isZeroOf(zeroAt(i), q)
+                                                [by generalize generalize-i]
+                                              @generalize-lower-i |
+                                                fix i2: Nat {
+                                                  @generalize-lower-index |
+                                                    fix lower_index: Nat {
+                                                      @given-i-is-below-the-lower-index |
+                                                        assume lessThanNat(i2, lower_index) {
+                                                          @i-is-below-the-lower-index |
+                                                            lessThanNat(i2, lower_index)
+                                                            [by hypothesis given-i-is-below-the-lower-index]
+                                                          @given-the-lower-index-is-below-m2 |
+                                                            assume lessThanNat(lower_index, m2) {
+                                                              @the-lower-index-is-below-m2 |
+                                                                lessThanNat(lower_index, m2)
+                                                                [by hypothesis given-the-lower-index-is-below-m2]
+                                                              @the-lower-index-is-below-m |
+                                                                lessThanNat(lower_index, m)
+                                                                [using specialize lessThanTransitiveNat(lower_index, m2, m)
+                                                                  the-lower-index-is-below-m2 m2-is-below-m]
+                                                              @conclusion-the-elements-differ |
+                                                                zeroAt(i2) != zeroAt(lower_index)
+                                                                [using specialize the-zeros-are-distinct(i2, lower_index)
+                                                                  i-is-below-the-lower-index the-lower-index-is-below-m]
+                                                            }
+                                                          @lower-index-below-m2-implies-the-elements-differ |
+                                                            lessThanNat(lower_index, m2) ->
+                                                            zeroAt(i2) != zeroAt(lower_index)
+                                                            [by discharge given-the-lower-index-is-below-m2]
+                                                        }
+                                                      @i-below-the-lower-index-implies-the-elements-differ |
+                                                        lessThanNat(i2, lower_index) ->
+                                                        lessThanNat(lower_index, m2) ->
+                                                        zeroAt(i2) != zeroAt(lower_index)
+                                                        [by discharge given-i-is-below-the-lower-index]
+                                                    }
+                                                  @discharge-lower-index |
+                                                    forall lower_index: Nat;
+                                                      lessThanNat(i2, lower_index) ->
+                                                      lessThanNat(lower_index, m2) ->
+                                                      zeroAt(i2) != zeroAt(lower_index)
+                                                    [by generalize generalize-lower-index]
+                                                }
+                                              @the-lower-elements-are-distinct |
+                                                hasDistinctZerosBelow(m2)
+                                                [by generalize generalize-lower-i]
+                                              @q-vanishes-below-m2 |
+                                                hasZerosBelow(q, m2)
+                                                [using tautology discharge-i]
+                                              @m2-is-at-most-k |
+                                                lessOrEqualNat(m2, k)
+                                                [using specialize inductive-hypothesis(q, m2) q-is-nonzero
+                                                  q-has-the-bound q-vanishes-below-m2
+                                                  the-lower-elements-are-distinct]
+                                              @the-successor-bound |
+                                                lessOrEqualNat(succNat(m2), succNat(k))
+                                                [using specialize succPreservesAtMostNat(m2, k)
+                                                  m2-is-at-most-k]
+                                              @conclusion-m-is-at-most-the-successor |
+                                                lessOrEqualNat(m, succNat(k))
+                                                [by rewrite m-is-the-successor the-successor-bound]
+                                            }
+                                          @conclusion-m-is-at-most-the-successor-of-k |
+                                            lessOrEqualNat(m, succNat(k))
+                                            [by unpacked with-cofactor-q]
+                                        }
+                                      @conclusion-m-is-at-most-the-successor-from-a-successor |
+                                        lessOrEqualNat(m, succNat(k))
+                                        [by unpacked with-predecessor-m2]
+                                    }
+                                  @when-m-is-a-successor |
+                                    (exists m2: Nat; m = succNat(m2)) ->
+                                    lessOrEqualNat(m, succNat(k))
+                                    [by discharge given-m-is-a-successor]
+                                  @conclusion-m-is-at-most-the-successor-of-k-overall |
+                                    lessOrEqualNat(m, succNat(k))
+                                    [using tautology m-is-zero-or-a-successor when-m-is-zero
+                                      when-m-is-a-successor]
+                                }
+                              @distinct-zeros-imply-the-bound |
+                                hasDistinctZerosBelow(m) -> lessOrEqualNat(m, succNat(k))
+                                [by discharge given-the-zeros-are-distinct]
+                            }
+                          @zeros-imply-the-bound |
+                            hasZerosBelow(p, m) ->
+                            hasDistinctZerosBelow(m) ->
+                            lessOrEqualNat(m, succNat(k))
+                            [by discharge given-p-vanishes-below-m]
+                        }
+                      @degree-implies-the-bound |
+                        hasDegreeAtMost(p, succNat(k)) ->
+                        hasZerosBelow(p, m) ->
+                        hasDistinctZerosBelow(m) ->
+                        lessOrEqualNat(m, succNat(k))
+                        [by discharge given-degree-bound]
+                    }
+                  @nonzero-implies-the-bound |
+                    isBoundedByTheDegree(succNat(k), p, m)
+                    [by discharge given-p-is-nonzero]
+                }
+              @discharge-m |
+                forall m: Nat; isBoundedByTheDegree(succNat(k), p, m)
+                [by generalize generalize-m]
+            }
+          @conclusion-successor-case |
+            isBoundedAtEveryPolynomial(succNat(k))
+            [by generalize generalize-p]
+        }
+      @induction-step-at-k |
+        isBoundedAtEveryPolynomial(k) -> isBoundedAtEveryPolynomial(succNat(k))
+        [by discharge given-inductive-hypothesis]
+    }
+  @conclusion |
+    forall k: Nat; isBoundedAtEveryPolynomial(k) -> isBoundedAtEveryPolynomial(succNat(k))
+    [by generalize induction-step]
+qed
+
+// By induction on j.
+theorem aNonzeroPolynomialHasAtMostItsDegreeManyDistinctZeros:
+  forall j: Nat; isBoundedAtEveryPolynomial(j)
+proof
+  @base-case |
+    isBoundedAtEveryPolynomial(ZERO_NAT)
+    [by cite aFamilyOfZerosOfAConstantIsEmpty]
+  @induction-step-for-all-k |
+    forall k: Nat; isBoundedAtEveryPolynomial(k) -> isBoundedAtEveryPolynomial(succNat(k))
+    [by cite theBoundPassesFromADegreeToItsSuccessor]
+  @conclusion |
+    forall j: Nat; isBoundedAtEveryPolynomial(j)
+    [using instantiation peano.induction((fun k: Nat => isBoundedAtEveryPolynomial(k))) base-case
+      induction-step-for-all-k]
+qed
