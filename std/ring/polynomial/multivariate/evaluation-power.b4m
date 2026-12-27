@@ -1,0 +1,178 @@
+// std/ring/polynomial/multivariate/evaluation-power.b4m — THE VALUE OF A POWER OF A POLYNOMIAL.
+//
+// `powerPoly(p, n)` is the n-th power of the polynomial `p` under the polynomial product, one for
+// the zeroth power and `p^n · p` for the next. Evaluation at a point respects the ring operations
+// (`std/ring/polynomial/multivariate/evaluation-homomorphism.b4m`), so the value of a power is the
+// power of the value, by induction on the exponent.
+
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory evaluation_homomorphism <<< "std/ring/polynomial/multivariate/evaluation-homomorphism.b4m"
+theory ring_power <<< "std/ring/power.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = multivariate.Nat
+sort Poly = multivariate.Poly
+sort RingMap = evaluation_homomorphism.RingMap
+
+const ZERO_NAT = multivariate.ZERO_NAT
+const ONE_RING = evaluation_homomorphism.ONE_RING
+const ONE = evaluation_homomorphism.ONE
+
+oper succNat = multivariate.succNat
+oper prevNat = peano.prev
+oper mulRing = evaluation_homomorphism.mulRing
+oper mul = evaluation_homomorphism.mul
+oper power = ring_power.power
+oper evaluate = evaluation_homomorphism.evaluate
+
+fact powerZero = ring_power.powerZero
+fact powerSucc = ring_power.powerSucc
+fact succNotZero = peano.succNotZero
+fact prevOfSuccIsIdentity = peano.prevOfSuccIsIdentity
+fact induction = peano.induction
+fact evaluateOfOne = evaluation_homomorphism.evaluateOfOne
+fact evaluateOfAProduct = evaluation_homomorphism.evaluateOfAProduct
+
+// The n-th power of a polynomial under the polynomial product.
+
+oper powerPoly(p: Poly, n: Nat) => Poly:
+  powerPoly(p, ZERO_NAT) = ONE;
+  powerPoly(p, n) = mul(powerPoly(p, prevNat(n)), p) when n != ZERO_NAT.
+  termination(peano): _, {powerPolyIsGrounded, powerPolyGrounded}
+
+intheory evaluateOfAPower
+
+lemma powerPolyIsGrounded: forall p: Poly; forall n: Nat; n != ZERO_NAT -> powerPolyGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat; powerPolyGrounded(n) iff (powerPolyGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition powerPolyGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> powerPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => powerPolyGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-n |
+        fix n: Nat {
+          @conclusion-n-is-grounded-when-nonzero |
+            n != ZERO_NAT -> powerPolyGrounded(n)
+            [using specialize every-nonzero-n-is-grounded(n)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> powerPolyGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: Poly; forall n: Nat; n != ZERO_NAT -> powerPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// The next power multiplies the power by the polynomial.
+lemma powerPolySucc:
+  forall p: Poly; forall n: Nat; powerPoly(p, succNat(n)) = mul(powerPoly(p, n), p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-n |
+        fix n: Nat {
+          @the-clauses |
+            forall q: Poly; forall m: Nat;
+              m != ZERO_NAT -> powerPoly(q, m) = mul(powerPoly(q, prevNat(m)), q)
+            [by definition(1) powerPoly]
+          @the-successor-is-nonzero |
+            succNat(n) != ZERO_NAT
+            [using specialize succNotZero(n)]
+          @the-clause |
+            powerPoly(p, succNat(n)) = mul(powerPoly(p, prevNat(succNat(n))), p)
+            [using specialize the-clauses(p, succNat(n)) the-successor-is-nonzero]
+          @the-predecessor |
+            prevNat(succNat(n)) = n
+            [using specialize prevOfSuccIsIdentity(n)]
+          @conclusion-the-next-power |
+            powerPoly(p, succNat(n)) = mul(powerPoly(p, n), p)
+            [using simplify the-clause the-predecessor]
+        }
+      @discharge-n |
+        forall n: Nat; powerPoly(p, succNat(n)) = mul(powerPoly(p, n), p)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: Poly; forall n: Nat; powerPoly(p, succNat(n)) = mul(powerPoly(p, n), p)
+    [by generalize generalize-p]
+qed
+
+// The value of a power is the power of the value.
+theorem evaluateOfAPower:
+  forall p: Poly; forall point: RingMap; forall n: Nat;
+    evaluate(powerPoly(p, n), point) = power(evaluate(p, point), n)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: RingMap {
+          @the-clause-at-zero |
+            forall q: Poly; powerPoly(q, ZERO_NAT) = ONE
+            [by definition(0) powerPoly]
+          @the-zeroth-power |
+            powerPoly(p, ZERO_NAT) = ONE
+            [using specialize the-clause-at-zero(p)]
+          @the-value-of-the-zeroth-power |
+            evaluate(powerPoly(p, ZERO_NAT), point) = ONE_RING
+            [using simplify the-zeroth-power evaluateOfOne]
+          @the-zeroth-power-of-the-value |
+            power(evaluate(p, point), ZERO_NAT) = ONE_RING
+            [using specialize powerZero(evaluate(p, point))]
+          @base-case |
+            evaluate(powerPoly(p, ZERO_NAT), point) = power(evaluate(p, point), ZERO_NAT)
+            [using simplify the-value-of-the-zeroth-power the-zeroth-power-of-the-value]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume evaluate(powerPoly(p, k), point) = power(evaluate(p, point), k) {
+                  @inductive-hypothesis |
+                    evaluate(powerPoly(p, k), point) = power(evaluate(p, point), k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-next-power |
+                    powerPoly(p, succNat(k)) = mul(powerPoly(p, k), p)
+                    [using specialize powerPolySucc(p, k)]
+                  @the-value-of-the-product |
+                    evaluate(mul(powerPoly(p, k), p), point) =
+                      mulRing(evaluate(powerPoly(p, k), point), evaluate(p, point))
+                    [using specialize evaluateOfAProduct(powerPoly(p, k), p, point)]
+                  @the-next-power-of-the-value |
+                    power(evaluate(p, point), succNat(k)) =
+                      mulRing(power(evaluate(p, point), k), evaluate(p, point))
+                    [using specialize powerSucc(evaluate(p, point), k)]
+                  @conclusion-the-value-at-the-next-power |
+                    evaluate(powerPoly(p, succNat(k)), point) =
+                      power(evaluate(p, point), succNat(k))
+                    [using simplify the-next-power the-value-of-the-product
+                      the-next-power-of-the-value inductive-hypothesis]
+                }
+              @induction-step-at-k |
+                evaluate(powerPoly(p, k), point) = power(evaluate(p, point), k) ->
+                evaluate(powerPoly(p, succNat(k)), point) = power(evaluate(p, point), succNat(k))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (evaluate(powerPoly(p, k), point) = power(evaluate(p, point), k)) ->
+              (evaluate(powerPoly(p, succNat(k)), point) = power(evaluate(p, point), succNat(k)))
+            [by generalize induction-step]
+          @conclusion-for-every-n |
+            forall n: Nat; evaluate(powerPoly(p, n), point) = power(evaluate(p, point), n)
+            [using instantiation induction(
+              (fun k: Nat => evaluate(powerPoly(p, k), point) = power(evaluate(p, point), k)))
+              base-case induction-step-for-all-k]
+        }
+      @discharge-point |
+        forall point: RingMap; forall n: Nat;
+          evaluate(powerPoly(p, n), point) = power(evaluate(p, point), n)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: RingMap; forall n: Nat;
+      evaluate(powerPoly(p, n), point) = power(evaluate(p, point), n)
+    [by generalize generalize-p]
+qed
