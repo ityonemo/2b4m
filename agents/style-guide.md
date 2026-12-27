@@ -205,10 +205,27 @@ stays where it is the established name of the thing: the carriers, `Fn`, `Seq`, 
 ### One-letter sorts
 
 A one-letter sort is reserved for several abstract structures side by side, as in the two
-sides of a homomorphism or isomorphism (`G`, `H`; `R` → `S`). A file about one structure
+sides of a homomorphism or isomorphism (`G`, `H`; `A` → `B`). A file about one structure
 names its sort after the structure (`Ring`, `Field`, `Group`), and this includes a file
 about one structure and its quotients.
 It keeps the name it inherits rather than renaming it to a letter.
+
+The letters follow the literature's pairs:
+
+| letters | the structures |
+|---|---|
+| `G`, `H` | two groups, the source and target of a homomorphism; a third is `K` |
+| `A`, `B` | two rings, the source and target of a homomorphism; a third is `C` |
+| `M`, `N` | two modules over one scalar ring; a third is `P`, and the target of a bilinear map is `X` |
+| `L`, `K` | a field and a subfield of it, the extension L/K; a field between them is `M` |
+
+The table is not closed: any other pair that is common, well accepted and conventional in the
+literature for the structures at hand (`E`, `F` for an extension E/F; `V`, `W` for two vector
+spaces) is accepted the same way.
+
+Each such sort is DECLARED in the file and modelled onto its theory (`GIsAGroup`, `HIsAGroup`),
+never an alias of the modelled theory's own sort: a model maps a root sort to one target, so
+two roles that share a root cannot be sent to two places.
 
 ### The subscript rule
 
