@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 84 or higher** (83 is the highest number ever used); bump this line
+entry. **A new entry takes 93 or higher** (92 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -50,3 +50,51 @@ citation is `[using specialize definition(nonzero)(a)]`, where `nonzero` is an a
 suspending on it or falling through to `clauseOrigin`. It did not reproduce in 60 runs of
 `check std/complex.b4m`, 16 of them in parallel. Where it matters: any proof that cites a
 definition clause through an alias; a failing test that passes on rerun is the symptom.
+
+**84. A guarded oper applied inside a definition-clause body (the short form) is not checked
+for its guard.** A clause that uses `setSum` must carry `set.isFinite(...)` as its leading
+conjunct by hand, or `specialize definition(op)` later raises unproved guard obligations
+instead of the definition being rejected. Fixture:
+`/tmp/claude-1000/s/852857817044/scratchpad/wave1/matrices/guard-unchecked-in-definition-clause.b4m`.
+Inside a proof, a step that mentions a guarded term needs its guard as an earlier conjunction step.
+
+**85. A recursive oper with two guarded recursive arms generates a guard-split grounded
+predicate** that does not match the `aDescentByOneIsGrounded` hypothesis shape, so the
+termination obligation cannot be discharged; a `termination(peano)` block with two guarded
+recursive arms also needs a third entry or a shared predicate. Work around it with one recursive
+arm and a characteristic-function exponent. Fixture:
+`/tmp/claude-1000/s/852857817044/scratchpad/wave1/splitting/two-arm-recursion-trap.b4m`.
+
+**86. A model cannot send one root's scalar ring to a refined sort and the module's vectors to
+the whole sort when the two share a root** (`field.Field = ring.Ring`): mapping the root
+rewrites both sides. Symptom: `cannot discharge the guard premise 'inSubfield(a)'`. It blocks
+the degree of a field extension as a dimension. Fixtures in
+`/tmp/claude-1000/s/852857817044/scratchpad/wave1/galoisA/`; the cause is not yet confirmed in
+the engine source.
+
+**87. `2b4m edit delete-step` on a block's last duplicate step also drops the block's closing
+brace.** The file needs a manual repair. `2b4m edit rename` cannot rename step labels, and
+`2b4m edit prune` removes no lemma, so dead lemmas go through `edit local` then `edit
+delete-lemma`, one at a time.
+
+**88. The `--draft` check does not verify the body of an uncited lemma, and a single-theorem
+`--draft` run reports unused-theory parse errors before proof errors.** A lemma or schema proof
+is only checked when cited or instantiated; test it through its examples file or a temporary
+copy that cites it.
+
+**89. `simplify` loops on a commutativity rule or on `z = addX(z, z)` ("rewrite limit reached");
+strict-mode `tautology` re-raises guard obligations and `specialize` re-elaborates guarded
+applications without the antecedent context.** Derive right-handed laws from commutativity with
+explicit `chain` steps.
+
+**90. `std/ring/homomorphism`-style models cannot map a ring-level `sub` definition
+(`unknown statement 'definition{subA}{0}'`).** No minimal fixture yet.
+
+**91. The suffix-check loops on a root file with an alias such as `pred lessThan =
+peano.lessThan`.**
+
+**92. The conventions review is nondeterministic and slow (3 to 4 minutes a pass), and it flips on
+unchanged text.** Label shapes (`@conclusion-` only on a nested block's final step,
+`@base-case-proof` for the assume block feeding `@base-case`, `if-and-only-if` spelled out),
+single-letter variables and import naming recur. The library gate also rejects an `intheory`
+line after the first proof in a file, which a file-level check does not.
