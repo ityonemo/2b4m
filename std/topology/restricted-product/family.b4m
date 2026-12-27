@@ -1,0 +1,1362 @@
+// std/topology/restricted-product/family.b4m — the BASIC OPEN BOXES of the restricted product of
+// a FAMILY of spaces on the universe's points.
+//
+// A family of spaces is indexed by a set `INDICES` of elements. Every space of the family has the
+// universe's points and sets, so a family of spaces is a family of open-set predicates: `isOpenAt(index,
+// A)` says `A` is open in the space at the index `index`, with the laws of a topology (the whole space
+// is open, two open sets meet in an open set). The integral parts are one set of pairs `INTEGRAL`
+// whose section at `index` holds the points of the space at `index` that are integral there, and each is
+// open.
+//
+// A FAMILY OF POINTS is an `Fn` of `std/function/homogeneous.b4m`: its entry at the index `index` is
+// `apply(f, index)`, so a family is determined by its entries. A family is RESTRICTED when all but
+// finitely many of its entries are integral. A FAMILY OF SETS is a set of pairs, a `Box`, whose
+// SECTION at `index` is the set of points `a` with `pair(index, a)` in the box. A box is BASIC when its
+// section at each index is open and equals the integral part at all but finitely many indices;
+// a family lies IN a box when each of its entries lies in the section there.
+//
+// WHAT THIS FILE PROVES. The basic boxes are a basis for a topology on the restricted families:
+// two basic boxes meet in a basic box, the integral part is a basic box, and every restricted
+// family lies in a basic box. A family lies in the meet of two boxes exactly when it lies in each.
+// The sets of families are not elements of the universe, so the open sets of the restricted
+// product are the unions of basic boxes and are not stated here.
+
+theory set <<< "std/set.b4m"
+theory pairing <<< "std/set/pairing.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory topology <<< "std/topology.b4m"
+
+sort Element = set.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+
+const ZERO = peano.ZERO
+const EMPTY_SET = set.EMPTY_SET
+const WHOLE_SPACE = topology.WHOLE_SPACE
+
+oper intersection = set.intersection
+oper union = set.union
+oper productSet = pairing.productSet
+oper pair = pairing.pair
+oper apply = homogeneous.apply
+
+pred member = set.member
+
+macro isFinite(A) = set.isFinite(A)
+macro hasSize(A, n) = set.hasSize(A, n)
+
+fact intersectionMember = set.intersectionMember
+fact unionMember = set.unionMember
+fact aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors = pairing.aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors
+fact intersectionIdempotent = set.intersectionIdempotent
+fact emptySetHasSizeZero = set.emptySetHasSizeZero
+fact aUnionOfFiniteSetsIsFinite = set.aUnionOfFiniteSetsIsFinite
+fact setFromPredicate = set.setFromPredicate
+fact sameMembersMeansEqual = topology.sameMembersMeansEqual
+fact everyPointIsInTheWholeSpace = topology.everyPointIsInTheWholeSpace
+
+// The indices of the family, and the set of pairs whose section at `index` is the integral part there.
+
+const INDICES: Set
+const INTEGRAL: Set
+
+// `A` is OPEN in the space at the index `index`.
+
+pred isOpenAt(index: Element, A: Set)
+
+axiom theWholeSpaceIsOpenAtEveryIndex: forall index: Element; isOpenAt(index, WHOLE_SPACE)
+
+axiom twoOpenSetsMeetInAnOpenSetAtEveryIndex:
+  forall index: Element; forall A, B: Set;
+    isOpenAt(index, A) -> isOpenAt(index, B) -> isOpenAt(index, intersection(A, B))
+
+// The integral part at an index is not a mere set: it is open there.
+axiom theIntegralPartAtAnIndexIsOpen:
+  forall index: Element; member(index, INDICES) -> isOpenAt(index, section(INTEGRAL, index))
+
+// The SECTION of a box at `index`: the points `a` with `pair(index, a)` in the box.
+
+oper section(Box: Set, index: Element) => Set:
+  forall a: Element; member(a, section(Box, index)) iff member(pair(index, a), Box).
+  existence: theSectionExists,
+  uniqueness: theSectionIsDetermined
+
+// `Box` is BASIC: its section at each index is open, and it is the integral part at all indices
+// but finitely many.
+
+pred isBasicBox(Box: Set) iff
+  ((forall index: Element; member(index, INDICES) -> isOpenAt(index, section(Box, index))) and
+   (exists Exceptions: Set;
+      isFinite(Exceptions) and
+      (forall index: Element;
+         member(index, INDICES) ->
+         (not member(index, Exceptions)) ->
+         section(Box, index) = section(INTEGRAL, index))))
+
+// The family `f` lies IN `Box`: its entry at each index lies in the section there.
+
+pred isInBox(f: Fn, Box: Set) iff
+  (forall index: Element; member(index, INDICES) -> member(pair(index, apply(f, index)), Box))
+
+// The family `f` is RESTRICTED: it is outside the integral part at finitely many indices.
+
+pred isRestrictedFamily(f: Fn) iff
+  (exists Exceptions: Set;
+     isFinite(Exceptions) and
+     (forall index: Element;
+        member(index, INDICES) ->
+        (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+        member(index, Exceptions)))
+
+intheory theMeetOfTwoBasicBoxesIsABasicBox
+intheory theIntegralPartIsABasicBox
+intheory aFamilyInTheIntegralPartIsRestricted
+intheory aFamilyLiesInAMeetOfBoxesExactlyWhenItLiesInEach
+intheory aRestrictedFamilyLiesInABasicBox
+
+lemma theSectionExists:
+  forall Box: Set; forall index: Element; exists Fiber: Set; forall a: Element;
+    member(a, Fiber) iff member(pair(index, a), Box)
+proof
+  @generalize-box |
+    fix Box: Set {
+      @generalize-index |
+        fix index: Element {
+          @conclusion-the-set-exists |
+            exists Fiber: Set; forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)
+            [using instantiation setFromPredicate((fun a: Element => member(pair(index, a), Box)))]
+        }
+      @discharge-index |
+        forall index: Element; exists Fiber: Set; forall a: Element;
+          member(a, Fiber) iff member(pair(index, a), Box)
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall Box: Set; forall index: Element; exists Fiber: Set; forall a: Element;
+      member(a, Fiber) iff member(pair(index, a), Box)
+    [by generalize generalize-box]
+qed
+
+lemma theSectionIsDetermined:
+  forall Box: Set; forall index: Element; forall Fiber, OtherFiber: Set;
+    (forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)) ->
+    (forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+    Fiber = OtherFiber
+proof
+  @generalize-box |
+    fix Box: Set {
+      @generalize-index |
+        fix index: Element {
+          @generalize-fiber |
+            fix Fiber: Set {
+              @generalize-other-fiber |
+                fix OtherFiber: Set {
+                  @given-s |
+                    assume forall a: Element; member(a, Fiber) iff member(pair(index, a), Box) {
+                      @given-t |
+                        assume forall a: Element;
+                            member(a, OtherFiber) iff member(pair(index, a), Box) {
+                          @fiber-members |
+                            forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)
+                            [by hypothesis given-s]
+                          @other-fiber-members |
+                            forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)
+                            [by hypothesis given-t]
+                          @generalize-a |
+                            fix a: Element {
+                              @fiber-at-a |
+                                member(a, Fiber) iff member(pair(index, a), Box)
+                                [using specialize fiber-members(a)]
+                              @other-fiber-at-a |
+                                member(a, OtherFiber) iff member(pair(index, a), Box)
+                                [using specialize other-fiber-members(a)]
+                              @conclusion-same-at-a |
+                                member(a, Fiber) iff member(a, OtherFiber)
+                                [using tautology fiber-at-a other-fiber-at-a]
+                            }
+                          @discharge-a |
+                            forall a: Element; member(a, Fiber) iff member(a, OtherFiber)
+                            [by generalize generalize-a]
+                          @conclusion-equal |
+                            Fiber = OtherFiber
+                            [using specialize sameMembersMeansEqual(Fiber, OtherFiber) discharge-a]
+                        }
+                      @conclusion-given-t |
+                        (forall a: Element;
+                           member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+                        Fiber = OtherFiber
+                        [by discharge given-t]
+                    }
+                  @conclusion-given-s |
+                    (forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)) ->
+                    (forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+                    Fiber = OtherFiber
+                    [by discharge given-s]
+                }
+              @discharge-other-fiber |
+                forall OtherFiber: Set;
+                  (forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)) ->
+                  (forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+                  Fiber = OtherFiber
+                [by generalize generalize-other-fiber]
+            }
+          @discharge-fiber |
+            forall Fiber, OtherFiber: Set;
+              (forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)) ->
+              (forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+              Fiber = OtherFiber
+            [by generalize generalize-fiber]
+        }
+      @discharge-index |
+        forall index: Element; forall Fiber, OtherFiber: Set;
+          (forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)) ->
+          (forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+          Fiber = OtherFiber
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall Box: Set; forall index: Element; forall Fiber, OtherFiber: Set;
+      (forall a: Element; member(a, Fiber) iff member(pair(index, a), Box)) ->
+      (forall a: Element; member(a, OtherFiber) iff member(pair(index, a), Box)) ->
+      Fiber = OtherFiber
+    [by generalize generalize-box]
+qed
+
+// A section of a meet of boxes is the meet of the sections.
+lemma theSectionOfAMeetIsTheMeetOfTheSections:
+  forall A, B: Set; forall index: Element;
+    section(intersection(A, B), index) = intersection(section(A, index), section(B, index))
+proof
+  @section-members |
+    forall Box: Set; forall index: Element; forall a: Element;
+      member(a, section(Box, index)) iff member(pair(index, a), Box)
+    [by definition section]
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @generalize-index |
+            fix index: Element {
+              @generalize-point |
+                fix a: Element {
+                  @family-in-meet-iff-entries-in-meet |
+                    member(a, section(intersection(A, B), index)) iff
+                    member(pair(index, a), intersection(A, B))
+                    [using specialize section-members(intersection(A, B), index, a)]
+                  @family-in-a-iff-entries-in-a |
+                    member(a, section(A, index)) iff member(pair(index, a), A)
+                    [using specialize section-members(A, index, a)]
+                  @family-in-b-iff-entries-in-b |
+                    member(a, section(B, index)) iff member(pair(index, a), B)
+                    [using specialize section-members(B, index, a)]
+                  @pair-in-meet |
+                    member(pair(index, a), intersection(A, B)) iff
+                    (member(pair(index, a), A) and member(pair(index, a), B))
+                    [using specialize intersectionMember(A, B, pair(index, a))]
+                  @sections-meet |
+                    member(a, intersection(section(A, index), section(B, index))) iff
+                    (member(a, section(A, index)) and member(a, section(B, index)))
+                    [using specialize intersectionMember(section(A, index), section(B, index), a)]
+                  @conclusion-same-at-a |
+                    member(a, section(intersection(A, B), index)) iff
+                    member(a, intersection(section(A, index), section(B, index)))
+                    [using tautology family-in-meet-iff-entries-in-meet family-in-a-iff-entries-in-a
+                      family-in-b-iff-entries-in-b pair-in-meet sections-meet]
+                }
+              @same-members |
+                forall a: Element;
+                  member(a, section(intersection(A, B), index)) iff
+                  member(a, intersection(section(A, index), section(B, index)))
+                [by generalize generalize-point]
+              @conclusion-equal |
+                section(intersection(A, B), index) =
+                  intersection(section(A, index), section(B, index))
+                [using specialize sameMembersMeansEqual(section(intersection(A, B), index),
+                  intersection(section(A, index), section(B, index))) same-members]
+            }
+          @discharge-index |
+            forall index: Element;
+              section(intersection(A, B), index) =
+                intersection(section(A, index), section(B, index))
+            [by generalize generalize-index]
+        }
+      @discharge-b |
+        forall B: Set; forall index: Element;
+          section(intersection(A, B), index) = intersection(section(A, index), section(B, index))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A, B: Set; forall index: Element;
+      section(intersection(A, B), index) = intersection(section(A, index), section(B, index))
+    [by generalize generalize-a]
+qed
+
+// The sections of the meet are the meets of the sections, open by the meet law, and equal to the
+// integral part off the union of the two finite sets of exceptional indices.
+theorem theMeetOfTwoBasicBoxesIsABasicBox:
+  forall A, B: Set; isBasicBox(A) -> isBasicBox(B) -> isBasicBox(intersection(A, B))
+proof
+  @basic-means |
+    forall Box: Set;
+      isBasicBox(Box) iff
+      ((forall index: Element; member(index, INDICES) -> isOpenAt(index, section(Box, index))) and
+       (exists Exceptions: Set;
+          isFinite(Exceptions) and
+          (forall index: Element;
+             member(index, INDICES) ->
+             (not member(index, Exceptions)) ->
+             section(Box, index) = section(INTEGRAL, index))))
+    [by definition isBasicBox]
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @given-a-is-basic |
+            assume isBasicBox(A) {
+              @given-b-is-basic |
+                assume isBasicBox(B) {
+                  @a-is-basic |
+                    isBasicBox(A)
+                    [by hypothesis given-a-is-basic]
+                  @b-is-basic |
+                    isBasicBox(B)
+                    [by hypothesis given-b-is-basic]
+                  @a-unfolded |
+                    isBasicBox(A) iff
+                    ((forall index: Element;
+                        member(index, INDICES) -> isOpenAt(index, section(A, index))) and
+                     (exists Exceptions: Set;
+                        isFinite(Exceptions) and
+                        (forall index: Element;
+                           member(index, INDICES) ->
+                           (not member(index, Exceptions)) ->
+                           section(A, index) = section(INTEGRAL, index))))
+                    [using specialize basic-means(A)]
+                  @b-unfolded |
+                    isBasicBox(B) iff
+                    ((forall index: Element;
+                        member(index, INDICES) -> isOpenAt(index, section(B, index))) and
+                     (exists Exceptions: Set;
+                        isFinite(Exceptions) and
+                        (forall index: Element;
+                           member(index, INDICES) ->
+                           (not member(index, Exceptions)) ->
+                           section(B, index) = section(INTEGRAL, index))))
+                    [using specialize basic-means(B)]
+                  @a-is-open-at-every-index |
+                    forall index: Element;
+                      member(index, INDICES) -> isOpenAt(index, section(A, index))
+                    [using tautology a-is-basic a-unfolded]
+                  @b-is-open-at-every-index |
+                    forall index: Element;
+                      member(index, INDICES) -> isOpenAt(index, section(B, index))
+                    [using tautology b-is-basic b-unfolded]
+                  @first-exceptions-set-exists |
+                    exists Exceptions: Set;
+                      isFinite(Exceptions) and
+                      (forall index: Element;
+                         member(index, INDICES) ->
+                         (not member(index, Exceptions)) ->
+                         section(A, index) = section(INTEGRAL, index))
+                    [using tautology a-is-basic a-unfolded]
+                  @second-exceptions-set-exists |
+                    exists Exceptions: Set;
+                      isFinite(Exceptions) and
+                      (forall index: Element;
+                         member(index, INDICES) ->
+                         (not member(index, Exceptions)) ->
+                         section(B, index) = section(INTEGRAL, index))
+                    [using tautology b-is-basic b-unfolded]
+                  @generalize-open-index |
+                    fix index: Element {
+                      @given-open-index |
+                        assume member(index, INDICES) {
+                          @open-index |
+                            member(index, INDICES)
+                            [by hypothesis given-open-index]
+                          @a-is-open-at-index |
+                            isOpenAt(index, section(A, index))
+                            [using specialize a-is-open-at-every-index(index) open-index]
+                          @b-is-open-at-index |
+                            isOpenAt(index, section(B, index))
+                            [using specialize b-is-open-at-every-index(index) open-index]
+                          @meet-of-sections-is-open |
+                            isOpenAt(index, intersection(section(A, index), section(B, index)))
+                            [using specialize twoOpenSetsMeetInAnOpenSetAtEveryIndex(index,
+                              section(A, index), section(B, index)) a-is-open-at-index
+                              b-is-open-at-index]
+                          @section-of-the-meet-is-the-meet |
+                            section(intersection(A, B), index) =
+                              intersection(section(A, index), section(B, index))
+                            [using specialize theSectionOfAMeetIsTheMeetOfTheSections(A, B, index)]
+                          @conclusion-the-section-of-the-meet-is-open |
+                            isOpenAt(index, section(intersection(A, B), index))
+                            [by rewrite section-of-the-meet-is-the-meet meet-of-sections-is-open]
+                        }
+                      @conclusion-given-open-index |
+                        member(index, INDICES) ->
+                        isOpenAt(index, section(intersection(A, B), index))
+                        [by discharge given-open-index]
+                    }
+                  @meet-is-open-at-every-index |
+                    forall index: Element;
+                      member(index, INDICES) -> isOpenAt(index, section(intersection(A, B), index))
+                    [by generalize generalize-open-index]
+                  @with-witness-exceptions-a |
+                    unpack ExceptionsA: Set from first-exceptions-set-exists {
+                      @first-exceptions |
+                        isFinite(ExceptionsA) and
+                        (forall index: Element;
+                           member(index, INDICES) ->
+                           (not member(index, ExceptionsA)) ->
+                           section(A, index) = section(INTEGRAL, index))
+                        [by hypothesis with-witness-exceptions-a]
+                      @with-witness-exceptions-b |
+                        unpack ExceptionsB: Set from second-exceptions-set-exists {
+                          @second-exceptions |
+                            isFinite(ExceptionsB) and
+                            (forall index: Element;
+                               member(index, INDICES) ->
+                               (not member(index, ExceptionsB)) ->
+                               section(B, index) = section(INTEGRAL, index))
+                            [by hypothesis with-witness-exceptions-b]
+                          @first-is-finite |
+                            isFinite(ExceptionsA)
+                            [using tautology first-exceptions]
+                          @second-is-finite |
+                            isFinite(ExceptionsB)
+                            [using tautology second-exceptions]
+                          @first-agrees |
+                            forall index: Element;
+                              member(index, INDICES) ->
+                              (not member(index, ExceptionsA)) ->
+                              section(A, index) = section(INTEGRAL, index)
+                            [using tautology first-exceptions]
+                          @second-agrees |
+                            forall index: Element;
+                              member(index, INDICES) ->
+                              (not member(index, ExceptionsB)) ->
+                              section(B, index) = section(INTEGRAL, index)
+                            [using tautology second-exceptions]
+                          @union-is-finite |
+                            isFinite(union(ExceptionsA, ExceptionsB))
+                            [using specialize aUnionOfFiniteSetsIsFinite(ExceptionsA, ExceptionsB)
+                              first-is-finite second-is-finite]
+                          @generalize-index |
+                            fix index2: Element {
+                              @given-index2-is-an-index |
+                                assume member(index2, INDICES) {
+                                  @index2-is-an-index |
+                                    member(index2, INDICES)
+                                    [by hypothesis given-index2-is-an-index]
+                                  @given-index2-is-not-exceptional |
+                                    assume not member(index2, union(ExceptionsA, ExceptionsB)) {
+                                      @index2-is-not-exceptional |
+                                        not member(index2, union(ExceptionsA, ExceptionsB))
+                                        [by hypothesis given-index2-is-not-exceptional]
+                                      @union-membership |
+                                        member(index2, union(ExceptionsA, ExceptionsB)) iff
+                                        (member(index2, ExceptionsA) or member(index2, ExceptionsB))
+                                        [using specialize unionMember(ExceptionsA, ExceptionsB,
+                                          index2)]
+                                      @index2-is-not-first-exceptional |
+                                        not member(index2, ExceptionsA)
+                                        [using tautology index2-is-not-exceptional union-membership]
+                                      @index2-is-not-second-exceptional |
+                                        not member(index2, ExceptionsB)
+                                        [using tautology index2-is-not-exceptional union-membership]
+                                      @first-section-is-integral |
+                                        section(A, index2) = section(INTEGRAL, index2)
+                                        [using specialize first-agrees(index2) index2-is-an-index
+                                          index2-is-not-first-exceptional]
+                                      @second-section-is-integral |
+                                        section(B, index2) = section(INTEGRAL, index2)
+                                        [using specialize second-agrees(index2) index2-is-an-index
+                                          index2-is-not-second-exceptional]
+                                      @meet-of-sections |
+                                        section(intersection(A, B), index2) =
+                                          intersection(section(A, index2), section(B, index2))
+                                        [using specialize theSectionOfAMeetIsTheMeetOfTheSections(A,
+                                          B, index2)]
+                                      @integral-section-is-idempotent |
+                                        intersection(section(INTEGRAL, index2),
+                                          section(INTEGRAL, index2)) =
+                                          section(INTEGRAL, index2)
+                                        [using specialize intersectionIdempotent(
+                                          section(INTEGRAL, index2))]
+                                      @conclusion-the-meet-section-is-integral |
+                                        section(intersection(A, B), index2) =
+                                          section(INTEGRAL, index2)
+                                        [using simplify meet-of-sections first-section-is-integral
+                                          second-section-is-integral integral-section-is-idempotent]
+                                    }
+                                  @conclusion-given-index2-is-not-exceptional |
+                                    (not member(index2, union(ExceptionsA, ExceptionsB))) ->
+                                    section(intersection(A, B), index2) = section(INTEGRAL, index2)
+                                    [by discharge given-index2-is-not-exceptional]
+                                }
+                              @conclusion-given-index2-is-an-index |
+                                member(index2, INDICES) ->
+                                (not member(index2, union(ExceptionsA, ExceptionsB))) ->
+                                section(intersection(A, B), index2) = section(INTEGRAL, index2)
+                                [by discharge given-index2-is-an-index]
+                            }
+                          @meet-agrees-off-the-union |
+                            forall index: Element;
+                              member(index, INDICES) ->
+                              (not member(index, union(ExceptionsA, ExceptionsB))) ->
+                              section(intersection(A, B), index) = section(INTEGRAL, index)
+                            [by generalize generalize-index]
+                          @union-is-finite-and-agrees |
+                            isFinite(union(ExceptionsA, ExceptionsB)) and
+                            (forall index: Element;
+                               member(index, INDICES) ->
+                               (not member(index, union(ExceptionsA, ExceptionsB))) ->
+                               section(intersection(A, B), index) = section(INTEGRAL, index))
+                            [using tautology union-is-finite meet-agrees-off-the-union]
+                          @conclusion-meet-has-exceptions |
+                            exists Exceptions: Set;
+                              isFinite(Exceptions) and
+                              (forall index: Element;
+                                 member(index, INDICES) ->
+                                 (not member(index, Exceptions)) ->
+                                 section(intersection(A, B), index) = section(INTEGRAL, index))
+                            [by witness(union(ExceptionsA, ExceptionsB)) union-is-finite-and-agrees]
+                        }
+                      @conclusion-meet-has-exceptions-from-second |
+                        exists Exceptions: Set;
+                          isFinite(Exceptions) and
+                          (forall index: Element;
+                             member(index, INDICES) ->
+                             (not member(index, Exceptions)) ->
+                             section(intersection(A, B), index) = section(INTEGRAL, index))
+                        [by unpacked with-witness-exceptions-b]
+                    }
+                  @meet-has-exceptions-everywhere |
+                    exists Exceptions: Set;
+                      isFinite(Exceptions) and
+                      (forall index: Element;
+                         member(index, INDICES) ->
+                         (not member(index, Exceptions)) ->
+                         section(intersection(A, B), index) = section(INTEGRAL, index))
+                    [by unpacked with-witness-exceptions-a]
+                  @meet-unfolded |
+                    isBasicBox(intersection(A, B)) iff
+                    ((forall index: Element;
+                        member(index, INDICES) ->
+                        isOpenAt(index, section(intersection(A, B), index))) and
+                     (exists Exceptions: Set;
+                        isFinite(Exceptions) and
+                        (forall index: Element;
+                           member(index, INDICES) ->
+                           (not member(index, Exceptions)) ->
+                           section(intersection(A, B), index) = section(INTEGRAL, index))))
+                    [using specialize basic-means(intersection(A, B))]
+                  @conclusion-the-meet-is-basic |
+                    isBasicBox(intersection(A, B))
+                    [using tautology meet-unfolded meet-is-open-at-every-index
+                      meet-has-exceptions-everywhere]
+                }
+              @conclusion-given-b-is-basic |
+                isBasicBox(B) -> isBasicBox(intersection(A, B))
+                [by discharge given-b-is-basic]
+            }
+          @conclusion-given-a-is-basic |
+            isBasicBox(A) -> isBasicBox(B) -> isBasicBox(intersection(A, B))
+            [by discharge given-a-is-basic]
+        }
+      @discharge-b |
+        forall B: Set; isBasicBox(A) -> isBasicBox(B) -> isBasicBox(intersection(A, B))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A, B: Set; isBasicBox(A) -> isBasicBox(B) -> isBasicBox(intersection(A, B))
+    [by generalize generalize-a]
+qed
+
+// The integral part is open at every index by assumption, and agrees with itself everywhere, so
+// no index is exceptional.
+theorem theIntegralPartIsABasicBox: isBasicBox(INTEGRAL)
+proof
+  @basic-means-in-general |
+    forall Box: Set;
+      isBasicBox(Box) iff
+      ((forall index: Element; member(index, INDICES) -> isOpenAt(index, section(Box, index))) and
+       (exists Exceptions: Set;
+          isFinite(Exceptions) and
+          (forall index: Element;
+             member(index, INDICES) ->
+             (not member(index, Exceptions)) ->
+             section(Box, index) = section(INTEGRAL, index))))
+    [by definition isBasicBox]
+  @basic-means |
+    isBasicBox(INTEGRAL) iff
+    ((forall index: Element;
+        member(index, INDICES) -> isOpenAt(index, section(INTEGRAL, index))) and
+     (exists Exceptions: Set;
+        isFinite(Exceptions) and
+        (forall index: Element;
+           member(index, INDICES) ->
+           (not member(index, Exceptions)) ->
+           section(INTEGRAL, index) = section(INTEGRAL, index))))
+    [using specialize basic-means-in-general(INTEGRAL)]
+  @integral-parts-are-open |
+    forall index: Element; member(index, INDICES) -> isOpenAt(index, section(INTEGRAL, index))
+    [by cite theIntegralPartAtAnIndexIsOpen]
+  @generalize-index |
+    fix index: Element {
+      @sections-agree |
+        section(INTEGRAL, index) = section(INTEGRAL, index)
+        [by reflexivity]
+      @conclusion-no-index-is-exceptional |
+        member(index, INDICES) ->
+        (not member(index, EMPTY_SET)) ->
+        section(INTEGRAL, index) = section(INTEGRAL, index)
+        [using tautology sections-agree]
+    }
+  @sections-agree-everywhere |
+    forall index: Element;
+      member(index, INDICES) ->
+      (not member(index, EMPTY_SET)) ->
+      section(INTEGRAL, index) = section(INTEGRAL, index)
+    [by generalize generalize-index]
+  @the-empty-set-has-size-zero |
+    hasSize(EMPTY_SET, ZERO)
+    [using tautology emptySetHasSizeZero]
+  @the-empty-set-is-finite |
+    isFinite(EMPTY_SET)
+    [by witness(ZERO) the-empty-set-has-size-zero]
+  @the-empty-set-is-finite-and-agrees |
+    isFinite(EMPTY_SET) and
+    (forall index: Element;
+       member(index, INDICES) ->
+       (not member(index, EMPTY_SET)) ->
+       section(INTEGRAL, index) = section(INTEGRAL, index))
+    [using tautology the-empty-set-is-finite sections-agree-everywhere]
+  @there-are-exceptions |
+    exists Exceptions: Set;
+      isFinite(Exceptions) and
+      (forall index: Element;
+         member(index, INDICES) ->
+         (not member(index, Exceptions)) ->
+         section(INTEGRAL, index) = section(INTEGRAL, index))
+    [by witness(EMPTY_SET) the-empty-set-is-finite-and-agrees]
+  @conclusion |
+    isBasicBox(INTEGRAL)
+    [using tautology basic-means integral-parts-are-open there-are-exceptions]
+qed
+
+// A family in the integral part is outside it at no index, so the empty set is its exceptions.
+theorem aFamilyInTheIntegralPartIsRestricted:
+  forall f: Fn; isInBox(f, INTEGRAL) -> isRestrictedFamily(f)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-family-is-in-the-integral-part |
+        assume isInBox(f, INTEGRAL) {
+          @family-is-in-the-integral-part |
+            isInBox(f, INTEGRAL)
+            [by hypothesis given-family-is-in-the-integral-part]
+          @family-in-any-box-unfolded |
+            forall g: Fn; forall Box: Set;
+              isInBox(g, Box) iff
+              (forall index: Element;
+                 member(index, INDICES) -> member(pair(index, apply(g, index)), Box))
+            [by definition isInBox]
+          @family-in-box-unfolded |
+            isInBox(f, INTEGRAL) iff
+            (forall index: Element;
+               member(index, INDICES) -> member(pair(index, apply(f, index)), INTEGRAL))
+            [using specialize family-in-any-box-unfolded(f, INTEGRAL)]
+          @entries-are-integral |
+            forall index: Element;
+              member(index, INDICES) -> member(pair(index, apply(f, index)), INTEGRAL)
+            [using tautology family-in-box-unfolded family-is-in-the-integral-part]
+          @generalize-index |
+            fix index: Element {
+              @entry-at-the-index |
+                member(index, INDICES) -> member(pair(index, apply(f, index)), INTEGRAL)
+                [using specialize entries-are-integral(index)]
+              @conclusion-the-index-is-exceptional |
+                member(index, INDICES) ->
+                (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                member(index, EMPTY_SET)
+                [using tautology entry-at-the-index]
+            }
+          @exceptions-cover |
+            forall index: Element;
+              member(index, INDICES) ->
+              (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+              member(index, EMPTY_SET)
+            [by generalize generalize-index]
+          @the-empty-set-has-size-zero |
+            hasSize(EMPTY_SET, ZERO)
+            [using tautology emptySetHasSizeZero]
+          @the-empty-set-is-finite |
+            isFinite(EMPTY_SET)
+            [by witness(ZERO) the-empty-set-has-size-zero]
+          @the-empty-set-covers |
+            isFinite(EMPTY_SET) and
+            (forall index: Element;
+               member(index, INDICES) ->
+               (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+               member(index, EMPTY_SET))
+            [using tautology the-empty-set-is-finite exceptions-cover]
+          @there-are-exceptions |
+            exists Exceptions: Set;
+              isFinite(Exceptions) and
+              (forall index: Element;
+                 member(index, INDICES) ->
+                 (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                 member(index, Exceptions))
+            [by witness(EMPTY_SET) the-empty-set-covers]
+          @restricted-means-in-general |
+            forall g: Fn;
+              isRestrictedFamily(g) iff
+              (exists Exceptions: Set;
+                 isFinite(Exceptions) and
+                 (forall index: Element;
+                    member(index, INDICES) ->
+                    (not member(pair(index, apply(g, index)), INTEGRAL)) ->
+                    member(index, Exceptions)))
+            [by definition isRestrictedFamily]
+          @restricted-means |
+            isRestrictedFamily(f) iff
+            (exists Exceptions: Set;
+               isFinite(Exceptions) and
+               (forall index: Element;
+                  member(index, INDICES) ->
+                  (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                  member(index, Exceptions)))
+            [using specialize restricted-means-in-general(f)]
+          @conclusion-family-is-restricted |
+            isRestrictedFamily(f)
+            [using tautology restricted-means there-are-exceptions]
+        }
+      @conclusion-given-family-is-in-the-integral-part |
+        isInBox(f, INTEGRAL) -> isRestrictedFamily(f)
+        [by discharge given-family-is-in-the-integral-part]
+    }
+  @conclusion |
+    forall f: Fn; isInBox(f, INTEGRAL) -> isRestrictedFamily(f)
+    [by generalize generalize-f]
+qed
+
+// Each entry lies in the meet of two sections exactly when it lies in both.
+theorem aFamilyLiesInAMeetOfBoxesExactlyWhenItLiesInEach:
+  forall f: Fn; forall A, B: Set;
+    isInBox(f, intersection(A, B)) iff (isInBox(f, A) and isInBox(f, B))
+proof
+  @family-in-box-unfolded |
+    forall g: Fn; forall Box: Set;
+      isInBox(g, Box) iff
+      (forall index: Element; member(index, INDICES) -> member(pair(index, apply(g, index)), Box))
+    [by definition isInBox]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix A: Set {
+          @generalize-b |
+            fix B: Set {
+              @family-in-meet-iff-entries-in-meet |
+                isInBox(f, intersection(A, B)) iff
+                (forall index: Element;
+                   member(index, INDICES) ->
+                   member(pair(index, apply(f, index)), intersection(A, B)))
+                [using specialize family-in-box-unfolded(f, intersection(A, B))]
+              @family-in-a-iff-entries-in-a |
+                isInBox(f, A) iff
+                (forall index: Element;
+                   member(index, INDICES) -> member(pair(index, apply(f, index)), A))
+                [using specialize family-in-box-unfolded(f, A)]
+              @family-in-b-iff-entries-in-b |
+                isInBox(f, B) iff
+                (forall index: Element;
+                   member(index, INDICES) -> member(pair(index, apply(f, index)), B))
+                [using specialize family-in-box-unfolded(f, B)]
+              @given-family-is-in-the-meet |
+                assume isInBox(f, intersection(A, B)) {
+                  @family-is-in-the-meet |
+                    isInBox(f, intersection(A, B))
+                    [by hypothesis given-family-is-in-the-meet]
+                  @entries-are-in-the-meet |
+                    forall index: Element;
+                      member(index, INDICES) ->
+                      member(pair(index, apply(f, index)), intersection(A, B))
+                    [using tautology family-in-meet-iff-entries-in-meet family-is-in-the-meet]
+                  @generalize-index |
+                    fix index: Element {
+                      @entry-in-the-meet |
+                        member(index, INDICES) ->
+                        member(pair(index, apply(f, index)), intersection(A, B))
+                        [using specialize entries-are-in-the-meet(index)]
+                      @entry-meet-members |
+                        member(pair(index, apply(f, index)), intersection(A, B)) iff
+                        (member(pair(index, apply(f, index)), A) and
+                         member(pair(index, apply(f, index)), B))
+                        [using specialize intersectionMember(A, B, pair(index, apply(f, index)))]
+                      @conclusion-entry-in-a |
+                        member(index, INDICES) -> member(pair(index, apply(f, index)), A)
+                        [using tautology entry-in-the-meet entry-meet-members]
+                    }
+                  @entries-are-in-a |
+                    forall index: Element;
+                      member(index, INDICES) -> member(pair(index, apply(f, index)), A)
+                    [by generalize generalize-index]
+                  @generalize-second-index |
+                    fix index2: Element {
+                      @second-entry-in-the-meet |
+                        member(index2, INDICES) ->
+                        member(pair(index2, apply(f, index2)), intersection(A, B))
+                        [using specialize entries-are-in-the-meet(index2)]
+                      @second-entry-meet-members |
+                        member(pair(index2, apply(f, index2)), intersection(A, B)) iff
+                        (member(pair(index2, apply(f, index2)), A) and
+                         member(pair(index2, apply(f, index2)), B))
+                        [using specialize intersectionMember(A, B, pair(index2, apply(f, index2)))]
+                      @conclusion-entry-in-b |
+                        member(index2, INDICES) -> member(pair(index2, apply(f, index2)), B)
+                        [using tautology second-entry-in-the-meet second-entry-meet-members]
+                    }
+                  @entries-are-in-b |
+                    forall index: Element;
+                      member(index, INDICES) -> member(pair(index, apply(f, index)), B)
+                    [by generalize generalize-second-index]
+                  @conclusion-family-is-in-both |
+                    isInBox(f, A) and isInBox(f, B)
+                    [using tautology family-in-a-iff-entries-in-a family-in-b-iff-entries-in-b
+                      entries-are-in-a entries-are-in-b]
+                }
+              @meet-implies-both |
+                isInBox(f, intersection(A, B)) -> (isInBox(f, A) and isInBox(f, B))
+                [by discharge given-family-is-in-the-meet]
+              @given-family-is-in-both |
+                assume isInBox(f, A) and isInBox(f, B) {
+                  @family-is-in-both |
+                    isInBox(f, A) and isInBox(f, B)
+                    [by hypothesis given-family-is-in-both]
+                  @entries-in-a |
+                    forall index: Element;
+                      member(index, INDICES) -> member(pair(index, apply(f, index)), A)
+                    [using tautology family-in-a-iff-entries-in-a family-is-in-both]
+                  @entries-in-b |
+                    forall index: Element;
+                      member(index, INDICES) -> member(pair(index, apply(f, index)), B)
+                    [using tautology family-in-b-iff-entries-in-b family-is-in-both]
+                  @generalize-other-index |
+                    fix index3: Element {
+                      @entry-in-a |
+                        member(index3, INDICES) -> member(pair(index3, apply(f, index3)), A)
+                        [using specialize entries-in-a(index3)]
+                      @entry-in-b |
+                        member(index3, INDICES) -> member(pair(index3, apply(f, index3)), B)
+                        [using specialize entries-in-b(index3)]
+                      @other-entry-meet-members |
+                        member(pair(index3, apply(f, index3)), intersection(A, B)) iff
+                        (member(pair(index3, apply(f, index3)), A) and
+                         member(pair(index3, apply(f, index3)), B))
+                        [using specialize intersectionMember(A, B, pair(index3, apply(f, index3)))]
+                      @conclusion-entry-in-the-meet |
+                        member(index3, INDICES) ->
+                        member(pair(index3, apply(f, index3)), intersection(A, B))
+                        [using tautology entry-in-a entry-in-b other-entry-meet-members]
+                    }
+                  @entries-in-the-meet |
+                    forall index: Element;
+                      member(index, INDICES) ->
+                      member(pair(index, apply(f, index)), intersection(A, B))
+                    [by generalize generalize-other-index]
+                  @conclusion-family-is-in-the-meet |
+                    isInBox(f, intersection(A, B))
+                    [using tautology family-in-meet-iff-entries-in-meet entries-in-the-meet]
+                }
+              @both-implies-meet |
+                (isInBox(f, A) and isInBox(f, B)) -> isInBox(f, intersection(A, B))
+                [by discharge given-family-is-in-both]
+              @conclusion-the-entries-meet |
+                isInBox(f, intersection(A, B)) iff (isInBox(f, A) and isInBox(f, B))
+                [using tautology meet-implies-both both-implies-meet]
+            }
+          @discharge-b |
+            forall B: Set; isInBox(f, intersection(A, B)) iff (isInBox(f, A) and isInBox(f, B))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall A, B: Set; isInBox(f, intersection(A, B)) iff (isInBox(f, A) and isInBox(f, B))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall A, B: Set;
+      isInBox(f, intersection(A, B)) iff (isInBox(f, A) and isInBox(f, B))
+    [by generalize generalize-f]
+qed
+
+// A pair is in the box capped at `Exceptions` when it is integral or its index is exceptional.
+lemma aPairIsInTheCappedBoxExactlyWhenItIsIntegralOrExceptional:
+  forall Exceptions: Set; forall index: Element; forall a: Element;
+    member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+    (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+proof
+  @generalize-exceptions |
+    fix Exceptions: Set {
+      @generalize-index |
+        fix index: Element {
+          @generalize-a |
+            fix a: Element {
+              @pair-in-union-iff-in-either |
+                member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                (member(pair(index, a), INTEGRAL) or
+                 member(pair(index, a), productSet(Exceptions, WHOLE_SPACE)))
+                [using specialize unionMember(INTEGRAL, productSet(Exceptions, WHOLE_SPACE),
+                  pair(index, a))]
+              @pair-in-product-iff-parts-in-factors |
+                member(pair(index, a), productSet(Exceptions, WHOLE_SPACE)) iff
+                (member(index, Exceptions) and member(a, WHOLE_SPACE))
+                [using specialize aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors(
+                  Exceptions, WHOLE_SPACE, index, a)]
+              @the-point-is-in-the-whole-space |
+                member(a, WHOLE_SPACE)
+                [using specialize everyPointIsInTheWholeSpace(a)]
+              @conclusion-the-pair-is-integral-or-exceptional |
+                member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+                [using tautology pair-in-union-iff-in-either pair-in-product-iff-parts-in-factors
+                  the-point-is-in-the-whole-space]
+            }
+          @discharge-a |
+            forall a: Element;
+              member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+              (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+            [by generalize generalize-a]
+        }
+      @discharge-index |
+        forall index: Element; forall a: Element;
+          member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+          (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall Exceptions: Set; forall index: Element; forall a: Element;
+      member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+      (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+    [by generalize generalize-exceptions]
+qed
+
+// At an exceptional index the capped box holds every point.
+lemma theCappedBoxIsTheWholeSpaceAtAnExceptionalIndex:
+  forall Exceptions: Set; forall index: Element;
+    member(index, Exceptions) ->
+    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) = WHOLE_SPACE
+proof
+  @section-members |
+    forall Box: Set; forall index: Element; forall a: Element;
+      member(a, section(Box, index)) iff member(pair(index, a), Box)
+    [by definition section]
+  @generalize-exceptions |
+    fix Exceptions: Set {
+      @generalize-index |
+        fix index: Element {
+          @given-index-is-exceptional |
+            assume member(index, Exceptions) {
+              @index-is-exceptional |
+                member(index, Exceptions)
+                [by hypothesis given-index-is-exceptional]
+              @generalize-a |
+                fix a: Element {
+                  @point-in-section-iff-pair-in-box |
+                    member(a,
+                      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index)) iff
+                    member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                    [using specialize section-members(
+                      union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index, a)]
+                  @pair-in-box-iff-integral-or-exceptional |
+                    member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                    (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+                    [using specialize aPairIsInTheCappedBoxExactlyWhenItIsIntegralOrExceptional(
+                      Exceptions, index, a)]
+                  @the-point-is-in-the-whole-space |
+                    member(a, WHOLE_SPACE)
+                    [using specialize everyPointIsInTheWholeSpace(a)]
+                  @conclusion-same-at-a |
+                    member(a,
+                      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index)) iff
+                    member(a, WHOLE_SPACE)
+                    [using tautology point-in-section-iff-pair-in-box
+                      pair-in-box-iff-integral-or-exceptional the-point-is-in-the-whole-space
+                      index-is-exceptional]
+                }
+              @same-members |
+                forall a: Element;
+                  member(a,
+                    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index)) iff
+                  member(a, WHOLE_SPACE)
+                [by generalize generalize-a]
+              @conclusion-the-section-is-the-whole-space |
+                section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) = WHOLE_SPACE
+                [using specialize sameMembersMeansEqual(
+                  section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index), WHOLE_SPACE)
+                  same-members]
+            }
+          @conclusion-given-index-is-exceptional |
+            member(index, Exceptions) ->
+            section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) = WHOLE_SPACE
+            [by discharge given-index-is-exceptional]
+        }
+      @discharge-index |
+        forall index: Element;
+          member(index, Exceptions) ->
+          section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) = WHOLE_SPACE
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall Exceptions: Set; forall index: Element;
+      member(index, Exceptions) ->
+      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) = WHOLE_SPACE
+    [by generalize generalize-exceptions]
+qed
+
+// Off the exceptional indices the capped box has the integral section.
+lemma theCappedBoxIsIntegralAtAnUnexceptionalIndex:
+  forall Exceptions: Set; forall index: Element;
+    (not member(index, Exceptions)) ->
+    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) = section(INTEGRAL, index)
+proof
+  @section-members |
+    forall Box: Set; forall index: Element; forall a: Element;
+      member(a, section(Box, index)) iff member(pair(index, a), Box)
+    [by definition section]
+  @generalize-exceptions |
+    fix Exceptions: Set {
+      @generalize-index |
+        fix index: Element {
+          @given-index-is-unexceptional |
+            assume not member(index, Exceptions) {
+              @index-is-unexceptional |
+                not member(index, Exceptions)
+                [by hypothesis given-index-is-unexceptional]
+              @generalize-a |
+                fix a: Element {
+                  @point-in-section-iff-pair-in-box |
+                    member(a,
+                      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index)) iff
+                    member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                    [using specialize section-members(
+                      union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index, a)]
+                  @point-in-integral-section-iff-pair-integral |
+                    member(a, section(INTEGRAL, index)) iff member(pair(index, a), INTEGRAL)
+                    [using specialize section-members(INTEGRAL, index, a)]
+                  @pair-in-box-iff-integral-or-exceptional |
+                    member(pair(index, a), union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                    (member(pair(index, a), INTEGRAL) or member(index, Exceptions))
+                    [using specialize aPairIsInTheCappedBoxExactlyWhenItIsIntegralOrExceptional(
+                      Exceptions, index, a)]
+                  @conclusion-same-at-a |
+                    member(a,
+                      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index)) iff
+                    member(a, section(INTEGRAL, index))
+                    [using tautology point-in-section-iff-pair-in-box
+                      point-in-integral-section-iff-pair-integral
+                      pair-in-box-iff-integral-or-exceptional index-is-unexceptional]
+                }
+              @same-members |
+                forall a: Element;
+                  member(a,
+                    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index)) iff
+                  member(a, section(INTEGRAL, index))
+                [by generalize generalize-a]
+              @conclusion-the-section-is-integral |
+                section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                  section(INTEGRAL, index)
+                [using specialize sameMembersMeansEqual(
+                  section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index),
+                  section(INTEGRAL, index)) same-members]
+            }
+          @conclusion-given-index-is-unexceptional |
+            (not member(index, Exceptions)) ->
+            section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+              section(INTEGRAL, index)
+            [by discharge given-index-is-unexceptional]
+        }
+      @discharge-index |
+        forall index: Element;
+          (not member(index, Exceptions)) ->
+          section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+            section(INTEGRAL, index)
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall Exceptions: Set; forall index: Element;
+      (not member(index, Exceptions)) ->
+      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+        section(INTEGRAL, index)
+    [by generalize generalize-exceptions]
+qed
+
+// The box capped at the exceptions of a restricted family is basic, and holds the family.
+theorem aRestrictedFamilyLiesInABasicBox:
+  forall f: Fn; isRestrictedFamily(f) -> exists Box: Set; isBasicBox(Box) and isInBox(f, Box)
+proof
+  @restricted-means-in-general |
+    forall g: Fn;
+      isRestrictedFamily(g) iff
+      (exists Exceptions: Set;
+         isFinite(Exceptions) and
+         (forall index: Element;
+            member(index, INDICES) ->
+            (not member(pair(index, apply(g, index)), INTEGRAL)) ->
+            member(index, Exceptions)))
+    [by definition isRestrictedFamily]
+  @basic-means-in-general |
+    forall Box: Set;
+      isBasicBox(Box) iff
+      ((forall index: Element; member(index, INDICES) -> isOpenAt(index, section(Box, index))) and
+       (exists Exceptions: Set;
+          isFinite(Exceptions) and
+          (forall index: Element;
+             member(index, INDICES) ->
+             (not member(index, Exceptions)) ->
+             section(Box, index) = section(INTEGRAL, index))))
+    [by definition isBasicBox]
+  @family-in-any-box-unfolded |
+    forall g: Fn; forall Box: Set;
+      isInBox(g, Box) iff
+      (forall index: Element; member(index, INDICES) -> member(pair(index, apply(g, index)), Box))
+    [by definition isInBox]
+  @generalize-f |
+    fix f: Fn {
+      @given-family-is-restricted |
+        assume isRestrictedFamily(f) {
+          @family-is-restricted |
+            isRestrictedFamily(f)
+            [by hypothesis given-family-is-restricted]
+          @restricted-unfolded |
+            isRestrictedFamily(f) iff
+            (exists Exceptions: Set;
+               isFinite(Exceptions) and
+               (forall index: Element;
+                  member(index, INDICES) ->
+                  (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                  member(index, Exceptions)))
+            [using specialize restricted-means-in-general(f)]
+          @exceptions-set-exists |
+            exists Exceptions: Set;
+              isFinite(Exceptions) and
+              (forall index: Element;
+                 member(index, INDICES) ->
+                 (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                 member(index, Exceptions))
+            [using tautology family-is-restricted restricted-unfolded]
+          @with-witness-exceptions |
+            unpack Exceptions: Set from exceptions-set-exists {
+              @exceptions |
+                isFinite(Exceptions) and
+                (forall index: Element;
+                   member(index, INDICES) ->
+                   (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                   member(index, Exceptions))
+                [by hypothesis with-witness-exceptions]
+              @exceptions-are-finite |
+                isFinite(Exceptions)
+                [using tautology exceptions]
+              @exceptions-cover |
+                forall index: Element;
+                  member(index, INDICES) ->
+                  (not member(pair(index, apply(f, index)), INTEGRAL)) ->
+                  member(index, Exceptions)
+                [using tautology exceptions]
+              @generalize-open-index |
+                fix index: Element {
+                  @given-open-index |
+                    assume member(index, INDICES) {
+                      @open-index |
+                        member(index, INDICES)
+                        [by hypothesis given-open-index]
+                      @integral-section-is-open |
+                        isOpenAt(index, section(INTEGRAL, index))
+                        [using specialize theIntegralPartAtAnIndexIsOpen(index) open-index]
+                      @the-whole-space-is-open |
+                        isOpenAt(index, WHOLE_SPACE)
+                        [using specialize theWholeSpaceIsOpenAtEveryIndex(index)]
+                      @given-exceptional |
+                        assume member(index, Exceptions) {
+                          @exceptional-hypothesis |
+                            member(index, Exceptions)
+                            [by hypothesis given-exceptional]
+                          @capped-section-is-whole |
+                            section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                              WHOLE_SPACE
+                            [using specialize theCappedBoxIsTheWholeSpaceAtAnExceptionalIndex(
+                              Exceptions, index) exceptional-hypothesis]
+                          @conclusion-open-when-exceptional |
+                            isOpenAt(index,
+                              section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                            [by rewrite capped-section-is-whole the-whole-space-is-open]
+                        }
+                      @when-exceptional |
+                        member(index, Exceptions) ->
+                        isOpenAt(index,
+                          section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                        [by discharge given-exceptional]
+                      @given-unexceptional |
+                        assume not member(index, Exceptions) {
+                          @unexceptional-hypothesis |
+                            not member(index, Exceptions)
+                            [by hypothesis given-unexceptional]
+                          @capped-section-is-integral |
+                            section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                              section(INTEGRAL, index)
+                            [using specialize theCappedBoxIsIntegralAtAnUnexceptionalIndex(
+                              Exceptions, index) unexceptional-hypothesis]
+                          @conclusion-open-when-unexceptional |
+                            isOpenAt(index,
+                              section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                            [by rewrite capped-section-is-integral integral-section-is-open]
+                        }
+                      @when-unexceptional |
+                        (not member(index, Exceptions)) ->
+                        isOpenAt(index,
+                          section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                        [by discharge given-unexceptional]
+                      @conclusion-the-capped-section-is-open |
+                        isOpenAt(index,
+                          section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                        [using tautology when-exceptional when-unexceptional]
+                    }
+                  @conclusion-given-open-index |
+                    member(index, INDICES) ->
+                    isOpenAt(index,
+                      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                    [by discharge given-open-index]
+                }
+              @the-capped-box-is-open-everywhere |
+                forall index: Element;
+                  member(index, INDICES) ->
+                  isOpenAt(index,
+                    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))
+                [by generalize generalize-open-index]
+              @generalize-agreeing-index |
+                fix index2: Element {
+                  @capped-agrees-at-index2 |
+                    (not member(index2, Exceptions)) ->
+                    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index2) =
+                      section(INTEGRAL, index2)
+                    [using specialize theCappedBoxIsIntegralAtAnUnexceptionalIndex(Exceptions,
+                      index2)]
+                  @conclusion-the-capped-box-agrees |
+                    member(index2, INDICES) ->
+                    (not member(index2, Exceptions)) ->
+                    section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index2) =
+                      section(INTEGRAL, index2)
+                    [using tautology capped-agrees-at-index2]
+                }
+              @the-capped-box-agrees-off-the-exceptions |
+                forall index: Element;
+                  member(index, INDICES) ->
+                  (not member(index, Exceptions)) ->
+                  section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                    section(INTEGRAL, index)
+                [by generalize generalize-agreeing-index]
+              @the-capped-box-is-finite-and-agrees |
+                isFinite(Exceptions) and
+                (forall index: Element;
+                   member(index, INDICES) ->
+                   (not member(index, Exceptions)) ->
+                   section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                     section(INTEGRAL, index))
+                [using tautology exceptions-are-finite the-capped-box-agrees-off-the-exceptions]
+              @the-capped-box-has-exceptions |
+                exists Other: Set;
+                  isFinite(Other) and
+                  (forall index: Element;
+                     member(index, INDICES) ->
+                     (not member(index, Other)) ->
+                     section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                       section(INTEGRAL, index))
+                [by witness(Exceptions) the-capped-box-is-finite-and-agrees]
+              @capped-unfolded |
+                isBasicBox(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                ((forall index: Element;
+                    member(index, INDICES) ->
+                    isOpenAt(index,
+                      section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index))) and
+                 (exists Other: Set;
+                    isFinite(Other) and
+                    (forall index: Element;
+                       member(index, INDICES) ->
+                       (not member(index, Other)) ->
+                       section(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)), index) =
+                         section(INTEGRAL, index))))
+                [using specialize basic-means-in-general(
+                  union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))]
+              @the-capped-box-is-basic |
+                isBasicBox(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                [using tautology capped-unfolded the-capped-box-is-open-everywhere
+                  the-capped-box-has-exceptions]
+              @generalize-entry-index |
+                fix index3: Element {
+                  @given-entry-index |
+                    assume member(index3, INDICES) {
+                      @entry-index |
+                        member(index3, INDICES)
+                        [by hypothesis given-entry-index]
+                      @entry-cover |
+                        (not member(pair(index3, apply(f, index3)), INTEGRAL)) ->
+                        member(index3, Exceptions)
+                        [using specialize exceptions-cover(index3) entry-index]
+                      @entry-in-box |
+                        member(pair(index3, apply(f, index3)),
+                          union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                        (member(pair(index3, apply(f, index3)), INTEGRAL) or
+                         member(index3, Exceptions))
+                        [using specialize aPairIsInTheCappedBoxExactlyWhenItIsIntegralOrExceptional(
+                          Exceptions, index3, apply(f, index3))]
+                      @conclusion-the-entry-is-in-the-capped-box |
+                        member(pair(index3, apply(f, index3)),
+                          union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                        [using tautology entry-cover entry-in-box]
+                    }
+                  @conclusion-given-entry-index |
+                    member(index3, INDICES) ->
+                    member(pair(index3, apply(f, index3)),
+                      union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                    [by discharge given-entry-index]
+                }
+              @the-entries-are-in-the-capped-box |
+                forall index: Element;
+                  member(index, INDICES) ->
+                  member(pair(index, apply(f, index)),
+                    union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                [by generalize generalize-entry-index]
+              @in-unfolded |
+                isInBox(f, union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) iff
+                (forall index: Element;
+                   member(index, INDICES) ->
+                   member(pair(index, apply(f, index)),
+                     union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))))
+                [using specialize family-in-any-box-unfolded(f,
+                  union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))]
+              @family-is-in-the-capped-box |
+                isInBox(f, union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                [using tautology in-unfolded the-entries-are-in-the-capped-box]
+              @the-capped-box-is-basic-and-holds-family |
+                isBasicBox(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE))) and
+                isInBox(f, union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                [using tautology the-capped-box-is-basic family-is-in-the-capped-box]
+              @conclusion-a-basic-box-holds-family |
+                exists Box: Set; isBasicBox(Box) and isInBox(f, Box)
+                [by witness(union(INTEGRAL, productSet(Exceptions, WHOLE_SPACE)))
+                  the-capped-box-is-basic-and-holds-family]
+            }
+          @conclusion-the-box-exists |
+            exists Box: Set; isBasicBox(Box) and isInBox(f, Box)
+            [by unpacked with-witness-exceptions]
+        }
+      @conclusion-given-family-is-restricted |
+        isRestrictedFamily(f) -> exists Box: Set; isBasicBox(Box) and isInBox(f, Box)
+        [by discharge given-family-is-restricted]
+    }
+  @conclusion |
+    forall f: Fn; isRestrictedFamily(f) -> exists Box: Set; isBasicBox(Box) and isInBox(f, Box)
+    [by generalize generalize-f]
+qed
