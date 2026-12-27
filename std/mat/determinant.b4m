@@ -1,0 +1,2753 @@
+// std/mat/determinant.b4m — the DETERMINANT of a square matrix by the Leibniz formula.
+
+// The sum over the permutations of n letters of the sign of the permutation times the product,
+// over the rows, of the entry in that row and in the column the permutation sends it to. The
+// permutations are LISTED (`std/permutation/count.b4m`): a sequence `s` enumerating the n! of
+// them. `leibnizSum(s, matrix)` is the sum of the signed products along a listing `s`, guarded on
+// the matrix being square and on `s` enumerating the permutations of its order.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory permutation <<< "std/permutation.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory count <<< "std/permutation/count.b4m"
+theory alternating <<< "std/permutation/alternating.b4m"
+theory sign <<< "std/permutation/sign.b4m"
+theory partial <<< "std/set/monoid/ring/partial.b4m"
+theory monoid <<< "std/set/monoid.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+sort Element = element.Element
+sort RingMap = ring.RingMap
+sort Fn = homogeneous.Fn
+sort Seq = sequence.Seq
+sort Set = set.Set
+
+pred lessThan = peano.lessThan
+pred member = set.member
+pred invertible = homogeneous.invertible
+pred isEvenPerm = alternating.isEvenPerm
+pred isOddPerm = alternating.isOddPerm
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper factorial = peano.factorial
+oper numeral = set.numeral
+oper segment = set.segment
+oper at = sequence.at
+oper apply = homogeneous.apply
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+oper setProduct = ring.setProduct
+oper neg = commutative.neg
+oper support = permutation.support
+
+macro enumerates(s, n, m) = count.enumerates(s, n, m)
+macro permutesTheSegment(sigma, n) = count.permutesTheSegment(sigma, n)
+macro subset(A, B) = set.subset(A, B)
+
+fact subsetOfFiniteIsFinite = set.subsetOfFiniteIsFinite
+fact equinumerousReflexive = set.equinumerousReflexive
+fact supportMember = permutation.supportMember
+fact segmentMember = set.segmentMember
+fact evenIsNotOdd = alternating.evenIsNotOdd
+fact numeralInjective = set.numeralInjective
+fact theRingSumFollowsTheSummandOnTheSet = sums.theRingSumFollowsTheSummandOnTheSet
+fact numeralInSegment = set.numeralInSegment
+fact aRingMapOnADomainExists = partial.aRingMapOnADomainExists
+fact everyPermutationOfFinitelyManyPointsHasAParity = sign.everyPermutationOfFinitelyManyPointsHasAParity
+
+// `read_value` is the entry a permutation `sigma` picks out at the numeral `x` of a row: the entry
+// in the column `k` that `sigma` sends the numeral of the row `i` to.
+
+macro isReadAt(matrix, sigma, x, read_value) =
+  (exists i: Nat; exists k: Nat;
+     ((lessThan(i, rows(matrix)) and lessThan(k, cols(matrix))) and
+      (x = numeral(i) and apply(sigma, x) = numeral(k))) and
+     read_value = entry(matrix, i, k))
+
+// `term_map` reads those entries at every numeral of a row.
+
+macro isTermMap(term_map, sigma, matrix) =
+  (forall x: Element;
+     member(x, segment(rows(matrix))) -> isReadAt(matrix, sigma, x, valueAt(term_map, x)))
+
+// The signed product: the product of the entries `term_map` reads, negated when `sigma` is odd.
+
+macro isSignedProduct(term_value, sigma, matrix, term_map) =
+  ((isEvenPerm(sigma) -> term_value = setProduct(segment(rows(matrix)), term_map)) and
+   (isOddPerm(sigma) -> term_value = neg(setProduct(segment(rows(matrix)), term_map))))
+
+// `term_value` is the signed product of `sigma` at every term map.
+
+macro isTheSignedProduct(term_value, sigma, matrix) =
+  (forall term_map: RingMap;
+     isTermMap(term_map, sigma, matrix) -> isSignedProduct(term_value, sigma, matrix, term_map))
+
+// `term_value` is the signed product of the permutation listed at the position `y` numbers.
+
+macro isListedSignedProduct(matrix, s, y, term_value) =
+  (exists j: Nat;
+     (lessThan(j, factorial(rows(matrix))) and y = numeral(j)) and
+     isTheSignedProduct(term_value, at(s, j), matrix))
+
+// `f` is a summand family along the listing `s`: at the numeral of each position it holds the
+// signed product of the permutation listed there.
+
+macro isSummandFamily(f, s, matrix) =
+  (forall j: Nat;
+     lessThan(j, factorial(rows(matrix))) ->
+     isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix))
+
+intheory theLeibnizSumIsTheSumOfAnySummandFamily
+intheory aSummandFamilyExists
+
+// A segment is finite.
+lemma aSegmentIsFinite: forall n: Nat; set.isFinite(segment(n))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-segment-is-equinumerous-with-itself |
+        set.equinumerous(segment(n), segment(n))
+        [using specialize equinumerousReflexive(segment(n))]
+      @conclusion-the-segment-is-finite |
+        set.isFinite(segment(n))
+        [by witness(n) the-segment-is-equinumerous-with-itself]
+    }
+  @conclusion |
+    forall n: Nat; set.isFinite(segment(n))
+    [by generalize generalize-n]
+qed
+
+// A permutation of n letters is even or odd: it moves only points of the segment, which is finite.
+lemma aPermutationOfTheSegmentHasAParity:
+  forall sigma: Fn; forall n: Nat;
+    permutesTheSegment(sigma, n) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-n |
+        fix n: Nat {
+          @given-sigma-permutes-the-segment |
+            assume permutesTheSegment(sigma, n) {
+              @sigma-permutes-the-segment |
+                permutesTheSegment(sigma, n)
+                [by hypothesis given-sigma-permutes-the-segment]
+              @sigma-is-invertible |
+                invertible(sigma)
+                [using tautology sigma-permutes-the-segment]
+              @sigma-fixes-the-outside |
+                forall x: Element; (not member(x, segment(n))) -> apply(sigma, x) = x
+                [using tautology sigma-permutes-the-segment]
+              @generalize-a |
+                fix a: Element {
+                  @given-a-is-moved |
+                    assume member(a, support(sigma)) {
+                      @a-is-moved |
+                        member(a, support(sigma))
+                        [by hypothesis given-a-is-moved]
+                      @a-is-moved-unfolds |
+                        member(a, support(sigma)) iff apply(sigma, a) != a
+                        [using specialize supportMember(sigma, a)]
+                      @a-is-moved-as-a-disequation |
+                        apply(sigma, a) != a
+                        [using tautology a-is-moved-unfolds a-is-moved]
+                      @sigma-at-a-if-outside |
+                        (not member(a, segment(n))) -> apply(sigma, a) = a
+                        [by apply_at(a) sigma-fixes-the-outside]
+                      @conclusion-a-is-in-the-segment |
+                        member(a, segment(n))
+                        [using tautology sigma-at-a-if-outside a-is-moved-as-a-disequation]
+                    }
+                  @conclusion-a-is-moved-implies-a-is-in-the-segment |
+                    member(a, support(sigma)) -> member(a, segment(n))
+                    [by discharge given-a-is-moved]
+                }
+              @the-support-is-inside-the-segment |
+                subset(support(sigma), segment(n))
+                [by generalize generalize-a]
+              @the-segment-has-size |
+                set.hasSize(segment(n), n)
+                [using specialize equinumerousReflexive(segment(n))]
+              @the-support-size-exists |
+                exists m: Nat; set.hasSize(support(sigma), m) and (lessThan(m, n) or m = n)
+                [using specialize subsetOfFiniteIsFinite(n, segment(n), support(sigma))
+                  the-segment-has-size the-support-is-inside-the-segment]
+              @with-the-support-size-m |
+                unpack m: Nat from the-support-size-exists {
+                  @the-size-facts |
+                    set.hasSize(support(sigma), m) and (lessThan(m, n) or m = n)
+                    [by hypothesis with-the-support-size-m]
+                  @the-support-has-size-m |
+                    set.hasSize(support(sigma), m)
+                    [by and_lhs the-size-facts]
+                  @conclusion-the-support-is-finite |
+                    set.isFinite(support(sigma))
+                    [by witness(m) the-support-has-size-m]
+                }
+              @the-support-is-finite |
+                set.isFinite(support(sigma))
+                [by unpacked with-the-support-size-m]
+              @conclusion-sigma-has-a-parity |
+                isEvenPerm(sigma) or isOddPerm(sigma)
+                [using specialize everyPermutationOfFinitelyManyPointsHasAParity(sigma)
+                  the-support-is-finite]
+            }
+          @conclusion-sigma-permutes-the-segment-implies-sigma-has-a-parity |
+            permutesTheSegment(sigma, n) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+            [by discharge given-sigma-permutes-the-segment]
+        }
+      @discharge-n |
+        forall n: Nat; permutesTheSegment(sigma, n) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall sigma: Fn; forall n: Nat;
+      permutesTheSegment(sigma, n) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+    [by generalize generalize-sigma]
+qed
+
+// Where a permutation of the segment sends the numeral of an index below n: an index below n.
+lemma aPermutedIndexExists:
+  forall sigma: Fn; forall n: Nat; forall a: Element;
+    permutesTheSegment(sigma, n) ->
+    member(a, segment(n)) ->
+    exists i: Nat; exists k: Nat;
+      (lessThan(i, n) and lessThan(k, n)) and (a = numeral(i) and apply(sigma, a) = numeral(k))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-a |
+            fix a: Element {
+              @given-sigma-permutes-the-segment |
+                assume permutesTheSegment(sigma, n) {
+                  @sigma-permutes-the-segment |
+                    permutesTheSegment(sigma, n)
+                    [by hypothesis given-sigma-permutes-the-segment]
+                  @sigma-maps-the-segment-into-itself |
+                    forall x: Element; member(x, segment(n)) -> member(apply(sigma, x), segment(n))
+                    [using tautology sigma-permutes-the-segment]
+                  @given-a-is-a-member |
+                    assume member(a, segment(n)) {
+                      @a-is-a-member |
+                        member(a, segment(n))
+                        [by hypothesis given-a-is-a-member]
+                      @the-image-is-a-member |
+                        member(apply(sigma, a), segment(n))
+                        [using specialize sigma-maps-the-segment-into-itself(a) a-is-a-member]
+                      @a-numbers-an-index |
+                        member(a, segment(n)) iff (exists i: Nat; lessThan(i, n) and a = numeral(i))
+                        [using specialize segmentMember(n, a)]
+                      @the-image-numbers-an-index |
+                        member(apply(sigma, a), segment(n)) iff
+                        (exists k: Nat; lessThan(k, n) and apply(sigma, a) = numeral(k))
+                        [using specialize segmentMember(n, apply(sigma, a))]
+                      @an-index-exists |
+                        exists i: Nat; lessThan(i, n) and a = numeral(i)
+                        [using tautology a-numbers-an-index a-is-a-member]
+                      @an-image-index-exists |
+                        exists k: Nat; lessThan(k, n) and apply(sigma, a) = numeral(k)
+                        [using tautology the-image-numbers-an-index the-image-is-a-member]
+                      @with-the-index-row |
+                        unpack row: Nat from an-index-exists {
+                          @with-the-image-index-column |
+                            unpack column: Nat from an-image-index-exists {
+                              @i-facts |
+                                lessThan(row, n) and a = numeral(row)
+                                [by hypothesis with-the-index-row]
+                              @k-facts |
+                                lessThan(column, n) and apply(sigma, a) = numeral(column)
+                                [by hypothesis with-the-image-index-column]
+                              @index-facts |
+                                (lessThan(row, n) and a = numeral(row)) and
+                                (lessThan(column, n) and apply(sigma, a) = numeral(column))
+                                [using tautology i-facts k-facts]
+                              @both-indices-number-a |
+                                (lessThan(row, n) and lessThan(column, n)) and
+                                (a = numeral(row) and apply(sigma, a) = numeral(column))
+                                [using tautology index-facts]
+                              @the-image-index-exists |
+                                exists k: Nat;
+                                  (lessThan(row, n) and lessThan(k, n)) and
+                                  (a = numeral(row) and apply(sigma, a) = numeral(k))
+                                [by witness(column) both-indices-number-a]
+                              @conclusion-an-index-pair-exists |
+                                exists i: Nat; exists k: Nat;
+                                  (lessThan(i, n) and lessThan(k, n)) and
+                                  (a = numeral(i) and apply(sigma, a) = numeral(k))
+                                [by witness(row) the-image-index-exists]
+                            }
+                          @conclusion-an-index-pair-exists-with-k-unpacked |
+                            exists i: Nat; exists k: Nat;
+                              (lessThan(i, n) and lessThan(k, n)) and
+                              (a = numeral(i) and apply(sigma, a) = numeral(k))
+                            [by unpacked with-the-image-index-column]
+                        }
+                      @conclusion-an-index-pair-exists-unpacked |
+                        exists i: Nat; exists k: Nat;
+                          (lessThan(i, n) and lessThan(k, n)) and
+                          (a = numeral(i) and apply(sigma, a) = numeral(k))
+                        [by unpacked with-the-index-row]
+                    }
+                  @conclusion-a-is-a-member-implies-an-index-pair-exists |
+                    member(a, segment(n)) ->
+                    (exists i: Nat; exists k: Nat;
+                       (lessThan(i, n) and lessThan(k, n)) and
+                       (a = numeral(i) and apply(sigma, a) = numeral(k)))
+                    [by discharge given-a-is-a-member]
+                }
+              @conclusion-sigma-permutes-implies-the-conclusion |
+                permutesTheSegment(sigma, n) ->
+                (member(a, segment(n)) ->
+                 (exists i: Nat; exists k: Nat;
+                    (lessThan(i, n) and lessThan(k, n)) and
+                    (a = numeral(i) and apply(sigma, a) = numeral(k))))
+                [by discharge given-sigma-permutes-the-segment]
+            }
+          @discharge-a |
+            forall a: Element;
+              permutesTheSegment(sigma, n) ->
+              (member(a, segment(n)) ->
+               (exists i: Nat; exists k: Nat;
+                  (lessThan(i, n) and lessThan(k, n)) and
+                  (a = numeral(i) and apply(sigma, a) = numeral(k))))
+            [by generalize generalize-a]
+        }
+      @discharge-n |
+        forall n: Nat; forall a: Element;
+          permutesTheSegment(sigma, n) ->
+          (member(a, segment(n)) ->
+           (exists i: Nat; exists k: Nat;
+              (lessThan(i, n) and lessThan(k, n)) and
+              (a = numeral(i) and apply(sigma, a) = numeral(k))))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall sigma: Fn; forall n: Nat; forall a: Element;
+      permutesTheSegment(sigma, n) ->
+      (member(a, segment(n)) ->
+       (exists i: Nat; exists k: Nat;
+          (lessThan(i, n) and lessThan(k, n)) and
+          (a = numeral(i) and apply(sigma, a) = numeral(k))))
+    [by generalize generalize-sigma]
+qed
+
+// Two term maps of one permutation read the same entry at every row.
+lemma twoTermMapsAgree:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+    isTermMap(term_map, sigma, matrix) ->
+    isTermMap(other_term_map, sigma, matrix) ->
+    (forall x: Element;
+       member(x, segment(rows(matrix))) -> valueAt(term_map, x) = valueAt(other_term_map, x))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-other-term-map |
+                fix other_term_map: RingMap {
+                  @given-term-map-is-a-term-map |
+                    assume isTermMap(term_map, sigma, matrix) {
+                      @term-map-is-a-term-map |
+                        isTermMap(term_map, sigma, matrix)
+                        [by hypothesis given-term-map-is-a-term-map]
+                      @given-other-term-map-is-a-term-map |
+                        assume isTermMap(other_term_map, sigma, matrix) {
+                          @other-term-map-is-a-term-map |
+                            isTermMap(other_term_map, sigma, matrix)
+                            [by hypothesis given-other-term-map-is-a-term-map]
+                          @generalize-x |
+                            fix x: Element {
+                              @given-x-is-a-member |
+                                assume member(x, segment(rows(matrix))) {
+                                  @x-is-a-member |
+                                    member(x, segment(rows(matrix)))
+                                    [by hypothesis given-x-is-a-member]
+                                  @term-map-reads-x-if-a-member |
+                                    member(x, segment(rows(matrix))) ->
+                                    isReadAt(matrix, sigma, x, valueAt(term_map, x))
+                                    [by apply_at(x) term-map-is-a-term-map]
+                                  @other-term-map-reads-x-if-a-member |
+                                    member(x, segment(rows(matrix))) ->
+                                    isReadAt(matrix, sigma, x, valueAt(other_term_map, x))
+                                    [by apply_at(x) other-term-map-is-a-term-map]
+                                  @term-map-reads-x |
+                                    isReadAt(matrix, sigma, x, valueAt(term_map, x))
+                                    [by modus_ponens term-map-reads-x-if-a-member x-is-a-member]
+                                  @other-term-map-reads-x |
+                                    isReadAt(matrix, sigma, x, valueAt(other_term_map, x))
+                                    [by modus_ponens other-term-map-reads-x-if-a-member
+                                      x-is-a-member]
+                                  @conclusion-the-values-agree-at-x |
+                                    valueAt(term_map, x) = valueAt(other_term_map, x)
+                                    [using specialize aReadingIsUnique(matrix, sigma, x,
+                                      valueAt(term_map, x), valueAt(other_term_map, x))
+                                      term-map-reads-x other-term-map-reads-x]
+                                }
+                              @conclusion-x-is-a-member-implies-the-values-agree |
+                                member(x, segment(rows(matrix))) ->
+                                (valueAt(term_map, x) = valueAt(other_term_map, x))
+                                [by discharge given-x-is-a-member]
+                            }
+                          @discharge-x |
+                            forall x: Element;
+                              member(x, segment(rows(matrix))) ->
+                              (valueAt(term_map, x) = valueAt(other_term_map, x))
+                            [by generalize generalize-x]
+                        }
+                      @conclusion-other-term-map-is-a-term-map-implies-the-values-agree |
+                        isTermMap(other_term_map, sigma, matrix) ->
+                        (forall x: Element;
+                           member(x, segment(rows(matrix))) ->
+                           (valueAt(term_map, x) = valueAt(other_term_map, x)))
+                        [by discharge given-other-term-map-is-a-term-map]
+                    }
+                  @conclusion-term-map-is-a-term-map-implies-the-conclusion |
+                    isTermMap(term_map, sigma, matrix) ->
+                    (isTermMap(other_term_map, sigma, matrix) ->
+                     (forall x: Element;
+                        member(x, segment(rows(matrix))) ->
+                        (valueAt(term_map, x) = valueAt(other_term_map, x))))
+                    [by discharge given-term-map-is-a-term-map]
+                }
+              @discharge-other-term-map |
+                forall other_term_map: RingMap;
+                  isTermMap(term_map, sigma, matrix) ->
+                  (isTermMap(other_term_map, sigma, matrix) ->
+                   (forall x: Element;
+                      member(x, segment(rows(matrix))) ->
+                      (valueAt(term_map, x) = valueAt(other_term_map, x))))
+                [by generalize generalize-other-term-map]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall other_term_map: RingMap;
+              isTermMap(term_map, sigma, matrix) ->
+              (isTermMap(other_term_map, sigma, matrix) ->
+               (forall x: Element;
+                  member(x, segment(rows(matrix))) ->
+                  (valueAt(term_map, x) = valueAt(other_term_map, x))))
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+          isTermMap(term_map, sigma, matrix) ->
+          (isTermMap(other_term_map, sigma, matrix) ->
+           (forall x: Element;
+              member(x, segment(rows(matrix))) ->
+              (valueAt(term_map, x) = valueAt(other_term_map, x))))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+      isTermMap(term_map, sigma, matrix) ->
+      (isTermMap(other_term_map, sigma, matrix) ->
+       (forall x: Element;
+          member(x, segment(rows(matrix))) -> (valueAt(term_map, x) = valueAt(other_term_map, x))))
+    [by generalize generalize-matrix]
+qed
+
+// Two factors that agree on the set have the one product.
+lemma theRingProductFollowsTheFactorOnTheSet:
+  forall A: Set; forall f: RingMap; forall g: RingMap;
+    set.isFinite(A) ->
+    (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+    setProduct(A, f) = setProduct(A, g)
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMap; forall g: RingMap;
+      set.isFinite(A) ->
+      (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+      setProduct(A, f) = setProduct(A, g)
+    [using model(ring.RingMapHasSetProducts) monoid.theSumFollowsTheSummandOnTheSet]
+qed
+
+// Two term maps of one permutation have the one product.
+lemma twoTermMapsHaveTheOneProduct:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+    isTermMap(term_map, sigma, matrix) ->
+    isTermMap(other_term_map, sigma, matrix) ->
+    setProduct(segment(rows(matrix)), term_map) = setProduct(segment(rows(matrix)), other_term_map)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-other-term-map |
+                fix other_term_map: RingMap {
+                  @given-term-map-is-a-term-map |
+                    assume isTermMap(term_map, sigma, matrix) {
+                      @term-map-is-a-term-map |
+                        isTermMap(term_map, sigma, matrix)
+                        [by hypothesis given-term-map-is-a-term-map]
+                      @given-other-term-map-is-a-term-map |
+                        assume isTermMap(other_term_map, sigma, matrix) {
+                          @other-term-map-is-a-term-map |
+                            isTermMap(other_term_map, sigma, matrix)
+                            [by hypothesis given-other-term-map-is-a-term-map]
+                          @the-segment-is-finite |
+                            set.isFinite(segment(rows(matrix)))
+                            [using specialize aSegmentIsFinite(rows(matrix))]
+                          @the-term-maps-agree |
+                            forall x: Element;
+                              member(x, segment(rows(matrix))) ->
+                              valueAt(term_map, x) = valueAt(other_term_map, x)
+                            [using specialize twoTermMapsAgree(matrix, sigma, term_map,
+                              other_term_map) term-map-is-a-term-map other-term-map-is-a-term-map]
+                          @conclusion-the-products-agree |
+                            setProduct(segment(rows(matrix)), term_map) =
+                              setProduct(segment(rows(matrix)), other_term_map)
+                            [using specialize theRingProductFollowsTheFactorOnTheSet(
+                              segment(rows(matrix)), term_map, other_term_map) the-segment-is-finite
+                              the-term-maps-agree]
+                        }
+                      @conclusion-other-term-map-is-a-term-map-implies-the-products-agree |
+                        isTermMap(other_term_map, sigma, matrix) ->
+                        (setProduct(segment(rows(matrix)), term_map) =
+                           setProduct(segment(rows(matrix)), other_term_map))
+                        [by discharge given-other-term-map-is-a-term-map]
+                    }
+                  @conclusion-term-map-is-a-term-map-implies-the-conclusion |
+                    isTermMap(term_map, sigma, matrix) ->
+                    (isTermMap(other_term_map, sigma, matrix) ->
+                     (setProduct(segment(rows(matrix)), term_map) =
+                        setProduct(segment(rows(matrix)), other_term_map)))
+                    [by discharge given-term-map-is-a-term-map]
+                }
+              @discharge-other-term-map |
+                forall other_term_map: RingMap;
+                  isTermMap(term_map, sigma, matrix) ->
+                  (isTermMap(other_term_map, sigma, matrix) ->
+                   (setProduct(segment(rows(matrix)), term_map) =
+                      setProduct(segment(rows(matrix)), other_term_map)))
+                [by generalize generalize-other-term-map]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall other_term_map: RingMap;
+              isTermMap(term_map, sigma, matrix) ->
+              (isTermMap(other_term_map, sigma, matrix) ->
+               (setProduct(segment(rows(matrix)), term_map) =
+                  setProduct(segment(rows(matrix)), other_term_map)))
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+          isTermMap(term_map, sigma, matrix) ->
+          (isTermMap(other_term_map, sigma, matrix) ->
+           (setProduct(segment(rows(matrix)), term_map) =
+              setProduct(segment(rows(matrix)), other_term_map)))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+      isTermMap(term_map, sigma, matrix) ->
+      (isTermMap(other_term_map, sigma, matrix) ->
+       (setProduct(segment(rows(matrix)), term_map) =
+          setProduct(segment(rows(matrix)), other_term_map)))
+    [by generalize generalize-matrix]
+qed
+
+// A numeral is read at one value.
+lemma aReadingIsUnique:
+  forall matrix: Mat; forall sigma: Fn; forall x: Element; forall first_value: Scalar;
+  forall second_value: Scalar;
+    isReadAt(matrix, sigma, x, first_value) ->
+    isReadAt(matrix, sigma, x, second_value) ->
+    first_value = second_value
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-x |
+            fix x: Element {
+              @generalize-first-value |
+                fix first_value: Scalar {
+                  @generalize-second-value |
+                    fix second_value: Scalar {
+                      @given-first-reading-exists |
+                        assume isReadAt(matrix, sigma, x, first_value) {
+                          @first-reading-exists |
+                            isReadAt(matrix, sigma, x, first_value)
+                            [by hypothesis given-first-reading-exists]
+                          @given-second-reading-exists |
+                            assume isReadAt(matrix, sigma, x, second_value) {
+                              @second-reading-exists |
+                                isReadAt(matrix, sigma, x, second_value)
+                                [by hypothesis given-second-reading-exists]
+                              @with-the-row-row-first |
+                                unpack row_first: Nat from first-reading-exists {
+                                  @first-column-exists |
+                                    exists k: Nat;
+                                      ((lessThan(row_first, rows(matrix)) and
+                                        lessThan(k, cols(matrix))) and
+                                       (x = numeral(row_first) and
+                                        apply(sigma, x) = numeral(k))) and
+                                      first_value = entry(matrix, row_first, k)
+                                    [by hypothesis with-the-row-row-first]
+                                  @with-the-column-column-first |
+                                    unpack column_first: Nat from first-column-exists {
+                                      @first-facts |
+                                        ((lessThan(row_first, rows(matrix)) and
+                                          lessThan(column_first, cols(matrix))) and
+                                         (x = numeral(row_first) and
+                                          apply(sigma, x) = numeral(column_first))) and
+                                        first_value = entry(matrix, row_first, column_first)
+                                        [by hypothesis with-the-column-column-first]
+                                      @first-core |
+                                        (lessThan(row_first, rows(matrix)) and
+                                         lessThan(column_first, cols(matrix))) and
+                                        (x = numeral(row_first) and
+                                         apply(sigma, x) = numeral(column_first))
+                                        [by and_lhs first-facts]
+                                      @first-position |
+                                        x = numeral(row_first) and
+                                        apply(sigma, x) = numeral(column_first)
+                                        [by and_rhs first-core]
+                                      @first-row |
+                                        x = numeral(row_first)
+                                        [by and_lhs first-position]
+                                      @first-column |
+                                        apply(sigma, x) = numeral(column_first)
+                                        [by and_rhs first-position]
+                                      @first-value |
+                                        first_value = entry(matrix, row_first, column_first)
+                                        [by and_rhs first-facts]
+                                      @with-the-row-row-second |
+                                        unpack row_second: Nat from second-reading-exists {
+                                          @second-column-exists |
+                                            exists k: Nat;
+                                              ((lessThan(row_second, rows(matrix)) and
+                                                lessThan(k, cols(matrix))) and
+                                               (x = numeral(row_second) and
+                                                apply(sigma, x) = numeral(k))) and
+                                              second_value = entry(matrix, row_second, k)
+                                            [by hypothesis with-the-row-row-second]
+                                          @with-the-column-column-second |
+                                            unpack column_second: Nat from second-column-exists {
+                                              @second-facts |
+                                                ((lessThan(row_second, rows(matrix)) and
+                                                  lessThan(column_second, cols(matrix))) and
+                                                 (x = numeral(row_second) and
+                                                  apply(sigma, x) = numeral(column_second))) and
+                                                second_value = entry(matrix, row_second, column_second)
+                                                [by hypothesis with-the-column-column-second]
+                                              @second-core |
+                                                (lessThan(row_second, rows(matrix)) and
+                                                 lessThan(column_second, cols(matrix))) and
+                                                (x = numeral(row_second) and
+                                                 apply(sigma, x) = numeral(column_second))
+                                                [by and_lhs second-facts]
+                                              @second-position |
+                                                x = numeral(row_second) and
+                                                apply(sigma, x) = numeral(column_second)
+                                                [by and_rhs second-core]
+                                              @second-row |
+                                                x = numeral(row_second)
+                                                [by and_lhs second-position]
+                                              @second-column |
+                                                apply(sigma, x) = numeral(column_second)
+                                                [by and_rhs second-position]
+                                              @second-value |
+                                                second_value = entry(matrix, row_second, column_second)
+                                                [by and_rhs second-facts]
+                                              @the-row-numerals-agree |
+                                                numeral(row_first) = numeral(row_second)
+                                                [using chain first-row second-row]
+                                              @the-column-numerals-agree |
+                                                numeral(column_first) = numeral(column_second)
+                                                [using chain first-column second-column]
+                                              @the-rows-agree |
+                                                row_first = row_second
+                                                [using specialize numeralInjective(row_first, row_second)
+                                                  the-row-numerals-agree]
+                                              @the-columns-agree |
+                                                column_first = column_second
+                                                [using specialize numeralInjective(column_first,
+                                                  column_second) the-column-numerals-agree]
+                                              @conclusion-the-values-agree |
+                                                first_value = second_value
+                                                [using chain first-value second-value the-rows-agree
+                                                  the-columns-agree]
+                                            }
+                                          @conclusion-second-column-unpacked |
+                                            first_value = second_value
+                                            [by unpacked with-the-column-column-second]
+                                        }
+                                      @conclusion-second-row-unpacked |
+                                        first_value = second_value
+                                        [by unpacked with-the-row-row-second]
+                                    }
+                                  @conclusion-first-column-unpacked |
+                                    first_value = second_value
+                                    [by unpacked with-the-column-column-first]
+                                }
+                              @conclusion-the-values-agree-at-x |
+                                first_value = second_value
+                                [by unpacked with-the-row-row-first]
+                            }
+                          @conclusion-second-reading-exists-implies-the-values-agree |
+                            isReadAt(matrix, sigma, x, second_value) -> first_value = second_value
+                            [by discharge given-second-reading-exists]
+                        }
+                      @conclusion-first-reading-exists-implies-the-conclusion |
+                        isReadAt(matrix, sigma, x, first_value) ->
+                        (isReadAt(matrix, sigma, x, second_value) -> first_value = second_value)
+                        [by discharge given-first-reading-exists]
+                    }
+                  @discharge-second-value |
+                    forall second_value: Scalar;
+                      isReadAt(matrix, sigma, x, first_value) ->
+                      (isReadAt(matrix, sigma, x, second_value) -> first_value = second_value)
+                    [by generalize generalize-second-value]
+                }
+              @discharge-first-value |
+                forall first_value: Scalar; forall second_value: Scalar;
+                  isReadAt(matrix, sigma, x, first_value) ->
+                  (isReadAt(matrix, sigma, x, second_value) -> first_value = second_value)
+                [by generalize generalize-first-value]
+            }
+          @discharge-x |
+            forall x: Element; forall first_value: Scalar; forall second_value: Scalar;
+              isReadAt(matrix, sigma, x, first_value) ->
+              (isReadAt(matrix, sigma, x, second_value) -> first_value = second_value)
+            [by generalize generalize-x]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall x: Element; forall first_value: Scalar;
+        forall second_value: Scalar;
+          isReadAt(matrix, sigma, x, first_value) ->
+          (isReadAt(matrix, sigma, x, second_value) -> first_value = second_value)
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall x: Element; forall first_value: Scalar;
+    forall second_value: Scalar;
+      isReadAt(matrix, sigma, x, first_value) ->
+      (isReadAt(matrix, sigma, x, second_value) -> first_value = second_value)
+    [by generalize generalize-matrix]
+qed
+
+// A numeral of a row is read at some value, by a permutation of the rows of a square matrix.
+lemma aReadingExists:
+  forall matrix: Mat; forall sigma: Fn; forall x: Element;
+    rows(matrix) = cols(matrix) ->
+    permutesTheSegment(sigma, rows(matrix)) ->
+    member(x, segment(rows(matrix))) ->
+    exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-x |
+            fix x: Element {
+              @given-the-matrix-is-square |
+                assume (rows(matrix) = cols(matrix)) {
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by hypothesis given-the-matrix-is-square]
+                  @given-sigma-permutes-the-rows |
+                    assume permutesTheSegment(sigma, rows(matrix)) {
+                      @sigma-permutes-the-rows |
+                        permutesTheSegment(sigma, rows(matrix))
+                        [by hypothesis given-sigma-permutes-the-rows]
+                      @given-x-is-a-member |
+                        assume member(x, segment(rows(matrix))) {
+                          @x-is-a-member |
+                            member(x, segment(rows(matrix)))
+                            [by hypothesis given-x-is-a-member]
+                          @an-index-pair-exists |
+                            exists i: Nat; exists k: Nat;
+                              (lessThan(i, rows(matrix)) and lessThan(k, rows(matrix))) and
+                              (x = numeral(i) and apply(sigma, x) = numeral(k))
+                            [using specialize aPermutedIndexExists(sigma, rows(matrix), x)
+                              sigma-permutes-the-rows x-is-a-member]
+                          @with-the-row-i |
+                            unpack i: Nat from an-index-pair-exists {
+                              @the-column-exists |
+                                exists k: Nat;
+                                  (lessThan(i, rows(matrix)) and lessThan(k, rows(matrix))) and
+                                  (x = numeral(i) and apply(sigma, x) = numeral(k))
+                                [by hypothesis with-the-row-i]
+                              @with-the-column-k |
+                                unpack k: Nat from the-column-exists {
+                                  @index-facts |
+                                    (lessThan(i, rows(matrix)) and lessThan(k, rows(matrix))) and
+                                    (x = numeral(i) and apply(sigma, x) = numeral(k))
+                                    [by hypothesis with-the-column-k]
+                                  @the-guards |
+                                    lessThan(i, rows(matrix)) and lessThan(k, rows(matrix))
+                                    [by and_lhs index-facts]
+                                  @the-column-is-below-the-rows |
+                                    lessThan(k, rows(matrix))
+                                    [by and_rhs the-guards]
+                                  @the-column-is-below-the-columns |
+                                    lessThan(k, cols(matrix))
+                                    [by rewrite the-matrix-is-square the-column-is-below-the-rows]
+                                  @the-row-is-below-the-rows |
+                                    lessThan(i, rows(matrix))
+                                    [by and_lhs the-guards]
+                                  @the-guard-holds |
+                                    lessThan(i, rows(matrix)) and lessThan(k, cols(matrix))
+                                    [by both the-row-is-below-the-rows
+                                      the-column-is-below-the-columns]
+                                  @the-position |
+                                    x = numeral(i) and apply(sigma, x) = numeral(k)
+                                    [by and_rhs index-facts]
+                                  @the-entry-is-itself |
+                                    entry(matrix, i, k) = entry(matrix, i, k)
+                                    [by reflexivity]
+                                  @the-guarded-position |
+                                    (lessThan(i, rows(matrix)) and lessThan(k, cols(matrix))) and
+                                    (x = numeral(i) and apply(sigma, x) = numeral(k))
+                                    [by both the-guard-holds the-position]
+                                  @the-entry-is-read |
+                                    ((lessThan(i, rows(matrix)) and lessThan(k, cols(matrix))) and
+                                     (x = numeral(i) and apply(sigma, x) = numeral(k))) and
+                                    entry(matrix, i, k) = entry(matrix, i, k)
+                                    [by both the-guarded-position the-entry-is-itself]
+                                  @the-entry-is-read-at-the-column |
+                                    exists column: Nat;
+                                      ((lessThan(i, rows(matrix)) and
+                                        lessThan(column, cols(matrix))) and
+                                       (x = numeral(i) and apply(sigma, x) = numeral(column))) and
+                                      entry(matrix, i, k) = entry(matrix, i, column)
+                                    [by witness(k) the-entry-is-read]
+                                  @the-entry-is-read-at-the-row |
+                                    exists row: Nat; exists column: Nat;
+                                      ((lessThan(row, rows(matrix)) and
+                                        lessThan(column, cols(matrix))) and
+                                       (x = numeral(row) and apply(sigma, x) = numeral(column))) and
+                                      entry(matrix, i, k) = entry(matrix, row, column)
+                                    [by witness(i) the-entry-is-read-at-the-column]
+                                  @conclusion-a-reading-exists |
+                                    exists read_value: Scalar;
+                                      isReadAt(matrix, sigma, x, read_value)
+                                    [by witness(entry(matrix, i, k)) the-entry-is-read-at-the-row]
+                                }
+                              @conclusion-a-reading-exists-with-the-column-unpacked |
+                                exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value)
+                                [by unpacked with-the-column-k]
+                            }
+                          @conclusion-a-reading-exists-at-x |
+                            exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value)
+                            [by unpacked with-the-row-i]
+                        }
+                      @conclusion-x-is-a-member-implies-a-reading-exists |
+                        member(x, segment(rows(matrix))) ->
+                        (exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value))
+                        [by discharge given-x-is-a-member]
+                    }
+                  @conclusion-sigma-permutes-implies-the-conclusion |
+                    permutesTheSegment(sigma, rows(matrix)) ->
+                    (member(x, segment(rows(matrix))) ->
+                     (exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value)))
+                    [by discharge given-sigma-permutes-the-rows]
+                }
+              @conclusion-the-matrix-is-square-implies-the-conclusion |
+                rows(matrix) = cols(matrix) ->
+                (permutesTheSegment(sigma, rows(matrix)) ->
+                 (member(x, segment(rows(matrix))) ->
+                  (exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value))))
+                [by discharge given-the-matrix-is-square]
+            }
+          @discharge-x |
+            forall x: Element;
+              rows(matrix) = cols(matrix) ->
+              (permutesTheSegment(sigma, rows(matrix)) ->
+               (member(x, segment(rows(matrix))) ->
+                (exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value))))
+            [by generalize generalize-x]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall x: Element;
+          rows(matrix) = cols(matrix) ->
+          (permutesTheSegment(sigma, rows(matrix)) ->
+           (member(x, segment(rows(matrix))) ->
+            (exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value))))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall x: Element;
+      rows(matrix) = cols(matrix) ->
+      (permutesTheSegment(sigma, rows(matrix)) ->
+       (member(x, segment(rows(matrix))) ->
+        (exists read_value: Scalar; isReadAt(matrix, sigma, x, read_value))))
+    [by generalize generalize-matrix]
+qed
+
+// A permutation of the rows of a square matrix has a term map.
+lemma aTermMapExists:
+  forall matrix: Mat; forall sigma: Fn;
+    rows(matrix) = cols(matrix) ->
+    permutesTheSegment(sigma, rows(matrix)) ->
+    exists term_map: RingMap; isTermMap(term_map, sigma, matrix)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @given-the-matrix-is-square |
+            assume (rows(matrix) = cols(matrix)) {
+              @the-matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by hypothesis given-the-matrix-is-square]
+              @given-sigma-permutes-the-rows |
+                assume permutesTheSegment(sigma, rows(matrix)) {
+                  @sigma-permutes-the-rows |
+                    permutesTheSegment(sigma, rows(matrix))
+                    [by hypothesis given-sigma-permutes-the-rows]
+                  @generalize-a |
+                    fix a: Element {
+                      @given-a-is-a-member |
+                        assume member(a, segment(rows(matrix))) {
+                          @a-is-a-member |
+                            member(a, segment(rows(matrix)))
+                            [by hypothesis given-a-is-a-member]
+                          @a-reading-exists |
+                            exists read_value: Scalar; isReadAt(matrix, sigma, a, read_value)
+                            [using specialize aReadingExists(matrix, sigma, a) the-matrix-is-square
+                              sigma-permutes-the-rows a-is-a-member]
+                          @with-the-read-value |
+                            unpack read_value: Scalar from a-reading-exists {
+                              @the-value-is-read |
+                                isReadAt(matrix, sigma, a, read_value)
+                                [by hypothesis with-the-read-value]
+                              @generalize-other-value |
+                                fix other_value: Scalar {
+                                  @given-the-other-value-is-read |
+                                    assume isReadAt(matrix, sigma, a, other_value) {
+                                      @the-other-value-is-read |
+                                        isReadAt(matrix, sigma, a, other_value)
+                                        [by hypothesis given-the-other-value-is-read]
+                                      @conclusion-the-values-agree |
+                                        read_value = other_value
+                                        [using specialize aReadingIsUnique(matrix, sigma, a,
+                                          read_value, other_value) the-value-is-read
+                                          the-other-value-is-read]
+                                    }
+                                  @conclusion-the-other-value-is-read-implies-the-values-agree |
+                                    isReadAt(matrix, sigma, a, other_value) ->
+                                    (read_value = other_value)
+                                    [by discharge given-the-other-value-is-read]
+                                }
+                              @discharge-other-value |
+                                forall other_value: Scalar;
+                                  isReadAt(matrix, sigma, a, other_value) ->
+                                  (read_value = other_value)
+                                [by generalize generalize-other-value]
+                              @the-value-is-the-only-reading |
+                                isReadAt(matrix, sigma, a, read_value) and
+                                (forall other_value: Scalar;
+                                   isReadAt(matrix, sigma, a, other_value) ->
+                                   (read_value = other_value))
+                                [by both the-value-is-read discharge-other-value]
+                              @conclusion-a-unique-reading-exists |
+                                exists value: Scalar;
+                                  isReadAt(matrix, sigma, a, value) and
+                                  (forall other_value: Scalar;
+                                     isReadAt(matrix, sigma, a, other_value) ->
+                                     (value = other_value))
+                                [by witness(read_value) the-value-is-the-only-reading]
+                            }
+                          @conclusion-a-unique-reading-exists-unpacked |
+                            exists value: Scalar;
+                              isReadAt(matrix, sigma, a, value) and
+                              (forall other_value: Scalar;
+                                 isReadAt(matrix, sigma, a, other_value) -> (value = other_value))
+                            [by unpacked with-the-read-value]
+                        }
+                      @conclusion-a-is-a-member-implies-a-unique-reading-exists |
+                        member(a, segment(rows(matrix))) ->
+                        (exists value: Scalar;
+                           isReadAt(matrix, sigma, a, value) and
+                           (forall other_value: Scalar;
+                              isReadAt(matrix, sigma, a, other_value) -> (value = other_value)))
+                        [by discharge given-a-is-a-member]
+                    }
+                  @every-member-has-a-unique-reading |
+                    forall a: Element;
+                      member(a, segment(rows(matrix))) ->
+                      (exists value: Scalar;
+                         isReadAt(matrix, sigma, a, value) and
+                         (forall other_value: Scalar;
+                            isReadAt(matrix, sigma, a, other_value) -> (value = other_value)))
+                    [by generalize generalize-a]
+                  @conclusion-a-term-map-exists |
+                    exists term_map: RingMap; isTermMap(term_map, sigma, matrix)
+                    [using instantiation aRingMapOnADomainExists(
+                      (fun y: Element => member(y, segment(rows(matrix)))),
+                      (fun y: Element, value: Scalar => isReadAt(matrix, sigma, y, value)))
+                      every-member-has-a-unique-reading]
+                }
+              @conclusion-sigma-permutes-implies-a-term-map-exists |
+                permutesTheSegment(sigma, rows(matrix)) ->
+                (exists term_map: RingMap; isTermMap(term_map, sigma, matrix))
+                [by discharge given-sigma-permutes-the-rows]
+            }
+          @conclusion-the-matrix-is-square-implies-the-conclusion |
+            rows(matrix) = cols(matrix) ->
+            (permutesTheSegment(sigma, rows(matrix)) ->
+             (exists term_map: RingMap; isTermMap(term_map, sigma, matrix)))
+            [by discharge given-the-matrix-is-square]
+        }
+      @discharge-sigma |
+        forall sigma: Fn;
+          rows(matrix) = cols(matrix) ->
+          (permutesTheSegment(sigma, rows(matrix)) ->
+           (exists term_map: RingMap; isTermMap(term_map, sigma, matrix)))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn;
+      rows(matrix) = cols(matrix) ->
+      (permutesTheSegment(sigma, rows(matrix)) ->
+       (exists term_map: RingMap; isTermMap(term_map, sigma, matrix)))
+    [by generalize generalize-matrix]
+qed
+
+// Two terms that are the signed product of one permutation at one term map are equal.
+lemma aSignedProductIsDetermined:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall first_value: Scalar;
+  forall second_value: Scalar;
+    (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+    isSignedProduct(first_value, sigma, matrix, term_map) ->
+    isSignedProduct(second_value, sigma, matrix, term_map) ->
+    first_value = second_value
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-segment-is-finite |
+        set.isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-first-value |
+                fix first_value: Scalar {
+                  @generalize-second-value |
+                    fix second_value: Scalar {
+                      @given-sigma-has-a-parity |
+                        assume (isEvenPerm(sigma) or isOddPerm(sigma)) {
+                          @sigma-has-a-parity |
+                            isEvenPerm(sigma) or isOddPerm(sigma)
+                            [by hypothesis given-sigma-has-a-parity]
+                          @given-first-is-signed |
+                            assume isSignedProduct(first_value, sigma, matrix, term_map) {
+                              @first-is-signed |
+                                isSignedProduct(first_value, sigma, matrix, term_map)
+                                [by hypothesis given-first-is-signed]
+                              @given-second-is-signed |
+                                assume isSignedProduct(second_value, sigma, matrix, term_map) {
+                                  @second-is-signed |
+                                    isSignedProduct(second_value, sigma, matrix, term_map)
+                                    [by hypothesis given-second-is-signed]
+                                  @first-if-even |
+                                    isEvenPerm(sigma) ->
+                                    (first_value = setProduct(segment(rows(matrix)), term_map))
+                                    [using tautology first-is-signed]
+                                  @second-if-even |
+                                    isEvenPerm(sigma) ->
+                                    (second_value = setProduct(segment(rows(matrix)), term_map))
+                                    [using tautology second-is-signed]
+                                  @first-if-odd |
+                                    isOddPerm(sigma) ->
+                                    (first_value = neg(setProduct(segment(rows(matrix)), term_map)))
+                                    [using tautology first-is-signed]
+                                  @second-if-odd |
+                                    isOddPerm(sigma) ->
+                                    (second_value =
+                                       neg(setProduct(segment(rows(matrix)), term_map)))
+                                    [using tautology second-is-signed]
+                                  @when-even |
+                                    assume isEvenPerm(sigma) {
+                                      @sigma-is-even |
+                                        isEvenPerm(sigma)
+                                        [by hypothesis when-even]
+                                      @first-is-the-product |
+                                        first_value = setProduct(segment(rows(matrix)), term_map)
+                                        [by modus_ponens first-if-even sigma-is-even]
+                                      @second-is-the-product |
+                                        second_value = setProduct(segment(rows(matrix)), term_map)
+                                        [by modus_ponens second-if-even sigma-is-even]
+                                      @conclusion-the-values-agree-when-even |
+                                        first_value = second_value
+                                        [using chain first-is-the-product second-is-the-product]
+                                    }
+                                  @when-odd |
+                                    assume isOddPerm(sigma) {
+                                      @sigma-is-odd |
+                                        isOddPerm(sigma)
+                                        [by hypothesis when-odd]
+                                      @first-is-the-negated-product |
+                                        first_value =
+                                          neg(setProduct(segment(rows(matrix)), term_map))
+                                        [by modus_ponens first-if-odd sigma-is-odd]
+                                      @second-is-the-negated-product |
+                                        second_value =
+                                          neg(setProduct(segment(rows(matrix)), term_map))
+                                        [by modus_ponens second-if-odd sigma-is-odd]
+                                      @conclusion-the-values-agree-when-odd |
+                                        first_value = second_value
+                                        [using chain first-is-the-negated-product
+                                          second-is-the-negated-product]
+                                    }
+                                  @conclusion-the-values-agree |
+                                    first_value = second_value
+                                    [by common_conclusion sigma-has-a-parity when-even when-odd]
+                                }
+                              @conclusion-second-is-signed-implies-the-values-agree |
+                                isSignedProduct(second_value, sigma, matrix, term_map) ->
+                                (first_value = second_value)
+                                [by discharge given-second-is-signed]
+                            }
+                          @conclusion-first-is-signed-implies-the-values-agree |
+                            isSignedProduct(first_value, sigma, matrix, term_map) ->
+                            (isSignedProduct(second_value, sigma, matrix, term_map) ->
+                             (first_value = second_value))
+                            [by discharge given-first-is-signed]
+                        }
+                      @conclusion-sigma-has-a-parity-implies-the-conclusion |
+                        (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+                        (isSignedProduct(first_value, sigma, matrix, term_map) ->
+                         (isSignedProduct(second_value, sigma, matrix, term_map) ->
+                          (first_value = second_value)))
+                        [by discharge given-sigma-has-a-parity]
+                    }
+                  @discharge-second-value |
+                    forall second_value: Scalar;
+                      (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+                      (isSignedProduct(first_value, sigma, matrix, term_map) ->
+                       (isSignedProduct(second_value, sigma, matrix, term_map) ->
+                        (first_value = second_value)))
+                    [by generalize generalize-second-value]
+                }
+              @discharge-first-value |
+                forall first_value: Scalar; forall second_value: Scalar;
+                  (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+                  (isSignedProduct(first_value, sigma, matrix, term_map) ->
+                   (isSignedProduct(second_value, sigma, matrix, term_map) ->
+                    (first_value = second_value)))
+                [by generalize generalize-first-value]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall first_value: Scalar; forall second_value: Scalar;
+              (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+              (isSignedProduct(first_value, sigma, matrix, term_map) ->
+               (isSignedProduct(second_value, sigma, matrix, term_map) ->
+                (first_value = second_value)))
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap; forall first_value: Scalar;
+        forall second_value: Scalar;
+          (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+          (isSignedProduct(first_value, sigma, matrix, term_map) ->
+           (isSignedProduct(second_value, sigma, matrix, term_map) -> (first_value = second_value)))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall first_value: Scalar;
+    forall second_value: Scalar;
+      (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+      (isSignedProduct(first_value, sigma, matrix, term_map) ->
+       (isSignedProduct(second_value, sigma, matrix, term_map) -> (first_value = second_value)))
+    [by generalize generalize-matrix]
+qed
+
+// A signed product at one term map is the signed product at any other term map.
+lemma aSignedProductDoesNotDependOnTheTermMap:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+  forall term_value: Scalar;
+    isTermMap(term_map, sigma, matrix) ->
+    isTermMap(other_term_map, sigma, matrix) ->
+    isSignedProduct(term_value, sigma, matrix, term_map) ->
+    isSignedProduct(term_value, sigma, matrix, other_term_map)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-segment-is-finite |
+        set.isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-other-term-map |
+                fix other_term_map: RingMap {
+                  @generalize-term-value |
+                    fix term_value: Scalar {
+                      @given-term-map-is-a-term-map |
+                        assume isTermMap(term_map, sigma, matrix) {
+                          @term-map-is-a-term-map |
+                            isTermMap(term_map, sigma, matrix)
+                            [by hypothesis given-term-map-is-a-term-map]
+                          @given-other-term-map-is-a-term-map |
+                            assume isTermMap(other_term_map, sigma, matrix) {
+                              @other-term-map-is-a-term-map |
+                                isTermMap(other_term_map, sigma, matrix)
+                                [by hypothesis given-other-term-map-is-a-term-map]
+                              @given-the-value-is-signed-at-term-map |
+                                assume isSignedProduct(term_value, sigma, matrix, term_map) {
+                                  @the-value-is-signed-at-term-map |
+                                    isSignedProduct(term_value, sigma, matrix, term_map)
+                                    [by hypothesis given-the-value-is-signed-at-term-map]
+                                  @the-products-agree |
+                                    setProduct(segment(rows(matrix)), term_map) =
+                                      setProduct(segment(rows(matrix)), other_term_map)
+                                    [using specialize twoTermMapsHaveTheOneProduct(matrix, sigma,
+                                      term_map, other_term_map) term-map-is-a-term-map
+                                      other-term-map-is-a-term-map]
+                                  @conclusion-the-value-is-signed-at-other-term-map |
+                                    isSignedProduct(term_value, sigma, matrix, other_term_map)
+                                    [by rewrite the-products-agree the-value-is-signed-at-term-map]
+                                }
+                              @conclusion-signed-at-term-map-implies-signed-at-other-term-map |
+                                isSignedProduct(term_value, sigma, matrix, term_map) ->
+                                isSignedProduct(term_value, sigma, matrix, other_term_map)
+                                [by discharge given-the-value-is-signed-at-term-map]
+                            }
+                          @conclusion-other-term-map-is-a-term-map-implies-the-conclusion |
+                            isTermMap(other_term_map, sigma, matrix) ->
+                            (isSignedProduct(term_value, sigma, matrix, term_map) ->
+                             isSignedProduct(term_value, sigma, matrix, other_term_map))
+                            [by discharge given-other-term-map-is-a-term-map]
+                        }
+                      @conclusion-term-map-is-a-term-map-implies-the-conclusion |
+                        isTermMap(term_map, sigma, matrix) ->
+                        (isTermMap(other_term_map, sigma, matrix) ->
+                         (isSignedProduct(term_value, sigma, matrix, term_map) ->
+                          isSignedProduct(term_value, sigma, matrix, other_term_map)))
+                        [by discharge given-term-map-is-a-term-map]
+                    }
+                  @discharge-term-value |
+                    forall term_value: Scalar;
+                      isTermMap(term_map, sigma, matrix) ->
+                      (isTermMap(other_term_map, sigma, matrix) ->
+                       (isSignedProduct(term_value, sigma, matrix, term_map) ->
+                        isSignedProduct(term_value, sigma, matrix, other_term_map)))
+                    [by generalize generalize-term-value]
+                }
+              @discharge-other-term-map |
+                forall other_term_map: RingMap; forall term_value: Scalar;
+                  isTermMap(term_map, sigma, matrix) ->
+                  (isTermMap(other_term_map, sigma, matrix) ->
+                   (isSignedProduct(term_value, sigma, matrix, term_map) ->
+                    isSignedProduct(term_value, sigma, matrix, other_term_map)))
+                [by generalize generalize-other-term-map]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall other_term_map: RingMap; forall term_value: Scalar;
+              isTermMap(term_map, sigma, matrix) ->
+              (isTermMap(other_term_map, sigma, matrix) ->
+               (isSignedProduct(term_value, sigma, matrix, term_map) ->
+                isSignedProduct(term_value, sigma, matrix, other_term_map)))
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+        forall term_value: Scalar;
+          isTermMap(term_map, sigma, matrix) ->
+          (isTermMap(other_term_map, sigma, matrix) ->
+           (isSignedProduct(term_value, sigma, matrix, term_map) ->
+            isSignedProduct(term_value, sigma, matrix, other_term_map)))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall other_term_map: RingMap;
+    forall term_value: Scalar;
+      isTermMap(term_map, sigma, matrix) ->
+      (isTermMap(other_term_map, sigma, matrix) ->
+       (isSignedProduct(term_value, sigma, matrix, term_map) ->
+        isSignedProduct(term_value, sigma, matrix, other_term_map)))
+    [by generalize generalize-matrix]
+qed
+
+// A permutation with a parity has a signed product at a term map.
+lemma aSignedProductAtATermMapExists:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap;
+    (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+    exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-segment-is-finite |
+        set.isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @given-sigma-has-a-parity |
+                assume (isEvenPerm(sigma) or isOddPerm(sigma)) {
+                  @sigma-has-a-parity |
+                    isEvenPerm(sigma) or isOddPerm(sigma)
+                    [by hypothesis given-sigma-has-a-parity]
+                  @the-product-is-itself |
+                    setProduct(segment(rows(matrix)), term_map) =
+                      setProduct(segment(rows(matrix)), term_map)
+                    [by reflexivity]
+                  @the-negated-product-is-itself |
+                    neg(setProduct(segment(rows(matrix)), term_map)) =
+                      neg(setProduct(segment(rows(matrix)), term_map))
+                    [by reflexivity]
+                  @when-even |
+                    assume isEvenPerm(sigma) {
+                      @sigma-is-even |
+                        isEvenPerm(sigma)
+                        [by hypothesis when-even]
+                      @even-is-not-odd |
+                        isEvenPerm(sigma) -> (not isOddPerm(sigma))
+                        [using specialize evenIsNotOdd(sigma)]
+                      @sigma-is-not-odd |
+                        not isOddPerm(sigma)
+                        [by modus_ponens even-is-not-odd sigma-is-even]
+                      @the-product-is-signed |
+                        isSignedProduct(setProduct(segment(rows(matrix)), term_map), sigma, matrix,
+                          term_map)
+                        [using tautology sigma-is-even sigma-is-not-odd the-product-is-itself]
+                      @conclusion-a-signed-product-exists-when-even |
+                        exists term_value: Scalar;
+                          isSignedProduct(term_value, sigma, matrix, term_map)
+                        [by witness(setProduct(segment(rows(matrix)), term_map))
+                          the-product-is-signed]
+                    }
+                  @when-odd |
+                    assume isOddPerm(sigma) {
+                      @sigma-is-odd |
+                        isOddPerm(sigma)
+                        [by hypothesis when-odd]
+                      @even-is-not-odd |
+                        isEvenPerm(sigma) -> (not isOddPerm(sigma))
+                        [using specialize evenIsNotOdd(sigma)]
+                      @the-negated-product-is-signed |
+                        isSignedProduct(neg(setProduct(segment(rows(matrix)), term_map)), sigma,
+                          matrix, term_map)
+                        [using tautology sigma-is-odd even-is-not-odd the-negated-product-is-itself]
+                      @conclusion-a-signed-product-exists-when-odd |
+                        exists term_value: Scalar;
+                          isSignedProduct(term_value, sigma, matrix, term_map)
+                        [by witness(neg(setProduct(segment(rows(matrix)), term_map)))
+                          the-negated-product-is-signed]
+                    }
+                  @conclusion-a-signed-product-exists |
+                    exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map)
+                    [by common_conclusion sigma-has-a-parity when-even when-odd]
+                }
+              @conclusion-sigma-has-a-parity-implies-a-signed-product-exists |
+                (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+                (exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map))
+                [by discharge given-sigma-has-a-parity]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap;
+              (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+              (exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map))
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap;
+          (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+          (exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap;
+      (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+      (exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map))
+    [by generalize generalize-matrix]
+qed
+
+// A permutation of the rows of a square matrix has exactly one signed product.
+lemma aSignedProductExists:
+  forall matrix: Mat; forall sigma: Fn;
+    (rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) ->
+    exists term_value: Scalar;
+      isTheSignedProduct(term_value, sigma, matrix) and
+      (forall other_value: Scalar;
+         isTheSignedProduct(other_value, sigma, matrix) -> term_value = other_value)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-segment-is-finite |
+        set.isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @generalize-sigma |
+        fix sigma: Fn {
+          @given-the-guard |
+            assume (rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) {
+              @the-guard |
+                rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))
+                [by hypothesis given-the-guard]
+              @the-matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by and_lhs the-guard]
+              @sigma-permutes-the-rows |
+                permutesTheSegment(sigma, rows(matrix))
+                [by and_rhs the-guard]
+              @sigma-has-a-parity |
+                isEvenPerm(sigma) or isOddPerm(sigma)
+                [using specialize aPermutationOfTheSegmentHasAParity(sigma, rows(matrix))
+                  sigma-permutes-the-rows]
+              @a-term-map-exists |
+                exists term_map: RingMap; isTermMap(term_map, sigma, matrix)
+                [using specialize aTermMapExists(matrix, sigma) the-matrix-is-square
+                  sigma-permutes-the-rows]
+              @with-the-term-map |
+                unpack term_map: RingMap from a-term-map-exists {
+                  @term-map-is-a-term-map |
+                    isTermMap(term_map, sigma, matrix)
+                    [by hypothesis with-the-term-map]
+                  @a-signed-product-exists |
+                    exists term_value: Scalar; isSignedProduct(term_value, sigma, matrix, term_map)
+                    [using specialize aSignedProductAtATermMapExists(matrix, sigma, term_map)
+                      sigma-has-a-parity]
+                  @with-the-signed-product-term-value |
+                    unpack term_value: Scalar from a-signed-product-exists {
+                      @v-is-signed-at-term-map |
+                        isSignedProduct(term_value, sigma, matrix, term_map)
+                        [by hypothesis with-the-signed-product-term-value]
+                      @generalize-other-term-map |
+                        fix other_term_map: RingMap {
+                          @given-other-term-map-is-a-term-map |
+                            assume isTermMap(other_term_map, sigma, matrix) {
+                              @other-term-map-is-a-term-map |
+                                isTermMap(other_term_map, sigma, matrix)
+                                [by hypothesis given-other-term-map-is-a-term-map]
+                              @conclusion-v-is-signed-at-other-term-map |
+                                isSignedProduct(term_value, sigma, matrix, other_term_map)
+                                [using specialize aSignedProductDoesNotDependOnTheTermMap(matrix,
+                                  sigma, term_map, other_term_map, term_value)
+                                  term-map-is-a-term-map other-term-map-is-a-term-map
+                                  v-is-signed-at-term-map]
+                            }
+                          @conclusion-other-term-map-is-a-term-map-implies-v-is-signed-at-other-term-map |
+                            isTermMap(other_term_map, sigma, matrix) ->
+                            isSignedProduct(term_value, sigma, matrix, other_term_map)
+                            [by discharge given-other-term-map-is-a-term-map]
+                        }
+                      @v-is-the-signed-product |
+                        isTheSignedProduct(term_value, sigma, matrix)
+                        [by generalize generalize-other-term-map]
+                      @generalize-other-value |
+                        fix other_value: Scalar {
+                          @given-the-other-value-is-the-signed-product |
+                            assume isTheSignedProduct(other_value, sigma, matrix) {
+                              @the-other-value-is-the-signed-product |
+                                isTheSignedProduct(other_value, sigma, matrix)
+                                [by hypothesis given-the-other-value-is-the-signed-product]
+                              @the-other-value-at-term-map |
+                                isTermMap(term_map, sigma, matrix) ->
+                                isSignedProduct(other_value, sigma, matrix, term_map)
+                                [by apply_at(term_map) the-other-value-is-the-signed-product]
+                              @the-other-value-is-signed-at-term-map |
+                                isSignedProduct(other_value, sigma, matrix, term_map)
+                                [by modus_ponens the-other-value-at-term-map term-map-is-a-term-map]
+                              @conclusion-the-values-agree |
+                                term_value = other_value
+                                [using specialize aSignedProductIsDetermined(matrix, sigma,
+                                  term_map, term_value, other_value) sigma-has-a-parity
+                                  v-is-signed-at-term-map the-other-value-is-signed-at-term-map]
+                            }
+                          @conclusion-the-other-value-is-the-signed-product-implies-the-values-agree |
+                            isTheSignedProduct(other_value, sigma, matrix) ->
+                            (term_value = other_value)
+                            [by discharge given-the-other-value-is-the-signed-product]
+                        }
+                      @discharge-other-value |
+                        forall other_value: Scalar;
+                          isTheSignedProduct(other_value, sigma, matrix) ->
+                          (term_value = other_value)
+                        [by generalize generalize-other-value]
+                      @v-is-the-only-signed-product |
+                        isTheSignedProduct(term_value, sigma, matrix) and
+                        (forall other_value: Scalar;
+                           isTheSignedProduct(other_value, sigma, matrix) ->
+                           (term_value = other_value))
+                        [by both v-is-the-signed-product discharge-other-value]
+                      @conclusion-the-signed-product-exists |
+                        exists any_value: Scalar;
+                          isTheSignedProduct(any_value, sigma, matrix) and
+                          (forall other_value: Scalar;
+                             isTheSignedProduct(other_value, sigma, matrix) ->
+                             (any_value = other_value))
+                        [by witness(term_value) v-is-the-only-signed-product]
+                    }
+                  @conclusion-the-signed-product-exists-unpacked-v |
+                    exists term_value: Scalar;
+                      isTheSignedProduct(term_value, sigma, matrix) and
+                      (forall other_value: Scalar;
+                         isTheSignedProduct(other_value, sigma, matrix) ->
+                         (term_value = other_value))
+                    [by unpacked with-the-signed-product-term-value]
+                }
+              @conclusion-the-signed-product-exists-unpacked-term-map |
+                exists term_value: Scalar;
+                  isTheSignedProduct(term_value, sigma, matrix) and
+                  (forall other_value: Scalar;
+                     isTheSignedProduct(other_value, sigma, matrix) -> (term_value = other_value))
+                [by unpacked with-the-term-map]
+            }
+          @conclusion-the-guard-implies-the-signed-product-exists |
+            (rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) ->
+            (exists term_value: Scalar;
+               isTheSignedProduct(term_value, sigma, matrix) and
+               (forall other_value: Scalar;
+                  isTheSignedProduct(other_value, sigma, matrix) -> (term_value = other_value)))
+            [by discharge given-the-guard]
+        }
+      @discharge-sigma |
+        forall sigma: Fn;
+          (rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) ->
+          (exists term_value: Scalar;
+             isTheSignedProduct(term_value, sigma, matrix) and
+             (forall other_value: Scalar;
+                isTheSignedProduct(other_value, sigma, matrix) -> (term_value = other_value)))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn;
+      (rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) ->
+      (exists term_value: Scalar;
+         isTheSignedProduct(term_value, sigma, matrix) and
+         (forall other_value: Scalar;
+            isTheSignedProduct(other_value, sigma, matrix) -> (term_value = other_value)))
+    [by generalize generalize-matrix]
+qed
+
+// A numeral of a position of the listing has exactly one listed signed product.
+lemma aListedSignedProductExists:
+  forall s: Seq; forall matrix: Mat; forall y: Element;
+    ((rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+     member(y, segment(factorial(rows(matrix))))) ->
+    exists term_value: Scalar;
+      isListedSignedProduct(matrix, s, y, term_value) and
+      (forall other_value: Scalar;
+         isListedSignedProduct(matrix, s, y, other_value) -> term_value = other_value)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @generalize-y |
+            fix y: Element {
+              @given-the-guard |
+                assume ((rows(matrix) = cols(matrix) and
+                    enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                   member(y, segment(factorial(rows(matrix))))) {
+                  @the-guard |
+                    (rows(matrix) = cols(matrix) and
+                     enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                    member(y, segment(factorial(rows(matrix))))
+                    [by hypothesis given-the-guard]
+                  @the-square-and-listing |
+                    rows(matrix) = cols(matrix) and
+                    enumerates(s, rows(matrix), factorial(rows(matrix)))
+                    [by and_lhs the-guard]
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by and_lhs the-square-and-listing]
+                  @s-enumerates |
+                    enumerates(s, rows(matrix), factorial(rows(matrix)))
+                    [by and_rhs the-square-and-listing]
+                  @y-is-a-position |
+                    member(y, segment(factorial(rows(matrix))))
+                    [by and_rhs the-guard]
+                  @every-entry-permutes |
+                    forall j: Nat;
+                      lessThan(j, factorial(rows(matrix))) ->
+                      permutesTheSegment(at(s, j), rows(matrix))
+                    [using tautology s-enumerates]
+                  @y-numbers-a-position |
+                    member(y, segment(factorial(rows(matrix)))) iff
+                    (exists j: Nat; lessThan(j, factorial(rows(matrix))) and y = numeral(j))
+                    [using specialize segmentMember(factorial(rows(matrix)), y)]
+                  @a-position-exists |
+                    exists j: Nat; lessThan(j, factorial(rows(matrix))) and y = numeral(j)
+                    [using tautology y-numbers-a-position y-is-a-position]
+                  @with-the-position-j |
+                    unpack j: Nat from a-position-exists {
+                      @position-facts |
+                        lessThan(j, factorial(rows(matrix))) and y = numeral(j)
+                        [by hypothesis with-the-position-j]
+                      @j-is-below-the-count |
+                        lessThan(j, factorial(rows(matrix)))
+                        [by and_lhs position-facts]
+                      @entry-j-permutes |
+                        permutesTheSegment(at(s, j), rows(matrix))
+                        [using specialize every-entry-permutes(j) j-is-below-the-count]
+                      @the-signed-product-law |
+                        forall other_matrix: Mat; forall other_sigma: Fn;
+                          (rows(other_matrix) = cols(other_matrix) and
+                           permutesTheSegment(other_sigma, rows(other_matrix))) ->
+                          exists term_value: Scalar;
+                            isTheSignedProduct(term_value, other_sigma, other_matrix) and
+                            (forall other_value: Scalar;
+                               isTheSignedProduct(other_value, other_sigma, other_matrix) ->
+                               term_value = other_value)
+                        [by cite aSignedProductExists]
+                      @the-signed-product-law-at-j |
+                        (rows(matrix) = cols(matrix) and
+                         permutesTheSegment(at(s, j), rows(matrix))) ->
+                        exists term_value: Scalar;
+                          isTheSignedProduct(term_value, at(s, j), matrix) and
+                          (forall other_value: Scalar;
+                             isTheSignedProduct(other_value, at(s, j), matrix) ->
+                             term_value = other_value)
+                        [by apply_at(matrix, at(s, j)) the-signed-product-law]
+                      @the-signed-product-guard |
+                        rows(matrix) = cols(matrix) and permutesTheSegment(at(s, j), rows(matrix))
+                        [by both the-matrix-is-square entry-j-permutes]
+                      @the-signed-product-exists |
+                        exists term_value: Scalar;
+                          isTheSignedProduct(term_value, at(s, j), matrix) and
+                          (forall other_value: Scalar;
+                             isTheSignedProduct(other_value, at(s, j), matrix) ->
+                             term_value = other_value)
+                        [by modus_ponens the-signed-product-law-at-j the-signed-product-guard]
+                      @with-the-signed-product-term-value |
+                        unpack term_value: Scalar from the-signed-product-exists {
+                          @v-facts |
+                            isTheSignedProduct(term_value, at(s, j), matrix) and
+                            (forall other_value: Scalar;
+                               isTheSignedProduct(other_value, at(s, j), matrix) ->
+                               term_value = other_value)
+                            [by hypothesis with-the-signed-product-term-value]
+                          @v-is-the-signed-product |
+                            isTheSignedProduct(term_value, at(s, j), matrix)
+                            [by and_lhs v-facts]
+                          @v-is-the-only-signed-product |
+                            forall other_value: Scalar;
+                              isTheSignedProduct(other_value, at(s, j), matrix) ->
+                              term_value = other_value
+                            [by and_rhs v-facts]
+                          @v-is-listed-at-the-position |
+                            (lessThan(j, factorial(rows(matrix))) and y = numeral(j)) and
+                            isTheSignedProduct(term_value, at(s, j), matrix)
+                            [by both position-facts v-is-the-signed-product]
+                          @v-is-listed |
+                            isListedSignedProduct(matrix, s, y, term_value)
+                            [by witness(j) v-is-listed-at-the-position]
+                          @generalize-other-value |
+                            fix other_value: Scalar {
+                              @given-the-other-listed-position-exists |
+                                assume isListedSignedProduct(matrix, s, y, other_value) {
+                                  @the-other-listed-position-exists |
+                                    isListedSignedProduct(matrix, s, y, other_value)
+                                    [by hypothesis given-the-other-listed-position-exists]
+                                  @with-the-other-position-listed-position |
+                                    unpack listed_position: Nat from the-other-listed-position-exists {
+                                      @other-facts |
+                                        (lessThan(listed_position, factorial(rows(matrix))) and
+                                         y = numeral(listed_position)) and
+                                        isTheSignedProduct(other_value, at(s, listed_position),
+                                          matrix)
+                                        [by hypothesis with-the-other-position-listed-position]
+                                      @other-position |
+                                        lessThan(listed_position, factorial(rows(matrix))) and
+                                        y = numeral(listed_position)
+                                        [by and_lhs other-facts]
+                                      @y-numbers-listed-position |
+                                        y = numeral(listed_position)
+                                        [by and_rhs other-position]
+                                      @y-numbers-j |
+                                        y = numeral(j)
+                                        [by and_rhs position-facts]
+                                      @the-numerals-agree |
+                                        numeral(j) = numeral(listed_position)
+                                        [using chain y-numbers-j y-numbers-listed-position]
+                                      @the-positions-agree |
+                                        j = listed_position
+                                        [using specialize numeralInjective(j, listed_position)
+                                          the-numerals-agree]
+                                      @the-other-value-is-the-signed-product |
+                                        isTheSignedProduct(other_value, at(s, listed_position),
+                                          matrix)
+                                        [by and_rhs other-facts]
+                                      @the-other-value-at-j |
+                                        isTheSignedProduct(other_value, at(s, j), matrix)
+                                        [by rewrite the-positions-agree
+                                          the-other-value-is-the-signed-product]
+                                      @the-value-law-at-the-other-value |
+                                        isTheSignedProduct(other_value, at(s, j), matrix) ->
+                                        (term_value = other_value)
+                                        [by apply_at(other_value) v-is-the-only-signed-product]
+                                      @conclusion-the-values-agree |
+                                        term_value = other_value
+                                        [by modus_ponens the-value-law-at-the-other-value
+                                          the-other-value-at-j]
+                                    }
+                                  @conclusion-the-values-agree-unpacked |
+                                    term_value = other_value
+                                    [by unpacked with-the-other-position-listed-position]
+                                }
+                              @conclusion-the-other-listed-position-exists-implies-the-values-agree |
+                                isListedSignedProduct(matrix, s, y, other_value) ->
+                                (term_value = other_value)
+                                [by discharge given-the-other-listed-position-exists]
+                            }
+                          @discharge-other-value |
+                            forall other_value: Scalar;
+                              isListedSignedProduct(matrix, s, y, other_value) ->
+                              (term_value = other_value)
+                            [by generalize generalize-other-value]
+                          @v-is-the-only-listed-value |
+                            isListedSignedProduct(matrix, s, y, term_value) and
+                            (forall other_value: Scalar;
+                               isListedSignedProduct(matrix, s, y, other_value) ->
+                               (term_value = other_value))
+                            [by both v-is-listed discharge-other-value]
+                          @conclusion-the-listed-value-exists |
+                            exists any_value: Scalar;
+                              isListedSignedProduct(matrix, s, y, any_value) and
+                              (forall other_value: Scalar;
+                                 isListedSignedProduct(matrix, s, y, other_value) ->
+                                 (any_value = other_value))
+                            [by witness(term_value) v-is-the-only-listed-value]
+                        }
+                      @conclusion-the-listed-value-exists-unpacked-v |
+                        exists any_value: Scalar;
+                          isListedSignedProduct(matrix, s, y, any_value) and
+                          (forall other_value: Scalar;
+                             isListedSignedProduct(matrix, s, y, other_value) ->
+                             (any_value = other_value))
+                        [by unpacked with-the-signed-product-term-value]
+                    }
+                  @conclusion-the-listed-value-exists-unpacked-j |
+                    exists any_value: Scalar;
+                      isListedSignedProduct(matrix, s, y, any_value) and
+                      (forall other_value: Scalar;
+                         isListedSignedProduct(matrix, s, y, other_value) ->
+                         (any_value = other_value))
+                    [by unpacked with-the-position-j]
+                }
+              @conclusion-the-guard-implies-the-listed-value-exists |
+                ((rows(matrix) = cols(matrix) and
+                  enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                 member(y, segment(factorial(rows(matrix))))) ->
+                (exists any_value: Scalar;
+                   isListedSignedProduct(matrix, s, y, any_value) and
+                   (forall other_value: Scalar;
+                      isListedSignedProduct(matrix, s, y, other_value) ->
+                      (any_value = other_value)))
+                [by discharge given-the-guard]
+            }
+          @discharge-y |
+            forall y: Element;
+              ((rows(matrix) = cols(matrix) and
+                enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+               member(y, segment(factorial(rows(matrix))))) ->
+              (exists any_value: Scalar;
+                 isListedSignedProduct(matrix, s, y, any_value) and
+                 (forall other_value: Scalar;
+                    isListedSignedProduct(matrix, s, y, other_value) -> (any_value = other_value)))
+            [by generalize generalize-y]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall y: Element;
+          ((rows(matrix) = cols(matrix) and
+            enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+           member(y, segment(factorial(rows(matrix))))) ->
+          (exists any_value: Scalar;
+             isListedSignedProduct(matrix, s, y, any_value) and
+             (forall other_value: Scalar;
+                isListedSignedProduct(matrix, s, y, other_value) -> (any_value = other_value)))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat; forall y: Element;
+      ((rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+       member(y, segment(factorial(rows(matrix))))) ->
+      (exists any_value: Scalar;
+         isListedSignedProduct(matrix, s, y, any_value) and
+         (forall other_value: Scalar;
+            isListedSignedProduct(matrix, s, y, other_value) -> (any_value = other_value)))
+    [by generalize generalize-s]
+qed
+
+// A signed product listed at the numeral of a position is the signed product of the permutation
+// listed there.
+lemma aListedSignedProductIsAtThePosition:
+  forall s: Seq; forall matrix: Mat; forall j: Nat; forall term_value: Scalar;
+    isListedSignedProduct(matrix, s, numeral(j), term_value) ->
+    isTheSignedProduct(term_value, at(s, j), matrix)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @generalize-j |
+            fix j: Nat {
+              @generalize-term-value |
+                fix term_value: Scalar {
+                  @given-the-listed-position-exists |
+                    assume isListedSignedProduct(matrix, s, numeral(j), term_value) {
+                      @the-listed-position-exists |
+                        isListedSignedProduct(matrix, s, numeral(j), term_value)
+                        [by hypothesis given-the-listed-position-exists]
+                      @with-the-listed-position-listed-position |
+                        unpack listed_position: Nat from the-listed-position-exists {
+                          @listed-facts |
+                            (lessThan(listed_position, factorial(rows(matrix))) and
+                             numeral(j) = numeral(listed_position)) and
+                            isTheSignedProduct(term_value, at(s, listed_position), matrix)
+                            [by hypothesis with-the-listed-position-listed-position]
+                          @listed-position |
+                            lessThan(listed_position, factorial(rows(matrix))) and
+                            numeral(j) = numeral(listed_position)
+                            [by and_lhs listed-facts]
+                          @the-numerals-agree |
+                            numeral(j) = numeral(listed_position)
+                            [by and_rhs listed-position]
+                          @the-positions-agree |
+                            j = listed_position
+                            [using specialize numeralInjective(j, listed_position)
+                              the-numerals-agree]
+                          @the-value-at-listed-position |
+                            isTheSignedProduct(term_value, at(s, listed_position), matrix)
+                            [by and_rhs listed-facts]
+                          @conclusion-the-value-is-the-signed-product-at-j |
+                            isTheSignedProduct(term_value, at(s, j), matrix)
+                            [by rewrite the-positions-agree the-value-at-listed-position]
+                        }
+                      @conclusion-the-value-is-the-signed-product |
+                        isTheSignedProduct(term_value, at(s, j), matrix)
+                        [by unpacked with-the-listed-position-listed-position]
+                    }
+                  @conclusion-the-listed-position-exists-implies-the-conclusion |
+                    isListedSignedProduct(matrix, s, numeral(j), term_value) ->
+                    isTheSignedProduct(term_value, at(s, j), matrix)
+                    [by discharge given-the-listed-position-exists]
+                }
+              @discharge-term-value |
+                forall term_value: Scalar;
+                  isListedSignedProduct(matrix, s, numeral(j), term_value) ->
+                  isTheSignedProduct(term_value, at(s, j), matrix)
+                [by generalize generalize-term-value]
+            }
+          @discharge-j |
+            forall j: Nat; forall term_value: Scalar;
+              isListedSignedProduct(matrix, s, numeral(j), term_value) ->
+              isTheSignedProduct(term_value, at(s, j), matrix)
+            [by generalize generalize-j]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall j: Nat; forall term_value: Scalar;
+          isListedSignedProduct(matrix, s, numeral(j), term_value) ->
+          isTheSignedProduct(term_value, at(s, j), matrix)
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat; forall j: Nat; forall term_value: Scalar;
+      isListedSignedProduct(matrix, s, numeral(j), term_value) ->
+      isTheSignedProduct(term_value, at(s, j), matrix)
+    [by generalize generalize-s]
+qed
+
+// A summand family along a listing exists.
+theorem aSummandFamilyExists:
+  forall s: Seq; forall matrix: Mat;
+    (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+    exists f: RingMap; isSummandFamily(f, s, matrix)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @given-the-guard |
+            assume (rows(matrix) = cols(matrix) and
+               enumerates(s, rows(matrix), factorial(rows(matrix)))) {
+              @the-guard |
+                (rows(matrix) = cols(matrix) and
+                 enumerates(s, rows(matrix), factorial(rows(matrix))))
+                [by hypothesis given-the-guard]
+              @the-matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by and_lhs the-guard]
+              @s-enumerates |
+                enumerates(s, rows(matrix), factorial(rows(matrix)))
+                [by and_rhs the-guard]
+              @generalize-y |
+                fix y: Element {
+                  @given-y-is-a-position |
+                    assume member(y, segment(factorial(rows(matrix)))) {
+                      @y-is-a-position |
+                        member(y, segment(factorial(rows(matrix))))
+                        [by hypothesis given-y-is-a-position]
+                      @the-listed-value-law |
+                        forall other_s: Seq; forall other_matrix: Mat; forall other_y: Element;
+                          ((rows(other_matrix) = cols(other_matrix) and
+                            enumerates(other_s, rows(other_matrix),
+                              factorial(rows(other_matrix)))) and
+                           member(other_y, segment(factorial(rows(other_matrix))))) ->
+                          exists any_value: Scalar;
+                            isListedSignedProduct(other_matrix, other_s, other_y, any_value) and
+                            (forall other_value: Scalar;
+                               isListedSignedProduct(other_matrix, other_s, other_y, other_value) ->
+                               (any_value = other_value))
+                        [by cite aListedSignedProductExists]
+                      @the-listed-value-law-at-y |
+                        ((rows(matrix) = cols(matrix) and
+                          enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                         member(y, segment(factorial(rows(matrix))))) ->
+                        exists any_value: Scalar;
+                          isListedSignedProduct(matrix, s, y, any_value) and
+                          (forall other_value: Scalar;
+                             isListedSignedProduct(matrix, s, y, other_value) ->
+                             (any_value = other_value))
+                        [by apply_at(s, matrix, y) the-listed-value-law]
+                      @the-square-and-listing |
+                        rows(matrix) = cols(matrix) and
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by both the-matrix-is-square s-enumerates]
+                      @the-listed-value-guard |
+                        (rows(matrix) = cols(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                        member(y, segment(factorial(rows(matrix))))
+                        [by both the-square-and-listing y-is-a-position]
+                      @conclusion-the-listed-value-exists |
+                        exists any_value: Scalar;
+                          isListedSignedProduct(matrix, s, y, any_value) and
+                          (forall other_value: Scalar;
+                             isListedSignedProduct(matrix, s, y, other_value) ->
+                             (any_value = other_value))
+                        [by modus_ponens the-listed-value-law-at-y the-listed-value-guard]
+                    }
+                  @conclusion-y-is-a-position-implies-the-listed-value-exists |
+                    member(y, segment(factorial(rows(matrix)))) ->
+                    (exists any_value: Scalar;
+                       isListedSignedProduct(matrix, s, y, any_value) and
+                       (forall other_value: Scalar;
+                          isListedSignedProduct(matrix, s, y, other_value) ->
+                          (any_value = other_value)))
+                    [by discharge given-y-is-a-position]
+                }
+              @every-position-has-one-listed-value |
+                forall y: Element;
+                  member(y, segment(factorial(rows(matrix)))) ->
+                  (exists any_value: Scalar;
+                     isListedSignedProduct(matrix, s, y, any_value) and
+                     (forall other_value: Scalar;
+                        isListedSignedProduct(matrix, s, y, other_value) ->
+                        (any_value = other_value)))
+                [by generalize generalize-y]
+              @a-listed-family-exists |
+                exists f: RingMap; forall y: Element;
+                  member(y, segment(factorial(rows(matrix)))) ->
+                  isListedSignedProduct(matrix, s, y, valueAt(f, y))
+                [using instantiation aRingMapOnADomainExists(
+                  (fun y: Element => member(y, segment(factorial(rows(matrix))))),
+                  (fun y: Element, value: Scalar => isListedSignedProduct(matrix, s, y, value)))
+                  every-position-has-one-listed-value]
+              @with-the-listed-family-f |
+                unpack f: RingMap from a-listed-family-exists {
+                  @f-is-listed |
+                    forall y: Element;
+                      member(y, segment(factorial(rows(matrix)))) ->
+                      isListedSignedProduct(matrix, s, y, valueAt(f, y))
+                    [by hypothesis with-the-listed-family-f]
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-j-is-below-the-count |
+                        assume lessThan(j, factorial(rows(matrix))) {
+                          @j-is-below-the-count |
+                            lessThan(j, factorial(rows(matrix)))
+                            [by hypothesis given-j-is-below-the-count]
+                          @the-numeral-is-in-the-segment |
+                            member(numeral(j), segment(factorial(rows(matrix)))) iff
+                            lessThan(j, factorial(rows(matrix)))
+                            [using specialize numeralInSegment(factorial(rows(matrix)), j)]
+                          @the-numeral-is-a-position |
+                            member(numeral(j), segment(factorial(rows(matrix))))
+                            [using tautology the-numeral-is-in-the-segment j-is-below-the-count]
+                          @the-listed-position-exists-if-a-position |
+                            member(numeral(j), segment(factorial(rows(matrix)))) ->
+                            isListedSignedProduct(matrix, s, numeral(j), valueAt(f, numeral(j)))
+                            [by apply_at(numeral(j)) f-is-listed]
+                          @the-listed-position-exists |
+                            isListedSignedProduct(matrix, s, numeral(j), valueAt(f, numeral(j)))
+                            [by modus_ponens the-listed-position-exists-if-a-position
+                              the-numeral-is-a-position]
+                          @the-position-law |
+                            forall other_s: Seq; forall other_matrix: Mat; forall other_j: Nat;
+                            forall other_value: Scalar;
+                              isListedSignedProduct(other_matrix, other_s, numeral(other_j),
+                                other_value) ->
+                              isTheSignedProduct(other_value, at(other_s, other_j), other_matrix)
+                            [by cite aListedSignedProductIsAtThePosition]
+                          @the-position-law-at-the-value |
+                            isListedSignedProduct(matrix, s, numeral(j), valueAt(f, numeral(j))) ->
+                            isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix)
+                            [by apply_at(s, matrix, j, valueAt(f, numeral(j))) the-position-law]
+                          @conclusion-the-value-is-the-signed-product |
+                            isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix)
+                            [by modus_ponens the-position-law-at-the-value
+                              the-listed-position-exists]
+                        }
+                      @conclusion-j-is-below-the-count-implies-the-signed-product |
+                        lessThan(j, factorial(rows(matrix))) ->
+                        isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix)
+                        [by discharge given-j-is-below-the-count]
+                    }
+                  @f-is-a-summand-family |
+                    isSummandFamily(f, s, matrix)
+                    [by generalize generalize-j]
+                  @conclusion-a-summand-family-exists |
+                    exists any_family: RingMap; isSummandFamily(any_family, s, matrix)
+                    [by witness(f) f-is-a-summand-family]
+                }
+              @conclusion-a-summand-family-exists-unpacked |
+                exists f: RingMap; isSummandFamily(f, s, matrix)
+                [by unpacked with-the-listed-family-f]
+            }
+          @conclusion-the-guard-implies-a-summand-family-exists |
+            (rows(matrix) = cols(matrix) and
+             enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+            (exists f: RingMap; isSummandFamily(f, s, matrix))
+            [by discharge given-the-guard]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+          (exists f: RingMap; isSummandFamily(f, s, matrix))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat;
+      (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+      (exists f: RingMap; isSummandFamily(f, s, matrix))
+    [by generalize generalize-s]
+qed
+
+// Two summand families along one listing take the same value at every position.
+lemma twoSummandFamiliesAgree:
+  forall s: Seq; forall matrix: Mat; forall f: RingMap; forall g: RingMap;
+    (((rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+      isSummandFamily(f, s, matrix)) and
+     isSummandFamily(g, s, matrix)) ->
+    (forall x: Element;
+       member(x, segment(factorial(rows(matrix)))) -> valueAt(f, x) = valueAt(g, x))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @generalize-f |
+            fix f: RingMap {
+              @generalize-g |
+                fix g: RingMap {
+                  @given-the-guard |
+                    assume (((rows(matrix) = cols(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                        isSummandFamily(f, s, matrix)) and
+                       isSummandFamily(g, s, matrix)) {
+                      @the-guard |
+                        (((rows(matrix) = cols(matrix) and
+                           enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                          isSummandFamily(f, s, matrix)) and
+                         isSummandFamily(g, s, matrix))
+                        [by hypothesis given-the-guard]
+                      @the-guard-up-to-f |
+                        (rows(matrix) = cols(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                        isSummandFamily(f, s, matrix)
+                        [by and_lhs the-guard]
+                      @the-square-and-listing |
+                        rows(matrix) = cols(matrix) and
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by and_lhs the-guard-up-to-f]
+                      @the-matrix-is-square |
+                        rows(matrix) = cols(matrix)
+                        [by and_lhs the-square-and-listing]
+                      @s-enumerates |
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by and_rhs the-square-and-listing]
+                      @f-is-a-summand-family |
+                        isSummandFamily(f, s, matrix)
+                        [by and_rhs the-guard-up-to-f]
+                      @g-is-a-summand-family |
+                        isSummandFamily(g, s, matrix)
+                        [by and_rhs the-guard]
+                      @every-entry-permutes |
+                        forall j: Nat;
+                          lessThan(j, factorial(rows(matrix))) ->
+                          permutesTheSegment(at(s, j), rows(matrix))
+                        [using tautology s-enumerates]
+                      @generalize-x |
+                        fix x: Element {
+                          @given-x-is-a-position |
+                            assume member(x, segment(factorial(rows(matrix)))) {
+                              @x-is-a-position |
+                                member(x, segment(factorial(rows(matrix))))
+                                [by hypothesis given-x-is-a-position]
+                              @x-numbers-a-position |
+                                member(x, segment(factorial(rows(matrix)))) iff
+                                (exists j: Nat;
+                                   lessThan(j, factorial(rows(matrix))) and x = numeral(j))
+                                [using specialize segmentMember(factorial(rows(matrix)), x)]
+                              @a-position-exists |
+                                exists j: Nat;
+                                  lessThan(j, factorial(rows(matrix))) and x = numeral(j)
+                                [using tautology x-numbers-a-position x-is-a-position]
+                              @with-the-position-j |
+                                unpack j: Nat from a-position-exists {
+                                  @position-facts |
+                                    lessThan(j, factorial(rows(matrix))) and x = numeral(j)
+                                    [by hypothesis with-the-position-j]
+                                  @j-is-below-the-count |
+                                    lessThan(j, factorial(rows(matrix)))
+                                    [by and_lhs position-facts]
+                                  @x-numbers-j |
+                                    x = numeral(j)
+                                    [by and_rhs position-facts]
+                                  @entry-j-permutes |
+                                    permutesTheSegment(at(s, j), rows(matrix))
+                                    [using specialize every-entry-permutes(j) j-is-below-the-count]
+                                  @the-signed-product-law |
+                                    forall other_matrix: Mat; forall other_sigma: Fn;
+                                      (rows(other_matrix) = cols(other_matrix) and
+                                       permutesTheSegment(other_sigma, rows(other_matrix))) ->
+                                      exists term_value: Scalar;
+                                        isTheSignedProduct(term_value, other_sigma,
+                                          other_matrix) and
+                                        (forall other_value: Scalar;
+                                           isTheSignedProduct(other_value, other_sigma,
+                                             other_matrix) ->
+                                           term_value = other_value)
+                                    [by cite aSignedProductExists]
+                                  @the-signed-product-law-at-j |
+                                    (rows(matrix) = cols(matrix) and
+                                     permutesTheSegment(at(s, j), rows(matrix))) ->
+                                    exists term_value: Scalar;
+                                      isTheSignedProduct(term_value, at(s, j), matrix) and
+                                      (forall other_value: Scalar;
+                                         isTheSignedProduct(other_value, at(s, j), matrix) ->
+                                         term_value = other_value)
+                                    [by apply_at(matrix, at(s, j)) the-signed-product-law]
+                                  @the-signed-product-guard |
+                                    rows(matrix) = cols(matrix) and
+                                    permutesTheSegment(at(s, j), rows(matrix))
+                                    [by both the-matrix-is-square entry-j-permutes]
+                                  @the-signed-product-exists |
+                                    exists term_value: Scalar;
+                                      isTheSignedProduct(term_value, at(s, j), matrix) and
+                                      (forall other_value: Scalar;
+                                         isTheSignedProduct(other_value, at(s, j), matrix) ->
+                                         term_value = other_value)
+                                    [by modus_ponens the-signed-product-law-at-j
+                                      the-signed-product-guard]
+                                  @with-the-signed-product-term-value |
+                                    unpack term_value: Scalar from the-signed-product-exists {
+                                      @v-facts |
+                                        isTheSignedProduct(term_value, at(s, j), matrix) and
+                                        (forall other_value: Scalar;
+                                           isTheSignedProduct(other_value, at(s, j), matrix) ->
+                                           term_value = other_value)
+                                        [by hypothesis with-the-signed-product-term-value]
+                                      @v-is-the-only-signed-product |
+                                        forall other_value: Scalar;
+                                          isTheSignedProduct(other_value, at(s, j), matrix) ->
+                                          term_value = other_value
+                                        [by and_rhs v-facts]
+                                      @f-at-j-if-below |
+                                        lessThan(j, factorial(rows(matrix))) ->
+                                        isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix)
+                                        [by apply_at(j) f-is-a-summand-family]
+                                      @f-at-j |
+                                        isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix)
+                                        [by modus_ponens f-at-j-if-below j-is-below-the-count]
+                                      @g-at-j-if-below |
+                                        lessThan(j, factorial(rows(matrix))) ->
+                                        isTheSignedProduct(valueAt(g, numeral(j)), at(s, j), matrix)
+                                        [by apply_at(j) g-is-a-summand-family]
+                                      @g-at-j |
+                                        isTheSignedProduct(valueAt(g, numeral(j)), at(s, j), matrix)
+                                        [by modus_ponens g-at-j-if-below j-is-below-the-count]
+                                      @v-at-f-if-signed |
+                                        isTheSignedProduct(valueAt(f, numeral(j)), at(s, j),
+                                          matrix) ->
+                                        (term_value = valueAt(f, numeral(j)))
+                                        [by apply_at(valueAt(f, numeral(j)))
+                                          v-is-the-only-signed-product]
+                                      @v-is-f-at-j |
+                                        term_value = valueAt(f, numeral(j))
+                                        [by modus_ponens v-at-f-if-signed f-at-j]
+                                      @v-at-g-if-signed |
+                                        isTheSignedProduct(valueAt(g, numeral(j)), at(s, j),
+                                          matrix) ->
+                                        (term_value = valueAt(g, numeral(j)))
+                                        [by apply_at(valueAt(g, numeral(j)))
+                                          v-is-the-only-signed-product]
+                                      @v-is-g-at-j |
+                                        term_value = valueAt(g, numeral(j))
+                                        [by modus_ponens v-at-g-if-signed g-at-j]
+                                      @conclusion-the-values-agree-at-the-numeral |
+                                        valueAt(f, x) = valueAt(g, x)
+                                        [using chain v-is-f-at-j v-is-g-at-j x-numbers-j]
+                                    }
+                                  @conclusion-the-values-agree-unpacked-v |
+                                    valueAt(f, x) = valueAt(g, x)
+                                    [by unpacked with-the-signed-product-term-value]
+                                }
+                              @conclusion-the-values-agree |
+                                valueAt(f, x) = valueAt(g, x)
+                                [by unpacked with-the-position-j]
+                            }
+                          @conclusion-x-is-a-position-implies-the-values-agree |
+                            member(x, segment(factorial(rows(matrix)))) ->
+                            (valueAt(f, x) = valueAt(g, x))
+                            [by discharge given-x-is-a-position]
+                        }
+                      @conclusion-the-values-agree-everywhere |
+                        forall x: Element;
+                          member(x, segment(factorial(rows(matrix)))) ->
+                          (valueAt(f, x) = valueAt(g, x))
+                        [by generalize generalize-x]
+                    }
+                  @conclusion-the-guard-implies-the-families-agree |
+                    (((rows(matrix) = cols(matrix) and
+                       enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                      isSummandFamily(f, s, matrix)) and
+                     isSummandFamily(g, s, matrix)) ->
+                    (forall x: Element;
+                       member(x, segment(factorial(rows(matrix)))) ->
+                       (valueAt(f, x) = valueAt(g, x)))
+                    [by discharge given-the-guard]
+                }
+              @discharge-g |
+                forall g: RingMap;
+                  (((rows(matrix) = cols(matrix) and
+                     enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                    isSummandFamily(f, s, matrix)) and
+                   isSummandFamily(g, s, matrix)) ->
+                  (forall x: Element;
+                     member(x, segment(factorial(rows(matrix)))) -> (valueAt(f, x) = valueAt(g, x)))
+                [by generalize generalize-g]
+            }
+          @discharge-f |
+            forall f: RingMap; forall g: RingMap;
+              (((rows(matrix) = cols(matrix) and
+                 enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                isSummandFamily(f, s, matrix)) and
+               isSummandFamily(g, s, matrix)) ->
+              (forall x: Element;
+                 member(x, segment(factorial(rows(matrix)))) -> (valueAt(f, x) = valueAt(g, x)))
+            [by generalize generalize-f]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall f: RingMap; forall g: RingMap;
+          (((rows(matrix) = cols(matrix) and
+             enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+            isSummandFamily(f, s, matrix)) and
+           isSummandFamily(g, s, matrix)) ->
+          (forall x: Element;
+             member(x, segment(factorial(rows(matrix)))) -> (valueAt(f, x) = valueAt(g, x)))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat; forall f: RingMap; forall g: RingMap;
+      (((rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+        isSummandFamily(f, s, matrix)) and
+       isSummandFamily(g, s, matrix)) ->
+      (forall x: Element;
+         member(x, segment(factorial(rows(matrix)))) -> (valueAt(f, x) = valueAt(g, x)))
+    [by generalize generalize-s]
+qed
+
+// The Leibniz sum along a listing: the sum, over the positions of the listing, of the summand
+// family. Its clause carries finiteness of the two index segments first, since the sums it applies
+// are guarded on them.
+
+macro isALeibnizSum(s, matrix, sum_value) =
+  ((rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+   (set.isFinite(segment(rows(matrix))) and
+    (set.isFinite(segment(factorial(rows(matrix)))) and
+     (forall f: RingMap;
+        isSummandFamily(f, s, matrix) -> sum_value = setSum(segment(factorial(rows(matrix))), f)))))
+
+oper leibnizSum(s: Seq, matrix: Mat) => Scalar
+  requires (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))):
+  isALeibnizSum(s, matrix, leibnizSum(s, matrix)).
+  existence: aLeibnizSumExists,
+  uniqueness: aLeibnizSumIsUnique
+
+// A Leibniz sum exists: the sum of any summand family.
+lemma aLeibnizSumExists:
+  forall s: Seq; forall matrix: Mat;
+    (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+    exists sum_value: Scalar; isALeibnizSum(s, matrix, sum_value)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @the-count-segment-is-finite |
+            set.isFinite(segment(factorial(rows(matrix))))
+            [using specialize aSegmentIsFinite(factorial(rows(matrix)))]
+          @given-the-guard |
+            assume (rows(matrix) = cols(matrix) and
+               enumerates(s, rows(matrix), factorial(rows(matrix)))) {
+              @the-guard |
+                rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))
+                [by hypothesis given-the-guard]
+              @summand-family-law |
+                forall other_s: Seq; forall other_matrix: Mat;
+                  (rows(other_matrix) = cols(other_matrix) and
+                   enumerates(other_s, rows(other_matrix), factorial(rows(other_matrix)))) ->
+                  exists g: RingMap; isSummandFamily(g, other_s, other_matrix)
+                [by cite aSummandFamilyExists]
+              @summand-family-law-at-the-matrix |
+                (rows(matrix) = cols(matrix) and
+                 enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+                exists g: RingMap; isSummandFamily(g, s, matrix)
+                [by apply_at(s, matrix) summand-family-law]
+              @a-summand-family-exists |
+                exists g: RingMap; isSummandFamily(g, s, matrix)
+                [by modus_ponens summand-family-law-at-the-matrix the-guard]
+              @with-the-summand-family-first-family |
+                unpack first_family: RingMap from a-summand-family-exists {
+                  @first-family-is-a-summand-family |
+                    isSummandFamily(first_family, s, matrix)
+                    [by hypothesis with-the-summand-family-first-family]
+                  @generalize-f |
+                    fix f: RingMap {
+                      @given-f-is-a-summand-family |
+                        assume isSummandFamily(f, s, matrix) {
+                          @f-is-a-summand-family |
+                            isSummandFamily(f, s, matrix)
+                            [by hypothesis given-f-is-a-summand-family]
+                          @the-agreement-law |
+                            forall other_s: Seq; forall other_matrix: Mat;
+                            forall first_candidate: RingMap; forall second_candidate: RingMap;
+                              (((rows(other_matrix) = cols(other_matrix) and
+                                 enumerates(other_s, rows(other_matrix),
+                                   factorial(rows(other_matrix)))) and
+                                isSummandFamily(first_candidate, other_s, other_matrix)) and
+                               isSummandFamily(second_candidate, other_s, other_matrix)) ->
+                              (forall x: Element;
+                                 member(x, segment(factorial(rows(other_matrix)))) ->
+                                 valueAt(first_candidate, x) = valueAt(second_candidate, x))
+                            [by cite twoSummandFamiliesAgree]
+                          @the-agreement-law-at-the-families |
+                            (((rows(matrix) = cols(matrix) and
+                               enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                              isSummandFamily(first_family, s, matrix)) and
+                             isSummandFamily(f, s, matrix)) ->
+                            (forall x: Element;
+                               member(x, segment(factorial(rows(matrix)))) ->
+                               valueAt(first_family, x) = valueAt(f, x))
+                            [by apply_at(s, matrix, first_family, f) the-agreement-law]
+                          @the-guard-with-first-family |
+                            (rows(matrix) = cols(matrix) and
+                             enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                            isSummandFamily(first_family, s, matrix)
+                            [by both the-guard first-family-is-a-summand-family]
+                          @the-agreement-guard |
+                            ((rows(matrix) = cols(matrix) and
+                              enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                             isSummandFamily(first_family, s, matrix)) and
+                            isSummandFamily(f, s, matrix)
+                            [by both the-guard-with-first-family f-is-a-summand-family]
+                          @the-families-agree |
+                            forall x: Element;
+                              member(x, segment(factorial(rows(matrix)))) ->
+                              (valueAt(first_family, x) = valueAt(f, x))
+                            [by modus_ponens the-agreement-law-at-the-families the-agreement-guard]
+                          @conclusion-the-sums-agree |
+                            setSum(segment(factorial(rows(matrix))), first_family) =
+                              setSum(segment(factorial(rows(matrix))), f)
+                            [using specialize theRingSumFollowsTheSummandOnTheSet(
+                              segment(factorial(rows(matrix))), first_family, f)
+                              the-count-segment-is-finite the-families-agree]
+                        }
+                      @conclusion-f-is-a-summand-family-implies-the-sums-agree |
+                        isSummandFamily(f, s, matrix) ->
+                        (setSum(segment(factorial(rows(matrix))), first_family) =
+                           setSum(segment(factorial(rows(matrix))), f))
+                        [by discharge given-f-is-a-summand-family]
+                    }
+                  @every-summand-family-has-the-sum |
+                    forall f: RingMap;
+                      isSummandFamily(f, s, matrix) ->
+                      (setSum(segment(factorial(rows(matrix))), first_family) =
+                         setSum(segment(factorial(rows(matrix))), f))
+                    [by generalize generalize-f]
+                  @the-clause-after-the-finite-count-segment |
+                    set.isFinite(segment(factorial(rows(matrix)))) and
+                    (forall f: RingMap;
+                       isSummandFamily(f, s, matrix) ->
+                       (setSum(segment(factorial(rows(matrix))), first_family) =
+                          setSum(segment(factorial(rows(matrix))), f)))
+                    [by both the-count-segment-is-finite every-summand-family-has-the-sum]
+                  @the-clause |
+                    set.isFinite(segment(rows(matrix))) and
+                    (set.isFinite(segment(factorial(rows(matrix)))) and
+                     (forall f: RingMap;
+                        isSummandFamily(f, s, matrix) ->
+                        (setSum(segment(factorial(rows(matrix))), first_family) =
+                           setSum(segment(factorial(rows(matrix))), f))))
+                    [by both the-segment-is-finite the-clause-after-the-finite-count-segment]
+                  @the-sum-is-a-leibniz-sum |
+                    isALeibnizSum(s, matrix, setSum(segment(factorial(rows(matrix))), first_family))
+                    [by both the-guard the-clause]
+                  @conclusion-a-leibniz-sum-exists |
+                    exists sum_value: Scalar; isALeibnizSum(s, matrix, sum_value)
+                    [by witness(setSum(segment(factorial(rows(matrix))), first_family))
+                      the-sum-is-a-leibniz-sum]
+                }
+              @conclusion-a-leibniz-sum-exists-unpacked |
+                exists sum_value: Scalar; isALeibnizSum(s, matrix, sum_value)
+                [by unpacked with-the-summand-family-first-family]
+            }
+          @conclusion-the-guard-implies-a-leibniz-sum-exists |
+            (rows(matrix) = cols(matrix) and
+             enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+            (exists sum_value: Scalar; isALeibnizSum(s, matrix, sum_value))
+            [by discharge given-the-guard]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+          (exists sum_value: Scalar; isALeibnizSum(s, matrix, sum_value))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat;
+      (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+      (exists sum_value: Scalar; isALeibnizSum(s, matrix, sum_value))
+    [by generalize generalize-s]
+qed
+
+// A Leibniz sum is unique: each is the sum of any summand family.
+lemma aLeibnizSumIsUnique:
+  forall s: Seq; forall matrix: Mat; forall first_sum: Scalar; forall second_sum: Scalar;
+    isALeibnizSum(s, matrix, first_sum) ->
+    isALeibnizSum(s, matrix, second_sum) ->
+    first_sum = second_sum
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @generalize-first-sum |
+            fix first_sum: Scalar {
+              @generalize-second-sum |
+                fix second_sum: Scalar {
+                  @given-first-is-a-leibniz-sum |
+                    assume isALeibnizSum(s, matrix, first_sum) {
+                      @first-is-a-leibniz-sum |
+                        isALeibnizSum(s, matrix, first_sum)
+                        [by hypothesis given-first-is-a-leibniz-sum]
+                      @given-second-is-a-leibniz-sum |
+                        assume isALeibnizSum(s, matrix, second_sum) {
+                          @second-is-a-leibniz-sum |
+                            isALeibnizSum(s, matrix, second_sum)
+                            [by hypothesis given-second-is-a-leibniz-sum]
+                          @the-guard |
+                            rows(matrix) = cols(matrix) and
+                            enumerates(s, rows(matrix), factorial(rows(matrix)))
+                            [by and_lhs first-is-a-leibniz-sum]
+                          @first-clause |
+                            set.isFinite(segment(rows(matrix))) and
+                            (set.isFinite(segment(factorial(rows(matrix)))) and
+                             (forall f: RingMap;
+                                isSummandFamily(f, s, matrix) ->
+                                first_sum = setSum(segment(factorial(rows(matrix))), f)))
+                            [by and_rhs first-is-a-leibniz-sum]
+                          @second-clause |
+                            set.isFinite(segment(rows(matrix))) and
+                            (set.isFinite(segment(factorial(rows(matrix)))) and
+                             (forall f: RingMap;
+                                isSummandFamily(f, s, matrix) ->
+                                second_sum = setSum(segment(factorial(rows(matrix))), f)))
+                            [by and_rhs second-is-a-leibniz-sum]
+                          @first-after-the-segment |
+                            set.isFinite(segment(factorial(rows(matrix)))) and
+                            (forall f: RingMap;
+                               isSummandFamily(f, s, matrix) ->
+                               first_sum = setSum(segment(factorial(rows(matrix))), f))
+                            [by and_rhs first-clause]
+                          @second-after-the-segment |
+                            set.isFinite(segment(factorial(rows(matrix)))) and
+                            (forall f: RingMap;
+                               isSummandFamily(f, s, matrix) ->
+                               second_sum = setSum(segment(factorial(rows(matrix))), f))
+                            [by and_rhs second-clause]
+                          @first-sums-every-family |
+                            forall f: RingMap;
+                              isSummandFamily(f, s, matrix) ->
+                              first_sum = setSum(segment(factorial(rows(matrix))), f)
+                            [by and_rhs first-after-the-segment]
+                          @second-sums-every-family |
+                            forall f: RingMap;
+                              isSummandFamily(f, s, matrix) ->
+                              second_sum = setSum(segment(factorial(rows(matrix))), f)
+                            [by and_rhs second-after-the-segment]
+                          @summand-family-law |
+                            forall other_s: Seq; forall other_matrix: Mat;
+                              (rows(other_matrix) = cols(other_matrix) and
+                               enumerates(other_s, rows(other_matrix),
+                                 factorial(rows(other_matrix)))) ->
+                              exists g: RingMap; isSummandFamily(g, other_s, other_matrix)
+                            [by cite aSummandFamilyExists]
+                          @summand-family-law-at-the-matrix |
+                            (rows(matrix) = cols(matrix) and
+                             enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+                            exists g: RingMap; isSummandFamily(g, s, matrix)
+                            [by apply_at(s, matrix) summand-family-law]
+                          @a-summand-family-exists |
+                            exists g: RingMap; isSummandFamily(g, s, matrix)
+                            [by modus_ponens summand-family-law-at-the-matrix the-guard]
+                          @with-the-summand-family-first-family |
+                            unpack first_family: RingMap from a-summand-family-exists {
+                              @first-family-is-a-summand-family |
+                                isSummandFamily(first_family, s, matrix)
+                                [by hypothesis with-the-summand-family-first-family]
+                              @the-first-sum-is-the-sum-of-the-first-family |
+                                isSummandFamily(first_family, s, matrix) ->
+                                (first_sum = setSum(segment(factorial(rows(matrix))), first_family))
+                                [by apply_at(first_family) first-sums-every-family]
+                              @the-second-sum-is-the-sum-of-the-family |
+                                isSummandFamily(first_family, s, matrix) ->
+                                (second_sum =
+                                   setSum(segment(factorial(rows(matrix))), first_family))
+                                [by apply_at(first_family) second-sums-every-family]
+                              @first-sum-is-the-sum-of-first-family |
+                                first_sum = setSum(segment(factorial(rows(matrix))), first_family)
+                                [by modus_ponens the-first-sum-is-the-sum-of-the-first-family
+                                  first-family-is-a-summand-family]
+                              @second-sum-is-the-sum-of-first-family |
+                                second_sum = setSum(segment(factorial(rows(matrix))), first_family)
+                                [by modus_ponens the-second-sum-is-the-sum-of-the-family
+                                  first-family-is-a-summand-family]
+                              @conclusion-the-sums-agree |
+                                first_sum = second_sum
+                                [using chain first-sum-is-the-sum-of-first-family
+                                  second-sum-is-the-sum-of-first-family]
+                            }
+                          @conclusion-the-sums-agree-unpacked |
+                            first_sum = second_sum
+                            [by unpacked with-the-summand-family-first-family]
+                        }
+                      @conclusion-second-is-a-leibniz-sum-implies-the-sums-agree |
+                        isALeibnizSum(s, matrix, second_sum) -> (first_sum = second_sum)
+                        [by discharge given-second-is-a-leibniz-sum]
+                    }
+                  @conclusion-first-is-a-leibniz-sum-implies-the-conclusion |
+                    isALeibnizSum(s, matrix, first_sum) ->
+                    (isALeibnizSum(s, matrix, second_sum) -> (first_sum = second_sum))
+                    [by discharge given-first-is-a-leibniz-sum]
+                }
+              @discharge-second-sum |
+                forall second_sum: Scalar;
+                  isALeibnizSum(s, matrix, first_sum) ->
+                  (isALeibnizSum(s, matrix, second_sum) -> (first_sum = second_sum))
+                [by generalize generalize-second-sum]
+            }
+          @discharge-first-sum |
+            forall first_sum: Scalar; forall second_sum: Scalar;
+              isALeibnizSum(s, matrix, first_sum) ->
+              (isALeibnizSum(s, matrix, second_sum) -> (first_sum = second_sum))
+            [by generalize generalize-first-sum]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall first_sum: Scalar; forall second_sum: Scalar;
+          isALeibnizSum(s, matrix, first_sum) ->
+          (isALeibnizSum(s, matrix, second_sum) -> (first_sum = second_sum))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat; forall first_sum: Scalar; forall second_sum: Scalar;
+      isALeibnizSum(s, matrix, first_sum) ->
+      (isALeibnizSum(s, matrix, second_sum) -> (first_sum = second_sum))
+    [by generalize generalize-s]
+qed
+
+// A Leibniz sum follows its definition.
+lemma aLeibnizSumFollowsItsDefinition:
+  forall s: Seq; forall matrix: Mat;
+    (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+    isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @given-the-guard |
+            assume (rows(matrix) = cols(matrix) and
+               enumerates(s, rows(matrix), factorial(rows(matrix)))) {
+              @conclusion-the-sum-follows-the-definition |
+                isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+                [using specialize definition(leibnizSum)(s, matrix)]
+            }
+          @conclusion-the-guard-implies-the-sum-follows-the-definition |
+            (rows(matrix) = cols(matrix) and
+             enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+            isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+            [by discharge given-the-guard]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+          isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat;
+      (rows(matrix) = cols(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+      isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+    [by generalize generalize-s]
+qed
+
+// The Leibniz sum along a listing is the sum of any summand family along it.
+theorem theLeibnizSumIsTheSumOfAnySummandFamily:
+  forall s: Seq; forall matrix: Mat; forall f: RingMap;
+    rows(matrix) = cols(matrix) ->
+    enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+    isSummandFamily(f, s, matrix) ->
+    leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @the-segment-is-finite |
+            set.isFinite(segment(rows(matrix)))
+            [using specialize aSegmentIsFinite(rows(matrix))]
+          @generalize-f |
+            fix f: RingMap {
+              @given-the-matrix-is-square |
+                assume (rows(matrix) = cols(matrix)) {
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by hypothesis given-the-matrix-is-square]
+                  @given-s-enumerates |
+                    assume enumerates(s, rows(matrix), factorial(rows(matrix))) {
+                      @s-enumerates |
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by hypothesis given-s-enumerates]
+                      @given-f-is-a-summand-family |
+                        assume isSummandFamily(f, s, matrix) {
+                          @f-is-a-summand-family |
+                            isSummandFamily(f, s, matrix)
+                            [by hypothesis given-f-is-a-summand-family]
+                          @the-guard |
+                            rows(matrix) = cols(matrix) and
+                            enumerates(s, rows(matrix), factorial(rows(matrix)))
+                            [by both the-matrix-is-square s-enumerates]
+                          @the-definition-law |
+                            forall other_s: Seq; forall other_matrix: Mat;
+                              (rows(other_matrix) = cols(other_matrix) and
+                               enumerates(other_s, rows(other_matrix),
+                                 factorial(rows(other_matrix)))) ->
+                              isALeibnizSum(other_s, other_matrix,
+                                leibnizSum(other_s, other_matrix))
+                            [by cite aLeibnizSumFollowsItsDefinition]
+                          @the-definition-law-at-the-matrix |
+                            (rows(matrix) = cols(matrix) and
+                             enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+                            isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+                            [by apply_at(s, matrix) the-definition-law]
+                          @the-sum-follows-its-definition |
+                            isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+                            [by modus_ponens the-definition-law-at-the-matrix the-guard]
+                          @the-clause |
+                            set.isFinite(segment(rows(matrix))) and
+                            (set.isFinite(segment(factorial(rows(matrix)))) and
+                             (forall g: RingMap;
+                                isSummandFamily(g, s, matrix) ->
+                                leibnizSum(s, matrix) =
+                                  setSum(segment(factorial(rows(matrix))), g)))
+                            [by and_rhs the-sum-follows-its-definition]
+                          @the-clause-after-the-segment |
+                            set.isFinite(segment(factorial(rows(matrix)))) and
+                            (forall g: RingMap;
+                               isSummandFamily(g, s, matrix) ->
+                               leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), g))
+                            [by and_rhs the-clause]
+                          @the-sum-at-every-family |
+                            forall g: RingMap;
+                              isSummandFamily(g, s, matrix) ->
+                              leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), g)
+                            [by and_rhs the-clause-after-the-segment]
+                          @the-sum-at-f |
+                            isSummandFamily(f, s, matrix) ->
+                            (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f))
+                            [by apply_at(f) the-sum-at-every-family]
+                          @conclusion-the-sum-is-the-sum-of-f |
+                            leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f)
+                            [by modus_ponens the-sum-at-f f-is-a-summand-family]
+                        }
+                      @conclusion-f-is-a-summand-family-implies-the-conclusion |
+                        isSummandFamily(f, s, matrix) ->
+                        (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f))
+                        [by discharge given-f-is-a-summand-family]
+                    }
+                  @conclusion-s-enumerates-implies-the-conclusion |
+                    enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+                    (isSummandFamily(f, s, matrix) ->
+                     (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f)))
+                    [by discharge given-s-enumerates]
+                }
+              @conclusion-the-matrix-is-square-implies-the-conclusion |
+                rows(matrix) = cols(matrix) ->
+                (enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+                 (isSummandFamily(f, s, matrix) ->
+                  (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f))))
+                [by discharge given-the-matrix-is-square]
+            }
+          @discharge-f |
+            forall f: RingMap;
+              rows(matrix) = cols(matrix) ->
+              (enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+               (isSummandFamily(f, s, matrix) ->
+                (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f))))
+            [by generalize generalize-f]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall f: RingMap;
+          rows(matrix) = cols(matrix) ->
+          (enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+           (isSummandFamily(f, s, matrix) ->
+            (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f))))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall s: Seq; forall matrix: Mat; forall f: RingMap;
+      rows(matrix) = cols(matrix) ->
+      (enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+       (isSummandFamily(f, s, matrix) ->
+        (leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f))))
+    [by generalize generalize-s]
+qed
