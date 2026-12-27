@@ -1,0 +1,3119 @@
+// std/integer/divisors.b4m — the divisors of a natural number, a sum over them, and the totient sum.
+//
+// `divisorIndicator(d, n)` is one when d divides n and zero otherwise. `divisorSum(m, s, n)` adds
+// the entries of a sequence over the divisors d of n with d <= m, the entry for d being the one
+// before d: `atNatSeq(s, prev(d))`, so that the indexing starts at the divisor one. The divisors of a
+// positive n are at most n, so `divisorSum(n, s, n)` is the sum over all the divisors of n.
+//
+// `theTotientsOfTheDivisorsOfNSumToN` states that the totients of the divisors of a positive n sum to
+// n. Its proof partitions 1..n by the denominator n / gcd(j, n) of j / n in lowest terms.
+// `fibreCount(k, n, d)` counts the j <= k with denominator d, that is with d * gcd(j, n) = n, and
+// `fibreTotal(m, n, k)` adds the fibre counts over the divisors d <= m. Each j lies in exactly one
+// fibre, so the totals are k; the fibre of a divisor d is the block structure of the multiples of
+// n / d, whose count up to n is the number of integers up to d coprime to d.
+
+theory peano <<< "std/peano.b4m"
+theory sum <<< "std/peano/sum.b4m"
+theory totient <<< "std/integer/totient.b4m"
+
+sort Nat = peano.Nat
+sort NatSeq = sum.NatSeq
+
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper addNat = peano.add
+oper mulNat = peano.mul
+oper succNat = peano.succ
+oper prevNat = peano.prev
+oper gcdNat = peano.gcd
+oper atNatSeq = sum.at
+oper coprimeCount = totient.coprimeCount
+oper totientNat = totient.totient
+oper coprimeIndicator = totient.coprimeIndicator
+
+pred lessOrEqualNat = peano.lessOrEqual
+
+macro dividesNat(d, n) = peano.divides(d, n)
+
+// One when d divides n and zero otherwise.
+
+oper divisorIndicator(d: Nat, n: Nat) => Nat:
+  divisorIndicator(d, n) = ONE_NAT when dividesNat(d, n);
+  divisorIndicator(d, n) = ZERO_NAT when not dividesNat(d, n).
+
+// The sum of the entries atNatSeq(s, prev(d)) over the divisors d of n with d <= m.
+
+oper divisorSum(m: Nat, s: NatSeq, n: Nat) => Nat:
+  divisorSum(ZERO_NAT, s, n) = ZERO_NAT;
+  divisorSum(m, s, n) =
+      addNat(divisorSum(prevNat(m), s, n), mulNat(divisorIndicator(m, n), atNatSeq(s, prevNat(m))))
+    when m != ZERO_NAT.
+  termination(peano): _, {divisorSumIsGrounded, divisorSumGrounded}
+
+// One when j has gcd with n that d multiplies to n, that is, when n / gcd(j, n) = d.
+
+oper fibreIndicator(j: Nat, n: Nat, d: Nat) => Nat:
+  fibreIndicator(j, n, d) = ONE_NAT when mulNat(d, gcdNat(j, n)) = n;
+  fibreIndicator(j, n, d) = ZERO_NAT when mulNat(d, gcdNat(j, n)) != n.
+
+// The number of j with 1 <= j <= k and n / gcd(j, n) = d.
+
+oper fibreCount(k: Nat, n: Nat, d: Nat) => Nat:
+  fibreCount(ZERO_NAT, n, d) = ZERO_NAT;
+  fibreCount(k, n, d) = addNat(fibreCount(prevNat(k), n, d), fibreIndicator(k, n, d))
+    when k != ZERO_NAT.
+  termination(peano): _, {fibreCountIsGrounded, fibreCountGrounded}
+
+// The sum over the divisors d <= m of n of the fibre counts up to k.
+
+oper fibreTotal(m: Nat, n: Nat, k: Nat) => Nat:
+  fibreTotal(ZERO_NAT, n, k) = ZERO_NAT;
+  fibreTotal(m, n, k) =
+      addNat(fibreTotal(prevNat(m), n, k), mulNat(divisorIndicator(m, n), fibreCount(k, n, m)))
+    when m != ZERO_NAT.
+  termination(peano): _, {fibreTotalIsGrounded, fibreTotalGrounded}
+
+// The sum over the divisors d <= m of n of the fibre indicators at j.
+
+oper fibreStep(m: Nat, n: Nat, j: Nat) => Nat:
+  fibreStep(ZERO_NAT, n, j) = ZERO_NAT;
+  fibreStep(m, n, j) =
+      addNat(fibreStep(prevNat(m), n, j), mulNat(divisorIndicator(m, n), fibreIndicator(j, n, m)))
+    when m != ZERO_NAT.
+  termination(peano): _, {fibreStepIsGrounded, fibreStepGrounded}
+
+// What this file proves:
+
+intheory theDivisorSumAtTheSuccessorAddsTheTerm
+intheory theTotientsOfTheDivisorsOfNSumToN
+intheory aSequenceOfTheTotientsExists
+intheory aDivisorIndicatorIsOneAtADivisor
+intheory aDivisorIndicatorIsZeroAtANonDivisor
+intheory theDivisorSumUpToZeroIsZero
+intheory aDivisorOfAPositiveIsAtMostIt
+
+lemma divisorSumIsGrounded:
+  forall m: Nat; forall s: NatSeq; forall n: Nat; m != ZERO_NAT -> divisorSumGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      divisorSumGrounded(m) iff (divisorSumGrounded(prevNat(m)) or prevNat(m) = ZERO_NAT)
+    [by definition divisorSumGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> divisorSumGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => divisorSumGrounded(index))) the-generated-clause]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-s |
+        fix s: NatSeq {
+          @generalize-n |
+            fix n: Nat {
+              @conclusion-grounded-at-m |
+                m != ZERO_NAT -> divisorSumGrounded(m)
+                [using specialize grounded(m)]
+            }
+          @discharge-n |
+            forall n: Nat; m != ZERO_NAT -> divisorSumGrounded(m)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: NatSeq; forall n: Nat; m != ZERO_NAT -> divisorSumGrounded(m)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall m: Nat; forall s: NatSeq; forall n: Nat; m != ZERO_NAT -> divisorSumGrounded(m)
+    [by generalize generalize-m]
+qed
+
+lemma fibreCountIsGrounded:
+  forall k: Nat; forall n: Nat; forall d: Nat; k != ZERO_NAT -> fibreCountGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      fibreCountGrounded(k) iff (fibreCountGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition fibreCountGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> fibreCountGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => fibreCountGrounded(index))) the-generated-clause]
+  @generalize-k |
+    fix k: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @conclusion-grounded-at-k |
+                k != ZERO_NAT -> fibreCountGrounded(k)
+                [using specialize grounded(k)]
+            }
+          @discharge-d |
+            forall d: Nat; k != ZERO_NAT -> fibreCountGrounded(k)
+            [by generalize generalize-d]
+        }
+      @discharge-n |
+        forall n: Nat; forall d: Nat; k != ZERO_NAT -> fibreCountGrounded(k)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall k: Nat; forall n: Nat; forall d: Nat; k != ZERO_NAT -> fibreCountGrounded(k)
+    [by generalize generalize-k]
+qed
+
+lemma fibreTotalIsGrounded:
+  forall m: Nat; forall n: Nat; forall k: Nat; m != ZERO_NAT -> fibreTotalGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      fibreTotalGrounded(m) iff (fibreTotalGrounded(prevNat(m)) or prevNat(m) = ZERO_NAT)
+    [by definition fibreTotalGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> fibreTotalGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => fibreTotalGrounded(index))) the-generated-clause]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @conclusion-grounded-at-m |
+                m != ZERO_NAT -> fibreTotalGrounded(m)
+                [using specialize grounded(m)]
+            }
+          @discharge-k |
+            forall k: Nat; m != ZERO_NAT -> fibreTotalGrounded(m)
+            [by generalize generalize-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat; m != ZERO_NAT -> fibreTotalGrounded(m)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m: Nat; forall n: Nat; forall k: Nat; m != ZERO_NAT -> fibreTotalGrounded(m)
+    [by generalize generalize-m]
+qed
+
+lemma fibreStepIsGrounded:
+  forall m: Nat; forall n: Nat; forall j: Nat; m != ZERO_NAT -> fibreStepGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat; fibreStepGrounded(m) iff (fibreStepGrounded(prevNat(m)) or prevNat(m) = ZERO_NAT)
+    [by definition fibreStepGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> fibreStepGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => fibreStepGrounded(index)))
+      the-generated-clause]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @conclusion-grounded-at-m |
+                m != ZERO_NAT -> fibreStepGrounded(m)
+                [using specialize grounded(m)]
+            }
+          @discharge-j |
+            forall j: Nat; m != ZERO_NAT -> fibreStepGrounded(m)
+            [by generalize generalize-j]
+        }
+      @discharge-n |
+        forall n: Nat; forall j: Nat; m != ZERO_NAT -> fibreStepGrounded(m)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m: Nat; forall n: Nat; forall j: Nat; m != ZERO_NAT -> fibreStepGrounded(m)
+    [by generalize generalize-m]
+qed
+
+// The recursion arm of the divisor sum, read at the successor.
+theorem theDivisorSumAtTheSuccessorAddsTheTerm:
+  forall s: NatSeq; forall n: Nat; forall m: Nat;
+    divisorSum(succNat(m), s, n) =
+      addNat(divisorSum(m, s, n), mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)))
+proof
+  @the-clause |
+    forall m: Nat; forall s: NatSeq; forall n: Nat;
+      m != ZERO_NAT ->
+      divisorSum(m, s, n) =
+        addNat(divisorSum(prevNat(m), s, n),
+          mulNat(divisorIndicator(m, n), atNatSeq(s, prevNat(m))))
+    [by definition(1) divisorSum]
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @the-successor-is-nonzero |
+                succNat(m) != ZERO_NAT
+                [using specialize peano.succNotZero(m)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(m)) = m
+                [using specialize peano.prevOfSuccIsIdentity(m)]
+              @the-recursion-arm |
+                divisorSum(succNat(m), s, n) =
+                  addNat(divisorSum(prevNat(succNat(m)), s, n),
+                    mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, prevNat(succNat(m)))))
+                [using specialize the-clause(succNat(m), s, n) the-successor-is-nonzero]
+              @conclusion-successor-sum |
+                divisorSum(succNat(m), s, n) =
+                  addNat(divisorSum(m, s, n),
+                    mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-m |
+            forall m: Nat;
+              divisorSum(succNat(m), s, n) =
+                addNat(divisorSum(m, s, n), mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)))
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n: Nat; forall m: Nat;
+          divisorSum(succNat(m), s, n) =
+            addNat(divisorSum(m, s, n), mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: NatSeq; forall n: Nat; forall m: Nat;
+      divisorSum(succNat(m), s, n) =
+        addNat(divisorSum(m, s, n), mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)))
+    [by generalize generalize-s]
+qed
+
+// The recursion arm of the fibre count, read at the successor.
+lemma theFibreCountAtTheSuccessorAddsTheIndicator:
+  forall n: Nat; forall d: Nat; forall k: Nat;
+    fibreCount(succNat(k), n, d) = addNat(fibreCount(k, n, d), fibreIndicator(succNat(k), n, d))
+proof
+  @the-clause |
+    forall k: Nat; forall n: Nat; forall d: Nat;
+      k != ZERO_NAT ->
+      fibreCount(k, n, d) = addNat(fibreCount(prevNat(k), n, d), fibreIndicator(k, n, d))
+    [by definition(1) fibreCount]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-d |
+        fix d: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize peano.succNotZero(k)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize peano.prevOfSuccIsIdentity(k)]
+              @the-recursion-arm |
+                fibreCount(succNat(k), n, d) =
+                  addNat(fibreCount(prevNat(succNat(k)), n, d), fibreIndicator(succNat(k), n, d))
+                [using specialize the-clause(succNat(k), n, d) the-successor-is-nonzero]
+              @conclusion-successor-count |
+                fibreCount(succNat(k), n, d) =
+                  addNat(fibreCount(k, n, d), fibreIndicator(succNat(k), n, d))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-k |
+            forall k: Nat;
+              fibreCount(succNat(k), n, d) =
+                addNat(fibreCount(k, n, d), fibreIndicator(succNat(k), n, d))
+            [by generalize generalize-k]
+        }
+      @discharge-d |
+        forall d: Nat; forall k: Nat;
+          fibreCount(succNat(k), n, d) =
+            addNat(fibreCount(k, n, d), fibreIndicator(succNat(k), n, d))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall n: Nat; forall d: Nat; forall k: Nat;
+      fibreCount(succNat(k), n, d) = addNat(fibreCount(k, n, d), fibreIndicator(succNat(k), n, d))
+    [by generalize generalize-n]
+qed
+
+// The recursion arm of the fibre total, read at the successor.
+lemma theFibreTotalAtTheSuccessorAddsTheTerm:
+  forall n: Nat; forall k: Nat; forall m: Nat;
+    fibreTotal(succNat(m), n, k) =
+      addNat(fibreTotal(m, n, k),
+        mulNat(divisorIndicator(succNat(m), n), fibreCount(k, n, succNat(m))))
+proof
+  @the-clause |
+    forall m: Nat; forall n: Nat; forall k: Nat;
+      m != ZERO_NAT ->
+      fibreTotal(m, n, k) =
+        addNat(fibreTotal(prevNat(m), n, k), mulNat(divisorIndicator(m, n), fibreCount(k, n, m)))
+    [by definition(1) fibreTotal]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @the-successor-is-nonzero |
+                succNat(m) != ZERO_NAT
+                [using specialize peano.succNotZero(m)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(m)) = m
+                [using specialize peano.prevOfSuccIsIdentity(m)]
+              @the-recursion-arm |
+                fibreTotal(succNat(m), n, k) =
+                  addNat(fibreTotal(prevNat(succNat(m)), n, k),
+                    mulNat(divisorIndicator(succNat(m), n), fibreCount(k, n, succNat(m))))
+                [using specialize the-clause(succNat(m), n, k) the-successor-is-nonzero]
+              @conclusion-successor-total |
+                fibreTotal(succNat(m), n, k) =
+                  addNat(fibreTotal(m, n, k),
+                    mulNat(divisorIndicator(succNat(m), n), fibreCount(k, n, succNat(m))))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-m |
+            forall m: Nat;
+              fibreTotal(succNat(m), n, k) =
+                addNat(fibreTotal(m, n, k),
+                  mulNat(divisorIndicator(succNat(m), n), fibreCount(k, n, succNat(m))))
+            [by generalize generalize-m]
+        }
+      @discharge-k |
+        forall k: Nat; forall m: Nat;
+          fibreTotal(succNat(m), n, k) =
+            addNat(fibreTotal(m, n, k),
+              mulNat(divisorIndicator(succNat(m), n), fibreCount(k, n, succNat(m))))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat; forall m: Nat;
+      fibreTotal(succNat(m), n, k) =
+        addNat(fibreTotal(m, n, k),
+          mulNat(divisorIndicator(succNat(m), n), fibreCount(k, n, succNat(m))))
+    [by generalize generalize-n]
+qed
+
+// The recursion arm of the fibre step, read at the successor.
+lemma theFibreStepAtTheSuccessorAddsTheTerm:
+  forall n: Nat; forall j: Nat; forall m: Nat;
+    fibreStep(succNat(m), n, j) =
+      addNat(fibreStep(m, n, j),
+        mulNat(divisorIndicator(succNat(m), n), fibreIndicator(j, n, succNat(m))))
+proof
+  @the-clause |
+    forall m: Nat; forall n: Nat; forall j: Nat;
+      m != ZERO_NAT ->
+      fibreStep(m, n, j) =
+        addNat(fibreStep(prevNat(m), n, j), mulNat(divisorIndicator(m, n), fibreIndicator(j, n, m)))
+    [by definition(1) fibreStep]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @the-successor-is-nonzero |
+                succNat(m) != ZERO_NAT
+                [using specialize peano.succNotZero(m)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(m)) = m
+                [using specialize peano.prevOfSuccIsIdentity(m)]
+              @the-recursion-arm |
+                fibreStep(succNat(m), n, j) =
+                  addNat(fibreStep(prevNat(succNat(m)), n, j),
+                    mulNat(divisorIndicator(succNat(m), n), fibreIndicator(j, n, succNat(m))))
+                [using specialize the-clause(succNat(m), n, j) the-successor-is-nonzero]
+              @conclusion-successor-step |
+                fibreStep(succNat(m), n, j) =
+                  addNat(fibreStep(m, n, j),
+                    mulNat(divisorIndicator(succNat(m), n), fibreIndicator(j, n, succNat(m))))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-m |
+            forall m: Nat;
+              fibreStep(succNat(m), n, j) =
+                addNat(fibreStep(m, n, j),
+                  mulNat(divisorIndicator(succNat(m), n), fibreIndicator(j, n, succNat(m))))
+            [by generalize generalize-m]
+        }
+      @discharge-j |
+        forall j: Nat; forall m: Nat;
+          fibreStep(succNat(m), n, j) =
+            addNat(fibreStep(m, n, j),
+              mulNat(divisorIndicator(succNat(m), n), fibreIndicator(j, n, succNat(m))))
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall n: Nat; forall j: Nat; forall m: Nat;
+      fibreStep(succNat(m), n, j) =
+        addNat(fibreStep(m, n, j),
+          mulNat(divisorIndicator(succNat(m), n), fibreIndicator(j, n, succNat(m))))
+    [by generalize generalize-n]
+qed
+
+// A factor divides the product when it divides a factor.
+lemma aMultipleOfADivisorDividesTheMultiple:
+  forall c: Nat; forall a: Nat; forall b: Nat;
+    dividesNat(a, b) -> dividesNat(mulNat(c, a), mulNat(c, b))
+proof
+  @generalize-c |
+    fix c: Nat {
+      @generalize-a |
+        fix a: Nat {
+          @generalize-b |
+            fix b: Nat {
+              @given-x-divides-y |
+                assume dividesNat(a, b) {
+                  @x-divides-y-exists |
+                    dividesNat(a, b)
+                    [by hypothesis given-x-divides-y]
+                  @with-witness-cofactor |
+                    unpack cofactor: Nat from x-divides-y-exists {
+                      @y-is-x-times-q |
+                        b = mulNat(a, cofactor)
+                        [by hypothesis with-witness-cofactor]
+                      @associated |
+                        mulNat(mulNat(c, a), cofactor) = mulNat(c, mulNat(a, cofactor))
+                        [using specialize peano.mulIsAssociative(c, a, cofactor)]
+                      @c-times-y-is-the-multiple |
+                        mulNat(c, b) = mulNat(mulNat(c, a), cofactor)
+                        [using simplify y-is-x-times-q associated]
+                      @conclusion-the-multiples-divide |
+                        dividesNat(mulNat(c, a), mulNat(c, b))
+                        [by witness(cofactor) c-times-y-is-the-multiple]
+                    }
+                  @conclusion-given-divides |
+                    dividesNat(mulNat(c, a), mulNat(c, b))
+                    [by unpacked with-witness-cofactor]
+                }
+              @divides-implies-the-multiples-divide |
+                dividesNat(a, b) -> dividesNat(mulNat(c, a), mulNat(c, b))
+                [by discharge given-x-divides-y]
+            }
+          @discharge-b |
+            forall b: Nat; dividesNat(a, b) -> dividesNat(mulNat(c, a), mulNat(c, b))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a: Nat; forall b: Nat; dividesNat(a, b) -> dividesNat(mulNat(c, a), mulNat(c, b))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall c: Nat; forall a: Nat; forall b: Nat;
+      dividesNat(a, b) -> dividesNat(mulNat(c, a), mulNat(c, b))
+    [by generalize generalize-c]
+qed
+
+// A nonzero common factor cancels from a divisibility.
+lemma aCommonFactorCancelsFromADivision:
+  forall c: Nat; forall a: Nat; forall b: Nat;
+    c != ZERO_NAT -> dividesNat(mulNat(c, a), mulNat(c, b)) -> dividesNat(a, b)
+proof
+  @generalize-c |
+    fix c: Nat {
+      @generalize-a |
+        fix a: Nat {
+          @generalize-b |
+            fix b: Nat {
+              @given-c-nonzero |
+                assume c != ZERO_NAT {
+                  @c-nonzero |
+                    c != ZERO_NAT
+                    [by hypothesis given-c-nonzero]
+                  @given-the-multiples-divide |
+                    assume dividesNat(mulNat(c, a), mulNat(c, b)) {
+                      @the-multiples-divide-exists |
+                        dividesNat(mulNat(c, a), mulNat(c, b))
+                        [by hypothesis given-the-multiples-divide]
+                      @with-witness-cofactor |
+                        unpack cofactor: Nat from the-multiples-divide-exists {
+                          @c-times-y-is-the-multiple |
+                            mulNat(c, b) = mulNat(mulNat(c, a), cofactor)
+                            [by hypothesis with-witness-cofactor]
+                          @associated |
+                            mulNat(mulNat(c, a), cofactor) = mulNat(c, mulNat(a, cofactor))
+                            [using specialize peano.mulIsAssociative(c, a, cofactor)]
+                          @c-times-y-is-c-times-the-multiple |
+                            mulNat(c, b) = mulNat(c, mulNat(a, cofactor))
+                            [using chain c-times-y-is-the-multiple associated]
+                          @y-is-x-times-q |
+                            b = mulNat(a, cofactor)
+                            [using specialize peano.mulCancelLeft(c, b, mulNat(a, cofactor))
+                              c-nonzero c-times-y-is-c-times-the-multiple]
+                          @conclusion-x-divides-y |
+                            dividesNat(a, b)
+                            [by witness(cofactor) y-is-x-times-q]
+                        }
+                      @conclusion-given-the-multiples-divide |
+                        dividesNat(a, b)
+                        [by unpacked with-witness-cofactor]
+                    }
+                  @the-multiples-dividing-implies-x-divides-y |
+                    dividesNat(mulNat(c, a), mulNat(c, b)) -> dividesNat(a, b)
+                    [by discharge given-the-multiples-divide]
+                }
+              @c-nonzero-implies-the-cancellation |
+                c != ZERO_NAT -> dividesNat(mulNat(c, a), mulNat(c, b)) -> dividesNat(a, b)
+                [by discharge given-c-nonzero]
+            }
+          @discharge-b |
+            forall b: Nat;
+              c != ZERO_NAT -> dividesNat(mulNat(c, a), mulNat(c, b)) -> dividesNat(a, b)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a: Nat; forall b: Nat;
+          c != ZERO_NAT -> dividesNat(mulNat(c, a), mulNat(c, b)) -> dividesNat(a, b)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall c: Nat; forall a: Nat; forall b: Nat;
+      c != ZERO_NAT -> dividesNat(mulNat(c, a), mulNat(c, b)) -> dividesNat(a, b)
+    [by generalize generalize-c]
+qed
+
+// Scaling a coprime pair by c makes c the gcd.
+lemma scalingACoprimePairMakesTheScaleTheGcd:
+  forall c: Nat; forall a: Nat; forall m: Nat;
+    c != ZERO_NAT -> gcdNat(a, m) = ONE_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c
+proof
+  @generalize-c |
+    fix c: Nat {
+      @generalize-a |
+        fix a: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-c-nonzero |
+                assume c != ZERO_NAT {
+                  @c-nonzero |
+                    c != ZERO_NAT
+                    [by hypothesis given-c-nonzero]
+                  @given-a-and-m-are-coprime |
+                    assume gcdNat(a, m) = ONE_NAT {
+                      @a-and-m-are-coprime |
+                        gcdNat(a, m) = ONE_NAT
+                        [by hypothesis given-a-and-m-are-coprime]
+                      @c-divides-c |
+                        dividesNat(c, c)
+                        [using specialize peano.dividesRefl(c)]
+                      @c-divides-c-times-a |
+                        dividesNat(c, mulNat(c, a))
+                        [using specialize peano.dividesMul(c, c, a) c-divides-c]
+                      @c-divides-c-times-m |
+                        dividesNat(c, mulNat(c, m))
+                        [using specialize peano.dividesMul(c, c, m) c-divides-c]
+                      @c-divides-the-gcd-exists |
+                        dividesNat(c, gcdNat(mulNat(c, a), mulNat(c, m)))
+                        [using specialize peano.gcdGreatest(c, mulNat(c, a), mulNat(c, m))
+                          c-divides-c-times-a c-divides-c-times-m]
+                      @the-gcd-divides-both |
+                        dividesNat(gcdNat(mulNat(c, a), mulNat(c, m)), mulNat(c, a)) and
+                        dividesNat(gcdNat(mulNat(c, a), mulNat(c, m)), mulNat(c, m))
+                        [using specialize peano.gcdDividesBoth(mulNat(c, a), mulNat(c, m))]
+                      @the-gcd-divides-c-times-a |
+                        dividesNat(gcdNat(mulNat(c, a), mulNat(c, m)), mulNat(c, a))
+                        [using tautology the-gcd-divides-both]
+                      @the-gcd-divides-c-times-m |
+                        dividesNat(gcdNat(mulNat(c, a), mulNat(c, m)), mulNat(c, m))
+                        [using tautology the-gcd-divides-both]
+                      @with-witness-cofactor |
+                        unpack cofactor: Nat from c-divides-the-gcd-exists {
+                          @the-gcd-is-c-times-q |
+                            gcdNat(mulNat(c, a), mulNat(c, m)) = mulNat(c, cofactor)
+                            [by hypothesis with-witness-cofactor]
+                          @c-times-q-divides-c-times-a |
+                            dividesNat(mulNat(c, cofactor), mulNat(c, a))
+                            [by rewrite the-gcd-is-c-times-q the-gcd-divides-c-times-a]
+                          @c-times-q-divides-c-times-m |
+                            dividesNat(mulNat(c, cofactor), mulNat(c, m))
+                            [by rewrite the-gcd-is-c-times-q the-gcd-divides-c-times-m]
+                          @q-divides-a |
+                            dividesNat(cofactor, a)
+                            [using specialize aCommonFactorCancelsFromADivision(c, cofactor, a)
+                              c-nonzero c-times-q-divides-c-times-a]
+                          @q-divides-m |
+                            dividesNat(cofactor, m)
+                            [using specialize aCommonFactorCancelsFromADivision(c, cofactor, m)
+                              c-nonzero c-times-q-divides-c-times-m]
+                          @q-divides-the-gcd-of-a-and-m |
+                            dividesNat(cofactor, gcdNat(a, m))
+                            [using specialize peano.gcdGreatest(cofactor, a, m) q-divides-a
+                              q-divides-m]
+                          @q-divides-one |
+                            dividesNat(cofactor, ONE_NAT)
+                            [by rewrite a-and-m-are-coprime q-divides-the-gcd-of-a-and-m]
+                          @q-is-one |
+                            cofactor = ONE_NAT
+                            [using specialize peano.dividesOneIsOne(cofactor) q-divides-one]
+                          @c-times-one |
+                            mulNat(c, ONE_NAT) = c
+                            [using specialize peano.mulOneRight(c)]
+                          @the-gcd-is-c-times-one |
+                            gcdNat(mulNat(c, a), mulNat(c, m)) = mulNat(c, ONE_NAT)
+                            [by rewrite q-is-one the-gcd-is-c-times-q]
+                          @conclusion-the-gcd-is-c |
+                            gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                            [using chain the-gcd-is-c-times-one c-times-one]
+                        }
+                      @conclusion-given-coprime |
+                        gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                        [by unpacked with-witness-cofactor]
+                    }
+                  @coprime-implies-the-gcd-is-c |
+                    gcdNat(a, m) = ONE_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                    [by discharge given-a-and-m-are-coprime]
+                }
+              @c-nonzero-implies-coprime-implies-the-gcd-is-c |
+                c != ZERO_NAT -> gcdNat(a, m) = ONE_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                [by discharge given-c-nonzero]
+            }
+          @discharge-m |
+            forall m: Nat;
+              c != ZERO_NAT -> gcdNat(a, m) = ONE_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c
+            [by generalize generalize-m]
+        }
+      @discharge-a |
+        forall a: Nat; forall m: Nat;
+          c != ZERO_NAT -> gcdNat(a, m) = ONE_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall c: Nat; forall a: Nat; forall m: Nat;
+      c != ZERO_NAT -> gcdNat(a, m) = ONE_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c
+    [by generalize generalize-c]
+qed
+
+// If scaling a pair by c leaves c as the gcd, the pair was coprime.
+lemma aScaledPairWithTheScaleAsGcdIsCoprime:
+  forall c: Nat; forall a: Nat; forall m: Nat;
+    c != ZERO_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c -> gcdNat(a, m) = ONE_NAT
+proof
+  @generalize-c |
+    fix c: Nat {
+      @generalize-a |
+        fix a: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-c-nonzero |
+                assume c != ZERO_NAT {
+                  @c-nonzero |
+                    c != ZERO_NAT
+                    [by hypothesis given-c-nonzero]
+                  @given-the-scaled-gcd-is-c |
+                    assume gcdNat(mulNat(c, a), mulNat(c, m)) = c {
+                      @the-scaled-gcd-is-c |
+                        gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                        [by hypothesis given-the-scaled-gcd-is-c]
+                      @the-gcd-divides-both |
+                        dividesNat(gcdNat(a, m), a) and dividesNat(gcdNat(a, m), m)
+                        [using specialize peano.gcdDividesBoth(a, m)]
+                      @the-gcd-divides-a |
+                        dividesNat(gcdNat(a, m), a)
+                        [using tautology the-gcd-divides-both]
+                      @the-gcd-divides-m |
+                        dividesNat(gcdNat(a, m), m)
+                        [using tautology the-gcd-divides-both]
+                      @scaled-gcd-divides-c-times-a |
+                        dividesNat(mulNat(c, gcdNat(a, m)), mulNat(c, a))
+                        [using specialize aMultipleOfADivisorDividesTheMultiple(c, gcdNat(a, m), a)
+                          the-gcd-divides-a]
+                      @scaled-gcd-divides-c-times-m |
+                        dividesNat(mulNat(c, gcdNat(a, m)), mulNat(c, m))
+                        [using specialize aMultipleOfADivisorDividesTheMultiple(c, gcdNat(a, m), m)
+                          the-gcd-divides-m]
+                      @scaled-gcd-divides-the-scaled-gcd |
+                        dividesNat(mulNat(c, gcdNat(a, m)), gcdNat(mulNat(c, a), mulNat(c, m)))
+                        [using specialize peano.gcdGreatest(mulNat(c, gcdNat(a, m)), mulNat(c, a),
+                          mulNat(c, m)) scaled-gcd-divides-c-times-a scaled-gcd-divides-c-times-m]
+                      @c-times-one |
+                        mulNat(c, ONE_NAT) = c
+                        [using specialize peano.mulOneRight(c)]
+                      @c-times-one-is-the-scaled-gcd |
+                        mulNat(c, ONE_NAT) = gcdNat(mulNat(c, a), mulNat(c, m))
+                        [using simplify c-times-one the-scaled-gcd-is-c]
+                      @scaled-gcd-divides-c-times-one |
+                        dividesNat(mulNat(c, gcdNat(a, m)), mulNat(c, ONE_NAT))
+                        [by rewrite c-times-one-is-the-scaled-gcd scaled-gcd-divides-the-scaled-gcd]
+                      @the-gcd-divides-one |
+                        dividesNat(gcdNat(a, m), ONE_NAT)
+                        [using specialize aCommonFactorCancelsFromADivision(c, gcdNat(a, m),
+                          ONE_NAT) c-nonzero scaled-gcd-divides-c-times-one]
+                      @conclusion-the-gcd-is-one |
+                        gcdNat(a, m) = ONE_NAT
+                        [using specialize peano.dividesOneIsOne(gcdNat(a, m)) the-gcd-divides-one]
+                    }
+                  @the-scaled-gcd-being-c-implies-coprime |
+                    gcdNat(mulNat(c, a), mulNat(c, m)) = c -> gcdNat(a, m) = ONE_NAT
+                    [by discharge given-the-scaled-gcd-is-c]
+                }
+              @c-nonzero-implies-the-scaled-gcd-being-c-implies-coprime |
+                c != ZERO_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c -> gcdNat(a, m) = ONE_NAT
+                [by discharge given-c-nonzero]
+            }
+          @discharge-m |
+            forall m: Nat;
+              c != ZERO_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c -> gcdNat(a, m) = ONE_NAT
+            [by generalize generalize-m]
+        }
+      @discharge-a |
+        forall a: Nat; forall m: Nat;
+          c != ZERO_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c -> gcdNat(a, m) = ONE_NAT
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall c: Nat; forall a: Nat; forall m: Nat;
+      c != ZERO_NAT -> gcdNat(mulNat(c, a), mulNat(c, m)) = c -> gcdNat(a, m) = ONE_NAT
+    [by generalize generalize-c]
+qed
+
+// The fibre indicator at a multiple of c, over the scaled pair, is the coprime indicator.
+lemma theFibreIndicatorAtAMultipleIsTheCoprimeIndicator:
+  forall c: Nat; forall a: Nat; forall m: Nat;
+    c != ZERO_NAT ->
+    m != ZERO_NAT ->
+    fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+proof
+  @the-fibre-clause-one |
+    forall j: Nat; forall n: Nat; forall d: Nat;
+      mulNat(d, gcdNat(j, n)) = n -> fibreIndicator(j, n, d) = ONE_NAT
+    [by definition(0) fibreIndicator]
+  @the-fibre-clause-zero |
+    forall j: Nat; forall n: Nat; forall d: Nat;
+      mulNat(d, gcdNat(j, n)) != n -> fibreIndicator(j, n, d) = ZERO_NAT
+    [by definition(1) fibreIndicator]
+  @the-coprime-clause-one |
+    forall a: Nat; forall b: Nat; gcdNat(a, b) = ONE_NAT -> coprimeIndicator(a, b) = ONE_NAT
+    [by definition(0) coprimeIndicator]
+  @the-coprime-clause-zero |
+    forall a: Nat; forall b: Nat; gcdNat(a, b) != ONE_NAT -> coprimeIndicator(a, b) = ZERO_NAT
+    [by definition(1) coprimeIndicator]
+  @generalize-c |
+    fix c: Nat {
+      @generalize-a |
+        fix a: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-c-nonzero |
+                assume c != ZERO_NAT {
+                  @c-nonzero |
+                    c != ZERO_NAT
+                    [by hypothesis given-c-nonzero]
+                  @given-m-nonzero |
+                    assume m != ZERO_NAT {
+                      @m-nonzero |
+                        m != ZERO_NAT
+                        [by hypothesis given-m-nonzero]
+                      @m-times-c-is-c-times-m |
+                        mulNat(m, c) = mulNat(c, m)
+                        [using specialize peano.mulIsCommutative(m, c)]
+                      @coprime-or-not |
+                        gcdNat(a, m) = ONE_NAT or gcdNat(a, m) != ONE_NAT
+                        [using tautology]
+                      @conclusion-the-indicators-agree |
+                        fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+                        case coprime-or-not {
+                          @when-coprime |
+                            assume gcdNat(a, m) = ONE_NAT {
+                              @coprime |
+                                gcdNat(a, m) = ONE_NAT
+                                [by hypothesis when-coprime]
+                              @the-scaled-gcd-is-c |
+                                gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                                [using specialize scalingACoprimePairMakesTheScaleTheGcd(c, a, m)
+                                  c-nonzero coprime]
+                              @m-times-the-scaled-gcd |
+                                mulNat(m, gcdNat(mulNat(c, a), mulNat(c, m))) = mulNat(c, m)
+                                [using simplify the-scaled-gcd-is-c m-times-c-is-c-times-m]
+                              @the-fibre-indicator-is-one |
+                                fibreIndicator(mulNat(c, a), mulNat(c, m), m) = ONE_NAT
+                                [using specialize the-fibre-clause-one(mulNat(c, a), mulNat(c, m),
+                                  m) m-times-the-scaled-gcd]
+                              @the-coprime-indicator-is-one |
+                                coprimeIndicator(a, m) = ONE_NAT
+                                [using specialize the-coprime-clause-one(a, m) coprime]
+                              @conclusion-when-coprime |
+                                fibreIndicator(mulNat(c, a), mulNat(c, m), m) =
+                                  coprimeIndicator(a, m)
+                                [using simplify the-fibre-indicator-is-one
+                                  the-coprime-indicator-is-one]
+                            }
+                          @when-not-coprime |
+                            assume gcdNat(a, m) != ONE_NAT {
+                              @not-coprime |
+                                gcdNat(a, m) != ONE_NAT
+                                [by hypothesis when-not-coprime]
+                              @given-the-product-matches |
+                                assume mulNat(m, gcdNat(mulNat(c, a), mulNat(c, m))) =
+                                    mulNat(c, m) {
+                                  @the-product-matches |
+                                    mulNat(m, gcdNat(mulNat(c, a), mulNat(c, m))) = mulNat(c, m)
+                                    [by hypothesis given-the-product-matches]
+                                  @m-times-the-scaled-gcd-is-m-times-c |
+                                    mulNat(m, gcdNat(mulNat(c, a), mulNat(c, m))) = mulNat(m, c)
+                                    [using simplify the-product-matches m-times-c-is-c-times-m]
+                                  @the-scaled-gcd-is-c |
+                                    gcdNat(mulNat(c, a), mulNat(c, m)) = c
+                                    [using specialize peano.mulCancelLeft(m,
+                                      gcdNat(mulNat(c, a), mulNat(c, m)), c) m-nonzero
+                                      m-times-the-scaled-gcd-is-m-times-c]
+                                  @conclusion-coprime-after-all |
+                                    gcdNat(a, m) = ONE_NAT
+                                    [using specialize aScaledPairWithTheScaleAsGcdIsCoprime(c, a, m)
+                                      c-nonzero the-scaled-gcd-is-c]
+                                }
+                              @the-product-differs |
+                                mulNat(m, gcdNat(mulNat(c, a), mulNat(c, m))) != mulNat(c, m)
+                                [by contradiction given-the-product-matches
+                                  conclusion-coprime-after-all not-coprime]
+                              @the-fibre-indicator-is-zero |
+                                fibreIndicator(mulNat(c, a), mulNat(c, m), m) = ZERO_NAT
+                                [using specialize the-fibre-clause-zero(mulNat(c, a), mulNat(c, m),
+                                  m) the-product-differs]
+                              @the-coprime-indicator-is-zero |
+                                coprimeIndicator(a, m) = ZERO_NAT
+                                [using specialize the-coprime-clause-zero(a, m) not-coprime]
+                              @conclusion-when-not-coprime |
+                                fibreIndicator(mulNat(c, a), mulNat(c, m), m) =
+                                  coprimeIndicator(a, m)
+                                [using simplify the-fibre-indicator-is-zero
+                                  the-coprime-indicator-is-zero]
+                            }
+                        }
+                    }
+                  @m-nonzero-implies-the-indicators-agree |
+                    m != ZERO_NAT ->
+                    fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+                    [by discharge given-m-nonzero]
+                }
+              @c-nonzero-implies-the-indicators-agree |
+                c != ZERO_NAT ->
+                m != ZERO_NAT ->
+                fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+                [by discharge given-c-nonzero]
+            }
+          @discharge-m |
+            forall m: Nat;
+              c != ZERO_NAT ->
+              m != ZERO_NAT ->
+              fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+            [by generalize generalize-m]
+        }
+      @discharge-a |
+        forall a: Nat; forall m: Nat;
+          c != ZERO_NAT ->
+          m != ZERO_NAT ->
+          fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall c: Nat; forall a: Nat; forall m: Nat;
+      c != ZERO_NAT ->
+      m != ZERO_NAT ->
+      fibreIndicator(mulNat(c, a), mulNat(c, m), m) = coprimeIndicator(a, m)
+    [by generalize generalize-c]
+qed
+
+// A j that c does not divide is in no fibre over the scaled pair.
+lemma theFibreIndicatorIsZeroAtANonMultiple:
+  forall c: Nat; forall m: Nat; forall j: Nat;
+    c != ZERO_NAT ->
+    m != ZERO_NAT ->
+    (not dividesNat(c, j)) ->
+    fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+proof
+  @the-fibre-clause-zero |
+    forall j: Nat; forall n: Nat; forall d: Nat;
+      mulNat(d, gcdNat(j, n)) != n -> fibreIndicator(j, n, d) = ZERO_NAT
+    [by definition(1) fibreIndicator]
+  @generalize-c |
+    fix c: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-c-nonzero |
+                assume c != ZERO_NAT {
+                  @given-m-nonzero |
+                    assume m != ZERO_NAT {
+                      @m-nonzero |
+                        m != ZERO_NAT
+                        [by hypothesis given-m-nonzero]
+                      @given-c-does-not-divide-j |
+                        assume not dividesNat(c, j) {
+                          @c-does-not-divide-j |
+                            not dividesNat(c, j)
+                            [by hypothesis given-c-does-not-divide-j]
+                          @m-times-c-is-c-times-m |
+                            mulNat(m, c) = mulNat(c, m)
+                            [using specialize peano.mulIsCommutative(m, c)]
+                          @given-the-product-matches |
+                            assume mulNat(m, gcdNat(j, mulNat(c, m))) = mulNat(c, m) {
+                              @the-product-matches |
+                                mulNat(m, gcdNat(j, mulNat(c, m))) = mulNat(c, m)
+                                [by hypothesis given-the-product-matches]
+                              @m-times-the-gcd-is-m-times-c |
+                                mulNat(m, gcdNat(j, mulNat(c, m))) = mulNat(m, c)
+                                [using simplify the-product-matches m-times-c-is-c-times-m]
+                              @the-gcd-is-c |
+                                gcdNat(j, mulNat(c, m)) = c
+                                [using specialize peano.mulCancelLeft(m, gcdNat(j, mulNat(c, m)), c)
+                                  m-nonzero m-times-the-gcd-is-m-times-c]
+                              @the-gcd-divides-both |
+                                dividesNat(gcdNat(j, mulNat(c, m)), j) and
+                                dividesNat(gcdNat(j, mulNat(c, m)), mulNat(c, m))
+                                [using specialize peano.gcdDividesBoth(j, mulNat(c, m))]
+                              @the-gcd-divides-j |
+                                dividesNat(gcdNat(j, mulNat(c, m)), j)
+                                [using tautology the-gcd-divides-both]
+                              @conclusion-c-divides-j |
+                                dividesNat(c, j)
+                                [by rewrite the-gcd-is-c the-gcd-divides-j]
+                            }
+                          @the-product-differs |
+                            mulNat(m, gcdNat(j, mulNat(c, m))) != mulNat(c, m)
+                            [by contradiction given-the-product-matches conclusion-c-divides-j
+                              c-does-not-divide-j]
+                          @conclusion-the-fibre-indicator-is-zero |
+                            fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+                            [using specialize the-fibre-clause-zero(j, mulNat(c, m), m)
+                              the-product-differs]
+                        }
+                      @non-multiple-implies-zero |
+                        (not dividesNat(c, j)) -> fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+                        [by discharge given-c-does-not-divide-j]
+                    }
+                  @m-nonzero-implies-non-multiple-implies-zero |
+                    m != ZERO_NAT ->
+                    (not dividesNat(c, j)) ->
+                    fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+                    [by discharge given-m-nonzero]
+                }
+              @c-nonzero-implies-the-fibre-indicator-is-zero |
+                c != ZERO_NAT ->
+                m != ZERO_NAT ->
+                (not dividesNat(c, j)) ->
+                fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+                [by discharge given-c-nonzero]
+            }
+          @discharge-j |
+            forall j: Nat;
+              c != ZERO_NAT ->
+              m != ZERO_NAT ->
+              (not dividesNat(c, j)) ->
+              fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+            [by generalize generalize-j]
+        }
+      @discharge-m |
+        forall m: Nat; forall j: Nat;
+          c != ZERO_NAT ->
+          m != ZERO_NAT ->
+          (not dividesNat(c, j)) ->
+          fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall c: Nat; forall m: Nat; forall j: Nat;
+      c != ZERO_NAT ->
+      m != ZERO_NAT ->
+      (not dividesNat(c, j)) ->
+      fibreIndicator(j, mulNat(c, m), m) = ZERO_NAT
+    [by generalize generalize-c]
+qed
+
+// A positive offset below the block size takes a multiple out of its block.
+lemma anOffsetInsideABlockIsNotAMultiple:
+  forall c0: Nat; forall k: Nat; forall block_start: Nat;
+    dividesNat(succNat(c0), block_start) ->
+    lessOrEqualNat(succNat(k), c0) ->
+    (not dividesNat(succNat(c0), addNat(succNat(k), block_start)))
+proof
+  @generalize-c0 |
+    fix c0: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-block-start |
+            fix block_start: Nat {
+              @given-x-is-a-multiple |
+                assume dividesNat(succNat(c0), block_start) {
+                  @x-is-a-multiple |
+                    dividesNat(succNat(c0), block_start)
+                    [by hypothesis given-x-is-a-multiple]
+                  @given-the-offset-is-small |
+                    assume lessOrEqualNat(succNat(k), c0) {
+                      @the-offset-is-small |
+                        lessOrEqualNat(succNat(k), c0)
+                        [by hypothesis given-the-offset-is-small]
+                      @given-the-sum-is-a-multiple |
+                        assume dividesNat(succNat(c0), addNat(succNat(k), block_start)) {
+                          @the-sum-is-a-multiple |
+                            dividesNat(succNat(c0), addNat(succNat(k), block_start))
+                            [by hypothesis given-the-sum-is-a-multiple]
+                          @x-is-at-most-the-sum |
+                            lessOrEqualNat(block_start, addNat(succNat(k), block_start))
+                            [using specialize peano.theSummandBoundReordered(block_start,
+                              succNat(k))]
+                          @the-difference-is-a-multiple |
+                            dividesNat(succNat(c0),
+                              peano.sub(addNat(succNat(k), block_start), block_start))
+                            [using specialize peano.dividesSub(succNat(c0),
+                              addNat(succNat(k), block_start), block_start) the-sum-is-a-multiple
+                              x-is-a-multiple x-is-at-most-the-sum]
+                          @the-difference-is-the-offset |
+                            peano.sub(addNat(succNat(k), block_start), block_start) = succNat(k)
+                            [using specialize peano.subAddCancel(succNat(k), block_start)]
+                          @the-offset-is-a-multiple |
+                            dividesNat(succNat(c0), succNat(k))
+                            [by rewrite the-difference-is-the-offset the-difference-is-a-multiple]
+                          @the-offset-is-nonzero |
+                            succNat(k) != ZERO_NAT
+                            [using specialize peano.succNotZero(k)]
+                          @the-block-size-is-at-most-the-offset |
+                            lessOrEqualNat(succNat(c0), succNat(k))
+                            [using specialize aDivisorOfAPositiveIsAtMostIt(succNat(c0), succNat(k))
+                              the-offset-is-nonzero the-offset-is-a-multiple]
+                          @the-block-size-is-at-most-c0 |
+                            lessOrEqualNat(succNat(c0), c0)
+                            [using specialize peano.lessOrEqualTransitive(succNat(c0), succNat(k),
+                              c0) the-block-size-is-at-most-the-offset the-offset-is-small]
+                          @c0-is-below-itself |
+                            peano.lessThan(c0, c0)
+                            [using specialize peano.aSuccessorBoundIsAStrictBound(c0, c0)
+                              the-block-size-is-at-most-c0]
+                          @conclusion-c0-is-not-below-itself |
+                            not peano.lessThan(c0, c0)
+                            [using specialize peano.lessThanIrreflexive(c0)]
+                        }
+                      @conclusion-the-sum-is-not-a-multiple |
+                        not dividesNat(succNat(c0), addNat(succNat(k), block_start))
+                        [by contradiction given-the-sum-is-a-multiple c0-is-below-itself
+                          conclusion-c0-is-not-below-itself]
+                    }
+                  @small-offset-implies-the-sum-is-not-a-multiple |
+                    lessOrEqualNat(succNat(k), c0) ->
+                    (not dividesNat(succNat(c0), addNat(succNat(k), block_start)))
+                    [by discharge given-the-offset-is-small]
+                }
+              @multiple-implies-small-offset-implies-the-sum-is-not-a-multiple |
+                dividesNat(succNat(c0), block_start) ->
+                lessOrEqualNat(succNat(k), c0) ->
+                (not dividesNat(succNat(c0), addNat(succNat(k), block_start)))
+                [by discharge given-x-is-a-multiple]
+            }
+          @discharge-block-start |
+            forall block_start: Nat;
+              dividesNat(succNat(c0), block_start) ->
+              lessOrEqualNat(succNat(k), c0) ->
+              (not dividesNat(succNat(c0), addNat(succNat(k), block_start)))
+            [by generalize generalize-block-start]
+        }
+      @discharge-k |
+        forall k: Nat; forall block_start: Nat;
+          dividesNat(succNat(c0), block_start) ->
+          lessOrEqualNat(succNat(k), c0) ->
+          (not dividesNat(succNat(c0), addNat(succNat(k), block_start)))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall c0: Nat; forall k: Nat; forall block_start: Nat;
+      dividesNat(succNat(c0), block_start) ->
+      lessOrEqualNat(succNat(k), c0) ->
+      (not dividesNat(succNat(c0), addNat(succNat(k), block_start)))
+    [by generalize generalize-c0]
+qed
+
+// A divisor of a positive number is at most that number.
+
+// A divisor of a positive number is at most that number.
+theorem aDivisorOfAPositiveIsAtMostIt:
+  forall d: Nat; forall n: Nat; n != ZERO_NAT -> dividesNat(d, n) -> lessOrEqualNat(d, n)
+proof
+  @generalize-d |
+    fix d: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-positive |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-positive]
+              @given-n-divisible |
+                assume dividesNat(d, n) {
+                  @n-is-a-multiple-exists |
+                    dividesNat(d, n)
+                    [by hypothesis given-n-divisible]
+                  @with-cofactor-c |
+                    unpack c: Nat from n-is-a-multiple-exists {
+                      @n-is-d-times-c |
+                        n = mulNat(d, c)
+                        [by hypothesis with-cofactor-c]
+                      @c-cases |
+                        c = ZERO_NAT or (exists m: Nat; c = succNat(m))
+                        [using specialize peano.zeroOrSucc(c)]
+                      @conclusion-d-at-most-n-by-cases |
+                        lessOrEqualNat(d, n)
+                        case c-cases {
+                          @when-c-zero |
+                            assume c = ZERO_NAT {
+                              @c-zero |
+                                c = ZERO_NAT
+                                [by hypothesis when-c-zero]
+                              @d-times-zero |
+                                mulNat(d, ZERO_NAT) = ZERO_NAT
+                                [using specialize peano.mulZeroRight(d)]
+                              @n-is-d-times-zero |
+                                n = mulNat(d, ZERO_NAT)
+                                [by rewrite c-zero n-is-d-times-c]
+                              @n-is-zero |
+                                n = ZERO_NAT
+                                [using chain n-is-d-times-zero d-times-zero]
+                              @conclusion-when-c-zero |
+                                lessOrEqualNat(d, n)
+                                [by ex_falso n-is-zero n-nonzero]
+                            }
+                          @when-c-successor |
+                            assume exists m: Nat; c = succNat(m) {
+                              @c-predecessor-exists |
+                                exists m: Nat; c = succNat(m)
+                                [by hypothesis when-c-successor]
+                              @with-predecessor-m |
+                                unpack m: Nat from c-predecessor-exists {
+                                  @c-is-successor-m |
+                                    c = succNat(m)
+                                    [by hypothesis with-predecessor-m]
+                                  @n-is-d-times-successor-m |
+                                    n = mulNat(d, succNat(m))
+                                    [by rewrite c-is-successor-m n-is-d-times-c]
+                                  @product-by-successor |
+                                    mulNat(d, succNat(m)) = addNat(mulNat(d, m), d)
+                                    [using specialize peano.mulSuccRight(d, m)]
+                                  @n-is-the-sum |
+                                    n = addNat(mulNat(d, m), d)
+                                    [using chain n-is-d-times-successor-m product-by-successor]
+                                  @d-below-the-sum |
+                                    lessOrEqualNat(d, addNat(mulNat(d, m), d))
+                                    [using specialize peano.theSummandBoundReordered(d,
+                                      mulNat(d, m))]
+                                  @conclusion-with-predecessor |
+                                    lessOrEqualNat(d, n)
+                                    [by rewrite n-is-the-sum d-below-the-sum]
+                                }
+                              @conclusion-when-c-successor |
+                                lessOrEqualNat(d, n)
+                                [by unpacked with-predecessor-m]
+                            }
+                        }
+                    }
+                  @conclusion-d-at-most-n |
+                    lessOrEqualNat(d, n)
+                    [by unpacked with-cofactor-c]
+                }
+              @divisible-implies-at-most |
+                dividesNat(d, n) -> lessOrEqualNat(d, n)
+                [by discharge given-n-divisible]
+            }
+          @positive-implies-divisible-implies-at-most |
+            n != ZERO_NAT -> dividesNat(d, n) -> lessOrEqualNat(d, n)
+            [by discharge given-n-positive]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> dividesNat(d, n) -> lessOrEqualNat(d, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall d: Nat; forall n: Nat; n != ZERO_NAT -> dividesNat(d, n) -> lessOrEqualNat(d, n)
+    [by generalize generalize-d]
+qed
+
+// The fibre count of the denominator m over the scaled pair is constant inside a block of
+// c = succ(c0) integers that starts at a multiple of c.
+lemma theFibreCountIsConstantInsideABlock:
+  forall c0: Nat; forall m: Nat; forall block_start: Nat;
+    m != ZERO_NAT ->
+    dividesNat(succNat(c0), block_start) ->
+    forall k: Nat;
+      lessOrEqualNat(k, c0) ->
+      fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+        fibreCount(block_start, mulNat(succNat(c0), m), m)
+proof
+  @generalize-c0 |
+    fix c0: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-block-start |
+            fix block_start: Nat {
+              @given-m-nonzero |
+                assume m != ZERO_NAT {
+                  @m-nonzero |
+                    m != ZERO_NAT
+                    [by hypothesis given-m-nonzero]
+                  @given-x-is-a-multiple |
+                    assume dividesNat(succNat(c0), block_start) {
+                      @x-is-a-multiple |
+                        dividesNat(succNat(c0), block_start)
+                        [by hypothesis given-x-is-a-multiple]
+                      @the-block-size-is-nonzero |
+                        succNat(c0) != ZERO_NAT
+                        [using specialize peano.succNotZero(c0)]
+                      @base-case-proof |
+                        assume lessOrEqualNat(ZERO_NAT, c0) {
+                          @zero-plus-x |
+                            addNat(ZERO_NAT, block_start) = block_start
+                            [using specialize peano.addZeroLeft(block_start)]
+                          @conclusion-the-count-at-zero-offset |
+                            fibreCount(addNat(ZERO_NAT, block_start), mulNat(succNat(c0), m), m) =
+                              fibreCount(block_start, mulNat(succNat(c0), m), m)
+                            [using simplify zero-plus-x]
+                        }
+                      @base-case |
+                        lessOrEqualNat(ZERO_NAT, c0) ->
+                        fibreCount(addNat(ZERO_NAT, block_start), mulNat(succNat(c0), m), m) =
+                          fibreCount(block_start, mulNat(succNat(c0), m), m)
+                        [by discharge base-case-proof]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume lessOrEqualNat(k, c0) ->
+                              fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                                fibreCount(block_start, mulNat(succNat(c0), m), m) {
+                              @inductive-hypothesis |
+                                lessOrEqualNat(k, c0) ->
+                                fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                                  fibreCount(block_start, mulNat(succNat(c0), m), m)
+                                [by hypothesis given-inductive-hypothesis]
+                              @given-the-successor-offset-is-small |
+                                assume lessOrEqualNat(succNat(k), c0) {
+                                  @the-successor-offset-is-small |
+                                    lessOrEqualNat(succNat(k), c0)
+                                    [by hypothesis given-the-successor-offset-is-small]
+                                  @t-is-at-most-its-successor |
+                                    lessOrEqualNat(k, succNat(k))
+                                    [using specialize peano.aNatIsAtMostItsSuccessor(k)]
+                                  @t-is-small |
+                                    lessOrEqualNat(k, c0)
+                                    [using specialize peano.lessOrEqualTransitive(k, succNat(k), c0)
+                                      t-is-at-most-its-successor the-successor-offset-is-small]
+                                  @the-count-up-to-t-plus-x |
+                                    fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                                      fibreCount(block_start, mulNat(succNat(c0), m), m)
+                                    [using specialize inductive-hypothesis t-is-small]
+                                  @the-successor-offset-sum |
+                                    addNat(succNat(k), block_start) =
+                                      succNat(addNat(k, block_start))
+                                    [using specialize peano.addSuccLeft(k, block_start)]
+                                  @the-sum-is-not-a-multiple |
+                                    not dividesNat(succNat(c0), addNat(succNat(k), block_start))
+                                    [using specialize anOffsetInsideABlockIsNotAMultiple(c0, k,
+                                      block_start) x-is-a-multiple the-successor-offset-is-small]
+                                  @the-successor-is-not-a-multiple |
+                                    not dividesNat(succNat(c0), succNat(addNat(k, block_start)))
+                                    [by rewrite the-successor-offset-sum the-sum-is-not-a-multiple]
+                                  @the-indicator-is-zero |
+                                    fibreIndicator(succNat(addNat(k, block_start)),
+                                      mulNat(succNat(c0), m), m) =
+                                      ZERO_NAT
+                                    [using specialize theFibreIndicatorIsZeroAtANonMultiple(
+                                      succNat(c0), m, succNat(addNat(k, block_start)))
+                                      the-block-size-is-nonzero m-nonzero
+                                      the-successor-is-not-a-multiple]
+                                  @the-count-at-the-successor |
+                                    fibreCount(succNat(addNat(k, block_start)),
+                                      mulNat(succNat(c0), m), m) =
+                                      addNat(
+                                        fibreCount(addNat(k, block_start), mulNat(succNat(c0), m),
+                                          m),
+                                        fibreIndicator(succNat(addNat(k, block_start)),
+                                          mulNat(succNat(c0), m), m))
+                                    [using specialize theFibreCountAtTheSuccessorAddsTheIndicator(
+                                      mulNat(succNat(c0), m), m, addNat(k, block_start))]
+                                  @the-count-with-the-zero-indicator |
+                                    fibreCount(succNat(addNat(k, block_start)),
+                                      mulNat(succNat(c0), m), m) =
+                                      addNat(
+                                        fibreCount(addNat(k, block_start), mulNat(succNat(c0), m),
+                                          m), ZERO_NAT)
+                                    [using simplify the-count-at-the-successor
+                                      the-indicator-is-zero]
+                                  @the-sum-with-zero-at-x |
+                                    addNat(fibreCount(block_start, mulNat(succNat(c0), m), m),
+                                      ZERO_NAT) =
+                                      fibreCount(block_start, mulNat(succNat(c0), m), m)
+                                    [using specialize peano.addZeroRight(
+                                      fibreCount(block_start, mulNat(succNat(c0), m), m))]
+                                  @conclusion-the-count-at-the-successor-offset |
+                                    fibreCount(addNat(succNat(k), block_start),
+                                      mulNat(succNat(c0), m), m) =
+                                      fibreCount(block_start, mulNat(succNat(c0), m), m)
+                                    [using simplify the-successor-offset-sum
+                                      the-count-with-the-zero-indicator the-sum-with-zero-at-x
+                                      the-count-up-to-t-plus-x]
+                                }
+                              @conclusion-the-successor-offset-small-implies-the-count-is-constant |
+                                lessOrEqualNat(succNat(k), c0) ->
+                                fibreCount(addNat(succNat(k), block_start), mulNat(succNat(c0), m),
+                                  m) =
+                                  fibreCount(block_start, mulNat(succNat(c0), m), m)
+                                [by discharge given-the-successor-offset-is-small]
+                            }
+                          @induction-step-at-k |
+                            (lessOrEqualNat(k, c0) ->
+                             fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                               fibreCount(block_start, mulNat(succNat(c0), m), m)) ->
+                            lessOrEqualNat(succNat(k), c0) ->
+                            fibreCount(addNat(succNat(k), block_start), mulNat(succNat(c0), m), m) =
+                              fibreCount(block_start, mulNat(succNat(c0), m), m)
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          (lessOrEqualNat(k, c0) ->
+                           fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                             fibreCount(block_start, mulNat(succNat(c0), m), m)) ->
+                          lessOrEqualNat(succNat(k), c0) ->
+                          fibreCount(addNat(succNat(k), block_start), mulNat(succNat(c0), m), m) =
+                            fibreCount(block_start, mulNat(succNat(c0), m), m)
+                        [by generalize induction-step]
+                      @conclusion-for-every-offset |
+                        forall k: Nat;
+                          lessOrEqualNat(k, c0) ->
+                          fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                            fibreCount(block_start, mulNat(succNat(c0), m), m)
+                        [using instantiation peano.induction(
+                          (fun k: Nat =>
+                             lessOrEqualNat(k, c0) ->
+                             fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                               fibreCount(block_start, mulNat(succNat(c0), m), m))) base-case
+                          induction-step-for-all-k]
+                    }
+                  @multiple-implies-the-count-is-constant |
+                    dividesNat(succNat(c0), block_start) ->
+                    forall k: Nat;
+                      lessOrEqualNat(k, c0) ->
+                      fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                        fibreCount(block_start, mulNat(succNat(c0), m), m)
+                    [by discharge given-x-is-a-multiple]
+                }
+              @m-nonzero-implies-the-count-is-constant |
+                m != ZERO_NAT ->
+                dividesNat(succNat(c0), block_start) ->
+                forall k: Nat;
+                  lessOrEqualNat(k, c0) ->
+                  fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                    fibreCount(block_start, mulNat(succNat(c0), m), m)
+                [by discharge given-m-nonzero]
+            }
+          @discharge-block-start |
+            forall block_start: Nat;
+              m != ZERO_NAT ->
+              dividesNat(succNat(c0), block_start) ->
+              forall k: Nat;
+                lessOrEqualNat(k, c0) ->
+                fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+                  fibreCount(block_start, mulNat(succNat(c0), m), m)
+            [by generalize generalize-block-start]
+        }
+      @discharge-m |
+        forall m: Nat; forall block_start: Nat;
+          m != ZERO_NAT ->
+          dividesNat(succNat(c0), block_start) ->
+          forall k: Nat;
+            lessOrEqualNat(k, c0) ->
+            fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+              fibreCount(block_start, mulNat(succNat(c0), m), m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall c0: Nat; forall m: Nat; forall block_start: Nat;
+      m != ZERO_NAT ->
+      dividesNat(succNat(c0), block_start) ->
+      forall k: Nat;
+        lessOrEqualNat(k, c0) ->
+        fibreCount(addNat(k, block_start), mulNat(succNat(c0), m), m) =
+          fibreCount(block_start, mulNat(succNat(c0), m), m)
+    [by generalize generalize-c0]
+qed
+
+// At each multiple c * i of the block size c = succ(c0), the fibre count of the denominator m over
+// the scaled pair is the number of integers up to i coprime to m.
+lemma theFibreCountAtABlockBoundaryIsTheCoprimeCount:
+  forall c0: Nat; forall m: Nat;
+    m != ZERO_NAT ->
+    forall k: Nat;
+      fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) = coprimeCount(m, k)
+proof
+  @the-count-clause-zero |
+    forall n: Nat; forall d: Nat; fibreCount(ZERO_NAT, n, d) = ZERO_NAT
+    [by definition(0) fibreCount]
+  @the-coprime-count-clause-zero |
+    forall n: Nat; coprimeCount(n, ZERO_NAT) = ZERO_NAT
+    [by definition(0) coprimeCount]
+  @generalize-c0 |
+    fix c0: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @given-m-nonzero |
+            assume m != ZERO_NAT {
+              @m-nonzero |
+                m != ZERO_NAT
+                [by hypothesis given-m-nonzero]
+              @the-block-size-is-nonzero |
+                succNat(c0) != ZERO_NAT
+                [using specialize peano.succNotZero(c0)]
+              @the-block-size-divides-itself |
+                dividesNat(succNat(c0), succNat(c0))
+                [using specialize peano.dividesRefl(succNat(c0))]
+              @c0-is-at-most-itself |
+                lessOrEqualNat(c0, c0)
+                [using specialize peano.lessOrEqualRefl(c0)]
+              @c-times-zero |
+                mulNat(succNat(c0), ZERO_NAT) = ZERO_NAT
+                [using specialize peano.mulZeroRight(succNat(c0))]
+              @the-fibre-count-at-zero |
+                fibreCount(ZERO_NAT, mulNat(succNat(c0), m), m) = ZERO_NAT
+                [using specialize the-count-clause-zero(mulNat(succNat(c0), m), m)]
+              @the-coprime-count-at-zero |
+                coprimeCount(m, ZERO_NAT) = ZERO_NAT
+                [using specialize the-coprime-count-clause-zero(m)]
+              @base-case |
+                fibreCount(mulNat(succNat(c0), ZERO_NAT), mulNat(succNat(c0), m), m) =
+                  coprimeCount(m, ZERO_NAT)
+                [using simplify c-times-zero the-fibre-count-at-zero the-coprime-count-at-zero]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) =
+                        coprimeCount(m, k) {
+                      @inductive-hypothesis |
+                        fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) =
+                          coprimeCount(m, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-block-start-is-a-multiple |
+                        dividesNat(succNat(c0), mulNat(succNat(c0), k))
+                        [using specialize peano.dividesMul(succNat(c0), succNat(c0), k)
+                          the-block-size-divides-itself]
+                      @the-count-inside-the-block |
+                        fibreCount(addNat(c0, mulNat(succNat(c0), k)), mulNat(succNat(c0), m), m) =
+                          fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m)
+                        [using specialize theFibreCountIsConstantInsideABlock(c0, m,
+                          mulNat(succNat(c0), k), c0) m-nonzero the-block-start-is-a-multiple
+                          c0-is-at-most-itself]
+                      @the-product-at-the-successor |
+                        mulNat(succNat(c0), succNat(k)) =
+                          addNat(mulNat(succNat(c0), k), succNat(c0))
+                        [using specialize peano.mulSuccRight(succNat(c0), k)]
+                      @the-sum-with-a-successor |
+                        addNat(mulNat(succNat(c0), k), succNat(c0)) =
+                          succNat(addNat(mulNat(succNat(c0), k), c0))
+                        [using specialize peano.addSuccRight(mulNat(succNat(c0), k), c0)]
+                      @the-sum-commuted |
+                        addNat(mulNat(succNat(c0), k), c0) = addNat(c0, mulNat(succNat(c0), k))
+                        [using specialize peano.addIsCommutative(mulNat(succNat(c0), k), c0)]
+                      @the-end-of-the-block |
+                        mulNat(succNat(c0), succNat(k)) =
+                          succNat(addNat(c0, mulNat(succNat(c0), k)))
+                        [using simplify the-product-at-the-successor the-sum-with-a-successor
+                          the-sum-commuted]
+                      @the-count-at-the-end-of-the-block |
+                        fibreCount(succNat(addNat(c0, mulNat(succNat(c0), k))),
+                          mulNat(succNat(c0), m), m) =
+                          addNat(
+                            fibreCount(addNat(c0, mulNat(succNat(c0), k)), mulNat(succNat(c0), m),
+                              m),
+                            fibreIndicator(succNat(addNat(c0, mulNat(succNat(c0), k))),
+                              mulNat(succNat(c0), m), m))
+                        [using specialize theFibreCountAtTheSuccessorAddsTheIndicator(
+                          mulNat(succNat(c0), m), m, addNat(c0, mulNat(succNat(c0), k)))]
+                      @the-indicator-at-the-product |
+                        fibreIndicator(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m) =
+                          coprimeIndicator(succNat(k), m)
+                        [using specialize theFibreIndicatorAtAMultipleIsTheCoprimeIndicator(
+                          succNat(c0), succNat(k), m) the-block-size-is-nonzero m-nonzero]
+                      @the-indicator-at-the-end-of-the-block |
+                        fibreIndicator(succNat(addNat(c0, mulNat(succNat(c0), k))),
+                          mulNat(succNat(c0), m), m) =
+                          coprimeIndicator(succNat(k), m)
+                        [by rewrite the-end-of-the-block the-indicator-at-the-product]
+                      @the-coprime-count-at-the-successor |
+                        coprimeCount(m, succNat(k)) =
+                          addNat(coprimeCount(m, k), coprimeIndicator(succNat(k), m))
+                        [using specialize totient.aCoprimeCountAtTheSuccessorAddsTheIndicator(m, k)]
+                      @the-count-reflexive |
+                        fibreCount(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m) =
+                          fibreCount(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m)
+                        [by reflexivity]
+                      @the-coprime-count-at-the-successor-flipped |
+                        addNat(coprimeCount(m, k), coprimeIndicator(succNat(k), m)) =
+                          coprimeCount(m, succNat(k))
+                        [by symmetry the-coprime-count-at-the-successor]
+                      @the-count-at-the-product |
+                        fibreCount(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m) =
+                          fibreCount(succNat(addNat(c0, mulNat(succNat(c0), k))),
+                            mulNat(succNat(c0), m), m)
+                        [by rewrite the-end-of-the-block the-count-reflexive]
+                      @conclusion-the-count-at-the-successor-boundary |
+                        fibreCount(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m) =
+                          coprimeCount(m, succNat(k))
+                        [using chain the-count-at-the-product the-count-at-the-end-of-the-block
+                          the-count-inside-the-block inductive-hypothesis
+                          the-indicator-at-the-end-of-the-block
+                          the-coprime-count-at-the-successor-flipped]
+                    }
+                  @induction-step-at-k |
+                    (fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) =
+                       coprimeCount(m, k)) ->
+                    fibreCount(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m) =
+                      coprimeCount(m, succNat(k))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) =
+                     coprimeCount(m, k)) ->
+                  fibreCount(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), m), m) =
+                    coprimeCount(m, succNat(k))
+                [by generalize induction-step]
+              @conclusion-for-every-k |
+                forall k: Nat;
+                  fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) = coprimeCount(m, k)
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) =
+                       coprimeCount(m, k))) base-case induction-step-for-all-k]
+            }
+          @m-nonzero-implies-the-boundary-counts-are-coprime-counts |
+            m != ZERO_NAT ->
+            forall k: Nat;
+              fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) = coprimeCount(m, k)
+            [by discharge given-m-nonzero]
+        }
+      @discharge-m |
+        forall m: Nat;
+          m != ZERO_NAT ->
+          forall k: Nat;
+            fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) = coprimeCount(m, k)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall c0: Nat; forall m: Nat;
+      m != ZERO_NAT ->
+      forall k: Nat;
+        fibreCount(mulNat(succNat(c0), k), mulNat(succNat(c0), m), m) = coprimeCount(m, k)
+    [by generalize generalize-c0]
+qed
+
+// A divisor m of n has as many integers up to n with n / gcd(j, n) = m as the totient of m.
+lemma theFibreCountOfADivisorIsItsTotient:
+  forall n: Nat; forall m: Nat;
+    n != ZERO_NAT -> dividesNat(m, n) -> m != ZERO_NAT -> fibreCount(n, n, m) = coprimeCount(m, m)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @given-m-divides-n |
+                assume dividesNat(m, n) {
+                  @m-divides-n-exists |
+                    dividesNat(m, n)
+                    [by hypothesis given-m-divides-n]
+                  @given-m-nonzero |
+                    assume m != ZERO_NAT {
+                      @m-nonzero |
+                        m != ZERO_NAT
+                        [by hypothesis given-m-nonzero]
+                      @with-cofactor-c |
+                        unpack c: Nat from m-divides-n-exists {
+                          @n-is-m-times-c |
+                            n = mulNat(m, c)
+                            [by hypothesis with-cofactor-c]
+                          @c-cases |
+                            c = ZERO_NAT or (exists c0: Nat; c = succNat(c0))
+                            [using specialize peano.zeroOrSucc(c)]
+                          @conclusion-the-fibre-count-by-cases |
+                            fibreCount(n, n, m) = coprimeCount(m, m)
+                            case c-cases {
+                              @when-c-zero |
+                                assume c = ZERO_NAT {
+                                  @c-zero |
+                                    c = ZERO_NAT
+                                    [by hypothesis when-c-zero]
+                                  @m-times-zero |
+                                    mulNat(m, ZERO_NAT) = ZERO_NAT
+                                    [using specialize peano.mulZeroRight(m)]
+                                  @n-is-m-times-zero |
+                                    n = mulNat(m, ZERO_NAT)
+                                    [by rewrite c-zero n-is-m-times-c]
+                                  @n-is-zero |
+                                    n = ZERO_NAT
+                                    [using chain n-is-m-times-zero m-times-zero]
+                                  @conclusion-when-c-zero |
+                                    fibreCount(n, n, m) = coprimeCount(m, m)
+                                    [by ex_falso n-is-zero n-nonzero]
+                                }
+                              @when-c-successor |
+                                assume exists c0: Nat; c = succNat(c0) {
+                                  @c-predecessor-exists |
+                                    exists c0: Nat; c = succNat(c0)
+                                    [by hypothesis when-c-successor]
+                                  @with-predecessor-c0 |
+                                    unpack c0: Nat from c-predecessor-exists {
+                                      @c-is-successor-c0 |
+                                        c = succNat(c0)
+                                        [by hypothesis with-predecessor-c0]
+                                      @m-times-c-is-c-times-m |
+                                        mulNat(m, succNat(c0)) = mulNat(succNat(c0), m)
+                                        [using specialize peano.mulIsCommutative(m, succNat(c0))]
+                                      @n-is-successor-c0-times-m |
+                                        n = mulNat(succNat(c0), m)
+                                        [using simplify n-is-m-times-c m-times-c-is-c-times-m
+                                          c-is-successor-c0]
+                                      @the-count-at-the-end |
+                                        forall i: Nat;
+                                          fibreCount(mulNat(succNat(c0), i), mulNat(succNat(c0), m),
+                                            m) =
+                                            coprimeCount(m, i)
+                                        [using specialize theFibreCountAtABlockBoundaryIsTheCoprimeCount(
+                                          c0, m) m-nonzero]
+                                      @the-count-at-i-is-m |
+                                        fibreCount(mulNat(succNat(c0), m), mulNat(succNat(c0), m),
+                                          m) =
+                                          coprimeCount(m, m)
+                                        [using specialize the-count-at-the-end(m)]
+                                      @conclusion-with-predecessor |
+                                        fibreCount(n, n, m) = coprimeCount(m, m)
+                                        [using simplify n-is-successor-c0-times-m
+                                          the-count-at-i-is-m]
+                                    }
+                                  @conclusion-when-c-successor |
+                                    fibreCount(n, n, m) = coprimeCount(m, m)
+                                    [by unpacked with-predecessor-c0]
+                                }
+                            }
+                        }
+                      @conclusion-the-count-is-the-coprime-count |
+                        fibreCount(n, n, m) = coprimeCount(m, m)
+                        [by unpacked with-cofactor-c]
+                    }
+                  @m-nonzero-implies-the-count |
+                    m != ZERO_NAT -> fibreCount(n, n, m) = coprimeCount(m, m)
+                    [by discharge given-m-nonzero]
+                }
+              @divides-implies-the-count |
+                dividesNat(m, n) -> m != ZERO_NAT -> fibreCount(n, n, m) = coprimeCount(m, m)
+                [by discharge given-m-divides-n]
+            }
+          @n-nonzero-implies-the-count |
+            n != ZERO_NAT ->
+            dividesNat(m, n) ->
+            m != ZERO_NAT ->
+            fibreCount(n, n, m) = coprimeCount(m, m)
+            [by discharge given-n-nonzero]
+        }
+      @discharge-m |
+        forall m: Nat;
+          n != ZERO_NAT ->
+          dividesNat(m, n) ->
+          m != ZERO_NAT ->
+          fibreCount(n, n, m) = coprimeCount(m, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n: Nat; forall m: Nat;
+      n != ZERO_NAT -> dividesNat(m, n) -> m != ZERO_NAT -> fibreCount(n, n, m) = coprimeCount(m, m)
+    [by generalize generalize-n]
+qed
+
+// The term of the fibre step at the one denominator d0 with d0 * gcd(j, n) = n is one.
+lemma theFibreStepTermIsOneAtTheCofactor:
+  forall n: Nat; forall j: Nat; forall cofactor: Nat;
+    mulNat(cofactor, gcdNat(j, n)) = n ->
+    mulNat(divisorIndicator(cofactor, n), fibreIndicator(j, n, cofactor)) = ONE_NAT
+proof
+  @the-divisor-clause-one |
+    forall d: Nat; forall n: Nat; dividesNat(d, n) -> divisorIndicator(d, n) = ONE_NAT
+    [by definition(0) divisorIndicator]
+  @the-fibre-clause-one |
+    forall j: Nat; forall n: Nat; forall d: Nat;
+      mulNat(d, gcdNat(j, n)) = n -> fibreIndicator(j, n, d) = ONE_NAT
+    [by definition(0) fibreIndicator]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @given-the-product-is-n |
+                assume mulNat(cofactor, gcdNat(j, n)) = n {
+                  @the-product-is-n |
+                    mulNat(cofactor, gcdNat(j, n)) = n
+                    [by hypothesis given-the-product-is-n]
+                  @the-product-is-n-flipped |
+                    n = mulNat(cofactor, gcdNat(j, n))
+                    [by symmetry the-product-is-n]
+                  @d0-divides-n |
+                    dividesNat(cofactor, n)
+                    [by witness(gcdNat(j, n)) the-product-is-n-flipped]
+                  @the-divisor-indicator-is-one |
+                    divisorIndicator(cofactor, n) = ONE_NAT
+                    [using specialize the-divisor-clause-one(cofactor, n) d0-divides-n]
+                  @the-fibre-indicator-is-one |
+                    fibreIndicator(j, n, cofactor) = ONE_NAT
+                    [using specialize the-fibre-clause-one(j, n, cofactor) the-product-is-n]
+                  @one-times-one |
+                    mulNat(ONE_NAT, ONE_NAT) = ONE_NAT
+                    [using specialize peano.mulOneRight(ONE_NAT)]
+                  @conclusion-the-term-is-one |
+                    mulNat(divisorIndicator(cofactor, n), fibreIndicator(j, n, cofactor)) = ONE_NAT
+                    [using simplify the-divisor-indicator-is-one the-fibre-indicator-is-one
+                      one-times-one]
+                }
+              @product-implies-the-term-is-one |
+                mulNat(cofactor, gcdNat(j, n)) = n ->
+                mulNat(divisorIndicator(cofactor, n), fibreIndicator(j, n, cofactor)) = ONE_NAT
+                [by discharge given-the-product-is-n]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat;
+              mulNat(cofactor, gcdNat(j, n)) = n ->
+              mulNat(divisorIndicator(cofactor, n), fibreIndicator(j, n, cofactor)) = ONE_NAT
+            [by generalize generalize-cofactor]
+        }
+      @discharge-j |
+        forall j: Nat; forall cofactor: Nat;
+          mulNat(cofactor, gcdNat(j, n)) = n ->
+          mulNat(divisorIndicator(cofactor, n), fibreIndicator(j, n, cofactor)) = ONE_NAT
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall n: Nat; forall j: Nat; forall cofactor: Nat;
+      mulNat(cofactor, gcdNat(j, n)) = n ->
+      mulNat(divisorIndicator(cofactor, n), fibreIndicator(j, n, cofactor)) = ONE_NAT
+    [by generalize generalize-n]
+qed
+
+// The term of the fibre step at any other denominator is zero.
+lemma theFibreStepTermIsZeroAwayFromTheCofactor:
+  forall n: Nat; forall j: Nat; forall cofactor: Nat; forall k: Nat;
+    n != ZERO_NAT ->
+    mulNat(cofactor, gcdNat(j, n)) = n ->
+    k != cofactor ->
+    mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+proof
+  @the-fibre-clause-zero |
+    forall j: Nat; forall n: Nat; forall d: Nat;
+      mulNat(d, gcdNat(j, n)) != n -> fibreIndicator(j, n, d) = ZERO_NAT
+    [by definition(1) fibreIndicator]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @given-n-nonzero |
+                    assume n != ZERO_NAT {
+                      @n-nonzero |
+                        n != ZERO_NAT
+                        [by hypothesis given-n-nonzero]
+                      @given-the-product-is-n |
+                        assume mulNat(cofactor, gcdNat(j, n)) = n {
+                          @the-product-is-n |
+                            mulNat(cofactor, gcdNat(j, n)) = n
+                            [by hypothesis given-the-product-is-n]
+                          @given-k-differs |
+                            assume k != cofactor {
+                              @k-differs |
+                                k != cofactor
+                                [by hypothesis given-k-differs]
+                              @the-gcd-is-nonzero |
+                                gcdNat(j, n) != ZERO_NAT
+                                [using specialize theGcdWithANonzeroNumberIsNonzero(j, n) n-nonzero]
+                              @given-the-product-matches |
+                                assume mulNat(k, gcdNat(j, n)) = n {
+                                  @the-product-matches |
+                                    mulNat(k, gcdNat(j, n)) = n
+                                    [by hypothesis given-the-product-matches]
+                                  @k-times-the-gcd-is-d0-times-the-gcd |
+                                    mulNat(k, gcdNat(j, n)) = mulNat(cofactor, gcdNat(j, n))
+                                    [using simplify the-product-matches the-product-is-n]
+                                  @k-times-the-gcd-commuted |
+                                    mulNat(gcdNat(j, n), k) = mulNat(k, gcdNat(j, n))
+                                    [using specialize peano.mulIsCommutative(gcdNat(j, n), k)]
+                                  @d0-times-the-gcd-commuted |
+                                    mulNat(gcdNat(j, n), cofactor) = mulNat(cofactor, gcdNat(j, n))
+                                    [using specialize peano.mulIsCommutative(gcdNat(j, n),
+                                      cofactor)]
+                                  @the-gcd-times-k-is-the-gcd-times-d0 |
+                                    mulNat(gcdNat(j, n), k) = mulNat(gcdNat(j, n), cofactor)
+                                    [using simplify k-times-the-gcd-commuted
+                                      d0-times-the-gcd-commuted k-times-the-gcd-is-d0-times-the-gcd]
+                                  @conclusion-k-is-d0 |
+                                    k = cofactor
+                                    [using specialize peano.mulCancelLeft(gcdNat(j, n), k, cofactor)
+                                      the-gcd-is-nonzero the-gcd-times-k-is-the-gcd-times-d0]
+                                }
+                              @the-product-differs |
+                                mulNat(k, gcdNat(j, n)) != n
+                                [by contradiction given-the-product-matches conclusion-k-is-d0
+                                  k-differs]
+                              @the-fibre-indicator-is-zero |
+                                fibreIndicator(j, n, k) = ZERO_NAT
+                                [using specialize the-fibre-clause-zero(j, n, k)
+                                  the-product-differs]
+                              @the-term-with-the-zero |
+                                mulNat(divisorIndicator(k, n), ZERO_NAT) = ZERO_NAT
+                                [using specialize peano.mulZeroRight(divisorIndicator(k, n))]
+                              @conclusion-the-term-is-zero |
+                                mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+                                [using simplify the-fibre-indicator-is-zero the-term-with-the-zero]
+                            }
+                          @k-differs-implies-the-term-is-zero |
+                            k != cofactor ->
+                            mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+                            [by discharge given-k-differs]
+                        }
+                      @product-implies-k-differs-implies-the-term-is-zero |
+                        mulNat(cofactor, gcdNat(j, n)) = n ->
+                        k != cofactor ->
+                        mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+                        [by discharge given-the-product-is-n]
+                    }
+                  @n-nonzero-implies-the-term-is-zero |
+                    n != ZERO_NAT ->
+                    mulNat(cofactor, gcdNat(j, n)) = n ->
+                    k != cofactor ->
+                    mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+                    [by discharge given-n-nonzero]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  n != ZERO_NAT ->
+                  mulNat(cofactor, gcdNat(j, n)) = n ->
+                  k != cofactor ->
+                  mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+                [by generalize generalize-k]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat; forall k: Nat;
+              n != ZERO_NAT ->
+              mulNat(cofactor, gcdNat(j, n)) = n ->
+              k != cofactor ->
+              mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+            [by generalize generalize-cofactor]
+        }
+      @discharge-j |
+        forall j: Nat; forall cofactor: Nat; forall k: Nat;
+          n != ZERO_NAT ->
+          mulNat(cofactor, gcdNat(j, n)) = n ->
+          k != cofactor ->
+          mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall n: Nat; forall j: Nat; forall cofactor: Nat; forall k: Nat;
+      n != ZERO_NAT ->
+      mulNat(cofactor, gcdNat(j, n)) = n ->
+      k != cofactor ->
+      mulNat(divisorIndicator(k, n), fibreIndicator(j, n, k)) = ZERO_NAT
+    [by generalize generalize-n]
+qed
+
+// The gcd with a nonzero number is nonzero.
+lemma theGcdWithANonzeroNumberIsNonzero:
+  forall j: Nat; forall n: Nat; n != ZERO_NAT -> gcdNat(j, n) != ZERO_NAT
+proof
+  @generalize-j |
+    fix j: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @the-gcd-divides-both |
+                dividesNat(gcdNat(j, n), j) and dividesNat(gcdNat(j, n), n)
+                [using specialize peano.gcdDividesBoth(j, n)]
+              @the-gcd-divides-n |
+                dividesNat(gcdNat(j, n), n)
+                [using tautology the-gcd-divides-both]
+              @given-the-gcd-is-zero |
+                assume gcdNat(j, n) = ZERO_NAT {
+                  @the-gcd-is-zero |
+                    gcdNat(j, n) = ZERO_NAT
+                    [by hypothesis given-the-gcd-is-zero]
+                  @zero-divides-n-exists |
+                    dividesNat(ZERO_NAT, n)
+                    [by rewrite the-gcd-is-zero the-gcd-divides-n]
+                  @with-witness-cofactor |
+                    unpack cofactor: Nat from zero-divides-n-exists {
+                      @n-is-zero-times-cofactor |
+                        n = mulNat(ZERO_NAT, cofactor)
+                        [by hypothesis with-witness-cofactor]
+                      @zero-times-cofactor |
+                        mulNat(ZERO_NAT, cofactor) = ZERO_NAT
+                        [using specialize peano.mulZeroLeft(cofactor)]
+                      @conclusion-n-is-zero |
+                        n = ZERO_NAT
+                        [using chain n-is-zero-times-cofactor zero-times-cofactor]
+                    }
+                  @conclusion-n-is-zero-after-all |
+                    n = ZERO_NAT
+                    [by unpacked with-witness-cofactor]
+                }
+              @conclusion-the-gcd-is-nonzero |
+                gcdNat(j, n) != ZERO_NAT
+                [by contradiction given-the-gcd-is-zero conclusion-n-is-zero-after-all n-nonzero]
+            }
+          @n-nonzero-implies-the-gcd-is-nonzero |
+            n != ZERO_NAT -> gcdNat(j, n) != ZERO_NAT
+            [by discharge given-n-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> gcdNat(j, n) != ZERO_NAT
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall j: Nat; forall n: Nat; n != ZERO_NAT -> gcdNat(j, n) != ZERO_NAT
+    [by generalize generalize-j]
+qed
+
+// The fibre step at the cofactor d0 of j is zero below d0 and one from d0 on: of the divisors up
+// to m, exactly d0 has n / gcd(j, n) = d0.
+lemma theFibreStepCountsTheCofactorOnce:
+  forall n: Nat; forall j: Nat; forall cofactor: Nat;
+    n != ZERO_NAT ->
+    mulNat(cofactor, gcdNat(j, n)) = n ->
+    forall k: Nat;
+      (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+      (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+proof
+  @the-step-clause-zero |
+    forall n: Nat; forall j: Nat; fibreStep(ZERO_NAT, n, j) = ZERO_NAT
+    [by definition(0) fibreStep]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @given-n-nonzero |
+                assume n != ZERO_NAT {
+                  @n-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-nonzero]
+                  @given-the-product-is-n |
+                    assume mulNat(cofactor, gcdNat(j, n)) = n {
+                      @the-product-is-n |
+                        mulNat(cofactor, gcdNat(j, n)) = n
+                        [by hypothesis given-the-product-is-n]
+                      @the-fibre-step-at-zero |
+                        fibreStep(ZERO_NAT, n, j) = ZERO_NAT
+                        [using specialize the-step-clause-zero(n, j)]
+                      @zero-plus-zero |
+                        addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                        [using specialize peano.addZeroRight(ZERO_NAT)]
+                      @zero-plus-one |
+                        addNat(ZERO_NAT, ONE_NAT) = ONE_NAT
+                        [using specialize peano.addZeroLeft(ONE_NAT)]
+                      @one-plus-zero |
+                        addNat(ONE_NAT, ZERO_NAT) = ONE_NAT
+                        [using specialize peano.addZeroRight(ONE_NAT)]
+                      @d0-nonzero-is-needed-at-zero |
+                        lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT
+                        [using specialize theNothingIsBetweenTheCofactorAndZero(n, j, cofactor)
+                          n-nonzero the-product-is-n]
+                      @base-case |
+                        (peano.lessThan(ZERO_NAT, cofactor) ->
+                         fibreStep(ZERO_NAT, n, j) = ZERO_NAT) and
+                        (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+                        [using tautology the-fibre-step-at-zero d0-nonzero-is-needed-at-zero]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume (peano.lessThan(k, cofactor) ->
+                               fibreStep(k, n, j) = ZERO_NAT) and
+                              (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT) {
+                              @inductive-hypothesis |
+                                (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                                (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+                                [by hypothesis given-inductive-hypothesis]
+                              @the-step-below-d0 |
+                                peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT
+                                [using tautology inductive-hypothesis]
+                              @the-step-from-d0 |
+                                lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT
+                                [using tautology inductive-hypothesis]
+                              @the-successor-step |
+                                fibreStep(succNat(k), n, j) =
+                                  addNat(fibreStep(k, n, j),
+                                    mulNat(divisorIndicator(succNat(k), n),
+                                      fibreIndicator(j, n, succNat(k))))
+                                [using specialize theFibreStepAtTheSuccessorAddsTheTerm(n, j, k)]
+                              @m-is-below-its-successor |
+                                peano.lessThan(k, succNat(k))
+                                [using specialize peano.lessThanSelf(k)]
+                              @given-the-successor-is-below-d0 |
+                                assume peano.lessThan(succNat(k), cofactor) {
+                                  @the-successor-is-below-d0 |
+                                    peano.lessThan(succNat(k), cofactor)
+                                    [by hypothesis given-the-successor-is-below-d0]
+                                  @m-is-below-d0 |
+                                    peano.lessThan(k, cofactor)
+                                    [using specialize peano.lessThanTransitive(k, succNat(k),
+                                      cofactor) m-is-below-its-successor the-successor-is-below-d0]
+                                  @the-step-at-k-is-zero |
+                                    fibreStep(k, n, j) = ZERO_NAT
+                                    [using specialize the-step-below-d0 m-is-below-d0]
+                                  @the-successor-differs-from-d0 |
+                                    succNat(k) != cofactor
+                                    [using specialize peano.lessThanIsStrict(succNat(k), cofactor)
+                                      the-successor-is-below-d0]
+                                  @the-term-is-zero |
+                                    mulNat(divisorIndicator(succNat(k), n),
+                                      fibreIndicator(j, n, succNat(k))) =
+                                      ZERO_NAT
+                                    [using specialize theFibreStepTermIsZeroAwayFromTheCofactor(n,
+                                      j, cofactor, succNat(k)) n-nonzero the-product-is-n
+                                      the-successor-differs-from-d0]
+                                  @conclusion-the-step-below-d0 |
+                                    fibreStep(succNat(k), n, j) = ZERO_NAT
+                                    [using simplify the-successor-step the-step-at-k-is-zero
+                                      the-term-is-zero zero-plus-zero]
+                                }
+                              @the-successor-below-d0-implies-the-step-is-zero |
+                                peano.lessThan(succNat(k), cofactor) ->
+                                fibreStep(succNat(k), n, j) = ZERO_NAT
+                                [by discharge given-the-successor-is-below-d0]
+                              @given-d0-is-at-most-the-successor |
+                                assume lessOrEqualNat(cofactor, succNat(k)) {
+                                  @d0-is-at-most-the-successor |
+                                    lessOrEqualNat(cofactor, succNat(k))
+                                    [by hypothesis given-d0-is-at-most-the-successor]
+                                  @below-or-equal |
+                                    peano.lessThan(cofactor, succNat(k)) or cofactor = succNat(k)
+                                    [using specialize peano.lessOrEqualSplit(cofactor, succNat(k))
+                                      d0-is-at-most-the-successor]
+                                  @conclusion-the-step-from-d0 |
+                                    fibreStep(succNat(k), n, j) = ONE_NAT
+                                    case below-or-equal {
+                                      @when-d0-is-below-the-successor |
+                                        assume peano.lessThan(cofactor, succNat(k)) {
+                                          @d0-is-below-the-successor |
+                                            peano.lessThan(cofactor, succNat(k))
+                                            [by hypothesis when-d0-is-below-the-successor]
+                                          @d0-is-at-most-m |
+                                            lessOrEqualNat(cofactor, k)
+                                            [using specialize peano.lessThanSuccToLessOrEqual(cofactor,
+                                              k) d0-is-below-the-successor]
+                                          @the-step-at-k-is-one |
+                                            fibreStep(k, n, j) = ONE_NAT
+                                            [using specialize the-step-from-d0 d0-is-at-most-m]
+                                          @d0-differs-from-the-successor |
+                                            cofactor != succNat(k)
+                                            [using specialize peano.lessThanIsStrict(cofactor,
+                                              succNat(k)) d0-is-below-the-successor]
+                                          @the-successor-differs-from-d0 |
+                                            succNat(k) != cofactor
+                                            [using disequality_symmetry d0-differs-from-the-successor]
+                                          @the-term-is-zero |
+                                            mulNat(divisorIndicator(succNat(k), n),
+                                              fibreIndicator(j, n, succNat(k))) =
+                                              ZERO_NAT
+                                            [using specialize theFibreStepTermIsZeroAwayFromTheCofactor(
+                                              n, j, cofactor, succNat(k)) n-nonzero the-product-is-n
+                                              the-successor-differs-from-d0]
+                                          @conclusion-when-d0-is-below-the-successor |
+                                            fibreStep(succNat(k), n, j) = ONE_NAT
+                                            [using simplify the-successor-step the-step-at-k-is-one
+                                              the-term-is-zero one-plus-zero]
+                                        }
+                                      @when-d0-is-the-successor |
+                                        assume cofactor = succNat(k) {
+                                          @d0-is-the-successor |
+                                            cofactor = succNat(k)
+                                            [by hypothesis when-d0-is-the-successor]
+                                          @m-is-below-d0 |
+                                            peano.lessThan(k, cofactor)
+                                            [by rewrite d0-is-the-successor m-is-below-its-successor]
+                                          @the-step-at-k-is-zero |
+                                            fibreStep(k, n, j) = ZERO_NAT
+                                            [using specialize the-step-below-d0 m-is-below-d0]
+                                          @the-product-at-the-successor |
+                                            mulNat(succNat(k), gcdNat(j, n)) = n
+                                            [by rewrite d0-is-the-successor the-product-is-n]
+                                          @the-term-is-one |
+                                            mulNat(divisorIndicator(succNat(k), n),
+                                              fibreIndicator(j, n, succNat(k))) =
+                                              ONE_NAT
+                                            [using specialize theFibreStepTermIsOneAtTheCofactor(n, j,
+                                              succNat(k)) the-product-at-the-successor]
+                                          @conclusion-when-d0-is-the-successor |
+                                            fibreStep(succNat(k), n, j) = ONE_NAT
+                                            [using simplify the-successor-step the-step-at-k-is-zero
+                                              the-term-is-one zero-plus-one]
+                                        }
+                                    }
+                                }
+                              @the-successor-from-d0-implies-the-step-is-one |
+                                lessOrEqualNat(cofactor, succNat(k)) ->
+                                fibreStep(succNat(k), n, j) = ONE_NAT
+                                [by discharge given-d0-is-at-most-the-successor]
+                              @conclusion-the-step-at-the-successor |
+                                (peano.lessThan(succNat(k), cofactor) ->
+                                 fibreStep(succNat(k), n, j) = ZERO_NAT) and
+                                (lessOrEqualNat(cofactor, succNat(k)) ->
+                                 fibreStep(succNat(k), n, j) = ONE_NAT)
+                                [using tautology the-successor-below-d0-implies-the-step-is-zero
+                                  the-successor-from-d0-implies-the-step-is-one]
+                            }
+                          @induction-step-at-k |
+                            ((peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                             (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)) ->
+                            ((peano.lessThan(succNat(k), cofactor) ->
+                              fibreStep(succNat(k), n, j) = ZERO_NAT) and
+                             (lessOrEqualNat(cofactor, succNat(k)) ->
+                              fibreStep(succNat(k), n, j) = ONE_NAT))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          ((peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                           (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)) ->
+                          ((peano.lessThan(succNat(k), cofactor) ->
+                            fibreStep(succNat(k), n, j) = ZERO_NAT) and
+                           (lessOrEqualNat(cofactor, succNat(k)) ->
+                            fibreStep(succNat(k), n, j) = ONE_NAT))
+                        [by generalize induction-step]
+                      @conclusion-for-every-k |
+                        forall k: Nat;
+                          (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                          (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+                        [using instantiation peano.induction(
+                          (fun k: Nat =>
+                             (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                             (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)))
+                          base-case induction-step-for-all-k]
+                    }
+                  @product-implies-the-count-of-the-cofactor |
+                    mulNat(cofactor, gcdNat(j, n)) = n ->
+                    forall k: Nat;
+                      (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                      (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+                    [by discharge given-the-product-is-n]
+                }
+              @n-nonzero-implies-the-count-of-the-cofactor |
+                n != ZERO_NAT ->
+                mulNat(cofactor, gcdNat(j, n)) = n ->
+                forall k: Nat;
+                  (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                  (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+                [by discharge given-n-nonzero]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat;
+              n != ZERO_NAT ->
+              mulNat(cofactor, gcdNat(j, n)) = n ->
+              forall k: Nat;
+                (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+                (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+            [by generalize generalize-cofactor]
+        }
+      @discharge-j |
+        forall j: Nat; forall cofactor: Nat;
+          n != ZERO_NAT ->
+          mulNat(cofactor, gcdNat(j, n)) = n ->
+          forall k: Nat;
+            (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+            (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall n: Nat; forall j: Nat; forall cofactor: Nat;
+      n != ZERO_NAT ->
+      mulNat(cofactor, gcdNat(j, n)) = n ->
+      forall k: Nat;
+        (peano.lessThan(k, cofactor) -> fibreStep(k, n, j) = ZERO_NAT) and
+        (lessOrEqualNat(cofactor, k) -> fibreStep(k, n, j) = ONE_NAT)
+    [by generalize generalize-n]
+qed
+
+// With n nonzero and d0 * gcd(j, n) = n, the cofactor d0 is not at most zero.
+lemma theNothingIsBetweenTheCofactorAndZero:
+  forall n: Nat; forall j: Nat; forall cofactor: Nat;
+    n != ZERO_NAT ->
+    mulNat(cofactor, gcdNat(j, n)) = n ->
+    (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @given-n-nonzero |
+                assume n != ZERO_NAT {
+                  @n-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-nonzero]
+                  @given-the-product-is-n |
+                    assume mulNat(cofactor, gcdNat(j, n)) = n {
+                      @the-product-is-n |
+                        mulNat(cofactor, gcdNat(j, n)) = n
+                        [by hypothesis given-the-product-is-n]
+                      @given-d0-is-at-most-zero |
+                        assume lessOrEqualNat(cofactor, ZERO_NAT) {
+                          @d0-is-at-most-zero |
+                            lessOrEqualNat(cofactor, ZERO_NAT)
+                            [by hypothesis given-d0-is-at-most-zero]
+                          @d0-is-zero |
+                            cofactor = ZERO_NAT
+                            [using specialize peano.atMostZeroIsZero(cofactor) d0-is-at-most-zero]
+                          @zero-times-the-gcd |
+                            mulNat(ZERO_NAT, gcdNat(j, n)) = ZERO_NAT
+                            [using specialize peano.mulZeroLeft(gcdNat(j, n))]
+                          @the-product-is-n-flipped |
+                            n = mulNat(cofactor, gcdNat(j, n))
+                            [by symmetry the-product-is-n]
+                          @n-is-zero-times-the-gcd |
+                            n = mulNat(ZERO_NAT, gcdNat(j, n))
+                            [by rewrite d0-is-zero the-product-is-n-flipped]
+                          @n-is-zero |
+                            n = ZERO_NAT
+                            [using chain n-is-zero-times-the-gcd zero-times-the-gcd]
+                          @conclusion-the-count-is-one |
+                            fibreStep(ZERO_NAT, n, j) = ONE_NAT
+                            [by ex_falso n-is-zero n-nonzero]
+                        }
+                      @at-most-zero-implies-the-count-is-one |
+                        lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT
+                        [by discharge given-d0-is-at-most-zero]
+                    }
+                  @product-implies-at-most-zero-implies-the-count-is-one |
+                    mulNat(cofactor, gcdNat(j, n)) = n ->
+                    (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+                    [by discharge given-the-product-is-n]
+                }
+              @n-nonzero-implies-at-most-zero-implies-the-count-is-one |
+                n != ZERO_NAT ->
+                mulNat(cofactor, gcdNat(j, n)) = n ->
+                (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+                [by discharge given-n-nonzero]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat;
+              n != ZERO_NAT ->
+              mulNat(cofactor, gcdNat(j, n)) = n ->
+              (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+            [by generalize generalize-cofactor]
+        }
+      @discharge-j |
+        forall j: Nat; forall cofactor: Nat;
+          n != ZERO_NAT ->
+          mulNat(cofactor, gcdNat(j, n)) = n ->
+          (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall n: Nat; forall j: Nat; forall cofactor: Nat;
+      n != ZERO_NAT ->
+      mulNat(cofactor, gcdNat(j, n)) = n ->
+      (lessOrEqualNat(cofactor, ZERO_NAT) -> fibreStep(ZERO_NAT, n, j) = ONE_NAT)
+    [by generalize generalize-n]
+qed
+
+// Moving the bound on the integers from k to its successor adds the fibre step at the successor.
+lemma theFibreTotalAtTheSuccessorAddsTheFibreStep:
+  forall n: Nat; forall bound: Nat; forall k: Nat;
+    fibreTotal(k, n, succNat(bound)) =
+      addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))
+proof
+  @the-total-clause-zero |
+    forall n: Nat; forall bound: Nat; fibreTotal(ZERO_NAT, n, bound) = ZERO_NAT
+    [by definition(0) fibreTotal]
+  @the-step-clause-zero |
+    forall n: Nat; forall j: Nat; fibreStep(ZERO_NAT, n, j) = ZERO_NAT
+    [by definition(0) fibreStep]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-bound |
+        fix bound: Nat {
+          @the-total-at-zero-above |
+            fibreTotal(ZERO_NAT, n, succNat(bound)) = ZERO_NAT
+            [using specialize the-total-clause-zero(n, succNat(bound))]
+          @the-total-at-zero |
+            fibreTotal(ZERO_NAT, n, bound) = ZERO_NAT
+            [using specialize the-total-clause-zero(n, bound)]
+          @the-step-at-zero |
+            fibreStep(ZERO_NAT, n, succNat(bound)) = ZERO_NAT
+            [using specialize the-step-clause-zero(n, succNat(bound))]
+          @zero-plus-zero |
+            addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+            [using specialize peano.addZeroRight(ZERO_NAT)]
+          @base-case |
+            fibreTotal(ZERO_NAT, n, succNat(bound)) =
+              addNat(fibreTotal(ZERO_NAT, n, bound), fibreStep(ZERO_NAT, n, succNat(bound)))
+            [using simplify the-total-at-zero-above the-total-at-zero the-step-at-zero
+              zero-plus-zero]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume fibreTotal(k, n, succNat(bound)) =
+                    addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound))) {
+                  @inductive-hypothesis |
+                    fibreTotal(k, n, succNat(bound)) =
+                      addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-total-at-the-successor-above |
+                    fibreTotal(succNat(k), n, succNat(bound)) =
+                      addNat(fibreTotal(k, n, succNat(bound)),
+                        mulNat(divisorIndicator(succNat(k), n),
+                          fibreCount(succNat(bound), n, succNat(k))))
+                    [using specialize theFibreTotalAtTheSuccessorAddsTheTerm(n, succNat(bound), k)]
+                  @the-total-at-the-successor |
+                    fibreTotal(succNat(k), n, bound) =
+                      addNat(fibreTotal(k, n, bound),
+                        mulNat(divisorIndicator(succNat(k), n), fibreCount(bound, n, succNat(k))))
+                    [using specialize theFibreTotalAtTheSuccessorAddsTheTerm(n, bound, k)]
+                  @the-count-at-the-successor |
+                    fibreCount(succNat(bound), n, succNat(k)) =
+                      addNat(fibreCount(bound, n, succNat(k)),
+                        fibreIndicator(succNat(bound), n, succNat(k)))
+                    [using specialize theFibreCountAtTheSuccessorAddsTheIndicator(n, succNat(k),
+                      bound)]
+                  @the-step-at-the-successor |
+                    fibreStep(succNat(k), n, succNat(bound)) =
+                      addNat(fibreStep(k, n, succNat(bound)),
+                        mulNat(divisorIndicator(succNat(k), n),
+                          fibreIndicator(succNat(bound), n, succNat(k))))
+                    [using specialize theFibreStepAtTheSuccessorAddsTheTerm(n, succNat(bound), k)]
+                  @the-total-above-by-the-hypothesis |
+                    fibreTotal(succNat(k), n, succNat(bound)) =
+                      addNat(addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound))),
+                        mulNat(divisorIndicator(succNat(k), n),
+                          addNat(fibreCount(bound, n, succNat(k)),
+                            fibreIndicator(succNat(bound), n, succNat(k)))))
+                    [using simplify the-total-at-the-successor-above inductive-hypothesis
+                      the-count-at-the-successor]
+                  @the-regrouped-sum |
+                    addNat(addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound))),
+                      mulNat(divisorIndicator(succNat(k), n),
+                        addNat(fibreCount(bound, n, succNat(k)),
+                          fibreIndicator(succNat(bound), n, succNat(k))))) =
+                      addNat(
+                        addNat(fibreTotal(k, n, bound),
+                          mulNat(divisorIndicator(succNat(k), n),
+                            fibreCount(bound, n, succNat(k)))),
+                        addNat(fibreStep(k, n, succNat(bound)),
+                          mulNat(divisorIndicator(succNat(k), n),
+                            fibreIndicator(succNat(bound), n, succNat(k)))))
+                    [using polynomial(peano)]
+                  @conclusion-the-total-at-the-successor-bound |
+                    fibreTotal(succNat(k), n, succNat(bound)) =
+                      addNat(fibreTotal(succNat(k), n, bound),
+                        fibreStep(succNat(k), n, succNat(bound)))
+                    [using simplify the-total-above-by-the-hypothesis the-regrouped-sum
+                      the-total-at-the-successor the-step-at-the-successor]
+                }
+              @induction-step-at-k |
+                (fibreTotal(k, n, succNat(bound)) =
+                   addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))) ->
+                fibreTotal(succNat(k), n, succNat(bound)) =
+                  addNat(fibreTotal(succNat(k), n, bound), fibreStep(succNat(k), n, succNat(bound)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (fibreTotal(k, n, succNat(bound)) =
+                 addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))) ->
+              fibreTotal(succNat(k), n, succNat(bound)) =
+                addNat(fibreTotal(succNat(k), n, bound), fibreStep(succNat(k), n, succNat(bound)))
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat;
+              fibreTotal(k, n, succNat(bound)) =
+                addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))
+            [using instantiation peano.induction(
+              (fun k: Nat =>
+                 fibreTotal(k, n, succNat(bound)) =
+                   addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound))))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-bound |
+        forall bound: Nat; forall k: Nat;
+          fibreTotal(k, n, succNat(bound)) =
+            addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))
+        [by generalize generalize-bound]
+    }
+  @conclusion |
+    forall n: Nat; forall bound: Nat; forall k: Nat;
+      fibreTotal(k, n, succNat(bound)) =
+        addNat(fibreTotal(k, n, bound), fibreStep(k, n, succNat(bound)))
+    [by generalize generalize-n]
+qed
+
+// Over all the divisors of a nonzero n, the fibre step at any j is one: j lies in exactly one fibre.
+lemma theFibreStepOverAllTheDivisorsIsOne:
+  forall n: Nat; forall j: Nat; n != ZERO_NAT -> fibreStep(n, n, j) = ONE_NAT
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @the-gcd-divides-both |
+                dividesNat(gcdNat(j, n), j) and dividesNat(gcdNat(j, n), n)
+                [using specialize peano.gcdDividesBoth(j, n)]
+              @the-gcd-divides-n-exists |
+                dividesNat(gcdNat(j, n), n)
+                [using tautology the-gcd-divides-both]
+              @with-witness-cofactor |
+                unpack cofactor: Nat from the-gcd-divides-n-exists {
+                  @n-is-the-gcd-times-q |
+                    n = mulNat(gcdNat(j, n), cofactor)
+                    [by hypothesis with-witness-cofactor]
+                  @n-is-the-gcd-times-q-flipped |
+                    mulNat(gcdNat(j, n), cofactor) = n
+                    [by symmetry n-is-the-gcd-times-q]
+                  @q-times-the-gcd-commuted |
+                    mulNat(cofactor, gcdNat(j, n)) = mulNat(gcdNat(j, n), cofactor)
+                    [using specialize peano.mulIsCommutative(cofactor, gcdNat(j, n))]
+                  @q-times-the-gcd-is-n |
+                    mulNat(cofactor, gcdNat(j, n)) = n
+                    [using chain q-times-the-gcd-commuted n-is-the-gcd-times-q-flipped]
+                  @q-times-the-gcd-is-n-flipped |
+                    n = mulNat(cofactor, gcdNat(j, n))
+                    [by symmetry q-times-the-gcd-is-n]
+                  @q-divides-n |
+                    dividesNat(cofactor, n)
+                    [by witness(gcdNat(j, n)) q-times-the-gcd-is-n-flipped]
+                  @q-is-at-most-n |
+                    lessOrEqualNat(cofactor, n)
+                    [using specialize aDivisorOfAPositiveIsAtMostIt(cofactor, n) n-nonzero
+                      q-divides-n]
+                  @the-fibre-step-counts-q-once |
+                    (peano.lessThan(n, cofactor) -> fibreStep(n, n, j) = ZERO_NAT) and
+                    (lessOrEqualNat(cofactor, n) -> fibreStep(n, n, j) = ONE_NAT)
+                    [using specialize theFibreStepCountsTheCofactorOnce(n, j, cofactor, n) n-nonzero
+                      q-times-the-gcd-is-n]
+                  @the-fibre-step-from-q |
+                    lessOrEqualNat(cofactor, n) -> fibreStep(n, n, j) = ONE_NAT
+                    [using tautology the-fibre-step-counts-q-once]
+                  @conclusion-the-fibre-step-is-one |
+                    fibreStep(n, n, j) = ONE_NAT
+                    [using specialize the-fibre-step-from-q q-is-at-most-n]
+                }
+              @conclusion-given-n-nonzero |
+                fibreStep(n, n, j) = ONE_NAT
+                [by unpacked with-witness-cofactor]
+            }
+          @n-nonzero-implies-the-fibre-step-is-one |
+            n != ZERO_NAT -> fibreStep(n, n, j) = ONE_NAT
+            [by discharge given-n-nonzero]
+        }
+      @discharge-j |
+        forall j: Nat; n != ZERO_NAT -> fibreStep(n, n, j) = ONE_NAT
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall n: Nat; forall j: Nat; n != ZERO_NAT -> fibreStep(n, n, j) = ONE_NAT
+    [by generalize generalize-n]
+qed
+
+// With no integers counted the fibre total is zero.
+lemma theFibreTotalAtZeroIsZero: forall n: Nat; forall k: Nat; fibreTotal(k, n, ZERO_NAT) = ZERO_NAT
+proof
+  @the-total-clause-zero |
+    forall n: Nat; forall bound: Nat; fibreTotal(ZERO_NAT, n, bound) = ZERO_NAT
+    [by definition(0) fibreTotal]
+  @the-count-clause-zero |
+    forall n: Nat; forall d: Nat; fibreCount(ZERO_NAT, n, d) = ZERO_NAT
+    [by definition(0) fibreCount]
+  @generalize-n |
+    fix n: Nat {
+      @base-case |
+        fibreTotal(ZERO_NAT, n, ZERO_NAT) = ZERO_NAT
+        [using specialize the-total-clause-zero(n, ZERO_NAT)]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume fibreTotal(k, n, ZERO_NAT) = ZERO_NAT {
+              @inductive-hypothesis |
+                fibreTotal(k, n, ZERO_NAT) = ZERO_NAT
+                [by hypothesis given-inductive-hypothesis]
+              @the-total-at-the-successor |
+                fibreTotal(succNat(k), n, ZERO_NAT) =
+                  addNat(fibreTotal(k, n, ZERO_NAT),
+                    mulNat(divisorIndicator(succNat(k), n), fibreCount(ZERO_NAT, n, succNat(k))))
+                [using specialize theFibreTotalAtTheSuccessorAddsTheTerm(n, ZERO_NAT, k)]
+              @the-count-at-zero |
+                fibreCount(ZERO_NAT, n, succNat(k)) = ZERO_NAT
+                [using specialize the-count-clause-zero(n, succNat(k))]
+              @the-term-at-zero |
+                mulNat(divisorIndicator(succNat(k), n), ZERO_NAT) = ZERO_NAT
+                [using specialize peano.mulZeroRight(divisorIndicator(succNat(k), n))]
+              @zero-plus-zero |
+                addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                [using specialize peano.addZeroRight(ZERO_NAT)]
+              @conclusion-the-total-at-the-successor-is-zero |
+                fibreTotal(succNat(k), n, ZERO_NAT) = ZERO_NAT
+                [using simplify the-total-at-the-successor inductive-hypothesis the-count-at-zero
+                  the-term-at-zero zero-plus-zero]
+            }
+          @induction-step-at-k |
+            fibreTotal(k, n, ZERO_NAT) = ZERO_NAT -> fibreTotal(succNat(k), n, ZERO_NAT) = ZERO_NAT
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          fibreTotal(k, n, ZERO_NAT) = ZERO_NAT -> fibreTotal(succNat(k), n, ZERO_NAT) = ZERO_NAT
+        [by generalize induction-step]
+      @conclusion-for-every-k |
+        forall k: Nat; fibreTotal(k, n, ZERO_NAT) = ZERO_NAT
+        [using instantiation peano.induction((fun k: Nat => fibreTotal(k, n, ZERO_NAT) = ZERO_NAT))
+          base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat; fibreTotal(k, n, ZERO_NAT) = ZERO_NAT
+    [by generalize generalize-n]
+qed
+
+// The fibres over the divisors of n partition 1..k: their counts total k, for n nonzero.
+lemma theFibreTotalOverAllTheDivisorsIsTheBound:
+  forall n: Nat; n != ZERO_NAT -> forall k: Nat; fibreTotal(n, n, k) = k
+proof
+  @generalize-n |
+    fix n: Nat {
+      @given-n-nonzero |
+        assume n != ZERO_NAT {
+          @n-nonzero |
+            n != ZERO_NAT
+            [by hypothesis given-n-nonzero]
+          @base-case |
+            fibreTotal(n, n, ZERO_NAT) = ZERO_NAT
+            [using specialize theFibreTotalAtZeroIsZero(n, n)]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume fibreTotal(n, n, k) = k {
+                  @inductive-hypothesis |
+                    fibreTotal(n, n, k) = k
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-total-at-the-successor |
+                    fibreTotal(n, n, succNat(k)) =
+                      addNat(fibreTotal(n, n, k), fibreStep(n, n, succNat(k)))
+                    [using specialize theFibreTotalAtTheSuccessorAddsTheFibreStep(n, k, n)]
+                  @the-fibre-step-is-one |
+                    fibreStep(n, n, succNat(k)) = ONE_NAT
+                    [using specialize theFibreStepOverAllTheDivisorsIsOne(n, succNat(k)) n-nonzero]
+                  @one-is-the-successor-of-zero |
+                    ONE_NAT = succNat(ZERO_NAT)
+                    [using theory(peano) oneIsSuccZero]
+                  @the-sum-with-the-successor |
+                    addNat(k, succNat(ZERO_NAT)) = succNat(addNat(k, ZERO_NAT))
+                    [using specialize peano.addSuccRight(k, ZERO_NAT)]
+                  @the-sum-with-zero |
+                    addNat(k, ZERO_NAT) = k
+                    [using specialize peano.addZeroRight(k)]
+                  @conclusion-the-total-at-the-successor-bound |
+                    fibreTotal(n, n, succNat(k)) = succNat(k)
+                    [using simplify the-total-at-the-successor inductive-hypothesis
+                      the-fibre-step-is-one one-is-the-successor-of-zero the-sum-with-the-successor
+                      the-sum-with-zero]
+                }
+              @induction-step-at-k |
+                fibreTotal(n, n, k) = k -> fibreTotal(n, n, succNat(k)) = succNat(k)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat; fibreTotal(n, n, k) = k -> fibreTotal(n, n, succNat(k)) = succNat(k)
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat; fibreTotal(n, n, k) = k
+            [using instantiation peano.induction((fun k: Nat => fibreTotal(n, n, k) = k)) base-case
+              induction-step-for-all-k]
+        }
+      @n-nonzero-implies-the-totals-are-the-bounds |
+        n != ZERO_NAT -> forall k: Nat; fibreTotal(n, n, k) = k
+        [by discharge given-n-nonzero]
+    }
+  @conclusion |
+    forall n: Nat; n != ZERO_NAT -> forall k: Nat; fibreTotal(n, n, k) = k
+    [by generalize generalize-n]
+qed
+
+// The term of the divisor sum and of the fibre total agree at each successor m: both vanish off the
+// divisors, and at a divisor the entry and the fibre count are the same totient.
+lemma theDivisorSumTermIsTheFibreTotalTerm:
+  forall s: NatSeq; forall n: Nat; forall m: Nat;
+    n != ZERO_NAT ->
+    (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+    mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+      mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+proof
+  @the-divisor-clause-one |
+    forall d: Nat; forall n: Nat; dividesNat(d, n) -> divisorIndicator(d, n) = ONE_NAT
+    [by definition(0) divisorIndicator]
+  @the-divisor-clause-zero |
+    forall d: Nat; forall n: Nat; (not dividesNat(d, n)) -> divisorIndicator(d, n) = ZERO_NAT
+    [by definition(1) divisorIndicator]
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-n-nonzero |
+                assume n != ZERO_NAT {
+                  @n-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-nonzero]
+                  @given-the-entries-are-the-totients |
+                    assume forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i)) {
+                      @the-entries-are-the-totients |
+                        forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+                        [by hypothesis given-the-entries-are-the-totients]
+                      @the-successor-is-nonzero |
+                        succNat(m) != ZERO_NAT
+                        [using specialize peano.succNotZero(m)]
+                      @divides-or-not |
+                        dividesNat(succNat(m), n) or (not dividesNat(succNat(m), n))
+                        [using tautology]
+                      @conclusion-the-terms-agree |
+                        mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+                          mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+                        case divides-or-not {
+                          @when-the-successor-divides-n |
+                            assume dividesNat(succNat(m), n) {
+                              @the-successor-divides-n |
+                                dividesNat(succNat(m), n)
+                                [by hypothesis when-the-successor-divides-n]
+                              @the-indicator-is-one |
+                                divisorIndicator(succNat(m), n) = ONE_NAT
+                                [using specialize the-divisor-clause-one(succNat(m), n)
+                                  the-successor-divides-n]
+                              @the-entry |
+                                atNatSeq(s, m) = coprimeCount(succNat(m), succNat(m))
+                                [using specialize the-entries-are-the-totients(m)]
+                              @the-fibre-count |
+                                fibreCount(n, n, succNat(m)) = coprimeCount(succNat(m), succNat(m))
+                                [using specialize theFibreCountOfADivisorIsItsTotient(n, succNat(m))
+                                  n-nonzero the-successor-divides-n the-successor-is-nonzero]
+                              @conclusion-when-the-successor-divides-n |
+                                mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+                                  mulNat(divisorIndicator(succNat(m), n),
+                                    fibreCount(n, n, succNat(m)))
+                                [using simplify the-indicator-is-one the-entry the-fibre-count]
+                            }
+                          @when-the-successor-does-not-divide-n |
+                            assume not dividesNat(succNat(m), n) {
+                              @the-successor-does-not-divide-n |
+                                not dividesNat(succNat(m), n)
+                                [by hypothesis when-the-successor-does-not-divide-n]
+                              @the-indicator-is-zero |
+                                divisorIndicator(succNat(m), n) = ZERO_NAT
+                                [using specialize the-divisor-clause-zero(succNat(m), n)
+                                  the-successor-does-not-divide-n]
+                              @zero-times-the-entry |
+                                mulNat(ZERO_NAT, atNatSeq(s, m)) = ZERO_NAT
+                                [using specialize peano.mulZeroLeft(atNatSeq(s, m))]
+                              @zero-times-the-count |
+                                mulNat(ZERO_NAT, fibreCount(n, n, succNat(m))) = ZERO_NAT
+                                [using specialize peano.mulZeroLeft(fibreCount(n, n, succNat(m)))]
+                              @conclusion-when-the-successor-does-not-divide-n |
+                                mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+                                  mulNat(divisorIndicator(succNat(m), n),
+                                    fibreCount(n, n, succNat(m)))
+                                [using simplify the-indicator-is-zero zero-times-the-entry
+                                  zero-times-the-count]
+                            }
+                        }
+                    }
+                  @the-entries-being-totients-implies-the-terms-agree |
+                    (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+                    mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+                      mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+                    [by discharge given-the-entries-are-the-totients]
+                }
+              @n-nonzero-implies-the-terms-agree |
+                n != ZERO_NAT ->
+                (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+                mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+                  mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+                [by discharge given-n-nonzero]
+            }
+          @discharge-m |
+            forall m: Nat;
+              n != ZERO_NAT ->
+              (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+              mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+                mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n: Nat; forall m: Nat;
+          n != ZERO_NAT ->
+          (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+          mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+            mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: NatSeq; forall n: Nat; forall m: Nat;
+      n != ZERO_NAT ->
+      (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+      mulNat(divisorIndicator(succNat(m), n), atNatSeq(s, m)) =
+        mulNat(divisorIndicator(succNat(m), n), fibreCount(n, n, succNat(m)))
+    [by generalize generalize-s]
+qed
+
+// The divisor sum of a sequence of totients is the fibre total.
+lemma theDivisorSumOfTheTotientsIsTheFibreTotal:
+  forall s: NatSeq; forall n: Nat;
+    n != ZERO_NAT ->
+    (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+    forall k: Nat; divisorSum(k, s, n) = fibreTotal(k, n, n)
+proof
+  @the-sum-clause-zero |
+    forall s: NatSeq; forall n: Nat; divisorSum(ZERO_NAT, s, n) = ZERO_NAT
+    [by definition(0) divisorSum]
+  @the-total-clause-zero |
+    forall n: Nat; forall bound: Nat; fibreTotal(ZERO_NAT, n, bound) = ZERO_NAT
+    [by definition(0) fibreTotal]
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @given-the-entries-are-the-totients |
+                assume forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i)) {
+                  @the-entries-are-the-totients |
+                    forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+                    [by hypothesis given-the-entries-are-the-totients]
+                  @the-sum-at-zero |
+                    divisorSum(ZERO_NAT, s, n) = ZERO_NAT
+                    [using specialize the-sum-clause-zero(s, n)]
+                  @the-total-at-zero |
+                    fibreTotal(ZERO_NAT, n, n) = ZERO_NAT
+                    [using specialize the-total-clause-zero(n, n)]
+                  @base-case |
+                    divisorSum(ZERO_NAT, s, n) = fibreTotal(ZERO_NAT, n, n)
+                    [using simplify the-sum-at-zero the-total-at-zero]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume divisorSum(k, s, n) = fibreTotal(k, n, n) {
+                          @inductive-hypothesis |
+                            divisorSum(k, s, n) = fibreTotal(k, n, n)
+                            [by hypothesis given-inductive-hypothesis]
+                          @the-sum-at-the-successor |
+                            divisorSum(succNat(k), s, n) =
+                              addNat(divisorSum(k, s, n),
+                                mulNat(divisorIndicator(succNat(k), n), atNatSeq(s, k)))
+                            [using specialize theDivisorSumAtTheSuccessorAddsTheTerm(s, n, k)]
+                          @the-total-at-the-successor |
+                            fibreTotal(succNat(k), n, n) =
+                              addNat(fibreTotal(k, n, n),
+                                mulNat(divisorIndicator(succNat(k), n),
+                                  fibreCount(n, n, succNat(k))))
+                            [using specialize theFibreTotalAtTheSuccessorAddsTheTerm(n, n, k)]
+                          @the-terms-agree |
+                            mulNat(divisorIndicator(succNat(k), n), atNatSeq(s, k)) =
+                              mulNat(divisorIndicator(succNat(k), n), fibreCount(n, n, succNat(k)))
+                            [using specialize theDivisorSumTermIsTheFibreTotalTerm(s, n, k)
+                              n-nonzero the-entries-are-the-totients]
+                          @conclusion-the-sums-agree-at-the-successor |
+                            divisorSum(succNat(k), s, n) = fibreTotal(succNat(k), n, n)
+                            [using simplify the-sum-at-the-successor the-total-at-the-successor
+                              inductive-hypothesis the-terms-agree]
+                        }
+                      @induction-step-at-k |
+                        divisorSum(k, s, n) = fibreTotal(k, n, n) ->
+                        divisorSum(succNat(k), s, n) = fibreTotal(succNat(k), n, n)
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      divisorSum(k, s, n) = fibreTotal(k, n, n) ->
+                      divisorSum(succNat(k), s, n) = fibreTotal(succNat(k), n, n)
+                    [by generalize induction-step]
+                  @conclusion-for-every-k |
+                    forall k: Nat; divisorSum(k, s, n) = fibreTotal(k, n, n)
+                    [using instantiation peano.induction(
+                      (fun k: Nat => divisorSum(k, s, n) = fibreTotal(k, n, n))) base-case
+                      induction-step-for-all-k]
+                }
+              @the-entries-being-totients-implies-the-sums-agree |
+                (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+                forall k: Nat; divisorSum(k, s, n) = fibreTotal(k, n, n)
+                [by discharge given-the-entries-are-the-totients]
+            }
+          @n-nonzero-implies-the-sums-agree |
+            n != ZERO_NAT ->
+            (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+            forall k: Nat; divisorSum(k, s, n) = fibreTotal(k, n, n)
+            [by discharge given-n-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+          forall k: Nat; divisorSum(k, s, n) = fibreTotal(k, n, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: NatSeq; forall n: Nat;
+      n != ZERO_NAT ->
+      (forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))) ->
+      forall k: Nat; divisorSum(k, s, n) = fibreTotal(k, n, n)
+    [by generalize generalize-s]
+qed
+
+// A sequence whose entry before d is the totient of d has the coprime count up to d + 1 at d.
+lemma theTotientEntriesAreTheCoprimeCounts:
+  forall s: NatSeq;
+    (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+    forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+proof
+  @generalize-s |
+    fix s: NatSeq {
+      @given-the-entries-are-totients |
+        assume forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d) {
+          @the-entries-are-totients |
+            forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)
+            [by hypothesis given-the-entries-are-totients]
+          @generalize-i |
+            fix i: Nat {
+              @the-successor-is-nonzero |
+                succNat(i) != ZERO_NAT
+                [using specialize peano.succNotZero(i)]
+              @the-entry-before-the-successor |
+                atNatSeq(s, prevNat(succNat(i))) = totientNat(succNat(i))
+                [using specialize the-entries-are-totients(succNat(i)) the-successor-is-nonzero]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(i)) = i
+                [using specialize peano.prevOfSuccIsIdentity(i)]
+              @the-entry-before-the-successor-at-i |
+                atNatSeq(s, i) = totientNat(succNat(i))
+                [by rewrite the-predecessor-of-the-successor the-entry-before-the-successor]
+              @the-totient-is-the-coprime-count |
+                totientNat(succNat(i)) = coprimeCount(succNat(i), succNat(i))
+                [using specialize totient.theTotientIsTheCoprimeCountUpToItself(succNat(i))
+                  the-successor-is-nonzero]
+              @conclusion-the-entry-is-the-coprime-count |
+                atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+                [using chain the-entry-before-the-successor-at-i the-totient-is-the-coprime-count]
+            }
+          @discharge-i |
+            forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+            [by generalize generalize-i]
+        }
+      @entries-being-totients-implies-the-entries-are-coprime-counts |
+        (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+        forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+        [by discharge given-the-entries-are-totients]
+    }
+  @conclusion |
+    forall s: NatSeq;
+      (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+      forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+    [by generalize generalize-s]
+qed
+
+// The sum of the totients of the divisors of a positive n is n.
+theorem theTotientsOfTheDivisorsOfNSumToN:
+  forall s: NatSeq; forall n: Nat;
+    n != ZERO_NAT ->
+    (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+    divisorSum(n, s, n) = n
+proof
+  @generalize-s |
+    fix s: NatSeq {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @given-the-entries-are-totients |
+                assume forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d) {
+                  @the-entries-are-totients |
+                    forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)
+                    [by hypothesis given-the-entries-are-totients]
+                  @the-entries-are-coprime-counts |
+                    forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+                    [using specialize theTotientEntriesAreTheCoprimeCounts(s)
+                      the-entries-are-totients]
+                  @the-divisor-sum-is-the-fibre-total |
+                    forall m: Nat; divisorSum(m, s, n) = fibreTotal(m, n, n)
+                    [using specialize theDivisorSumOfTheTotientsIsTheFibreTotal(s, n) n-nonzero
+                      the-entries-are-coprime-counts]
+                  @the-divisor-sum-at-n |
+                    divisorSum(n, s, n) = fibreTotal(n, n, n)
+                    [using specialize the-divisor-sum-is-the-fibre-total(n)]
+                  @the-fibre-totals |
+                    forall k: Nat; fibreTotal(n, n, k) = k
+                    [using specialize theFibreTotalOverAllTheDivisorsIsTheBound(n) n-nonzero]
+                  @the-fibre-total-at-n |
+                    fibreTotal(n, n, n) = n
+                    [using specialize the-fibre-totals(n)]
+                  @conclusion-the-divisor-sum-is-n |
+                    divisorSum(n, s, n) = n
+                    [using chain the-divisor-sum-at-n the-fibre-total-at-n]
+                }
+              @entries-being-totients-implies-the-divisor-sum-is-n |
+                (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+                divisorSum(n, s, n) = n
+                [by discharge given-the-entries-are-totients]
+            }
+          @n-nonzero-implies-the-divisor-sum-is-n |
+            n != ZERO_NAT ->
+            (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+            divisorSum(n, s, n) = n
+            [by discharge given-n-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+          divisorSum(n, s, n) = n
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: NatSeq; forall n: Nat;
+      n != ZERO_NAT ->
+      (forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)) ->
+      divisorSum(n, s, n) = n
+    [by generalize generalize-s]
+qed
+
+// A sequence whose entry before d is the totient of d exists.
+theorem aSequenceOfTheTotientsExists:
+  exists s: NatSeq; forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)
+proof
+  @generalize-i |
+    fix i: Nat {
+      @generalize-value2 |
+        fix value2: Nat {
+          @given-value2-is-the-count |
+            assume value2 = coprimeCount(succNat(i), succNat(i)) {
+              @value2-is-the-count |
+                value2 = coprimeCount(succNat(i), succNat(i))
+                [by hypothesis given-value2-is-the-count]
+              @conclusion-value2-is-the-count-flipped |
+                coprimeCount(succNat(i), succNat(i)) = value2
+                [by symmetry value2-is-the-count]
+            }
+          @value2-is-the-count-implies-it-is-the-value |
+            value2 = coprimeCount(succNat(i), succNat(i)) ->
+            coprimeCount(succNat(i), succNat(i)) = value2
+            [by discharge given-value2-is-the-count]
+        }
+      @the-count-is-the-only-value |
+        forall value2: Nat;
+          value2 = coprimeCount(succNat(i), succNat(i)) ->
+          coprimeCount(succNat(i), succNat(i)) = value2
+        [by generalize generalize-value2]
+      @the-count-is-the-count |
+        coprimeCount(succNat(i), succNat(i)) = coprimeCount(succNat(i), succNat(i))
+        [by reflexivity]
+      @the-count-is-the-value |
+        coprimeCount(succNat(i), succNat(i)) = coprimeCount(succNat(i), succNat(i)) and
+        (forall value2: Nat;
+           value2 = coprimeCount(succNat(i), succNat(i)) ->
+           coprimeCount(succNat(i), succNat(i)) = value2)
+        [by both the-count-is-the-count the-count-is-the-only-value]
+      @conclusion-one-value-at-i |
+        exists value: Nat;
+          value = coprimeCount(succNat(i), succNat(i)) and
+          (forall value2: Nat; value2 = coprimeCount(succNat(i), succNat(i)) -> value = value2)
+        [by witness(coprimeCount(succNat(i), succNat(i))) the-count-is-the-value]
+    }
+  @the-specification-is-functional |
+    forall i: Nat; exists value: Nat;
+      value = coprimeCount(succNat(i), succNat(i)) and
+      (forall value2: Nat; value2 = coprimeCount(succNat(i), succNat(i)) -> value = value2)
+    [by generalize generalize-i]
+  @the-sequence-of-coprime-counts-exists |
+    exists s: NatSeq; forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+    [using instantiation sum.aFunctionalSpecIsRealizedByANatSeq(
+      (fun i: Nat, value: Nat => value = coprimeCount(succNat(i), succNat(i))))
+      the-specification-is-functional]
+  @with-sequence-s |
+    unpack s: NatSeq from the-sequence-of-coprime-counts-exists {
+      @the-entries-are-coprime-counts |
+        forall i: Nat; atNatSeq(s, i) = coprimeCount(succNat(i), succNat(i))
+        [by hypothesis with-sequence-s]
+      @generalize-d |
+        fix d: Nat {
+          @given-d-nonzero |
+            assume d != ZERO_NAT {
+              @d-nonzero |
+                d != ZERO_NAT
+                [by hypothesis given-d-nonzero]
+              @the-successor-of-the-predecessor |
+                succNat(prevNat(d)) = d
+                [using specialize peano.succOfPrevIsIdentity(d) d-nonzero]
+              @the-entry-before-d |
+                atNatSeq(s, prevNat(d)) = coprimeCount(succNat(prevNat(d)), succNat(prevNat(d)))
+                [using specialize the-entries-are-coprime-counts(prevNat(d))]
+              @the-totient-is-the-coprime-count |
+                totientNat(d) = coprimeCount(d, d)
+                [using specialize totient.theTotientIsTheCoprimeCountUpToItself(d) d-nonzero]
+              @conclusion-the-entry-is-the-totient |
+                atNatSeq(s, prevNat(d)) = totientNat(d)
+                [using simplify the-entry-before-d the-successor-of-the-predecessor
+                  the-totient-is-the-coprime-count]
+            }
+          @d-nonzero-implies-the-entry-is-the-totient |
+            d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)
+            [by discharge given-d-nonzero]
+        }
+      @discharge-d |
+        forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)
+        [by generalize generalize-d]
+      @conclusion-the-sequence-of-totients-exists |
+        exists s2: NatSeq; forall d: Nat; d != ZERO_NAT -> atNatSeq(s2, prevNat(d)) = totientNat(d)
+        [by witness(s) discharge-d]
+    }
+  @conclusion |
+    exists s: NatSeq; forall d: Nat; d != ZERO_NAT -> atNatSeq(s, prevNat(d)) = totientNat(d)
+    [by unpacked with-sequence-s]
+qed
+
+// The divisor indicator is one at a divisor.
+theorem aDivisorIndicatorIsOneAtADivisor:
+  forall d: Nat; forall n: Nat; dividesNat(d, n) -> divisorIndicator(d, n) = ONE_NAT
+proof
+  @conclusion |
+    forall d: Nat; forall n: Nat; dividesNat(d, n) -> divisorIndicator(d, n) = ONE_NAT
+    [by definition(0) divisorIndicator]
+qed
+
+// The divisor indicator is zero at a number that does not divide.
+theorem aDivisorIndicatorIsZeroAtANonDivisor:
+  forall d: Nat; forall n: Nat; (not dividesNat(d, n)) -> divisorIndicator(d, n) = ZERO_NAT
+proof
+  @conclusion |
+    forall d: Nat; forall n: Nat; (not dividesNat(d, n)) -> divisorIndicator(d, n) = ZERO_NAT
+    [by definition(1) divisorIndicator]
+qed
+
+// The empty divisor sum is zero.
+theorem theDivisorSumUpToZeroIsZero:
+  forall s: NatSeq; forall n: Nat; divisorSum(ZERO_NAT, s, n) = ZERO_NAT
+proof
+  @conclusion |
+    forall s: NatSeq; forall n: Nat; divisorSum(ZERO_NAT, s, n) = ZERO_NAT
+    [by definition(0) divisorSum]
+qed
