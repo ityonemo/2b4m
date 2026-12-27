@@ -1,0 +1,577 @@
+// std/ring/polynomial/multivariate/target-evaluation.b4m — EVALUATION AT A POINT IN THE TARGET
+// RING B, AND THE PRODUCT OF POLYNOMIALS OVER B.
+//
+// `target.b4m` interprets the multivariate polynomials at a declared commutative ring `B`. The
+// development of `evaluation.b4m` and `product.b4m` is stated over a family of ring elements
+// (`RingMap` there) and its finite sums. This file declares those at `B` and models the
+// development, so the value of a polynomial at a point and the product of two polynomials are
+// the ones of the multivariate development, carried to `B`.
+//
+//   `RingMapB`                a family of elements of `B` indexed by the elements of the universe
+//   `valueAtB(f, x)`          its value at `x`
+//   `setSumB(A, f)`           the sum of `f` over a finite set `A`, through listings
+//   `powerB(a, n)`            the n-th power of `a` in `B`
+//   `monomialValueB(pt, m)`   the product of the powers of the point's entries in a monomial
+//   `evaluateBPoly(p, pt)`    the value of the `B`-polynomial `p` at the point `pt`
+//   `mulBPoly(p, q)`          the product of two `B`-polynomials
+//
+// WHAT THE FILE ASSUMES, besides `target.b4m`: that a specification which gives each element a
+// unique value is the family of its values (`ringMapBFromSpec`, the form `std/set/monoid/ring.b4m`
+// posits); the two defining laws of the power (`powerBZero`, `powerBSucc`); and the existence of
+// a product polynomial with the coefficients of the convolution (`aProductBPolyExists`).
+//
+// WHAT THE FILE PROVIDES. The family and its finite sums are a model of the monoid theory over
+// `addB` (`RingMapBHasListingSums`). `BPolyHasTheEvaluationPredicate` models the multivariate development
+// up to the evaluation predicate, leaving `evaluate` and `mul` unmapped, which is what the
+// existence and uniqueness of `evaluateBPoly` and `mulBPoly` are proved from; `BPolyHasEvaluation`
+// and `BPolyHasProducts` add them. Then `evaluateBPolyOfASum`, `evaluateBPolyOfAMonomial` and
+// `evaluateBPolyOfAProduct` transfer.
+
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+theory multivariate_target <<< "std/ring/polynomial/multivariate/target.b4m"
+theory evaluation <<< "std/ring/polynomial/multivariate/evaluation.b4m"
+theory substitution <<< "std/ring/polynomial/multivariate/substitution.b4m"
+theory product <<< "std/ring/polynomial/multivariate/product.b4m"
+theory power <<< "std/ring/power.b4m"
+theory monoid_ring <<< "std/set/monoid/ring.b4m"
+theory set <<< "std/set.b4m"
+theory element <<< "std/element.b4m"
+theory peano <<< "std/peano.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory set_monoid <<< "std/set/monoid.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory monoid_commutative <<< "std/monoid/commutative.b4m"
+
+sort B = multivariate_target.B
+sort BPoly = multivariate_target.BPoly
+sort Monomial = multivariate_target.Monomial
+sort Nat = peano.Nat
+sort Set = set.Set
+sort Element = element.Element
+sort Fn = homogeneous.Fn
+
+const ZERO_B = multivariate_target.ZERO_B
+const ONE_B = multivariate_target.ONE_B
+const ZERO_B_POLY = multivariate_target.ZERO_B_POLY
+const ZERO_NAT = peano.ZERO
+
+oper addB = multivariate_target.addB
+oper mulB = multivariate_target.mulB
+oper negB = multivariate_target.negB
+oper coeffBPoly = multivariate_target.coeffBPoly
+oper addBPoly = multivariate_target.addBPoly
+oper negBPoly = multivariate_target.negBPoly
+oper monomialBPoly = multivariate_target.monomialBPoly
+oper prevNat = peano.prev
+oper succNat = peano.succ
+oper numeralNat = set.numeral
+oper apply = homogeneous.apply
+oper mulMonomial = multivariate.mulMonomial
+oper exponent = multivariate.exponent
+oper variableCount = substitution.variableCount
+
+pred isBoundedByBPoly = multivariate_target.isBoundedByBPoly
+pred member = set.member
+pred dividesMonomial = product.dividesMonomial
+pred isListing = set_monoid.isListing
+
+macro isFinite(A) = set.isFinite(A)
+
+fact addBIsAssociative = multivariate_target.addBIsAssociative
+fact addBZeroLeft = multivariate_target.addBZeroLeft
+fact addBNegLeft = multivariate_target.addBNegLeft
+fact addBIsCommutative = multivariate_target.addBIsCommutative
+fact mulBIsAssociative = multivariate_target.mulBIsAssociative
+fact mulBOneLeft = multivariate_target.mulBOneLeft
+fact mulBOneRight = multivariate_target.mulBOneRight
+fact mulBDistributesOverAddLeft = multivariate_target.mulBDistributesOverAddLeft
+fact mulBDistributesOverAddRight = multivariate_target.mulBDistributesOverAddRight
+fact mulBIsCommutative = multivariate_target.mulBIsCommutative
+fact bPolyExtensionality = multivariate_target.bPolyExtensionality
+fact aBPolyHasFinitelyManyMonomials = multivariate_target.aBPolyHasFinitelyManyMonomials
+fact theZeroBPolyExists = multivariate_target.theZeroBPolyExists
+fact aSumBPolyExists = multivariate_target.aSumBPolyExists
+fact aNegatedBPolyExists = multivariate_target.aNegatedBPolyExists
+fact aMonomialBPolyExists = multivariate_target.aMonomialBPolyExists
+fact aDescentByOneIsGroundedNat = peano.aDescentByOneIsGrounded
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+
+// -- the family layer at B: a map from elements to B, its finite sums ------------------------
+
+sort RingMapB
+
+oper valueAtB(f: RingMapB, x: Element) => B
+
+axiom ringMapBFromSpec(spec(Element, B)):
+  (forall x: Element; exists value: B;
+     spec(x, value) and (forall value2: B; spec(x, value2) -> value = value2)) ->
+  (exists f: RingMapB; forall x: Element; spec(x, valueAtB(f, x)))
+
+oper listingSumB(n: Nat, f: RingMapB, h: Fn) => B:
+  listingSumB(ZERO_NAT, f, h) = ZERO_B;
+  listingSumB(n, f, h) =
+      addB(listingSumB(prevNat(n), f, h), valueAtB(f, apply(h, numeralNat(prevNat(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumBIsGrounded, listingSumBGrounded}
+
+macro hasSetSumB(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSumB(length, f, listing) = sum_value
+
+oper setSumB(A: Set, f: RingMapB) => B requires isFinite(A):
+  hasSetSumB(A, f, setSumB(A, f)) when isFinite(A).
+  existence: aRingBSumExistsWhereTheSetIsFinite,
+  uniqueness: aRingBSetHasAtMostOneSum
+oper powerB(a: B, n: Nat) => B:
+  powerB(a, ZERO_NAT) = ONE_B;
+  powerB(a, n) = mulB(powerB(a, prevNat(n)), a) when n != ZERO_NAT.
+  termination(peano): _, {powerBIsGrounded, powerBGrounded}
+oper partialValueB(point: RingMapB, term: Monomial, count: Nat) => B:
+  partialValueB(point, term, ZERO_NAT) = ONE_B;
+  partialValueB(point, term, count) =
+      mulB(partialValueB(point, term, prevNat(count)),
+        powerB(valueAtB(point, numeralNat(prevNat(count))), exponent(term, prevNat(count))))
+    when count != ZERO_NAT.
+  termination(peano): _, {partialValueBIsGrounded, partialValueBGrounded}
+oper monomialValueB(point: RingMapB, term: Monomial) => B =
+  partialValueB(point, term, variableCount(term))
+
+pred isEvaluationOfBPoly(value: B, p: BPoly, point: RingMapB) iff
+  (forall Cover: Set; forall f: RingMapB;
+     isFinite(Cover) ->
+     (forall listed: Monomial; coeffBPoly(p, listed) != ZERO_B -> member(listed, Cover)) ->
+     (forall listed: Monomial;
+        valueAtB(f, listed) = mulB(coeffBPoly(p, listed), monomialValueB(point, listed))) ->
+     value = setSumB(Cover, f))
+
+oper evaluateBPoly(p: BPoly, point: RingMapB) => B:
+  isEvaluationOfBPoly(evaluateBPoly(p, point), p, point).
+  existence: anEvaluationExistsBPoly,
+  uniqueness: theEvaluationIsDeterminedByItsCoversBPoly
+
+intheory evaluateBPolyOfASum
+intheory evaluateBPolyOfAMonomial
+
+macro isProductSummandsBPoly(f, p, q, target) =
+  (forall a: Monomial;
+     dividesMonomial(a, target) ->
+     exists b: Monomial;
+       mulMonomial(a, b) = target and valueAtB(f, a) = mulB(coeffBPoly(p, a), coeffBPoly(q, b)))
+
+axiom aProductBPolyExists:
+  forall p, q: BPoly; exists r: BPoly; forall Divisors: Set; forall target: Monomial;
+  forall f: RingMapB;
+    isFinite(Divisors) ->
+    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+    isProductSummandsBPoly(f, p, q, target) ->
+    coeffBPoly(r, target) = setSumB(Divisors, f)
+
+oper mulBPoly(p: BPoly, q: BPoly) => BPoly:
+  isFinite(Divisors) ->
+    (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+    isProductSummandsBPoly(f, p, q, target) ->
+    coeffBPoly(mulBPoly(p, q), target) = setSumB(Divisors, f).
+  existence: aProductBPolyExists,
+  uniqueness: theProductBPolyIsDeterminedByItsCoefficients
+
+intheory evaluateBPolyOfAProduct
+
+lemma listingSumBIsGrounded:
+  forall n: Nat; forall f: RingMapB; forall h: Fn; n != ZERO_NAT -> listingSumBGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumBGrounded(n) iff (listingSumBGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition listingSumBGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumBGrounded(n)
+    [using instantiation aDescentByOneIsGroundedNat((fun n: Nat => listingSumBGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RingMapB {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumBGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumBGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RingMapB; forall h: Fn; n != ZERO_NAT -> listingSumBGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RingMapB; forall h: Fn; n != ZERO_NAT -> listingSumBGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma addBZeroRight: forall a: B; addB(a, ZERO_B) = a
+proof
+  @conclusion |
+    forall a: B; addB(a, ZERO_B) = a
+    [using model(multivariate_target.BIsACommutativeRing) ring.addZeroRight]
+qed
+
+lemma aRingBSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RingMapB;
+    isFinite(A) -> isFinite(A) -> exists sum_value: B; hasSetSumB(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMapB;
+      isFinite(A) -> isFinite(A) -> exists sum_value: B; hasSetSumB(A, f, sum_value)
+    [using model(RingMapBHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRingBSetHasAtMostOneSum:
+  forall A: Set; forall f: RingMapB; forall first_value: B; forall second_value: B;
+    hasSetSumB(A, f, first_value) -> hasSetSumB(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RingMapB; forall first_value: B; forall second_value: B;
+      hasSetSumB(A, f, first_value) -> hasSetSumB(A, f, second_value) -> first_value = second_value
+    [using model(RingMapBHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model RingMapBHasListingSums {
+  monoid.Monoid: B
+  monoid.E: ZERO_B
+  monoid.op: addB
+  monoid.opIsAssociative <- addBIsAssociative
+  monoid.opIdentityLeft <- addBZeroLeft
+  monoid.opIdentityRight <- addBZeroRight
+  monoid_commutative.opIsCommutative <- addBIsCommutative
+  set_monoid.Family: RingMapB
+  set_monoid.valueAt: valueAtB
+  set_monoid.listingSum <- listingSumB
+  set_monoid.familyFromSpec <- ringMapBFromSpec
+}
+
+// -- evaluation at B -------------------------------------------------------------------------
+// -- the ring power at B and the monomial value --------------------------------------------
+lemma powerBIsGrounded: forall a: B; forall n: Nat; n != ZERO_NAT -> powerBGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat; powerBGrounded(n) iff (powerBGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition powerBGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> powerBGrounded(n)
+    [using instantiation aDescentByOneIsGroundedNat((fun n: Nat => powerBGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-a |
+    fix a: B {
+      @generalize-n |
+        fix n: Nat {
+          @conclusion-at-n |
+            n != ZERO_NAT -> powerBGrounded(n)
+            [using specialize every-nonzero-n-is-grounded(n)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> powerBGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: B; forall n: Nat; n != ZERO_NAT -> powerBGrounded(n)
+    [by generalize generalize-a]
+qed
+
+lemma powerBZero: forall a: B; powerB(a, ZERO_NAT) = ONE_B
+proof
+  @conclusion |
+    forall a: B; powerB(a, ZERO_NAT) = ONE_B
+    [by definition(0) powerB]
+qed
+
+lemma powerBSucc: forall a: B; forall n: Nat; powerB(a, succNat(n)) = mulB(powerB(a, n), a)
+proof
+  @the-power-steps-up-at-a-nonzero-exponent |
+    forall a: B; forall n: Nat; n != ZERO_NAT -> powerB(a, n) = mulB(powerB(a, prevNat(n)), a)
+    [by definition(1) powerB]
+  @successors-are-nonzero |
+    forall n: Nat; succNat(n) != ZERO_NAT
+    [by cite succNotZeroNat]
+  @the-predecessor-undoes-the-successor |
+    forall n: Nat; prevNat(succNat(n)) = n
+    [by cite prevOfSuccIsIdentityNat]
+  @generalize-a |
+    fix a: B {
+      @generalize-n |
+        fix n: Nat {
+          @nonzero |
+            succNat(n) != ZERO_NAT
+            [using specialize successors-are-nonzero(n)]
+          @the-arm-at-the-successor |
+            powerB(a, succNat(n)) = mulB(powerB(a, prevNat(succNat(n))), a)
+            [using specialize the-power-steps-up-at-a-nonzero-exponent(a, succNat(n)) nonzero]
+          @the-predecessor |
+            prevNat(succNat(n)) = n
+            [using specialize the-predecessor-undoes-the-successor(n)]
+          @conclusion-at-n |
+            powerB(a, succNat(n)) = mulB(powerB(a, n), a)
+            [by rewrite the-predecessor the-arm-at-the-successor]
+        }
+      @discharge-n |
+        forall n: Nat; powerB(a, succNat(n)) = mulB(powerB(a, n), a)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: B; forall n: Nat; powerB(a, succNat(n)) = mulB(powerB(a, n), a)
+    [by generalize generalize-a]
+qed
+
+lemma partialValueBIsGrounded:
+  forall point: RingMapB; forall term: Monomial; forall count: Nat;
+    count != ZERO_NAT -> partialValueBGrounded(count)
+proof
+  @generalize-point |
+    fix point: RingMapB {
+      @generalize-term |
+        fix term: Monomial {
+          @grounding-steps-down-by-one |
+            forall count: Nat;
+              partialValueBGrounded(count) iff
+              (partialValueBGrounded(prevNat(count)) or prevNat(count) = ZERO_NAT)
+            [by definition partialValueBGrounded]
+          @conclusion-every-nonzero-count-is-grounded |
+            forall count: Nat; count != ZERO_NAT -> partialValueBGrounded(count)
+            [using instantiation aDescentByOneIsGroundedNat(
+              (fun count: Nat => partialValueBGrounded(count))) grounding-steps-down-by-one]
+        }
+      @discharge-term |
+        forall term: Monomial; forall count: Nat; count != ZERO_NAT -> partialValueBGrounded(count)
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall point: RingMapB; forall term: Monomial; forall count: Nat;
+      count != ZERO_NAT -> partialValueBGrounded(count)
+    [by generalize generalize-point]
+qed
+
+model BPolyHasTheEvaluationPredicate {
+  ring.Ring: B
+  ring.ZERO: ZERO_B
+  ring.ONE: ONE_B
+  ring.add: addB
+  ring.mul: mulB
+  ring.neg: negB
+  ring.addIsAssociative <- addBIsAssociative
+  ring.addZeroLeft <- addBZeroLeft
+  ring.addNegLeft <- addBNegLeft
+  ring.addIsCommutative <- addBIsCommutative
+  ring.mulIsAssociative <- mulBIsAssociative
+  ring.mulOneLeft <- mulBOneLeft
+  ring.mulOneRight <- mulBOneRight
+  ring.mulDistributesOverAddLeft <- mulBDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulBDistributesOverAddRight
+  commutative.mulIsCommutative <- mulBIsCommutative
+  multivariate.Poly: BPoly
+  multivariate.coeff: coeffBPoly
+  multivariate.isBoundedBy <- isBoundedByBPoly
+  multivariate.ZERO <- ZERO_B_POLY
+  multivariate.add <- addBPoly
+  multivariate.neg <- negBPoly
+  multivariate.monomial <- monomialBPoly
+  multivariate.polyExtensionality <- bPolyExtensionality
+  multivariate.aPolynomialHasFinitelyManyMonomials <- aBPolyHasFinitelyManyMonomials
+  multivariate.theZeroPolynomialExists <- theZeroBPolyExists
+  multivariate.aSumPolynomialExists <- aSumBPolyExists
+  multivariate.aNegatedPolynomialExists <- aNegatedBPolyExists
+  multivariate.aMonomialPolynomialExists <- aMonomialBPolyExists
+  monoid_ring.RingMap: RingMapB
+  monoid_ring.valueAt: valueAtB
+  monoid_ring.listingSum <- listingSumB
+  monoid_ring.setSum <- setSumB
+  monoid_ring.ringMapFromSpec <- ringMapBFromSpec
+  power.power: powerB
+  power.powerZero <- powerBZero
+  power.powerSucc <- powerBSucc
+  substitution.partialValue <- partialValueB
+  substitution.monomialValue <- monomialValueB
+  evaluation.isEvaluationOf <- isEvaluationOfBPoly
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addBZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addBZeroRight
+}
+
+lemma anEvaluationExistsBPoly:
+  forall p: BPoly; forall point: RingMapB; exists value: B; isEvaluationOfBPoly(value, p, point)
+proof
+  @conclusion |
+    forall p: BPoly; forall point: RingMapB; exists value: B; isEvaluationOfBPoly(value, p, point)
+    [using model(BPolyHasTheEvaluationPredicate) evaluation.anEvaluationExists]
+qed
+
+lemma theEvaluationIsDeterminedByItsCoversBPoly:
+  forall p: BPoly; forall point: RingMapB; forall value, other_value: B;
+    isEvaluationOfBPoly(value, p, point) ->
+    isEvaluationOfBPoly(other_value, p, point) ->
+    value = other_value
+proof
+  @conclusion |
+    forall p: BPoly; forall point: RingMapB; forall value, other_value: B;
+      isEvaluationOfBPoly(value, p, point) ->
+      isEvaluationOfBPoly(other_value, p, point) ->
+      value = other_value
+    [using model(BPolyHasTheEvaluationPredicate) evaluation.theEvaluationIsDeterminedByItsCovers]
+qed
+
+model BPolyHasEvaluation {
+  ring.Ring: B
+  ring.ZERO: ZERO_B
+  ring.ONE: ONE_B
+  ring.add: addB
+  ring.mul: mulB
+  ring.neg: negB
+  ring.addIsAssociative <- addBIsAssociative
+  ring.addZeroLeft <- addBZeroLeft
+  ring.addNegLeft <- addBNegLeft
+  ring.addIsCommutative <- addBIsCommutative
+  ring.mulIsAssociative <- mulBIsAssociative
+  ring.mulOneLeft <- mulBOneLeft
+  ring.mulOneRight <- mulBOneRight
+  ring.mulDistributesOverAddLeft <- mulBDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulBDistributesOverAddRight
+  commutative.mulIsCommutative <- mulBIsCommutative
+  multivariate.Poly: BPoly
+  multivariate.coeff: coeffBPoly
+  multivariate.isBoundedBy <- isBoundedByBPoly
+  multivariate.ZERO <- ZERO_B_POLY
+  multivariate.add <- addBPoly
+  multivariate.neg <- negBPoly
+  multivariate.monomial <- monomialBPoly
+  multivariate.polyExtensionality <- bPolyExtensionality
+  multivariate.aPolynomialHasFinitelyManyMonomials <- aBPolyHasFinitelyManyMonomials
+  multivariate.theZeroPolynomialExists <- theZeroBPolyExists
+  multivariate.aSumPolynomialExists <- aSumBPolyExists
+  multivariate.aNegatedPolynomialExists <- aNegatedBPolyExists
+  multivariate.aMonomialPolynomialExists <- aMonomialBPolyExists
+  monoid_ring.RingMap: RingMapB
+  monoid_ring.valueAt: valueAtB
+  monoid_ring.listingSum <- listingSumB
+  monoid_ring.setSum <- setSumB
+  monoid_ring.ringMapFromSpec <- ringMapBFromSpec
+  power.power: powerB
+  power.powerZero <- powerBZero
+  power.powerSucc <- powerBSucc
+  substitution.partialValue <- partialValueB
+  substitution.monomialValue <- monomialValueB
+  evaluation.isEvaluationOf <- isEvaluationOfBPoly
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addBZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addBZeroRight
+  evaluation.evaluate <- evaluateBPoly
+}
+
+theorem evaluateBPolyOfASum:
+  forall p, q: BPoly; forall point: RingMapB;
+    evaluateBPoly(addBPoly(p, q), point) = addB(evaluateBPoly(p, point), evaluateBPoly(q, point))
+proof
+  @conclusion |
+    forall p, q: BPoly; forall point: RingMapB;
+      evaluateBPoly(addBPoly(p, q), point) = addB(evaluateBPoly(p, point), evaluateBPoly(q, point))
+    [using model(BPolyHasEvaluation) evaluation.evaluateOfASum]
+qed
+
+theorem evaluateBPolyOfAMonomial:
+  forall a: B; forall term: Monomial; forall point: RingMapB;
+    evaluateBPoly(monomialBPoly(a, term), point) = mulB(a, monomialValueB(point, term))
+proof
+  @conclusion |
+    forall a: B; forall term: Monomial; forall point: RingMapB;
+      evaluateBPoly(monomialBPoly(a, term), point) = mulB(a, monomialValueB(point, term))
+    [using model(BPolyHasEvaluation) evaluation.evaluateOfAMonomial]
+qed
+
+// -- the product at B ------------------------------------------------------------------------
+lemma theProductBPolyIsDeterminedByItsCoefficients:
+  forall p, q: BPoly; forall r1, r2: BPoly;
+    (forall Divisors: Set; forall target: Monomial; forall f: RingMapB;
+       isFinite(Divisors) ->
+       (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+       isProductSummandsBPoly(f, p, q, target) ->
+       coeffBPoly(r1, target) = setSumB(Divisors, f)) ->
+    (forall Divisors: Set; forall target: Monomial; forall f: RingMapB;
+       isFinite(Divisors) ->
+       (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+       isProductSummandsBPoly(f, p, q, target) ->
+       coeffBPoly(r2, target) = setSumB(Divisors, f)) ->
+    r1 = r2
+proof
+  @conclusion |
+    forall p, q: BPoly; forall r1, r2: BPoly;
+      (forall Divisors: Set; forall target: Monomial; forall f: RingMapB;
+         isFinite(Divisors) ->
+         (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+         isProductSummandsBPoly(f, p, q, target) ->
+         coeffBPoly(r1, target) = setSumB(Divisors, f)) ->
+      (forall Divisors: Set; forall target: Monomial; forall f: RingMapB;
+         isFinite(Divisors) ->
+         (forall a: Monomial; member(a, Divisors) iff dividesMonomial(a, target)) ->
+         isProductSummandsBPoly(f, p, q, target) ->
+         coeffBPoly(r2, target) = setSumB(Divisors, f)) ->
+      r1 = r2
+    [using model(BPolyHasTheEvaluationPredicate) product.theProductIsDeterminedByItsCoefficients]
+qed
+
+model BPolyHasProducts {
+  ring.Ring: B
+  ring.ZERO: ZERO_B
+  ring.ONE: ONE_B
+  ring.add: addB
+  ring.mul: mulB
+  ring.neg: negB
+  ring.addIsAssociative <- addBIsAssociative
+  ring.addZeroLeft <- addBZeroLeft
+  ring.addNegLeft <- addBNegLeft
+  ring.addIsCommutative <- addBIsCommutative
+  ring.mulIsAssociative <- mulBIsAssociative
+  ring.mulOneLeft <- mulBOneLeft
+  ring.mulOneRight <- mulBOneRight
+  ring.mulDistributesOverAddLeft <- mulBDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulBDistributesOverAddRight
+  commutative.mulIsCommutative <- mulBIsCommutative
+  multivariate.Poly: BPoly
+  multivariate.coeff: coeffBPoly
+  multivariate.isBoundedBy <- isBoundedByBPoly
+  multivariate.ZERO <- ZERO_B_POLY
+  multivariate.add <- addBPoly
+  multivariate.neg <- negBPoly
+  multivariate.monomial <- monomialBPoly
+  multivariate.polyExtensionality <- bPolyExtensionality
+  multivariate.aPolynomialHasFinitelyManyMonomials <- aBPolyHasFinitelyManyMonomials
+  multivariate.theZeroPolynomialExists <- theZeroBPolyExists
+  multivariate.aSumPolynomialExists <- aSumBPolyExists
+  multivariate.aNegatedPolynomialExists <- aNegatedBPolyExists
+  multivariate.aMonomialPolynomialExists <- aMonomialBPolyExists
+  monoid_ring.RingMap: RingMapB
+  monoid_ring.valueAt: valueAtB
+  monoid_ring.listingSum <- listingSumB
+  monoid_ring.setSum <- setSumB
+  monoid_ring.ringMapFromSpec <- ringMapBFromSpec
+  power.power: powerB
+  power.powerZero <- powerBZero
+  power.powerSucc <- powerBSucc
+  substitution.partialValue <- partialValueB
+  substitution.monomialValue <- monomialValueB
+  evaluation.isEvaluationOf <- isEvaluationOfBPoly
+  evaluation.evaluate <- evaluateBPoly
+  product.mul <- mulBPoly
+  product.aProductPolynomialExists <- aProductBPolyExists
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addBZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addBZeroRight
+}
+
+theorem evaluateBPolyOfAProduct:
+  forall p, q: BPoly; forall point: RingMapB;
+    evaluateBPoly(mulBPoly(p, q), point) = mulB(evaluateBPoly(p, point), evaluateBPoly(q, point))
+proof
+  @conclusion |
+    forall p, q: BPoly; forall point: RingMapB;
+      evaluateBPoly(mulBPoly(p, q), point) = mulB(evaluateBPoly(p, point), evaluateBPoly(q, point))
+    [using model(BPolyHasProducts) evaluation.evaluateOfAProduct]
+qed

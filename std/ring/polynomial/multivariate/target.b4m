@@ -1,0 +1,521 @@
+// std/ring/polynomial/multivariate/target.b4m — THE POLYNOMIALS OVER A TARGET RING B.
+//
+// `std/ring/polynomial/multivariate.b4m` develops R[x_0, x_1, …] over one coefficient ring.
+// This file declares a second commutative ring `B` and a polynomial sort `BPoly` over it, and
+// interprets the multivariate development at `B` by a model, so that the theorems of that
+// development (sums, products, evaluation) hold at `B` without being proved again.
+//
+//   `B`                  a commutative ring with identity, declared with its laws
+//   `BPoly`              the polynomials with coefficients in `B`
+//   `coeffBPoly(p, m)`   the coefficient of the monomial `m` in `p`
+//
+// WHAT THE FILE ASSUMES. The laws of a commutative ring at `B`, and for `BPoly` the same
+// statements `multivariate.b4m` posits at its coefficient ring: extensionality through the
+// coefficients, finite support (`isBoundedByBPoly`), and the existence of the zero polynomial, of
+// a sum, of a negation and of a monomial polynomial. The monomials are those of
+// `multivariate.b4m`; they do not depend on the coefficients.
+//
+// WHAT THE FILE PROVIDES. `BIsACommutativeRing` models `std/ring/commutative.b4m`.
+// `BPolyIsMultivariate` models `multivariate.b4m` with its ring sent to `B`; its symbols
+// `ZERO_B_POLY`, `addBPoly`, `negBPoly` and `monomialBPoly` are defined here by their coefficient
+// equations, with uniqueness proved from extensionality. The coefficient laws of the
+// multivariate development then hold at `B`.
+//
+// `B` IS A DECLARED SORT, not a refinement of the coefficient ring of `multivariate.b4m`: a
+// model maps one root sort to one target, so the two rings of a ring map (a source and the
+// target `B`) are each declared and each modelled onto the ring theory.
+
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory accessed <<< "std/accessed.b4m"
+theory multivariate <<< "std/ring/polynomial/multivariate.b4m"
+
+sort Monomial = multivariate.Monomial
+sort Nat = multivariate.Nat
+
+const ZERO_NAT = multivariate.ZERO_NAT
+
+oper exponent = multivariate.exponent
+oper succNat = multivariate.succNat
+
+pred lessThanNat = multivariate.lessThanNat
+
+sort B
+
+const ZERO_B: B
+const ONE_B: B
+
+oper addB(a: B, b: B) => B
+oper mulB(a: B, b: B) => B
+oper negB(a: B) => B
+
+axiom addBIsAssociative: forall a, b, c: B; addB(addB(a, b), c) = addB(a, addB(b, c))
+
+axiom addBZeroLeft: forall a: B; addB(ZERO_B, a) = a
+
+axiom addBNegLeft: forall a: B; addB(negB(a), a) = ZERO_B
+
+axiom addBIsCommutative: forall a, b: B; addB(a, b) = addB(b, a)
+
+axiom mulBIsAssociative: forall a, b, c: B; mulB(mulB(a, b), c) = mulB(a, mulB(b, c))
+
+axiom mulBOneLeft: forall a: B; mulB(ONE_B, a) = a
+
+axiom mulBDistributesOverAddLeft:
+  forall a, b, c: B; mulB(a, addB(b, c)) = addB(mulB(a, b), mulB(a, c))
+
+axiom mulBIsCommutative: forall a, b: B; mulB(a, b) = mulB(b, a)
+
+sort BPoly
+
+oper coeffBPoly(p: BPoly, term: Monomial) => B
+
+axiom bPolyExtensionality:
+  forall p, q: BPoly; (forall term: Monomial; coeffBPoly(p, term) = coeffBPoly(q, term)) -> p = q
+
+pred isBoundedByBPoly(p: BPoly, n: Nat, bound: Nat) iff
+  (forall term: Monomial;
+     (not (coeffBPoly(p, term) = ZERO_B)) ->
+     forall i: Nat;
+       ((not lessThanNat(i, n)) -> exponent(term, i) = ZERO_NAT) and
+       (lessThanNat(i, n) -> lessThanNat(exponent(term, i), succNat(bound))))
+
+axiom aBPolyHasFinitelyManyMonomials:
+  forall p: BPoly; exists n: Nat; exists bound: Nat; isBoundedByBPoly(p, n, bound)
+
+axiom theZeroBPolyExists: exists p: BPoly; forall term: Monomial; coeffBPoly(p, term) = ZERO_B
+
+axiom aSumBPolyExists:
+  forall p, q: BPoly; exists r: BPoly; forall term: Monomial;
+    coeffBPoly(r, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))
+
+axiom aNegatedBPolyExists:
+  forall p: BPoly; exists r: BPoly; forall term: Monomial;
+    coeffBPoly(r, term) = negB(coeffBPoly(p, term))
+
+axiom aMonomialBPolyExists:
+  forall a: B; forall term: Monomial; exists r: BPoly; forall other_term: Monomial;
+    coeffBPoly(r, term) = a and ((not (other_term = term)) -> coeffBPoly(r, other_term) = ZERO_B)
+
+const ZERO_B_POLY: BPoly:
+  coeffBPoly(ZERO_B_POLY, term) = ZERO_B.
+  existence: theZeroBPolyExists,
+  uniqueness: theZeroBPolyIsDeterminedByItsCoefficients
+
+oper addBPoly(p: BPoly, q: BPoly) => BPoly:
+  coeffBPoly(addBPoly(p, q), term) = addB(coeffBPoly(p, term), coeffBPoly(q, term)).
+  existence: aSumBPolyExists,
+  uniqueness: theSumBPolyIsDeterminedByItsCoefficients
+oper negBPoly(p: BPoly) => BPoly:
+  coeffBPoly(negBPoly(p), term) = negB(coeffBPoly(p, term)).
+  existence: aNegatedBPolyExists,
+  uniqueness: theNegationBPolyIsDeterminedByItsCoefficients
+oper monomialBPoly(a: B, term: Monomial) => BPoly:
+  coeffBPoly(monomialBPoly(a, term), term) = a;
+  (not (other_term = term)) -> coeffBPoly(monomialBPoly(a, term), other_term) = ZERO_B.
+  existence: aMonomialBPolyExists,
+  uniqueness: theMonomialBPolyIsDeterminedByItsCoefficients
+
+intheory addCoeffBPoly
+intheory mulBOneRight
+intheory mulBDistributesOverAddRight
+
+model BIsACommutativeRing {
+  ring.Ring: B
+  ring.ZERO: ZERO_B
+  ring.ONE: ONE_B
+  ring.add: addB
+  ring.mul: mulB
+  ring.neg: negB
+  ring.addIsAssociative <- addBIsAssociative
+  ring.addZeroLeft <- addBZeroLeft
+  ring.addNegLeft <- addBNegLeft
+  ring.addIsCommutative <- addBIsCommutative
+  ring.mulIsAssociative <- mulBIsAssociative
+  ring.mulOneLeft <- mulBOneLeft
+  ring.mulOneRight <- mulBOneRight
+  ring.mulDistributesOverAddLeft <- mulBDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulBDistributesOverAddRight
+  commutative.mulIsCommutative <- mulBIsCommutative
+}
+
+// -- BPoly: the polynomial carrier over B, the same statements as multivariate.b4m at B ----------
+model BPolyIsAccessed {
+  accessed.Sort: BPoly
+  accessed.Index: Monomial
+  accessed.Value: B
+  accessed.at: coeffBPoly
+  accessed.carrierExtensionality <- bPolyExtensionality
+}
+
+model BPolyIsMultivariate {
+  ring.Ring: B
+  ring.ZERO: ZERO_B
+  ring.ONE: ONE_B
+  ring.add: addB
+  ring.mul: mulB
+  ring.neg: negB
+  ring.addIsAssociative <- addBIsAssociative
+  ring.addZeroLeft <- addBZeroLeft
+  ring.addNegLeft <- addBNegLeft
+  ring.addIsCommutative <- addBIsCommutative
+  ring.mulIsAssociative <- mulBIsAssociative
+  ring.mulOneLeft <- mulBOneLeft
+  ring.mulOneRight <- mulBOneRight
+  ring.mulDistributesOverAddLeft <- mulBDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulBDistributesOverAddRight
+  commutative.mulIsCommutative <- mulBIsCommutative
+  multivariate.Poly: BPoly
+  multivariate.coeff: coeffBPoly
+  multivariate.isBoundedBy: isBoundedByBPoly
+  multivariate.ZERO <- ZERO_B_POLY
+  multivariate.add <- addBPoly
+  multivariate.neg <- negBPoly
+  multivariate.monomial <- monomialBPoly
+  multivariate.polyExtensionality <- bPolyExtensionality
+  multivariate.aPolynomialHasFinitelyManyMonomials <- aBPolyHasFinitelyManyMonomials
+  multivariate.theZeroPolynomialExists <- theZeroBPolyExists
+  multivariate.aSumPolynomialExists <- aSumBPolyExists
+  multivariate.aNegatedPolynomialExists <- aNegatedBPolyExists
+  multivariate.aMonomialPolynomialExists <- aMonomialBPolyExists
+}
+
+theorem mulBOneRight: forall a: B; mulB(a, ONE_B) = a
+proof
+  @commutes |
+    forall a, b: B; mulB(a, b) = mulB(b, a)
+    [by cite mulBIsCommutative]
+  @one-left |
+    forall a: B; mulB(ONE_B, a) = a
+    [by cite mulBOneLeft]
+  @generalize-a |
+    fix a: B {
+      @commuted |
+        mulB(a, ONE_B) = mulB(ONE_B, a)
+        [using specialize commutes(a, ONE_B)]
+      @one-left-at-a |
+        mulB(ONE_B, a) = a
+        [using specialize one-left(a)]
+      @conclusion-at-a |
+        mulB(a, ONE_B) = a
+        [using chain commuted one-left-at-a]
+    }
+  @conclusion |
+    forall a: B; mulB(a, ONE_B) = a
+    [by generalize generalize-a]
+qed
+
+theorem mulBDistributesOverAddRight:
+  forall a, b, c: B; mulB(addB(a, b), c) = addB(mulB(a, c), mulB(b, c))
+proof
+  @commutes |
+    forall a, b: B; mulB(a, b) = mulB(b, a)
+    [by cite mulBIsCommutative]
+  @distributes |
+    forall a, b, c: B; mulB(a, addB(b, c)) = addB(mulB(a, b), mulB(a, c))
+    [by cite mulBDistributesOverAddLeft]
+  @generalize-a |
+    fix a: B {
+      @generalize-b |
+        fix b: B {
+          @generalize-c |
+            fix c: B {
+              @swapped-sum |
+                mulB(addB(a, b), c) = mulB(c, addB(a, b))
+                [using specialize commutes(addB(a, b), c)]
+              @distributed |
+                mulB(c, addB(a, b)) = addB(mulB(c, a), mulB(c, b))
+                [using specialize distributes(c, a, b)]
+              @swapped-first |
+                mulB(c, a) = mulB(a, c)
+                [using specialize commutes(c, a)]
+              @swapped-second |
+                mulB(c, b) = mulB(b, c)
+                [using specialize commutes(c, b)]
+              @swapped-product |
+                mulB(addB(a, b), c) = addB(mulB(c, a), mulB(c, b))
+                [using chain swapped-sum distributed]
+              @first-swapped |
+                mulB(addB(a, b), c) = addB(mulB(a, c), mulB(c, b))
+                [by rewrite swapped-first swapped-product]
+              @conclusion-at-c |
+                mulB(addB(a, b), c) = addB(mulB(a, c), mulB(b, c))
+                [by rewrite swapped-second first-swapped]
+            }
+          @discharge-c |
+            forall c: B; mulB(addB(a, b), c) = addB(mulB(a, c), mulB(b, c))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: B; mulB(addB(a, b), c) = addB(mulB(a, c), mulB(b, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: B; mulB(addB(a, b), c) = addB(mulB(a, c), mulB(b, c))
+    [by generalize generalize-a]
+qed
+
+lemma theSumBPolyIsDeterminedByItsCoefficients:
+  forall p: BPoly; forall q: BPoly; forall r1, r2: BPoly;
+    (forall term: Monomial;
+       coeffBPoly(r1, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+    (forall term: Monomial;
+       coeffBPoly(r2, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: BPoly {
+      @generalize-q |
+        fix q: BPoly {
+          @conclusion-sum-is-determined |
+            forall r1, r2: BPoly;
+              (forall term: Monomial;
+                 coeffBPoly(r1, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+              (forall term: Monomial;
+                 coeffBPoly(r2, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+              r1 = r2
+            [using model(BPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+                (fun term: Monomial => addB(coeffBPoly(p, term), coeffBPoly(q, term))))]
+        }
+      @discharge-q |
+        forall q: BPoly; forall r1, r2: BPoly;
+          (forall term: Monomial;
+             coeffBPoly(r1, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+          (forall term: Monomial;
+             coeffBPoly(r2, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+          r1 = r2
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: BPoly; forall q: BPoly; forall r1, r2: BPoly;
+      (forall term: Monomial;
+         coeffBPoly(r1, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+      (forall term: Monomial;
+         coeffBPoly(r2, term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+lemma theNegationBPolyIsDeterminedByItsCoefficients:
+  forall p: BPoly; forall r1, r2: BPoly;
+    (forall term: Monomial; coeffBPoly(r1, term) = negB(coeffBPoly(p, term))) ->
+    (forall term: Monomial; coeffBPoly(r2, term) = negB(coeffBPoly(p, term))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: BPoly {
+      @conclusion-negation-is-determined |
+        forall r1, r2: BPoly;
+          (forall term: Monomial; coeffBPoly(r1, term) = negB(coeffBPoly(p, term))) ->
+          (forall term: Monomial; coeffBPoly(r2, term) = negB(coeffBPoly(p, term))) ->
+          r1 = r2
+        [using model(BPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+            (fun term: Monomial => negB(coeffBPoly(p, term))))]
+    }
+  @conclusion |
+    forall p: BPoly; forall r1, r2: BPoly;
+      (forall term: Monomial; coeffBPoly(r1, term) = negB(coeffBPoly(p, term))) ->
+      (forall term: Monomial; coeffBPoly(r2, term) = negB(coeffBPoly(p, term))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+lemma theMonomialBPolyIsDeterminedByItsCoefficients:
+  forall a: B; forall term: Monomial; forall r1, r2: BPoly;
+    (forall other_term: Monomial;
+       coeffBPoly(r1, term) = a and
+       ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)) ->
+    (forall other_term: Monomial;
+       coeffBPoly(r2, term) = a and
+       ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+    r1 = r2
+proof
+  @extensionality |
+    forall p, q: BPoly;
+      (forall other_term: Monomial; coeffBPoly(p, other_term) = coeffBPoly(q, other_term)) -> p = q
+    [by cite bPolyExtensionality]
+  @generalize-a |
+    fix a: B {
+      @generalize-term |
+        fix term: Monomial {
+          @generalize-r1 |
+            fix r1: BPoly {
+              @generalize-r2 |
+                fix r2: BPoly {
+                  @given-r1 |
+                    assume forall other_term: Monomial;
+                        coeffBPoly(r1, term) = a and
+                        ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B) {
+                      @given-r2 |
+                        assume forall other_term: Monomial;
+                            coeffBPoly(r2, term) = a and
+                            ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B) {
+                          @first-polynomial-is-specified |
+                            forall other_term: Monomial;
+                              coeffBPoly(r1, term) = a and
+                              ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)
+                            [by hypothesis given-r1]
+                          @second-polynomial-is-specified |
+                            forall other_term: Monomial;
+                              coeffBPoly(r2, term) = a and
+                              ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)
+                            [by hypothesis given-r2]
+                          @generalize-index |
+                            fix other_term: Monomial {
+                              @r1-here |
+                                coeffBPoly(r1, term) = a and
+                                ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)
+                                [using specialize first-polynomial-is-specified(other_term)]
+                              @r2-here |
+                                coeffBPoly(r2, term) = a and
+                                ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)
+                                [using specialize second-polynomial-is-specified(other_term)]
+                              @index-splits |
+                                other_term = term or (not (other_term = term))
+                                [using tautology]
+                              @when-at-term |
+                                assume other_term = term {
+                                  @is-term |
+                                    other_term = term
+                                    [by hypothesis when-at-term]
+                                  @r1-at-term |
+                                    coeffBPoly(r1, term) = a
+                                    [using tautology r1-here]
+                                  @r2-at-term |
+                                    coeffBPoly(r2, term) = a
+                                    [using tautology r2-here]
+                                  @r1-at-other-term |
+                                    coeffBPoly(r1, other_term) = a
+                                    [by rewrite is-term r1-at-term]
+                                  @r2-at-other-term |
+                                    coeffBPoly(r2, other_term) = a
+                                    [by rewrite is-term r2-at-term]
+                                  @r2-flipped |
+                                    a = coeffBPoly(r2, other_term)
+                                    [by symmetry r2-at-other-term]
+                                  @conclusion-when-at-term |
+                                    coeffBPoly(r1, other_term) = coeffBPoly(r2, other_term)
+                                    [using chain r1-at-other-term r2-flipped]
+                                }
+                              @when-away |
+                                assume not (other_term = term) {
+                                  @not-term |
+                                    not (other_term = term)
+                                    [by hypothesis when-away]
+                                  @r1-away |
+                                    (not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B
+                                    [using tautology r1-here]
+                                  @r2-away |
+                                    (not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B
+                                    [using tautology r2-here]
+                                  @r1-zero |
+                                    coeffBPoly(r1, other_term) = ZERO_B
+                                    [using tautology r1-away not-term]
+                                  @r2-zero |
+                                    coeffBPoly(r2, other_term) = ZERO_B
+                                    [using tautology r2-away not-term]
+                                  @r2-zero-flipped |
+                                    ZERO_B = coeffBPoly(r2, other_term)
+                                    [by symmetry r2-zero]
+                                  @conclusion-when-away |
+                                    coeffBPoly(r1, other_term) = coeffBPoly(r2, other_term)
+                                    [using chain r1-zero r2-zero-flipped]
+                                }
+                              @conclusion-the-polynomials-agree-at-index |
+                                coeffBPoly(r1, other_term) = coeffBPoly(r2, other_term)
+                                [by common_conclusion index-splits when-at-term when-away]
+                            }
+                          @agree-pointwise |
+                            forall other_term: Monomial;
+                              coeffBPoly(r1, other_term) = coeffBPoly(r2, other_term)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            r1 = r2
+                            [using specialize extensionality(r1, r2) agree-pointwise]
+                        }
+                      @conclusion-given-r2 |
+                        (forall other_term: Monomial;
+                           coeffBPoly(r2, term) = a and
+                           ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+                        r1 = r2
+                        [by discharge given-r2]
+                    }
+                  @conclusion-given-r1 |
+                    (forall other_term: Monomial;
+                       coeffBPoly(r1, term) = a and
+                       ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)) ->
+                    (forall other_term: Monomial;
+                       coeffBPoly(r2, term) = a and
+                       ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+                    r1 = r2
+                    [by discharge given-r1]
+                }
+              @discharge-r2 |
+                forall r2: BPoly;
+                  (forall other_term: Monomial;
+                     coeffBPoly(r1, term) = a and
+                     ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)) ->
+                  (forall other_term: Monomial;
+                     coeffBPoly(r2, term) = a and
+                     ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+                  r1 = r2
+                [by generalize generalize-r2]
+            }
+          @discharge-r1 |
+            forall r1, r2: BPoly;
+              (forall other_term: Monomial;
+                 coeffBPoly(r1, term) = a and
+                 ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)) ->
+              (forall other_term: Monomial;
+                 coeffBPoly(r2, term) = a and
+                 ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+              r1 = r2
+            [by generalize generalize-r1]
+        }
+      @discharge-term |
+        forall term: Monomial; forall r1, r2: BPoly;
+          (forall other_term: Monomial;
+             coeffBPoly(r1, term) = a and
+             ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)) ->
+          (forall other_term: Monomial;
+             coeffBPoly(r2, term) = a and
+             ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+          r1 = r2
+        [by generalize generalize-term]
+    }
+  @conclusion |
+    forall a: B; forall term: Monomial; forall r1, r2: BPoly;
+      (forall other_term: Monomial;
+         coeffBPoly(r1, term) = a and
+         ((not (other_term = term)) -> coeffBPoly(r1, other_term) = ZERO_B)) ->
+      (forall other_term: Monomial;
+         coeffBPoly(r2, term) = a and
+         ((not (other_term = term)) -> coeffBPoly(r2, other_term) = ZERO_B)) ->
+      r1 = r2
+    [by generalize generalize-a]
+qed
+
+lemma theZeroBPolyIsDeterminedByItsCoefficients:
+  forall r1, r2: BPoly;
+    (forall term: Monomial; coeffBPoly(r1, term) = ZERO_B) ->
+    (forall term: Monomial; coeffBPoly(r2, term) = ZERO_B) ->
+    r1 = r2
+proof
+  @conclusion |
+    forall r1, r2: BPoly;
+      (forall term: Monomial; coeffBPoly(r1, term) = ZERO_B) ->
+      (forall term: Monomial; coeffBPoly(r2, term) = ZERO_B) ->
+      r1 = r2
+    [using model(BPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+        (fun term: Monomial => ZERO_B))]
+qed
+
+theorem addCoeffBPoly:
+  forall p, q: BPoly; forall term: Monomial;
+    coeffBPoly(addBPoly(p, q), term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))
+proof
+  @conclusion |
+    forall p, q: BPoly; forall term: Monomial;
+      coeffBPoly(addBPoly(p, q), term) = addB(coeffBPoly(p, term), coeffBPoly(q, term))
+    [using model(BPolyIsMultivariate) multivariate.addCoeff]
+qed
