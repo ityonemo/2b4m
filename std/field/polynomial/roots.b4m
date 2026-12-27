@@ -7,6 +7,7 @@
 // the zero polynomial is divisible by every power, so it has no largest one.
 
 theory field_poly <<< "std/field/polynomial.b4m"
+theory zero_count <<< "std/field/polynomial/zero-count.b4m"
 theory peano <<< "std/peano.b4m"
 
 sort Field = field_poly.Field
@@ -20,6 +21,8 @@ oper monomial = field_poly.monomial
 
 const ZERO_NAT = peano.ZERO
 
+oper add = field_poly.add
+oper neg = field_poly.neg
 oper mul = field_poly.mul
 oper degree = field_poly.degree
 oper prevNat = peano.prev
@@ -31,6 +34,7 @@ oper addNat = peano.add
 macro dividesPoly(divisor, p) = (exists witness_cofactor: Poly; p = mul(witness_cofactor, divisor))
 
 pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred isZeroOf = field_poly.isZeroOf
 pred lessThanNat = peano.lessThan
 pred lessOrEqualNat = peano.lessOrEqual
 
@@ -64,6 +68,8 @@ oper rootMultiplicity(p: Poly, root: Field) => Nat requires p != ZERO_POLY:
 
 intheory aRootMultiplicityIsUnique
 intheory aRootMultiplicityExists
+intheory aLinearFactorRaisesTheMultiplicityByOne
+intheory aLinearFactorAtAnotherRootKeepsTheMultiplicity
 
 lemma linearPowerIsGrounded:
   forall k: Nat; forall root: Field; k != ZERO_NAT -> linearPowerGrounded(k)
@@ -120,6 +126,17 @@ fact aSummandIsAtMostTheSumNat = peano.aSummandIsAtMostTheSum
 fact addSuccLeftNat = peano.addSuccLeft
 fact succNotZeroNat = peano.succNotZero
 fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact aZeroPeelsOffALinearFactor = zero_count.aZeroPeelsOffALinearFactor
+fact anotherZeroIsAZeroOfTheCofactor = zero_count.anotherZeroIsAZeroOfTheCofactor
+fact aNonzeroConstantHasNoZeros = zero_count.aNonzeroConstantHasNoZeros
+fact degreeBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
+fact theProductVanishesAtTheRoot = field_poly.theProductVanishesAtTheRoot
+fact mulDistributesOverAddRight = field_poly.mulDistributesOverAddRight
+fact mulNegLeft = field_poly.mulNegLeft
+fact addNegRight = field_poly.addNegRight
+fact addZeroLeft = field_poly.addZeroLeft
+fact aDifferenceRecoversItsMinuend = field_poly.aDifferenceRecoversItsMinuend
 
 // The recursion arms, read at the successor.
 lemma aLinearPowerAtTheSuccessorMultipliesByTheFactor:
@@ -1347,4 +1364,913 @@ proof
     forall p: Poly; forall root: Field;
       p != ZERO_POLY -> exists m: Nat; hasRootMultiplicity(p, root, m)
     [by generalize generalize-p]
+qed
+
+// A nonzero factor cancels from both sides of an equation: the difference of the two cofactors
+// multiplies it to zero, and a product of nonzeros is nonzero.
+lemma aNonzeroFactorCancels: forall p, q, r: Poly; r != ZERO_POLY -> mul(p, r) = mul(q, r) -> p = q
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-r |
+            fix r: Poly {
+              @given-r-is-nonzero |
+                assume r != ZERO_POLY {
+                  @r-is-nonzero |
+                    r != ZERO_POLY
+                    [by hypothesis given-r-is-nonzero]
+                  @given-the-products-agree |
+                    assume mul(p, r) = mul(q, r) {
+                      @the-products-agree |
+                        mul(p, r) = mul(q, r)
+                        [by hypothesis given-the-products-agree]
+                      @the-difference-distributes |
+                        mul(add(p, neg(q)), r) = add(mul(p, r), mul(neg(q), r))
+                        [using specialize mulDistributesOverAddRight(p, neg(q), r)]
+                      @the-negation-comes-out |
+                        mul(neg(q), r) = neg(mul(q, r))
+                        [using specialize mulNegLeft(q, r)]
+                      @a-product-cancels-its-negation |
+                        add(mul(q, r), neg(mul(q, r))) = ZERO_POLY
+                        [using specialize addNegRight(mul(q, r))]
+                      @the-difference-times-r-is-zero |
+                        mul(add(p, neg(q)), r) = ZERO_POLY
+                        [using simplify the-difference-distributes the-negation-comes-out
+                          the-products-agree a-product-cancels-its-negation]
+                      @given-the-difference-is-nonzero |
+                        assume add(p, neg(q)) != ZERO_POLY {
+                          @the-difference-is-nonzero |
+                            add(p, neg(q)) != ZERO_POLY
+                            [by hypothesis given-the-difference-is-nonzero]
+                          @conclusion-the-product-is-nonzero |
+                            mul(add(p, neg(q)), r) != ZERO_POLY
+                            [using specialize aProductOfNonzerosIsNonzero(add(p, neg(q)), r)
+                              the-difference-is-nonzero r-is-nonzero]
+                        }
+                      @the-difference-is-not-nonzero |
+                        not (add(p, neg(q)) != ZERO_POLY)
+                        [by contradiction given-the-difference-is-nonzero
+                          the-difference-times-r-is-zero conclusion-the-product-is-nonzero]
+                      @the-difference-is-zero |
+                        add(p, neg(q)) = ZERO_POLY
+                        [by double_negation the-difference-is-not-nonzero]
+                      @x-is-the-difference-plus-y |
+                        p = add(ZERO_POLY, q)
+                        [using specialize aDifferenceRecoversItsMinuend(p, q, ZERO_POLY)
+                          the-difference-is-zero]
+                      @zero-plus-y |
+                        add(ZERO_POLY, q) = q
+                        [using specialize addZeroLeft(q)]
+                      @conclusion-x-equals-y |
+                        p = q
+                        [using simplify x-is-the-difference-plus-y zero-plus-y]
+                    }
+                  @the-products-agree-implies-the-cofactors-agree |
+                    mul(p, r) = mul(q, r) -> p = q
+                    [by discharge given-the-products-agree]
+                }
+              @r-is-nonzero-implies-cancellation |
+                r != ZERO_POLY -> mul(p, r) = mul(q, r) -> p = q
+                [by discharge given-r-is-nonzero]
+            }
+          @discharge-r |
+            forall r: Poly; r != ZERO_POLY -> mul(p, r) = mul(q, r) -> p = q
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: Poly; r != ZERO_POLY -> mul(p, r) = mul(q, r) -> p = q
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: Poly; r != ZERO_POLY -> mul(p, r) = mul(q, r) -> p = q
+    [by generalize generalize-p]
+qed
+
+// A zero of a nonzero polynomial peels off a linear factor: the polynomial is not constant,
+// so its degree is a successor, and the zero count of the polynomial supplies the factor.
+lemma aZeroOfANonzeroPolynomialGivesALinearFactor:
+  forall p: Poly; forall root: Field;
+    p != ZERO_POLY -> isZeroOf(root, p) -> dividesPoly(linear(root), p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-root |
+        fix root: Field {
+          @given-p-is-nonzero |
+            assume p != ZERO_POLY {
+              @p-is-nonzero |
+                p != ZERO_POLY
+                [by hypothesis given-p-is-nonzero]
+              @given-root-is-a-zero |
+                assume isZeroOf(root, p) {
+                  @root-is-a-zero |
+                    isZeroOf(root, p)
+                    [by hypothesis given-root-is-a-zero]
+                  @the-degree-bound |
+                    hasDegreeAtMost(p, degree(p))
+                    [using specialize degreeBoundsTheCoefficients(p) p-is-nonzero]
+                  @the-degree-is-zero-or-a-successor |
+                    degree(p) = ZERO_NAT or (exists k: Nat; degree(p) = succNat(k))
+                    [using specialize zeroOrSuccNat(degree(p))]
+                  @conclusion-the-factor-exists |
+                    dividesPoly(linear(root), p)
+                    case the-degree-is-zero-or-a-successor {
+                      @when-the-degree-is-zero |
+                        assume degree(p) = ZERO_NAT {
+                          @the-degree-is-zero |
+                            degree(p) = ZERO_NAT
+                            [by hypothesis when-the-degree-is-zero]
+                          @p-is-constant |
+                            hasDegreeAtMost(p, ZERO_NAT)
+                            [by rewrite the-degree-is-zero the-degree-bound]
+                          @a-constant-has-no-zeros |
+                            not isZeroOf(root, p)
+                            [using specialize aNonzeroConstantHasNoZeros(p, root) p-is-nonzero
+                              p-is-constant]
+                          @conclusion-impossible-constant |
+                            dividesPoly(linear(root), p)
+                            [by ex_falso root-is-a-zero a-constant-has-no-zeros]
+                        }
+                      @when-the-degree-is-a-successor |
+                        assume exists k: Nat; degree(p) = succNat(k) {
+                          @the-degree-is-a-successor-exists |
+                            exists k: Nat; degree(p) = succNat(k)
+                            [by hypothesis when-the-degree-is-a-successor]
+                          @with-witness-k |
+                            unpack k: Nat from the-degree-is-a-successor-exists {
+                              @the-degree-is-the-successor-of-k |
+                                degree(p) = succNat(k)
+                                [by hypothesis with-witness-k]
+                              @the-bound-at-the-successor |
+                                hasDegreeAtMost(p, succNat(k))
+                                [by rewrite the-degree-is-the-successor-of-k the-degree-bound]
+                              @the-cofactor-exists |
+                                exists q: Poly;
+                                  q != ZERO_POLY and
+                                  hasDegreeAtMost(q, k) and
+                                  p = mul(linear(root), q)
+                                [using specialize aZeroPeelsOffALinearFactor(p, root, k)
+                                  p-is-nonzero the-bound-at-the-successor root-is-a-zero]
+                              @with-cofactor-q |
+                                unpack q: Poly from the-cofactor-exists {
+                                  @the-cofactor-facts |
+                                    q != ZERO_POLY and
+                                    hasDegreeAtMost(q, k) and
+                                    p = mul(linear(root), q)
+                                    [by hypothesis with-cofactor-q]
+                                  @p-is-the-linear-times-q |
+                                    p = mul(linear(root), q)
+                                    [using tautology the-cofactor-facts]
+                                  @the-product-commutes |
+                                    mul(linear(root), q) = mul(q, linear(root))
+                                    [using specialize mulIsCommutative(linear(root), q)]
+                                  @p-is-q-times-the-linear |
+                                    p = mul(q, linear(root))
+                                    [using simplify p-is-the-linear-times-q the-product-commutes]
+                                  @conclusion-the-linear-divides |
+                                    dividesPoly(linear(root), p)
+                                    [by witness(q) p-is-q-times-the-linear]
+                                }
+                              @conclusion-the-linear-divides-from-q |
+                                dividesPoly(linear(root), p)
+                                [by unpacked with-cofactor-q]
+                            }
+                          @conclusion-the-linear-divides-after-k |
+                            dividesPoly(linear(root), p)
+                            [by unpacked with-witness-k]
+                        }
+                    }
+                }
+              @root-is-a-zero-implies-the-factor |
+                isZeroOf(root, p) -> dividesPoly(linear(root), p)
+                [by discharge given-root-is-a-zero]
+            }
+          @p-is-nonzero-implies-the-rest |
+            p != ZERO_POLY -> isZeroOf(root, p) -> dividesPoly(linear(root), p)
+            [by discharge given-p-is-nonzero]
+        }
+      @discharge-root |
+        forall root: Field; p != ZERO_POLY -> isZeroOf(root, p) -> dividesPoly(linear(root), p)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall p: Poly; forall root: Field;
+      p != ZERO_POLY -> isZeroOf(root, p) -> dividesPoly(linear(root), p)
+    [by generalize generalize-p]
+qed
+
+// A nonzero polynomial divisible by the linear factor vanishes at the root.
+lemma aLinearFactorOfANonzeroPolynomialGivesAZero:
+  forall p: Poly; forall root: Field;
+    p != ZERO_POLY -> dividesPoly(linear(root), p) -> isZeroOf(root, p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-root |
+        fix root: Field {
+          @given-p-is-nonzero |
+            assume p != ZERO_POLY {
+              @p-is-nonzero |
+                p != ZERO_POLY
+                [by hypothesis given-p-is-nonzero]
+              @given-the-linear-divides |
+                assume dividesPoly(linear(root), p) {
+                  @a-cofactor-of-the-linear-exists |
+                    dividesPoly(linear(root), p)
+                    [by hypothesis given-the-linear-divides]
+                  @with-witness-cofactor |
+                    unpack cofactor: Poly from a-cofactor-of-the-linear-exists {
+                      @p-is-the-product |
+                        p = mul(cofactor, linear(root))
+                        [by hypothesis with-witness-cofactor]
+                      @given-the-cofactor-is-zero |
+                        assume cofactor = ZERO_POLY {
+                          @the-cofactor-is-zero |
+                            cofactor = ZERO_POLY
+                            [by hypothesis given-the-cofactor-is-zero]
+                          @zero-times-the-linear |
+                            mul(ZERO_POLY, linear(root)) = ZERO_POLY
+                            [using specialize mulZeroLeft(linear(root))]
+                          @conclusion-p-is-zero |
+                            p = ZERO_POLY
+                            [using simplify p-is-the-product the-cofactor-is-zero
+                              zero-times-the-linear]
+                        }
+                      @the-cofactor-is-nonzero |
+                        cofactor != ZERO_POLY
+                        [by contradiction given-the-cofactor-is-zero conclusion-p-is-zero
+                          p-is-nonzero]
+                      @the-product-commutes |
+                        mul(linear(root), cofactor) = mul(cofactor, linear(root))
+                        [using specialize mulIsCommutative(linear(root), cofactor)]
+                      @the-product-vanishes |
+                        isZeroOf(root, mul(linear(root), cofactor))
+                        [using specialize theProductVanishesAtTheRoot(cofactor, root)
+                          the-cofactor-is-nonzero]
+                      @the-commuted-product-vanishes |
+                        isZeroOf(root, mul(cofactor, linear(root)))
+                        [by rewrite the-product-commutes the-product-vanishes]
+                      @conclusion-root-is-a-zero |
+                        isZeroOf(root, p)
+                        [by rewrite p-is-the-product the-commuted-product-vanishes]
+                    }
+                  @conclusion-root-is-a-zero-after-unpacking |
+                    isZeroOf(root, p)
+                    [by unpacked with-witness-cofactor]
+                }
+              @the-linear-divides-implies-a-zero |
+                dividesPoly(linear(root), p) -> isZeroOf(root, p)
+                [by discharge given-the-linear-divides]
+            }
+          @p-is-nonzero-implies-the-rest |
+            p != ZERO_POLY -> dividesPoly(linear(root), p) -> isZeroOf(root, p)
+            [by discharge given-p-is-nonzero]
+        }
+      @discharge-root |
+        forall root: Field; p != ZERO_POLY -> dividesPoly(linear(root), p) -> isZeroOf(root, p)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall p: Poly; forall root: Field;
+      p != ZERO_POLY -> dividesPoly(linear(root), p) -> isZeroOf(root, p)
+    [by generalize generalize-p]
+qed
+
+// The two halves of a multiplicity.
+lemma aMultiplicityIsAnExponentThatDivides:
+  forall p: Poly; forall root: Field; forall m: Nat;
+    hasRootMultiplicity(p, root, m) -> dividesPoly(linearPower(m, root), p)
+proof
+  @the-multiplicity-unfolds |
+    forall p: Poly; forall root: Field; forall m: Nat;
+      hasRootMultiplicity(p, root, m) iff
+      (dividesPoly(linearPower(m, root), p) and (not dividesPoly(linearPower(succNat(m), root), p)))
+    [by definition hasRootMultiplicity]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-root |
+        fix root: Field {
+          @generalize-m |
+            fix m: Nat {
+              @the-multiplicity-at-m |
+                hasRootMultiplicity(p, root, m) iff
+                (dividesPoly(linearPower(m, root), p) and
+                 (not dividesPoly(linearPower(succNat(m), root), p)))
+                [using specialize the-multiplicity-unfolds(p, root, m)]
+              @conclusion-the-power-divides |
+                hasRootMultiplicity(p, root, m) -> dividesPoly(linearPower(m, root), p)
+                [using tautology the-multiplicity-at-m]
+            }
+          @discharge-m |
+            forall m: Nat; hasRootMultiplicity(p, root, m) -> dividesPoly(linearPower(m, root), p)
+            [by generalize generalize-m]
+        }
+      @discharge-root |
+        forall root: Field; forall m: Nat;
+          hasRootMultiplicity(p, root, m) -> dividesPoly(linearPower(m, root), p)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall p: Poly; forall root: Field; forall m: Nat;
+      hasRootMultiplicity(p, root, m) -> dividesPoly(linearPower(m, root), p)
+    [by generalize generalize-p]
+qed
+
+lemma aMultiplicityIsAnExponentWhoseSuccessorDoesNotDivide:
+  forall p: Poly; forall root: Field; forall m: Nat;
+    hasRootMultiplicity(p, root, m) -> (not dividesPoly(linearPower(succNat(m), root), p))
+proof
+  @the-multiplicity-unfolds |
+    forall p: Poly; forall root: Field; forall m: Nat;
+      hasRootMultiplicity(p, root, m) iff
+      (dividesPoly(linearPower(m, root), p) and (not dividesPoly(linearPower(succNat(m), root), p)))
+    [by definition hasRootMultiplicity]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-root |
+        fix root: Field {
+          @generalize-m |
+            fix m: Nat {
+              @the-multiplicity-at-m |
+                hasRootMultiplicity(p, root, m) iff
+                (dividesPoly(linearPower(m, root), p) and
+                 (not dividesPoly(linearPower(succNat(m), root), p)))
+                [using specialize the-multiplicity-unfolds(p, root, m)]
+              @conclusion-the-successor-power-does-not-divide |
+                hasRootMultiplicity(p, root, m) ->
+                (not dividesPoly(linearPower(succNat(m), root), p))
+                [using tautology the-multiplicity-at-m]
+            }
+          @discharge-m |
+            forall m: Nat;
+              hasRootMultiplicity(p, root, m) -> (not dividesPoly(linearPower(succNat(m), root), p))
+            [by generalize generalize-m]
+        }
+      @discharge-root |
+        forall root: Field; forall m: Nat;
+          hasRootMultiplicity(p, root, m) -> (not dividesPoly(linearPower(succNat(m), root), p))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall p: Poly; forall root: Field; forall m: Nat;
+      hasRootMultiplicity(p, root, m) -> (not dividesPoly(linearPower(succNat(m), root), p))
+    [by generalize generalize-p]
+qed
+
+// Multiplying by the linear factor raises the multiplicity at its root by one: a cofactor of the
+// power gives one of the next power, and a cofactor of the power after that would, with the
+// factor cancelled, make the next power divide the original polynomial.
+theorem aLinearFactorRaisesTheMultiplicityByOne:
+  forall q: Poly; forall root: Field; forall m: Nat;
+    hasRootMultiplicity(q, root, m) -> hasRootMultiplicity(mul(linear(root), q), root, succNat(m))
+proof
+  @generalize-q |
+    fix q: Poly {
+      @generalize-root |
+        fix root: Field {
+          @generalize-m |
+            fix m: Nat {
+              @given-m-is-a-multiplicity |
+                assume hasRootMultiplicity(q, root, m) {
+                  @m-is-a-multiplicity |
+                    hasRootMultiplicity(q, root, m)
+                    [by hypothesis given-m-is-a-multiplicity]
+                  @a-cofactor-of-the-power-exists |
+                    dividesPoly(linearPower(m, root), q)
+                    [using specialize aMultiplicityIsAnExponentThatDivides(q, root, m)
+                      m-is-a-multiplicity]
+                  @the-successor-power-does-not-divide |
+                    (not dividesPoly(linearPower(succNat(m), root), q))
+                    [using specialize aMultiplicityIsAnExponentWhoseSuccessorDoesNotDivide(q, root,
+                      m) m-is-a-multiplicity]
+                  @the-linear-factor-is-nonzero |
+                    linear(root) != ZERO_POLY
+                    [using specialize theLinearPolynomialIsNonzero(root)]
+                  @the-successor-power |
+                    linearPower(succNat(m), root) = mul(linearPower(m, root), linear(root))
+                    [using specialize aLinearPowerAtTheSuccessorMultipliesByTheFactor(root, m)]
+                  @the-second-successor-power |
+                    linearPower(succNat(succNat(m)), root) =
+                      mul(linearPower(succNat(m), root), linear(root))
+                    [using specialize aLinearPowerAtTheSuccessorMultipliesByTheFactor(root,
+                      succNat(m))]
+                  @with-witness-cofactor |
+                    unpack cofactor: Poly from a-cofactor-of-the-power-exists {
+                      @q-is-the-cofactor-times-the-power |
+                        q = mul(cofactor, linearPower(m, root))
+                        [by hypothesis with-witness-cofactor]
+                      @the-factor-moves-inside |
+                        mul(linear(root), mul(cofactor, linearPower(m, root))) =
+                          mul(cofactor, mul(linearPower(m, root), linear(root)))
+                        [using assoc_commut]
+                      @the-product-is-the-cofactor-times-the-next-power |
+                        mul(linear(root), q) = mul(cofactor, linearPower(succNat(m), root))
+                        [using simplify q-is-the-cofactor-times-the-power the-successor-power
+                          the-factor-moves-inside]
+                      @conclusion-the-next-power-divides |
+                        dividesPoly(linearPower(succNat(m), root), mul(linear(root), q))
+                        [by witness(cofactor) the-product-is-the-cofactor-times-the-next-power]
+                    }
+                  @the-next-power-divides-the-product |
+                    dividesPoly(linearPower(succNat(m), root), mul(linear(root), q))
+                    [by unpacked with-witness-cofactor]
+                  @given-the-power-after-divides |
+                    assume dividesPoly(linearPower(succNat(succNat(m)), root),
+                        mul(linear(root), q)) {
+                      @a-cofactor-of-the-power-after-exists |
+                        dividesPoly(linearPower(succNat(succNat(m)), root), mul(linear(root), q))
+                        [by hypothesis given-the-power-after-divides]
+                      @with-witness-second-cofactor |
+                        unpack second_cofactor: Poly from a-cofactor-of-the-power-after-exists {
+                          @the-product-is-the-second-cofactor-times-the-power-after |
+                            mul(linear(root), q) =
+                              mul(second_cofactor, linearPower(succNat(succNat(m)), root))
+                            [by hypothesis with-witness-second-cofactor]
+                          @the-factor-moves-outside |
+                            mul(second_cofactor, mul(linearPower(succNat(m), root), linear(root))) =
+                              mul(mul(second_cofactor, linearPower(succNat(m), root)), linear(root))
+                            [using assoc_commut]
+                          @the-product-commutes-on-the-other-side |
+                            mul(q, linear(root)) = mul(linear(root), q)
+                            [using specialize mulIsCommutative(q, linear(root))]
+                          @the-second-power-is-unfolded |
+                            mul(second_cofactor, linearPower(succNat(succNat(m)), root)) =
+                              mul(second_cofactor, mul(linearPower(succNat(m), root), linear(root)))
+                            [using simplify the-second-successor-power]
+                          @the-product-with-the-factor-on-the-right |
+                            mul(q, linear(root)) =
+                              mul(mul(second_cofactor, linearPower(succNat(m), root)), linear(root))
+                            [using chain the-product-commutes-on-the-other-side
+                              the-product-is-the-second-cofactor-times-the-power-after
+                              the-second-power-is-unfolded the-factor-moves-outside]
+                          @the-cofactors-agree |
+                            q = mul(second_cofactor, linearPower(succNat(m), root))
+                            [using specialize aNonzeroFactorCancels(q,
+                              mul(second_cofactor, linearPower(succNat(m), root)), linear(root))
+                              the-linear-factor-is-nonzero the-product-with-the-factor-on-the-right]
+                          @conclusion-the-next-power-divides-q |
+                            dividesPoly(linearPower(succNat(m), root), q)
+                            [by witness(second_cofactor) the-cofactors-agree]
+                        }
+                      @conclusion-the-next-power-divides-q-unpacked |
+                        dividesPoly(linearPower(succNat(m), root), q)
+                        [by unpacked with-witness-second-cofactor]
+                    }
+                  @the-power-after-does-not-divide |
+                    (not dividesPoly(linearPower(succNat(succNat(m)), root), mul(linear(root), q)))
+                    [by contradiction given-the-power-after-divides
+                      conclusion-the-next-power-divides-q-unpacked
+                      the-successor-power-does-not-divide]
+                  @conclusion-the-multiplicity-rises |
+                    hasRootMultiplicity(mul(linear(root), q), root, succNat(m))
+                    [using specialize anExponentThatStopsDividingIsAMultiplicity(
+                      mul(linear(root), q), root, succNat(m)) the-next-power-divides-the-product
+                      the-power-after-does-not-divide]
+                }
+              @m-is-a-multiplicity-implies-the-raised-multiplicity |
+                hasRootMultiplicity(q, root, m) ->
+                hasRootMultiplicity(mul(linear(root), q), root, succNat(m))
+                [by discharge given-m-is-a-multiplicity]
+            }
+          @discharge-m |
+            forall m: Nat;
+              hasRootMultiplicity(q, root, m) ->
+              hasRootMultiplicity(mul(linear(root), q), root, succNat(m))
+            [by generalize generalize-m]
+        }
+      @discharge-root |
+        forall root: Field; forall m: Nat;
+          hasRootMultiplicity(q, root, m) ->
+          hasRootMultiplicity(mul(linear(root), q), root, succNat(m))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall q: Poly; forall root: Field; forall m: Nat;
+      hasRootMultiplicity(q, root, m) -> hasRootMultiplicity(mul(linear(root), q), root, succNat(m))
+    [by generalize generalize-q]
+qed
+
+// A power of the linear factor at one root that divides the product of the linear factor at
+// another root with q divides q. By induction on the exponent: the power one lower divides q by the
+// hypothesis, the leftover relation puts the root at the product of the other factor with the
+// cofactor, and the root is not a zero of the other factor, so it is a zero of the cofactor.
+lemma aPowerOfALinearFactorThatDividesAProductWithAnotherLinearFactorDividesTheCofactor:
+  forall q: Poly; forall root, other_root: Field;
+    q != ZERO_POLY ->
+    root != other_root ->
+    (forall k: Nat;
+       dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+       dividesPoly(linearPower(k, root), q))
+proof
+  @the-zeroth-power |
+    forall root: Field; linearPower(ZERO_NAT, root) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearPower]
+  @generalize-q |
+    fix q: Poly {
+      @generalize-root |
+        fix root: Field {
+          @generalize-other-root |
+            fix other_root: Field {
+              @given-q-is-nonzero |
+                assume q != ZERO_POLY {
+                  @q-is-nonzero |
+                    q != ZERO_POLY
+                    [by hypothesis given-q-is-nonzero]
+                  @given-the-roots-differ |
+                    assume root != other_root {
+                      @the-roots-differ |
+                        root != other_root
+                        [by hypothesis given-the-roots-differ]
+                      @the-zeroth-power-at-root |
+                        linearPower(ZERO_NAT, root) = monomial(ONE_FIELD, ZERO_NAT)
+                        [using specialize the-zeroth-power(root)]
+                      @the-unit-is-the-identity |
+                        mul(monomial(ONE_FIELD, ZERO_NAT), q) = q
+                        [using specialize theOneMonomialIsTheIdentity(q)]
+                      @the-product-with-the-unit-commutes |
+                        mul(q, monomial(ONE_FIELD, ZERO_NAT)) =
+                          mul(monomial(ONE_FIELD, ZERO_NAT), q)
+                        [using specialize mulIsCommutative(q, monomial(ONE_FIELD, ZERO_NAT))]
+                      @q-is-q-times-the-zeroth-power |
+                        q = mul(q, linearPower(ZERO_NAT, root))
+                        [using simplify the-zeroth-power-at-root the-unit-is-the-identity
+                          the-product-with-the-unit-commutes]
+                      @the-zeroth-power-divides-q |
+                        dividesPoly(linearPower(ZERO_NAT, root), q)
+                        [by witness(q) q-is-q-times-the-zeroth-power]
+                      @base-case |
+                        dividesPoly(linearPower(ZERO_NAT, root), mul(linear(other_root), q)) ->
+                        dividesPoly(linearPower(ZERO_NAT, root), q)
+                        [using tautology the-zeroth-power-divides-q]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                              dividesPoly(linearPower(k, root), q) {
+                              @inductive-hypothesis |
+                                dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                                dividesPoly(linearPower(k, root), q)
+                                [by hypothesis given-inductive-hypothesis]
+                              @given-the-next-power-divides |
+                                assume dividesPoly(linearPower(succNat(k), root),
+                                    mul(linear(other_root), q)) {
+                                  @a-cofactor-of-the-next-power-exists |
+                                    dividesPoly(linearPower(succNat(k), root),
+                                      mul(linear(other_root), q))
+                                    [by hypothesis given-the-next-power-divides]
+                                  @the-next-power |
+                                    linearPower(succNat(k), root) =
+                                      mul(linearPower(k, root), linear(root))
+                                    [using specialize aLinearPowerAtTheSuccessorMultipliesByTheFactor(
+                                      root, k)]
+                                  @the-power-facts |
+                                    linearPower(k, root) != ZERO_POLY and
+                                    degree(linearPower(k, root)) = k
+                                    [using specialize aLinearPowerIsNonzeroAndHasTheExponentAsItsDegree(
+                                      root, k)]
+                                  @the-power-is-nonzero |
+                                    linearPower(k, root) != ZERO_POLY
+                                    [using tautology the-power-facts]
+                                  @with-witness-outer-cofactor |
+                                    unpack outer_cofactor: Poly from a-cofactor-of-the-next-power-exists {
+                                      @the-product-is-e-times-the-next-power |
+                                        mul(linear(other_root), q) =
+                                          mul(outer_cofactor, linearPower(succNat(k), root))
+                                        [by hypothesis with-witness-outer-cofactor]
+                                      @the-next-power-is-unfolded |
+                                        mul(outer_cofactor, linearPower(succNat(k), root)) =
+                                          mul(outer_cofactor, mul(linearPower(k, root), linear(root)))
+                                        [using simplify the-next-power]
+                                      @the-factor-moves-to-the-cofactor |
+                                        mul(outer_cofactor,
+                                          mul(linearPower(k, root), linear(root))) =
+                                          mul(mul(outer_cofactor, linear(root)), linearPower(k, root))
+                                        [using assoc_commut]
+                                      @the-product-is-the-shifted-cofactor-times-the-power |
+                                        mul(linear(other_root), q) =
+                                          mul(mul(outer_cofactor, linear(root)), linearPower(k, root))
+                                        [using chain the-product-is-e-times-the-next-power
+                                          the-next-power-is-unfolded the-factor-moves-to-the-cofactor]
+                                      @the-power-divides-the-product |
+                                        dividesPoly(linearPower(k, root),
+                                          mul(linear(other_root), q))
+                                        [by witness(mul(outer_cofactor, linear(root)))
+                                          the-product-is-the-shifted-cofactor-times-the-power]
+                                      @a-cofactor-of-the-power-for-q-exists |
+                                        dividesPoly(linearPower(k, root), q)
+                                        [using specialize inductive-hypothesis
+                                          the-power-divides-the-product]
+                                      @with-witness-inner-cofactor |
+                                        unpack inner_cofactor: Poly from a-cofactor-of-the-power-for-q-exists {
+                                          @q-is-d-times-the-power |
+                                            q = mul(inner_cofactor, linearPower(k, root))
+                                            [by hypothesis with-witness-inner-cofactor]
+                                          @given-d-is-zero |
+                                            assume inner_cofactor = ZERO_POLY {
+                                              @d-is-zero |
+                                                inner_cofactor = ZERO_POLY
+                                                [by hypothesis given-d-is-zero]
+                                              @zero-times-the-power |
+                                                mul(ZERO_POLY, linearPower(k, root)) = ZERO_POLY
+                                                [using specialize mulZeroLeft(linearPower(k, root))]
+                                              @conclusion-q-is-zero |
+                                                q = ZERO_POLY
+                                                [using simplify q-is-d-times-the-power d-is-zero
+                                                  zero-times-the-power]
+                                            }
+                                          @d-is-nonzero |
+                                            inner_cofactor != ZERO_POLY
+                                            [by contradiction given-d-is-zero conclusion-q-is-zero
+                                              q-is-nonzero]
+                                          @the-factor-moves-inside |
+                                            mul(linear(other_root),
+                                              mul(inner_cofactor, linearPower(k, root))) =
+                                              mul(mul(linear(other_root), inner_cofactor),
+                                                linearPower(k, root))
+                                            [using assoc_commut]
+                                          @the-product-in-terms-of-q |
+                                            mul(linear(other_root), q) =
+                                              mul(mul(linear(other_root), inner_cofactor),
+                                                linearPower(k, root))
+                                            [using simplify q-is-d-times-the-power
+                                              the-factor-moves-inside]
+                                          @the-two-cofactor-products-agree |
+                                            mul(mul(linear(other_root), inner_cofactor),
+                                              linearPower(k, root)) =
+                                              mul(mul(outer_cofactor, linear(root)), linearPower(k, root))
+                                            [using chain the-product-in-terms-of-q
+                                              the-product-is-the-shifted-cofactor-times-the-power]
+                                          @the-cofactors-agree |
+                                            mul(linear(other_root), inner_cofactor) =
+                                              mul(outer_cofactor, linear(root))
+                                            [using specialize aNonzeroFactorCancels(
+                                              mul(linear(other_root), inner_cofactor),
+                                              mul(outer_cofactor, linear(root)), linearPower(k, root))
+                                              the-power-is-nonzero the-two-cofactor-products-agree]
+                                          @the-other-linear-is-nonzero |
+                                            linear(other_root) != ZERO_POLY
+                                            [using specialize theLinearPolynomialIsNonzero(other_root)]
+                                          @the-product-is-nonzero |
+                                            mul(linear(other_root), inner_cofactor) != ZERO_POLY
+                                            [using specialize aProductOfNonzerosIsNonzero(
+                                              linear(other_root), inner_cofactor)
+                                              the-other-linear-is-nonzero d-is-nonzero]
+                                          @the-linear-divides-the-product |
+                                            dividesPoly(linear(root),
+                                              mul(linear(other_root), inner_cofactor))
+                                            [by witness(outer_cofactor) the-cofactors-agree]
+                                          @root-is-a-zero-of-the-product |
+                                            isZeroOf(root, mul(linear(other_root), inner_cofactor))
+                                            [using specialize aLinearFactorOfANonzeroPolynomialGivesAZero(
+                                              mul(linear(other_root), inner_cofactor), root)
+                                              the-product-is-nonzero the-linear-divides-the-product]
+                                          @root-is-a-zero-of-d |
+                                            isZeroOf(root, inner_cofactor)
+                                            [using specialize anotherZeroIsAZeroOfTheCofactor(
+                                              inner_cofactor, other_root, root) d-is-nonzero
+                                              the-roots-differ root-is-a-zero-of-the-product]
+                                          @a-cofactor-of-the-linear-for-d-exists |
+                                            dividesPoly(linear(root), inner_cofactor)
+                                            [using specialize aZeroOfANonzeroPolynomialGivesALinearFactor(
+                                              inner_cofactor, root) d-is-nonzero root-is-a-zero-of-d]
+                                          @with-witness-linear-cofactor |
+                                            unpack linear_cofactor: Poly from a-cofactor-of-the-linear-for-d-exists {
+                                              @d-is-f-times-the-linear |
+                                                inner_cofactor = mul(linear_cofactor, linear(root))
+                                                [by hypothesis with-witness-linear-cofactor]
+                                              @the-factors-regroup |
+                                                mul(mul(linear_cofactor, linear(root)),
+                                                  linearPower(k, root)) =
+                                                  mul(linear_cofactor,
+                                                    mul(linearPower(k, root), linear(root)))
+                                                [using assoc_commut]
+                                              @q-is-f-times-the-next-power |
+                                                q = mul(linear_cofactor, linearPower(succNat(k), root))
+                                                [using simplify q-is-d-times-the-power
+                                                  d-is-f-times-the-linear the-factors-regroup the-next-power]
+                                              @conclusion-the-next-power-divides-q |
+                                                dividesPoly(linearPower(succNat(k), root), q)
+                                                [by witness(linear_cofactor) q-is-f-times-the-next-power]
+                                            }
+                                          @conclusion-the-next-power-divides-q-from-linear-cofactor |
+                                            dividesPoly(linearPower(succNat(k), root), q)
+                                            [by unpacked with-witness-linear-cofactor]
+                                        }
+                                      @conclusion-the-next-power-divides-q-from-inner-cofactor |
+                                        dividesPoly(linearPower(succNat(k), root), q)
+                                        [by unpacked with-witness-inner-cofactor]
+                                    }
+                                  @conclusion-the-next-power-divides-q-after-e |
+                                    dividesPoly(linearPower(succNat(k), root), q)
+                                    [by unpacked with-witness-outer-cofactor]
+                                }
+                              @the-next-power-divides-implies-it-divides-q |
+                                dividesPoly(linearPower(succNat(k), root),
+                                  mul(linear(other_root), q)) ->
+                                dividesPoly(linearPower(succNat(k), root), q)
+                                [by discharge given-the-next-power-divides]
+                            }
+                          @induction-step-at-k |
+                            (dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                             dividesPoly(linearPower(k, root), q)) ->
+                            (dividesPoly(linearPower(succNat(k), root),
+                               mul(linear(other_root), q)) ->
+                             dividesPoly(linearPower(succNat(k), root), q))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          (dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                           dividesPoly(linearPower(k, root), q)) ->
+                          (dividesPoly(linearPower(succNat(k), root), mul(linear(other_root), q)) ->
+                           dividesPoly(linearPower(succNat(k), root), q))
+                        [by generalize induction-step]
+                      @conclusion-for-all-k |
+                        forall k: Nat;
+                          dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                          dividesPoly(linearPower(k, root), q)
+                        [using instantiation inductionNat(
+                          (fun k: Nat =>
+                             dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                             dividesPoly(linearPower(k, root), q))) base-case
+                          induction-step-for-all-k]
+                    }
+                  @the-roots-differ-implies-the-division |
+                    root != other_root ->
+                    (forall k: Nat;
+                       dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                       dividesPoly(linearPower(k, root), q))
+                    [by discharge given-the-roots-differ]
+                }
+              @q-is-nonzero-implies-the-rest |
+                q != ZERO_POLY ->
+                root != other_root ->
+                (forall k: Nat;
+                   dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                   dividesPoly(linearPower(k, root), q))
+                [by discharge given-q-is-nonzero]
+            }
+          @discharge-other-root |
+            forall other_root: Field;
+              q != ZERO_POLY ->
+              root != other_root ->
+              (forall k: Nat;
+                 dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                 dividesPoly(linearPower(k, root), q))
+            [by generalize generalize-other-root]
+        }
+      @discharge-root |
+        forall root, other_root: Field;
+          q != ZERO_POLY ->
+          root != other_root ->
+          (forall k: Nat;
+             dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+             dividesPoly(linearPower(k, root), q))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall q: Poly; forall root, other_root: Field;
+      q != ZERO_POLY ->
+      root != other_root ->
+      (forall k: Nat;
+         dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+         dividesPoly(linearPower(k, root), q))
+    [by generalize generalize-q]
+qed
+
+// A linear factor at another root leaves the multiplicity unchanged: the power still divides, and a
+// higher power dividing the product would divide the cofactor.
+theorem aLinearFactorAtAnotherRootKeepsTheMultiplicity:
+  forall q: Poly; forall root, other_root: Field; forall m: Nat;
+    q != ZERO_POLY ->
+    root != other_root ->
+    hasRootMultiplicity(q, root, m) ->
+    hasRootMultiplicity(mul(linear(other_root), q), root, m)
+proof
+  @generalize-q |
+    fix q: Poly {
+      @generalize-root |
+        fix root: Field {
+          @generalize-other-root |
+            fix other_root: Field {
+              @generalize-m |
+                fix m: Nat {
+                  @given-q-is-nonzero |
+                    assume q != ZERO_POLY {
+                      @q-is-nonzero |
+                        q != ZERO_POLY
+                        [by hypothesis given-q-is-nonzero]
+                      @given-the-roots-differ |
+                        assume root != other_root {
+                          @the-roots-differ |
+                            root != other_root
+                            [by hypothesis given-the-roots-differ]
+                          @given-m-is-a-multiplicity |
+                            assume hasRootMultiplicity(q, root, m) {
+                              @m-is-a-multiplicity |
+                                hasRootMultiplicity(q, root, m)
+                                [by hypothesis given-m-is-a-multiplicity]
+                              @a-cofactor-of-the-power-exists |
+                                dividesPoly(linearPower(m, root), q)
+                                [using specialize aMultiplicityIsAnExponentThatDivides(q, root, m)
+                                  m-is-a-multiplicity]
+                              @the-successor-power-does-not-divide |
+                                (not dividesPoly(linearPower(succNat(m), root), q))
+                                [using specialize aMultiplicityIsAnExponentWhoseSuccessorDoesNotDivide(
+                                  q, root, m) m-is-a-multiplicity]
+                              @the-cancellation |
+                                forall k: Nat;
+                                  dividesPoly(linearPower(k, root), mul(linear(other_root), q)) ->
+                                  dividesPoly(linearPower(k, root), q)
+                                [using specialize aPowerOfALinearFactorThatDividesAProductWithAnotherLinearFactorDividesTheCofactor(
+                                  q, root, other_root) q-is-nonzero the-roots-differ]
+                              @with-witness-cofactor |
+                                unpack cofactor: Poly from a-cofactor-of-the-power-exists {
+                                  @q-is-the-cofactor-times-the-power |
+                                    q = mul(cofactor, linearPower(m, root))
+                                    [by hypothesis with-witness-cofactor]
+                                  @the-factor-moves-inside |
+                                    mul(linear(other_root), mul(cofactor, linearPower(m, root))) =
+                                      mul(mul(linear(other_root), cofactor), linearPower(m, root))
+                                    [using assoc_commut]
+                                  @the-product-is-a-multiple |
+                                    mul(linear(other_root), q) =
+                                      mul(mul(linear(other_root), cofactor), linearPower(m, root))
+                                    [using simplify q-is-the-cofactor-times-the-power
+                                      the-factor-moves-inside]
+                                  @conclusion-the-power-divides-the-product |
+                                    dividesPoly(linearPower(m, root), mul(linear(other_root), q))
+                                    [by witness(mul(linear(other_root), cofactor))
+                                      the-product-is-a-multiple]
+                                }
+                              @the-power-divides-the-product |
+                                dividesPoly(linearPower(m, root), mul(linear(other_root), q))
+                                [by unpacked with-witness-cofactor]
+                              @the-cancellation-at-the-successor |
+                                dividesPoly(linearPower(succNat(m), root),
+                                  mul(linear(other_root), q)) ->
+                                dividesPoly(linearPower(succNat(m), root), q)
+                                [using specialize the-cancellation(succNat(m))]
+                              @the-successor-power-does-not-divide-the-product |
+                                (not dividesPoly(linearPower(succNat(m), root),
+                                   mul(linear(other_root), q)))
+                                [using tautology the-cancellation-at-the-successor
+                                  the-successor-power-does-not-divide]
+                              @conclusion-the-multiplicity-is-kept |
+                                hasRootMultiplicity(mul(linear(other_root), q), root, m)
+                                [using specialize anExponentThatStopsDividingIsAMultiplicity(
+                                  mul(linear(other_root), q), root, m) the-power-divides-the-product
+                                  the-successor-power-does-not-divide-the-product]
+                            }
+                          @m-is-a-multiplicity-implies-it-is-kept |
+                            hasRootMultiplicity(q, root, m) ->
+                            hasRootMultiplicity(mul(linear(other_root), q), root, m)
+                            [by discharge given-m-is-a-multiplicity]
+                        }
+                      @the-roots-differ-implies-the-rest |
+                        root != other_root ->
+                        hasRootMultiplicity(q, root, m) ->
+                        hasRootMultiplicity(mul(linear(other_root), q), root, m)
+                        [by discharge given-the-roots-differ]
+                    }
+                  @q-is-nonzero-implies-the-rest |
+                    q != ZERO_POLY ->
+                    root != other_root ->
+                    hasRootMultiplicity(q, root, m) ->
+                    hasRootMultiplicity(mul(linear(other_root), q), root, m)
+                    [by discharge given-q-is-nonzero]
+                }
+              @discharge-m |
+                forall m: Nat;
+                  q != ZERO_POLY ->
+                  root != other_root ->
+                  hasRootMultiplicity(q, root, m) ->
+                  hasRootMultiplicity(mul(linear(other_root), q), root, m)
+                [by generalize generalize-m]
+            }
+          @discharge-other-root |
+            forall other_root: Field; forall m: Nat;
+              q != ZERO_POLY ->
+              root != other_root ->
+              hasRootMultiplicity(q, root, m) ->
+              hasRootMultiplicity(mul(linear(other_root), q), root, m)
+            [by generalize generalize-other-root]
+        }
+      @discharge-root |
+        forall root, other_root: Field; forall m: Nat;
+          q != ZERO_POLY ->
+          root != other_root ->
+          hasRootMultiplicity(q, root, m) ->
+          hasRootMultiplicity(mul(linear(other_root), q), root, m)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall q: Poly; forall root, other_root: Field; forall m: Nat;
+      q != ZERO_POLY ->
+      root != other_root ->
+      hasRootMultiplicity(q, root, m) ->
+      hasRootMultiplicity(mul(linear(other_root), q), root, m)
+    [by generalize generalize-q]
 qed
