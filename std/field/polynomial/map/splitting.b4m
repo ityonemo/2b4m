@@ -1,0 +1,1136 @@
+// std/field/polynomial/map/splitting.b4m — the image of a polynomial that splits, under the
+// coefficientwise map of a homomorphism of fields φ : A → B.
+//
+// A listing over A is a sequence of elements of A, and `linearProductAPoly(listing, n)` is the
+// product of the linear factors X - listing(0), ..., X - listing(n-1) of A[x]; `countASeq(listing,
+// a, n)` is the number of the first n entries equal to a. These are the source-side counterparts
+// of `std/field/polynomial/splitting.b4m`, whose listings are over B.
+//
+// The map carries a linear factor to the linear factor at the image of its root, so it carries a
+// constant times a product of linear factors to the image constant times the product of the
+// linear factors at the images of the roots, over the listing `φ ∘ listing`. The multiplicity of
+// the image of a root in the image is its multiplicity in the source, since φ is injective, and
+// a point of B that is not the image of an element of A is not a root of the image.
+
+theory map <<< "std/field/polynomial/map.b4m"
+theory splitting <<< "std/field/polynomial/splitting.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort A = map.A
+sort B = map.B
+sort APoly = map.APoly
+sort BPoly = map.BPoly
+sort Nat = map.Nat
+sort BSeq = splitting.ScalarSeq
+
+const ZERO_A = map.ZERO_A
+const ONE_A = map.ONE_A
+const ZERO_B = map.ZERO_B
+const ZERO_NAT = map.ZERO_NAT
+
+oper phi = map.phi
+oper addAPoly = map.addAPoly
+oper negAPoly = map.negAPoly
+oper mulAPoly = map.mulAPoly
+oper monomialAPoly = map.monomialAPoly
+oper mulBPoly = map.mulBPoly
+oper monomialBPoly = map.monomialBPoly
+oper mapPoly = map.mapPoly
+oper succNat = map.succNat
+oper prevNat = map.prevNat
+oper addNat = peano.add
+oper atBSeq = splitting.atScalarSeq
+oper linearProductBPoly = splitting.linearProduct
+oper agreementB = splitting.agreement
+oper countBSeq = splitting.count
+
+pred hasRootMultiplicity = splitting.hasRootMultiplicity
+
+macro linearBPoly(root) = splitting.linear(root)
+
+fact mapPolyPreservesAddition = map.mapPolyPreservesAddition
+fact mapPolyPreservesNegation = map.mapPolyPreservesNegation
+fact mapPolyPreservesMultiplication = map.mapPolyPreservesMultiplication
+fact mapPolyPreservesMonomials = map.mapPolyPreservesMonomials
+fact phiPreservesOne = map.phiPreservesOne
+fact phiPreservesZero = map.phiPreservesZero
+fact phiIsInjective = map.phiIsInjective
+fact aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity = splitting.aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity
+fact bSeqFromSpecification = splitting.scalarSeqFromSpec
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact inductionNat = peano.induction
+fact addZeroRightNat = peano.addZeroRight
+
+// -- the listings over A ---------------------------------------------------------------------
+
+sort ASeq
+
+oper atASeq(listing: ASeq, i: Nat) => A
+
+// The linear factor X - root.
+
+macro linearAPoly(root) =
+  addAPoly(monomialAPoly(ONE_A, succNat(ZERO_NAT)), negAPoly(monomialAPoly(root, ZERO_NAT)))
+
+// The product of the first n linear factors of a listing.
+
+oper linearProductAPoly(listing: ASeq, n: Nat) => APoly:
+  linearProductAPoly(listing, ZERO_NAT) = monomialAPoly(ONE_A, ZERO_NAT);
+  linearProductAPoly(listing, n) =
+      mulAPoly(linearAPoly(atASeq(listing, prevNat(n))), linearProductAPoly(listing, prevNat(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {linearProductAPolyIsGrounded, linearProductAPolyGrounded}
+
+// The number of the first n entries of a listing that equal a.
+
+oper agreementA(entry: A, a: A) => Nat:
+  agreementA(entry, a) = succNat(ZERO_NAT) when entry = a;
+  agreementA(entry, a) = ZERO_NAT when entry != a.
+oper countASeq(listing: ASeq, a: A, n: Nat) => Nat:
+  countASeq(listing, a, ZERO_NAT) = ZERO_NAT;
+  countASeq(listing, a, n) =
+      addNat(countASeq(listing, a, prevNat(n)), agreementA(atASeq(listing, prevNat(n)), a))
+    when n != ZERO_NAT.
+  termination(peano): _, {countASeqIsGrounded, countASeqGrounded}
+
+// What this file proves:
+
+intheory theRootsOfAMappedSplitPolynomialAreTheMappedRoots
+
+lemma linearProductAPolyIsGrounded:
+  forall listing: ASeq; forall n: Nat; n != ZERO_NAT -> linearProductAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      linearProductAPolyGrounded(n) iff
+      (linearProductAPolyGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition linearProductAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> linearProductAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => linearProductAPolyGrounded(index))) the-generated-clause]
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-n |
+        fix n: Nat {
+          @conclusion-grounded-at-n |
+            n != ZERO_NAT -> linearProductAPolyGrounded(n)
+            [using specialize grounded(n)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> linearProductAPolyGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall listing: ASeq; forall n: Nat; n != ZERO_NAT -> linearProductAPolyGrounded(n)
+    [by generalize generalize-listing]
+qed
+
+lemma countASeqIsGrounded:
+  forall listing: ASeq; forall a: A; forall n: Nat; n != ZERO_NAT -> countASeqGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat; countASeqGrounded(n) iff (countASeqGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition countASeqGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> countASeqGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => countASeqGrounded(index)))
+      the-generated-clause]
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-a |
+        fix a: A {
+          @generalize-n |
+            fix n: Nat {
+              @conclusion-grounded-at-n |
+                n != ZERO_NAT -> countASeqGrounded(n)
+                [using specialize grounded(n)]
+            }
+          @discharge-n |
+            forall n: Nat; n != ZERO_NAT -> countASeqGrounded(n)
+            [by generalize generalize-n]
+        }
+      @discharge-a |
+        forall a: A; forall n: Nat; n != ZERO_NAT -> countASeqGrounded(n)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ASeq; forall a: A; forall n: Nat; n != ZERO_NAT -> countASeqGrounded(n)
+    [by generalize generalize-listing]
+qed
+
+// -- the recursion arms, read at zero and at a successor -------------------------------------
+lemma linearProductAPolyZero:
+  forall listing: ASeq; linearProductAPoly(listing, ZERO_NAT) = monomialAPoly(ONE_A, ZERO_NAT)
+proof
+  @conclusion |
+    forall listing: ASeq; linearProductAPoly(listing, ZERO_NAT) = monomialAPoly(ONE_A, ZERO_NAT)
+    [by definition(0) linearProductAPoly]
+qed
+
+lemma linearProductBPolyZero:
+  forall listing: BSeq; linearProductBPoly(listing, ZERO_NAT) = monomialBPoly(map.ONE_B, ZERO_NAT)
+proof
+  @conclusion |
+    forall listing: BSeq; linearProductBPoly(listing, ZERO_NAT) = monomialBPoly(map.ONE_B, ZERO_NAT)
+    [by definition(0) linearProductBPoly]
+qed
+
+lemma countASeqZero: forall listing: ASeq; forall a: A; countASeq(listing, a, ZERO_NAT) = ZERO_NAT
+proof
+  @conclusion |
+    forall listing: ASeq; forall a: A; countASeq(listing, a, ZERO_NAT) = ZERO_NAT
+    [by definition(0) countASeq]
+qed
+
+lemma countBSeqZero: forall listing: BSeq; forall a: B; countBSeq(listing, a, ZERO_NAT) = ZERO_NAT
+proof
+  @conclusion |
+    forall listing: BSeq; forall a: B; countBSeq(listing, a, ZERO_NAT) = ZERO_NAT
+    [by definition(0) countBSeq]
+qed
+
+lemma anEqualEntryAgreesAtA:
+  forall entry, a: A; entry = a -> agreementA(entry, a) = succNat(ZERO_NAT)
+proof
+  @conclusion |
+    forall entry, a: A; entry = a -> agreementA(entry, a) = succNat(ZERO_NAT)
+    [by definition(0) agreementA]
+qed
+
+lemma anUnequalEntryDisagreesAtA: forall entry, a: A; entry != a -> agreementA(entry, a) = ZERO_NAT
+proof
+  @conclusion |
+    forall entry, a: A; entry != a -> agreementA(entry, a) = ZERO_NAT
+    [by definition(1) agreementA]
+qed
+
+lemma anEqualEntryAgreesAtB:
+  forall entry, a: B; entry = a -> agreementB(entry, a) = succNat(ZERO_NAT)
+proof
+  @conclusion |
+    forall entry, a: B; entry = a -> agreementB(entry, a) = succNat(ZERO_NAT)
+    [by definition(0) agreementB]
+qed
+
+lemma anUnequalEntryDisagreesAtB: forall entry, a: B; entry != a -> agreementB(entry, a) = ZERO_NAT
+proof
+  @conclusion |
+    forall entry, a: B; entry != a -> agreementB(entry, a) = ZERO_NAT
+    [by definition(1) agreementB]
+qed
+
+lemma linearProductAPolySucc:
+  forall listing: ASeq; forall k: Nat;
+    linearProductAPoly(listing, succNat(k)) =
+      mulAPoly(linearAPoly(atASeq(listing, k)), linearProductAPoly(listing, k))
+proof
+  @the-clause |
+    forall listing: ASeq; forall k: Nat;
+      k != ZERO_NAT ->
+      linearProductAPoly(listing, k) =
+        mulAPoly(linearAPoly(atASeq(listing, prevNat(k))), linearProductAPoly(listing, prevNat(k)))
+    [by definition(1) linearProductAPoly]
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-k |
+        fix k: Nat {
+          @the-successor-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using specialize succNotZeroNat(k)]
+          @the-predecessor-of-the-successor |
+            prevNat(succNat(k)) = k
+            [using specialize prevOfSuccIsIdentityNat(k)]
+          @the-recursion-arm |
+            linearProductAPoly(listing, succNat(k)) =
+              mulAPoly(linearAPoly(atASeq(listing, prevNat(succNat(k)))),
+                linearProductAPoly(listing, prevNat(succNat(k))))
+            [using specialize the-clause(listing, succNat(k)) the-successor-is-nonzero]
+          @conclusion-the-successor-arm |
+            linearProductAPoly(listing, succNat(k)) =
+              mulAPoly(linearAPoly(atASeq(listing, k)), linearProductAPoly(listing, k))
+            [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+        }
+      @discharge-k |
+        forall k: Nat;
+          linearProductAPoly(listing, succNat(k)) =
+            mulAPoly(linearAPoly(atASeq(listing, k)), linearProductAPoly(listing, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall listing: ASeq; forall k: Nat;
+      linearProductAPoly(listing, succNat(k)) =
+        mulAPoly(linearAPoly(atASeq(listing, k)), linearProductAPoly(listing, k))
+    [by generalize generalize-listing]
+qed
+
+lemma linearProductBPolySucc:
+  forall listing: BSeq; forall k: Nat;
+    linearProductBPoly(listing, succNat(k)) =
+      mulBPoly(linearBPoly(atBSeq(listing, k)), linearProductBPoly(listing, k))
+proof
+  @the-clause |
+    forall listing: BSeq; forall k: Nat;
+      k != ZERO_NAT ->
+      linearProductBPoly(listing, k) =
+        mulBPoly(linearBPoly(atBSeq(listing, prevNat(k))), linearProductBPoly(listing, prevNat(k)))
+    [by definition(1) linearProductBPoly]
+  @generalize-listing |
+    fix listing: BSeq {
+      @generalize-k |
+        fix k: Nat {
+          @the-successor-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using specialize succNotZeroNat(k)]
+          @the-predecessor-of-the-successor |
+            prevNat(succNat(k)) = k
+            [using specialize prevOfSuccIsIdentityNat(k)]
+          @the-recursion-arm |
+            linearProductBPoly(listing, succNat(k)) =
+              mulBPoly(linearBPoly(atBSeq(listing, prevNat(succNat(k)))),
+                linearProductBPoly(listing, prevNat(succNat(k))))
+            [using specialize the-clause(listing, succNat(k)) the-successor-is-nonzero]
+          @conclusion-the-successor-arm |
+            linearProductBPoly(listing, succNat(k)) =
+              mulBPoly(linearBPoly(atBSeq(listing, k)), linearProductBPoly(listing, k))
+            [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+        }
+      @discharge-k |
+        forall k: Nat;
+          linearProductBPoly(listing, succNat(k)) =
+            mulBPoly(linearBPoly(atBSeq(listing, k)), linearProductBPoly(listing, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall listing: BSeq; forall k: Nat;
+      linearProductBPoly(listing, succNat(k)) =
+        mulBPoly(linearBPoly(atBSeq(listing, k)), linearProductBPoly(listing, k))
+    [by generalize generalize-listing]
+qed
+
+lemma countASeqSucc:
+  forall listing: ASeq; forall a: A; forall k: Nat;
+    countASeq(listing, a, succNat(k)) =
+      addNat(countASeq(listing, a, k), agreementA(atASeq(listing, k), a))
+proof
+  @the-clause |
+    forall listing: ASeq; forall a: A; forall k: Nat;
+      k != ZERO_NAT ->
+      countASeq(listing, a, k) =
+        addNat(countASeq(listing, a, prevNat(k)), agreementA(atASeq(listing, prevNat(k)), a))
+    [by definition(1) countASeq]
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-a |
+        fix a: A {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNotZeroNat(k)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevOfSuccIsIdentityNat(k)]
+              @the-recursion-arm |
+                countASeq(listing, a, succNat(k)) =
+                  addNat(countASeq(listing, a, prevNat(succNat(k))),
+                    agreementA(atASeq(listing, prevNat(succNat(k))), a))
+                [using specialize the-clause(listing, a, succNat(k)) the-successor-is-nonzero]
+              @conclusion-the-successor-arm |
+                countASeq(listing, a, succNat(k)) =
+                  addNat(countASeq(listing, a, k), agreementA(atASeq(listing, k), a))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-k |
+            forall k: Nat;
+              countASeq(listing, a, succNat(k)) =
+                addNat(countASeq(listing, a, k), agreementA(atASeq(listing, k), a))
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: A; forall k: Nat;
+          countASeq(listing, a, succNat(k)) =
+            addNat(countASeq(listing, a, k), agreementA(atASeq(listing, k), a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ASeq; forall a: A; forall k: Nat;
+      countASeq(listing, a, succNat(k)) =
+        addNat(countASeq(listing, a, k), agreementA(atASeq(listing, k), a))
+    [by generalize generalize-listing]
+qed
+
+lemma countBSeqSucc:
+  forall listing: BSeq; forall a: B; forall k: Nat;
+    countBSeq(listing, a, succNat(k)) =
+      addNat(countBSeq(listing, a, k), agreementB(atBSeq(listing, k), a))
+proof
+  @the-clause |
+    forall listing: BSeq; forall a: B; forall k: Nat;
+      k != ZERO_NAT ->
+      countBSeq(listing, a, k) =
+        addNat(countBSeq(listing, a, prevNat(k)), agreementB(atBSeq(listing, prevNat(k)), a))
+    [by definition(1) countBSeq]
+  @generalize-listing |
+    fix listing: BSeq {
+      @generalize-a |
+        fix a: B {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNotZeroNat(k)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevOfSuccIsIdentityNat(k)]
+              @the-recursion-arm |
+                countBSeq(listing, a, succNat(k)) =
+                  addNat(countBSeq(listing, a, prevNat(succNat(k))),
+                    agreementB(atBSeq(listing, prevNat(succNat(k))), a))
+                [using specialize the-clause(listing, a, succNat(k)) the-successor-is-nonzero]
+              @conclusion-the-successor-arm |
+                countBSeq(listing, a, succNat(k)) =
+                  addNat(countBSeq(listing, a, k), agreementB(atBSeq(listing, k), a))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-k |
+            forall k: Nat;
+              countBSeq(listing, a, succNat(k)) =
+                addNat(countBSeq(listing, a, k), agreementB(atBSeq(listing, k), a))
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: B; forall k: Nat;
+          countBSeq(listing, a, succNat(k)) =
+            addNat(countBSeq(listing, a, k), agreementB(atBSeq(listing, k), a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: BSeq; forall a: B; forall k: Nat;
+      countBSeq(listing, a, succNat(k)) =
+        addNat(countBSeq(listing, a, k), agreementB(atBSeq(listing, k), a))
+    [by generalize generalize-listing]
+qed
+
+// -- the image of a linear factor ------------------------------------------------------------
+
+// The map carries the linear factor at a root to the linear factor at the image of the root.
+lemma theImageOfALinearFactorIsTheLinearFactorAtTheImage:
+  forall root: A; mapPoly(linearAPoly(root)) = linearBPoly(phi(root))
+proof
+  @generalize-root |
+    fix root: A {
+      @conclusion-the-image-of-the-linear-factor |
+        mapPoly(linearAPoly(root)) = linearBPoly(phi(root))
+        [using simplify mapPolyPreservesAddition mapPolyPreservesNegation mapPolyPreservesMonomials
+          phiPreservesOne]
+    }
+  @conclusion |
+    forall root: A; mapPoly(linearAPoly(root)) = linearBPoly(phi(root))
+    [by generalize generalize-root]
+qed
+
+// -- the listing of the images ---------------------------------------------------------------
+
+// A listing over A has a listing of the images of its entries.
+lemma aListingOfTheImagesExists:
+  forall listing: ASeq; exists mapped: BSeq; forall i: Nat;
+    atBSeq(mapped, i) = phi(atASeq(listing, i))
+proof
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-i |
+        fix i: Nat {
+          @the-image-meets-the-specification |
+            phi(atASeq(listing, i)) = phi(atASeq(listing, i))
+            [by reflexivity]
+          @generalize-other |
+            fix other: B {
+              @given-other-is-the-image |
+                assume other = phi(atASeq(listing, i)) {
+                  @other-is-the-image |
+                    other = phi(atASeq(listing, i))
+                    [by hypothesis given-other-is-the-image]
+                  @conclusion-the-image-is-other |
+                    phi(atASeq(listing, i)) = other
+                    [using simplify other-is-the-image]
+                }
+              @other-is-the-image-implies-equal |
+                other = phi(atASeq(listing, i)) -> phi(atASeq(listing, i)) = other
+                [by discharge given-other-is-the-image]
+            }
+          @discharge-other |
+            forall other: B; other = phi(atASeq(listing, i)) -> phi(atASeq(listing, i)) = other
+            [by generalize generalize-other]
+          @the-image-meets-the-specification-alone |
+            phi(atASeq(listing, i)) = phi(atASeq(listing, i)) and
+            (forall other: B; other = phi(atASeq(listing, i)) -> phi(atASeq(listing, i)) = other)
+            [by both the-image-meets-the-specification discharge-other]
+          @conclusion-the-image-is-the-value |
+            exists value: B;
+              value = phi(atASeq(listing, i)) and
+              (forall other: B; other = phi(atASeq(listing, i)) -> value = other)
+            [by witness(phi(atASeq(listing, i))) the-image-meets-the-specification-alone]
+        }
+      @discharge-i |
+        forall i: Nat; exists value: B;
+          value = phi(atASeq(listing, i)) and
+          (forall other: B; other = phi(atASeq(listing, i)) -> value = other)
+        [by generalize generalize-i]
+      @conclusion-the-listing-exists |
+        exists mapped: BSeq; forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))
+        [using instantiation bSeqFromSpecification(
+          (fun index: Nat, value: B => value = phi(atASeq(listing, index)))) discharge-i]
+    }
+  @conclusion |
+    forall listing: ASeq; exists mapped: BSeq; forall i: Nat;
+      atBSeq(mapped, i) = phi(atASeq(listing, i))
+    [by generalize generalize-listing]
+qed
+
+// -- the image of a product of linear factors ------------------------------------------------
+
+// Over the listing of the images, the image of a product of linear factors is the product of
+// the linear factors at the images, by induction on the number of factors.
+lemma theImageOfALinearProductIsTheLinearProductOverTheImages:
+  forall listing: ASeq; forall mapped: BSeq;
+    (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+    forall n: Nat; mapPoly(linearProductAPoly(listing, n)) = linearProductBPoly(mapped, n)
+proof
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-mapped |
+        fix mapped: BSeq {
+          @given-the-entries-are-the-images |
+            assume forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i)) {
+              @the-entries-are-the-images |
+                forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))
+                [by hypothesis given-the-entries-are-the-images]
+              @base-case |
+                mapPoly(linearProductAPoly(listing, ZERO_NAT)) =
+                  linearProductBPoly(mapped, ZERO_NAT)
+                [using simplify linearProductAPolyZero linearProductBPolyZero
+                  mapPolyPreservesMonomials phiPreservesOne]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume mapPoly(linearProductAPoly(listing, k)) = linearProductBPoly(mapped, k) {
+                      @inductive-hypothesis |
+                        mapPoly(linearProductAPoly(listing, k)) = linearProductBPoly(mapped, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-next-entry-is-the-image |
+                        atBSeq(mapped, k) = phi(atASeq(listing, k))
+                        [using specialize the-entries-are-the-images(k)]
+                      @conclusion-the-successor-product |
+                        mapPoly(linearProductAPoly(listing, succNat(k))) =
+                          linearProductBPoly(mapped, succNat(k))
+                        [using simplify linearProductAPolySucc linearProductBPolySucc
+                          mapPolyPreservesMultiplication
+                          theImageOfALinearFactorIsTheLinearFactorAtTheImage
+                          the-next-entry-is-the-image inductive-hypothesis]
+                    }
+                  @induction-step-at-k |
+                    mapPoly(linearProductAPoly(listing, k)) = linearProductBPoly(mapped, k) ->
+                    mapPoly(linearProductAPoly(listing, succNat(k))) =
+                      linearProductBPoly(mapped, succNat(k))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  mapPoly(linearProductAPoly(listing, k)) = linearProductBPoly(mapped, k) ->
+                  mapPoly(linearProductAPoly(listing, succNat(k))) =
+                    linearProductBPoly(mapped, succNat(k))
+                [by generalize induction-step]
+              @conclusion-every-length |
+                forall n: Nat;
+                  mapPoly(linearProductAPoly(listing, n)) = linearProductBPoly(mapped, n)
+                [using instantiation inductionNat(
+                  (fun k: Nat =>
+                     mapPoly(linearProductAPoly(listing, k)) = linearProductBPoly(mapped, k)))
+                  base-case induction-step-for-all-k]
+            }
+          @conclusion-given-the-entries-are-the-images |
+            (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+            forall n: Nat; mapPoly(linearProductAPoly(listing, n)) = linearProductBPoly(mapped, n)
+            [by discharge given-the-entries-are-the-images]
+        }
+      @discharge-mapped |
+        forall mapped: BSeq;
+          (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+          forall n: Nat; mapPoly(linearProductAPoly(listing, n)) = linearProductBPoly(mapped, n)
+        [by generalize generalize-mapped]
+    }
+  @conclusion |
+    forall listing: ASeq; forall mapped: BSeq;
+      (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+      forall n: Nat; mapPoly(linearProductAPoly(listing, n)) = linearProductBPoly(mapped, n)
+    [by generalize generalize-listing]
+qed
+
+// -- the counts ------------------------------------------------------------------------------
+
+// A homomorphism of fields preserves whether an entry agrees: it is injective.
+lemma theImageOfAnEntryAgreesExactlyWhenTheEntryDoes:
+  forall entry, a: A; agreementB(phi(entry), phi(a)) = agreementA(entry, a)
+proof
+  @generalize-entry |
+    fix entry: A {
+      @generalize-a |
+        fix a: A {
+          @the-entry-equals-a-or-not |
+            entry = a or entry != a
+            [using tautology]
+          @conclusion-the-agreements-are-equal |
+            agreementB(phi(entry), phi(a)) = agreementA(entry, a)
+            case the-entry-equals-a-or-not {
+              @when-the-entry-equals-a |
+                assume entry = a {
+                  @the-entry-equals-a |
+                    entry = a
+                    [by hypothesis when-the-entry-equals-a]
+                  @the-images-are-equal |
+                    phi(entry) = phi(a)
+                    [using simplify the-entry-equals-a]
+                  @the-image-agrees |
+                    agreementB(phi(entry), phi(a)) = succNat(ZERO_NAT)
+                    [using specialize anEqualEntryAgreesAtB(phi(entry), phi(a))
+                      the-images-are-equal]
+                  @the-source-agrees |
+                    agreementA(entry, a) = succNat(ZERO_NAT)
+                    [using specialize anEqualEntryAgreesAtA(entry, a) the-entry-equals-a]
+                  @conclusion-both-agree |
+                    agreementB(phi(entry), phi(a)) = agreementA(entry, a)
+                    [using simplify the-image-agrees the-source-agrees]
+                }
+              @when-the-entry-differs-from-a |
+                assume entry != a {
+                  @the-entry-differs-from-a |
+                    entry != a
+                    [by hypothesis when-the-entry-differs-from-a]
+                  @given-the-images-are-equal |
+                    assume phi(entry) = phi(a) {
+                      @the-images-are-equal-here |
+                        phi(entry) = phi(a)
+                        [by hypothesis given-the-images-are-equal]
+                      @conclusion-the-entries-are-equal |
+                        entry = a
+                        [using specialize phiIsInjective(entry, a) the-images-are-equal-here]
+                    }
+                  @the-images-differ |
+                    not (phi(entry) = phi(a))
+                    [by contradiction given-the-images-are-equal conclusion-the-entries-are-equal
+                      the-entry-differs-from-a]
+                  @the-image-disagrees |
+                    agreementB(phi(entry), phi(a)) = ZERO_NAT
+                    [using specialize anUnequalEntryDisagreesAtB(phi(entry), phi(a))
+                      the-images-differ]
+                  @the-source-disagrees |
+                    agreementA(entry, a) = ZERO_NAT
+                    [using specialize anUnequalEntryDisagreesAtA(entry, a) the-entry-differs-from-a]
+                  @conclusion-both-disagree |
+                    agreementB(phi(entry), phi(a)) = agreementA(entry, a)
+                    [using simplify the-image-disagrees the-source-disagrees]
+                }
+            }
+        }
+      @discharge-a |
+        forall a: A; agreementB(phi(entry), phi(a)) = agreementA(entry, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall entry, a: A; agreementB(phi(entry), phi(a)) = agreementA(entry, a)
+    [by generalize generalize-entry]
+qed
+
+// Over the listing of the images, the number of entries equal to the image of a is the number
+// of entries equal to a.
+lemma theImageListingCountsTheImageOfAnElementAsTheListingCountsTheElement:
+  forall listing: ASeq; forall mapped: BSeq;
+    (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+    forall a: A; forall n: Nat; countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+proof
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-mapped |
+        fix mapped: BSeq {
+          @given-the-entries-are-the-images |
+            assume forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i)) {
+              @the-entries-are-the-images |
+                forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))
+                [by hypothesis given-the-entries-are-the-images]
+              @generalize-a |
+                fix a: A {
+                  @base-case |
+                    countBSeq(mapped, phi(a), ZERO_NAT) = countASeq(listing, a, ZERO_NAT)
+                    [using simplify countBSeqZero countASeqZero]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume countBSeq(mapped, phi(a), k) = countASeq(listing, a, k) {
+                          @inductive-hypothesis |
+                            countBSeq(mapped, phi(a), k) = countASeq(listing, a, k)
+                            [by hypothesis given-inductive-hypothesis]
+                          @the-next-entry-is-the-image |
+                            atBSeq(mapped, k) = phi(atASeq(listing, k))
+                            [using specialize the-entries-are-the-images(k)]
+                          @the-next-agreement |
+                            agreementB(phi(atASeq(listing, k)), phi(a)) =
+                              agreementA(atASeq(listing, k), a)
+                            [using specialize theImageOfAnEntryAgreesExactlyWhenTheEntryDoes(
+                              atASeq(listing, k), a)]
+                          @conclusion-the-successor-count |
+                            countBSeq(mapped, phi(a), succNat(k)) =
+                              countASeq(listing, a, succNat(k))
+                            [using simplify countBSeqSucc countASeqSucc the-next-entry-is-the-image
+                              the-next-agreement inductive-hypothesis]
+                        }
+                      @induction-step-at-k |
+                        countBSeq(mapped, phi(a), k) = countASeq(listing, a, k) ->
+                        countBSeq(mapped, phi(a), succNat(k)) = countASeq(listing, a, succNat(k))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      countBSeq(mapped, phi(a), k) = countASeq(listing, a, k) ->
+                      countBSeq(mapped, phi(a), succNat(k)) = countASeq(listing, a, succNat(k))
+                    [by generalize induction-step]
+                  @conclusion-every-length |
+                    forall n: Nat; countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+                    [using instantiation inductionNat(
+                      (fun k: Nat => countBSeq(mapped, phi(a), k) = countASeq(listing, a, k)))
+                      base-case induction-step-for-all-k]
+                }
+              @conclusion-for-every-element |
+                forall a: A; forall n: Nat; countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+                [by generalize generalize-a]
+            }
+          @conclusion-given-the-entries-are-the-images |
+            (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+            forall a: A; forall n: Nat; countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+            [by discharge given-the-entries-are-the-images]
+        }
+      @discharge-mapped |
+        forall mapped: BSeq;
+          (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+          forall a: A; forall n: Nat; countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+        [by generalize generalize-mapped]
+    }
+  @conclusion |
+    forall listing: ASeq; forall mapped: BSeq;
+      (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+      forall a: A; forall n: Nat; countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+    [by generalize generalize-listing]
+qed
+
+// A point that is the image of no element of A is no entry of the listing of the images, so
+// no entry equals it.
+lemma aPointOutsideTheImageHasCountZero:
+  forall listing: ASeq; forall mapped: BSeq;
+    (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+    forall b: B; (forall a: A; b != phi(a)) -> forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+proof
+  @generalize-listing |
+    fix listing: ASeq {
+      @generalize-mapped |
+        fix mapped: BSeq {
+          @given-the-entries-are-the-images |
+            assume forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i)) {
+              @the-entries-are-the-images |
+                forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))
+                [by hypothesis given-the-entries-are-the-images]
+              @generalize-b |
+                fix b: B {
+                  @given-b-is-outside-the-image |
+                    assume forall a: A; b != phi(a) {
+                      @b-is-outside-the-image |
+                        forall a: A; b != phi(a)
+                        [by hypothesis given-b-is-outside-the-image]
+                      @base-case |
+                        countBSeq(mapped, b, ZERO_NAT) = ZERO_NAT
+                        [using specialize countBSeqZero(mapped, b)]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume countBSeq(mapped, b, k) = ZERO_NAT {
+                              @inductive-hypothesis |
+                                countBSeq(mapped, b, k) = ZERO_NAT
+                                [by hypothesis given-inductive-hypothesis]
+                              @the-next-entry-is-the-image |
+                                atBSeq(mapped, k) = phi(atASeq(listing, k))
+                                [using specialize the-entries-are-the-images(k)]
+                              @b-differs-from-the-next-image |
+                                b != phi(atASeq(listing, k))
+                                [using specialize b-is-outside-the-image(atASeq(listing, k))]
+                              @the-next-image-differs-from-b |
+                                phi(atASeq(listing, k)) != b
+                                [using disequality_symmetry b-differs-from-the-next-image]
+                              @the-next-entry-differs-from-b |
+                                atBSeq(mapped, k) != b
+                                [by rewrite the-next-entry-is-the-image
+                                  the-next-image-differs-from-b]
+                              @the-next-entry-disagrees |
+                                agreementB(atBSeq(mapped, k), b) = ZERO_NAT
+                                [using specialize anUnequalEntryDisagreesAtB(atBSeq(mapped, k), b)
+                                  the-next-entry-differs-from-b]
+                              @conclusion-the-successor-count-is-zero |
+                                countBSeq(mapped, b, succNat(k)) = ZERO_NAT
+                                [using simplify countBSeqSucc the-next-entry-disagrees
+                                  inductive-hypothesis addZeroRightNat]
+                            }
+                          @induction-step-at-k |
+                            countBSeq(mapped, b, k) = ZERO_NAT ->
+                            countBSeq(mapped, b, succNat(k)) = ZERO_NAT
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          countBSeq(mapped, b, k) = ZERO_NAT ->
+                          countBSeq(mapped, b, succNat(k)) = ZERO_NAT
+                        [by generalize induction-step]
+                      @conclusion-every-length |
+                        forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+                        [using instantiation inductionNat(
+                          (fun k: Nat => countBSeq(mapped, b, k) = ZERO_NAT)) base-case
+                          induction-step-for-all-k]
+                    }
+                  @conclusion-given-b-is-outside-the-image |
+                    (forall a: A; b != phi(a)) -> forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+                    [by discharge given-b-is-outside-the-image]
+                }
+              @conclusion-for-every-point |
+                forall b: B;
+                  (forall a: A; b != phi(a)) -> forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+                [by generalize generalize-b]
+            }
+          @conclusion-given-the-entries-are-the-images |
+            (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+            forall b: B;
+              (forall a: A; b != phi(a)) -> forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+            [by discharge given-the-entries-are-the-images]
+        }
+      @discharge-mapped |
+        forall mapped: BSeq;
+          (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+          forall b: B;
+            (forall a: A; b != phi(a)) -> forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+        [by generalize generalize-mapped]
+    }
+  @conclusion |
+    forall listing: ASeq; forall mapped: BSeq;
+      (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) ->
+      forall b: B; (forall a: A; b != phi(a)) -> forall n: Nat; countBSeq(mapped, b, n) = ZERO_NAT
+    [by generalize generalize-listing]
+qed
+
+// -- the theorem -----------------------------------------------------------------------------
+
+// If a polynomial is a nonzero constant times a product of linear factors over a listing, its
+// image is the image constant times the product of the linear factors over the listing of the
+// images of the entries. The image of a root has the multiplicity of the root, and a point that
+// is the image of no element of A is not a root.
+theorem theRootsOfAMappedSplitPolynomialAreTheMappedRoots:
+  forall p: APoly; forall listing: ASeq; forall n: Nat; forall c: A;
+    c != ZERO_A ->
+    p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+    exists mapped: BSeq;
+      (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+      mapPoly(p) = mulBPoly(monomialBPoly(phi(c), ZERO_NAT), linearProductBPoly(mapped, n)) and
+      phi(c) != ZERO_B and
+      (forall a: A; hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+      (forall b: B; (forall a: A; b != phi(a)) -> hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+proof
+  @generalize-p |
+    fix p: APoly {
+      @generalize-listing |
+        fix listing: ASeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-c |
+                fix c: A {
+                  @given-c-is-nonzero |
+                    assume c != ZERO_A {
+                      @c-is-nonzero |
+                        c != ZERO_A
+                        [by hypothesis given-c-is-nonzero]
+                      @given-p-splits |
+                        assume p =
+                            mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) {
+                          @p-splits |
+                            p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n))
+                            [by hypothesis given-p-splits]
+                          @the-listing-of-the-images-exists |
+                            exists mapped: BSeq; forall i: Nat;
+                              atBSeq(mapped, i) = phi(atASeq(listing, i))
+                            [using specialize aListingOfTheImagesExists(listing)]
+                          @with-the-listing-of-the-images-mapped |
+                            unpack mapped: BSeq from the-listing-of-the-images-exists {
+                              @the-entries-are-the-images |
+                                forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))
+                                [by hypothesis with-the-listing-of-the-images-mapped]
+                              @the-image-of-the-product |
+                                forall m: Nat;
+                                  mapPoly(linearProductAPoly(listing, m)) =
+                                    linearProductBPoly(mapped, m)
+                                [using specialize theImageOfALinearProductIsTheLinearProductOverTheImages(
+                                  listing, mapped) the-entries-are-the-images]
+                              @the-image-of-the-product-at-n |
+                                mapPoly(linearProductAPoly(listing, n)) =
+                                  linearProductBPoly(mapped, n)
+                                [using specialize the-image-of-the-product(n)]
+                              @the-image-of-the-constant |
+                                mapPoly(monomialAPoly(c, ZERO_NAT)) =
+                                  monomialBPoly(phi(c), ZERO_NAT)
+                                [using specialize mapPolyPreservesMonomials(c, ZERO_NAT)]
+                              @the-image-of-the-multiple |
+                                mapPoly(
+                                  mulAPoly(monomialAPoly(c, ZERO_NAT),
+                                    linearProductAPoly(listing, n))) =
+                                  mulBPoly(mapPoly(monomialAPoly(c, ZERO_NAT)),
+                                    mapPoly(linearProductAPoly(listing, n)))
+                                [using specialize mapPolyPreservesMultiplication(
+                                  monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n))]
+                              @the-image-splits |
+                                mapPoly(p) =
+                                  mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                    linearProductBPoly(mapped, n))
+                                [using simplify p-splits the-image-of-the-multiple
+                                  the-image-of-the-constant the-image-of-the-product-at-n]
+                              @given-the-image-of-c-vanishes |
+                                assume phi(c) = ZERO_B {
+                                  @the-image-of-c-vanishes |
+                                    phi(c) = ZERO_B
+                                    [by hypothesis given-the-image-of-c-vanishes]
+                                  @the-image-of-zero |
+                                    phi(ZERO_A) = ZERO_B
+                                    [by cite phiPreservesZero]
+                                  @the-image-of-zero-flipped |
+                                    ZERO_B = phi(ZERO_A)
+                                    [by symmetry the-image-of-zero]
+                                  @the-images-are-equal |
+                                    phi(c) = phi(ZERO_A)
+                                    [using chain the-image-of-c-vanishes the-image-of-zero-flipped]
+                                  @conclusion-c-is-zero |
+                                    c = ZERO_A
+                                    [using specialize phiIsInjective(c, ZERO_A)
+                                      the-images-are-equal]
+                                }
+                              @the-image-of-c-is-nonzero |
+                                not (phi(c) = ZERO_B)
+                                [by contradiction given-the-image-of-c-vanishes conclusion-c-is-zero
+                                  c-is-nonzero]
+                              @generalize-b |
+                                fix b: B {
+                                  @conclusion-the-multiplicity-at-the-point |
+                                    hasRootMultiplicity(
+                                      mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                        linearProductBPoly(mapped, n)), b, countBSeq(mapped, b, n))
+                                    [using specialize aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity(
+                                      phi(c), mapped, b, n) the-image-of-c-is-nonzero]
+                                }
+                              @discharge-b |
+                                forall b: B;
+                                  hasRootMultiplicity(
+                                    mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                      linearProductBPoly(mapped, n)), b, countBSeq(mapped, b, n))
+                                [by generalize generalize-b]
+                              @the-counts-at-the-images |
+                                forall a: A; forall m: Nat;
+                                  countBSeq(mapped, phi(a), m) = countASeq(listing, a, m)
+                                [using specialize theImageListingCountsTheImageOfAnElementAsTheListingCountsTheElement(
+                                  listing, mapped) the-entries-are-the-images]
+                              @the-counts-outside-the-image |
+                                forall b: B;
+                                  (forall a: A; b != phi(a)) ->
+                                  forall m: Nat; countBSeq(mapped, b, m) = ZERO_NAT
+                                [using specialize aPointOutsideTheImageHasCountZero(listing, mapped)
+                                  the-entries-are-the-images]
+                              @generalize-a |
+                                fix a: A {
+                                  @the-multiplicity-at-the-image-of-a |
+                                    hasRootMultiplicity(
+                                      mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                        linearProductBPoly(mapped, n)), phi(a),
+                                      countBSeq(mapped, phi(a), n))
+                                    [using specialize discharge-b(phi(a))]
+                                  @the-multiplicity-of-the-image |
+                                    hasRootMultiplicity(mapPoly(p), phi(a),
+                                      countBSeq(mapped, phi(a), n))
+                                    [by rewrite the-image-splits the-multiplicity-at-the-image-of-a]
+                                  @the-counts-agree-at-a |
+                                    countBSeq(mapped, phi(a), n) = countASeq(listing, a, n)
+                                    [using specialize the-counts-at-the-images(a, n)]
+                                  @conclusion-the-image-of-a-has-the-multiplicity |
+                                    hasRootMultiplicity(mapPoly(p), phi(a),
+                                      countASeq(listing, a, n))
+                                    [by rewrite the-counts-agree-at-a the-multiplicity-of-the-image]
+                                }
+                              @discharge-a |
+                                forall a: A;
+                                  hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))
+                                [by generalize generalize-a]
+                              @generalize-b2 |
+                                fix b2: B {
+                                  @given-b-is-outside-the-image |
+                                    assume forall a: A; b2 != phi(a) {
+                                      @b-is-outside-the-image |
+                                        forall a: A; b2 != phi(a)
+                                        [by hypothesis given-b-is-outside-the-image]
+                                      @the-multiplicity-at-b |
+                                        hasRootMultiplicity(
+                                          mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                            linearProductBPoly(mapped, n)), b2,
+                                          countBSeq(mapped, b2, n))
+                                        [using specialize discharge-b(b2)]
+                                      @the-multiplicity-of-the-image-at-b |
+                                        hasRootMultiplicity(mapPoly(p), b2,
+                                          countBSeq(mapped, b2, n))
+                                        [by rewrite the-image-splits the-multiplicity-at-b]
+                                      @the-count-at-b-is-zero |
+                                        countBSeq(mapped, b2, n) = ZERO_NAT
+                                        [using specialize the-counts-outside-the-image(b2, n)
+                                          b-is-outside-the-image]
+                                      @conclusion-b-is-not-a-root |
+                                        hasRootMultiplicity(mapPoly(p), b2, ZERO_NAT)
+                                        [by rewrite the-count-at-b-is-zero
+                                          the-multiplicity-of-the-image-at-b]
+                                    }
+                                  @b-outside-the-image-implies-not-a-root |
+                                    (forall a: A; b2 != phi(a)) ->
+                                    hasRootMultiplicity(mapPoly(p), b2, ZERO_NAT)
+                                    [by discharge given-b-is-outside-the-image]
+                                }
+                              @discharge-b2 |
+                                forall b: B;
+                                  (forall a: A; b != phi(a)) ->
+                                  hasRootMultiplicity(mapPoly(p), b, ZERO_NAT)
+                                [by generalize generalize-b2]
+                              @the-image-splits-over-the-listing |
+                                (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                                mapPoly(p) =
+                                  mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                    linearProductBPoly(mapped, n)) and
+                                phi(c) != ZERO_B and
+                                (forall a: A;
+                                   hasRootMultiplicity(mapPoly(p), phi(a),
+                                     countASeq(listing, a, n))) and
+                                (forall b: B;
+                                   (forall a: A; b != phi(a)) ->
+                                   hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                                [using tautology the-entries-are-the-images the-image-splits
+                                  the-image-of-c-is-nonzero discharge-a discharge-b2]
+                              @conclusion-the-image-splits |
+                                exists image_listing: BSeq;
+                                  (forall i: Nat;
+                                     atBSeq(image_listing, i) = phi(atASeq(listing, i))) and
+                                  mapPoly(p) =
+                                    mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                      linearProductBPoly(image_listing, n)) and
+                                  phi(c) != ZERO_B and
+                                  (forall a: A;
+                                     hasRootMultiplicity(mapPoly(p), phi(a),
+                                       countASeq(listing, a, n))) and
+                                  (forall b: B;
+                                     (forall a: A; b != phi(a)) ->
+                                     hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                                [by witness(mapped) the-image-splits-over-the-listing]
+                            }
+                          @the-image-splits-over-some-listing |
+                            exists mapped: BSeq;
+                              (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                              mapPoly(p) =
+                                mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                                  linearProductBPoly(mapped, n)) and
+                              phi(c) != ZERO_B and
+                              (forall a: A;
+                                 hasRootMultiplicity(mapPoly(p), phi(a),
+                                   countASeq(listing, a, n))) and
+                              (forall b: B;
+                                 (forall a: A; b != phi(a)) ->
+                                 hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                            [by unpacked with-the-listing-of-the-images-mapped]
+                        }
+                      @p-splits-implies-the-image-splits |
+                        p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+                        exists mapped: BSeq;
+                          (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                          mapPoly(p) =
+                            mulBPoly(monomialBPoly(phi(c), ZERO_NAT),
+                              linearProductBPoly(mapped, n)) and
+                          phi(c) != ZERO_B and
+                          (forall a: A;
+                             hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+                          (forall b: B;
+                             (forall a: A; b != phi(a)) ->
+                             hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                        [by discharge given-p-splits]
+                    }
+                  @c-is-nonzero-implies-the-image-splits |
+                    c != ZERO_A ->
+                    p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+                    exists mapped: BSeq;
+                      (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                      mapPoly(p) =
+                        mulBPoly(monomialBPoly(phi(c), ZERO_NAT), linearProductBPoly(mapped, n)) and
+                      phi(c) != ZERO_B and
+                      (forall a: A;
+                         hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+                      (forall b: B;
+                         (forall a: A; b != phi(a)) -> hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                    [by discharge given-c-is-nonzero]
+                }
+              @discharge-c |
+                forall c: A;
+                  c != ZERO_A ->
+                  p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+                  exists mapped: BSeq;
+                    (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                    mapPoly(p) =
+                      mulBPoly(monomialBPoly(phi(c), ZERO_NAT), linearProductBPoly(mapped, n)) and
+                    phi(c) != ZERO_B and
+                    (forall a: A;
+                       hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+                    (forall b: B;
+                       (forall a: A; b != phi(a)) -> hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                [by generalize generalize-c]
+            }
+          @discharge-n |
+            forall n: Nat; forall c: A;
+              c != ZERO_A ->
+              p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+              exists mapped: BSeq;
+                (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                mapPoly(p) =
+                  mulBPoly(monomialBPoly(phi(c), ZERO_NAT), linearProductBPoly(mapped, n)) and
+                phi(c) != ZERO_B and
+                (forall a: A; hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+                (forall b: B;
+                   (forall a: A; b != phi(a)) -> hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+            [by generalize generalize-n]
+        }
+      @discharge-listing |
+        forall listing: ASeq; forall n: Nat; forall c: A;
+          c != ZERO_A ->
+          p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+          exists mapped: BSeq;
+            (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+            mapPoly(p) =
+              mulBPoly(monomialBPoly(phi(c), ZERO_NAT), linearProductBPoly(mapped, n)) and
+            phi(c) != ZERO_B and
+            (forall a: A; hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+            (forall b: B;
+               (forall a: A; b != phi(a)) -> hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall p: APoly; forall listing: ASeq; forall n: Nat; forall c: A;
+      c != ZERO_A ->
+      p = mulAPoly(monomialAPoly(c, ZERO_NAT), linearProductAPoly(listing, n)) ->
+      exists mapped: BSeq;
+        (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+        mapPoly(p) = mulBPoly(monomialBPoly(phi(c), ZERO_NAT), linearProductBPoly(mapped, n)) and
+        phi(c) != ZERO_B and
+        (forall a: A; hasRootMultiplicity(mapPoly(p), phi(a), countASeq(listing, a, n))) and
+        (forall b: B; (forall a: A; b != phi(a)) -> hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+    [by generalize generalize-p]
+qed
