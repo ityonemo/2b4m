@@ -19,11 +19,18 @@
 // unchanged by reindexing along a bijection
 // (`theUnconditionalSumIsInvariantUnderReindexingByAnEquivalence`): the finite subsets of the two
 // indices correspond, and the finite sums over corresponding subsets agree.
+//
+// A finite sum of nonnegative values grows with the set (`aFiniteSumOfANonnegativeFamilyGrowsWithTheSet`),
+// so a nonnegative family whose finite sums are bounded is summable
+// (`aNonnegativeFamilyWithBoundedFiniteSumsIsUnconditionallySummable`), a family between zero and a
+// summable family is summable (`aFamilyBetweenZeroAndASummableFamilyIsSummable`), and the sum is
+// monotone in the family (`anUnconditionalSumIsMonotoneInTheFamily`).
 
 theory real <<< "std/real.b4m"
 theory set <<< "std/set.b4m"
 theory monoid <<< "std/set/monoid.b4m"
 theory monoid_real <<< "std/set/monoid/real.b4m"
+theory peano <<< "std/peano.b4m"
 
 sort Real = real.Real
 sort Set = set.Set
@@ -40,19 +47,28 @@ oper sub = real.sub
 oper add = real.add
 oper div = real.div
 oper abs = real.abs
+oper neg = real.neg
 oper setSum = monoid_real.setSum
 oper valueAt = monoid_real.valueAt
 oper union = set.union
 oper apply = monoid.apply
 oper segment = set.segment
+oper succ = peano.succ
+oper difference = set.difference
+oper intersection = set.intersection
+oper singleton = set.singleton
 
 pred lessThan = real.lessThan
 pred nonzero = real.nonzero
 pred member = set.member
 
 macro lessOrEqual(a, b) = real.lessOrEqual(a, b)
+macro lessOrEqualNat(a, b) = peano.lessOrEqual(a, b)
+macro isAFiniteSum(x, A, f) =
+  exists Part: Set; (subset(Part, A) and isFinite(Part)) and x = setSum(Part, f)
 macro subset(A, B) = set.subset(A, B)
 macro isFinite(A) = set.isFinite(A)
+macro hasSize(A, n) = set.hasSize(A, n)
 macro bijectsOnto(f, A, B) = set.bijectsOnto(f, A, B)
 macro equinumerous(A, B) = set.equinumerous(A, B)
 macro mapsInto(f, A, B) = set.mapsInto(f, A, B)
@@ -63,6 +79,8 @@ macro hasSetSum(A, f, sum_value) = monoid_real.hasSetSum(A, f, sum_value)
 fact triangleInequalityThroughAMidpoint = real.triangleInequalityThroughAMidpoint
 fact absOfADifferenceIsSymmetric = real.absOfADifferenceIsSymmetric
 fact absIsPositiveOnNonzero = real.absIsPositiveOnNonzero
+fact anAbsoluteBoundIsTwoSided = real.anAbsoluteBoundIsTwoSided
+fact twoSidedBoundsGiveAMagnitudeBound = real.twoSidedBoundsGiveAMagnitudeBound
 fact absOfZeroIsZero = real.absOfZeroIsZero
 fact twoHalvesMakeAWhole = real.twoHalvesMakeAWhole
 fact halfOfAPositiveIsPositive = real.halfOfAPositiveIsPositive
@@ -73,6 +91,24 @@ fact lessThanIrreflexive = real.lessThanIrreflexive
 fact extensionality = set.extensionality
 fact setFromPredicate = set.setFromPredicate
 fact unionMember = set.unionMember
+fact differenceMember = set.differenceMember
+fact differenceIsASubset = set.differenceIsASubset
+fact intersectionMember = set.intersectionMember
+fact emptySetMember = set.emptySetMember
+fact subsetOfFiniteIsFinite = set.subsetOfFiniteIsFinite
+fact sizeZeroIsEmpty = set.sizeZeroIsEmpty
+fact sizedSetHasAMember = set.sizedSetHasAMember
+fact removingAnElementDropsTheSize = set.removingAnElementDropsTheSize
+fact addNonneg = real.addNonneg
+fact lessOrEqualSubRight = real.lessOrEqualSubRight
+fact lessOrEqualAddLeft = real.lessOrEqualAddLeft
+fact lessOrEqualAddBoth = real.lessOrEqualAddBoth
+fact lessOrEqualIsReflexive = real.lessOrEqualIsReflexive
+fact lessOrEqualTransitive = real.lessOrEqualTransitive
+fact lessOrEqualIsNotGreater = real.lessOrEqualIsNotGreater
+fact aValueIsAtMostItsAbsoluteValue = real.aValueIsAtMostItsAbsoluteValue
+fact lessThanThenLessOrEqual = real.lessThanThenLessOrEqual
+fact lessThanAddRight = real.lessThanAddRight
 fact aUnionOfFiniteSetsIsFinite = set.aUnionOfFiniteSetsIsFinite
 
 // -- the predicate --------------------------------------------------------------------------
@@ -108,6 +144,10 @@ intheory theUnconditionalSumIsTheSum
 intheory theEmptyFamilyHasTheSumZero
 intheory theSumOfTwoUnconditionalSumsIsTheSumOfTheSums
 intheory theUnconditionalSumIsInvariantUnderReindexingByAnEquivalence
+intheory aFiniteSumOfANonnegativeFamilyGrowsWithTheSet
+intheory aNonnegativeFamilyWithBoundedFiniteSumsIsUnconditionallySummable
+intheory aFamilyBetweenZeroAndASummableFamilyIsSummable
+intheory anUnconditionalSumIsMonotoneInTheFamily
 
 lemma twoValuesNearACommonPointAreNear:
   forall x: Real; forall y: Real; forall z: Real; forall epsilon: Real;
@@ -4607,5 +4647,2519 @@ proof
       bijectsOnto(bijection, B, A) ->
       (forall b: Element; member(b, B) -> valueAt(g, b) = valueAt(f, apply(bijection, b))) ->
       (hasUnconditionalSum(A, f, value) iff hasUnconditionalSum(B, g, value))
+    [by generalize generalize-a]
+qed
+
+lemma aRealFiniteSumSplitsOffAnyMember:
+  forall A: Set; forall f: RealMap; forall a: Element;
+    isFinite(A) ->
+    member(a, A) ->
+    (isFinite(difference(A, singleton(a))) and
+     setSum(A, f) = add(setSum(difference(A, singleton(a)), f), valueAt(f, a)))
+proof
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall a: Element;
+      isFinite(A) ->
+      member(a, A) ->
+      (isFinite(difference(A, singleton(a))) and
+       setSum(A, f) = add(setSum(difference(A, singleton(a)), f), valueAt(f, a)))
+    [using model(monoid_real.RealMapHasSetSums) monoid.aFiniteSumSplitsOffAnyMember]
+qed
+
+lemma aNonnegativeFamilyHasANonnegativeFiniteSum:
+  forall f: RealMap; forall n: Nat; forall A: Set;
+    hasSize(A, n) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    lessOrEqual(ZERO, setSum(A, f))
+proof
+  @the-empty-set-is-finite |
+    isFinite(EMPTY_SET)
+    [using theory(monoid) theEmptySetIsFinite]
+  @the-empty-sum-is-zero |
+    forall f: RealMap; setSum(EMPTY_SET, f) = ZERO
+    [by cite aFamilyOverTheEmptySetSumsToZero]
+  @generalize-f |
+    fix f: RealMap {
+      @base-case-proof |
+        fix A2: Set {
+          @given-base-size |
+            assume hasSize(A2, peano.ZERO) {
+              @base-size-holds |
+                hasSize(A2, peano.ZERO)
+                [by hypothesis given-base-size]
+              @the-base-set-is-finite |
+                isFinite(A2)
+                [by witness(peano.ZERO) base-size-holds]
+              @the-set-is-empty |
+                A2 = EMPTY_SET
+                [using specialize sizeZeroIsEmpty(A2) base-size-holds]
+              @given-base-nonnegative |
+                assume (forall a: Element; member(a, A2) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                  @the-empty-sum |
+                    setSum(EMPTY_SET, f) = ZERO
+                    [using specialize the-empty-sum-is-zero(f)]
+                  @zero-is-at-most-zero |
+                    lessOrEqual(ZERO, ZERO)
+                    [using specialize lessOrEqualIsReflexive(ZERO)]
+                  @the-empty-sum-is-nonnegative |
+                    lessOrEqual(ZERO, setSum(EMPTY_SET, f))
+                    [by rewrite the-empty-sum zero-is-at-most-zero]
+                  @conclusion-the-base-sum-is-nonnegative |
+                    lessOrEqual(ZERO, setSum(A2, f))
+                    [by rewrite the-set-is-empty the-empty-sum-is-nonnegative]
+                }
+              @base-nonnegative-implies-the-sum-is-nonnegative |
+                (forall a: Element; member(a, A2) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                lessOrEqual(ZERO, setSum(A2, f))
+                [by discharge given-base-nonnegative]
+            }
+          @base-size-implies-the-sum-is-nonnegative |
+            hasSize(A2, peano.ZERO) ->
+            (forall a: Element; member(a, A2) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+            lessOrEqual(ZERO, setSum(A2, f))
+            [by discharge given-base-size]
+        }
+      @base-case |
+        forall A: Set;
+          hasSize(A, peano.ZERO) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          lessOrEqual(ZERO, setSum(A, f))
+        [by generalize base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (forall A: Set;
+                 hasSize(A, k) ->
+                 (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                 lessOrEqual(ZERO, setSum(A, f))) {
+              @inductive-hypothesis |
+                forall A: Set;
+                  hasSize(A, k) ->
+                  (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                  lessOrEqual(ZERO, setSum(A, f))
+                [by hypothesis given-inductive-hypothesis]
+              @generalize-a |
+                fix A: Set {
+                  @given-size |
+                    assume hasSize(A, succ(k)) {
+                      @size-holds |
+                        hasSize(A, succ(k))
+                        [by hypothesis given-size]
+                      @the-whole-is-finite |
+                        isFinite(A)
+                        [by witness(succ(k)) size-holds]
+                      @given-nonnegative |
+                        assume (forall a: Element;
+                             member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                          @nonnegative-holds |
+                            forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                            [by hypothesis given-nonnegative]
+                          @a-member-exists |
+                            exists point: Element; member(point, A)
+                            [using specialize sizedSetHasAMember(A, k) size-holds]
+                          @with-witness-point |
+                            unpack point: Element from a-member-exists {
+                              @point-is-a-member |
+                                member(point, A)
+                                [by hypothesis with-witness-point]
+                              @the-rest-has-size-k |
+                                hasSize(difference(A, singleton(point)), k)
+                                [using specialize removingAnElementDropsTheSize(A, point, k)
+                                  size-holds point-is-a-member]
+                              @the-split |
+                                isFinite(difference(A, singleton(point))) and
+                                setSum(A, f) =
+                                  add(setSum(difference(A, singleton(point)), f), valueAt(f, point))
+                                [using specialize aRealFiniteSumSplitsOffAnyMember(A, f, point)
+                                  the-whole-is-finite point-is-a-member]
+                              @the-split-sum |
+                                setSum(A, f) =
+                                  add(setSum(difference(A, singleton(point)), f), valueAt(f, point))
+                                [using tautology the-split]
+                              @generalize-rest-member |
+                                fix b: Element {
+                                  @given-rest-member |
+                                    assume member(b, difference(A, singleton(point))) {
+                                      @rest-member-unfolds |
+                                        member(b, difference(A, singleton(point))) iff
+                                        (member(b, A) and (not member(b, singleton(point))))
+                                        [using specialize differenceMember(A, singleton(point), b)]
+                                      @rest-member-holds |
+                                        member(b, difference(A, singleton(point)))
+                                        [by hypothesis given-rest-member]
+                                      @b-is-in-the-whole |
+                                        member(b, A)
+                                        [using tautology rest-member-unfolds rest-member-holds]
+                                      @conclusion-b-is-nonnegative |
+                                        lessOrEqual(ZERO, valueAt(f, b))
+                                        [using specialize nonnegative-holds(b) b-is-in-the-whole]
+                                    }
+                                  @rest-member-implies-nonnegative |
+                                    member(b, difference(A, singleton(point))) ->
+                                    lessOrEqual(ZERO, valueAt(f, b))
+                                    [by discharge given-rest-member]
+                                }
+                              @the-rest-is-nonnegative |
+                                forall a: Element;
+                                  member(a, difference(A, singleton(point))) ->
+                                  lessOrEqual(ZERO, valueAt(f, a))
+                                [by generalize generalize-rest-member]
+                              @the-rest-sum-is-nonnegative |
+                                lessOrEqual(ZERO, setSum(difference(A, singleton(point)), f))
+                                [using specialize inductive-hypothesis(
+                                  difference(A, singleton(point))) the-rest-has-size-k
+                                  the-rest-is-nonnegative]
+                              @the-point-is-nonnegative |
+                                lessOrEqual(ZERO, valueAt(f, point))
+                                [using specialize nonnegative-holds(point) point-is-a-member]
+                              @the-total-is-nonnegative |
+                                lessOrEqual(ZERO,
+                                  add(setSum(difference(A, singleton(point)), f),
+                                    valueAt(f, point)))
+                                [using specialize addNonneg(
+                                  setSum(difference(A, singleton(point)), f), valueAt(f, point))
+                                  the-rest-sum-is-nonnegative the-point-is-nonnegative]
+                              @conclusion-the-sum-is-nonnegative |
+                                lessOrEqual(ZERO, setSum(A, f))
+                                [by rewrite the-split-sum the-total-is-nonnegative]
+                            }
+                          @conclusion-the-point-unpacked |
+                            lessOrEqual(ZERO, setSum(A, f))
+                            [by unpacked with-witness-point]
+                        }
+                      @nonnegative-implies-the-sum-is-nonnegative |
+                        (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                        lessOrEqual(ZERO, setSum(A, f))
+                        [by discharge given-nonnegative]
+                    }
+                  @size-implies-the-sum-is-nonnegative |
+                    hasSize(A, succ(k)) ->
+                    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                    lessOrEqual(ZERO, setSum(A, f))
+                    [by discharge given-size]
+                }
+              @conclusion-at-the-successor |
+                forall A: Set;
+                  hasSize(A, succ(k)) ->
+                  (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                  lessOrEqual(ZERO, setSum(A, f))
+                [by generalize generalize-a]
+            }
+          @induction-step-at-k |
+            (forall A: Set;
+               hasSize(A, k) ->
+               (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+               lessOrEqual(ZERO, setSum(A, f))) ->
+            (forall A: Set;
+               hasSize(A, succ(k)) ->
+               (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+               lessOrEqual(ZERO, setSum(A, f)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall A: Set;
+             hasSize(A, k) ->
+             (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+             lessOrEqual(ZERO, setSum(A, f))) ->
+          (forall A: Set;
+             hasSize(A, succ(k)) ->
+             (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+             lessOrEqual(ZERO, setSum(A, f)))
+        [by generalize induction-step]
+      @conclusion-the-sums-are-nonnegative |
+        forall n: Nat; forall A: Set;
+          hasSize(A, n) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          lessOrEqual(ZERO, setSum(A, f))
+        [using instantiation peano.induction(
+          (fun n: Nat => forall A: Set;
+             hasSize(A, n) ->
+             (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+             lessOrEqual(ZERO, setSum(A, f)))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall f: RealMap; forall n: Nat; forall A: Set;
+      hasSize(A, n) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      lessOrEqual(ZERO, setSum(A, f))
+    [by generalize generalize-f]
+qed
+
+lemma aNonnegativeFamilyOverAFiniteSetHasANonnegativeSum:
+  forall A: Set; forall f: RealMap;
+    isFinite(A) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    lessOrEqual(ZERO, setSum(A, f))
+proof
+  @a-nonnegative-finite-sum |
+    forall f: RealMap; forall n: Nat; forall A: Set;
+      hasSize(A, n) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      lessOrEqual(ZERO, setSum(A, f))
+    [by cite aNonnegativeFamilyHasANonnegativeFiniteSum]
+  @generalize-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: RealMap {
+          @given-finite |
+            assume isFinite(A) {
+              @finite-holds |
+                isFinite(A)
+                [by hypothesis given-finite]
+              @given-nonnegative |
+                assume (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                  @nonnegative-holds |
+                    forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                    [by hypothesis given-nonnegative]
+                  @a-size-exists |
+                    exists n: Nat; hasSize(A, n)
+                    [using tautology finite-holds]
+                  @with-size-n |
+                    unpack n: Nat from a-size-exists {
+                      @the-size |
+                        hasSize(A, n)
+                        [by hypothesis with-size-n]
+                      @conclusion-the-sum-is-nonnegative |
+                        lessOrEqual(ZERO, setSum(A, f))
+                        [using specialize a-nonnegative-finite-sum(f, n, A) the-size
+                          nonnegative-holds]
+                    }
+                  @conclusion-the-size-unpacked |
+                    lessOrEqual(ZERO, setSum(A, f))
+                    [by unpacked with-size-n]
+                }
+              @nonnegative-implies-the-sum-is-nonnegative |
+                (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                lessOrEqual(ZERO, setSum(A, f))
+                [by discharge given-nonnegative]
+            }
+          @finite-implies-nonnegative-gives-the-sum |
+            isFinite(A) ->
+            (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+            lessOrEqual(ZERO, setSum(A, f))
+            [by discharge given-finite]
+        }
+      @discharge-f |
+        forall f: RealMap;
+          isFinite(A) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          lessOrEqual(ZERO, setSum(A, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: RealMap;
+      isFinite(A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      lessOrEqual(ZERO, setSum(A, f))
+    [by generalize generalize-a]
+qed
+
+lemma aFamilyBelowAnotherHasASmallerFiniteSum:
+  forall A: Set; forall f: RealMap; forall g: RealMap;
+    isFinite(A) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+    lessOrEqual(setSum(A, f), setSum(A, g))
+proof
+  @a-nonnegative-finite-sum |
+    forall f: RealMap; forall n: Nat; forall A: Set;
+      hasSize(A, n) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      lessOrEqual(ZERO, setSum(A, f))
+    [by cite aNonnegativeFamilyHasANonnegativeFiniteSum]
+  @a-sum-of-sums |
+    forall A: Set; forall f: RealMap; forall g: RealMap; forall total: RealMap;
+      isFinite(A) ->
+      (forall a: Element; member(a, A) -> valueAt(total, a) = add(valueAt(f, a), valueAt(g, a))) ->
+      setSum(A, total) = add(setSum(A, f), setSum(A, g))
+    [by cite aFiniteSumOfSumsIsTheSumOfSums]
+  @a-sum-is-regrouped |
+    forall x: Real; forall y: Real; add(x, sub(y, x)) = y
+    [using polynomial_quantified(real)]
+  @a-difference-with-itself-vanishes |
+    forall x: Real; sub(x, x) = ZERO
+    [using polynomial_quantified(real)]
+  @adding-zero-changes-nothing |
+    forall x: Real; add(x, ZERO) = x
+    [using polynomial_quantified(real)]
+  @generalize-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-g |
+            fix g: RealMap {
+              @given-finite |
+                assume isFinite(A) {
+                  @finite-holds |
+                    isFinite(A)
+                    [by hypothesis given-finite]
+                  @given-ordered |
+                    assume (forall a: Element;
+                         member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) {
+                      @ordered-holds |
+                        forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))
+                        [by hypothesis given-ordered]
+                      @a-difference-family-exists |
+                        exists gap: RealMap; forall a: Element;
+                          valueAt(gap, a) = sub(valueAt(g, a), valueAt(f, a))
+                        [using model(monoid_real.RealMapHasSetSums) monoid.aFamilyWithPrescribedValuesExists(
+                            (fun a: Element => sub(valueAt(g, a), valueAt(f, a))))]
+                      @with-gap-gap |
+                        unpack gap: RealMap from a-difference-family-exists {
+                          @the-gap-values |
+                            forall a: Element; valueAt(gap, a) = sub(valueAt(g, a), valueAt(f, a))
+                            [by hypothesis with-gap-gap]
+                          @generalize-gap-member |
+                            fix a: Element {
+                              @given-gap-member |
+                                assume member(a, A) {
+                                  @member-holds |
+                                    member(a, A)
+                                    [by hypothesis given-gap-member]
+                                  @a-is-ordered |
+                                    lessOrEqual(valueAt(f, a), valueAt(g, a))
+                                    [using specialize ordered-holds(a) member-holds]
+                                  @the-shifted-order |
+                                    lessOrEqual(sub(valueAt(f, a), valueAt(f, a)),
+                                      sub(valueAt(g, a), valueAt(f, a)))
+                                    [using specialize lessOrEqualSubRight(valueAt(f, a),
+                                      valueAt(g, a), valueAt(f, a)) a-is-ordered]
+                                  @the-self-difference |
+                                    sub(valueAt(f, a), valueAt(f, a)) = ZERO
+                                    [using specialize a-difference-with-itself-vanishes(
+                                      valueAt(f, a))]
+                                  @the-shifted-order-at-zero |
+                                    lessOrEqual(ZERO, sub(valueAt(g, a), valueAt(f, a)))
+                                    [by rewrite the-self-difference the-shifted-order]
+                                  @the-gap-value |
+                                    valueAt(gap, a) = sub(valueAt(g, a), valueAt(f, a))
+                                    [using specialize the-gap-values(a)]
+                                  @conclusion-the-gap-value-is-nonnegative |
+                                    lessOrEqual(ZERO, valueAt(gap, a))
+                                    [by rewrite the-gap-value the-shifted-order-at-zero]
+                                }
+                              @member-implies-the-gap-value-is-nonnegative |
+                                member(a, A) -> lessOrEqual(ZERO, valueAt(gap, a))
+                                [by discharge given-gap-member]
+                            }
+                          @the-gap-is-nonnegative |
+                            forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(gap, a))
+                            [by generalize generalize-gap-member]
+                          @a-size-exists |
+                            exists n: Nat; hasSize(A, n)
+                            [using tautology finite-holds]
+                          @with-size-n |
+                            unpack n: Nat from a-size-exists {
+                              @the-size |
+                                hasSize(A, n)
+                                [by hypothesis with-size-n]
+                              @the-gap-sum-is-nonnegative |
+                                lessOrEqual(ZERO, setSum(A, gap))
+                                [using specialize a-nonnegative-finite-sum(gap, n, A) the-size
+                                  the-gap-is-nonnegative]
+                              @generalize-split-member |
+                                fix a2: Element {
+                                  @given-split-member |
+                                    assume member(a2, A) {
+                                      @the-gap-value-at-a |
+                                        valueAt(gap, a2) = sub(valueAt(g, a2), valueAt(f, a2))
+                                        [using specialize the-gap-values(a2)]
+                                      @the-regrouping |
+                                        add(valueAt(f, a2), sub(valueAt(g, a2), valueAt(f, a2))) =
+                                          valueAt(g, a2)
+                                        [using specialize a-sum-is-regrouped(valueAt(f, a2),
+                                          valueAt(g, a2))]
+                                      @the-regrouping-at-the-gap |
+                                        add(valueAt(f, a2), valueAt(gap, a2)) = valueAt(g, a2)
+                                        [by rewrite the-gap-value-at-a the-regrouping]
+                                      @conclusion-the-value-splits |
+                                        valueAt(g, a2) = add(valueAt(f, a2), valueAt(gap, a2))
+                                        [using simplify the-regrouping-at-the-gap]
+                                    }
+                                  @member-implies-the-value-splits |
+                                    member(a2, A) ->
+                                    valueAt(g, a2) = add(valueAt(f, a2), valueAt(gap, a2))
+                                    [by discharge given-split-member]
+                                }
+                              @the-values-split |
+                                forall a2: Element;
+                                  member(a2, A) ->
+                                  valueAt(g, a2) = add(valueAt(f, a2), valueAt(gap, a2))
+                                [by generalize generalize-split-member]
+                              @the-sums-split |
+                                setSum(A, g) = add(setSum(A, f), setSum(A, gap))
+                                [using specialize a-sum-of-sums(A, f, gap, g) finite-holds
+                                  the-values-split]
+                              @the-shift |
+                                lessOrEqual(add(setSum(A, f), ZERO),
+                                  add(setSum(A, f), setSum(A, gap)))
+                                [using specialize lessOrEqualAddLeft(ZERO, setSum(A, gap),
+                                  setSum(A, f)) the-gap-sum-is-nonnegative]
+                              @adding-zero-at-the-sum |
+                                add(setSum(A, f), ZERO) = setSum(A, f)
+                                [using specialize adding-zero-changes-nothing(setSum(A, f))]
+                              @the-shift-simplified |
+                                lessOrEqual(setSum(A, f), add(setSum(A, f), setSum(A, gap)))
+                                [by rewrite adding-zero-at-the-sum the-shift]
+                              @conclusion-the-sums-are-ordered |
+                                lessOrEqual(setSum(A, f), setSum(A, g))
+                                [by rewrite the-sums-split the-shift-simplified]
+                            }
+                          @conclusion-the-size-unpacked |
+                            lessOrEqual(setSum(A, f), setSum(A, g))
+                            [by unpacked with-size-n]
+                        }
+                      @conclusion-the-gap-unpacked |
+                        lessOrEqual(setSum(A, f), setSum(A, g))
+                        [by unpacked with-gap-gap]
+                    }
+                  @ordered-implies-the-sums-are-ordered |
+                    (forall a: Element;
+                       member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                    lessOrEqual(setSum(A, f), setSum(A, g))
+                    [by discharge given-ordered]
+                }
+              @finite-implies-ordered |
+                isFinite(A) ->
+                (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                lessOrEqual(setSum(A, f), setSum(A, g))
+                [by discharge given-finite]
+            }
+          @discharge-g |
+            forall g: RealMap;
+              isFinite(A) ->
+              (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+              lessOrEqual(setSum(A, f), setSum(A, g))
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f: RealMap; forall g: RealMap;
+          isFinite(A) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+          lessOrEqual(setSum(A, f), setSum(A, g))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall g: RealMap;
+      isFinite(A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      lessOrEqual(setSum(A, f), setSum(A, g))
+    [by generalize generalize-a]
+qed
+
+lemma aRealFiniteSumOverADisjointUnionAdds:
+  forall A: Set; forall B: Set; forall f: RealMap;
+    isFinite(A) ->
+    isFinite(B) ->
+    intersection(A, B) = EMPTY_SET ->
+    setSum(union(A, B), f) = add(setSum(A, f), setSum(B, f))
+proof
+  @conclusion |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      isFinite(A) ->
+      isFinite(B) ->
+      intersection(A, B) = EMPTY_SET ->
+      setSum(union(A, B), f) = add(setSum(A, f), setSum(B, f))
+    [using model(monoid_real.RealMapHasSetSums) monoid.theSumOverADisjointUnionCombinesTheSums]
+qed
+
+// A set and what a larger set has beyond it share nothing.
+lemma aSetAndTheRestOfALargerSetShareNothing:
+  forall A: Set; forall B: Set; intersection(A, difference(B, A)) = EMPTY_SET
+proof
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @generalize-member |
+            fix a: Element {
+              @given-shared |
+                assume member(a, intersection(A, difference(B, A))) {
+                  @the-intersection-unfolds |
+                    member(a, intersection(A, difference(B, A))) iff
+                    (member(a, A) and member(a, difference(B, A)))
+                    [using specialize intersectionMember(A, difference(B, A), a)]
+                  @the-difference-unfolds |
+                    member(a, difference(B, A)) iff (member(a, B) and (not member(a, A)))
+                    [using specialize differenceMember(B, A, a)]
+                  @shared-holds |
+                    member(a, intersection(A, difference(B, A)))
+                    [by hypothesis given-shared]
+                  @conclusion-x-is-in-the-empty-set |
+                    member(a, EMPTY_SET)
+                    [using tautology the-intersection-unfolds the-difference-unfolds shared-holds]
+                }
+              @shared-implies-empty |
+                member(a, intersection(A, difference(B, A))) -> member(a, EMPTY_SET)
+                [by discharge given-shared]
+            }
+          @the-shared-members-are-empty |
+            forall a: Element; member(a, intersection(A, difference(B, A))) -> member(a, EMPTY_SET)
+            [by generalize generalize-member]
+          @generalize-empty-member |
+            fix a2: Element {
+              @given-empty |
+                assume member(a2, EMPTY_SET) {
+                  @the-empty-set-has-no-member |
+                    not member(a2, EMPTY_SET)
+                    [using specialize emptySetMember(a2)]
+                  @empty-holds |
+                    member(a2, EMPTY_SET)
+                    [by hypothesis given-empty]
+                  @conclusion-x-is-shared |
+                    member(a2, intersection(A, difference(B, A)))
+                    [using tautology the-empty-set-has-no-member empty-holds]
+                }
+              @empty-implies-shared |
+                member(a2, EMPTY_SET) -> member(a2, intersection(A, difference(B, A)))
+                [by discharge given-empty]
+            }
+          @the-empty-members-are-shared |
+            forall a2: Element;
+              member(a2, EMPTY_SET) -> member(a2, intersection(A, difference(B, A)))
+            [by generalize generalize-empty-member]
+          @conclusion-the-sets-are-equal |
+            intersection(A, difference(B, A)) = EMPTY_SET
+            [using specialize extensionality(intersection(A, difference(B, A)), EMPTY_SET)
+              the-shared-members-are-empty the-empty-members-are-shared]
+        }
+      @discharge-b |
+        forall B: Set; intersection(A, difference(B, A)) = EMPTY_SET
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; intersection(A, difference(B, A)) = EMPTY_SET
+    [by generalize generalize-a]
+qed
+
+// A set together with the rest of a larger set is the larger set.
+lemma aSetAndTheRestOfALargerSetMakeTheLargerSet:
+  forall A: Set; forall B: Set; subset(A, B) -> union(A, difference(B, A)) = B
+proof
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @given-subset |
+            assume subset(A, B) {
+              @subset-holds |
+                forall a: Element; member(a, A) -> member(a, B)
+                [by hypothesis given-subset]
+              @generalize-forward-member |
+                fix a: Element {
+                  @given-in-union |
+                    assume member(a, union(A, difference(B, A))) {
+                      @in-union-holds |
+                        member(a, union(A, difference(B, A)))
+                        [by hypothesis given-in-union]
+                      @the-union-unfolds |
+                        member(a, union(A, difference(B, A))) iff
+                        (member(a, A) or member(a, difference(B, A)))
+                        [using specialize unionMember(A, difference(B, A), a)]
+                      @the-difference-unfolds |
+                        member(a, difference(B, A)) iff (member(a, B) and (not member(a, A)))
+                        [using specialize differenceMember(B, A, a)]
+                      @the-member-in-a-gives-b |
+                        member(a, A) -> member(a, B)
+                        [using specialize subset-holds(a)]
+                      @conclusion-x-is-in-b |
+                        member(a, B)
+                        [using tautology the-union-unfolds the-difference-unfolds
+                          the-member-in-a-gives-b in-union-holds]
+                    }
+                  @in-union-implies-in-b |
+                    member(a, union(A, difference(B, A))) -> member(a, B)
+                    [by discharge given-in-union]
+                }
+              @the-union-is-inside |
+                forall a: Element; member(a, union(A, difference(B, A))) -> member(a, B)
+                [by generalize generalize-forward-member]
+              @generalize-backward-member |
+                fix a2: Element {
+                  @given-in-b |
+                    assume member(a2, B) {
+                      @in-b-holds |
+                        member(a2, B)
+                        [by hypothesis given-in-b]
+                      @the-union-unfolds-backward |
+                        member(a2, union(A, difference(B, A))) iff
+                        (member(a2, A) or member(a2, difference(B, A)))
+                        [using specialize unionMember(A, difference(B, A), a2)]
+                      @the-difference-unfolds-backward |
+                        member(a2, difference(B, A)) iff (member(a2, B) and (not member(a2, A)))
+                        [using specialize differenceMember(B, A, a2)]
+                      @conclusion-x-is-in-the-union |
+                        member(a2, union(A, difference(B, A)))
+                        [using tautology the-union-unfolds-backward the-difference-unfolds-backward
+                          in-b-holds]
+                    }
+                  @in-b-implies-in-union |
+                    member(a2, B) -> member(a2, union(A, difference(B, A)))
+                    [by discharge given-in-b]
+                }
+              @the-union-covers |
+                forall a2: Element; member(a2, B) -> member(a2, union(A, difference(B, A)))
+                [by generalize generalize-backward-member]
+              @conclusion-the-sets-are-equal |
+                union(A, difference(B, A)) = B
+                [using specialize extensionality(union(A, difference(B, A)), B) the-union-is-inside
+                  the-union-covers]
+            }
+          @subset-implies-the-union-is-the-larger-set |
+            subset(A, B) -> union(A, difference(B, A)) = B
+            [by discharge given-subset]
+        }
+      @discharge-b |
+        forall B: Set; subset(A, B) -> union(A, difference(B, A)) = B
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; subset(A, B) -> union(A, difference(B, A)) = B
+    [by generalize generalize-a]
+qed
+
+// A finite set has finite subsets, and so does what a subset leaves of it.
+lemma aSubsetOfAFiniteSetAndTheRestAreFinite:
+  forall A: Set; forall B: Set;
+    subset(A, B) -> isFinite(B) -> (isFinite(A) and isFinite(difference(B, A)))
+proof
+  @a-subset-of-a-finite-set-is-finite |
+    forall n: Nat; forall B: Set; forall A: Set;
+      hasSize(B, n) -> subset(A, B) -> exists m: Nat; hasSize(A, m) and lessOrEqualNat(m, n)
+    [by cite subsetOfFiniteIsFinite]
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @given-subset |
+            assume subset(A, B) {
+              @subset-holds |
+                subset(A, B)
+                [by hypothesis given-subset]
+              @the-rest-subset |
+                subset(difference(B, A), B)
+                [using specialize differenceIsASubset(B, A)]
+              @given-finite |
+                assume isFinite(B) {
+                  @finite-holds |
+                    isFinite(B)
+                    [by hypothesis given-finite]
+                  @a-size-exists |
+                    exists n: Nat; hasSize(B, n)
+                    [using tautology finite-holds]
+                  @with-size-n |
+                    unpack n: Nat from a-size-exists {
+                      @the-size |
+                        hasSize(B, n)
+                        [by hypothesis with-size-n]
+                      @the-subset-size-exists |
+                        exists m: Nat; hasSize(A, m) and lessOrEqualNat(m, n)
+                        [using specialize a-subset-of-a-finite-set-is-finite(n, B, A) the-size
+                          subset-holds]
+                      @the-rest-size-exists |
+                        exists n2: Nat; hasSize(difference(B, A), n2) and lessOrEqualNat(n2, n)
+                        [using specialize a-subset-of-a-finite-set-is-finite(n, B, difference(B, A))
+                          the-size the-rest-subset]
+                      @with-size-m |
+                        unpack m: Nat from the-subset-size-exists {
+                          @the-subset-size |
+                            hasSize(A, m) and lessOrEqualNat(m, n)
+                            [by hypothesis with-size-m]
+                          @a-is-sized |
+                            hasSize(A, m)
+                            [using tautology the-subset-size]
+                          @conclusion-a-is-finite |
+                            isFinite(A)
+                            [by witness(m) a-is-sized]
+                        }
+                      @a-is-finite |
+                        isFinite(A)
+                        [by unpacked with-size-m]
+                      @with-size-n2 |
+                        unpack n2: Nat from the-rest-size-exists {
+                          @the-rest-size |
+                            hasSize(difference(B, A), n2) and lessOrEqualNat(n2, n)
+                            [by hypothesis with-size-n2]
+                          @the-rest-is-sized |
+                            hasSize(difference(B, A), n2)
+                            [using tautology the-rest-size]
+                          @conclusion-the-rest-is-finite |
+                            isFinite(difference(B, A))
+                            [by witness(n2) the-rest-is-sized]
+                        }
+                      @the-rest-is-finite |
+                        isFinite(difference(B, A))
+                        [by unpacked with-size-n2]
+                      @conclusion-both-are-finite |
+                        isFinite(A) and isFinite(difference(B, A))
+                        [by both a-is-finite the-rest-is-finite]
+                    }
+                  @conclusion-the-size-unpacked |
+                    isFinite(A) and isFinite(difference(B, A))
+                    [by unpacked with-size-n]
+                }
+              @finite-implies-both-are-finite |
+                isFinite(B) -> (isFinite(A) and isFinite(difference(B, A)))
+                [by discharge given-finite]
+            }
+          @subset-implies-the-parts-are-finite |
+            subset(A, B) -> isFinite(B) -> (isFinite(A) and isFinite(difference(B, A)))
+            [by discharge given-subset]
+        }
+      @discharge-b |
+        forall B: Set; subset(A, B) -> isFinite(B) -> (isFinite(A) and isFinite(difference(B, A)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set;
+      subset(A, B) -> isFinite(B) -> (isFinite(A) and isFinite(difference(B, A)))
+    [by generalize generalize-a]
+qed
+
+// A finite sum of nonnegative values grows with the set: a subset has the smaller sum.
+theorem aFiniteSumOfANonnegativeFamilyGrowsWithTheSet:
+  forall A: Set; forall B: Set; forall f: RealMap;
+    subset(A, B) ->
+    isFinite(B) ->
+    (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+    lessOrEqual(setSum(A, f), setSum(B, f))
+proof
+  @the-sum-over-a-disjoint-union |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      isFinite(A) ->
+      isFinite(B) ->
+      intersection(A, B) = EMPTY_SET ->
+      setSum(union(A, B), f) = add(setSum(A, f), setSum(B, f))
+    [by cite aRealFiniteSumOverADisjointUnionAdds]
+  @a-set-and-the-rest-share-nothing |
+    forall A: Set; forall B: Set; intersection(A, difference(B, A)) = EMPTY_SET
+    [by cite aSetAndTheRestOfALargerSetShareNothing]
+  @a-set-and-the-rest-make-the-whole |
+    forall A: Set; forall B: Set; subset(A, B) -> union(A, difference(B, A)) = B
+    [by cite aSetAndTheRestOfALargerSetMakeTheLargerSet]
+  @a-nonnegative-sum |
+    forall A: Set; forall f: RealMap;
+      isFinite(A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      lessOrEqual(ZERO, setSum(A, f))
+    [by cite aNonnegativeFamilyOverAFiniteSetHasANonnegativeSum]
+  @the-parts-are-finite |
+    forall A: Set; forall B: Set;
+      subset(A, B) -> isFinite(B) -> (isFinite(A) and isFinite(difference(B, A)))
+    [by cite aSubsetOfAFiniteSetAndTheRestAreFinite]
+  @adding-zero-changes-nothing |
+    forall x: Real; add(x, ZERO) = x
+    [using polynomial_quantified(real)]
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @generalize-f |
+            fix f: RealMap {
+              @given-subset |
+                assume subset(A, B) {
+                  @subset-holds |
+                    subset(A, B)
+                    [by hypothesis given-subset]
+                  @given-finite |
+                    assume isFinite(B) {
+                      @finite-holds |
+                        isFinite(B)
+                        [by hypothesis given-finite]
+                      @the-pieces-are-finite |
+                        isFinite(A) and isFinite(difference(B, A))
+                        [using specialize the-parts-are-finite(A, B) subset-holds finite-holds]
+                      @a-is-finite |
+                        isFinite(A)
+                        [using tautology the-pieces-are-finite]
+                      @the-rest-is-finite |
+                        isFinite(difference(B, A))
+                        [using tautology the-pieces-are-finite]
+                      @given-nonnegative |
+                        assume (forall b: Element;
+                             member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) {
+                          @nonnegative-holds |
+                            forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))
+                            [by hypothesis given-nonnegative]
+                          @generalize-rest-member |
+                            fix b: Element {
+                              @given-rest-member |
+                                assume member(b, difference(B, A)) {
+                                  @rest-member-holds |
+                                    member(b, difference(B, A))
+                                    [by hypothesis given-rest-member]
+                                  @rest-member-unfolds |
+                                    member(b, difference(B, A)) iff
+                                    (member(b, B) and (not member(b, A)))
+                                    [using specialize differenceMember(B, A, b)]
+                                  @b-is-in-the-whole |
+                                    member(b, B)
+                                    [using tautology rest-member-unfolds rest-member-holds]
+                                  @conclusion-b-is-nonnegative |
+                                    lessOrEqual(ZERO, valueAt(f, b))
+                                    [using specialize nonnegative-holds(b) b-is-in-the-whole]
+                                }
+                              @rest-member-implies-nonnegative |
+                                member(b, difference(B, A)) -> lessOrEqual(ZERO, valueAt(f, b))
+                                [by discharge given-rest-member]
+                            }
+                          @the-rest-is-nonnegative |
+                            forall b: Element;
+                              member(b, difference(B, A)) -> lessOrEqual(ZERO, valueAt(f, b))
+                            [by generalize generalize-rest-member]
+                          @the-rest-sum-is-nonnegative |
+                            lessOrEqual(ZERO, setSum(difference(B, A), f))
+                            [using specialize a-nonnegative-sum(difference(B, A), f)
+                              the-rest-is-finite the-rest-is-nonnegative]
+                          @nothing-is-shared |
+                            intersection(A, difference(B, A)) = EMPTY_SET
+                            [using specialize a-set-and-the-rest-share-nothing(A, B)]
+                          @the-whole-is-the-parts |
+                            union(A, difference(B, A)) = B
+                            [using specialize a-set-and-the-rest-make-the-whole(A, B) subset-holds]
+                          @the-union-is-finite |
+                            isFinite(union(A, difference(B, A)))
+                            [by rewrite the-whole-is-the-parts finite-holds]
+                          @the-parts-add |
+                            setSum(union(A, difference(B, A)), f) =
+                              add(setSum(A, f), setSum(difference(B, A), f))
+                            [using specialize the-sum-over-a-disjoint-union(A, difference(B, A), f)
+                              a-is-finite the-rest-is-finite nothing-is-shared]
+                          @the-whole-sum |
+                            setSum(B, f) = add(setSum(A, f), setSum(difference(B, A), f))
+                            [by rewrite the-whole-is-the-parts the-parts-add]
+                          @the-shift |
+                            lessOrEqual(add(setSum(A, f), ZERO),
+                              add(setSum(A, f), setSum(difference(B, A), f)))
+                            [using specialize lessOrEqualAddLeft(ZERO, setSum(difference(B, A), f),
+                              setSum(A, f)) the-rest-sum-is-nonnegative]
+                          @adding-zero-at-the-sum |
+                            add(setSum(A, f), ZERO) = setSum(A, f)
+                            [using specialize adding-zero-changes-nothing(setSum(A, f))]
+                          @the-shift-simplified |
+                            lessOrEqual(setSum(A, f),
+                              add(setSum(A, f), setSum(difference(B, A), f)))
+                            [by rewrite adding-zero-at-the-sum the-shift]
+                          @conclusion-the-sums-are-ordered |
+                            lessOrEqual(setSum(A, f), setSum(B, f))
+                            [by rewrite the-whole-sum the-shift-simplified]
+                        }
+                      @nonnegative-implies-the-sums-are-ordered |
+                        (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+                        lessOrEqual(setSum(A, f), setSum(B, f))
+                        [by discharge given-nonnegative]
+                    }
+                  @finite-implies-nonnegative-gives-ordered |
+                    isFinite(B) ->
+                    (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+                    lessOrEqual(setSum(A, f), setSum(B, f))
+                    [by discharge given-finite]
+                }
+              @subset-implies-the-sums-are-ordered |
+                subset(A, B) ->
+                isFinite(B) ->
+                (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+                lessOrEqual(setSum(A, f), setSum(B, f))
+                [by discharge given-subset]
+            }
+          @discharge-f |
+            forall f: RealMap;
+              subset(A, B) ->
+              isFinite(B) ->
+              (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+              lessOrEqual(setSum(A, f), setSum(B, f))
+            [by generalize generalize-f]
+        }
+      @discharge-b |
+        forall B: Set; forall f: RealMap;
+          subset(A, B) ->
+          isFinite(B) ->
+          (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+          lessOrEqual(setSum(A, f), setSum(B, f))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      subset(A, B) ->
+      isFinite(B) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+      lessOrEqual(setSum(A, f), setSum(B, f))
+    [by generalize generalize-a]
+qed
+
+// A family of nonnegative values whose finite sums are bounded is unconditionally summable: its sum
+// is the least upper bound of the finite sums.
+theorem aNonnegativeFamilyWithBoundedFiniteSumsIsUnconditionallySummable:
+  forall A: Set; forall f: RealMap; forall bound: Real;
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    (forall Part: Set; subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+    isUnconditionallySummable(A, f)
+proof
+  @summability-means |
+    forall A: Set; forall f: RealMap;
+      isUnconditionallySummable(A, f) iff (exists value: Real; hasUnconditionalSum(A, f, value))
+    [by definition isUnconditionallySummable]
+  @a-sum-from-approximations |
+    forall A: Set; forall f: RealMap; forall value: Real;
+      (forall epsilon: Real;
+         lessThan(ZERO, epsilon) ->
+         exists Approximation: Set;
+           (subset(Approximation, A) and isFinite(Approximation)) and
+           approximates(Approximation, A, f, value, epsilon)) ->
+      hasUnconditionalSum(A, f, value)
+    [by cite aFamilyApproximatedAtEveryToleranceHasTheSum]
+  @an-approximation-means-bounded-intermediate-sums |
+    forall Approximation: Set; forall A: Set; forall f: RealMap; forall value: Real;
+    forall epsilon: Real;
+      approximates(Approximation, A, f, value, epsilon) iff
+      (forall Intermediate: Set;
+         subset(Approximation, Intermediate) ->
+         subset(Intermediate, A) ->
+         isFinite(Intermediate) ->
+         lessThan(abs(sub(setSum(Intermediate, f), value)), epsilon))
+    [by definition approximates]
+  @the-sums-grow |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      subset(A, B) ->
+      isFinite(B) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+      lessOrEqual(setSum(A, f), setSum(B, f))
+    [by cite aFiniteSumOfANonnegativeFamilyGrowsWithTheSet]
+  @a-two-sided-bound |
+    forall x: Real; forall center: Real; forall epsilon: Real;
+      lessThan(abs(sub(x, center)), epsilon) iff
+      (lessThan(sub(x, center), epsilon) and lessThan(neg(epsilon), sub(x, center)))
+    [by cite anAbsoluteBoundIsTwoSided]
+  @the-empty-set-is-finite |
+    isFinite(EMPTY_SET)
+    [using theory(monoid) theEmptySetIsFinite]
+  @the-empty-sum |
+    forall f: RealMap; setSum(EMPTY_SET, f) = ZERO
+    [by cite aFamilyOverTheEmptySetSumsToZero]
+  @generalize-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-bound |
+            fix bound: Real {
+              @given-nonnegative |
+                assume (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                  @nonnegative-holds |
+                    forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                    [by hypothesis given-nonnegative]
+                  @given-bounded |
+                    assume (forall Part: Set;
+                         subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) {
+                      @bounded-holds |
+                        forall Part: Set;
+                          subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)
+                        [by hypothesis given-bounded]
+                      @generalize-empty-member |
+                        fix a: Element {
+                          @given-empty |
+                            assume member(a, EMPTY_SET) {
+                              @empty-holds |
+                                member(a, EMPTY_SET)
+                                [by hypothesis given-empty]
+                              @the-empty-set-has-no-member |
+                                not member(a, EMPTY_SET)
+                                [using specialize emptySetMember(a)]
+                              @conclusion-x-is-in-a |
+                                member(a, A)
+                                [using tautology the-empty-set-has-no-member empty-holds]
+                            }
+                          @empty-implies-in-a |
+                            member(a, EMPTY_SET) -> member(a, A)
+                            [by discharge given-empty]
+                        }
+                      @the-empty-set-is-a-subset |
+                        subset(EMPTY_SET, A)
+                        [by generalize generalize-empty-member]
+                      @the-empty-set-qualifies |
+                        subset(EMPTY_SET, A) and isFinite(EMPTY_SET)
+                        [by both the-empty-set-is-a-subset the-empty-set-is-finite]
+                      @the-empty-sum-at-f |
+                        setSum(EMPTY_SET, f) = ZERO
+                        [using specialize the-empty-sum(f)]
+                      @zero-is-the-empty-sum |
+                        ZERO = setSum(EMPTY_SET, f)
+                        [using simplify the-empty-sum-at-f]
+                      @zero-is-the-empty-part |
+                        (subset(EMPTY_SET, A) and isFinite(EMPTY_SET)) and
+                        ZERO = setSum(EMPTY_SET, f)
+                        [by both the-empty-set-qualifies zero-is-the-empty-sum]
+                      @zero-is-a-finite-sum |
+                        isAFiniteSum(ZERO, A, f)
+                        [by witness(EMPTY_SET) zero-is-the-empty-part]
+                      @the-finite-sums-are-not-empty |
+                        exists x: Real; isAFiniteSum(x, A, f)
+                        [by witness(ZERO) zero-is-a-finite-sum]
+                      @generalize-sum-value |
+                        fix x: Real {
+                          @given-a-finite-sum |
+                            assume isAFiniteSum(x, A, f) {
+                              @a-part-exists |
+                                exists Part: Set;
+                                  (subset(Part, A) and isFinite(Part)) and x = setSum(Part, f)
+                                [by hypothesis given-a-finite-sum]
+                              @with-part-part |
+                                unpack Part: Set from a-part-exists {
+                                  @the-part-facts |
+                                    (subset(Part, A) and isFinite(Part)) and x = setSum(Part, f)
+                                    [by hypothesis with-part-part]
+                                  @the-part-qualifies |
+                                    subset(Part, A) and isFinite(Part)
+                                    [using tautology the-part-facts]
+                                  @the-part-is-a-subset |
+                                    subset(Part, A)
+                                    [using tautology the-part-qualifies]
+                                  @the-part-is-finite |
+                                    isFinite(Part)
+                                    [using tautology the-part-qualifies]
+                                  @x-is-the-part-sum |
+                                    x = setSum(Part, f)
+                                    [using tautology the-part-facts]
+                                  @the-part-sum-is-bounded |
+                                    lessOrEqual(setSum(Part, f), bound)
+                                    [using specialize bounded-holds(Part) the-part-is-a-subset
+                                      the-part-is-finite]
+                                  @conclusion-x-is-bounded |
+                                    lessOrEqual(x, bound)
+                                    [by rewrite x-is-the-part-sum the-part-sum-is-bounded]
+                                }
+                              @conclusion-the-part-unpacked |
+                                lessOrEqual(x, bound)
+                                [by unpacked with-part-part]
+                            }
+                          @a-finite-sum-implies-bounded |
+                            isAFiniteSum(x, A, f) -> lessOrEqual(x, bound)
+                            [by discharge given-a-finite-sum]
+                        }
+                      @bound-bounds-the-sums |
+                        forall x: Real; isAFiniteSum(x, A, f) -> lessOrEqual(x, bound)
+                        [by generalize generalize-sum-value]
+                      @the-finite-sums-are-bounded |
+                        exists upper: Real; forall x: Real;
+                          isAFiniteSum(x, A, f) -> lessOrEqual(x, upper)
+                        [by witness(bound) bound-bounds-the-sums]
+                      @a-supremum-exists |
+                        exists supremum: Real;
+                          (forall x: Real; isAFiniteSum(x, A, f) -> lessOrEqual(x, supremum)) and
+                          (forall other_bound: Real;
+                             (forall x: Real;
+                                isAFiniteSum(x, A, f) -> lessOrEqual(x, other_bound)) ->
+                             lessOrEqual(supremum, other_bound))
+                        [using instantiation real.completeness(
+                          (fun x: Real => isAFiniteSum(x, A, f))) the-finite-sums-are-not-empty
+                          the-finite-sums-are-bounded]
+                      @approached-from-below |
+                        forall supremum: Real; forall epsilon: Real;
+                          (forall x: Real; isAFiniteSum(x, A, f) -> lessOrEqual(x, supremum)) ->
+                          (forall other_bound: Real;
+                             (forall x: Real;
+                                isAFiniteSum(x, A, f) -> lessOrEqual(x, other_bound)) ->
+                             lessOrEqual(supremum, other_bound)) ->
+                          lessThan(ZERO, epsilon) ->
+                          (exists x: Real;
+                             isAFiniteSum(x, A, f) and lessThan(sub(supremum, epsilon), x))
+                        [using instantiation real.aSupremumIsApproachedFromBelow(
+                          (fun x: Real => isAFiniteSum(x, A, f)))]
+                      @with-the-supremum |
+                        unpack supremum: Real from a-supremum-exists {
+                          @supremum-facts |
+                            (forall x: Real; isAFiniteSum(x, A, f) -> lessOrEqual(x, supremum)) and
+                            (forall other_bound: Real;
+                               (forall x: Real;
+                                  isAFiniteSum(x, A, f) -> lessOrEqual(x, other_bound)) ->
+                               lessOrEqual(supremum, other_bound))
+                            [by hypothesis with-the-supremum]
+                          @supremum-bounds |
+                            forall x: Real; isAFiniteSum(x, A, f) -> lessOrEqual(x, supremum)
+                            [using tautology supremum-facts]
+                          @supremum-is-least |
+                            forall other_bound: Real;
+                              (forall x: Real;
+                                 isAFiniteSum(x, A, f) -> lessOrEqual(x, other_bound)) ->
+                              lessOrEqual(supremum, other_bound)
+                            [using tautology supremum-facts]
+                          @generalize-epsilon |
+                            fix epsilon: Real {
+                              @given-positive |
+                                assume lessThan(ZERO, epsilon) {
+                                  @positive-holds |
+                                    lessThan(ZERO, epsilon)
+                                    [by hypothesis given-positive]
+                                  @a-near-sum-exists |
+                                    exists x: Real;
+                                      isAFiniteSum(x, A, f) and lessThan(sub(supremum, epsilon), x)
+                                    [using specialize approached-from-below(supremum, epsilon)
+                                      supremum-bounds supremum-is-least positive-holds]
+                                  @with-near-x-x2 |
+                                    unpack x2: Real from a-near-sum-exists {
+                                      @near-facts |
+                                        isAFiniteSum(x2, A, f) and
+                                        lessThan(sub(supremum, epsilon), x2)
+                                        [by hypothesis with-near-x-x2]
+                                      @x-is-a-finite-sum |
+                                        isAFiniteSum(x2, A, f)
+                                        [using tautology near-facts]
+                                      @x-is-near |
+                                        lessThan(sub(supremum, epsilon), x2)
+                                        [using tautology near-facts]
+                                      @a-near-part-exists |
+                                        exists Part2: Set;
+                                          (subset(Part2, A) and isFinite(Part2)) and
+                                          x2 = setSum(Part2, f)
+                                        [using tautology x-is-a-finite-sum]
+                                      @with-near-part-part2 |
+                                        unpack Part2: Set from a-near-part-exists {
+                                          @part-facts |
+                                            (subset(Part2, A) and isFinite(Part2)) and
+                                            x2 = setSum(Part2, f)
+                                            [by hypothesis with-near-part-part2]
+                                          @part-qualifies |
+                                            subset(Part2, A) and isFinite(Part2)
+                                            [using tautology part-facts]
+                                          @part-is-finite |
+                                            isFinite(Part2)
+                                            [using tautology part-qualifies]
+                                          @x-is-the-sum |
+                                            x2 = setSum(Part2, f)
+                                            [using tautology part-facts]
+                                          @generalize-intermediate |
+                                            fix Intermediate: Set {
+                                              @given-above |
+                                                assume subset(Part2, Intermediate) {
+                                                  @above-holds |
+                                                    subset(Part2, Intermediate)
+                                                    [by hypothesis given-above]
+                                                  @given-inside |
+                                                    assume subset(Intermediate, A) {
+                                                      @inside-holds |
+                                                        subset(Intermediate, A)
+                                                        [by hypothesis given-inside]
+                                                      @given-intermediate-finite |
+                                                        assume isFinite(Intermediate) {
+                                                          @intermediate-is-finite |
+                                                            isFinite(Intermediate)
+                                                            [by hypothesis given-intermediate-finite]
+                                                          @inside-unfolded |
+                                                            forall b: Element; member(b, Intermediate) -> member(b, A)
+                                                            [by hypothesis given-inside]
+                                                          @generalize-intermediate-member |
+                                                            fix b: Element {
+                                                              @given-intermediate-member |
+                                                                assume member(b, Intermediate) {
+                                                                  @intermediate-member-holds |
+                                                                    member(b, Intermediate)
+                                                                    [by hypothesis given-intermediate-member]
+                                                                  @b-is-in-a |
+                                                                    member(b, A)
+                                                                    [using specialize inside-unfolded(b)
+                                                                      intermediate-member-holds]
+                                                                  @conclusion-b-is-nonnegative |
+                                                                    lessOrEqual(ZERO, valueAt(f, b))
+                                                                    [using specialize nonnegative-holds(b) b-is-in-a]
+                                                                }
+                                                              @intermediate-member-implies-nonnegative |
+                                                                member(b, Intermediate) -> lessOrEqual(ZERO, valueAt(f, b))
+                                                                [by discharge given-intermediate-member]
+                                                            }
+                                                          @the-values-on-the-intermediate |
+                                                            forall b: Element;
+                                                              member(b, Intermediate) -> lessOrEqual(ZERO, valueAt(f, b))
+                                                            [by generalize generalize-intermediate-member]
+                                                          @the-intermediate-sum-grows |
+                                                            lessOrEqual(setSum(Part2, f), setSum(Intermediate, f))
+                                                            [using specialize the-sums-grow(Part2, Intermediate, f)
+                                                              above-holds intermediate-is-finite
+                                                              the-values-on-the-intermediate]
+                                                          @the-intermediate-subset-and-finite |
+                                                            subset(Intermediate, A) and isFinite(Intermediate)
+                                                            [by both inside-holds intermediate-is-finite]
+                                                          @the-intermediate-sum-is-itself |
+                                                            setSum(Intermediate, f) = setSum(Intermediate, f)
+                                                            [by reflexivity]
+                                                          @the-intermediate-qualifies |
+                                                            (subset(Intermediate, A) and isFinite(Intermediate)) and
+                                                            setSum(Intermediate, f) = setSum(Intermediate, f)
+                                                            [by both the-intermediate-subset-and-finite
+                                                              the-intermediate-sum-is-itself]
+                                                          @the-intermediate-is-a-finite-sum |
+                                                            isAFiniteSum(setSum(Intermediate, f), A, f)
+                                                            [by witness(Intermediate) the-intermediate-qualifies]
+                                                          @the-intermediate-is-below |
+                                                            lessOrEqual(setSum(Intermediate, f), supremum)
+                                                            [using specialize supremum-bounds(setSum(Intermediate, f))
+                                                              the-intermediate-is-a-finite-sum]
+                                                          @x-is-below-the-intermediate |
+                                                            lessOrEqual(x2, setSum(Intermediate, f))
+                                                            [by rewrite x-is-the-sum the-intermediate-sum-grows]
+                                                          @the-intermediate-is-above |
+                                                            lessThan(sub(supremum, epsilon), setSum(Intermediate, f))
+                                                            [using specialize lessThanThenLessOrEqual(
+                                                              sub(supremum, epsilon), x2, setSum(Intermediate, f))
+                                                              x-is-near x-is-below-the-intermediate]
+                                                          @the-lower-shift |
+                                                            lessThan(add(sub(supremum, epsilon), neg(supremum)),
+                                                              add(setSum(Intermediate, f), neg(supremum)))
+                                                            [using specialize lessThanAddRight(sub(supremum, epsilon),
+                                                              setSum(Intermediate, f), neg(supremum))
+                                                              the-intermediate-is-above]
+                                                          @the-lower-regrouping |
+                                                            add(sub(supremum, epsilon), neg(supremum)) = neg(epsilon)
+                                                            [using polynomial(real)]
+                                                          @the-difference-regrouping |
+                                                            add(setSum(Intermediate, f), neg(supremum)) =
+                                                              sub(setSum(Intermediate, f), supremum)
+                                                            [using polynomial(real)]
+                                                          @the-lower-half |
+                                                            lessThan(neg(epsilon),
+                                                              add(setSum(Intermediate, f), neg(supremum)))
+                                                            [by rewrite the-lower-regrouping the-lower-shift]
+                                                          @the-lower-side |
+                                                            lessThan(neg(epsilon),
+                                                              sub(setSum(Intermediate, f), supremum))
+                                                            [by rewrite the-difference-regrouping the-lower-half]
+                                                          @the-upper-shift |
+                                                            lessOrEqual(sub(setSum(Intermediate, f), supremum),
+                                                              sub(supremum, supremum))
+                                                            [using specialize lessOrEqualSubRight(
+                                                              setSum(Intermediate, f), supremum, supremum)
+                                                              the-intermediate-is-below]
+                                                          @a-difference-with-itself-vanishes |
+                                                            sub(supremum, supremum) = ZERO
+                                                            [using polynomial(real)]
+                                                          @the-upper-at-zero |
+                                                            lessOrEqual(sub(setSum(Intermediate, f), supremum), ZERO)
+                                                            [by rewrite a-difference-with-itself-vanishes
+                                                              the-upper-shift]
+                                                          @the-upper-side |
+                                                            lessThan(sub(setSum(Intermediate, f), supremum), epsilon)
+                                                            [using specialize lessOrEqualThenLessThan(
+                                                              sub(setSum(Intermediate, f), supremum), ZERO, epsilon)
+                                                              the-upper-at-zero positive-holds]
+                                                          @the-two-sides |
+                                                            lessThan(sub(setSum(Intermediate, f), supremum),
+                                                              epsilon) and
+                                                            lessThan(neg(epsilon),
+                                                              sub(setSum(Intermediate, f), supremum))
+                                                            [by both the-upper-side the-lower-side]
+                                                          @the-bound-unfolds |
+                                                            lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                              epsilon) iff
+                                                            (lessThan(sub(setSum(Intermediate, f), supremum),
+                                                               epsilon) and
+                                                             lessThan(neg(epsilon),
+                                                               sub(setSum(Intermediate, f), supremum)))
+                                                            [using specialize a-two-sided-bound(setSum(Intermediate, f),
+                                                              supremum, epsilon)]
+                                                          @conclusion-the-intermediate-is-near |
+                                                            lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                              epsilon)
+                                                            [using tautology the-bound-unfolds the-two-sides]
+                                                        }
+                                                      @finite-implies-near |
+                                                        isFinite(Intermediate) ->
+                                                        lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                          epsilon)
+                                                        [by discharge given-intermediate-finite]
+                                                    }
+                                                  @inside-implies-near |
+                                                    subset(Intermediate, A) ->
+                                                    isFinite(Intermediate) ->
+                                                    lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                      epsilon)
+                                                    [by discharge given-inside]
+                                                }
+                                              @above-implies-near |
+                                                subset(Part2, Intermediate) ->
+                                                subset(Intermediate, A) ->
+                                                isFinite(Intermediate) ->
+                                                lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                  epsilon)
+                                                [by discharge given-above]
+                                            }
+                                          @every-intermediate-is-near |
+                                            forall Intermediate: Set;
+                                              subset(Part2, Intermediate) ->
+                                              subset(Intermediate, A) ->
+                                              isFinite(Intermediate) ->
+                                              lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                epsilon)
+                                            [by generalize generalize-intermediate]
+                                          @the-approximation-unfolds |
+                                            approximates(Part2, A, f, supremum, epsilon) iff
+                                            (forall Intermediate: Set;
+                                               subset(Part2, Intermediate) ->
+                                               subset(Intermediate, A) ->
+                                               isFinite(Intermediate) ->
+                                               lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                 epsilon))
+                                            [using specialize an-approximation-means-bounded-intermediate-sums(
+                                              Part2, A, f, supremum, epsilon)]
+                                          @the-approximation-backward |
+                                            (forall Intermediate: Set;
+                                               subset(Part2, Intermediate) ->
+                                               subset(Intermediate, A) ->
+                                               isFinite(Intermediate) ->
+                                               lessThan(abs(sub(setSum(Intermediate, f), supremum)),
+                                                 epsilon)) ->
+                                            approximates(Part2, A, f, supremum, epsilon)
+                                            [by equiv_converse the-approximation-unfolds]
+                                          @the-part-approximates |
+                                            approximates(Part2, A, f, supremum, epsilon)
+                                            [using specialize the-approximation-backward
+                                              every-intermediate-is-near]
+                                          @the-part-is-an-approximation |
+                                            (subset(Part2, A) and isFinite(Part2)) and
+                                            approximates(Part2, A, f, supremum, epsilon)
+                                            [by both part-qualifies the-part-approximates]
+                                          @conclusion-an-approximation-exists |
+                                            exists Approximation: Set;
+                                              (subset(Approximation, A) and isFinite(Approximation)) and
+                                              approximates(Approximation, A, f, supremum, epsilon)
+                                            [by witness(Part2) the-part-is-an-approximation]
+                                        }
+                                      @conclusion-the-near-part-unpacked |
+                                        exists Approximation: Set;
+                                          (subset(Approximation, A) and isFinite(Approximation)) and
+                                          approximates(Approximation, A, f, supremum, epsilon)
+                                        [by unpacked with-near-part-part2]
+                                    }
+                                  @conclusion-the-near-sum-unpacked |
+                                    exists Approximation: Set;
+                                      (subset(Approximation, A) and isFinite(Approximation)) and
+                                      approximates(Approximation, A, f, supremum, epsilon)
+                                    [by unpacked with-near-x-x2]
+                                }
+                              @positive-implies-an-approximation |
+                                lessThan(ZERO, epsilon) ->
+                                exists Approximation: Set;
+                                  (subset(Approximation, A) and isFinite(Approximation)) and
+                                  approximates(Approximation, A, f, supremum, epsilon)
+                                [by discharge given-positive]
+                            }
+                          @an-approximation-at-every-tolerance |
+                            forall epsilon: Real;
+                              lessThan(ZERO, epsilon) ->
+                              exists Approximation: Set;
+                                (subset(Approximation, A) and isFinite(Approximation)) and
+                                approximates(Approximation, A, f, supremum, epsilon)
+                            [by generalize generalize-epsilon]
+                          @the-supremum-is-the-sum |
+                            hasUnconditionalSum(A, f, supremum)
+                            [using specialize a-sum-from-approximations(A, f, supremum)
+                              an-approximation-at-every-tolerance]
+                          @a-sum-exists |
+                            exists value: Real; hasUnconditionalSum(A, f, value)
+                            [by witness(supremum) the-supremum-is-the-sum]
+                          @summability-unfolds |
+                            isUnconditionallySummable(A, f) iff
+                            (exists value: Real; hasUnconditionalSum(A, f, value))
+                            [using specialize summability-means(A, f)]
+                          @summability-backward |
+                            (exists value: Real; hasUnconditionalSum(A, f, value)) ->
+                            isUnconditionallySummable(A, f)
+                            [by equiv_converse summability-unfolds]
+                          @conclusion-the-family-is-summable |
+                            isUnconditionallySummable(A, f)
+                            [using specialize summability-backward a-sum-exists]
+                        }
+                      @conclusion-the-supremum-unpacked |
+                        isUnconditionallySummable(A, f)
+                        [by unpacked with-the-supremum]
+                    }
+                  @bounded-implies-summable |
+                    (forall Part: Set;
+                       subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+                    isUnconditionallySummable(A, f)
+                    [by discharge given-bounded]
+                }
+              @nonnegative-implies-bounded-gives-summable |
+                (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                (forall Part: Set;
+                   subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+                isUnconditionallySummable(A, f)
+                [by discharge given-nonnegative]
+            }
+          @discharge-bound |
+            forall bound: Real;
+              (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+              (forall Part: Set;
+                 subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+              isUnconditionallySummable(A, f)
+            [by generalize generalize-bound]
+        }
+      @discharge-f |
+        forall f: RealMap; forall bound: Real;
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          (forall Part: Set;
+             subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+          isUnconditionallySummable(A, f)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall bound: Real;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      (forall Part: Set;
+         subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+      isUnconditionallySummable(A, f)
+    [by generalize generalize-a]
+qed
+
+// A family that is nonnegative on a set is nonnegative on every subset of it.
+lemma aNonnegativeFamilyIsNonnegativeOnASubset:
+  forall A: Set; forall B: Set; forall f: RealMap;
+    subset(B, A) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+proof
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @generalize-f |
+            fix f: RealMap {
+              @given-subset |
+                assume subset(B, A) {
+                  @subset-holds |
+                    forall b: Element; member(b, B) -> member(b, A)
+                    [by hypothesis given-subset]
+                  @given-nonnegative |
+                    assume (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                      @nonnegative-holds |
+                        forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                        [by hypothesis given-nonnegative]
+                      @generalize-member |
+                        fix b: Element {
+                          @given-member |
+                            assume member(b, B) {
+                              @member-holds |
+                                member(b, B)
+                                [by hypothesis given-member]
+                              @b-is-in-a |
+                                member(b, A)
+                                [using specialize subset-holds(b) member-holds]
+                              @conclusion-b-is-nonnegative |
+                                lessOrEqual(ZERO, valueAt(f, b))
+                                [using specialize nonnegative-holds(b) b-is-in-a]
+                            }
+                          @member-implies-nonnegative |
+                            member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))
+                            [by discharge given-member]
+                        }
+                      @conclusion-the-subset-is-nonnegative |
+                        forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))
+                        [by generalize generalize-member]
+                    }
+                  @nonnegative-implies-the-subset-is-nonnegative |
+                    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                    (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+                    [by discharge given-nonnegative]
+                }
+              @subset-implies-nonnegative-gives-the-subset-nonnegative |
+                subset(B, A) ->
+                (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+                [by discharge given-subset]
+            }
+          @discharge-f |
+            forall f: RealMap;
+              subset(B, A) ->
+              (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+              (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+            [by generalize generalize-f]
+        }
+      @discharge-b |
+        forall B: Set; forall f: RealMap;
+          subset(B, A) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      subset(B, A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+    [by generalize generalize-a]
+qed
+
+// A finite sum of nonnegative values is at most the unconditional sum.
+lemma aFiniteSumOfANonnegativeFamilyIsAtMostItsUnconditionalSum:
+  forall A: Set; forall f: RealMap; forall value: Real; forall Part: Set;
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    hasUnconditionalSum(A, f, value) ->
+    subset(Part, A) ->
+    isFinite(Part) ->
+    lessOrEqual(setSum(Part, f), value)
+proof
+  @an-approximation-exists |
+    forall A: Set; forall f: RealMap; forall value: Real; forall epsilon: Real;
+      hasUnconditionalSum(A, f, value) ->
+      lessThan(ZERO, epsilon) ->
+      (exists Approximation: Set;
+         (subset(Approximation, A) and isFinite(Approximation)) and
+         approximates(Approximation, A, f, value, epsilon))
+    [by cite anUnconditionalSumHasAnApproximationAtEveryTolerance]
+  @an-approximation-bounds-the-sets-past-it |
+    forall Approximation: Set; forall A: Set; forall f: RealMap; forall value: Real;
+    forall epsilon: Real; forall Intermediate: Set;
+      approximates(Approximation, A, f, value, epsilon) ->
+      subset(Approximation, Intermediate) ->
+      subset(Intermediate, A) ->
+      isFinite(Intermediate) ->
+      lessThan(abs(sub(setSum(Intermediate, f), value)), epsilon)
+    [by cite anApproximationBoundsEveryFiniteSetPastIt]
+  @the-sums-grow |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      subset(A, B) ->
+      isFinite(B) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b))) ->
+      lessOrEqual(setSum(A, f), setSum(B, f))
+    [by cite aFiniteSumOfANonnegativeFamilyGrowsWithTheSet]
+  @a-subset-is-nonnegative |
+    forall A: Set; forall B: Set; forall f: RealMap;
+      subset(B, A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(ZERO, valueAt(f, b)))
+    [by cite aNonnegativeFamilyIsNonnegativeOnASubset]
+  @the-union-contains-the-left |
+    forall A: Set; forall B: Set; subset(A, union(A, B))
+    [by cite theUnionContainsTheLeft]
+  @the-union-contains-the-right |
+    forall A: Set; forall B: Set; subset(B, union(A, B))
+    [by cite theUnionContainsTheRight]
+  @a-union-of-subsets-is-a-subset |
+    forall A: Set; forall B: Set; forall X: Set;
+      subset(A, X) -> subset(B, X) -> subset(union(A, B), X)
+    [by cite aUnionOfSubsetsIsASubset]
+  @a-union-of-finite-sets-is-finite |
+    forall A: Set; forall B: Set; isFinite(A) -> isFinite(B) -> isFinite(union(A, B))
+    [using theory(set) aUnionOfFiniteSetsIsFinite]
+  @the-order-is-not-greater |
+    forall x: Real; forall y: Real; lessOrEqual(x, y) iff (not lessThan(y, x))
+    [by cite lessOrEqualIsNotGreater]
+  @a-value-is-at-most-its-absolute-value |
+    forall x: Real; lessOrEqual(x, abs(x))
+    [by cite aValueIsAtMostItsAbsoluteValue]
+  @a-bound-through-the-order |
+    forall x: Real; forall y: Real; forall z: Real;
+      lessOrEqual(x, y) -> lessThan(y, z) -> lessThan(x, z)
+    [by cite lessOrEqualThenLessThan]
+  @a-shift-keeps-the-strict-order |
+    forall x: Real; forall y: Real; forall z: Real; lessThan(x, y) -> lessThan(add(x, z), add(y, z))
+    [by cite lessThanAddRight]
+  @a-shifted-difference-regroups |
+    forall x: Real; forall y: Real; add(sub(x, y), y) = x
+    [using polynomial_quantified(real)]
+  @a-sum-with-the-negation-is-the-difference |
+    forall x: Real; forall y: Real; add(x, neg(y)) = sub(x, y)
+    [using polynomial_quantified(real)]
+  @generalize-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-value |
+            fix value: Real {
+              @generalize-part |
+                fix Part: Set {
+                  @given-nonnegative |
+                    assume (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                      @nonnegative-holds |
+                        forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                        [by hypothesis given-nonnegative]
+                      @given-sum |
+                        assume hasUnconditionalSum(A, f, value) {
+                          @sum-holds |
+                            hasUnconditionalSum(A, f, value)
+                            [by hypothesis given-sum]
+                          @given-subset |
+                            assume subset(Part, A) {
+                              @subset-holds |
+                                subset(Part, A)
+                                [by hypothesis given-subset]
+                              @given-finite |
+                                assume isFinite(Part) {
+                                  @finite-holds |
+                                    isFinite(Part)
+                                    [by hypothesis given-finite]
+                                  @given-exceeds |
+                                    assume lessThan(value, setSum(Part, f)) {
+                                      @exceeds-holds |
+                                        lessThan(value, setSum(Part, f))
+                                        [by hypothesis given-exceeds]
+                                      @the-shift-up |
+                                        lessThan(add(value, neg(value)),
+                                          add(setSum(Part, f), neg(value)))
+                                        [using specialize a-shift-keeps-the-strict-order(value,
+                                          setSum(Part, f), neg(value)) exceeds-holds]
+                                      @the-value-cancels |
+                                        add(value, neg(value)) = ZERO
+                                        [using polynomial(real)]
+                                      @the-shifted-part |
+                                        add(setSum(Part, f), neg(value)) =
+                                          sub(setSum(Part, f), value)
+                                        [using specialize a-sum-with-the-negation-is-the-difference(
+                                          setSum(Part, f), value)]
+                                      @the-shift-up-half |
+                                        lessThan(ZERO, add(setSum(Part, f), neg(value)))
+                                        [by rewrite the-value-cancels the-shift-up]
+                                      @the-shift-up-is-positive |
+                                        lessThan(ZERO, sub(setSum(Part, f), value))
+                                        [by rewrite the-shifted-part the-shift-up-half]
+                                      @a-nearby-approximation-exists |
+                                        exists Approximation: Set;
+                                          (subset(Approximation, A) and isFinite(Approximation)) and
+                                          approximates(Approximation, A, f, value,
+                                            sub(setSum(Part, f), value))
+                                        [using specialize an-approximation-exists(A, f, value,
+                                          sub(setSum(Part, f), value)) sum-holds
+                                          the-shift-up-is-positive]
+                                      @with-approximation-approximation |
+                                        unpack Approximation: Set from a-nearby-approximation-exists {
+                                          @approximation-facts |
+                                            (subset(Approximation, A) and isFinite(Approximation)) and
+                                            approximates(Approximation, A, f, value,
+                                              sub(setSum(Part, f), value))
+                                            [by hypothesis with-approximation-approximation]
+                                          @approximation-qualifies |
+                                            subset(Approximation, A) and isFinite(Approximation)
+                                            [using tautology approximation-facts]
+                                          @approximation-is-a-subset |
+                                            subset(Approximation, A)
+                                            [using tautology approximation-qualifies]
+                                          @approximation-is-finite |
+                                            isFinite(Approximation)
+                                            [using tautology approximation-qualifies]
+                                          @approximation-approximates |
+                                            approximates(Approximation, A, f, value,
+                                              sub(setSum(Part, f), value))
+                                            [using tautology approximation-facts]
+                                          @the-part-is-in-the-union |
+                                            subset(Part, union(Part, Approximation))
+                                            [using specialize the-union-contains-the-left(Part,
+                                              Approximation)]
+                                          @the-union-is-above |
+                                            subset(Approximation, union(Part, Approximation))
+                                            [using specialize the-union-contains-the-right(Part,
+                                              Approximation)]
+                                          @the-union-is-below |
+                                            subset(union(Part, Approximation), A)
+                                            [using specialize a-union-of-subsets-is-a-subset(Part,
+                                              Approximation, A) subset-holds approximation-is-a-subset]
+                                          @the-union-is-finite |
+                                            isFinite(union(Part, Approximation))
+                                            [using specialize a-union-of-finite-sets-is-finite(Part,
+                                              Approximation) finite-holds approximation-is-finite]
+                                          @the-union-is-near |
+                                            lessThan(
+                                              abs(sub(setSum(union(Part, Approximation), f), value)),
+                                              sub(setSum(Part, f), value))
+                                            [using specialize an-approximation-bounds-the-sets-past-it(
+                                              Approximation, A, f, value, sub(setSum(Part, f), value),
+                                              union(Part, Approximation)) approximation-approximates
+                                              the-union-is-above the-union-is-below the-union-is-finite]
+                                          @the-union-sum-is-below-the-difference |
+                                            lessOrEqual(
+                                              sub(setSum(union(Part, Approximation), f), value),
+                                              abs(sub(setSum(union(Part, Approximation), f), value)))
+                                            [using specialize a-value-is-at-most-its-absolute-value(
+                                              sub(setSum(union(Part, Approximation), f), value))]
+                                          @the-union-sum-is-below-the-excess |
+                                            lessThan(sub(setSum(union(Part, Approximation), f), value),
+                                              sub(setSum(Part, f), value))
+                                            [using specialize a-bound-through-the-order(
+                                              sub(setSum(union(Part, Approximation), f), value),
+                                              abs(sub(setSum(union(Part, Approximation), f), value)),
+                                              sub(setSum(Part, f), value))
+                                              the-union-sum-is-below-the-difference the-union-is-near]
+                                          @the-shift-back |
+                                            lessThan(
+                                              add(sub(setSum(union(Part, Approximation), f), value),
+                                                value), add(sub(setSum(Part, f), value), value))
+                                            [using specialize a-shift-keeps-the-strict-order(
+                                              sub(setSum(union(Part, Approximation), f), value),
+                                              sub(setSum(Part, f), value), value)
+                                              the-union-sum-is-below-the-excess]
+                                          @the-regrouped-union-sum |
+                                            add(sub(setSum(union(Part, Approximation), f), value),
+                                              value) =
+                                              setSum(union(Part, Approximation), f)
+                                            [using specialize a-shifted-difference-regroups(
+                                              setSum(union(Part, Approximation), f), value)]
+                                          @the-regrouped-part-sum |
+                                            add(sub(setSum(Part, f), value), value) = setSum(Part, f)
+                                            [using specialize a-shifted-difference-regroups(
+                                              setSum(Part, f), value)]
+                                          @the-union-sum-is-below-the-part-sum-half |
+                                            lessThan(setSum(union(Part, Approximation), f),
+                                              add(sub(setSum(Part, f), value), value))
+                                            [by rewrite the-regrouped-union-sum the-shift-back]
+                                          @the-union-sum-is-below-the-part-sum |
+                                            lessThan(setSum(union(Part, Approximation), f),
+                                              setSum(Part, f))
+                                            [by rewrite the-regrouped-part-sum
+                                              the-union-sum-is-below-the-part-sum-half]
+                                          @the-values-on-the-union |
+                                            forall b: Element;
+                                              member(b, union(Part, Approximation)) ->
+                                              lessOrEqual(ZERO, valueAt(f, b))
+                                            [using specialize a-subset-is-nonnegative(A,
+                                              union(Part, Approximation), f) the-union-is-below
+                                              nonnegative-holds]
+                                          @the-part-sum-grows |
+                                            lessOrEqual(setSum(Part, f),
+                                              setSum(union(Part, Approximation), f))
+                                            [using specialize the-sums-grow(Part,
+                                              union(Part, Approximation), f) the-part-is-in-the-union
+                                              the-union-is-finite the-values-on-the-union]
+                                          @the-part-sum-grows-unfolds |
+                                            lessOrEqual(setSum(Part, f),
+                                              setSum(union(Part, Approximation), f)) iff
+                                            (not lessThan(setSum(union(Part, Approximation), f),
+                                               setSum(Part, f)))
+                                            [using specialize the-order-is-not-greater(setSum(Part, f),
+                                              setSum(union(Part, Approximation), f))]
+                                          @conclusion-the-excess-is-impossible |
+                                            lessOrEqual(setSum(Part, f), value)
+                                            [using tautology the-part-sum-grows-unfolds
+                                              the-part-sum-grows the-union-sum-is-below-the-part-sum]
+                                        }
+                                      @conclusion-the-approximation-unpacked |
+                                        lessOrEqual(setSum(Part, f), value)
+                                        [by unpacked with-approximation-approximation]
+                                    }
+                                  @exceeds-implies-the-sum-is-at-most-the-value |
+                                    lessThan(value, setSum(Part, f)) ->
+                                    lessOrEqual(setSum(Part, f), value)
+                                    [by discharge given-exceeds]
+                                  @the-order-unfolds |
+                                    lessOrEqual(setSum(Part, f), value) iff
+                                    (not lessThan(value, setSum(Part, f)))
+                                    [using specialize the-order-is-not-greater(setSum(Part, f),
+                                      value)]
+                                  @conclusion-the-sum-is-at-most-the-value |
+                                    lessOrEqual(setSum(Part, f), value)
+                                    [using tautology the-order-unfolds
+                                      exceeds-implies-the-sum-is-at-most-the-value]
+                                }
+                              @finite-implies-the-sum-is-at-most-the-value |
+                                isFinite(Part) -> lessOrEqual(setSum(Part, f), value)
+                                [by discharge given-finite]
+                            }
+                          @subset-implies-the-sum-is-at-most-the-value |
+                            subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), value)
+                            [by discharge given-subset]
+                        }
+                      @sum-implies-the-part-sum-is-at-most-the-value |
+                        hasUnconditionalSum(A, f, value) ->
+                        subset(Part, A) ->
+                        isFinite(Part) ->
+                        lessOrEqual(setSum(Part, f), value)
+                        [by discharge given-sum]
+                    }
+                  @nonnegative-implies-the-part-sum-is-at-most-the-value |
+                    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                    hasUnconditionalSum(A, f, value) ->
+                    subset(Part, A) ->
+                    isFinite(Part) ->
+                    lessOrEqual(setSum(Part, f), value)
+                    [by discharge given-nonnegative]
+                }
+              @discharge-part |
+                forall Part: Set;
+                  (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                  hasUnconditionalSum(A, f, value) ->
+                  subset(Part, A) ->
+                  isFinite(Part) ->
+                  lessOrEqual(setSum(Part, f), value)
+                [by generalize generalize-part]
+            }
+          @discharge-value |
+            forall value: Real; forall Part: Set;
+              (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+              hasUnconditionalSum(A, f, value) ->
+              subset(Part, A) ->
+              isFinite(Part) ->
+              lessOrEqual(setSum(Part, f), value)
+            [by generalize generalize-value]
+        }
+      @discharge-f |
+        forall f: RealMap; forall value: Real; forall Part: Set;
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          hasUnconditionalSum(A, f, value) ->
+          subset(Part, A) ->
+          isFinite(Part) ->
+          lessOrEqual(setSum(Part, f), value)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall value: Real; forall Part: Set;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      hasUnconditionalSum(A, f, value) ->
+      subset(Part, A) ->
+      isFinite(Part) ->
+      lessOrEqual(setSum(Part, f), value)
+    [by generalize generalize-a]
+qed
+
+// A pointwise order between two families holds on every subset.
+lemma aPointwiseOrderHoldsOnASubset:
+  forall A: Set; forall B: Set; forall f: RealMap; forall g: RealMap;
+    subset(B, A) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+    (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+proof
+  @generalize-a |
+    fix A: Set {
+      @generalize-b |
+        fix B: Set {
+          @generalize-f |
+            fix f: RealMap {
+              @generalize-g |
+                fix g: RealMap {
+                  @given-subset |
+                    assume subset(B, A) {
+                      @subset-holds |
+                        forall b: Element; member(b, B) -> member(b, A)
+                        [by hypothesis given-subset]
+                      @given-ordered |
+                        assume (forall a: Element;
+                             member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) {
+                          @ordered-holds |
+                            forall a: Element;
+                              member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))
+                            [by hypothesis given-ordered]
+                          @generalize-member |
+                            fix b: Element {
+                              @given-member |
+                                assume member(b, B) {
+                                  @member-holds |
+                                    member(b, B)
+                                    [by hypothesis given-member]
+                                  @b-is-in-a |
+                                    member(b, A)
+                                    [using specialize subset-holds(b) member-holds]
+                                  @conclusion-b-is-ordered |
+                                    lessOrEqual(valueAt(f, b), valueAt(g, b))
+                                    [using specialize ordered-holds(b) b-is-in-a]
+                                }
+                              @member-implies-ordered |
+                                member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b))
+                                [by discharge given-member]
+                            }
+                          @conclusion-the-subset-is-ordered |
+                            forall b: Element;
+                              member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b))
+                            [by generalize generalize-member]
+                        }
+                      @ordered-implies-the-subset-is-ordered |
+                        (forall a: Element;
+                           member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                        (forall b: Element;
+                           member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+                        [by discharge given-ordered]
+                    }
+                  @subset-implies-ordered-gives-the-subset-ordered |
+                    subset(B, A) ->
+                    (forall a: Element;
+                       member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                    (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+                    [by discharge given-subset]
+                }
+              @discharge-g |
+                forall g: RealMap;
+                  subset(B, A) ->
+                  (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                  (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+                [by generalize generalize-g]
+            }
+          @discharge-f |
+            forall f: RealMap; forall g: RealMap;
+              subset(B, A) ->
+              (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+              (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+            [by generalize generalize-f]
+        }
+      @discharge-b |
+        forall B: Set; forall f: RealMap; forall g: RealMap;
+          subset(B, A) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+          (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; forall f: RealMap; forall g: RealMap;
+      subset(B, A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+    [by generalize generalize-a]
+qed
+
+// A family between zero and a summable family is summable.
+theorem aFamilyBetweenZeroAndASummableFamilyIsSummable:
+  forall A: Set; forall f: RealMap; forall g: RealMap; forall value: Real;
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+    hasUnconditionalSum(A, g, value) ->
+    isUnconditionallySummable(A, f)
+proof
+  @bounded-sums-are-summable |
+    forall A: Set; forall f: RealMap; forall bound: Real;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      (forall Part: Set;
+         subset(Part, A) -> isFinite(Part) -> lessOrEqual(setSum(Part, f), bound)) ->
+      isUnconditionallySummable(A, f)
+    [by cite aNonnegativeFamilyWithBoundedFiniteSumsIsUnconditionallySummable]
+  @a-finite-sum-is-at-most-the-sum |
+    forall A: Set; forall f: RealMap; forall value: Real; forall Part: Set;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      hasUnconditionalSum(A, f, value) ->
+      subset(Part, A) ->
+      isFinite(Part) ->
+      lessOrEqual(setSum(Part, f), value)
+    [by cite aFiniteSumOfANonnegativeFamilyIsAtMostItsUnconditionalSum]
+  @a-smaller-family-has-the-smaller-finite-sum |
+    forall A: Set; forall f: RealMap; forall g: RealMap;
+      isFinite(A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      lessOrEqual(setSum(A, f), setSum(A, g))
+    [by cite aFamilyBelowAnotherHasASmallerFiniteSum]
+  @the-order-holds-on-a-subset |
+    forall A: Set; forall B: Set; forall f: RealMap; forall g: RealMap;
+      subset(B, A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+    [by cite aPointwiseOrderHoldsOnASubset]
+  @the-order-is-transitive |
+    forall x: Real; forall y: Real; forall z: Real;
+      lessOrEqual(x, y) -> lessOrEqual(y, z) -> lessOrEqual(x, z)
+    [by cite lessOrEqualTransitive]
+  @generalize-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-g |
+            fix g: RealMap {
+              @generalize-value |
+                fix value: Real {
+                  @given-nonnegative |
+                    assume (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                      @nonnegative-holds |
+                        forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                        [by hypothesis given-nonnegative]
+                      @given-ordered |
+                        assume (forall a: Element;
+                             member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) {
+                          @ordered-holds |
+                            forall a: Element;
+                              member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))
+                            [by hypothesis given-ordered]
+                          @given-sum |
+                            assume hasUnconditionalSum(A, g, value) {
+                              @sum-holds |
+                                hasUnconditionalSum(A, g, value)
+                                [by hypothesis given-sum]
+                              @generalize-element |
+                                fix a: Element {
+                                  @given-member |
+                                    assume member(a, A) {
+                                      @member-holds |
+                                        member(a, A)
+                                        [by hypothesis given-member]
+                                      @f-is-nonnegative |
+                                        lessOrEqual(ZERO, valueAt(f, a))
+                                        [using specialize nonnegative-holds(a) member-holds]
+                                      @f-is-below-g |
+                                        lessOrEqual(valueAt(f, a), valueAt(g, a))
+                                        [using specialize ordered-holds(a) member-holds]
+                                      @conclusion-g-is-nonnegative |
+                                        lessOrEqual(ZERO, valueAt(g, a))
+                                        [using specialize the-order-is-transitive(ZERO,
+                                          valueAt(f, a), valueAt(g, a)) f-is-nonnegative f-is-below-g]
+                                    }
+                                  @member-implies-g-is-nonnegative |
+                                    member(a, A) -> lessOrEqual(ZERO, valueAt(g, a))
+                                    [by discharge given-member]
+                                }
+                              @g-is-nonnegative |
+                                forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(g, a))
+                                [by generalize generalize-element]
+                              @generalize-part |
+                                fix Part: Set {
+                                  @given-subset |
+                                    assume subset(Part, A) {
+                                      @subset-holds |
+                                        subset(Part, A)
+                                        [by hypothesis given-subset]
+                                      @given-finite |
+                                        assume isFinite(Part) {
+                                          @finite-holds |
+                                            isFinite(Part)
+                                            [by hypothesis given-finite]
+                                          @ordered-on-the-part |
+                                            forall b: Element;
+                                              member(b, Part) -> lessOrEqual(valueAt(f, b), valueAt(g, b))
+                                            [using specialize the-order-holds-on-a-subset(A, Part, f, g)
+                                              subset-holds ordered-holds]
+                                          @f-sum-is-below-g-sum |
+                                            lessOrEqual(setSum(Part, f), setSum(Part, g))
+                                            [using specialize a-smaller-family-has-the-smaller-finite-sum(
+                                              Part, f, g) finite-holds ordered-on-the-part]
+                                          @g-sum-is-below-the-value |
+                                            lessOrEqual(setSum(Part, g), value)
+                                            [using specialize a-finite-sum-is-at-most-the-sum(A, g,
+                                              value, Part) g-is-nonnegative sum-holds subset-holds
+                                              finite-holds]
+                                          @conclusion-the-part-sum-is-bounded |
+                                            lessOrEqual(setSum(Part, f), value)
+                                            [using specialize the-order-is-transitive(setSum(Part, f),
+                                              setSum(Part, g), value) f-sum-is-below-g-sum
+                                              g-sum-is-below-the-value]
+                                        }
+                                      @finite-implies-the-part-sum-is-bounded |
+                                        isFinite(Part) -> lessOrEqual(setSum(Part, f), value)
+                                        [by discharge given-finite]
+                                    }
+                                  @subset-implies-the-part-sum-is-bounded |
+                                    subset(Part, A) ->
+                                    isFinite(Part) ->
+                                    lessOrEqual(setSum(Part, f), value)
+                                    [by discharge given-subset]
+                                }
+                              @the-finite-sums-are-bounded |
+                                forall Part: Set;
+                                  subset(Part, A) ->
+                                  isFinite(Part) ->
+                                  lessOrEqual(setSum(Part, f), value)
+                                [by generalize generalize-part]
+                              @conclusion-the-family-is-summable |
+                                isUnconditionallySummable(A, f)
+                                [using specialize bounded-sums-are-summable(A, f, value)
+                                  nonnegative-holds the-finite-sums-are-bounded]
+                            }
+                          @sum-implies-the-family-is-summable |
+                            hasUnconditionalSum(A, g, value) -> isUnconditionallySummable(A, f)
+                            [by discharge given-sum]
+                        }
+                      @ordered-implies-summable |
+                        (forall a: Element;
+                           member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                        hasUnconditionalSum(A, g, value) ->
+                        isUnconditionallySummable(A, f)
+                        [by discharge given-ordered]
+                    }
+                  @nonnegative-implies-summable |
+                    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                    (forall a: Element;
+                       member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                    hasUnconditionalSum(A, g, value) ->
+                    isUnconditionallySummable(A, f)
+                    [by discharge given-nonnegative]
+                }
+              @discharge-value |
+                forall value: Real;
+                  (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                  (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                  hasUnconditionalSum(A, g, value) ->
+                  isUnconditionallySummable(A, f)
+                [by generalize generalize-value]
+            }
+          @discharge-g |
+            forall g: RealMap; forall value: Real;
+              (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+              (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+              hasUnconditionalSum(A, g, value) ->
+              isUnconditionallySummable(A, f)
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f: RealMap; forall g: RealMap; forall value: Real;
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+          hasUnconditionalSum(A, g, value) ->
+          isUnconditionallySummable(A, f)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall g: RealMap; forall value: Real;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      hasUnconditionalSum(A, g, value) ->
+      isUnconditionallySummable(A, f)
+    [by generalize generalize-a]
+qed
+
+// Between nonnegative families the unconditional sum is monotone.
+theorem anUnconditionalSumIsMonotoneInTheFamily:
+  forall A: Set; forall f: RealMap; forall g: RealMap; forall first_value: Real;
+  forall second_value: Real;
+    (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+    (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+    hasUnconditionalSum(A, f, first_value) ->
+    hasUnconditionalSum(A, g, second_value) ->
+    lessOrEqual(first_value, second_value)
+proof
+  @an-approximation-exists |
+    forall A: Set; forall f: RealMap; forall value: Real; forall epsilon: Real;
+      hasUnconditionalSum(A, f, value) ->
+      lessThan(ZERO, epsilon) ->
+      (exists Approximation: Set;
+         (subset(Approximation, A) and isFinite(Approximation)) and
+         approximates(Approximation, A, f, value, epsilon))
+    [by cite anUnconditionalSumHasAnApproximationAtEveryTolerance]
+  @an-approximation-bounds-the-sets-past-it |
+    forall Approximation: Set; forall A: Set; forall f: RealMap; forall value: Real;
+    forall epsilon: Real; forall Intermediate: Set;
+      approximates(Approximation, A, f, value, epsilon) ->
+      subset(Approximation, Intermediate) ->
+      subset(Intermediate, A) ->
+      isFinite(Intermediate) ->
+      lessThan(abs(sub(setSum(Intermediate, f), value)), epsilon)
+    [by cite anApproximationBoundsEveryFiniteSetPastIt]
+  @a-set-is-inside-itself |
+    forall A: Set; subset(A, A)
+    [by cite aSetIsInsideItself]
+  @a-finite-sum-is-at-most-the-sum |
+    forall A: Set; forall f: RealMap; forall value: Real; forall Part: Set;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      hasUnconditionalSum(A, f, value) ->
+      subset(Part, A) ->
+      isFinite(Part) ->
+      lessOrEqual(setSum(Part, f), value)
+    [by cite aFiniteSumOfANonnegativeFamilyIsAtMostItsUnconditionalSum]
+  @a-smaller-family-has-the-smaller-finite-sum |
+    forall A: Set; forall f: RealMap; forall g: RealMap;
+      isFinite(A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      lessOrEqual(setSum(A, f), setSum(A, g))
+    [by cite aFamilyBelowAnotherHasASmallerFiniteSum]
+  @the-order-holds-on-a-subset |
+    forall A: Set; forall B: Set; forall f: RealMap; forall g: RealMap;
+      subset(B, A) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      (forall b: Element; member(b, B) -> lessOrEqual(valueAt(f, b), valueAt(g, b)))
+    [by cite aPointwiseOrderHoldsOnASubset]
+  @the-order-is-transitive |
+    forall x: Real; forall y: Real; forall z: Real;
+      lessOrEqual(x, y) -> lessOrEqual(y, z) -> lessOrEqual(x, z)
+    [by cite lessOrEqualTransitive]
+  @the-order-is-not-greater |
+    forall x: Real; forall y: Real; lessOrEqual(x, y) iff (not lessThan(y, x))
+    [by cite lessOrEqualIsNotGreater]
+  @a-shift-keeps-the-strict-order |
+    forall x: Real; forall y: Real; forall z: Real; lessThan(x, y) -> lessThan(add(x, z), add(y, z))
+    [by cite lessThanAddRight]
+  @a-two-sided-bound |
+    forall x: Real; forall center: Real; forall epsilon: Real;
+      lessThan(abs(sub(x, center)), epsilon) iff
+      (lessThan(sub(x, center), epsilon) and lessThan(neg(epsilon), sub(x, center)))
+    [by cite anAbsoluteBoundIsTwoSided]
+  @a-sum-with-the-negation-is-the-difference |
+    forall x: Real; forall y: Real; add(x, neg(y)) = sub(x, y)
+    [using polynomial_quantified(real)]
+  @the-value-cancels |
+    forall x: Real; add(x, neg(x)) = ZERO
+    [using polynomial_quantified(real)]
+  @the-lower-regrouping |
+    forall x: Real; forall y: Real; add(neg(sub(x, y)), x) = y
+    [using polynomial_quantified(real)]
+  @the-difference-regrouping |
+    forall x: Real; forall y: Real; add(sub(x, y), y) = x
+    [using polynomial_quantified(real)]
+  @generalize-a |
+    fix A: Set {
+      @generalize-f |
+        fix f: RealMap {
+          @generalize-g |
+            fix g: RealMap {
+              @generalize-first-value |
+                fix first_value: Real {
+                  @generalize-second-value |
+                    fix second_value: Real {
+                      @given-nonnegative |
+                        assume (forall a: Element;
+                             member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) {
+                          @nonnegative-holds |
+                            forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))
+                            [by hypothesis given-nonnegative]
+                          @given-ordered |
+                            assume (forall a: Element;
+                                 member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) {
+                              @ordered-holds |
+                                forall a: Element;
+                                  member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))
+                                [by hypothesis given-ordered]
+                              @given-first-sum |
+                                assume hasUnconditionalSum(A, f, first_value) {
+                                  @first-sum-holds |
+                                    hasUnconditionalSum(A, f, first_value)
+                                    [by hypothesis given-first-sum]
+                                  @given-second-sum |
+                                    assume hasUnconditionalSum(A, g, second_value) {
+                                      @second-sum-holds |
+                                        hasUnconditionalSum(A, g, second_value)
+                                        [by hypothesis given-second-sum]
+                                      @generalize-element |
+                                        fix a: Element {
+                                          @given-member |
+                                            assume member(a, A) {
+                                              @member-holds |
+                                                member(a, A)
+                                                [by hypothesis given-member]
+                                              @f-is-nonnegative |
+                                                lessOrEqual(ZERO, valueAt(f, a))
+                                                [using specialize nonnegative-holds(a) member-holds]
+                                              @f-is-below-g |
+                                                lessOrEqual(valueAt(f, a), valueAt(g, a))
+                                                [using specialize ordered-holds(a) member-holds]
+                                              @conclusion-g-is-nonnegative |
+                                                lessOrEqual(ZERO, valueAt(g, a))
+                                                [using specialize the-order-is-transitive(ZERO,
+                                                  valueAt(f, a), valueAt(g, a)) f-is-nonnegative f-is-below-g]
+                                            }
+                                          @member-implies-g-is-nonnegative |
+                                            member(a, A) -> lessOrEqual(ZERO, valueAt(g, a))
+                                            [by discharge given-member]
+                                        }
+                                      @g-is-nonnegative |
+                                        forall a: Element;
+                                          member(a, A) -> lessOrEqual(ZERO, valueAt(g, a))
+                                        [by generalize generalize-element]
+                                      @given-exceeds |
+                                        assume lessThan(second_value, first_value) {
+                                          @exceeds-holds |
+                                            lessThan(second_value, first_value)
+                                            [by hypothesis given-exceeds]
+                                          @the-shift-up |
+                                            lessThan(add(second_value, neg(second_value)),
+                                              add(first_value, neg(second_value)))
+                                            [using specialize a-shift-keeps-the-strict-order(
+                                              second_value, first_value, neg(second_value)) exceeds-holds]
+                                          @the-second-cancels |
+                                            add(second_value, neg(second_value)) = ZERO
+                                            [using specialize the-value-cancels(second_value)]
+                                          @the-shifted-first |
+                                            add(first_value, neg(second_value)) =
+                                              sub(first_value, second_value)
+                                            [using specialize a-sum-with-the-negation-is-the-difference(
+                                              first_value, second_value)]
+                                          @the-shift-up-half |
+                                            lessThan(ZERO, add(first_value, neg(second_value)))
+                                            [by rewrite the-second-cancels the-shift-up]
+                                          @the-excess-is-positive |
+                                            lessThan(ZERO, sub(first_value, second_value))
+                                            [by rewrite the-shifted-first the-shift-up-half]
+                                          @a-nearby-approximation-exists |
+                                            exists Approximation: Set;
+                                              (subset(Approximation, A) and isFinite(Approximation)) and
+                                              approximates(Approximation, A, f, first_value,
+                                                sub(first_value, second_value))
+                                            [using specialize an-approximation-exists(A, f, first_value,
+                                              sub(first_value, second_value)) first-sum-holds
+                                              the-excess-is-positive]
+                                          @with-approximation-approximation |
+                                            unpack Approximation: Set from a-nearby-approximation-exists {
+                                              @approximation-facts |
+                                                (subset(Approximation, A) and isFinite(Approximation)) and
+                                                approximates(Approximation, A, f, first_value,
+                                                  sub(first_value, second_value))
+                                                [by hypothesis with-approximation-approximation]
+                                              @approximation-qualifies |
+                                                subset(Approximation, A) and isFinite(Approximation)
+                                                [using tautology approximation-facts]
+                                              @approximation-is-a-subset |
+                                                subset(Approximation, A)
+                                                [using tautology approximation-qualifies]
+                                              @approximation-is-finite |
+                                                isFinite(Approximation)
+                                                [using tautology approximation-qualifies]
+                                              @approximation-approximates |
+                                                approximates(Approximation, A, f, first_value,
+                                                  sub(first_value, second_value))
+                                                [using tautology approximation-facts]
+                                              @the-approximation-is-inside-itself |
+                                                subset(Approximation, Approximation)
+                                                [using specialize a-set-is-inside-itself(Approximation)]
+                                              @the-approximation-sum-is-near |
+                                                lessThan(abs(sub(setSum(Approximation, f), first_value)),
+                                                  sub(first_value, second_value))
+                                                [using specialize an-approximation-bounds-the-sets-past-it(
+                                                  Approximation, A, f, first_value,
+                                                  sub(first_value, second_value), Approximation)
+                                                  approximation-approximates
+                                                  the-approximation-is-inside-itself approximation-is-a-subset
+                                                  approximation-is-finite]
+                                              @the-near-bound-unfolds |
+                                                lessThan(abs(sub(setSum(Approximation, f), first_value)),
+                                                  sub(first_value, second_value)) iff
+                                                (lessThan(sub(setSum(Approximation, f), first_value),
+                                                   sub(first_value, second_value)) and
+                                                 lessThan(neg(sub(first_value, second_value)),
+                                                   sub(setSum(Approximation, f), first_value)))
+                                                [using specialize a-two-sided-bound(
+                                                  setSum(Approximation, f), first_value,
+                                                  sub(first_value, second_value))]
+                                              @the-lower-bound |
+                                                lessThan(neg(sub(first_value, second_value)),
+                                                  sub(setSum(Approximation, f), first_value))
+                                                [using tautology the-near-bound-unfolds
+                                                  the-approximation-sum-is-near]
+                                              @the-lower-shift |
+                                                lessThan(
+                                                  add(neg(sub(first_value, second_value)), first_value),
+                                                  add(sub(setSum(Approximation, f), first_value),
+                                                    first_value))
+                                                [using specialize a-shift-keeps-the-strict-order(
+                                                  neg(sub(first_value, second_value)),
+                                                  sub(setSum(Approximation, f), first_value), first_value)
+                                                  the-lower-bound]
+                                              @the-lower-at-the-second |
+                                                add(neg(sub(first_value, second_value)), first_value) =
+                                                  second_value
+                                                [using specialize the-lower-regrouping(first_value,
+                                                  second_value)]
+                                              @the-upper-at-the-sum |
+                                                add(sub(setSum(Approximation, f), first_value),
+                                                  first_value) =
+                                                  setSum(Approximation, f)
+                                                [using specialize the-difference-regrouping(
+                                                  setSum(Approximation, f), first_value)]
+                                              @the-lower-shift-half |
+                                                lessThan(second_value,
+                                                  add(sub(setSum(Approximation, f), first_value),
+                                                    first_value))
+                                                [by rewrite the-lower-at-the-second the-lower-shift]
+                                              @the-second-is-below-the-sum |
+                                                lessThan(second_value, setSum(Approximation, f))
+                                                [by rewrite the-upper-at-the-sum the-lower-shift-half]
+                                              @ordered-on-the-approximation |
+                                                forall b: Element;
+                                                  member(b, Approximation) ->
+                                                  lessOrEqual(valueAt(f, b), valueAt(g, b))
+                                                [using specialize the-order-holds-on-a-subset(A,
+                                                  Approximation, f, g) approximation-is-a-subset
+                                                  ordered-holds]
+                                              @the-f-sum-is-below-the-g-sum |
+                                                lessOrEqual(setSum(Approximation, f),
+                                                  setSum(Approximation, g))
+                                                [using specialize a-smaller-family-has-the-smaller-finite-sum(
+                                                  Approximation, f, g) approximation-is-finite
+                                                  ordered-on-the-approximation]
+                                              @the-g-sum-is-below-the-value |
+                                                lessOrEqual(setSum(Approximation, g), second_value)
+                                                [using specialize a-finite-sum-is-at-most-the-sum(A, g,
+                                                  second_value, Approximation) g-is-nonnegative
+                                                  second-sum-holds approximation-is-a-subset
+                                                  approximation-is-finite]
+                                              @the-f-sum-is-below-the-value |
+                                                lessOrEqual(setSum(Approximation, f), second_value)
+                                                [using specialize the-order-is-transitive(
+                                                  setSum(Approximation, f), setSum(Approximation, g),
+                                                  second_value) the-f-sum-is-below-the-g-sum
+                                                  the-g-sum-is-below-the-value]
+                                              @the-order-unfolds |
+                                                lessOrEqual(setSum(Approximation, f), second_value) iff
+                                                (not lessThan(second_value, setSum(Approximation, f)))
+                                                [using specialize the-order-is-not-greater(
+                                                  setSum(Approximation, f), second_value)]
+                                              @conclusion-the-excess-is-impossible |
+                                                lessOrEqual(first_value, second_value)
+                                                [using tautology the-order-unfolds
+                                                  the-f-sum-is-below-the-value the-second-is-below-the-sum]
+                                            }
+                                          @conclusion-the-approximation-unpacked |
+                                            lessOrEqual(first_value, second_value)
+                                            [by unpacked with-approximation-approximation]
+                                        }
+                                      @exceeds-implies-the-sums-are-ordered |
+                                        lessThan(second_value, first_value) ->
+                                        lessOrEqual(first_value, second_value)
+                                        [by discharge given-exceeds]
+                                      @the-final-order-unfolds |
+                                        lessOrEqual(first_value, second_value) iff
+                                        (not lessThan(second_value, first_value))
+                                        [using specialize the-order-is-not-greater(first_value,
+                                          second_value)]
+                                      @conclusion-the-sums-are-ordered |
+                                        lessOrEqual(first_value, second_value)
+                                        [using tautology the-final-order-unfolds
+                                          exceeds-implies-the-sums-are-ordered]
+                                    }
+                                  @second-sum-implies-the-sums-are-ordered |
+                                    hasUnconditionalSum(A, g, second_value) ->
+                                    lessOrEqual(first_value, second_value)
+                                    [by discharge given-second-sum]
+                                }
+                              @first-sum-implies-the-sums-are-ordered |
+                                hasUnconditionalSum(A, f, first_value) ->
+                                hasUnconditionalSum(A, g, second_value) ->
+                                lessOrEqual(first_value, second_value)
+                                [by discharge given-first-sum]
+                            }
+                          @ordered-implies-the-sums-are-ordered |
+                            (forall a: Element;
+                               member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                            hasUnconditionalSum(A, f, first_value) ->
+                            hasUnconditionalSum(A, g, second_value) ->
+                            lessOrEqual(first_value, second_value)
+                            [by discharge given-ordered]
+                        }
+                      @nonnegative-implies-the-sums-are-ordered |
+                        (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                        (forall a: Element;
+                           member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                        hasUnconditionalSum(A, f, first_value) ->
+                        hasUnconditionalSum(A, g, second_value) ->
+                        lessOrEqual(first_value, second_value)
+                        [by discharge given-nonnegative]
+                    }
+                  @discharge-second-value |
+                    forall second_value: Real;
+                      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                      (forall a: Element;
+                         member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                      hasUnconditionalSum(A, f, first_value) ->
+                      hasUnconditionalSum(A, g, second_value) ->
+                      lessOrEqual(first_value, second_value)
+                    [by generalize generalize-second-value]
+                }
+              @discharge-first-value |
+                forall first_value: Real; forall second_value: Real;
+                  (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+                  (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+                  hasUnconditionalSum(A, f, first_value) ->
+                  hasUnconditionalSum(A, g, second_value) ->
+                  lessOrEqual(first_value, second_value)
+                [by generalize generalize-first-value]
+            }
+          @discharge-g |
+            forall g: RealMap; forall first_value: Real; forall second_value: Real;
+              (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+              (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+              hasUnconditionalSum(A, f, first_value) ->
+              hasUnconditionalSum(A, g, second_value) ->
+              lessOrEqual(first_value, second_value)
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f: RealMap; forall g: RealMap; forall first_value: Real; forall second_value: Real;
+          (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+          (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+          hasUnconditionalSum(A, f, first_value) ->
+          hasUnconditionalSum(A, g, second_value) ->
+          lessOrEqual(first_value, second_value)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall A: Set; forall f: RealMap; forall g: RealMap; forall first_value: Real;
+    forall second_value: Real;
+      (forall a: Element; member(a, A) -> lessOrEqual(ZERO, valueAt(f, a))) ->
+      (forall a: Element; member(a, A) -> lessOrEqual(valueAt(f, a), valueAt(g, a))) ->
+      hasUnconditionalSum(A, f, first_value) ->
+      hasUnconditionalSum(A, g, second_value) ->
+      lessOrEqual(first_value, second_value)
     [by generalize generalize-a]
 qed
