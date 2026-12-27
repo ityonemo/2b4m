@@ -130,18 +130,6 @@ The audit: every way std and the engine express recursion, listed and compared. 
 
 The conversion it orders: about 160 axioms in 40 files state a recursion as a `…Zero` and `…Succ` pair (`productUpTo`, the integer and power laws, `binomialSum`, `nested-sum`, `cauchy-product`). Convert each pair to a definition block with `termination:` where the block form fits, and to the long form `definition f(x): clause` at the least, so `--axioms` reports a definition and not an assumption. A citation `[by cite fZero]` becomes `[by definition(0) f]` and `[by definition(1) f]`; a model line `src.fZero <- fZero` pairs the two blocks arm for arm. Take one file at a time, base theories first (`std/peano`, `std/integer`, `std/real`, `std/power`, `std/group/product`), the way the naming sweep does.
 
-## Then: std: the duplication of theories across carriers
-
-Between wave 0 and wave 1. Depends on: nothing.
-
-Pairs of elements are elements: `std/set/pairing.b4m` puts `pair` on the universe `Element` with the one axiom `pairInjective`, so a pair of things is an `Element`, a collection of pairs is a `Set` and a function on pairs is an `Fn`. `Pair` and `Relation` (`std/pair.b4m`, `std/relation.b4m`) pair two different sorts and stay.
-
-Remaining duplication:
-
-- the target space of `std/topology/map.b4m` (`Point`, `PointSet`, `PointFilter`) and the product topology's `PairSet` (`std/topology/product/topology.b4m`) restate the set algebra and the topology laws at their own sorts; both are stated over the universe's `Element` and `Set`, with a second `isOpen`-style predicate beside the ambient one, as the uniform topology is, and the product's pairs are then pairs of the universe;
-
-The names are settled separately (`PINNED.md`, "Names of the sorts").
-
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
 Wave 1. Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the

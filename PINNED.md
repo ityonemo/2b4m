@@ -355,9 +355,9 @@ that finds only the bounded step-function case needs the first option alone.
 
 ## 24. Names of the sorts
 
-Pairs of elements are elements (`std/set/pairing.b4m`), so the pair-level sorts are gone; the names below are still open (`QUEUE.md`, "the duplication of theories across carriers"). Raised and not decided:
+Pairs of elements are elements (`std/set/pairing.b4m`), so the pair-level sorts are gone, and the set algebra is stated once, at `Element` and `Set`. Raised:
 
-- The universe of the homogeneous function and relation theories is `Element`; the point-set-topology and group-action theories keep their own `Point` sorts. Settled.
+- The universe of the homogeneous function and relation theories is `Element`; the point-set-topology theories keep the name `Point` as an alias of `Element` (`std/topology/map.b4m`, `product.b4m`), and the group-action theories keep their own `Point` sorts. Settled.
 - `std/relation/homogeneous.b4m` takes its parent's names (`Pair`, `Relation`, `pair`, `fst`, `snd`), by the style guide's rule that a specialization keeps its parent's names. Settled.
 - Plural sort names (`Elements`, `Points`, `Sets`) were considered and set aside: a sort names what one inhabitant is (`g: Group`, `A: Set`), the operation suffix rule (`addRing`, `unionRelation`) would read as operations on collections, and the change touches most of the library.
 - A more specific name for the universe than `Element` (`Item`, `Atom`), or a comment at the sort's declaration, would address `Element` also being the word for any member of any set.
