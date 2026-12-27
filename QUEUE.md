@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the two-level sort table; the GRH reconciliation |
+| 0 | finite sums and products; general topology; subgroup index; roots of unity; commutative-ring laws; real-analysis gaps; submodules as objects; the duplication of theories across carriers |
 | 1 | the ℝ/ℂ topology refactor; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; p-adics; number fields; schemes and abelian categories |
@@ -71,7 +71,7 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
 
 Wave 0. Built: `std/set/monoid.b4m` and `std/set/monoid/{interval,reindex,natural,exchange,cartesian,real}.b4m`, the sum over a finite set of a commutative monoid with its interval, reindexing, ℕ-valued and pairwise-exchange laws; the sum over a product of two finite sets (`cartesian`: a set is the product of two sets along two projections, with no pair sort, and its sum is the sum of the row sums); and the carrier ℝ under addition and under multiplication (`real`: `RealMapHasSetSums` and `RealMapHasSetProducts`, the sum over an initial segment equal to the series partial sum `sumUpTo` and the product over one equal to `productUpTo`). The sum and product at a general commutative ring (`ring`: `RingMapHasSetSums`, `RingMapHasSetProducts`, and the row laws of the sum and of the product over a product of sets); the sum over an initial segment of naturals equal to `peano.sumUpTo` (`natural/sum`); the integer carrier under addition and multiplication with the sum over a segment equal to ℤ`sumUpTo` and the product equal to ℤ`productUpTo` at the embedded length (`integer`). Unlocks: about 75 rows (`finset/big-operator`, `finite/big-operator`, finite-type cardinality, set cardinality).
 
-Remaining: nothing. Built: `std/set/monoid/cartesian/relation-sum.b4m` (with `relation-sum/rows.b4m`, `carried.b4m` and `product.b4m`), the bridge from the pairs of a product relation to the points of its two factors. A row `{c} x B` over one fixed point carries a listing of a set of points to a listing of the row with the same fold (`aSumOverARowIsTheSumOverItsSet`), and the product of two sets of points is the product of two rows along two projections, so the pair-level `aSumOverAProductIsTheSumOfItsRows` gives `aSumOverAProductOfPointsIsTheSumOfItsRows`: the sum over `Product` of a summand on pairs equals the point-level sum over `A` of the point-level row sums over `B`. The multiplicative form is restated at `listingProduct` in `std/set/monoid/cartesian/relation-product.b4m` (with `relation-product/carried.b4m` and `relation-product/pair-rows.b4m`; `relation-sum/rows.b4m` and `product.b4m` are fold-independent and reused): `aProductOverARowIsTheProductOverItsSet` and `aProductOverAProductOfPointsIsTheProductOfItsRows`, since the row bridge is proved at the additive fold and `RingMapHasSetProducts` cannot carry it.
+The product of two sets is a set: `std/set/pairing.b4m` (the universe holds its pairs: `pair` with the one axiom `pairInjective`, an opt-in layer beside `numeral` of `std/set/finite.b4m`; `productSet(A, B)` by `setFromPredicate`; the two projections as maps). The sum over it is the iterated sum (`std/set/monoid/cartesian/pairing.b4m`, `aSumOverAProductSetIsTheIteratedSum`), with the ring sum and ring product as transfers (`std/set/monoid/ring/pairing.b4m`). Remaining: the finiteness of `productSet(A, B)` as its own theorem.
 
 `finsum` and `finprod` (an infinite support totalized to 0) stay out: the no-totalizing-functions rule makes them a design question, handled by the unconditional-sum entry.
 
@@ -173,43 +173,19 @@ The audit: every way std and the engine express recursion, listed and compared. 
 
 The conversion it orders: about 160 axioms in 40 files state a recursion as a `…Zero` and `…Succ` pair (`productUpTo`, the integer and power laws, `binomialSum`, `nested-sum`, `cauchy-product`). Convert each pair to a definition block with `termination:` where the block form fits, and to the long form `definition f(x): clause` at the least, so `--axioms` reports a definition and not an assumption. A citation `[by cite fZero]` becomes `[by definition(0) f]` and `[by definition(1) f]`; a model line `src.fZero <- fZero` pairs the two blocks arm for arm. Take one file at a time, base theories first (`std/peano`, `std/integer`, `std/real`, `std/power`, `std/group/product`), the way the naming sweep does.
 
-## Then: std: resolve the two-level sort table and the duplication it causes
+## Then: std: the duplication of theories across carriers
 
-Wave 0, last. Depends on: nothing. Unlocks: a settled shape for every theory that needs pairs, before the wave 1 entries add more.
+Between wave 0 and wave 1. Depends on: nothing.
 
-A product of two sets is a set of pairs, and a pair is not an `Element`, so std has two levels of the same shapes:
+Pairs of elements are elements: `std/set/pairing.b4m` puts `pair` on the universe `Element` with the one axiom `pairInjective`, so a pair of things is an `Element`, a collection of pairs is a `Set` and a function on pairs is an `Fn`. `Pair` and `Relation` (`std/pair.b4m`, `std/relation.b4m`) pair two different sorts and stay.
 
-| | the sort | what it is |
-|---|---|---|
-| things | `Element` | the universe that sets hold |
-| | `Point` | another name for `Element`, used in the homogeneous files |
-| collections of things | `Set` | a set of `Element`s |
-| functions on things | `Fn` | a function `Point → Point` |
-| pairs of things | `PointPair` | an ordered pair of two `Point`s |
-| collections of pairs | `PointRelation` | a set of `PointPair`s (a relation on points) |
-| functions on pairs | `PairFn` | a function `PointPair → PointPair` |
-| outliers | `Pair`, `Relation` | the older two-sorted versions in `std/pair.b4m` and `std/relation.b4m`, with a Left sort and a Right sort |
+Remaining duplication:
 
-| | level 1: things | level 2: pairs of things |
-|---|---|---|
-| the item | `Point` (= `Element`) | `PointPair` |
-| a collection of items | `Set` | `PointRelation` |
-| a function on items | `Fn` | `PairFn` |
-
-Resolve the table, and the reduplication that follows from it:
-
-- decide whether level 2 stays a copy of level 1 (a model of each theory at `PointPair`) or collapses into level 1 by an injective pairing `Element × Element → Element` (one axiom on every model of `std/set.b4m`);
-- the reduplication to resolve: `PairFn`, `PointRelation` as a `Set`, `pair-finite` and `pair-sum` copy `Fn`, `Set`, the finite-set theory and the sum theory; the set algebra is restated at `PairSet` and `PlaceSet` and the six entourage laws at `PlaceCoupleSet`; the row-sum law stands over `Element`, over ring maps and over pairs;
-- the bridge from a sum over the pairs of a product relation to the iterated sum over the points of its factors (a generic reindex of a set sum along an injective map, or the product as the image of its factors under `pair`);
-- relate `Pair` and `Relation` to `PointPair` and `PointRelation`, or retire one pair.
+- the set algebra is restated at `PairSet` (`std/topology/product/topology.b4m`) and `PlaceSet`, and the six entourage laws at `PlaceCoupleSet` (`std/topology/uniform/topology.b4m`);
+- the row-sum law stands over `Element` (`cartesian.b4m`) and over ring maps (`ring.b4m`);
+- `PointPair` and `PointRelation` of `std/relation/homogeneous.b4m` are a second sort of pairs of elements beside `pair`: relate the two (a relation on elements as a `Set` of pairs), or keep the typed sort for the relation theory and say why.
 
 The names are settled separately (`PINNED.md`, "Names of the sorts").
-
-## Then: GRH reconciliation, wave 0
-
-Wave 0, tail. Depends on: every wave-0 entry above merged, and the resolve-the-sort-table entry settled or deferred. Unlocks: wave 1.
-
-One agent in `examples/grh-lean/2b4m/` (a submodule worktree: commit there, then bump the pointer). For each theorem and theory wave 0 added (finite sums and products over a set and over pairs, general topology and filters and its remnants, subgroup index, roots of unity and its remnants, commutative-ring laws, real-analysis gaps, submodules as objects), grep `cites "std/` and the `// opaque:` lines that name the construct, replace each hole whose content now exists, run `check --draft` on every touched file, and update `GAPS.md`. Report the statements that came out weaker than Lean's for the audit.
 
 ## Then: refactor open and closed sets in ℝ and ℂ to model the topology
 
