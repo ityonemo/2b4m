@@ -1,0 +1,2456 @@
+// std/ring/module/length.b4m — the LENGTH of a module, by chains of covers in its submodule submodule_lattice.
+//
+// A submodule B is covered by A when B is a proper submodule of A with nothing strictly between.
+// A chain of covers from A down to B has a length, the number of covers in it. The length of a
+// module is the length of a chain from the module down to the zero submodule.
+//
+// The submodule submodule_lattice is modular, which makes the length well defined: every two chains of covers
+// between the same two submodules have the same length. A chain between two submodules splits at
+// any submodule between them into two chains whose lengths add, and chains laid end to end add
+// their lengths. A chain of covers from Upper down to the meet of Upper with Lower carries across
+// to a chain of the same length from the join of Lower and Upper down to Lower, which is the
+// invariance of length under the isomorphism between those two quotients.
+
+theory submodule_lattice <<< "std/ring/module/submodule-lattice.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Submodule = submodule_lattice.Submodule
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper prevNat = peano.prev
+oper succNat = peano.succ
+oper addNat = peano.add
+
+pred submoduleOf = submodule_lattice.submoduleOf
+
+oper join = submodule_lattice.join
+oper meet = submodule_lattice.meet
+
+fact succNatNotZero = peano.succNotZero
+fact prevNatOfSuccNatIsIdentity = peano.prevOfSuccIsIdentity
+
+pred covers(A: Submodule, B: Submodule) iff
+  (submoduleOf(B, A) and B != A) and
+  (forall X: Submodule; submoduleOf(B, X) -> submoduleOf(X, A) -> (X = B or X = A))
+pred hasLengthBetween(A: Submodule, B: Submodule, n: Nat):
+  hasLengthBetween(A, B, ZERO_NAT) iff A = B;
+  hasLengthBetween(A, B, n) iff
+    (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, prevNat(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {hasLengthBetweenIsGrounded, hasLengthBetweenGrounded}
+
+intheory lengthAtZero
+intheory lengthAtSuccessor
+intheory lengthBelow
+intheory coversBelow
+intheory coversProper
+intheory coversBetween
+intheory aCoverOfTheJoinGivesACoverOfTheMeet
+intheory aChainTransposesAcrossAJoin
+intheory aChainSplitsAtAnIntermediateSubmodule
+intheory anyTwoChainsBetweenTwoSubmodulesHaveTheSameLength
+intheory chainsOfCoversJoinEndToEnd
+
+lemma hasLengthBetweenIsGrounded:
+  forall A: Submodule; forall B: Submodule; forall n: Nat;
+    n != ZERO_NAT -> hasLengthBetweenGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      hasLengthBetweenGrounded(n) iff
+      (hasLengthBetweenGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition hasLengthBetweenGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> hasLengthBetweenGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => hasLengthBetweenGrounded(k)))
+      the-generated-clause]
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-B |
+        fix B: Submodule {
+          @conclusion-grounded |
+            forall n: Nat; n != ZERO_NAT -> hasLengthBetweenGrounded(n)
+            [using tautology grounded]
+        }
+      @discharge-B |
+        forall B: Submodule; forall n: Nat; n != ZERO_NAT -> hasLengthBetweenGrounded(n)
+        [by generalize generalize-B]
+    }
+  @conclusion |
+    forall A: Submodule; forall B: Submodule; forall n: Nat;
+      n != ZERO_NAT -> hasLengthBetweenGrounded(n)
+    [by generalize generalize-A]
+qed
+
+theorem lengthAtZero: forall A, B: Submodule; hasLengthBetween(A, B, ZERO_NAT) iff A = B
+proof
+  @conclusion |
+    forall A, B: Submodule; hasLengthBetween(A, B, ZERO_NAT) iff A = B
+    [by definition(0) hasLengthBetween]
+qed
+
+theorem lengthAtSuccessor:
+  forall A, B: Submodule; forall k: Nat;
+    hasLengthBetween(A, B, succNat(k)) iff
+    (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, k))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-B |
+        fix B: Submodule {
+          @generalize-k |
+            fix k: Nat {
+              @clause |
+                forall A2: Submodule; forall B2: Submodule; forall n: Nat;
+                  n != ZERO_NAT ->
+                  (hasLengthBetween(A2, B2, n) iff
+                   (exists X: Submodule; covers(A2, X) and hasLengthBetween(X, B2, prevNat(n))))
+                [by definition(1) hasLengthBetween]
+              @successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNatNotZero(k)]
+              @clause-at-successor |
+                hasLengthBetween(A, B, succNat(k)) iff
+                (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, prevNat(succNat(k))))
+                [using specialize clause(A, B, succNat(k)) successor-is-nonzero]
+              @previous-of-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevNatOfSuccNatIsIdentity(k)]
+              @conclusion-at-k |
+                hasLengthBetween(A, B, succNat(k)) iff
+                (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, k))
+                [by rewrite previous-of-successor clause-at-successor]
+            }
+          @discharge-k |
+            forall k: Nat;
+              hasLengthBetween(A, B, succNat(k)) iff
+              (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, k))
+            [by generalize generalize-k]
+        }
+      @discharge-B |
+        forall B: Submodule; forall k: Nat;
+          hasLengthBetween(A, B, succNat(k)) iff
+          (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, k))
+        [by generalize generalize-B]
+    }
+  @conclusion |
+    forall A, B: Submodule; forall k: Nat;
+      hasLengthBetween(A, B, succNat(k)) iff
+      (exists X: Submodule; covers(A, X) and hasLengthBetween(X, B, k))
+    [by generalize generalize-A]
+qed
+
+theorem lengthBelow:
+  forall n: Nat; forall A, B: Submodule; hasLengthBetween(A, B, n) -> submoduleOf(B, A)
+proof
+  @base-case-proof |
+    fix A: Submodule {
+      @generalize-B |
+        fix B: Submodule {
+          @given-length-zero |
+            assume hasLengthBetween(A, B, ZERO_NAT) {
+              @length-zero |
+                hasLengthBetween(A, B, ZERO_NAT)
+                [by hypothesis given-length-zero]
+              @length-zero-iff |
+                hasLengthBetween(A, B, ZERO_NAT) iff A = B
+                [using specialize lengthAtZero(A, B)]
+              @ends-agree |
+                A = B
+                [using tautology length-zero-iff length-zero]
+              @reflexive |
+                submoduleOf(A, A)
+                [using specialize submoduleOfIsReflexive(A)]
+              @conclusion-base-below |
+                submoduleOf(B, A)
+                [by rewrite ends-agree reflexive]
+            }
+          @length-zero-implies-below |
+            hasLengthBetween(A, B, ZERO_NAT) -> submoduleOf(B, A)
+            [by discharge given-length-zero]
+        }
+      @discharge-B |
+        forall B: Submodule; hasLengthBetween(A, B, ZERO_NAT) -> submoduleOf(B, A)
+        [by generalize generalize-B]
+    }
+  @base-case |
+    forall A, B: Submodule; hasLengthBetween(A, B, ZERO_NAT) -> submoduleOf(B, A)
+    [by generalize base-case-proof]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall A2, B2: Submodule; hasLengthBetween(A2, B2, k) -> submoduleOf(B2, A2) {
+          @inductive-hypothesis |
+            forall A2, B2: Submodule; hasLengthBetween(A2, B2, k) -> submoduleOf(B2, A2)
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-A2 |
+            fix A2: Submodule {
+              @generalize-B2 |
+                fix B2: Submodule {
+                  @given-length-successor |
+                    assume hasLengthBetween(A2, B2, succNat(k)) {
+                      @length-successor |
+                        hasLengthBetween(A2, B2, succNat(k))
+                        [by hypothesis given-length-successor]
+                      @successor-iff |
+                        hasLengthBetween(A2, B2, succNat(k)) iff
+                        (exists X: Submodule; covers(A2, X) and hasLengthBetween(X, B2, k))
+                        [using specialize lengthAtSuccessor(A2, B2, k)]
+                      @a-cover-with-a-chain-exists |
+                        exists X: Submodule; covers(A2, X) and hasLengthBetween(X, B2, k)
+                        [using tautology successor-iff length-successor]
+                      @with-cover-X |
+                        unpack X: Submodule from a-cover-with-a-chain-exists {
+                          @cover-and-chain |
+                            covers(A2, X) and hasLengthBetween(X, B2, k)
+                            [by hypothesis with-cover-X]
+                          @covers-x |
+                            covers(A2, X)
+                            [using tautology cover-and-chain]
+                          @chain-below-x |
+                            hasLengthBetween(X, B2, k)
+                            [using tautology cover-and-chain]
+                          @cover-unfolds |
+                            covers(A2, X) iff
+                            ((submoduleOf(X, A2) and X != A2) and
+                             (forall Y: Submodule;
+                                submoduleOf(X, Y) -> submoduleOf(Y, A2) -> (Y = X or Y = A2)))
+                            [using specialize definition(covers)(A2, X)]
+                          @x-below-a |
+                            submoduleOf(X, A2)
+                            [using tautology cover-unfolds covers-x]
+                          @b-below-x |
+                            submoduleOf(B2, X)
+                            [using specialize inductive-hypothesis(X, B2) chain-below-x]
+                          @conclusion-b-below-a |
+                            submoduleOf(B2, A2)
+                            [using specialize submoduleOfIsTransitive(B2, X, A2) b-below-x
+                              x-below-a]
+                        }
+                      @conclusion-successor-below |
+                        submoduleOf(B2, A2)
+                        [by unpacked with-cover-X]
+                    }
+                  @successor-implies-below |
+                    hasLengthBetween(A2, B2, succNat(k)) -> submoduleOf(B2, A2)
+                    [by discharge given-length-successor]
+                }
+              @discharge-B2 |
+                forall B2: Submodule; hasLengthBetween(A2, B2, succNat(k)) -> submoduleOf(B2, A2)
+                [by generalize generalize-B2]
+            }
+          @conclusion-successor-step |
+            forall A2, B2: Submodule; hasLengthBetween(A2, B2, succNat(k)) -> submoduleOf(B2, A2)
+            [by generalize generalize-A2]
+        }
+      @induction-step-at-k |
+        (forall A2, B2: Submodule; hasLengthBetween(A2, B2, k) -> submoduleOf(B2, A2)) ->
+        (forall A2, B2: Submodule; hasLengthBetween(A2, B2, succNat(k)) -> submoduleOf(B2, A2))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall A2, B2: Submodule; hasLengthBetween(A2, B2, k) -> submoduleOf(B2, A2)) ->
+      (forall A2, B2: Submodule; hasLengthBetween(A2, B2, succNat(k)) -> submoduleOf(B2, A2))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall A, B: Submodule; hasLengthBetween(A, B, n) -> submoduleOf(B, A)
+    [using instantiation peano.induction(
+      (fun m: Nat => forall A, B: Submodule; hasLengthBetween(A, B, m) -> submoduleOf(B, A)))
+      base-case induction-step-for-all-k]
+qed
+
+fact submoduleOfIsReflexive = submodule_lattice.submoduleOfIsReflexive
+fact submoduleOfIsTransitive = submodule_lattice.submoduleOfIsTransitive
+fact submoduleOfIsAntisymmetric = submodule_lattice.submoduleOfIsAntisymmetric
+fact meetIsALowerBoundLeft = submodule_lattice.meetIsALowerBoundLeft
+fact meetIsALowerBoundRight = submodule_lattice.meetIsALowerBoundRight
+fact meetIsTheGreatestLowerBound = submodule_lattice.meetIsTheGreatestLowerBound
+fact joinIsAnUpperBoundLeft = submodule_lattice.joinIsAnUpperBoundLeft
+fact joinIsAnUpperBoundRight = submodule_lattice.joinIsAnUpperBoundRight
+fact joinIsTheLeastUpperBound = submodule_lattice.joinIsTheLeastUpperBound
+fact joinIsCommutative = submodule_lattice.joinIsCommutative
+fact meetIsCommutative = submodule_lattice.meetIsCommutative
+fact submoduleOfIffMeetIsLeft = submodule_lattice.submoduleOfIffMeetIsLeft
+fact submoduleOfIffJoinIsRight = submodule_lattice.submoduleOfIffJoinIsRight
+fact theSubmodulesAreModular = submodule_lattice.theSubmodulesAreModular
+
+theorem coversBelow: forall A, X: Submodule; covers(A, X) -> submoduleOf(X, A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @cover-unfolds |
+            covers(A, X) iff
+            ((submoduleOf(X, A) and X != A) and
+             (forall Y: Submodule; submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)))
+            [using specialize definition(covers)(A, X)]
+          @conclusion-covers-below |
+            covers(A, X) -> submoduleOf(X, A)
+            [using tautology cover-unfolds]
+        }
+      @discharge-X |
+        forall X: Submodule; covers(A, X) -> submoduleOf(X, A)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; covers(A, X) -> submoduleOf(X, A)
+    [by generalize generalize-A]
+qed
+
+theorem coversProper: forall A, X: Submodule; covers(A, X) -> X != A
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @cover-unfolds |
+            covers(A, X) iff
+            ((submoduleOf(X, A) and X != A) and
+             (forall Y: Submodule; submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)))
+            [using specialize definition(covers)(A, X)]
+          @conclusion-covers-proper |
+            covers(A, X) -> X != A
+            [using tautology cover-unfolds]
+        }
+      @discharge-X |
+        forall X: Submodule; covers(A, X) -> X != A
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X: Submodule; covers(A, X) -> X != A
+    [by generalize generalize-A]
+qed
+
+theorem coversBetween:
+  forall A, X, Y: Submodule;
+    covers(A, X) -> submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-X |
+        fix X: Submodule {
+          @generalize-Y |
+            fix Y: Submodule {
+              @cover-unfolds |
+                covers(A, X) iff
+                ((submoduleOf(X, A) and X != A) and
+                 (forall B: Submodule; submoduleOf(X, B) -> submoduleOf(B, A) -> (B = X or B = A)))
+                [using specialize definition(covers)(A, X)]
+              @split-at-y |
+                covers(A, X) ->
+                (forall B: Submodule; submoduleOf(X, B) -> submoduleOf(B, A) -> (B = X or B = A))
+                [using tautology cover-unfolds]
+              @given-covers |
+                assume covers(A, X) {
+                  @covers-x |
+                    covers(A, X)
+                    [by hypothesis given-covers]
+                  @every-between |
+                    forall B: Submodule; submoduleOf(X, B) -> submoduleOf(B, A) -> (B = X or B = A)
+                    [using tautology split-at-y covers-x]
+                  @conclusion-between-at-y |
+                    submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)
+                    [using specialize every-between(Y)]
+                }
+              @covers-implies-between |
+                covers(A, X) -> submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)
+                [by discharge given-covers]
+            }
+          @discharge-Y |
+            forall Y: Submodule;
+              covers(A, X) -> submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)
+            [by generalize generalize-Y]
+        }
+      @discharge-X |
+        forall X, Y: Submodule;
+          covers(A, X) -> submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A, X, Y: Submodule;
+      covers(A, X) -> submoduleOf(X, Y) -> submoduleOf(Y, A) -> (Y = X or Y = A)
+    [by generalize generalize-A]
+qed
+
+// If the join of two submodules covers the second, the first covers their meet: the diamond
+// X ∩ Y ⊂ X ⊂ X + Y over X ∩ Y ⊂ Y ⊂ X + Y, read from the covering of Y by X + Y.
+theorem aCoverOfTheJoinGivesACoverOfTheMeet:
+  forall X, Y: Submodule; covers(join(X, Y), Y) -> covers(X, meet(X, Y))
+proof
+  @generalize-X |
+    fix X: Submodule {
+      @generalize-Y |
+        fix Y: Submodule {
+          @given-the-join-covers-y |
+            assume covers(join(X, Y), Y) {
+              @join-covers-y |
+                covers(join(X, Y), Y)
+                [by hypothesis given-the-join-covers-y]
+              @y-is-proper |
+                Y != join(X, Y)
+                [using specialize coversProper(join(X, Y), Y) join-covers-y]
+              @x-below-join |
+                submoduleOf(X, join(X, Y))
+                [using specialize joinIsAnUpperBoundLeft(X, Y)]
+              @y-below-join |
+                submoduleOf(Y, join(X, Y))
+                [using specialize joinIsAnUpperBoundRight(X, Y)]
+              @meet-below-x |
+                submoduleOf(meet(X, Y), X)
+                [using specialize meetIsALowerBoundLeft(X, Y)]
+              @given-the-meet-is-x |
+                assume meet(X, Y) = X {
+                  @meet-is-x |
+                    meet(X, Y) = X
+                    [by hypothesis given-the-meet-is-x]
+                  @below-iff-meet |
+                    submoduleOf(X, Y) iff meet(X, Y) = X
+                    [using specialize submoduleOfIffMeetIsLeft(X, Y)]
+                  @x-below-y |
+                    submoduleOf(X, Y)
+                    [using tautology below-iff-meet meet-is-x]
+                  @below-iff-join |
+                    submoduleOf(X, Y) iff join(X, Y) = Y
+                    [using specialize submoduleOfIffJoinIsRight(X, Y)]
+                  @join-is-y |
+                    join(X, Y) = Y
+                    [using tautology below-iff-join x-below-y]
+                  @conclusion-y-is-join-flipped |
+                    Y = join(X, Y)
+                    [by symmetry join-is-y]
+                }
+              @meet-is-not-x |
+                not (meet(X, Y) = X)
+                [by contradiction given-the-meet-is-x conclusion-y-is-join-flipped y-is-proper]
+              @generalize-A |
+                fix A: Submodule {
+                  @given-meet-below-z |
+                    assume submoduleOf(meet(X, Y), A) {
+                      @meet-below-z |
+                        submoduleOf(meet(X, Y), A)
+                        [by hypothesis given-meet-below-z]
+                      @given-z-below-x |
+                        assume submoduleOf(A, X) {
+                          @z-below-x |
+                            submoduleOf(A, X)
+                            [by hypothesis given-z-below-x]
+                          @z-below-join |
+                            submoduleOf(A, join(X, Y))
+                            [using specialize submoduleOfIsTransitive(A, X, join(X, Y)) z-below-x
+                              x-below-join]
+                          @y-below-join-z-y |
+                            submoduleOf(Y, join(A, Y))
+                            [using specialize joinIsAnUpperBoundRight(A, Y)]
+                          @join-z-y-below-join |
+                            submoduleOf(join(A, Y), join(X, Y))
+                            [using specialize joinIsTheLeastUpperBound(A, Y, join(X, Y))
+                              z-below-join y-below-join]
+                          @between |
+                            join(A, Y) = Y or join(A, Y) = join(X, Y)
+                            [using specialize coversBetween(join(X, Y), Y, join(A, Y)) join-covers-y
+                              y-below-join-z-y join-z-y-below-join]
+                          @given-the-join-is-y |
+                            assume join(A, Y) = Y {
+                              @join-z-y-is-y |
+                                join(A, Y) = Y
+                                [by hypothesis given-the-join-is-y]
+                              @z-below-join-z-y |
+                                submoduleOf(A, join(A, Y))
+                                [using specialize joinIsAnUpperBoundLeft(A, Y)]
+                              @z-below-y |
+                                submoduleOf(A, Y)
+                                [by rewrite join-z-y-is-y z-below-join-z-y]
+                              @z-below-the-meet |
+                                submoduleOf(A, meet(X, Y))
+                                [using specialize meetIsTheGreatestLowerBound(A, X, Y) z-below-x
+                                  z-below-y]
+                              @conclusion-z-is-the-meet |
+                                A = meet(X, Y)
+                                [using specialize submoduleOfIsAntisymmetric(A, meet(X, Y))
+                                  z-below-the-meet meet-below-z]
+                            }
+                          @the-join-is-y-implies-z-is-the-meet |
+                            join(A, Y) = Y -> A = meet(X, Y)
+                            [by discharge given-the-join-is-y]
+                          @given-the-join-is-the-whole-join |
+                            assume join(A, Y) = join(X, Y) {
+                              @join-z-y-is-join-flipped |
+                                join(A, Y) = join(X, Y)
+                                [by hypothesis given-the-join-is-the-whole-join]
+                              @modular |
+                                submoduleOf(A, X) -> join(A, meet(Y, X)) = meet(join(A, Y), X)
+                                [using specialize theSubmodulesAreModular(A, Y, X)]
+                              @modular-at-z |
+                                join(A, meet(Y, X)) = meet(join(A, Y), X)
+                                [using tautology modular z-below-x]
+                              @meet-flipped |
+                                meet(Y, X) = meet(X, Y)
+                                [using specialize meetIsCommutative(Y, X)]
+                              @below-the-meet-iff-join-is-z |
+                                submoduleOf(meet(X, Y), A) iff join(meet(X, Y), A) = A
+                                [using specialize submoduleOfIffJoinIsRight(meet(X, Y), A)]
+                              @join-with-the-meet |
+                                join(meet(X, Y), A) = A
+                                [using tautology below-the-meet-iff-join-is-z meet-below-z]
+                              @join-commutes |
+                                join(A, meet(X, Y)) = join(meet(X, Y), A)
+                                [using specialize joinIsCommutative(A, meet(X, Y))]
+                              @x-below-join-iff-meet-is-x |
+                                submoduleOf(X, join(X, Y)) iff meet(X, join(X, Y)) = X
+                                [using specialize submoduleOfIffMeetIsLeft(X, join(X, Y))]
+                              @x-meets-the-join |
+                                meet(X, join(X, Y)) = X
+                                [using tautology x-below-join-iff-meet-is-x x-below-join]
+                              @meet-commutes |
+                                meet(join(X, Y), X) = meet(X, join(X, Y))
+                                [using specialize meetIsCommutative(join(X, Y), X)]
+                              @x-below-the-join |
+                                meet(join(X, Y), X) = X
+                                [using simplify x-meets-the-join meet-commutes]
+                              @the-left-side-is-z |
+                                join(A, meet(Y, X)) = A
+                                [using simplify meet-flipped join-commutes join-with-the-meet]
+                              @the-right-side-is-x |
+                                meet(join(A, Y), X) = X
+                                [using simplify join-z-y-is-join-flipped x-below-the-join]
+                              @z-is-the-right-side |
+                                A = meet(join(A, Y), X)
+                                [by rewrite the-left-side-is-z modular-at-z]
+                              @conclusion-z-is-x |
+                                A = X
+                                [by rewrite the-right-side-is-x z-is-the-right-side]
+                            }
+                          @the-join-is-the-whole-join-implies-z-is-x |
+                            join(A, Y) = join(X, Y) -> A = X
+                            [by discharge given-the-join-is-the-whole-join]
+                          @conclusion-z-is-the-meet-or-x |
+                            A = meet(X, Y) or A = X
+                            [using tautology between the-join-is-y-implies-z-is-the-meet
+                              the-join-is-the-whole-join-implies-z-is-x]
+                        }
+                      @below-x-implies-z-is-the-meet-or-x |
+                        submoduleOf(A, X) -> (A = meet(X, Y) or A = X)
+                        [by discharge given-z-below-x]
+                    }
+                  @meet-below-z-implies-between |
+                    submoduleOf(meet(X, Y), A) -> submoduleOf(A, X) -> (A = meet(X, Y) or A = X)
+                    [by discharge given-meet-below-z]
+                }
+              @discharge-A |
+                forall A: Submodule;
+                  submoduleOf(meet(X, Y), A) -> submoduleOf(A, X) -> (A = meet(X, Y) or A = X)
+                [by generalize generalize-A]
+              @cover-unfolds |
+                covers(X, meet(X, Y)) iff
+                ((submoduleOf(meet(X, Y), X) and meet(X, Y) != X) and
+                 (forall A: Submodule;
+                    submoduleOf(meet(X, Y), A) -> submoduleOf(A, X) -> (A = meet(X, Y) or A = X)))
+                [using specialize definition(covers)(X, meet(X, Y))]
+              @conclusion-x-covers-the-meet |
+                covers(X, meet(X, Y))
+                [using tautology cover-unfolds meet-below-x meet-is-not-x discharge-A]
+            }
+          @cover-implies-cover |
+            covers(join(X, Y), Y) -> covers(X, meet(X, Y))
+            [by discharge given-the-join-covers-y]
+        }
+      @discharge-Y |
+        forall Y: Submodule; covers(join(X, Y), Y) -> covers(X, meet(X, Y))
+        [by generalize generalize-Y]
+    }
+  @conclusion |
+    forall X, Y: Submodule; covers(join(X, Y), Y) -> covers(X, meet(X, Y))
+    [by generalize generalize-X]
+qed
+
+// A chain of covers from Upper down to Common carries over to a chain from the join of Lower and
+// Upper down to Lower when Common is the meet: the quotient (Lower + Upper) / Lower is the
+// quotient Upper / Common, so the two have the same length.
+theorem aChainTransposesAcrossAJoin:
+  forall n: Nat; forall Lower, Upper, Common: Submodule;
+    meet(Lower, Upper) = Common ->
+    hasLengthBetween(Upper, Common, n) ->
+    hasLengthBetween(join(Lower, Upper), Lower, n)
+proof
+  @base-case-proof |
+    fix Lower: Submodule {
+      @generalize-Upper |
+        fix Upper: Submodule {
+          @generalize-Common |
+            fix Common: Submodule {
+              @given-the-meet-is-common |
+                assume meet(Lower, Upper) = Common {
+                  @the-meet-is-common |
+                    meet(Lower, Upper) = Common
+                    [by hypothesis given-the-meet-is-common]
+                  @given-the-chain-is-empty |
+                    assume hasLengthBetween(Upper, Common, ZERO_NAT) {
+                      @the-chain-is-empty |
+                        hasLengthBetween(Upper, Common, ZERO_NAT)
+                        [by hypothesis given-the-chain-is-empty]
+                      @empty-iff |
+                        hasLengthBetween(Upper, Common, ZERO_NAT) iff Upper = Common
+                        [using specialize lengthAtZero(Upper, Common)]
+                      @upper-is-common |
+                        Upper = Common
+                        [using tautology empty-iff the-chain-is-empty]
+                      @common-is-upper-flipped |
+                        Common = Upper
+                        [by symmetry upper-is-common]
+                      @meet-is-upper |
+                        meet(Lower, Upper) = Upper
+                        [by rewrite common-is-upper-flipped the-meet-is-common]
+                      @meet-flipped |
+                        meet(Upper, Lower) = meet(Lower, Upper)
+                        [using specialize meetIsCommutative(Upper, Lower)]
+                      @upper-meets-lower |
+                        meet(Upper, Lower) = Upper
+                        [using simplify meet-flipped meet-is-upper]
+                      @below-iff-meet |
+                        submoduleOf(Upper, Lower) iff meet(Upper, Lower) = Upper
+                        [using specialize submoduleOfIffMeetIsLeft(Upper, Lower)]
+                      @upper-below-lower |
+                        submoduleOf(Upper, Lower)
+                        [using tautology below-iff-meet upper-meets-lower]
+                      @below-iff-join |
+                        submoduleOf(Upper, Lower) iff join(Upper, Lower) = Lower
+                        [using specialize submoduleOfIffJoinIsRight(Upper, Lower)]
+                      @join-with-lower |
+                        join(Upper, Lower) = Lower
+                        [using tautology below-iff-join upper-below-lower]
+                      @join-flipped |
+                        join(Lower, Upper) = join(Upper, Lower)
+                        [using specialize joinIsCommutative(Lower, Upper)]
+                      @join-is-lower |
+                        join(Lower, Upper) = Lower
+                        [using simplify join-flipped join-with-lower]
+                      @join-iff |
+                        hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT) iff
+                        join(Lower, Upper) = Lower
+                        [using specialize lengthAtZero(join(Lower, Upper), Lower)]
+                      @conclusion-the-join-chain-is-empty |
+                        hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT)
+                        [using tautology join-iff join-is-lower]
+                    }
+                  @the-chain-is-empty-implies-the-join-chain-is-empty |
+                    hasLengthBetween(Upper, Common, ZERO_NAT) ->
+                    hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT)
+                    [by discharge given-the-chain-is-empty]
+                }
+              @the-meet-is-common-implies-the-chain-is-empty-implies-the-join-chain-is-empty |
+                meet(Lower, Upper) = Common ->
+                hasLengthBetween(Upper, Common, ZERO_NAT) ->
+                hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT)
+                [by discharge given-the-meet-is-common]
+            }
+          @discharge-Common |
+            forall Common: Submodule;
+              meet(Lower, Upper) = Common ->
+              hasLengthBetween(Upper, Common, ZERO_NAT) ->
+              hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT)
+            [by generalize generalize-Common]
+        }
+      @discharge-Upper |
+        forall Upper: Submodule; forall Common: Submodule;
+          meet(Lower, Upper) = Common ->
+          hasLengthBetween(Upper, Common, ZERO_NAT) ->
+          hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT)
+        [by generalize generalize-Upper]
+    }
+  @base-case |
+    forall Lower: Submodule; forall Upper: Submodule; forall Common: Submodule;
+      meet(Lower, Upper) = Common ->
+      hasLengthBetween(Upper, Common, ZERO_NAT) ->
+      hasLengthBetween(join(Lower, Upper), Lower, ZERO_NAT)
+    [by generalize base-case-proof]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall Lower2, Upper2, Common2: Submodule;
+            meet(Lower2, Upper2) = Common2 ->
+            hasLengthBetween(Upper2, Common2, k) ->
+            hasLengthBetween(join(Lower2, Upper2), Lower2, k) {
+          @inductive-hypothesis |
+            forall Lower2, Upper2, Common2: Submodule;
+              meet(Lower2, Upper2) = Common2 ->
+              hasLengthBetween(Upper2, Common2, k) ->
+              hasLengthBetween(join(Lower2, Upper2), Lower2, k)
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-Lower2 |
+            fix Lower2: Submodule {
+              @generalize-Upper2 |
+                fix Upper2: Submodule {
+                  @generalize-Common2 |
+                    fix Common2: Submodule {
+                      @given-the-meet-is-common |
+                        assume meet(Lower2, Upper2) = Common2 {
+                          @the-meet-is-common |
+                            meet(Lower2, Upper2) = Common2
+                            [by hypothesis given-the-meet-is-common]
+                          @given-the-chain-is-longer |
+                            assume hasLengthBetween(Upper2, Common2, succNat(k)) {
+                              @the-chain-is-longer |
+                                hasLengthBetween(Upper2, Common2, succNat(k))
+                                [by hypothesis given-the-chain-is-longer]
+                              @successor-iff |
+                                hasLengthBetween(Upper2, Common2, succNat(k)) iff
+                                (exists Cover: Submodule;
+                                   covers(Upper2, Cover) and hasLengthBetween(Cover, Common2, k))
+                                [using specialize lengthAtSuccessor(Upper2, Common2, k)]
+                              @a-cover-exists |
+                                exists Cover: Submodule;
+                                  covers(Upper2, Cover) and hasLengthBetween(Cover, Common2, k)
+                                [using tautology successor-iff the-chain-is-longer]
+                              @with-cover-Cover |
+                                unpack Cover: Submodule from a-cover-exists {
+                                  @cover-and-chain |
+                                    covers(Upper2, Cover) and hasLengthBetween(Cover, Common2, k)
+                                    [by hypothesis with-cover-Cover]
+                                  @covers-cover |
+                                    covers(Upper2, Cover)
+                                    [using tautology cover-and-chain]
+                                  @chain-below-cover |
+                                    hasLengthBetween(Cover, Common2, k)
+                                    [using tautology cover-and-chain]
+                                  @cover-below-upper |
+                                    submoduleOf(Cover, Upper2)
+                                    [using specialize coversBelow(Upper2, Cover) covers-cover]
+                                  @cover-is-proper |
+                                    Cover != Upper2
+                                    [using specialize coversProper(Upper2, Cover) covers-cover]
+                                  @common-below-cover |
+                                    submoduleOf(Common2, Cover)
+                                    [using specialize lengthBelow(k, Cover, Common2)
+                                      chain-below-cover]
+                                  @meet-below-lower |
+                                    submoduleOf(meet(Lower2, Upper2), Lower2)
+                                    [using specialize meetIsALowerBoundLeft(Lower2, Upper2)]
+                                  @common-below-lower |
+                                    submoduleOf(Common2, Lower2)
+                                    [by rewrite the-meet-is-common meet-below-lower]
+                                  @lower-below-join |
+                                    submoduleOf(Lower2, join(Lower2, Upper2))
+                                    [using specialize joinIsAnUpperBoundLeft(Lower2, Upper2)]
+                                  @upper-below-join |
+                                    submoduleOf(Upper2, join(Lower2, Upper2))
+                                    [using specialize joinIsAnUpperBoundRight(Lower2, Upper2)]
+                                  @cover-below-join |
+                                    submoduleOf(Cover, join(Lower2, Upper2))
+                                    [using specialize submoduleOfIsTransitive(Cover, Upper2,
+                                      join(Lower2, Upper2)) cover-below-upper upper-below-join]
+                                  @meet-cover-below-lower |
+                                    submoduleOf(meet(Lower2, Cover), Lower2)
+                                    [using specialize meetIsALowerBoundLeft(Lower2, Cover)]
+                                  @meet-cover-below-cover |
+                                    submoduleOf(meet(Lower2, Cover), Cover)
+                                    [using specialize meetIsALowerBoundRight(Lower2, Cover)]
+                                  @meet-cover-below-upper |
+                                    submoduleOf(meet(Lower2, Cover), Upper2)
+                                    [using specialize submoduleOfIsTransitive(meet(Lower2, Cover),
+                                      Cover, Upper2) meet-cover-below-cover cover-below-upper]
+                                  @meet-cover-below-meet |
+                                    submoduleOf(meet(Lower2, Cover), meet(Lower2, Upper2))
+                                    [using specialize meetIsTheGreatestLowerBound(
+                                      meet(Lower2, Cover), Lower2, Upper2) meet-cover-below-lower
+                                      meet-cover-below-upper]
+                                  @meet-cover-below-common |
+                                    submoduleOf(meet(Lower2, Cover), Common2)
+                                    [by rewrite the-meet-is-common meet-cover-below-meet]
+                                  @common-below-meet-cover |
+                                    submoduleOf(Common2, meet(Lower2, Cover))
+                                    [using specialize meetIsTheGreatestLowerBound(Common2, Lower2,
+                                      Cover) common-below-lower common-below-cover]
+                                  @the-meet-with-the-cover-is-common |
+                                    meet(Lower2, Cover) = Common2
+                                    [using specialize submoduleOfIsAntisymmetric(
+                                      meet(Lower2, Cover), Common2) meet-cover-below-common
+                                      common-below-meet-cover]
+                                  @chain-over-the-cover |
+                                    hasLengthBetween(join(Lower2, Cover), Lower2, k)
+                                    [using specialize inductive-hypothesis(Lower2, Cover, Common2)
+                                      the-meet-with-the-cover-is-common chain-below-cover]
+                                  @join-cover-below-join |
+                                    submoduleOf(join(Lower2, Cover), join(Lower2, Upper2))
+                                    [using specialize joinIsTheLeastUpperBound(Lower2, Cover,
+                                      join(Lower2, Upper2)) lower-below-join cover-below-join]
+                                  @cover-below-join-cover |
+                                    submoduleOf(Cover, join(Lower2, Cover))
+                                    [using specialize joinIsAnUpperBoundRight(Lower2, Cover)]
+                                  @lower-below-join-cover |
+                                    submoduleOf(Lower2, join(Lower2, Cover))
+                                    [using specialize joinIsAnUpperBoundLeft(Lower2, Cover)]
+                                  @common-iff-join |
+                                    submoduleOf(Common2, Cover) iff join(Common2, Cover) = Cover
+                                    [using specialize submoduleOfIffJoinIsRight(Common2, Cover)]
+                                  @common-join-cover |
+                                    join(Common2, Cover) = Cover
+                                    [using tautology common-iff-join common-below-cover]
+                                  @given-the-joins-agree |
+                                    assume join(Lower2, Cover) = join(Lower2, Upper2) {
+                                      @the-joins-agree |
+                                        join(Lower2, Cover) = join(Lower2, Upper2)
+                                        [by hypothesis given-the-joins-agree]
+                                      @modular |
+                                        submoduleOf(Cover, Upper2) ->
+                                        join(Cover, meet(Lower2, Upper2)) =
+                                          meet(join(Cover, Lower2), Upper2)
+                                        [using specialize theSubmodulesAreModular(Cover, Lower2,
+                                          Upper2)]
+                                      @modular-at-cover |
+                                        join(Cover, meet(Lower2, Upper2)) =
+                                          meet(join(Cover, Lower2), Upper2)
+                                        [using tautology modular cover-below-upper]
+                                      @join-commutes-left |
+                                        join(Cover, Common2) = join(Common2, Cover)
+                                        [using specialize joinIsCommutative(Cover, Common2)]
+                                      @left-side |
+                                        join(Cover, meet(Lower2, Upper2)) = Cover
+                                        [using simplify the-meet-is-common join-commutes-left
+                                          common-join-cover]
+                                      @join-commutes-right |
+                                        join(Cover, Lower2) = join(Lower2, Cover)
+                                        [using specialize joinIsCommutative(Cover, Lower2)]
+                                      @upper-iff-meet |
+                                        submoduleOf(Upper2, join(Lower2, Upper2)) iff
+                                        meet(Upper2, join(Lower2, Upper2)) = Upper2
+                                        [using specialize submoduleOfIffMeetIsLeft(Upper2,
+                                          join(Lower2, Upper2))]
+                                      @upper-meets-join |
+                                        meet(Upper2, join(Lower2, Upper2)) = Upper2
+                                        [using tautology upper-iff-meet upper-below-join]
+                                      @meet-commutes |
+                                        meet(join(Lower2, Upper2), Upper2) =
+                                          meet(Upper2, join(Lower2, Upper2))
+                                        [using specialize meetIsCommutative(join(Lower2, Upper2),
+                                          Upper2)]
+                                      @right-side |
+                                        meet(join(Cover, Lower2), Upper2) = Upper2
+                                        [using simplify join-commutes-right the-joins-agree
+                                          meet-commutes upper-meets-join]
+                                      @cover-is-the-right-side |
+                                        Cover = meet(join(Cover, Lower2), Upper2)
+                                        [by rewrite left-side modular-at-cover]
+                                      @conclusion-cover-is-upper |
+                                        Cover = Upper2
+                                        [by rewrite right-side cover-is-the-right-side]
+                                    }
+                                  @the-joins-differ |
+                                    not (join(Lower2, Cover) = join(Lower2, Upper2))
+                                    [by contradiction given-the-joins-agree
+                                      conclusion-cover-is-upper cover-is-proper]
+                                  @cover-unfolds |
+                                    covers(join(Lower2, Upper2), join(Lower2, Cover)) iff
+                                    ((submoduleOf(join(Lower2, Cover), join(Lower2, Upper2)) and
+                                      join(Lower2, Cover) != join(Lower2, Upper2)) and
+                                     (forall Between: Submodule;
+                                        submoduleOf(join(Lower2, Cover), Between) ->
+                                        submoduleOf(Between, join(Lower2, Upper2)) ->
+                                        (Between = join(Lower2, Cover) or
+                                         Between = join(Lower2, Upper2))))
+                                    [using specialize definition(covers)(join(Lower2, Upper2),
+                                      join(Lower2, Cover))]
+                                  @generalize-Middle |
+                                    fix Middle: Submodule {
+                                      @given-above-the-join-cover |
+                                        assume submoduleOf(join(Lower2, Cover), Middle) {
+                                          @above-the-join-cover |
+                                            submoduleOf(join(Lower2, Cover), Middle)
+                                            [by hypothesis given-above-the-join-cover]
+                                          @given-below-the-join |
+                                            assume submoduleOf(Middle, join(Lower2, Upper2)) {
+                                              @below-the-join |
+                                                submoduleOf(Middle, join(Lower2, Upper2))
+                                                [by hypothesis given-below-the-join]
+                                              @cover-below-middle |
+                                                submoduleOf(Cover, Middle)
+                                                [using specialize submoduleOfIsTransitive(Cover,
+                                                  join(Lower2, Cover), Middle) cover-below-join-cover
+                                                  above-the-join-cover]
+                                              @lower-below-middle |
+                                                submoduleOf(Lower2, Middle)
+                                                [using specialize submoduleOfIsTransitive(Lower2,
+                                                  join(Lower2, Cover), Middle) lower-below-join-cover
+                                                  above-the-join-cover]
+                                              @meet-below-upper |
+                                                submoduleOf(meet(Middle, Upper2), Upper2)
+                                                [using specialize meetIsALowerBoundRight(Middle, Upper2)]
+                                              @meet-below-middle |
+                                                submoduleOf(meet(Middle, Upper2), Middle)
+                                                [using specialize meetIsALowerBoundLeft(Middle, Upper2)]
+                                              @cover-below-meet |
+                                                submoduleOf(Cover, meet(Middle, Upper2))
+                                                [using specialize meetIsTheGreatestLowerBound(Cover, Middle,
+                                                  Upper2) cover-below-middle cover-below-upper]
+                                              @between-cases |
+                                                meet(Middle, Upper2) = Cover or
+                                                meet(Middle, Upper2) = Upper2
+                                                [using specialize coversBetween(Upper2, Cover,
+                                                  meet(Middle, Upper2)) covers-cover cover-below-meet
+                                                  meet-below-upper]
+                                              @given-the-meet-is-the-cover |
+                                                assume meet(Middle, Upper2) = Cover {
+                                                  @the-meet-is-the-cover |
+                                                    meet(Middle, Upper2) = Cover
+                                                    [by hypothesis given-the-meet-is-the-cover]
+                                                  @modular-at-lower |
+                                                    submoduleOf(Lower2, Middle) ->
+                                                    join(Lower2, meet(Upper2, Middle)) =
+                                                      meet(join(Lower2, Upper2), Middle)
+                                                    [using specialize theSubmodulesAreModular(Lower2, Upper2,
+                                                      Middle)]
+                                                  @modular-holds |
+                                                    join(Lower2, meet(Upper2, Middle)) =
+                                                      meet(join(Lower2, Upper2), Middle)
+                                                    [using tautology modular-at-lower lower-below-middle]
+                                                  @meet-flipped |
+                                                    meet(Upper2, Middle) = meet(Middle, Upper2)
+                                                    [using specialize meetIsCommutative(Upper2, Middle)]
+                                                  @left-side |
+                                                    join(Lower2, meet(Upper2, Middle)) = join(Lower2, Cover)
+                                                    [using simplify meet-flipped the-meet-is-the-cover]
+                                                  @middle-iff-meet |
+                                                    submoduleOf(Middle, join(Lower2, Upper2)) iff
+                                                    meet(Middle, join(Lower2, Upper2)) = Middle
+                                                    [using specialize submoduleOfIffMeetIsLeft(Middle,
+                                                      join(Lower2, Upper2))]
+                                                  @middle-meets-join |
+                                                    meet(Middle, join(Lower2, Upper2)) = Middle
+                                                    [using tautology middle-iff-meet below-the-join]
+                                                  @meet-commutes-middle |
+                                                    meet(join(Lower2, Upper2), Middle) =
+                                                      meet(Middle, join(Lower2, Upper2))
+                                                    [using specialize meetIsCommutative(join(Lower2, Upper2),
+                                                      Middle)]
+                                                  @right-side |
+                                                    meet(join(Lower2, Upper2), Middle) = Middle
+                                                    [using simplify meet-commutes-middle middle-meets-join]
+                                                  @join-cover-is-the-right-side |
+                                                    join(Lower2, Cover) = meet(join(Lower2, Upper2), Middle)
+                                                    [by rewrite left-side modular-holds]
+                                                  @join-cover-is-middle |
+                                                    join(Lower2, Cover) = Middle
+                                                    [by rewrite right-side join-cover-is-the-right-side]
+                                                  @conclusion-join-cover-is-middle-flipped |
+                                                    Middle = join(Lower2, Cover)
+                                                    [by symmetry join-cover-is-middle]
+                                                }
+                                              @the-meet-is-the-cover-implies-join-cover-is-middle-flipped |
+                                                meet(Middle, Upper2) = Cover -> Middle = join(Lower2, Cover)
+                                                [by discharge given-the-meet-is-the-cover]
+                                              @given-the-meet-is-upper |
+                                                assume meet(Middle, Upper2) = Upper2 {
+                                                  @the-meet-is-upper |
+                                                    meet(Middle, Upper2) = Upper2
+                                                    [by hypothesis given-the-meet-is-upper]
+                                                  @upper-below-middle |
+                                                    submoduleOf(Upper2, Middle)
+                                                    [by rewrite the-meet-is-upper meet-below-middle]
+                                                  @join-below-middle |
+                                                    submoduleOf(join(Lower2, Upper2), Middle)
+                                                    [using specialize joinIsTheLeastUpperBound(Lower2, Upper2,
+                                                      Middle) lower-below-middle upper-below-middle]
+                                                  @conclusion-middle-is-join |
+                                                    Middle = join(Lower2, Upper2)
+                                                    [using specialize submoduleOfIsAntisymmetric(Middle,
+                                                      join(Lower2, Upper2)) below-the-join join-below-middle]
+                                                }
+                                              @the-meet-is-upper-implies-middle-is-join |
+                                                meet(Middle, Upper2) = Upper2 ->
+                                                Middle = join(Lower2, Upper2)
+                                                [by discharge given-the-meet-is-upper]
+                                              @conclusion-middle-is-a-join |
+                                                Middle = join(Lower2, Cover) or
+                                                Middle = join(Lower2, Upper2)
+                                                [using tautology between-cases
+                                                  the-meet-is-the-cover-implies-join-cover-is-middle-flipped
+                                                  the-meet-is-upper-implies-middle-is-join]
+                                            }
+                                          @below-the-join-implies-middle-is-a-join |
+                                            submoduleOf(Middle, join(Lower2, Upper2)) ->
+                                            (Middle = join(Lower2, Cover) or
+                                             Middle = join(Lower2, Upper2))
+                                            [by discharge given-below-the-join]
+                                        }
+                                      @above-the-join-cover-implies-below-the-join-implies-middle-is-a-join |
+                                        submoduleOf(join(Lower2, Cover), Middle) ->
+                                        (submoduleOf(Middle, join(Lower2, Upper2)) ->
+                                         (Middle = join(Lower2, Cover) or
+                                          Middle = join(Lower2, Upper2)))
+                                        [by discharge given-above-the-join-cover]
+                                    }
+                                  @discharge-Middle |
+                                    forall Middle: Submodule;
+                                      submoduleOf(join(Lower2, Cover), Middle) ->
+                                      (submoduleOf(Middle, join(Lower2, Upper2)) ->
+                                       (Middle = join(Lower2, Cover) or
+                                        Middle = join(Lower2, Upper2)))
+                                    [by generalize generalize-Middle]
+                                  @join-cover-is-covered |
+                                    covers(join(Lower2, Upper2), join(Lower2, Cover))
+                                    [using tautology cover-unfolds join-cover-below-join
+                                      the-joins-differ discharge-Middle]
+                                  @chain-over-the-join |
+                                    covers(join(Lower2, Upper2), join(Lower2, Cover)) and
+                                    hasLengthBetween(join(Lower2, Cover), Lower2, k)
+                                    [using tautology join-cover-is-covered chain-over-the-cover]
+                                  @a-cover-of-the-join-exists |
+                                    exists Middle2: Submodule;
+                                      covers(join(Lower2, Upper2), Middle2) and
+                                      hasLengthBetween(Middle2, Lower2, k)
+                                    [by witness(join(Lower2, Cover)) chain-over-the-join]
+                                  @successor-iff-join |
+                                    hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k)) iff
+                                    (exists Middle2: Submodule;
+                                       covers(join(Lower2, Upper2), Middle2) and
+                                       hasLengthBetween(Middle2, Lower2, k))
+                                    [using specialize lengthAtSuccessor(join(Lower2, Upper2),
+                                      Lower2, k)]
+                                  @conclusion-the-join-chain-is-longer |
+                                    hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+                                    [using tautology successor-iff-join a-cover-of-the-join-exists]
+                                }
+                              @conclusion-unpacked-cover-and-chain |
+                                hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+                                [by unpacked with-cover-Cover]
+                            }
+                          @the-chain-is-longer-implies-unpacked-cover-and-chain |
+                            hasLengthBetween(Upper2, Common2, succNat(k)) ->
+                            hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+                            [by discharge given-the-chain-is-longer]
+                        }
+                      @the-meet-is-common-implies-the-chain-is-longer-implies-unpacked-cover-and-chain |
+                        meet(Lower2, Upper2) = Common2 ->
+                        hasLengthBetween(Upper2, Common2, succNat(k)) ->
+                        hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+                        [by discharge given-the-meet-is-common]
+                    }
+                  @discharge-Common2 |
+                    forall Common2: Submodule;
+                      meet(Lower2, Upper2) = Common2 ->
+                      hasLengthBetween(Upper2, Common2, succNat(k)) ->
+                      hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+                    [by generalize generalize-Common2]
+                }
+              @discharge-Upper2 |
+                forall Upper2: Submodule; forall Common2: Submodule;
+                  meet(Lower2, Upper2) = Common2 ->
+                  hasLengthBetween(Upper2, Common2, succNat(k)) ->
+                  hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+                [by generalize generalize-Upper2]
+            }
+          @discharge-Lower2 |
+            forall Lower2: Submodule; forall Upper2: Submodule; forall Common2: Submodule;
+              meet(Lower2, Upper2) = Common2 ->
+              hasLengthBetween(Upper2, Common2, succNat(k)) ->
+              hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+            [by generalize generalize-Lower2]
+        }
+      @induction-step-at-k |
+        (forall Lower2, Upper2, Common2: Submodule;
+           meet(Lower2, Upper2) = Common2 ->
+           hasLengthBetween(Upper2, Common2, k) ->
+           hasLengthBetween(join(Lower2, Upper2), Lower2, k)) ->
+        forall Lower2: Submodule; forall Upper2: Submodule; forall Common2: Submodule;
+          meet(Lower2, Upper2) = Common2 ->
+          hasLengthBetween(Upper2, Common2, succNat(k)) ->
+          hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall Lower2, Upper2, Common2: Submodule;
+         meet(Lower2, Upper2) = Common2 ->
+         hasLengthBetween(Upper2, Common2, k) ->
+         hasLengthBetween(join(Lower2, Upper2), Lower2, k)) ->
+      forall Lower2: Submodule; forall Upper2: Submodule; forall Common2: Submodule;
+        meet(Lower2, Upper2) = Common2 ->
+        hasLengthBetween(Upper2, Common2, succNat(k)) ->
+        hasLengthBetween(join(Lower2, Upper2), Lower2, succNat(k))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall Lower, Upper, Common: Submodule;
+      meet(Lower, Upper) = Common ->
+      hasLengthBetween(Upper, Common, n) ->
+      hasLengthBetween(join(Lower, Upper), Lower, n)
+    [using instantiation peano.induction(
+      (fun m: Nat => forall Lower, Upper, Common: Submodule;
+         meet(Lower, Upper) = Common ->
+         hasLengthBetween(Upper, Common, m) ->
+         hasLengthBetween(join(Lower, Upper), Lower, m))) base-case induction-step-for-all-k]
+qed
+
+// A chain of covers from Top down to Bottom through any intermediate Middle splits into a chain
+// from Top to Middle and a chain from Middle to Bottom, whose lengths add up to the whole.
+theorem aChainSplitsAtAnIntermediateSubmodule:
+  forall n: Nat; forall Top, Bottom, Middle: Submodule;
+    hasLengthBetween(Top, Bottom, n) ->
+    submoduleOf(Bottom, Middle) ->
+    submoduleOf(Middle, Top) ->
+    exists i: Nat; exists j: Nat;
+      (n = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+      hasLengthBetween(Middle, Bottom, j)
+proof
+  @base-case-proof |
+    fix Top: Submodule {
+      @generalize-Bottom |
+        fix Bottom: Submodule {
+          @generalize-Middle |
+            fix Middle: Submodule {
+              @given-the-chain-is-empty |
+                assume hasLengthBetween(Top, Bottom, ZERO_NAT) {
+                  @the-chain-is-empty |
+                    hasLengthBetween(Top, Bottom, ZERO_NAT)
+                    [by hypothesis given-the-chain-is-empty]
+                  @given-bottom-below-middle |
+                    assume submoduleOf(Bottom, Middle) {
+                      @bottom-below-middle |
+                        submoduleOf(Bottom, Middle)
+                        [by hypothesis given-bottom-below-middle]
+                      @given-middle-below-top |
+                        assume submoduleOf(Middle, Top) {
+                          @middle-below-top |
+                            submoduleOf(Middle, Top)
+                            [by hypothesis given-middle-below-top]
+                          @empty-iff |
+                            hasLengthBetween(Top, Bottom, ZERO_NAT) iff Top = Bottom
+                            [using specialize lengthAtZero(Top, Bottom)]
+                          @top-is-bottom |
+                            Top = Bottom
+                            [using tautology empty-iff the-chain-is-empty]
+                          @middle-below-bottom |
+                            submoduleOf(Middle, Bottom)
+                            [by rewrite top-is-bottom middle-below-top]
+                          @middle-is-bottom |
+                            Middle = Bottom
+                            [using specialize submoduleOfIsAntisymmetric(Middle, Bottom)
+                              middle-below-bottom bottom-below-middle]
+                          @top-is-middle |
+                            Top = Middle
+                            [using simplify top-is-bottom middle-is-bottom]
+                          @top-middle-iff |
+                            hasLengthBetween(Top, Middle, ZERO_NAT) iff Top = Middle
+                            [using specialize lengthAtZero(Top, Middle)]
+                          @top-middle-chain |
+                            hasLengthBetween(Top, Middle, ZERO_NAT)
+                            [using tautology top-middle-iff top-is-middle]
+                          @middle-bottom-iff |
+                            hasLengthBetween(Middle, Bottom, ZERO_NAT) iff Middle = Bottom
+                            [using specialize lengthAtZero(Middle, Bottom)]
+                          @middle-bottom-chain |
+                            hasLengthBetween(Middle, Bottom, ZERO_NAT)
+                            [using tautology middle-bottom-iff middle-is-bottom]
+                          @zero-sum |
+                            ZERO_NAT = addNat(ZERO_NAT, ZERO_NAT)
+                            [using arithmetic(peano)]
+                          @both-chains |
+                            (ZERO_NAT = addNat(ZERO_NAT, ZERO_NAT) and
+                             hasLengthBetween(Top, Middle, ZERO_NAT)) and
+                            hasLengthBetween(Middle, Bottom, ZERO_NAT)
+                            [using tautology zero-sum top-middle-chain middle-bottom-chain]
+                          @second-length-zero |
+                            exists j: Nat;
+                              (ZERO_NAT = addNat(ZERO_NAT, j) and
+                               hasLengthBetween(Top, Middle, ZERO_NAT)) and
+                              hasLengthBetween(Middle, Bottom, j)
+                            [by witness(ZERO_NAT) both-chains]
+                          @conclusion-the-split-exists |
+                            exists i: Nat; exists j: Nat;
+                              (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+                              hasLengthBetween(Middle, Bottom, j)
+                            [by witness(ZERO_NAT) second-length-zero]
+                        }
+                      @middle-below-top-implies-the-split-exists |
+                        submoduleOf(Middle, Top) ->
+                        (exists i: Nat; exists j: Nat;
+                           (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+                           hasLengthBetween(Middle, Bottom, j))
+                        [by discharge given-middle-below-top]
+                    }
+                  @bottom-below-middle-implies-middle-below-top-implies-the-split-exists |
+                    submoduleOf(Bottom, Middle) ->
+                    (submoduleOf(Middle, Top) ->
+                     (exists i: Nat; exists j: Nat;
+                        (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+                        hasLengthBetween(Middle, Bottom, j)))
+                    [by discharge given-bottom-below-middle]
+                }
+              @the-chain-is-empty-implies-bottom-below-middle-implies-middle-below-top-implies-the-split-exists |
+                hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+                (submoduleOf(Bottom, Middle) ->
+                 (submoduleOf(Middle, Top) ->
+                  (exists i: Nat; exists j: Nat;
+                     (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+                     hasLengthBetween(Middle, Bottom, j))))
+                [by discharge given-the-chain-is-empty]
+            }
+          @discharge-Middle |
+            forall Middle: Submodule;
+              hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+              (submoduleOf(Bottom, Middle) ->
+               (submoduleOf(Middle, Top) ->
+                (exists i: Nat; exists j: Nat;
+                   (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+                   hasLengthBetween(Middle, Bottom, j))))
+            [by generalize generalize-Middle]
+        }
+      @discharge-Bottom |
+        forall Bottom: Submodule; forall Middle: Submodule;
+          hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+          (submoduleOf(Bottom, Middle) ->
+           (submoduleOf(Middle, Top) ->
+            (exists i: Nat; exists j: Nat;
+               (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+               hasLengthBetween(Middle, Bottom, j))))
+        [by generalize generalize-Bottom]
+    }
+  @base-case |
+    forall Top: Submodule; forall Bottom: Submodule; forall Middle: Submodule;
+      hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+      (submoduleOf(Bottom, Middle) ->
+       (submoduleOf(Middle, Top) ->
+        (exists i: Nat; exists j: Nat;
+           (ZERO_NAT = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+           hasLengthBetween(Middle, Bottom, j))))
+    [by generalize base-case-proof]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall Top2, Bottom2, Middle2: Submodule;
+            hasLengthBetween(Top2, Bottom2, k) ->
+            submoduleOf(Bottom2, Middle2) ->
+            submoduleOf(Middle2, Top2) ->
+            exists i: Nat; exists j: Nat;
+              (k = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+              hasLengthBetween(Middle2, Bottom2, j) {
+          @inductive-hypothesis |
+            forall Top2, Bottom2, Middle2: Submodule;
+              hasLengthBetween(Top2, Bottom2, k) ->
+              submoduleOf(Bottom2, Middle2) ->
+              submoduleOf(Middle2, Top2) ->
+              exists i: Nat; exists j: Nat;
+                (k = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+                hasLengthBetween(Middle2, Bottom2, j)
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-Top2 |
+            fix Top2: Submodule {
+              @generalize-Bottom2 |
+                fix Bottom2: Submodule {
+                  @generalize-Middle2 |
+                    fix Middle2: Submodule {
+                      @given-the-chain-is-longer |
+                        assume hasLengthBetween(Top2, Bottom2, succNat(k)) {
+                          @the-chain-is-longer |
+                            hasLengthBetween(Top2, Bottom2, succNat(k))
+                            [by hypothesis given-the-chain-is-longer]
+                          @given-bottom-below-middle |
+                            assume submoduleOf(Bottom2, Middle2) {
+                              @bottom-below-middle |
+                                submoduleOf(Bottom2, Middle2)
+                                [by hypothesis given-bottom-below-middle]
+                              @given-middle-below-top |
+                                assume submoduleOf(Middle2, Top2) {
+                                  @middle-below-top |
+                                    submoduleOf(Middle2, Top2)
+                                    [by hypothesis given-middle-below-top]
+                                  @successor-iff |
+                                    hasLengthBetween(Top2, Bottom2, succNat(k)) iff
+                                    (exists Cover: Submodule;
+                                       covers(Top2, Cover) and hasLengthBetween(Cover, Bottom2, k))
+                                    [using specialize lengthAtSuccessor(Top2, Bottom2, k)]
+                                  @a-cover-exists |
+                                    exists Cover: Submodule;
+                                      covers(Top2, Cover) and hasLengthBetween(Cover, Bottom2, k)
+                                    [using tautology successor-iff the-chain-is-longer]
+                                  @with-cover-Cover |
+                                    unpack Cover: Submodule from a-cover-exists {
+                                      @cover-and-chain |
+                                        covers(Top2, Cover) and hasLengthBetween(Cover, Bottom2, k)
+                                        [by hypothesis with-cover-Cover]
+                                      @covers-cover |
+                                        covers(Top2, Cover)
+                                        [using tautology cover-and-chain]
+                                      @chain-below-cover |
+                                        hasLengthBetween(Cover, Bottom2, k)
+                                        [using tautology cover-and-chain]
+                                      @cover-below-top |
+                                        submoduleOf(Cover, Top2)
+                                        [using specialize coversBelow(Top2, Cover) covers-cover]
+                                      @bottom-below-cover |
+                                        submoduleOf(Bottom2, Cover)
+                                        [using specialize lengthBelow(k, Cover, Bottom2)
+                                          chain-below-cover]
+                                      @middle-cases |
+                                        submoduleOf(Middle2, Cover) or
+                                        (not submoduleOf(Middle2, Cover))
+                                        [using tautology]
+                                      @given-middle-below-cover |
+                                        assume submoduleOf(Middle2, Cover) {
+                                          @middle-below-cover |
+                                            submoduleOf(Middle2, Cover)
+                                            [by hypothesis given-middle-below-cover]
+                                          @split-below-exists |
+                                            exists i: Nat; exists j: Nat;
+                                              (k = addNat(i, j) and
+                                               hasLengthBetween(Cover, Middle2, i)) and
+                                              hasLengthBetween(Middle2, Bottom2, j)
+                                            [using specialize inductive-hypothesis(Cover, Bottom2,
+                                              Middle2) chain-below-cover bottom-below-middle
+                                              middle-below-cover]
+                                          @with-first-length-i1 |
+                                            unpack i1: Nat from split-below-exists {
+                                              @split-remainder-exists |
+                                                exists j: Nat;
+                                                  (k = addNat(i1, j) and
+                                                   hasLengthBetween(Cover, Middle2, i1)) and
+                                                  hasLengthBetween(Middle2, Bottom2, j)
+                                                [by hypothesis with-first-length-i1]
+                                              @with-second-length-j1 |
+                                                unpack j1: Nat from split-remainder-exists {
+                                                  @split-body |
+                                                    (k = addNat(i1, j1) and
+                                                     hasLengthBetween(Cover, Middle2, i1)) and
+                                                    hasLengthBetween(Middle2, Bottom2, j1)
+                                                    [by hypothesis with-second-length-j1]
+                                                  @sum-is-k |
+                                                    k = addNat(i1, j1)
+                                                    [using tautology split-body]
+                                                  @chain-to-middle |
+                                                    hasLengthBetween(Cover, Middle2, i1)
+                                                    [using tautology split-body]
+                                                  @chain-from-middle |
+                                                    hasLengthBetween(Middle2, Bottom2, j1)
+                                                    [using tautology split-body]
+                                                  @cover-and-middle-chain |
+                                                    covers(Top2, Cover) and hasLengthBetween(Cover, Middle2, i1)
+                                                    [using tautology covers-cover chain-to-middle]
+                                                  @a-cover-to-middle-exists |
+                                                    exists Cover2: Submodule;
+                                                      covers(Top2, Cover2) and
+                                                      hasLengthBetween(Cover2, Middle2, i1)
+                                                    [by witness(Cover) cover-and-middle-chain]
+                                                  @top-middle-iff |
+                                                    hasLengthBetween(Top2, Middle2, succNat(i1)) iff
+                                                    (exists Cover2: Submodule;
+                                                       covers(Top2, Cover2) and
+                                                       hasLengthBetween(Cover2, Middle2, i1))
+                                                    [using specialize lengthAtSuccessor(Top2, Middle2, i1)]
+                                                  @top-middle-chain |
+                                                    hasLengthBetween(Top2, Middle2, succNat(i1))
+                                                    [using tautology top-middle-iff a-cover-to-middle-exists]
+                                                  @successor-sum |
+                                                    succNat(k) = addNat(succNat(i1), j1)
+                                                    [using arithmetic(peano) sum-is-k]
+                                                  @all-parts |
+                                                    (succNat(k) = addNat(succNat(i1), j1) and
+                                                     hasLengthBetween(Top2, Middle2, succNat(i1))) and
+                                                    hasLengthBetween(Middle2, Bottom2, j1)
+                                                    [using tautology successor-sum top-middle-chain
+                                                      chain-from-middle]
+                                                  @second-length-found |
+                                                    exists j: Nat;
+                                                      (succNat(k) = addNat(succNat(i1), j) and
+                                                       hasLengthBetween(Top2, Middle2, succNat(i1))) and
+                                                      hasLengthBetween(Middle2, Bottom2, j)
+                                                    [by witness(j1) all-parts]
+                                                  @conclusion-the-split-exists-below |
+                                                    exists i: Nat; exists j: Nat;
+                                                      (succNat(k) = addNat(i, j) and
+                                                       hasLengthBetween(Top2, Middle2, i)) and
+                                                      hasLengthBetween(Middle2, Bottom2, j)
+                                                    [by witness(succNat(i1)) second-length-found]
+                                                }
+                                              @conclusion-unpacked-split-body |
+                                                exists i: Nat; exists j: Nat;
+                                                  (succNat(k) = addNat(i, j) and
+                                                   hasLengthBetween(Top2, Middle2, i)) and
+                                                  hasLengthBetween(Middle2, Bottom2, j)
+                                                [by unpacked with-second-length-j1]
+                                            }
+                                          @conclusion-unpacked-split-body-i |
+                                            exists i: Nat; exists j: Nat;
+                                              (succNat(k) = addNat(i, j) and
+                                               hasLengthBetween(Top2, Middle2, i)) and
+                                              hasLengthBetween(Middle2, Bottom2, j)
+                                            [by unpacked with-first-length-i1]
+                                        }
+                                      @middle-below-cover-implies-unpacked-split-body-i |
+                                        submoduleOf(Middle2, Cover) ->
+                                        (exists i: Nat; exists j: Nat;
+                                           (succNat(k) = addNat(i, j) and
+                                            hasLengthBetween(Top2, Middle2, i)) and
+                                           hasLengthBetween(Middle2, Bottom2, j))
+                                        [by discharge given-middle-below-cover]
+                                      @given-middle-not-below-cover |
+                                        assume not submoduleOf(Middle2, Cover) {
+                                          @middle-not-below-cover |
+                                            not submoduleOf(Middle2, Cover)
+                                            [by hypothesis given-middle-not-below-cover]
+                                          @cover-below-join |
+                                            submoduleOf(Cover, join(Middle2, Cover))
+                                            [using specialize joinIsAnUpperBoundRight(Middle2, Cover)]
+                                          @middle-below-join |
+                                            submoduleOf(Middle2, join(Middle2, Cover))
+                                            [using specialize joinIsAnUpperBoundLeft(Middle2, Cover)]
+                                          @join-below-top |
+                                            submoduleOf(join(Middle2, Cover), Top2)
+                                            [using specialize joinIsTheLeastUpperBound(Middle2, Cover,
+                                              Top2) middle-below-top cover-below-top]
+                                          @join-between |
+                                            join(Middle2, Cover) = Cover or join(Middle2, Cover) = Top2
+                                            [using specialize coversBetween(Top2, Cover,
+                                              join(Middle2, Cover)) covers-cover cover-below-join
+                                              join-below-top]
+                                          @given-join-is-cover |
+                                            assume join(Middle2, Cover) = Cover {
+                                              @join-is-cover |
+                                                join(Middle2, Cover) = Cover
+                                                [by hypothesis given-join-is-cover]
+                                              @conclusion-middle-below-cover-again |
+                                                submoduleOf(Middle2, Cover)
+                                                [by rewrite join-is-cover middle-below-join]
+                                            }
+                                          @join-is-not-cover |
+                                            not (join(Middle2, Cover) = Cover)
+                                            [by contradiction given-join-is-cover
+                                              conclusion-middle-below-cover-again middle-not-below-cover]
+                                          @join-is-top |
+                                            join(Middle2, Cover) = Top2
+                                            [using tautology join-between join-is-not-cover]
+                                          @join-is-top-flipped |
+                                            Top2 = join(Middle2, Cover)
+                                            [by symmetry join-is-top]
+                                          @join-covers-cover |
+                                            covers(join(Middle2, Cover), Cover)
+                                            [by rewrite join-is-top-flipped covers-cover]
+                                          @middle-covers-meet |
+                                            covers(Middle2, meet(Middle2, Cover))
+                                            [using specialize aCoverOfTheJoinGivesACoverOfTheMeet(
+                                              Middle2, Cover) join-covers-cover]
+                                          @bottom-below-meet |
+                                            submoduleOf(Bottom2, meet(Middle2, Cover))
+                                            [using specialize meetIsTheGreatestLowerBound(Bottom2,
+                                              Middle2, Cover) bottom-below-middle bottom-below-cover]
+                                          @meet-below-cover |
+                                            submoduleOf(meet(Middle2, Cover), Cover)
+                                            [using specialize meetIsALowerBoundRight(Middle2, Cover)]
+                                          @split-meet-exists |
+                                            exists i: Nat; exists j: Nat;
+                                              (k = addNat(i, j) and
+                                               hasLengthBetween(Cover, meet(Middle2, Cover), i)) and
+                                              hasLengthBetween(meet(Middle2, Cover), Bottom2, j)
+                                            [using specialize inductive-hypothesis(Cover, Bottom2,
+                                              meet(Middle2, Cover)) chain-below-cover bottom-below-meet
+                                              meet-below-cover]
+                                          @with-first-length-i2 |
+                                            unpack i2: Nat from split-meet-exists {
+                                              @split-meet-remainder-exists |
+                                                exists j: Nat;
+                                                  (k = addNat(i2, j) and
+                                                   hasLengthBetween(Cover, meet(Middle2, Cover), i2)) and
+                                                  hasLengthBetween(meet(Middle2, Cover), Bottom2, j)
+                                                [by hypothesis with-first-length-i2]
+                                              @with-second-length-j2 |
+                                                unpack j2: Nat from split-meet-remainder-exists {
+                                                  @split-meet-body |
+                                                    (k = addNat(i2, j2) and
+                                                     hasLengthBetween(Cover, meet(Middle2, Cover), i2)) and
+                                                    hasLengthBetween(meet(Middle2, Cover), Bottom2, j2)
+                                                    [by hypothesis with-second-length-j2]
+                                                  @sum-is-k |
+                                                    k = addNat(i2, j2)
+                                                    [using tautology split-meet-body]
+                                                  @cover-to-meet-chain |
+                                                    hasLengthBetween(Cover, meet(Middle2, Cover), i2)
+                                                    [using tautology split-meet-body]
+                                                  @meet-to-bottom-chain |
+                                                    hasLengthBetween(meet(Middle2, Cover), Bottom2, j2)
+                                                    [using tautology split-meet-body]
+                                                  @the-meet-is-itself |
+                                                    meet(Middle2, Cover) = meet(Middle2, Cover)
+                                                    [by reflexivity]
+                                                  @join-chain |
+                                                    hasLengthBetween(join(Middle2, Cover), Middle2, i2)
+                                                    [using specialize aChainTransposesAcrossAJoin(i2, Middle2,
+                                                      Cover, meet(Middle2, Cover)) the-meet-is-itself
+                                                      cover-to-meet-chain]
+                                                  @top-middle-chain |
+                                                    hasLengthBetween(Top2, Middle2, i2)
+                                                    [by rewrite join-is-top join-chain]
+                                                  @meet-cover-and-chain |
+                                                    covers(Middle2, meet(Middle2, Cover)) and
+                                                    hasLengthBetween(meet(Middle2, Cover), Bottom2, j2)
+                                                    [using tautology middle-covers-meet meet-to-bottom-chain]
+                                                  @a-cover-below-middle-exists |
+                                                    exists Meet: Submodule;
+                                                      covers(Middle2, Meet) and
+                                                      hasLengthBetween(Meet, Bottom2, j2)
+                                                    [by witness(meet(Middle2, Cover)) meet-cover-and-chain]
+                                                  @middle-bottom-iff |
+                                                    hasLengthBetween(Middle2, Bottom2, succNat(j2)) iff
+                                                    (exists Meet: Submodule;
+                                                       covers(Middle2, Meet) and
+                                                       hasLengthBetween(Meet, Bottom2, j2))
+                                                    [using specialize lengthAtSuccessor(Middle2, Bottom2, j2)]
+                                                  @middle-bottom-chain |
+                                                    hasLengthBetween(Middle2, Bottom2, succNat(j2))
+                                                    [using tautology middle-bottom-iff
+                                                      a-cover-below-middle-exists]
+                                                  @successor-sum |
+                                                    succNat(k) = addNat(i2, succNat(j2))
+                                                    [using arithmetic(peano) sum-is-k]
+                                                  @all-parts |
+                                                    (succNat(k) = addNat(i2, succNat(j2)) and
+                                                     hasLengthBetween(Top2, Middle2, i2)) and
+                                                    hasLengthBetween(Middle2, Bottom2, succNat(j2))
+                                                    [using tautology successor-sum top-middle-chain
+                                                      middle-bottom-chain]
+                                                  @second-length-found |
+                                                    exists j: Nat;
+                                                      (succNat(k) = addNat(i2, j) and
+                                                       hasLengthBetween(Top2, Middle2, i2)) and
+                                                      hasLengthBetween(Middle2, Bottom2, j)
+                                                    [by witness(succNat(j2)) all-parts]
+                                                  @conclusion-the-split-exists-above |
+                                                    exists i: Nat; exists j: Nat;
+                                                      (succNat(k) = addNat(i, j) and
+                                                       hasLengthBetween(Top2, Middle2, i)) and
+                                                      hasLengthBetween(Middle2, Bottom2, j)
+                                                    [by witness(i2) second-length-found]
+                                                }
+                                              @conclusion-unpacked-split-meet-body |
+                                                exists i: Nat; exists j: Nat;
+                                                  (succNat(k) = addNat(i, j) and
+                                                   hasLengthBetween(Top2, Middle2, i)) and
+                                                  hasLengthBetween(Middle2, Bottom2, j)
+                                                [by unpacked with-second-length-j2]
+                                            }
+                                          @conclusion-unpacked-split-meet-body-i |
+                                            exists i: Nat; exists j: Nat;
+                                              (succNat(k) = addNat(i, j) and
+                                               hasLengthBetween(Top2, Middle2, i)) and
+                                              hasLengthBetween(Middle2, Bottom2, j)
+                                            [by unpacked with-first-length-i2]
+                                        }
+                                      @middle-not-below-cover-implies-unpacked-split-meet-body-i |
+                                        (not submoduleOf(Middle2, Cover)) ->
+                                        (exists i: Nat; exists j: Nat;
+                                           (succNat(k) = addNat(i, j) and
+                                            hasLengthBetween(Top2, Middle2, i)) and
+                                           hasLengthBetween(Middle2, Bottom2, j))
+                                        [by discharge given-middle-not-below-cover]
+                                      @conclusion-the-split-exists |
+                                        exists i: Nat; exists j: Nat;
+                                          (succNat(k) = addNat(i, j) and
+                                           hasLengthBetween(Top2, Middle2, i)) and
+                                          hasLengthBetween(Middle2, Bottom2, j)
+                                        [using tautology middle-cases
+                                          middle-below-cover-implies-unpacked-split-body-i
+                                          middle-not-below-cover-implies-unpacked-split-meet-body-i]
+                                    }
+                                  @conclusion-unpacked-cover-and-chain |
+                                    exists i: Nat; exists j: Nat;
+                                      (succNat(k) = addNat(i, j) and
+                                       hasLengthBetween(Top2, Middle2, i)) and
+                                      hasLengthBetween(Middle2, Bottom2, j)
+                                    [by unpacked with-cover-Cover]
+                                }
+                              @middle-below-top-implies-unpacked-cover-and-chain |
+                                submoduleOf(Middle2, Top2) ->
+                                (exists i: Nat; exists j: Nat;
+                                   (succNat(k) = addNat(i, j) and
+                                    hasLengthBetween(Top2, Middle2, i)) and
+                                   hasLengthBetween(Middle2, Bottom2, j))
+                                [by discharge given-middle-below-top]
+                            }
+                          @bottom-below-middle-implies-middle-below-top-implies-unpacked-cover-and-chain |
+                            submoduleOf(Bottom2, Middle2) ->
+                            (submoduleOf(Middle2, Top2) ->
+                             (exists i: Nat; exists j: Nat;
+                                (succNat(k) = addNat(i, j) and
+                                 hasLengthBetween(Top2, Middle2, i)) and
+                                hasLengthBetween(Middle2, Bottom2, j)))
+                            [by discharge given-bottom-below-middle]
+                        }
+                      @the-chain-is-longer-implies-bottom-below-middle-implies-middle-below-top-implies-unpacked-cover-and-chain |
+                        hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+                        (submoduleOf(Bottom2, Middle2) ->
+                         (submoduleOf(Middle2, Top2) ->
+                          (exists i: Nat; exists j: Nat;
+                             (succNat(k) = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+                             hasLengthBetween(Middle2, Bottom2, j))))
+                        [by discharge given-the-chain-is-longer]
+                    }
+                  @discharge-Middle2 |
+                    forall Middle2: Submodule;
+                      hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+                      (submoduleOf(Bottom2, Middle2) ->
+                       (submoduleOf(Middle2, Top2) ->
+                        (exists i: Nat; exists j: Nat;
+                           (succNat(k) = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+                           hasLengthBetween(Middle2, Bottom2, j))))
+                    [by generalize generalize-Middle2]
+                }
+              @discharge-Bottom2 |
+                forall Bottom2: Submodule; forall Middle2: Submodule;
+                  hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+                  (submoduleOf(Bottom2, Middle2) ->
+                   (submoduleOf(Middle2, Top2) ->
+                    (exists i: Nat; exists j: Nat;
+                       (succNat(k) = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+                       hasLengthBetween(Middle2, Bottom2, j))))
+                [by generalize generalize-Bottom2]
+            }
+          @discharge-Top2 |
+            forall Top2: Submodule; forall Bottom2: Submodule; forall Middle2: Submodule;
+              hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+              (submoduleOf(Bottom2, Middle2) ->
+               (submoduleOf(Middle2, Top2) ->
+                (exists i: Nat; exists j: Nat;
+                   (succNat(k) = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+                   hasLengthBetween(Middle2, Bottom2, j))))
+            [by generalize generalize-Top2]
+        }
+      @induction-step-at-k |
+        (forall Top2, Bottom2, Middle2: Submodule;
+           hasLengthBetween(Top2, Bottom2, k) ->
+           submoduleOf(Bottom2, Middle2) ->
+           submoduleOf(Middle2, Top2) ->
+           exists i: Nat; exists j: Nat;
+             (k = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+             hasLengthBetween(Middle2, Bottom2, j)) ->
+        (forall Top2: Submodule; forall Bottom2: Submodule; forall Middle2: Submodule;
+           hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+           (submoduleOf(Bottom2, Middle2) ->
+            (submoduleOf(Middle2, Top2) ->
+             (exists i: Nat; exists j: Nat;
+                (succNat(k) = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+                hasLengthBetween(Middle2, Bottom2, j)))))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall Top2, Bottom2, Middle2: Submodule;
+         hasLengthBetween(Top2, Bottom2, k) ->
+         submoduleOf(Bottom2, Middle2) ->
+         submoduleOf(Middle2, Top2) ->
+         exists i: Nat; exists j: Nat;
+           (k = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+           hasLengthBetween(Middle2, Bottom2, j)) ->
+      (forall Top2: Submodule; forall Bottom2: Submodule; forall Middle2: Submodule;
+         hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+         (submoduleOf(Bottom2, Middle2) ->
+          (submoduleOf(Middle2, Top2) ->
+           (exists i: Nat; exists j: Nat;
+              (succNat(k) = addNat(i, j) and hasLengthBetween(Top2, Middle2, i)) and
+              hasLengthBetween(Middle2, Bottom2, j)))))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall Top, Bottom, Middle: Submodule;
+      hasLengthBetween(Top, Bottom, n) ->
+      submoduleOf(Bottom, Middle) ->
+      submoduleOf(Middle, Top) ->
+      exists i: Nat; exists j: Nat;
+        (n = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+        hasLengthBetween(Middle, Bottom, j)
+    [using instantiation peano.induction(
+      (fun m: Nat => forall Top, Bottom, Middle: Submodule;
+         hasLengthBetween(Top, Bottom, m) ->
+         submoduleOf(Bottom, Middle) ->
+         submoduleOf(Middle, Top) ->
+         exists i: Nat; exists j: Nat;
+           (m = addNat(i, j) and hasLengthBetween(Top, Middle, i)) and
+           hasLengthBetween(Middle, Bottom, j))) base-case induction-step-for-all-k]
+qed
+
+// Any two chains of covers between the same two submodules have the same length: the
+// Jordan-Hoelder theorem for the submodule submodule_lattice, which is modular.
+theorem anyTwoChainsBetweenTwoSubmodulesHaveTheSameLength:
+  forall n: Nat; forall Top, Bottom: Submodule; forall m: Nat;
+    hasLengthBetween(Top, Bottom, n) -> hasLengthBetween(Top, Bottom, m) -> m = n
+proof
+  @base-case-proof |
+    fix Top: Submodule {
+      @generalize-Bottom |
+        fix Bottom: Submodule {
+          @generalize-m |
+            fix m: Nat {
+              @given-the-chain-is-empty |
+                assume hasLengthBetween(Top, Bottom, ZERO_NAT) {
+                  @the-chain-is-empty |
+                    hasLengthBetween(Top, Bottom, ZERO_NAT)
+                    [by hypothesis given-the-chain-is-empty]
+                  @given-the-other-chain |
+                    assume hasLengthBetween(Top, Bottom, m) {
+                      @the-other-chain |
+                        hasLengthBetween(Top, Bottom, m)
+                        [by hypothesis given-the-other-chain]
+                      @empty-iff |
+                        hasLengthBetween(Top, Bottom, ZERO_NAT) iff Top = Bottom
+                        [using specialize lengthAtZero(Top, Bottom)]
+                      @top-is-bottom |
+                        Top = Bottom
+                        [using tautology empty-iff the-chain-is-empty]
+                      @top-is-bottom-flipped |
+                        Bottom = Top
+                        [by symmetry top-is-bottom]
+                      @m-cases |
+                        m = ZERO_NAT or (exists j: Nat; m = succNat(j))
+                        [using specialize peano.zeroOrSucc(m)]
+                      @given-m-is-zero |
+                        assume m = ZERO_NAT {
+                          @m-is-zero |
+                            m = ZERO_NAT
+                            [by hypothesis given-m-is-zero]
+                          @conclusion-m-zero-again |
+                            m = ZERO_NAT
+                            [using tautology m-is-zero]
+                        }
+                      @m-is-zero-implies-m-zero-again |
+                        m = ZERO_NAT -> m = ZERO_NAT
+                        [by discharge given-m-is-zero]
+                      @given-m-is-a-successor |
+                        assume exists j: Nat; m = succNat(j) {
+                          @m-is-a-successor-exists |
+                            exists j: Nat; m = succNat(j)
+                            [by hypothesis given-m-is-a-successor]
+                          @with-successor-index-j |
+                            unpack j: Nat from m-is-a-successor-exists {
+                              @m-is-the-successor-of-j |
+                                m = succNat(j)
+                                [by hypothesis with-successor-index-j]
+                              @other-chain-successor |
+                                hasLengthBetween(Top, Bottom, succNat(j))
+                                [by rewrite m-is-the-successor-of-j the-other-chain]
+                              @other-successor-iff |
+                                hasLengthBetween(Top, Bottom, succNat(j)) iff
+                                (exists Cover: Submodule;
+                                   covers(Top, Cover) and hasLengthBetween(Cover, Bottom, j))
+                                [using specialize lengthAtSuccessor(Top, Bottom, j)]
+                              @a-cover-exists |
+                                exists Cover: Submodule;
+                                  covers(Top, Cover) and hasLengthBetween(Cover, Bottom, j)
+                                [using tautology other-successor-iff other-chain-successor]
+                              @with-cover-Cover |
+                                unpack Cover: Submodule from a-cover-exists {
+                                  @cover-and-chain |
+                                    covers(Top, Cover) and hasLengthBetween(Cover, Bottom, j)
+                                    [by hypothesis with-cover-Cover]
+                                  @covers-cover |
+                                    covers(Top, Cover)
+                                    [using tautology cover-and-chain]
+                                  @chain-below-cover |
+                                    hasLengthBetween(Cover, Bottom, j)
+                                    [using tautology cover-and-chain]
+                                  @cover-below-top |
+                                    submoduleOf(Cover, Top)
+                                    [using specialize coversBelow(Top, Cover) covers-cover]
+                                  @cover-is-proper |
+                                    Cover != Top
+                                    [using specialize coversProper(Top, Cover) covers-cover]
+                                  @bottom-below-cover |
+                                    submoduleOf(Bottom, Cover)
+                                    [using specialize lengthBelow(j, Cover, Bottom)
+                                      chain-below-cover]
+                                  @top-below-cover |
+                                    submoduleOf(Top, Cover)
+                                    [by rewrite top-is-bottom-flipped bottom-below-cover]
+                                  @cover-is-top |
+                                    Cover = Top
+                                    [using specialize submoduleOfIsAntisymmetric(Cover, Top)
+                                      cover-below-top top-below-cover]
+                                  @conclusion-the-lengths-agree |
+                                    m = ZERO_NAT
+                                    [by ex_falso cover-is-top cover-is-proper]
+                                }
+                              @conclusion-unpacked-cover-and-chain |
+                                m = ZERO_NAT
+                                [by unpacked with-cover-Cover]
+                            }
+                          @conclusion-unpacked-m-is-the-successor-of-j |
+                            m = ZERO_NAT
+                            [by unpacked with-successor-index-j]
+                        }
+                      @m-is-a-successor-implies-unpacked-m-is-the-successor-of-j |
+                        (exists j: Nat; m = succNat(j)) -> m = ZERO_NAT
+                        [by discharge given-m-is-a-successor]
+                      @conclusion-the-lengths-agree-at-zero |
+                        m = ZERO_NAT
+                        [using tautology m-cases m-is-zero-implies-m-zero-again
+                          m-is-a-successor-implies-unpacked-m-is-the-successor-of-j]
+                    }
+                  @the-other-chain-implies-the-lengths-agree-at-zero |
+                    hasLengthBetween(Top, Bottom, m) -> m = ZERO_NAT
+                    [by discharge given-the-other-chain]
+                }
+              @the-chain-is-empty-implies-the-other-chain-implies-the-lengths-agree-at-zero |
+                hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+                hasLengthBetween(Top, Bottom, m) ->
+                m = ZERO_NAT
+                [by discharge given-the-chain-is-empty]
+            }
+          @discharge-m |
+            forall m: Nat;
+              hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+              hasLengthBetween(Top, Bottom, m) ->
+              m = ZERO_NAT
+            [by generalize generalize-m]
+        }
+      @discharge-Bottom |
+        forall Bottom: Submodule; forall m: Nat;
+          hasLengthBetween(Top, Bottom, ZERO_NAT) ->
+          hasLengthBetween(Top, Bottom, m) ->
+          m = ZERO_NAT
+        [by generalize generalize-Bottom]
+    }
+  @base-case |
+    forall Top: Submodule; forall Bottom: Submodule; forall m: Nat;
+      hasLengthBetween(Top, Bottom, ZERO_NAT) -> hasLengthBetween(Top, Bottom, m) -> m = ZERO_NAT
+    [by generalize base-case-proof]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall Top2, Bottom2: Submodule; forall m2: Nat;
+            hasLengthBetween(Top2, Bottom2, k) -> hasLengthBetween(Top2, Bottom2, m2) -> m2 = k {
+          @inductive-hypothesis |
+            forall Top2, Bottom2: Submodule; forall m2: Nat;
+              hasLengthBetween(Top2, Bottom2, k) -> hasLengthBetween(Top2, Bottom2, m2) -> m2 = k
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-Top2 |
+            fix Top2: Submodule {
+              @generalize-Bottom2 |
+                fix Bottom2: Submodule {
+                  @generalize-m2 |
+                    fix m2: Nat {
+                      @given-the-chain-is-longer |
+                        assume hasLengthBetween(Top2, Bottom2, succNat(k)) {
+                          @the-chain-is-longer |
+                            hasLengthBetween(Top2, Bottom2, succNat(k))
+                            [by hypothesis given-the-chain-is-longer]
+                          @given-the-other-chain |
+                            assume hasLengthBetween(Top2, Bottom2, m2) {
+                              @the-other-chain |
+                                hasLengthBetween(Top2, Bottom2, m2)
+                                [by hypothesis given-the-other-chain]
+                              @successor-iff |
+                                hasLengthBetween(Top2, Bottom2, succNat(k)) iff
+                                (exists Cover: Submodule;
+                                   covers(Top2, Cover) and hasLengthBetween(Cover, Bottom2, k))
+                                [using specialize lengthAtSuccessor(Top2, Bottom2, k)]
+                              @a-cover-exists |
+                                exists Cover: Submodule;
+                                  covers(Top2, Cover) and hasLengthBetween(Cover, Bottom2, k)
+                                [using tautology successor-iff the-chain-is-longer]
+                              @with-first-cover-First |
+                                unpack First: Submodule from a-cover-exists {
+                                  @first-cover-and-chain |
+                                    covers(Top2, First) and hasLengthBetween(First, Bottom2, k)
+                                    [by hypothesis with-first-cover-First]
+                                  @first-covers |
+                                    covers(Top2, First)
+                                    [using tautology first-cover-and-chain]
+                                  @first-chain |
+                                    hasLengthBetween(First, Bottom2, k)
+                                    [using tautology first-cover-and-chain]
+                                  @first-below-top |
+                                    submoduleOf(First, Top2)
+                                    [using specialize coversBelow(Top2, First) first-covers]
+                                  @first-is-proper |
+                                    First != Top2
+                                    [using specialize coversProper(Top2, First) first-covers]
+                                  @bottom-below-first |
+                                    submoduleOf(Bottom2, First)
+                                    [using specialize lengthBelow(k, First, Bottom2) first-chain]
+                                  @m2-cases |
+                                    m2 = ZERO_NAT or (exists j3: Nat; m2 = succNat(j3))
+                                    [using specialize peano.zeroOrSucc(m2)]
+                                  @given-m2-is-zero |
+                                    assume m2 = ZERO_NAT {
+                                      @m2-is-zero |
+                                        m2 = ZERO_NAT
+                                        [by hypothesis given-m2-is-zero]
+                                      @other-chain-zero |
+                                        hasLengthBetween(Top2, Bottom2, ZERO_NAT)
+                                        [by rewrite m2-is-zero the-other-chain]
+                                      @other-zero-iff |
+                                        hasLengthBetween(Top2, Bottom2, ZERO_NAT) iff Top2 = Bottom2
+                                        [using specialize lengthAtZero(Top2, Bottom2)]
+                                      @top-is-bottom |
+                                        Top2 = Bottom2
+                                        [using tautology other-zero-iff other-chain-zero]
+                                      @top-is-bottom-flipped |
+                                        Bottom2 = Top2
+                                        [by symmetry top-is-bottom]
+                                      @top-below-first |
+                                        submoduleOf(Top2, First)
+                                        [by rewrite top-is-bottom-flipped bottom-below-first]
+                                      @first-is-top |
+                                        First = Top2
+                                        [using specialize submoduleOfIsAntisymmetric(First, Top2)
+                                          first-below-top top-below-first]
+                                      @conclusion-zero-case-lengths |
+                                        m2 = succNat(k)
+                                        [by ex_falso first-is-top first-is-proper]
+                                    }
+                                  @m2-is-zero-implies-zero-case-lengths |
+                                    m2 = ZERO_NAT -> m2 = succNat(k)
+                                    [by discharge given-m2-is-zero]
+                                  @given-m2-is-a-successor |
+                                    assume exists j3: Nat; m2 = succNat(j3) {
+                                      @m2-is-a-successor-exists |
+                                        exists j3: Nat; m2 = succNat(j3)
+                                        [by hypothesis given-m2-is-a-successor]
+                                      @with-successor-index-j3 |
+                                        unpack j3: Nat from m2-is-a-successor-exists {
+                                          @m2-is-the-successor-of-j3 |
+                                            m2 = succNat(j3)
+                                            [by hypothesis with-successor-index-j3]
+                                          @other-chain-successor |
+                                            hasLengthBetween(Top2, Bottom2, succNat(j3))
+                                            [by rewrite m2-is-the-successor-of-j3 the-other-chain]
+                                          @other-successor-iff |
+                                            hasLengthBetween(Top2, Bottom2, succNat(j3)) iff
+                                            (exists Cover: Submodule;
+                                               covers(Top2, Cover) and
+                                               hasLengthBetween(Cover, Bottom2, j3))
+                                            [using specialize lengthAtSuccessor(Top2, Bottom2, j3)]
+                                          @another-cover-exists |
+                                            exists Cover: Submodule;
+                                              covers(Top2, Cover) and hasLengthBetween(Cover, Bottom2, j3)
+                                            [using tautology other-successor-iff other-chain-successor]
+                                          @with-second-cover-Second |
+                                            unpack Second: Submodule from another-cover-exists {
+                                              @second-cover-and-chain |
+                                                covers(Top2, Second) and
+                                                hasLengthBetween(Second, Bottom2, j3)
+                                                [by hypothesis with-second-cover-Second]
+                                              @second-covers |
+                                                covers(Top2, Second)
+                                                [using tautology second-cover-and-chain]
+                                              @second-chain |
+                                                hasLengthBetween(Second, Bottom2, j3)
+                                                [using tautology second-cover-and-chain]
+                                              @second-below-top |
+                                                submoduleOf(Second, Top2)
+                                                [using specialize coversBelow(Top2, Second) second-covers]
+                                              @bottom-below-second |
+                                                submoduleOf(Bottom2, Second)
+                                                [using specialize lengthBelow(j3, Second, Bottom2)
+                                                  second-chain]
+                                              @cover-cases |
+                                                First = Second or (not (First = Second))
+                                                [using tautology]
+                                              @given-the-covers-agree |
+                                                assume First = Second {
+                                                  @the-covers-agree |
+                                                    First = Second
+                                                    [by hypothesis given-the-covers-agree]
+                                                  @second-chain-at-first |
+                                                    hasLengthBetween(First, Bottom2, j3)
+                                                    [by rewrite the-covers-agree second-chain]
+                                                  @j3-is-k |
+                                                    j3 = k
+                                                    [using specialize inductive-hypothesis(First, Bottom2, j3)
+                                                      first-chain second-chain-at-first]
+                                                  @conclusion-agree-lengths |
+                                                    m2 = succNat(k)
+                                                    [using simplify m2-is-the-successor-of-j3 j3-is-k]
+                                                }
+                                              @the-covers-agree-implies-agree-lengths |
+                                                First = Second -> m2 = succNat(k)
+                                                [by discharge given-the-covers-agree]
+                                              @given-the-covers-differ |
+                                                assume not (First = Second) {
+                                                  @the-covers-differ |
+                                                    not (First = Second)
+                                                    [by hypothesis given-the-covers-differ]
+                                                  @first-below-join |
+                                                    submoduleOf(First, join(First, Second))
+                                                    [using specialize joinIsAnUpperBoundLeft(First, Second)]
+                                                  @second-below-join |
+                                                    submoduleOf(Second, join(First, Second))
+                                                    [using specialize joinIsAnUpperBoundRight(First, Second)]
+                                                  @join-below-top |
+                                                    submoduleOf(join(First, Second), Top2)
+                                                    [using specialize joinIsTheLeastUpperBound(First, Second,
+                                                      Top2) first-below-top second-below-top]
+                                                  @join-between |
+                                                    join(First, Second) = First or join(First, Second) = Top2
+                                                    [using specialize coversBetween(Top2, First,
+                                                      join(First, Second)) first-covers first-below-join
+                                                      join-below-top]
+                                                  @given-join-is-first |
+                                                    assume join(First, Second) = First {
+                                                      @join-is-first |
+                                                        join(First, Second) = First
+                                                        [by hypothesis given-join-is-first]
+                                                      @second-below-first |
+                                                        submoduleOf(Second, First)
+                                                        [by rewrite join-is-first second-below-join]
+                                                      @first-or-top |
+                                                        First = Second or First = Top2
+                                                        [using specialize coversBetween(Top2, Second, First)
+                                                          second-covers second-below-first first-below-top]
+                                                      @conclusion-first-is-second |
+                                                        First = Second
+                                                        [using tautology first-or-top first-is-proper]
+                                                    }
+                                                  @join-is-not-first |
+                                                    not (join(First, Second) = First)
+                                                    [by contradiction given-join-is-first
+                                                      conclusion-first-is-second the-covers-differ]
+                                                  @join-is-top |
+                                                    join(First, Second) = Top2
+                                                    [using tautology join-between join-is-not-first]
+                                                  @join-is-top-flipped |
+                                                    Top2 = join(First, Second)
+                                                    [by symmetry join-is-top]
+                                                  @join-covers-second |
+                                                    covers(join(First, Second), Second)
+                                                    [by rewrite join-is-top-flipped second-covers]
+                                                  @first-covers-meet |
+                                                    covers(First, meet(First, Second))
+                                                    [using specialize aCoverOfTheJoinGivesACoverOfTheMeet(First,
+                                                      Second) join-covers-second]
+                                                  @join-flipped |
+                                                    join(Second, First) = join(First, Second)
+                                                    [using specialize joinIsCommutative(Second, First)]
+                                                  @join-flipped-is-top |
+                                                    join(Second, First) = Top2
+                                                    [using simplify join-flipped join-is-top]
+                                                  @top-is-join-flipped |
+                                                    Top2 = join(Second, First)
+                                                    [by symmetry join-flipped-is-top]
+                                                  @join-covers-first |
+                                                    covers(join(Second, First), First)
+                                                    [by rewrite top-is-join-flipped first-covers]
+                                                  @second-covers-meet-flipped |
+                                                    covers(Second, meet(Second, First))
+                                                    [using specialize aCoverOfTheJoinGivesACoverOfTheMeet(
+                                                      Second, First) join-covers-first]
+                                                  @meet-flipped |
+                                                    meet(Second, First) = meet(First, Second)
+                                                    [using specialize meetIsCommutative(Second, First)]
+                                                  @second-covers-meet |
+                                                    covers(Second, meet(First, Second))
+                                                    [by rewrite meet-flipped second-covers-meet-flipped]
+                                                  @meet-below-first |
+                                                    submoduleOf(meet(First, Second), First)
+                                                    [using specialize meetIsALowerBoundLeft(First, Second)]
+                                                  @bottom-below-meet |
+                                                    submoduleOf(Bottom2, meet(First, Second))
+                                                    [using specialize meetIsTheGreatestLowerBound(Bottom2,
+                                                      First, Second) bottom-below-first bottom-below-second]
+                                                  @split-first-chain-exists |
+                                                    exists i: Nat; exists n: Nat;
+                                                      (k = addNat(i, n) and
+                                                       hasLengthBetween(First, meet(First, Second), i)) and
+                                                      hasLengthBetween(meet(First, Second), Bottom2, n)
+                                                    [using specialize aChainSplitsAtAnIntermediateSubmodule(k,
+                                                      First, Bottom2, meet(First, Second)) first-chain
+                                                      bottom-below-meet meet-below-first]
+                                                  @with-first-length-i1 |
+                                                    unpack i1: Nat from split-first-chain-exists {
+                                                      @split-remainder-exists |
+                                                        exists n: Nat;
+                                                          (k = addNat(i1, n) and
+                                                           hasLengthBetween(First, meet(First, Second), i1)) and
+                                                          hasLengthBetween(meet(First, Second), Bottom2, n)
+                                                        [by hypothesis with-first-length-i1]
+                                                      @with-second-length-j1 |
+                                                        unpack j1: Nat from split-remainder-exists {
+                                                          @split-body |
+                                                            (k = addNat(i1, j1) and
+                                                             hasLengthBetween(First, meet(First, Second), i1)) and
+                                                            hasLengthBetween(meet(First, Second), Bottom2, j1)
+                                                            [by hypothesis with-second-length-j1]
+                                                          @meet-chain |
+                                                            hasLengthBetween(meet(First, Second), Bottom2, j1)
+                                                            [using tautology split-body]
+                                                          @first-cover-and-meet-chain |
+                                                            covers(First, meet(First, Second)) and
+                                                            hasLengthBetween(meet(First, Second), Bottom2, j1)
+                                                            [using tautology first-covers-meet meet-chain]
+                                                          @a-first-cover-exists |
+                                                            exists Meet: Submodule;
+                                                              covers(First, Meet) and hasLengthBetween(Meet, Bottom2, j1)
+                                                            [by witness(meet(First, Second)) first-cover-and-meet-chain]
+                                                          @first-successor-iff |
+                                                            hasLengthBetween(First, Bottom2, succNat(j1)) iff
+                                                            (exists Meet: Submodule;
+                                                               covers(First, Meet) and hasLengthBetween(Meet, Bottom2, j1))
+                                                            [using specialize lengthAtSuccessor(First, Bottom2, j1)]
+                                                          @first-chain-through-the-meet |
+                                                            hasLengthBetween(First, Bottom2, succNat(j1))
+                                                            [using tautology first-successor-iff a-first-cover-exists]
+                                                          @the-successor-is-k |
+                                                            succNat(j1) = k
+                                                            [using specialize inductive-hypothesis(First, Bottom2,
+                                                              succNat(j1)) first-chain first-chain-through-the-meet]
+                                                          @second-cover-and-meet-chain |
+                                                            covers(Second, meet(First, Second)) and
+                                                            hasLengthBetween(meet(First, Second), Bottom2, j1)
+                                                            [using tautology second-covers-meet meet-chain]
+                                                          @a-second-cover-exists |
+                                                            exists Meet: Submodule;
+                                                              covers(Second, Meet) and hasLengthBetween(Meet, Bottom2, j1)
+                                                            [by witness(meet(First, Second))
+                                                              second-cover-and-meet-chain]
+                                                          @second-successor-iff |
+                                                            hasLengthBetween(Second, Bottom2, succNat(j1)) iff
+                                                            (exists Meet: Submodule;
+                                                               covers(Second, Meet) and
+                                                               hasLengthBetween(Meet, Bottom2, j1))
+                                                            [using specialize lengthAtSuccessor(Second, Bottom2, j1)]
+                                                          @second-chain-through-the-meet |
+                                                            hasLengthBetween(Second, Bottom2, succNat(j1))
+                                                            [using tautology second-successor-iff a-second-cover-exists]
+                                                          @second-chain-at-k |
+                                                            hasLengthBetween(Second, Bottom2, k)
+                                                            [by rewrite the-successor-is-k
+                                                              second-chain-through-the-meet]
+                                                          @second-j3-is-k |
+                                                            j3 = k
+                                                            [using specialize inductive-hypothesis(Second, Bottom2, j3)
+                                                              second-chain-at-k second-chain]
+                                                          @conclusion-differ-lengths |
+                                                            m2 = succNat(k)
+                                                            [using simplify m2-is-the-successor-of-j3 second-j3-is-k]
+                                                        }
+                                                      @conclusion-unpacked-split-body |
+                                                        m2 = succNat(k)
+                                                        [by unpacked with-second-length-j1]
+                                                    }
+                                                  @conclusion-unpacked-split-body-i |
+                                                    m2 = succNat(k)
+                                                    [by unpacked with-first-length-i1]
+                                                }
+                                              @the-covers-differ-implies-unpacked-split-body-i |
+                                                (not (First = Second)) -> m2 = succNat(k)
+                                                [by discharge given-the-covers-differ]
+                                              @conclusion-the-covers-give-the-length |
+                                                m2 = succNat(k)
+                                                [using tautology cover-cases
+                                                  the-covers-agree-implies-agree-lengths
+                                                  the-covers-differ-implies-unpacked-split-body-i]
+                                            }
+                                          @conclusion-unpacked-second-cover-and-chain |
+                                            m2 = succNat(k)
+                                            [by unpacked with-second-cover-Second]
+                                        }
+                                      @conclusion-unpacked-m2-is-the-successor-of-j3 |
+                                        m2 = succNat(k)
+                                        [by unpacked with-successor-index-j3]
+                                    }
+                                  @m2-is-a-successor-implies-unpacked-m2-is-the-successor-of-j3 |
+                                    (exists j3: Nat; m2 = succNat(j3)) -> m2 = succNat(k)
+                                    [by discharge given-m2-is-a-successor]
+                                  @conclusion-the-length-is-successor |
+                                    m2 = succNat(k)
+                                    [using tautology m2-cases m2-is-zero-implies-zero-case-lengths
+                                      m2-is-a-successor-implies-unpacked-m2-is-the-successor-of-j3]
+                                }
+                              @conclusion-unpacked-first-cover-and-chain |
+                                m2 = succNat(k)
+                                [by unpacked with-first-cover-First]
+                            }
+                          @the-other-chain-implies-unpacked-first-cover-and-chain |
+                            hasLengthBetween(Top2, Bottom2, m2) -> m2 = succNat(k)
+                            [by discharge given-the-other-chain]
+                        }
+                      @the-chain-is-longer-implies-the-other-chain-implies-unpacked-first-cover-and-chain |
+                        hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+                        hasLengthBetween(Top2, Bottom2, m2) ->
+                        m2 = succNat(k)
+                        [by discharge given-the-chain-is-longer]
+                    }
+                  @discharge-m2 |
+                    forall m2: Nat;
+                      hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+                      hasLengthBetween(Top2, Bottom2, m2) ->
+                      m2 = succNat(k)
+                    [by generalize generalize-m2]
+                }
+              @discharge-Bottom2 |
+                forall Bottom2: Submodule; forall m2: Nat;
+                  hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+                  hasLengthBetween(Top2, Bottom2, m2) ->
+                  m2 = succNat(k)
+                [by generalize generalize-Bottom2]
+            }
+          @discharge-Top2 |
+            forall Top2: Submodule; forall Bottom2: Submodule; forall m2: Nat;
+              hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+              hasLengthBetween(Top2, Bottom2, m2) ->
+              m2 = succNat(k)
+            [by generalize generalize-Top2]
+        }
+      @induction-step-at-k |
+        (forall Top2, Bottom2: Submodule; forall m2: Nat;
+           hasLengthBetween(Top2, Bottom2, k) -> hasLengthBetween(Top2, Bottom2, m2) -> m2 = k) ->
+        forall Top2: Submodule; forall Bottom2: Submodule; forall m2: Nat;
+          hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+          hasLengthBetween(Top2, Bottom2, m2) ->
+          m2 = succNat(k)
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall Top2, Bottom2: Submodule; forall m2: Nat;
+         hasLengthBetween(Top2, Bottom2, k) -> hasLengthBetween(Top2, Bottom2, m2) -> m2 = k) ->
+      forall Top2: Submodule; forall Bottom2: Submodule; forall m2: Nat;
+        hasLengthBetween(Top2, Bottom2, succNat(k)) ->
+        hasLengthBetween(Top2, Bottom2, m2) ->
+        m2 = succNat(k)
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall Top, Bottom: Submodule; forall m: Nat;
+      hasLengthBetween(Top, Bottom, n) -> hasLengthBetween(Top, Bottom, m) -> m = n
+    [using instantiation peano.induction(
+      (fun n: Nat => forall Top, Bottom: Submodule; forall m: Nat;
+         hasLengthBetween(Top, Bottom, n) -> hasLengthBetween(Top, Bottom, m) -> m = n)) base-case
+      induction-step-for-all-k]
+qed
+
+// Chains of covers join end to end: a chain from Top to Middle and a chain from Middle to Bottom
+// make a chain from Top to Bottom whose length is the sum of the two.
+theorem chainsOfCoversJoinEndToEnd:
+  forall i: Nat; forall Top, Middle, Bottom: Submodule; forall j: Nat;
+    hasLengthBetween(Top, Middle, i) ->
+    hasLengthBetween(Middle, Bottom, j) ->
+    hasLengthBetween(Top, Bottom, addNat(i, j))
+proof
+  @base-case-proof |
+    fix Top: Submodule {
+      @generalize-Middle |
+        fix Middle: Submodule {
+          @generalize-Bottom |
+            fix Bottom: Submodule {
+              @generalize-j |
+                fix j: Nat {
+                  @given-the-first-chain-is-empty |
+                    assume hasLengthBetween(Top, Middle, ZERO_NAT) {
+                      @the-first-chain-is-empty |
+                        hasLengthBetween(Top, Middle, ZERO_NAT)
+                        [by hypothesis given-the-first-chain-is-empty]
+                      @given-the-second-chain |
+                        assume hasLengthBetween(Middle, Bottom, j) {
+                          @the-second-chain |
+                            hasLengthBetween(Middle, Bottom, j)
+                            [by hypothesis given-the-second-chain]
+                          @empty-iff |
+                            hasLengthBetween(Top, Middle, ZERO_NAT) iff Top = Middle
+                            [using specialize lengthAtZero(Top, Middle)]
+                          @top-is-middle |
+                            Top = Middle
+                            [using tautology empty-iff the-first-chain-is-empty]
+                          @chain-from-top |
+                            hasLengthBetween(Top, Bottom, j)
+                            [by rewrite top-is-middle the-second-chain]
+                          @zero-plus |
+                            addNat(ZERO_NAT, j) = j
+                            [using arithmetic(peano)]
+                          @conclusion-joined-chain |
+                            hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+                            [by rewrite zero-plus chain-from-top]
+                        }
+                      @the-second-chain-implies-joined-chain |
+                        hasLengthBetween(Middle, Bottom, j) ->
+                        hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+                        [by discharge given-the-second-chain]
+                    }
+                  @the-first-chain-is-empty-implies-the-second-chain-implies-joined-chain |
+                    hasLengthBetween(Top, Middle, ZERO_NAT) ->
+                    hasLengthBetween(Middle, Bottom, j) ->
+                    hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+                    [by discharge given-the-first-chain-is-empty]
+                }
+              @discharge-j |
+                forall j: Nat;
+                  hasLengthBetween(Top, Middle, ZERO_NAT) ->
+                  hasLengthBetween(Middle, Bottom, j) ->
+                  hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+                [by generalize generalize-j]
+            }
+          @discharge-Bottom |
+            forall Bottom: Submodule; forall j: Nat;
+              hasLengthBetween(Top, Middle, ZERO_NAT) ->
+              hasLengthBetween(Middle, Bottom, j) ->
+              hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+            [by generalize generalize-Bottom]
+        }
+      @discharge-Middle |
+        forall Middle: Submodule; forall Bottom: Submodule; forall j: Nat;
+          hasLengthBetween(Top, Middle, ZERO_NAT) ->
+          hasLengthBetween(Middle, Bottom, j) ->
+          hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+        [by generalize generalize-Middle]
+    }
+  @base-case |
+    forall Top: Submodule; forall Middle: Submodule; forall Bottom: Submodule; forall j: Nat;
+      hasLengthBetween(Top, Middle, ZERO_NAT) ->
+      hasLengthBetween(Middle, Bottom, j) ->
+      hasLengthBetween(Top, Bottom, addNat(ZERO_NAT, j))
+    [by generalize base-case-proof]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall Top2, Middle2, Bottom2: Submodule; forall j2: Nat;
+            hasLengthBetween(Top2, Middle2, k) ->
+            hasLengthBetween(Middle2, Bottom2, j2) ->
+            hasLengthBetween(Top2, Bottom2, addNat(k, j2)) {
+          @inductive-hypothesis |
+            forall Top2, Middle2, Bottom2: Submodule; forall j2: Nat;
+              hasLengthBetween(Top2, Middle2, k) ->
+              hasLengthBetween(Middle2, Bottom2, j2) ->
+              hasLengthBetween(Top2, Bottom2, addNat(k, j2))
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-Top2 |
+            fix Top2: Submodule {
+              @generalize-Middle2 |
+                fix Middle2: Submodule {
+                  @generalize-Bottom2 |
+                    fix Bottom2: Submodule {
+                      @generalize-j2 |
+                        fix j2: Nat {
+                          @given-the-first-chain-is-longer |
+                            assume hasLengthBetween(Top2, Middle2, succNat(k)) {
+                              @the-first-chain-is-longer |
+                                hasLengthBetween(Top2, Middle2, succNat(k))
+                                [by hypothesis given-the-first-chain-is-longer]
+                              @given-the-second-chain |
+                                assume hasLengthBetween(Middle2, Bottom2, j2) {
+                                  @the-second-chain |
+                                    hasLengthBetween(Middle2, Bottom2, j2)
+                                    [by hypothesis given-the-second-chain]
+                                  @successor-iff |
+                                    hasLengthBetween(Top2, Middle2, succNat(k)) iff
+                                    (exists Cover: Submodule;
+                                       covers(Top2, Cover) and hasLengthBetween(Cover, Middle2, k))
+                                    [using specialize lengthAtSuccessor(Top2, Middle2, k)]
+                                  @a-cover-exists |
+                                    exists Cover: Submodule;
+                                      covers(Top2, Cover) and hasLengthBetween(Cover, Middle2, k)
+                                    [using tautology successor-iff the-first-chain-is-longer]
+                                  @with-cover-Cover |
+                                    unpack Cover: Submodule from a-cover-exists {
+                                      @cover-and-chain |
+                                        covers(Top2, Cover) and hasLengthBetween(Cover, Middle2, k)
+                                        [by hypothesis with-cover-Cover]
+                                      @covers-cover |
+                                        covers(Top2, Cover)
+                                        [using tautology cover-and-chain]
+                                      @chain-below-cover |
+                                        hasLengthBetween(Cover, Middle2, k)
+                                        [using tautology cover-and-chain]
+                                      @chain-from-cover |
+                                        hasLengthBetween(Cover, Bottom2, addNat(k, j2))
+                                        [using specialize inductive-hypothesis(Cover, Middle2,
+                                          Bottom2, j2) chain-below-cover the-second-chain]
+                                      @cover-and-longer-chain |
+                                        covers(Top2, Cover) and
+                                        hasLengthBetween(Cover, Bottom2, addNat(k, j2))
+                                        [using tautology covers-cover chain-from-cover]
+                                      @a-cover-of-the-whole-exists |
+                                        exists Cover2: Submodule;
+                                          covers(Top2, Cover2) and
+                                          hasLengthBetween(Cover2, Bottom2, addNat(k, j2))
+                                        [by witness(Cover) cover-and-longer-chain]
+                                      @whole-iff |
+                                        hasLengthBetween(Top2, Bottom2, succNat(addNat(k, j2))) iff
+                                        (exists Cover2: Submodule;
+                                           covers(Top2, Cover2) and
+                                           hasLengthBetween(Cover2, Bottom2, addNat(k, j2)))
+                                        [using specialize lengthAtSuccessor(Top2, Bottom2,
+                                          addNat(k, j2))]
+                                      @whole-chain |
+                                        hasLengthBetween(Top2, Bottom2, succNat(addNat(k, j2)))
+                                        [using tautology whole-iff a-cover-of-the-whole-exists]
+                                      @successor-plus |
+                                        addNat(succNat(k), j2) = succNat(addNat(k, j2))
+                                        [using arithmetic(peano)]
+                                      @conclusion-joined-chain |
+                                        hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                                        [by rewrite successor-plus whole-chain]
+                                    }
+                                  @conclusion-unpacked-cover-and-chain |
+                                    hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                                    [by unpacked with-cover-Cover]
+                                }
+                              @the-second-chain-implies-unpacked-cover-and-chain |
+                                hasLengthBetween(Middle2, Bottom2, j2) ->
+                                hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                                [by discharge given-the-second-chain]
+                            }
+                          @the-first-chain-is-longer-implies-the-second-chain-implies-unpacked-cover-and-chain |
+                            hasLengthBetween(Top2, Middle2, succNat(k)) ->
+                            hasLengthBetween(Middle2, Bottom2, j2) ->
+                            hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                            [by discharge given-the-first-chain-is-longer]
+                        }
+                      @discharge-j2 |
+                        forall j2: Nat;
+                          hasLengthBetween(Top2, Middle2, succNat(k)) ->
+                          hasLengthBetween(Middle2, Bottom2, j2) ->
+                          hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                        [by generalize generalize-j2]
+                    }
+                  @discharge-Bottom2 |
+                    forall Bottom2: Submodule; forall j2: Nat;
+                      hasLengthBetween(Top2, Middle2, succNat(k)) ->
+                      hasLengthBetween(Middle2, Bottom2, j2) ->
+                      hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                    [by generalize generalize-Bottom2]
+                }
+              @discharge-Middle2 |
+                forall Middle2: Submodule; forall Bottom2: Submodule; forall j2: Nat;
+                  hasLengthBetween(Top2, Middle2, succNat(k)) ->
+                  hasLengthBetween(Middle2, Bottom2, j2) ->
+                  hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+                [by generalize generalize-Middle2]
+            }
+          @discharge-Top2 |
+            forall Top2: Submodule; forall Middle2: Submodule; forall Bottom2: Submodule;
+            forall j2: Nat;
+              hasLengthBetween(Top2, Middle2, succNat(k)) ->
+              hasLengthBetween(Middle2, Bottom2, j2) ->
+              hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+            [by generalize generalize-Top2]
+        }
+      @induction-step-at-k |
+        (forall Top2, Middle2, Bottom2: Submodule; forall j2: Nat;
+           hasLengthBetween(Top2, Middle2, k) ->
+           hasLengthBetween(Middle2, Bottom2, j2) ->
+           hasLengthBetween(Top2, Bottom2, addNat(k, j2))) ->
+        forall Top2: Submodule; forall Middle2: Submodule; forall Bottom2: Submodule;
+        forall j2: Nat;
+          hasLengthBetween(Top2, Middle2, succNat(k)) ->
+          hasLengthBetween(Middle2, Bottom2, j2) ->
+          hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall Top2, Middle2, Bottom2: Submodule; forall j2: Nat;
+         hasLengthBetween(Top2, Middle2, k) ->
+         hasLengthBetween(Middle2, Bottom2, j2) ->
+         hasLengthBetween(Top2, Bottom2, addNat(k, j2))) ->
+      forall Top2: Submodule; forall Middle2: Submodule; forall Bottom2: Submodule; forall j2: Nat;
+        hasLengthBetween(Top2, Middle2, succNat(k)) ->
+        hasLengthBetween(Middle2, Bottom2, j2) ->
+        hasLengthBetween(Top2, Bottom2, addNat(succNat(k), j2))
+    [by generalize induction-step]
+  @conclusion |
+    forall i: Nat; forall Top, Middle, Bottom: Submodule; forall j: Nat;
+      hasLengthBetween(Top, Middle, i) ->
+      hasLengthBetween(Middle, Bottom, j) ->
+      hasLengthBetween(Top, Bottom, addNat(i, j))
+    [using instantiation peano.induction(
+      (fun n: Nat => forall Top, Middle, Bottom: Submodule; forall j: Nat;
+         hasLengthBetween(Top, Middle, n) ->
+         hasLengthBetween(Middle, Bottom, j) ->
+         hasLengthBetween(Top, Bottom, addNat(n, j)))) base-case induction-step-for-all-k]
+qed
