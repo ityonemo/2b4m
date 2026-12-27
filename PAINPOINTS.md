@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 97 or higher** (96 is the highest number ever used); bump this line
+entry. **A new entry takes 103 or higher** (102 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -117,3 +117,40 @@ file-local, so `sort Nat = …` or `oper exponent = …` that only downstream fi
 **96. A step can owe two label shapes at once.** A block's final step is `@conclusion-…`, a
 `symmetry` step ends `-flipped`, and a `discharge` reads `-implies-`; a step that is two of these
 is rejected for whichever rule the review picks. `@conclusion-…-flipped` passes.
+
+**97. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded
+`setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with "unproved obligation".**
+It passes under `--fast`, even with the finiteness step in scope. The working route is `cite`
+with fresh binder names, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, but the review flags a
+chain of three `modus_ponens` steps ("collapse with `tautology`"). The way through is a lemma with
+one conjunction as its hypothesis, built with `both`. Repro: swap the `modus_ponens` ladders in
+`std/mat/determinant/independence.b4m` for `tautology`.
+
+**98. A model discharges a definition only with a definition, and an oper with a definition clause
+breaks nested-model discharge.** Each Banach model (`std/real/banach.b4m`, `std/complex/banach.b4m`)
+declares local `converges` and Cauchy definitions to discharge the source's, and `dist` had to be a
+`macro`. The repeated block is also why the five target-ring models each repeat a 33-line ring and
+polynomial block: a model cannot extend another.
+
+**99. A missing theorem-discharge obligation is reported only inside the transferred file.** The
+error (`std/set/monoid.b4m:4331: this step cites a fact the model does not discharge: it arrives
+over 'Ring', the model's SOURCE sort`) names a line in the source theory, not the model that lacks
+the `N@axiom <- fact` line. Fixture pair: `e2_red_no_theorem_obligation.b4m` against `e2_green.b4m`.
+
+**100. A model of `degree.b4m` reaches only `degree.b4m`'s own theorems.** `module.*` is a different
+namespace, so a proof over a second vector-space model needs each combination law forwarded as a
+theorem from `degree.b4m` first. Combined with PAINPOINT 90 (a scalar ring's `sub` spelling), a
+file can hold a module-level vector-space model over exactly one scalar field; the way round is a
+model of `degree.b4m` per pair with a Base model that omits the four `@module.*` obligations.
+
+**101. The conventions review is nondeterministic and its label rules collide.** It reports a fresh
+batch of label findings on each run, and some on unchanged text (`v` flagged as a vector, then as a
+sequence). Two collisions: a `generalize` closer that is also a block's final step is owed both
+`@discharge-<var>` and `@conclusion-<what>`; a label for `fix X2` is paired with the binder `X` of a
+disjoint twin block. A 5,900-line generated file took six commit rounds. Numbered twins removed the
+second; the first is open.
+
+**102. `arithmetic(peano)` exceeds the work limit with four variables and an equation hypothesis,
+and plain `arithmetic` segfaulted once.** The peano lemmas (`mulSuccRight`,
+`lessThanAddCancelLeft`, `lessOrEqualIsGapExistential`, `multiplicationPreservesAtMost`) carry the
+goal. `lessOrEqualIsGapExistential` is an `iff`, so cite it through `tautology`, not `specialize`.
