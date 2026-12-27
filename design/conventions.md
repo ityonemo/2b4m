@@ -46,6 +46,9 @@ outside it and between its own sub-theories:
   The commutative layers above are the first kind. `std/relation/homogeneous.b4m` is the
   second: relations on one sort, a model of the two-sorted `std/relation.b4m`, which would
   import its own model to forward it.
+  A theory built on a specialization goes the same way: `std/function/invertible.b4m` and
+  `std/function/iterate.b4m` stand on the one-sorted `std/function/homogeneous.b4m`, so the
+  two-sorted `std/function.b4m` forwards none of the three and a consumer imports each directly.
 - **Exception — what is not the root's EVERYDAY VOCABULARY.** A root speaks for one sort, and
   forwards what anyone reasoning about that sort reaches for: for ℤ, the order, divisibility
   and gcd. Two kinds of sub-theory fall outside that. The root need not forward them, and a
