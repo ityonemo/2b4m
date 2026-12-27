@@ -1,0 +1,1126 @@
+// std/vec/scaling.b4m — the negative, the scalar multiples and the zero vectors of vectors that
+// carry their length.
+
+// `neg(v)` and `scale(a, v)` have the length of v and the entry-wise negative and multiple of its
+// entries. `zero(n)` is the vector of length n whose entries are all the zero scalar. None of them
+// is guarded: a vector has a negative and every scalar scales it. Like the sum of `std/vec.b4m`, each
+// reads entries through the sequences that follow a vector, so that its definition owes no entry
+// past the end of a vector. One lemma, for any map g of the scalars, shows that the vector of
+// the g-images of a vector's entries exists and is determined; the negative and the scalar
+// multiples are its instances.
+
+theory vec <<< "std/vec.b4m"
+theory ring <<< "std/ring.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = vec.Nat
+sort Scalar = vec.Scalar
+sort ScalarSeq = vec.ScalarSeq
+sort Vec = vec.Vec
+
+const ZERO_SCALAR = ring.ZERO
+
+oper negScalar = ring.neg
+oper mulScalar = ring.mul
+oper atScalarSeq = vec.atScalarSeq
+oper len = vec.len
+oper entry = vec.entry
+
+pred lessThan = peano.lessThan
+
+fact vecExtensionality = vec.vecExtensionality
+fact vecExists = vec.vecExists
+fact aSequenceFollowsAVec = vec.aSequenceFollowsAVec
+fact coefficientsWithPrescribedEntriesExist = vec.coefficientsWithPrescribedEntriesExist
+
+macro follows(s, v) =
+  (forall position: Nat;
+     lessThan(position, len(v)) -> atScalarSeq(s, position) = entry(v, position))
+
+// What this file proves:
+
+intheory aNegativeHasTheLengthOfTheVector
+intheory theNegativeNegatesTheEntries
+intheory aScalarMultipleHasTheLengthOfTheVector
+intheory theScalarMultipleScalesTheEntries
+intheory theZeroVectorHasItsLength
+intheory theEntriesOfTheZeroVectorAreZero
+
+// The vector of the g-images of the entries of a vector exists: follow the vector by a sequence, map
+// the sequence by g, and take the vector that follows the mapped sequence at the same length.
+lemma aVectorWithMappedEntriesExists(image(Scalar) => Scalar):
+  forall v: Vec; exists mapped: Vec;
+    (len(mapped) = len(v) and
+     (forall any_sequence: ScalarSeq;
+        follows(any_sequence, v) ->
+        forall i: Nat;
+          lessThan(i, len(mapped)) -> entry(mapped, i) = image(atScalarSeq(any_sequence, i))))
+proof
+  @generalize-v |
+    fix v: Vec {
+      @a-sequence-following-v-exists |
+        exists s: ScalarSeq; follows(s, v)
+        [using specialize aSequenceFollowsAVec(v)]
+      @with-v-sequence-v-sequence |
+        unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+          @v-sequence-follows-v |
+            follows(v_seq, v)
+            [by hypothesis with-v-sequence-v-sequence]
+          @the-mapped-sequence-exists |
+            exists s: ScalarSeq; forall i: Nat; atScalarSeq(s, i) = image(atScalarSeq(v_seq, i))
+            [using instantiation coefficientsWithPrescribedEntriesExist(
+              (fun i: Nat => image(atScalarSeq(v_seq, i))))]
+          @with-mapped-sequence-s |
+            unpack s: ScalarSeq from the-mapped-sequence-exists {
+              @s-is-the-mapped-sequence |
+                forall i: Nat; atScalarSeq(s, i) = image(atScalarSeq(v_seq, i))
+                [by hypothesis with-mapped-sequence-s]
+              @a-vector-following-s-exists |
+                exists image_candidate: Vec;
+                  len(image_candidate) = len(v) and
+                  (forall i: Nat;
+                     lessThan(i, len(image_candidate)) ->
+                     entry(image_candidate, i) = atScalarSeq(s, i))
+                [using specialize vecExists(len(v), s)]
+              @with-mapped-vector-image-candidate |
+                unpack image_candidate: Vec from a-vector-following-s-exists {
+                  @image-candidate-follows-s |
+                    len(image_candidate) = len(v) and
+                    (forall i: Nat;
+                       lessThan(i, len(image_candidate)) ->
+                       entry(image_candidate, i) = atScalarSeq(s, i))
+                    [by hypothesis with-mapped-vector-image-candidate]
+                  @image-candidate-has-the-length-of-v |
+                    len(image_candidate) = len(v)
+                    [by and_lhs image-candidate-follows-s]
+                  @image-candidate-entries |
+                    forall i: Nat;
+                      lessThan(i, len(image_candidate)) ->
+                      entry(image_candidate, i) = atScalarSeq(s, i)
+                    [by and_rhs image-candidate-follows-s]
+                  @generalize-any-sequence |
+                    fix any_sequence: ScalarSeq {
+                      @given-any-sequence-follows-v |
+                        assume follows(any_sequence, v) {
+                          @any-sequence-follows-v |
+                            follows(any_sequence, v)
+                            [by hypothesis given-any-sequence-follows-v]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-is-below-image-candidate |
+                                assume lessThan(i, len(image_candidate)) {
+                                  @i-is-below-image-candidate |
+                                    lessThan(i, len(image_candidate))
+                                    [by hypothesis given-i-is-below-image-candidate]
+                                  @i-is-below-v |
+                                    lessThan(i, len(v))
+                                    [by rewrite image-candidate-has-the-length-of-v
+                                      i-is-below-image-candidate]
+                                  @entry-of-image-candidate |
+                                    entry(image_candidate, i) = atScalarSeq(s, i)
+                                    [using specialize image-candidate-entries(i)
+                                      i-is-below-image-candidate]
+                                  @s-at-i |
+                                    atScalarSeq(s, i) = image(atScalarSeq(v_seq, i))
+                                    [using specialize s-is-the-mapped-sequence(i)]
+                                  @v-sequence-at-i |
+                                    atScalarSeq(v_seq, i) = entry(v, i)
+                                    [using specialize v-sequence-follows-v(i) i-is-below-v]
+                                  @any-sequence-at-i |
+                                    atScalarSeq(any_sequence, i) = entry(v, i)
+                                    [using specialize any-sequence-follows-v(i) i-is-below-v]
+                                  @conclusion-the-entry-of-image-candidate-is-the-image |
+                                    entry(image_candidate, i) = image(atScalarSeq(any_sequence, i))
+                                    [using simplify entry-of-image-candidate s-at-i v-sequence-at-i
+                                      any-sequence-at-i]
+                                }
+                              @i-is-below-image-candidate-implies-the-entry-of-image-candidate-is-the-image |
+                                lessThan(i, len(image_candidate)) ->
+                                entry(image_candidate, i) = image(atScalarSeq(any_sequence, i))
+                                [by discharge given-i-is-below-image-candidate]
+                            }
+                          @discharge-i |
+                            forall i: Nat;
+                              lessThan(i, len(image_candidate)) ->
+                              entry(image_candidate, i) = image(atScalarSeq(any_sequence, i))
+                            [by generalize generalize-i]
+                        }
+                      @any-sequence-follows-v-implies-image-candidate-maps-the-entries |
+                        follows(any_sequence, v) ->
+                        forall i: Nat;
+                          lessThan(i, len(image_candidate)) ->
+                          entry(image_candidate, i) = image(atScalarSeq(any_sequence, i))
+                        [by discharge given-any-sequence-follows-v]
+                    }
+                  @discharge-any-sequence |
+                    forall any_sequence: ScalarSeq;
+                      follows(any_sequence, v) ->
+                      forall i: Nat;
+                        lessThan(i, len(image_candidate)) ->
+                        entry(image_candidate, i) = image(atScalarSeq(any_sequence, i))
+                    [by generalize generalize-any-sequence]
+                  @image-candidate-is-mapped |
+                    (len(image_candidate) = len(v) and
+                     (forall any_sequence: ScalarSeq;
+                        follows(any_sequence, v) ->
+                        forall i: Nat;
+                          lessThan(i, len(image_candidate)) ->
+                          entry(image_candidate, i) = image(atScalarSeq(any_sequence, i))))
+                    [by both image-candidate-has-the-length-of-v discharge-any-sequence]
+                  @conclusion-image-candidate-witnesses-the-mapped-vector |
+                    exists mapped: Vec;
+                      (len(mapped) = len(v) and
+                       (forall any_sequence: ScalarSeq;
+                          follows(any_sequence, v) ->
+                          forall i: Nat;
+                            lessThan(i, len(mapped)) ->
+                            entry(mapped, i) = image(atScalarSeq(any_sequence, i))))
+                    [by witness(image_candidate) image-candidate-is-mapped]
+                }
+              @conclusion-a-mapped-vector-exists-from-image-candidate |
+                exists mapped: Vec;
+                  (len(mapped) = len(v) and
+                   (forall any_sequence: ScalarSeq;
+                      follows(any_sequence, v) ->
+                      forall i: Nat;
+                        lessThan(i, len(mapped)) ->
+                        entry(mapped, i) = image(atScalarSeq(any_sequence, i))))
+                [by unpacked with-mapped-vector-image-candidate]
+            }
+          @conclusion-a-mapped-vector-exists-from-s |
+            exists mapped: Vec;
+              (len(mapped) = len(v) and
+               (forall any_sequence: ScalarSeq;
+                  follows(any_sequence, v) ->
+                  forall i: Nat;
+                    lessThan(i, len(mapped)) ->
+                    entry(mapped, i) = image(atScalarSeq(any_sequence, i))))
+            [by unpacked with-mapped-sequence-s]
+        }
+      @conclusion-a-mapped-vector-exists-from-v-sequence |
+        exists mapped: Vec;
+          (len(mapped) = len(v) and
+           (forall any_sequence: ScalarSeq;
+              follows(any_sequence, v) ->
+              forall i: Nat;
+                lessThan(i, len(mapped)) -> entry(mapped, i) = image(atScalarSeq(any_sequence, i))))
+        [by unpacked with-v-sequence-v-sequence]
+    }
+  @conclusion |
+    forall v: Vec; exists mapped: Vec;
+      (len(mapped) = len(v) and
+       (forall any_sequence: ScalarSeq;
+          follows(any_sequence, v) ->
+          forall i: Nat;
+            lessThan(i, len(mapped)) -> entry(mapped, i) = image(atScalarSeq(any_sequence, i))))
+    [by generalize generalize-v]
+qed
+
+// It is unique: both have the length of the vector and the g-images of one following sequence, so
+// extensionality applies.
+lemma aVectorWithMappedEntriesIsUnique(image(Scalar) => Scalar):
+  forall v, first_image, second_image: Vec;
+    (len(first_image) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(first_image)) -> entry(first_image, i) = image(atScalarSeq(s, i)))) ->
+    (len(second_image) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(second_image)) -> entry(second_image, i) = image(atScalarSeq(s, i)))) ->
+    first_image = second_image
+proof
+  @generalize-v |
+    fix v: Vec {
+      @generalize-first-image |
+        fix first_image: Vec {
+          @generalize-second-image |
+            fix second_image: Vec {
+              @given-first-image-maps-the-entries |
+                assume (len(first_image) = len(v) and
+                   (forall s: ScalarSeq;
+                      follows(s, v) ->
+                      forall i: Nat;
+                        lessThan(i, len(first_image)) ->
+                        entry(first_image, i) = image(atScalarSeq(s, i)))) {
+                  @first-image-maps-the-entries |
+                    (len(first_image) = len(v) and
+                     (forall s: ScalarSeq;
+                        follows(s, v) ->
+                        forall i: Nat;
+                          lessThan(i, len(first_image)) ->
+                          entry(first_image, i) = image(atScalarSeq(s, i))))
+                    [by hypothesis given-first-image-maps-the-entries]
+                  @given-second-image-maps-the-entries |
+                    assume (len(second_image) = len(v) and
+                       (forall s: ScalarSeq;
+                          follows(s, v) ->
+                          forall i: Nat;
+                            lessThan(i, len(second_image)) ->
+                            entry(second_image, i) = image(atScalarSeq(s, i)))) {
+                      @second-image-maps-the-entries |
+                        (len(second_image) = len(v) and
+                         (forall s: ScalarSeq;
+                            follows(s, v) ->
+                            forall i: Nat;
+                              lessThan(i, len(second_image)) ->
+                              entry(second_image, i) = image(atScalarSeq(s, i))))
+                        [by hypothesis given-second-image-maps-the-entries]
+                      @first-length |
+                        len(first_image) = len(v)
+                        [by and_lhs first-image-maps-the-entries]
+                      @second-length |
+                        len(second_image) = len(v)
+                        [by and_lhs second-image-maps-the-entries]
+                      @second-length-flipped |
+                        len(v) = len(second_image)
+                        [by symmetry second-length]
+                      @the-lengths-agree |
+                        len(first_image) = len(second_image)
+                        [using chain first-length second-length-flipped]
+                      @first-entries |
+                        forall s: ScalarSeq;
+                          follows(s, v) ->
+                          forall i: Nat;
+                            lessThan(i, len(first_image)) ->
+                            entry(first_image, i) = image(atScalarSeq(s, i))
+                        [by and_rhs first-image-maps-the-entries]
+                      @second-entries |
+                        forall s: ScalarSeq;
+                          follows(s, v) ->
+                          forall i: Nat;
+                            lessThan(i, len(second_image)) ->
+                            entry(second_image, i) = image(atScalarSeq(s, i))
+                        [by and_rhs second-image-maps-the-entries]
+                      @a-sequence-following-v-exists |
+                        exists s: ScalarSeq; follows(s, v)
+                        [using specialize aSequenceFollowsAVec(v)]
+                      @with-v-sequence-v-sequence |
+                        unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+                          @v-sequence-follows-v |
+                            follows(v_seq, v)
+                            [by hypothesis with-v-sequence-v-sequence]
+                          @first-at-the-sequence |
+                            forall i: Nat;
+                              lessThan(i, len(first_image)) ->
+                              entry(first_image, i) = image(atScalarSeq(v_seq, i))
+                            [using specialize first-entries(v_seq) v-sequence-follows-v]
+                          @second-at-the-sequence |
+                            forall i: Nat;
+                              lessThan(i, len(second_image)) ->
+                              entry(second_image, i) = image(atScalarSeq(v_seq, i))
+                            [using specialize second-entries(v_seq) v-sequence-follows-v]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-is-below-first-image |
+                                assume lessThan(i, len(first_image)) {
+                                  @i-is-below-first-image |
+                                    lessThan(i, len(first_image))
+                                    [by hypothesis given-i-is-below-first-image]
+                                  @given-i-is-below-second-image |
+                                    assume lessThan(i, len(second_image)) {
+                                      @i-is-below-second-image |
+                                        lessThan(i, len(second_image))
+                                        [by hypothesis given-i-is-below-second-image]
+                                      @first-entry-at-i |
+                                        entry(first_image, i) = image(atScalarSeq(v_seq, i))
+                                        [using specialize first-at-the-sequence(i)
+                                          i-is-below-first-image]
+                                      @second-entry-at-i |
+                                        entry(second_image, i) = image(atScalarSeq(v_seq, i))
+                                        [using specialize second-at-the-sequence(i)
+                                          i-is-below-second-image]
+                                      @second-entry-at-i-flipped |
+                                        image(atScalarSeq(v_seq, i)) = entry(second_image, i)
+                                        [by symmetry second-entry-at-i]
+                                      @conclusion-the-entries-agree |
+                                        entry(first_image, i) = entry(second_image, i)
+                                        [using chain first-entry-at-i second-entry-at-i-flipped]
+                                    }
+                                  @i-is-below-second-image-implies-the-entries-agree |
+                                    lessThan(i, len(second_image)) ->
+                                    entry(first_image, i) = entry(second_image, i)
+                                    [by discharge given-i-is-below-second-image]
+                                }
+                              @i-is-below-first-image-implies-the-entries-agree |
+                                lessThan(i, len(first_image)) ->
+                                lessThan(i, len(second_image)) ->
+                                entry(first_image, i) = entry(second_image, i)
+                                [by discharge given-i-is-below-first-image]
+                            }
+                          @discharge-i |
+                            forall i: Nat;
+                              lessThan(i, len(first_image)) ->
+                              lessThan(i, len(second_image)) ->
+                              entry(first_image, i) = entry(second_image, i)
+                            [by generalize generalize-i]
+                          @conclusion-the-vectors-are-equal |
+                            first_image = second_image
+                            [using specialize vecExtensionality(first_image, second_image)
+                              the-lengths-agree discharge-i]
+                        }
+                      @conclusion-the-mapped-vectors-are-equal |
+                        first_image = second_image
+                        [by unpacked with-v-sequence-v-sequence]
+                    }
+                  @second-image-maps-the-entries-implies-the-vectors-are-equal |
+                    (len(second_image) = len(v) and
+                     (forall s: ScalarSeq;
+                        follows(s, v) ->
+                        forall i: Nat;
+                          lessThan(i, len(second_image)) ->
+                          entry(second_image, i) = image(atScalarSeq(s, i)))) ->
+                    first_image = second_image
+                    [by discharge given-second-image-maps-the-entries]
+                }
+              @first-image-maps-the-entries-implies-the-vectors-are-equal |
+                (len(first_image) = len(v) and
+                 (forall s: ScalarSeq;
+                    follows(s, v) ->
+                    forall i: Nat;
+                      lessThan(i, len(first_image)) ->
+                      entry(first_image, i) = image(atScalarSeq(s, i)))) ->
+                (len(second_image) = len(v) and
+                 (forall s: ScalarSeq;
+                    follows(s, v) ->
+                    forall i: Nat;
+                      lessThan(i, len(second_image)) ->
+                      entry(second_image, i) = image(atScalarSeq(s, i)))) ->
+                first_image = second_image
+                [by discharge given-first-image-maps-the-entries]
+            }
+          @discharge-second-image |
+            forall second_image: Vec;
+              (len(first_image) = len(v) and
+               (forall s: ScalarSeq;
+                  follows(s, v) ->
+                  forall i: Nat;
+                    lessThan(i, len(first_image)) ->
+                    entry(first_image, i) = image(atScalarSeq(s, i)))) ->
+              (len(second_image) = len(v) and
+               (forall s: ScalarSeq;
+                  follows(s, v) ->
+                  forall i: Nat;
+                    lessThan(i, len(second_image)) ->
+                    entry(second_image, i) = image(atScalarSeq(s, i)))) ->
+              first_image = second_image
+            [by generalize generalize-second-image]
+        }
+      @discharge-first-image |
+        forall first_image, second_image: Vec;
+          (len(first_image) = len(v) and
+           (forall s: ScalarSeq;
+              follows(s, v) ->
+              forall i: Nat;
+                lessThan(i, len(first_image)) ->
+                entry(first_image, i) = image(atScalarSeq(s, i)))) ->
+          (len(second_image) = len(v) and
+           (forall s: ScalarSeq;
+              follows(s, v) ->
+              forall i: Nat;
+                lessThan(i, len(second_image)) ->
+                entry(second_image, i) = image(atScalarSeq(s, i)))) ->
+          first_image = second_image
+        [by generalize generalize-first-image]
+    }
+  @conclusion |
+    forall v, first_image, second_image: Vec;
+      (len(first_image) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(first_image)) -> entry(first_image, i) = image(atScalarSeq(s, i)))) ->
+      (len(second_image) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(second_image)) -> entry(second_image, i) = image(atScalarSeq(s, i)))) ->
+      first_image = second_image
+    [by generalize generalize-v]
+qed
+
+// The negative of a vector has its length and, along any sequence that follows the vector, the
+// negatives of the sequence at every position below it.
+
+oper neg(v: Vec) => Vec:
+  len(neg(v)) = len(v) and
+    (forall s: ScalarSeq;
+       follows(s, v) ->
+       forall i: Nat; lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(atScalarSeq(s, i))).
+  existence: aNegativeExists,
+  uniqueness: aNegativeIsUnique
+
+// The negative is the mapped vector at the negation of the scalars.
+lemma aNegativeExists:
+  forall v: Vec; exists image_candidate: Vec;
+    (len(image_candidate) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(image_candidate)) ->
+          entry(image_candidate, i) = negScalar(atScalarSeq(s, i))))
+proof
+  @conclusion |
+    forall v: Vec; exists image_candidate: Vec;
+      (len(image_candidate) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(image_candidate)) ->
+            entry(image_candidate, i) = negScalar(atScalarSeq(s, i))))
+    [using instantiation aVectorWithMappedEntriesExists((fun a: Scalar => negScalar(a)))]
+qed
+
+// It is unique, as the mapped vector is.
+lemma aNegativeIsUnique:
+  forall v, first_image, second_image: Vec;
+    (len(first_image) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(first_image)) -> entry(first_image, i) = negScalar(atScalarSeq(s, i)))) ->
+    (len(second_image) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(second_image)) ->
+          entry(second_image, i) = negScalar(atScalarSeq(s, i)))) ->
+    first_image = second_image
+proof
+  @conclusion |
+    forall v, first_image, second_image: Vec;
+      (len(first_image) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(first_image)) ->
+            entry(first_image, i) = negScalar(atScalarSeq(s, i)))) ->
+      (len(second_image) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(second_image)) ->
+            entry(second_image, i) = negScalar(atScalarSeq(s, i)))) ->
+      first_image = second_image
+    [using instantiation aVectorWithMappedEntriesIsUnique((fun a: Scalar => negScalar(a)))]
+qed
+
+// The scalar multiple of a vector by a has its length and, along any sequence that follows the
+// vector, the multiples of the sequence by a at every position below it.
+
+oper scale(a: Scalar, v: Vec) => Vec:
+  len(scale(a, v)) = len(v) and
+    (forall s: ScalarSeq;
+       follows(s, v) ->
+       forall i: Nat;
+         lessThan(i, len(scale(a, v))) -> entry(scale(a, v), i) = mulScalar(a, atScalarSeq(s, i))).
+  existence: aScalarMultipleExists,
+  uniqueness: aScalarMultipleIsUnique
+
+// The multiple is the mapped vector at the multiplication by a.
+lemma aScalarMultipleExists:
+  forall a: Scalar; forall v: Vec; exists image_candidate: Vec;
+    (len(image_candidate) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(image_candidate)) ->
+          entry(image_candidate, i) = mulScalar(a, atScalarSeq(s, i))))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @conclusion-the-multiples-exist |
+        forall v: Vec; exists image_candidate: Vec;
+          (len(image_candidate) = len(v) and
+           (forall s: ScalarSeq;
+              follows(s, v) ->
+              forall i: Nat;
+                lessThan(i, len(image_candidate)) ->
+                entry(image_candidate, i) = mulScalar(a, atScalarSeq(s, i))))
+        [using instantiation aVectorWithMappedEntriesExists((fun x: Scalar => mulScalar(a, x)))]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Vec; exists image_candidate: Vec;
+      (len(image_candidate) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(image_candidate)) ->
+            entry(image_candidate, i) = mulScalar(a, atScalarSeq(s, i))))
+    [by generalize generalize-a]
+qed
+
+// It is unique, as the mapped vector is.
+lemma aScalarMultipleIsUnique:
+  forall a: Scalar; forall v, first_image, second_image: Vec;
+    (len(first_image) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(first_image)) ->
+          entry(first_image, i) = mulScalar(a, atScalarSeq(s, i)))) ->
+    (len(second_image) = len(v) and
+     (forall s: ScalarSeq;
+        follows(s, v) ->
+        forall i: Nat;
+          lessThan(i, len(second_image)) ->
+          entry(second_image, i) = mulScalar(a, atScalarSeq(s, i)))) ->
+    first_image = second_image
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @conclusion-the-multiples-are-unique |
+        forall v, first_image, second_image: Vec;
+          (len(first_image) = len(v) and
+           (forall s: ScalarSeq;
+              follows(s, v) ->
+              forall i: Nat;
+                lessThan(i, len(first_image)) ->
+                entry(first_image, i) = mulScalar(a, atScalarSeq(s, i)))) ->
+          (len(second_image) = len(v) and
+           (forall s: ScalarSeq;
+              follows(s, v) ->
+              forall i: Nat;
+                lessThan(i, len(second_image)) ->
+                entry(second_image, i) = mulScalar(a, atScalarSeq(s, i)))) ->
+          first_image = second_image
+        [using instantiation aVectorWithMappedEntriesIsUnique((fun x: Scalar => mulScalar(a, x)))]
+    }
+  @conclusion |
+    forall a: Scalar; forall v, first_image, second_image: Vec;
+      (len(first_image) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(first_image)) ->
+            entry(first_image, i) = mulScalar(a, atScalarSeq(s, i)))) ->
+      (len(second_image) = len(v) and
+       (forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat;
+            lessThan(i, len(second_image)) ->
+            entry(second_image, i) = mulScalar(a, atScalarSeq(s, i)))) ->
+      first_image = second_image
+    [by generalize generalize-a]
+qed
+
+// The zero vector of length n has that length and the zero scalar at every position below it.
+
+oper zero(n: Nat) => Vec:
+  len(zero(n)) = n and
+    (forall i: Nat; lessThan(i, len(zero(n))) -> entry(zero(n), i) = ZERO_SCALAR).
+  existence: aZeroVectorExists,
+  uniqueness: aZeroVectorIsUnique
+
+// The zero vector exists: it follows the constant zero sequence at length n.
+lemma aZeroVectorExists:
+  forall n: Nat; exists zero_candidate: Vec;
+    (len(zero_candidate) = n and
+     (forall i: Nat; lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = ZERO_SCALAR))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-zero-sequence-exists |
+        exists s: ScalarSeq; forall i: Nat; atScalarSeq(s, i) = ZERO_SCALAR
+        [using instantiation coefficientsWithPrescribedEntriesExist((fun i: Nat => ZERO_SCALAR))]
+      @with-zero-sequence-s |
+        unpack s: ScalarSeq from the-zero-sequence-exists {
+          @s-is-zero |
+            forall i: Nat; atScalarSeq(s, i) = ZERO_SCALAR
+            [by hypothesis with-zero-sequence-s]
+          @a-vector-following-s-exists |
+            exists zero_candidate: Vec;
+              len(zero_candidate) = n and
+              (forall i: Nat;
+                 lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = atScalarSeq(s, i))
+            [using specialize vecExists(n, s)]
+          @with-zero-vector-zero-candidate |
+            unpack zero_candidate: Vec from a-vector-following-s-exists {
+              @zero-candidate-follows-s |
+                len(zero_candidate) = n and
+                (forall i: Nat;
+                   lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = atScalarSeq(s, i))
+                [by hypothesis with-zero-vector-zero-candidate]
+              @zero-candidate-has-length-n |
+                len(zero_candidate) = n
+                [by and_lhs zero-candidate-follows-s]
+              @zero-candidate-entries |
+                forall i: Nat;
+                  lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = atScalarSeq(s, i)
+                [by and_rhs zero-candidate-follows-s]
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-is-below-zero-candidate |
+                    assume lessThan(i, len(zero_candidate)) {
+                      @i-is-below-zero-candidate |
+                        lessThan(i, len(zero_candidate))
+                        [by hypothesis given-i-is-below-zero-candidate]
+                      @entry-of-zero-candidate |
+                        entry(zero_candidate, i) = atScalarSeq(s, i)
+                        [using specialize zero-candidate-entries(i) i-is-below-zero-candidate]
+                      @s-at-i |
+                        atScalarSeq(s, i) = ZERO_SCALAR
+                        [using specialize s-is-zero(i)]
+                      @conclusion-the-entry-of-zero-candidate-is-zero |
+                        entry(zero_candidate, i) = ZERO_SCALAR
+                        [using chain entry-of-zero-candidate s-at-i]
+                    }
+                  @i-is-below-zero-candidate-implies-the-entry-of-zero-candidate-is-zero |
+                    lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = ZERO_SCALAR
+                    [by discharge given-i-is-below-zero-candidate]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = ZERO_SCALAR
+                [by generalize generalize-i]
+              @zero-candidate-is-zero |
+                (len(zero_candidate) = n and
+                 (forall i: Nat;
+                    lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = ZERO_SCALAR))
+                [by both zero-candidate-has-length-n discharge-i]
+              @conclusion-zero-candidate-witnesses-the-zero-vector |
+                exists zero_vector: Vec;
+                  (len(zero_vector) = n and
+                   (forall i: Nat;
+                      lessThan(i, len(zero_vector)) -> entry(zero_vector, i) = ZERO_SCALAR))
+                [by witness(zero_candidate) zero-candidate-is-zero]
+            }
+          @conclusion-a-zero-vector-exists-from-zero-candidate |
+            exists zero_vector: Vec;
+              (len(zero_vector) = n and
+               (forall i: Nat;
+                  lessThan(i, len(zero_vector)) -> entry(zero_vector, i) = ZERO_SCALAR))
+            [by unpacked with-zero-vector-zero-candidate]
+        }
+      @conclusion-a-zero-vector-exists-from-s |
+        exists zero_vector: Vec;
+          (len(zero_vector) = n and
+           (forall i: Nat; lessThan(i, len(zero_vector)) -> entry(zero_vector, i) = ZERO_SCALAR))
+        [by unpacked with-zero-sequence-s]
+    }
+  @conclusion |
+    forall n: Nat; exists zero_candidate: Vec;
+      (len(zero_candidate) = n and
+       (forall i: Nat; lessThan(i, len(zero_candidate)) -> entry(zero_candidate, i) = ZERO_SCALAR))
+    [by generalize generalize-n]
+qed
+
+// It is unique, by extensionality.
+lemma aZeroVectorIsUnique:
+  forall n: Nat; forall first_zero, second_zero: Vec;
+    (len(first_zero) = n and
+     (forall i: Nat; lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR)) ->
+    (len(second_zero) = n and
+     (forall i: Nat; lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) ->
+    first_zero = second_zero
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-first-zero |
+        fix first_zero: Vec {
+          @generalize-second-zero |
+            fix second_zero: Vec {
+              @given-first-zero-is-zero |
+                assume (len(first_zero) = n and
+                   (forall i: Nat;
+                      lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR)) {
+                  @first-zero-is-zero |
+                    (len(first_zero) = n and
+                     (forall i: Nat;
+                        lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR))
+                    [by hypothesis given-first-zero-is-zero]
+                  @given-second-zero-is-zero |
+                    assume (len(second_zero) = n and
+                       (forall i: Nat;
+                          lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) {
+                      @second-zero-is-zero |
+                        (len(second_zero) = n and
+                         (forall i: Nat;
+                            lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR))
+                        [by hypothesis given-second-zero-is-zero]
+                      @first-length |
+                        len(first_zero) = n
+                        [by and_lhs first-zero-is-zero]
+                      @second-length |
+                        len(second_zero) = n
+                        [by and_lhs second-zero-is-zero]
+                      @second-length-flipped |
+                        n = len(second_zero)
+                        [by symmetry second-length]
+                      @the-lengths-agree |
+                        len(first_zero) = len(second_zero)
+                        [using chain first-length second-length-flipped]
+                      @first-entries |
+                        forall i: Nat;
+                          lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR
+                        [by and_rhs first-zero-is-zero]
+                      @second-entries |
+                        forall i: Nat;
+                          lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR
+                        [by and_rhs second-zero-is-zero]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-is-below-first-zero |
+                            assume lessThan(i, len(first_zero)) {
+                              @i-is-below-first-zero |
+                                lessThan(i, len(first_zero))
+                                [by hypothesis given-i-is-below-first-zero]
+                              @given-i-is-below-second-zero |
+                                assume lessThan(i, len(second_zero)) {
+                                  @i-is-below-second-zero |
+                                    lessThan(i, len(second_zero))
+                                    [by hypothesis given-i-is-below-second-zero]
+                                  @first-entry-at-i |
+                                    entry(first_zero, i) = ZERO_SCALAR
+                                    [using specialize first-entries(i) i-is-below-first-zero]
+                                  @second-entry-at-i |
+                                    entry(second_zero, i) = ZERO_SCALAR
+                                    [using specialize second-entries(i) i-is-below-second-zero]
+                                  @second-entry-at-i-flipped |
+                                    ZERO_SCALAR = entry(second_zero, i)
+                                    [by symmetry second-entry-at-i]
+                                  @conclusion-the-entries-agree |
+                                    entry(first_zero, i) = entry(second_zero, i)
+                                    [using chain first-entry-at-i second-entry-at-i-flipped]
+                                }
+                              @i-is-below-second-zero-implies-the-entries-agree |
+                                lessThan(i, len(second_zero)) ->
+                                entry(first_zero, i) = entry(second_zero, i)
+                                [by discharge given-i-is-below-second-zero]
+                            }
+                          @i-is-below-first-zero-implies-the-entries-agree |
+                            lessThan(i, len(first_zero)) ->
+                            lessThan(i, len(second_zero)) ->
+                            entry(first_zero, i) = entry(second_zero, i)
+                            [by discharge given-i-is-below-first-zero]
+                        }
+                      @discharge-i |
+                        forall i: Nat;
+                          lessThan(i, len(first_zero)) ->
+                          lessThan(i, len(second_zero)) ->
+                          entry(first_zero, i) = entry(second_zero, i)
+                        [by generalize generalize-i]
+                      @conclusion-the-zero-vectors-are-equal |
+                        first_zero = second_zero
+                        [using specialize vecExtensionality(first_zero, second_zero)
+                          the-lengths-agree discharge-i]
+                    }
+                  @second-zero-is-zero-implies-the-zero-vectors-are-equal |
+                    (len(second_zero) = n and
+                     (forall i: Nat;
+                        lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) ->
+                    first_zero = second_zero
+                    [by discharge given-second-zero-is-zero]
+                }
+              @first-zero-is-zero-implies-the-zero-vectors-are-equal |
+                (len(first_zero) = n and
+                 (forall i: Nat;
+                    lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR)) ->
+                (len(second_zero) = n and
+                 (forall i: Nat;
+                    lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) ->
+                first_zero = second_zero
+                [by discharge given-first-zero-is-zero]
+            }
+          @discharge-second-zero |
+            forall second_zero: Vec;
+              (len(first_zero) = n and
+               (forall i: Nat;
+                  lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR)) ->
+              (len(second_zero) = n and
+               (forall i: Nat;
+                  lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) ->
+              first_zero = second_zero
+            [by generalize generalize-second-zero]
+        }
+      @discharge-first-zero |
+        forall first_zero, second_zero: Vec;
+          (len(first_zero) = n and
+           (forall i: Nat; lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR)) ->
+          (len(second_zero) = n and
+           (forall i: Nat; lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) ->
+          first_zero = second_zero
+        [by generalize generalize-first-zero]
+    }
+  @conclusion |
+    forall n: Nat; forall first_zero, second_zero: Vec;
+      (len(first_zero) = n and
+       (forall i: Nat; lessThan(i, len(first_zero)) -> entry(first_zero, i) = ZERO_SCALAR)) ->
+      (len(second_zero) = n and
+       (forall i: Nat; lessThan(i, len(second_zero)) -> entry(second_zero, i) = ZERO_SCALAR)) ->
+      first_zero = second_zero
+    [by generalize generalize-n]
+qed
+
+// The negative of a vector has its length.
+theorem aNegativeHasTheLengthOfTheVector: forall v: Vec; len(neg(v)) = len(v)
+proof
+  @generalize-v |
+    fix v: Vec {
+      @the-operation-is-defined |
+        len(neg(v)) = len(v) and
+        (forall s: ScalarSeq;
+           follows(s, v) ->
+           forall i: Nat;
+             lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(atScalarSeq(s, i)))
+        [using specialize definition(neg)(v)]
+      @conclusion-the-length-is-preserved |
+        len(neg(v)) = len(v)
+        [by and_lhs the-operation-is-defined]
+    }
+  @conclusion |
+    forall v: Vec; len(neg(v)) = len(v)
+    [by generalize generalize-v]
+qed
+
+// The entry of the negative of a vector is the negative of the entry.
+theorem theNegativeNegatesTheEntries:
+  forall v: Vec; forall i: Nat;
+    lessThan(i, len(v)) -> lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(entry(v, i))
+proof
+  @generalize-v |
+    fix v: Vec {
+      @the-operation-is-defined |
+        len(neg(v)) = len(v) and
+        (forall s: ScalarSeq;
+           follows(s, v) ->
+           forall i: Nat;
+             lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(atScalarSeq(s, i)))
+        [using specialize definition(neg)(v)]
+      @the-operation-on-the-sequences |
+        forall s: ScalarSeq;
+          follows(s, v) ->
+          forall i: Nat; lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(atScalarSeq(s, i))
+        [by and_rhs the-operation-is-defined]
+      @a-sequence-following-v-exists |
+        exists s: ScalarSeq; follows(s, v)
+        [using specialize aSequenceFollowsAVec(v)]
+      @with-v-sequence-v-sequence |
+        unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+          @v-sequence-follows-v |
+            follows(v_seq, v)
+            [by hypothesis with-v-sequence-v-sequence]
+          @the-image-at-the-sequence |
+            forall i: Nat;
+              lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(atScalarSeq(v_seq, i))
+            [using specialize the-operation-on-the-sequences(v_seq) v-sequence-follows-v]
+          @generalize-i |
+            fix i: Nat {
+              @given-i-is-below-v |
+                assume lessThan(i, len(v)) {
+                  @i-is-below-v |
+                    lessThan(i, len(v))
+                    [by hypothesis given-i-is-below-v]
+                  @given-i-is-below-the-image |
+                    assume lessThan(i, len(neg(v))) {
+                      @i-is-below-the-image |
+                        lessThan(i, len(neg(v)))
+                        [by hypothesis given-i-is-below-the-image]
+                      @entry-at-the-sequence |
+                        entry(neg(v), i) = negScalar(atScalarSeq(v_seq, i))
+                        [using specialize the-image-at-the-sequence(i) i-is-below-the-image]
+                      @v-sequence-at-i |
+                        atScalarSeq(v_seq, i) = entry(v, i)
+                        [using specialize v-sequence-follows-v(i) i-is-below-v]
+                      @conclusion-the-entry-is-the-image |
+                        entry(neg(v), i) = negScalar(entry(v, i))
+                        [using simplify entry-at-the-sequence v-sequence-at-i]
+                    }
+                  @i-is-below-the-image-implies-the-entry-is-the-image |
+                    lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(entry(v, i))
+                    [by discharge given-i-is-below-the-image]
+                }
+              @i-is-below-v-implies-the-entry-is-the-image |
+                lessThan(i, len(v)) ->
+                lessThan(i, len(neg(v))) ->
+                entry(neg(v), i) = negScalar(entry(v, i))
+                [by discharge given-i-is-below-v]
+            }
+          @discharge-i |
+            forall i: Nat;
+              lessThan(i, len(v)) ->
+              lessThan(i, len(neg(v))) ->
+              entry(neg(v), i) = negScalar(entry(v, i))
+            [by generalize generalize-i]
+        }
+      @conclusion-the-entry-is-the-image-from-the-sequence |
+        forall i: Nat;
+          lessThan(i, len(v)) ->
+          lessThan(i, len(neg(v))) ->
+          entry(neg(v), i) = negScalar(entry(v, i))
+        [by unpacked with-v-sequence-v-sequence]
+    }
+  @conclusion |
+    forall v: Vec; forall i: Nat;
+      lessThan(i, len(v)) -> lessThan(i, len(neg(v))) -> entry(neg(v), i) = negScalar(entry(v, i))
+    [by generalize generalize-v]
+qed
+
+// A scalar multiple of a vector has its length.
+theorem aScalarMultipleHasTheLengthOfTheVector:
+  forall a: Scalar; forall v: Vec; len(scale(a, v)) = len(v)
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Vec {
+          @the-operation-is-defined |
+            len(scale(a, v)) = len(v) and
+            (forall s: ScalarSeq;
+               follows(s, v) ->
+               forall i: Nat;
+                 lessThan(i, len(scale(a, v))) ->
+                 entry(scale(a, v), i) = mulScalar(a, atScalarSeq(s, i)))
+            [using specialize definition(scale)(a, v)]
+          @conclusion-the-length-is-preserved |
+            len(scale(a, v)) = len(v)
+            [by and_lhs the-operation-is-defined]
+        }
+      @discharge-v |
+        forall v: Vec; len(scale(a, v)) = len(v)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Vec; len(scale(a, v)) = len(v)
+    [by generalize generalize-a]
+qed
+
+// The entry of a scalar multiple of a vector is the multiple of the entry.
+theorem theScalarMultipleScalesTheEntries:
+  forall a: Scalar; forall v: Vec; forall i: Nat;
+    lessThan(i, len(v)) ->
+    lessThan(i, len(scale(a, v))) ->
+    entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+proof
+  @generalize-a |
+    fix a: Scalar {
+      @generalize-v |
+        fix v: Vec {
+          @the-operation-is-defined |
+            len(scale(a, v)) = len(v) and
+            (forall s: ScalarSeq;
+               follows(s, v) ->
+               forall i: Nat;
+                 lessThan(i, len(scale(a, v))) ->
+                 entry(scale(a, v), i) = mulScalar(a, atScalarSeq(s, i)))
+            [using specialize definition(scale)(a, v)]
+          @the-operation-on-the-sequences |
+            forall s: ScalarSeq;
+              follows(s, v) ->
+              forall i: Nat;
+                lessThan(i, len(scale(a, v))) ->
+                entry(scale(a, v), i) = mulScalar(a, atScalarSeq(s, i))
+            [by and_rhs the-operation-is-defined]
+          @a-sequence-following-v-exists |
+            exists s: ScalarSeq; follows(s, v)
+            [using specialize aSequenceFollowsAVec(v)]
+          @with-v-sequence-v-sequence |
+            unpack v_seq: ScalarSeq from a-sequence-following-v-exists {
+              @v-sequence-follows-v |
+                follows(v_seq, v)
+                [by hypothesis with-v-sequence-v-sequence]
+              @the-image-at-the-sequence |
+                forall i: Nat;
+                  lessThan(i, len(scale(a, v))) ->
+                  entry(scale(a, v), i) = mulScalar(a, atScalarSeq(v_seq, i))
+                [using specialize the-operation-on-the-sequences(v_seq) v-sequence-follows-v]
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-is-below-v |
+                    assume lessThan(i, len(v)) {
+                      @i-is-below-v |
+                        lessThan(i, len(v))
+                        [by hypothesis given-i-is-below-v]
+                      @given-i-is-below-the-image |
+                        assume lessThan(i, len(scale(a, v))) {
+                          @i-is-below-the-image |
+                            lessThan(i, len(scale(a, v)))
+                            [by hypothesis given-i-is-below-the-image]
+                          @entry-at-the-sequence |
+                            entry(scale(a, v), i) = mulScalar(a, atScalarSeq(v_seq, i))
+                            [using specialize the-image-at-the-sequence(i) i-is-below-the-image]
+                          @v-sequence-at-i |
+                            atScalarSeq(v_seq, i) = entry(v, i)
+                            [using specialize v-sequence-follows-v(i) i-is-below-v]
+                          @conclusion-the-entry-is-the-image |
+                            entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+                            [using simplify entry-at-the-sequence v-sequence-at-i]
+                        }
+                      @i-is-below-the-image-implies-the-entry-is-the-image |
+                        lessThan(i, len(scale(a, v))) ->
+                        entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+                        [by discharge given-i-is-below-the-image]
+                    }
+                  @i-is-below-v-implies-the-entry-is-the-image |
+                    lessThan(i, len(v)) ->
+                    lessThan(i, len(scale(a, v))) ->
+                    entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+                    [by discharge given-i-is-below-v]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessThan(i, len(v)) ->
+                  lessThan(i, len(scale(a, v))) ->
+                  entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+                [by generalize generalize-i]
+            }
+          @conclusion-the-entry-is-the-image-from-the-sequence |
+            forall i: Nat;
+              lessThan(i, len(v)) ->
+              lessThan(i, len(scale(a, v))) ->
+              entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+            [by unpacked with-v-sequence-v-sequence]
+        }
+      @discharge-v |
+        forall v: Vec; forall i: Nat;
+          lessThan(i, len(v)) ->
+          lessThan(i, len(scale(a, v))) ->
+          entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall a: Scalar; forall v: Vec; forall i: Nat;
+      lessThan(i, len(v)) ->
+      lessThan(i, len(scale(a, v))) ->
+      entry(scale(a, v), i) = mulScalar(a, entry(v, i))
+    [by generalize generalize-a]
+qed
+
+// The zero vector of length n has length n.
+theorem theZeroVectorHasItsLength: forall n: Nat; len(zero(n)) = n
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-zero-vector-is-defined |
+        len(zero(n)) = n and
+        (forall i: Nat; lessThan(i, len(zero(n))) -> entry(zero(n), i) = ZERO_SCALAR)
+        [using specialize definition(zero)(n)]
+      @conclusion-the-length-is-n |
+        len(zero(n)) = n
+        [by and_lhs the-zero-vector-is-defined]
+    }
+  @conclusion |
+    forall n: Nat; len(zero(n)) = n
+    [by generalize generalize-n]
+qed
+
+// Every entry of a zero vector is the zero scalar.
+theorem theEntriesOfTheZeroVectorAreZero:
+  forall n: Nat; forall i: Nat; lessThan(i, len(zero(n))) -> entry(zero(n), i) = ZERO_SCALAR
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-zero-vector-is-defined |
+        len(zero(n)) = n and
+        (forall i: Nat; lessThan(i, len(zero(n))) -> entry(zero(n), i) = ZERO_SCALAR)
+        [using specialize definition(zero)(n)]
+      @conclusion-the-entries-are-zero |
+        forall i: Nat; lessThan(i, len(zero(n))) -> entry(zero(n), i) = ZERO_SCALAR
+        [by and_rhs the-zero-vector-is-defined]
+    }
+  @conclusion |
+    forall n: Nat; forall i: Nat; lessThan(i, len(zero(n))) -> entry(zero(n), i) = ZERO_SCALAR
+    [by generalize generalize-n]
+qed
