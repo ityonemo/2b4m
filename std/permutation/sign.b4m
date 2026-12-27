@@ -1,0 +1,1514 @@
+// std/permutation/sign.b4m — the SIGN of a permutation: +1 when it is a product of an even number
+// of transpositions, -1 when of an odd number.
+
+// A permutation that is a product of transpositions is EVEN or ODD, and never both (the parity
+// lemma, in `std/permutation/alternating.b4m`). The sign is a guarded operation: it is defined on
+// the products of transpositions, which are the permutations that move finitely many points, and
+// takes the value +1 on an even one and -1 on an odd one. A product of two such permutations is
+// again one, and the sign of the product is the product of the signs.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory permutation <<< "std/permutation.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory transpositions <<< "std/permutation/transpositions.b4m"
+theory alternating <<< "std/permutation/alternating.b4m"
+theory peano <<< "std/peano.b4m"
+theory parity <<< "std/peano/parity.b4m"
+theory integer <<< "std/integer.b4m"
+
+sort Fn = homogeneous.Fn
+sort Seq = sequence.Seq
+sort Nat = peano.Nat
+sort Int = integer.Int
+sort Element = permutation.Element
+sort Perm = permutation.Perm
+
+const IDENTITY_FN = homogeneous.IDENTITY_FN
+const ONE = integer.ONE
+const TWO = peano.TWO
+const ZERO = peano.ZERO
+
+oper compose = homogeneous.compose
+oper at = sequence.at
+oper productUpTo = sequence.productUpTo
+oper add = peano.add
+oper succ = peano.succ
+oper neg = integer.neg
+oper mul = integer.mul
+oper transposition = permutation.transposition
+oper support = permutation.support
+
+pred lessThan = peano.lessThan
+pred invertible = homogeneous.invertible
+pred divides = peano.divides
+pred isEvenPerm = alternating.isEvenPerm
+pred isOddPerm = alternating.isOddPerm
+pred isAListOfTranspositions = alternating.isAListOfTranspositions
+
+macro isTransposition(tau) = alternating.isTransposition(tau)
+macro isFinite(A) = transpositions.isFinite(A)
+macro hasAParity(sigma) = (isEvenPerm(sigma) or isOddPerm(sigma))
+macro isASign(sigma, sign_value) =
+  (hasAParity(sigma) and
+   ((isEvenPerm(sigma) -> sign_value = ONE) and (isOddPerm(sigma) -> sign_value = neg(ONE))))
+
+fact seqConcat = sequence.seqConcat
+fact concatenationPreservesTranspositions = transpositions.concatenationPreservesTranspositions
+fact everyPermutationOfAFiniteSetIsAProductOfTranspositions = transpositions.everyPermutationOfAFiniteSetIsAProductOfTranspositions
+fact evenOrOdd = peano.evenOrOdd
+fact twoDividesNoTwoConsecutive = parity.twoDividesNoTwoConsecutive
+fact dividesAdd = peano.dividesAdd
+fact addSuccLeft = peano.addSuccLeft
+fact addZeroLeft = peano.addZeroLeft
+fact oneIsSuccZero = peano.oneIsSuccZero
+fact addSuccRight = peano.addSuccRight
+fact evenIsNotOdd = alternating.evenIsNotOdd
+fact identityIsEven = alternating.identityIsEven
+fact transpositionIsAPermutation = permutation.transpositionIsAPermutation
+fact seqSingleton = sequence.seqSingleton
+fact belowOneMeansZero = peano.belowOneMeansZero
+fact dividesRefl = peano.dividesRefl
+fact mulOneLeft = integer.mulOneLeft
+fact mulOneRight = integer.mulOneRight
+fact negMulNeg = integer.negMulNeg
+
+// The sign of a permutation that has a parity: +1 on an even one, -1 on an odd one.
+
+oper sign(sigma: Fn) => Int requires hasAParity(sigma):
+  isASign(sigma, sign(sigma)).
+  existence: aSignExists,
+  uniqueness: aSignIsUnique
+
+// What this file proves:
+
+intheory theParityOfACompositeIsTheSumOfTheParities
+intheory theSignOfAnEvenPermutationIsPlusOne
+intheory theSignOfACompositeIsTheProductOfTheSigns
+intheory theIdentityHasSignPlusOne
+intheory aTranspositionHasSignMinusOne
+intheory theSignOfAnOddPermutationIsMinusOne
+intheory everyPermutationOfFinitelyManyPointsHasAParity
+
+// A product of two products of transpositions is a product of transpositions whose number of
+// factors is the sum of the two numbers of factors.
+lemma aProductOfListsIsAList:
+  forall sigma: Fn; forall tau: Fn; forall s: Seq; forall t: Seq; forall m: Nat; forall n: Nat;
+    isAListOfTranspositions(s, m) ->
+    productUpTo(s, m) = sigma ->
+    isAListOfTranspositions(t, n) ->
+    productUpTo(t, n) = tau ->
+    exists joined_list: Seq;
+      isAListOfTranspositions(joined_list, add(m, n)) and
+      productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-tau |
+        fix tau: Fn {
+          @generalize-s |
+            fix s: Seq {
+              @generalize-t |
+                fix t: Seq {
+                  @generalize-m |
+                    fix m: Nat {
+                      @generalize-n |
+                        fix n: Nat {
+                          @given-s-is-a-list |
+                            assume isAListOfTranspositions(s, m) {
+                              @s-is-a-list |
+                                isAListOfTranspositions(s, m)
+                                [by hypothesis given-s-is-a-list]
+                              @given-s-multiplies |
+                                assume productUpTo(s, m) = sigma {
+                                  @s-multiplies |
+                                    productUpTo(s, m) = sigma
+                                    [by hypothesis given-s-multiplies]
+                                  @given-t-is-a-list |
+                                    assume isAListOfTranspositions(t, n) {
+                                      @t-is-a-list |
+                                        isAListOfTranspositions(t, n)
+                                        [by hypothesis given-t-is-a-list]
+                                      @given-t-multiplies |
+                                        assume productUpTo(t, n) = tau {
+                                          @t-multiplies |
+                                            productUpTo(t, n) = tau
+                                            [by hypothesis given-t-multiplies]
+                                          @s-entries-unfold |
+                                            isAListOfTranspositions(s, m) iff
+                                            (forall i: Nat; lessThan(i, m) -> isTransposition(at(s, i)))
+                                            [using specialize definition(isAListOfTranspositions)(s, m)]
+                                          @t-entries-unfold |
+                                            isAListOfTranspositions(t, n) iff
+                                            (forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i)))
+                                            [using specialize definition(isAListOfTranspositions)(t, n)]
+                                          @s-entries |
+                                            forall i: Nat; lessThan(i, m) -> isTransposition(at(s, i))
+                                            [using tautology s-entries-unfold s-is-a-list]
+                                          @t-entries |
+                                            forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i))
+                                            [using tautology t-entries-unfold t-is-a-list]
+                                          @concatenation-exists |
+                                            exists joined: Seq;
+                                              (forall i: Nat;
+                                                 lessThan(i, m) -> at(joined, i) = at(s, i)) and
+                                              (forall i: Nat;
+                                                 lessThan(i, n) -> at(joined, add(m, i)) = at(t, i)) and
+                                              productUpTo(joined, add(m, n)) =
+                                                compose(productUpTo(s, m), productUpTo(t, n))
+                                            [using specialize seqConcat(s, t, m, n)]
+                                          @with-concatenation-joined |
+                                            unpack joined: Seq from concatenation-exists {
+                                              @concatenation-facts |
+                                                (forall i: Nat;
+                                                   lessThan(i, m) -> at(joined, i) = at(s, i)) and
+                                                (forall i: Nat;
+                                                   lessThan(i, n) -> at(joined, add(m, i)) = at(t, i)) and
+                                                productUpTo(joined, add(m, n)) =
+                                                  compose(productUpTo(s, m), productUpTo(t, n))
+                                                [by hypothesis with-concatenation-joined]
+                                              @agreement-pair |
+                                                (forall i: Nat;
+                                                   lessThan(i, m) -> at(joined, i) = at(s, i)) and
+                                                (forall i: Nat;
+                                                   lessThan(i, n) -> at(joined, add(m, i)) = at(t, i))
+                                                [by and_lhs concatenation-facts]
+                                              @agrees-with-s |
+                                                forall i: Nat; lessThan(i, m) -> at(joined, i) = at(s, i)
+                                                [by and_lhs agreement-pair]
+                                              @agrees-with-t |
+                                                forall i: Nat;
+                                                  lessThan(i, n) -> at(joined, add(m, i)) = at(t, i)
+                                                [by and_rhs agreement-pair]
+                                              @joined-product |
+                                                productUpTo(joined, add(m, n)) =
+                                                  compose(productUpTo(s, m), productUpTo(t, n))
+                                                [by and_rhs concatenation-facts]
+                                              @joined-entries |
+                                                forall i: Nat;
+                                                  lessThan(i, add(m, n)) -> isTransposition(at(joined, i))
+                                                [using specialize concatenationPreservesTranspositions(
+                                                  joined, s, t, m, n) agrees-with-s agrees-with-t s-entries
+                                                  t-entries]
+                                              @joined-entries-fold |
+                                                isAListOfTranspositions(joined, add(m, n)) iff
+                                                (forall i: Nat;
+                                                   lessThan(i, add(m, n)) -> isTransposition(at(joined, i)))
+                                                [using specialize definition(isAListOfTranspositions)(
+                                                  joined, add(m, n))]
+                                              @joined-is-a-list |
+                                                isAListOfTranspositions(joined, add(m, n))
+                                                [using tautology joined-entries-fold joined-entries]
+                                              @joined-multiplies |
+                                                productUpTo(joined, add(m, n)) = compose(sigma, tau)
+                                                [using simplify joined-product s-multiplies t-multiplies]
+                                              @joined-is-the-list |
+                                                isAListOfTranspositions(joined, add(m, n)) and
+                                                productUpTo(joined, add(m, n)) = compose(sigma, tau)
+                                                [by both joined-is-a-list joined-multiplies]
+                                              @conclusion-the-joined-list-exists |
+                                                exists joined_list: Seq;
+                                                  isAListOfTranspositions(joined_list, add(m, n)) and
+                                                  productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                                [by witness(joined) joined-is-the-list]
+                                            }
+                                          @conclusion-a-list-exists |
+                                            exists joined_list: Seq;
+                                              isAListOfTranspositions(joined_list, add(m, n)) and
+                                              productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                            [by unpacked with-concatenation-joined]
+                                        }
+                                      @t-multiplies-implies-the-list-exists |
+                                        productUpTo(t, n) = tau ->
+                                        exists joined_list: Seq;
+                                          isAListOfTranspositions(joined_list, add(m, n)) and
+                                          productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                        [by discharge given-t-multiplies]
+                                    }
+                                  @t-is-a-list-implies-the-list-exists |
+                                    isAListOfTranspositions(t, n) ->
+                                    productUpTo(t, n) = tau ->
+                                    exists joined_list: Seq;
+                                      isAListOfTranspositions(joined_list, add(m, n)) and
+                                      productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                    [by discharge given-t-is-a-list]
+                                }
+                              @s-multiplies-implies-the-list-exists |
+                                productUpTo(s, m) = sigma ->
+                                isAListOfTranspositions(t, n) ->
+                                productUpTo(t, n) = tau ->
+                                exists joined_list: Seq;
+                                  isAListOfTranspositions(joined_list, add(m, n)) and
+                                  productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                [by discharge given-s-multiplies]
+                            }
+                          @s-is-a-list-implies-the-list-exists |
+                            isAListOfTranspositions(s, m) ->
+                            productUpTo(s, m) = sigma ->
+                            isAListOfTranspositions(t, n) ->
+                            productUpTo(t, n) = tau ->
+                            exists joined_list: Seq;
+                              isAListOfTranspositions(joined_list, add(m, n)) and
+                              productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                            [by discharge given-s-is-a-list]
+                        }
+                      @discharge-n |
+                        forall n: Nat;
+                          isAListOfTranspositions(s, m) ->
+                          productUpTo(s, m) = sigma ->
+                          isAListOfTranspositions(t, n) ->
+                          productUpTo(t, n) = tau ->
+                          exists joined_list: Seq;
+                            isAListOfTranspositions(joined_list, add(m, n)) and
+                            productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                        [by generalize generalize-n]
+                    }
+                  @discharge-m |
+                    forall m: Nat; forall n: Nat;
+                      isAListOfTranspositions(s, m) ->
+                      productUpTo(s, m) = sigma ->
+                      isAListOfTranspositions(t, n) ->
+                      productUpTo(t, n) = tau ->
+                      exists joined_list: Seq;
+                        isAListOfTranspositions(joined_list, add(m, n)) and
+                        productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                    [by generalize generalize-m]
+                }
+              @discharge-t |
+                forall t: Seq; forall m: Nat; forall n: Nat;
+                  isAListOfTranspositions(s, m) ->
+                  productUpTo(s, m) = sigma ->
+                  isAListOfTranspositions(t, n) ->
+                  productUpTo(t, n) = tau ->
+                  exists joined_list: Seq;
+                    isAListOfTranspositions(joined_list, add(m, n)) and
+                    productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                [by generalize generalize-t]
+            }
+          @discharge-s |
+            forall s: Seq; forall t: Seq; forall m: Nat; forall n: Nat;
+              isAListOfTranspositions(s, m) ->
+              productUpTo(s, m) = sigma ->
+              isAListOfTranspositions(t, n) ->
+              productUpTo(t, n) = tau ->
+              exists joined_list: Seq;
+                isAListOfTranspositions(joined_list, add(m, n)) and
+                productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+            [by generalize generalize-s]
+        }
+      @discharge-tau |
+        forall tau: Fn; forall s: Seq; forall t: Seq; forall m: Nat; forall n: Nat;
+          isAListOfTranspositions(s, m) ->
+          productUpTo(s, m) = sigma ->
+          isAListOfTranspositions(t, n) ->
+          productUpTo(t, n) = tau ->
+          exists joined_list: Seq;
+            isAListOfTranspositions(joined_list, add(m, n)) and
+            productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+        [by generalize generalize-tau]
+    }
+  @conclusion |
+    forall sigma: Fn; forall tau: Fn; forall s: Seq; forall t: Seq; forall m: Nat; forall n: Nat;
+      isAListOfTranspositions(s, m) ->
+      productUpTo(s, m) = sigma ->
+      isAListOfTranspositions(t, n) ->
+      productUpTo(t, n) = tau ->
+      exists joined_list: Seq;
+        isAListOfTranspositions(joined_list, add(m, n)) and
+        productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+    [by generalize generalize-sigma]
+qed
+
+// The parity of any one list of transpositions that multiplies to a permutation decides whether
+// the permutation is even or odd.
+lemma aListDeterminesTheParity:
+  forall sigma: Fn; forall s: Seq; forall m: Nat;
+    (isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma) ->
+    ((divides(TWO, m) iff isEvenPerm(sigma)) and (divides(TWO, succ(m)) iff isOddPerm(sigma)))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-s |
+        fix s: Seq {
+          @generalize-m |
+            fix m: Nat {
+              @given-s-is-a-list-of-m-that-multiplies |
+                assume (isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma) {
+                  @list-facts |
+                    isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+                    [by hypothesis given-s-is-a-list-of-m-that-multiplies]
+                  @m-is-even-or-odd |
+                    divides(TWO, m) or divides(TWO, succ(m))
+                    [using specialize evenOrOdd(m)]
+                  @even-excludes-odd |
+                    isEvenPerm(sigma) -> (not isOddPerm(sigma))
+                    [using specialize evenIsNotOdd(sigma)]
+                  @even-unfolds |
+                    isEvenPerm(sigma) iff
+                    (exists s2: Seq; exists m2: Nat;
+                       isAListOfTranspositions(s2, m2) and
+                       productUpTo(s2, m2) = sigma and
+                       divides(TWO, m2))
+                    [using specialize definition(isEvenPerm)(sigma)]
+                  @odd-unfolds |
+                    isOddPerm(sigma) iff
+                    (exists s2: Seq; exists m2: Nat;
+                       isAListOfTranspositions(s2, m2) and
+                       productUpTo(s2, m2) = sigma and
+                       divides(TWO, succ(m2)))
+                    [using specialize definition(isOddPerm)(sigma)]
+                  @given-m-is-even |
+                    assume divides(TWO, m) {
+                      @m-is-even |
+                        divides(TWO, m)
+                        [by hypothesis given-m-is-even]
+                      @even-data |
+                        isAListOfTranspositions(s, m) and
+                        productUpTo(s, m) = sigma and
+                        divides(TWO, m)
+                        [using tautology list-facts m-is-even]
+                      @even-length-exists |
+                        exists m2: Nat;
+                          isAListOfTranspositions(s, m2) and
+                          productUpTo(s, m2) = sigma and
+                          divides(TWO, m2)
+                        [by witness(m) even-data]
+                      @even-list-exists |
+                        exists s2: Seq; exists m2: Nat;
+                          isAListOfTranspositions(s2, m2) and
+                          productUpTo(s2, m2) = sigma and
+                          divides(TWO, m2)
+                        [by witness(s) even-length-exists]
+                      @conclusion-an-even-length-gives-an-even-permutation |
+                        isEvenPerm(sigma)
+                        [using tautology even-unfolds even-list-exists]
+                    }
+                  @an-even-length-implies-an-even-permutation |
+                    divides(TWO, m) -> isEvenPerm(sigma)
+                    [by discharge given-m-is-even]
+                  @given-succ-m-is-even |
+                    assume divides(TWO, succ(m)) {
+                      @succ-m-is-even |
+                        divides(TWO, succ(m))
+                        [by hypothesis given-succ-m-is-even]
+                      @odd-data |
+                        isAListOfTranspositions(s, m) and
+                        productUpTo(s, m) = sigma and
+                        divides(TWO, succ(m))
+                        [using tautology list-facts succ-m-is-even]
+                      @odd-length-exists |
+                        exists m2: Nat;
+                          isAListOfTranspositions(s, m2) and
+                          productUpTo(s, m2) = sigma and
+                          divides(TWO, succ(m2))
+                        [by witness(m) odd-data]
+                      @odd-list-exists |
+                        exists s2: Seq; exists m2: Nat;
+                          isAListOfTranspositions(s2, m2) and
+                          productUpTo(s2, m2) = sigma and
+                          divides(TWO, succ(m2))
+                        [by witness(s) odd-length-exists]
+                      @conclusion-an-odd-length-gives-an-odd-permutation |
+                        isOddPerm(sigma)
+                        [using tautology odd-unfolds odd-list-exists]
+                    }
+                  @an-odd-length-implies-an-odd-permutation |
+                    divides(TWO, succ(m)) -> isOddPerm(sigma)
+                    [by discharge given-succ-m-is-even]
+                  @conclusion-the-parities-agree |
+                    (divides(TWO, m) iff isEvenPerm(sigma)) and
+                    (divides(TWO, succ(m)) iff isOddPerm(sigma))
+                    [using tautology m-is-even-or-odd even-excludes-odd
+                      an-even-length-implies-an-even-permutation
+                      an-odd-length-implies-an-odd-permutation]
+                }
+              @the-list-multiplies-implies-the-parities-agree |
+                (isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma) ->
+                ((divides(TWO, m) iff isEvenPerm(sigma)) and
+                 (divides(TWO, succ(m)) iff isOddPerm(sigma)))
+                [by discharge given-s-is-a-list-of-m-that-multiplies]
+            }
+          @discharge-m |
+            forall m: Nat;
+              (isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma) ->
+              ((divides(TWO, m) iff isEvenPerm(sigma)) and
+               (divides(TWO, succ(m)) iff isOddPerm(sigma)))
+            [by generalize generalize-m]
+        }
+      @discharge-s |
+        forall s: Seq; forall m: Nat;
+          (isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma) ->
+          ((divides(TWO, m) iff isEvenPerm(sigma)) and (divides(TWO, succ(m)) iff isOddPerm(sigma)))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall sigma: Fn; forall s: Seq; forall m: Nat;
+      (isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma) ->
+      ((divides(TWO, m) iff isEvenPerm(sigma)) and (divides(TWO, succ(m)) iff isOddPerm(sigma)))
+    [by generalize generalize-sigma]
+qed
+
+// The parity of a sum of two numbers is the sum of the parities.
+lemma theParityOfASumIsTheSumOfTheParities:
+  forall m: Nat; forall n: Nat;
+    ((divides(TWO, m) and divides(TWO, n)) -> divides(TWO, add(m, n))) and
+    ((divides(TWO, m) and divides(TWO, succ(n))) -> divides(TWO, succ(add(m, n)))) and
+    ((divides(TWO, succ(m)) and divides(TWO, n)) -> divides(TWO, succ(add(m, n)))) and
+    ((divides(TWO, succ(m)) and divides(TWO, succ(n))) -> divides(TWO, add(m, n)))
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @even-plus-even |
+            divides(TWO, m) -> divides(TWO, n) -> divides(TWO, add(m, n))
+            [using specialize dividesAdd(TWO, m, n)]
+          @even-plus-odd-sum |
+            add(m, succ(n)) = succ(add(m, n))
+            [using specialize addSuccRight(m, n)]
+          @even-plus-odd-divides |
+            divides(TWO, m) -> divides(TWO, succ(n)) -> divides(TWO, add(m, succ(n)))
+            [using specialize dividesAdd(TWO, m, succ(n))]
+          @even-plus-odd |
+            divides(TWO, m) -> divides(TWO, succ(n)) -> divides(TWO, succ(add(m, n)))
+            [by rewrite even-plus-odd-sum even-plus-odd-divides]
+          @odd-plus-even-sum |
+            add(succ(m), n) = succ(add(m, n))
+            [using specialize addSuccLeft(m, n)]
+          @odd-plus-even-divides |
+            divides(TWO, succ(m)) -> divides(TWO, n) -> divides(TWO, add(succ(m), n))
+            [using specialize dividesAdd(TWO, succ(m), n)]
+          @odd-plus-even |
+            divides(TWO, succ(m)) -> divides(TWO, n) -> divides(TWO, succ(add(m, n)))
+            [by rewrite odd-plus-even-sum odd-plus-even-divides]
+          @odd-plus-odd-sum |
+            add(succ(m), succ(n)) = succ(succ(add(m, n)))
+            [using simplify addSuccLeft addSuccRight]
+          @odd-plus-odd-divides |
+            divides(TWO, succ(m)) -> divides(TWO, succ(n)) -> divides(TWO, add(succ(m), succ(n)))
+            [using specialize dividesAdd(TWO, succ(m), succ(n))]
+          @odd-plus-odd-two-more |
+            divides(TWO, succ(m)) -> divides(TWO, succ(n)) -> divides(TWO, succ(succ(add(m, n))))
+            [by rewrite odd-plus-odd-sum odd-plus-odd-divides]
+          @the-sum-is-even-or-odd |
+            divides(TWO, add(m, n)) or divides(TWO, succ(add(m, n)))
+            [using specialize evenOrOdd(add(m, n))]
+          @an-odd-sum-has-no-even-successor |
+            divides(TWO, succ(add(m, n))) -> (not divides(TWO, succ(succ(add(m, n)))))
+            [using specialize twoDividesNoTwoConsecutive(succ(add(m, n)))]
+          @odd-plus-odd |
+            divides(TWO, succ(m)) -> divides(TWO, succ(n)) -> divides(TWO, add(m, n))
+            [using tautology odd-plus-odd-two-more the-sum-is-even-or-odd
+              an-odd-sum-has-no-even-successor]
+          @conclusion-the-four-cases |
+            ((divides(TWO, m) and divides(TWO, n)) -> divides(TWO, add(m, n))) and
+            ((divides(TWO, m) and divides(TWO, succ(n))) -> divides(TWO, succ(add(m, n)))) and
+            ((divides(TWO, succ(m)) and divides(TWO, n)) -> divides(TWO, succ(add(m, n)))) and
+            ((divides(TWO, succ(m)) and divides(TWO, succ(n))) -> divides(TWO, add(m, n)))
+            [using tautology even-plus-even even-plus-odd odd-plus-even odd-plus-odd]
+        }
+      @discharge-n |
+        forall n: Nat;
+          ((divides(TWO, m) and divides(TWO, n)) -> divides(TWO, add(m, n))) and
+          ((divides(TWO, m) and divides(TWO, succ(n))) -> divides(TWO, succ(add(m, n)))) and
+          ((divides(TWO, succ(m)) and divides(TWO, n)) -> divides(TWO, succ(add(m, n)))) and
+          ((divides(TWO, succ(m)) and divides(TWO, succ(n))) -> divides(TWO, add(m, n)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m: Nat; forall n: Nat;
+      ((divides(TWO, m) and divides(TWO, n)) -> divides(TWO, add(m, n))) and
+      ((divides(TWO, m) and divides(TWO, succ(n))) -> divides(TWO, succ(add(m, n)))) and
+      ((divides(TWO, succ(m)) and divides(TWO, n)) -> divides(TWO, succ(add(m, n)))) and
+      ((divides(TWO, succ(m)) and divides(TWO, succ(n))) -> divides(TWO, add(m, n)))
+    [by generalize generalize-m]
+qed
+
+// A permutation with a parity is a product of some list of transpositions.
+lemma aPermutationWithAParityHasAList:
+  forall sigma: Fn;
+    (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+    exists s: Seq; exists m: Nat; isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @given-sigma-has-a-parity |
+        assume (isEvenPerm(sigma) or isOddPerm(sigma)) {
+          @sigma-has-a-parity |
+            isEvenPerm(sigma) or isOddPerm(sigma)
+            [by hypothesis given-sigma-has-a-parity]
+          @even-unfolds |
+            isEvenPerm(sigma) iff
+            (exists s2: Seq; exists m2: Nat;
+               isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma and divides(TWO, m2))
+            [using specialize definition(isEvenPerm)(sigma)]
+          @odd-unfolds |
+            isOddPerm(sigma) iff
+            (exists s2: Seq; exists m2: Nat;
+               isAListOfTranspositions(s2, m2) and
+               productUpTo(s2, m2) = sigma and
+               divides(TWO, succ(m2)))
+            [using specialize definition(isOddPerm)(sigma)]
+          @given-sigma-is-even |
+            assume isEvenPerm(sigma) {
+              @sigma-is-even |
+                isEvenPerm(sigma)
+                [by hypothesis given-sigma-is-even]
+              @an-even-list-exists |
+                exists s2: Seq; exists m2: Nat;
+                  isAListOfTranspositions(s2, m2) and
+                  productUpTo(s2, m2) = sigma and
+                  divides(TWO, m2)
+                [using tautology even-unfolds sigma-is-even]
+              @with-even-list-s |
+                unpack s: Seq from an-even-list-exists {
+                  @an-even-length-exists |
+                    exists m2: Nat;
+                      isAListOfTranspositions(s, m2) and
+                      productUpTo(s, m2) = sigma and
+                      divides(TWO, m2)
+                    [by hypothesis with-even-list-s]
+                  @with-even-length-m |
+                    unpack m: Nat from an-even-length-exists {
+                      @even-list-facts |
+                        isAListOfTranspositions(s, m) and
+                        productUpTo(s, m) = sigma and
+                        divides(TWO, m)
+                        [by hypothesis with-even-length-m]
+                      @the-list |
+                        isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+                        [using tautology even-list-facts]
+                      @the-length-exists |
+                        exists m2: Nat;
+                          isAListOfTranspositions(s, m2) and productUpTo(s, m2) = sigma
+                        [by witness(m) the-list]
+                      @conclusion-the-list-exists |
+                        exists s2: Seq; exists m2: Nat;
+                          isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+                        [by witness(s) the-length-exists]
+                    }
+                  @conclusion-an-even-list-gives-a-list |
+                    exists s2: Seq; exists m2: Nat;
+                      isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+                    [by unpacked with-even-length-m]
+                }
+              @conclusion-an-even-permutation-has-a-list |
+                exists s2: Seq; exists m2: Nat;
+                  isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+                [by unpacked with-even-list-s]
+            }
+          @an-even-permutation-implies-a-list-exists |
+            isEvenPerm(sigma) ->
+            exists s2: Seq; exists m2: Nat;
+              isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+            [by discharge given-sigma-is-even]
+          @given-sigma-is-odd |
+            assume isOddPerm(sigma) {
+              @sigma-is-odd |
+                isOddPerm(sigma)
+                [by hypothesis given-sigma-is-odd]
+              @an-odd-list-exists |
+                exists s2: Seq; exists m2: Nat;
+                  isAListOfTranspositions(s2, m2) and
+                  productUpTo(s2, m2) = sigma and
+                  divides(TWO, succ(m2))
+                [using tautology odd-unfolds sigma-is-odd]
+              @with-odd-list-odd-list |
+                unpack odd_list: Seq from an-odd-list-exists {
+                  @an-odd-length-exists |
+                    exists m2: Nat;
+                      isAListOfTranspositions(odd_list, m2) and
+                      productUpTo(odd_list, m2) = sigma and
+                      divides(TWO, succ(m2))
+                    [by hypothesis with-odd-list-odd-list]
+                  @with-odd-length-odd-length |
+                    unpack odd_length: Nat from an-odd-length-exists {
+                      @odd-list-facts |
+                        isAListOfTranspositions(odd_list, odd_length) and
+                        productUpTo(odd_list, odd_length) = sigma and
+                        divides(TWO, succ(odd_length))
+                        [by hypothesis with-odd-length-odd-length]
+                      @the-list |
+                        isAListOfTranspositions(odd_list, odd_length) and
+                        productUpTo(odd_list, odd_length) = sigma
+                        [using tautology odd-list-facts]
+                      @the-length-exists |
+                        exists m2: Nat;
+                          isAListOfTranspositions(odd_list, m2) and
+                          productUpTo(odd_list, m2) = sigma
+                        [by witness(odd_length) the-list]
+                      @conclusion-the-list-exists |
+                        exists s2: Seq; exists m2: Nat;
+                          isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+                        [by witness(odd_list) the-length-exists]
+                    }
+                  @conclusion-an-odd-list-gives-a-list |
+                    exists s2: Seq; exists m2: Nat;
+                      isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+                    [by unpacked with-odd-length-odd-length]
+                }
+              @conclusion-an-odd-permutation-has-a-list |
+                exists s2: Seq; exists m2: Nat;
+                  isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+                [by unpacked with-odd-list-odd-list]
+            }
+          @an-odd-permutation-implies-a-list-exists |
+            isOddPerm(sigma) ->
+            exists s2: Seq; exists m2: Nat;
+              isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+            [by discharge given-sigma-is-odd]
+          @conclusion-a-list-exists |
+            exists s2: Seq; exists m2: Nat;
+              isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+            [using tautology sigma-has-a-parity an-even-permutation-implies-a-list-exists
+              an-odd-permutation-implies-a-list-exists]
+        }
+      @sigma-has-a-parity-implies-a-list-exists |
+        (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+        exists s2: Seq; exists m2: Nat;
+          isAListOfTranspositions(s2, m2) and productUpTo(s2, m2) = sigma
+        [by discharge given-sigma-has-a-parity]
+    }
+  @conclusion |
+    forall sigma: Fn;
+      (isEvenPerm(sigma) or isOddPerm(sigma)) ->
+      exists s: Seq; exists m: Nat; isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+    [by generalize generalize-sigma]
+qed
+
+// A product of two permutations that have parities has a parity: the parities add.
+theorem theParityOfACompositeIsTheSumOfTheParities:
+  forall sigma: Fn; forall tau: Fn;
+    ((isEvenPerm(sigma) or isOddPerm(sigma)) and (isEvenPerm(tau) or isOddPerm(tau))) ->
+    ((isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+     (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+     (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+     (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+     (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau))))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-tau |
+        fix tau: Fn {
+          @given-both-have-parities |
+            assume ((isEvenPerm(sigma) or isOddPerm(sigma)) and
+               (isEvenPerm(tau) or isOddPerm(tau))) {
+              @both-have-parities |
+                (isEvenPerm(sigma) or isOddPerm(sigma)) and (isEvenPerm(tau) or isOddPerm(tau))
+                [by hypothesis given-both-have-parities]
+              @sigma-has-a-parity |
+                isEvenPerm(sigma) or isOddPerm(sigma)
+                [by and_lhs both-have-parities]
+              @tau-has-a-parity |
+                isEvenPerm(tau) or isOddPerm(tau)
+                [by and_rhs both-have-parities]
+              @sigma-list-exists |
+                exists s: Seq; exists m: Nat;
+                  isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+                [using specialize aPermutationWithAParityHasAList(sigma) sigma-has-a-parity]
+              @tau-list-exists |
+                exists t: Seq; exists n: Nat;
+                  isAListOfTranspositions(t, n) and productUpTo(t, n) = tau
+                [using specialize aPermutationWithAParityHasAList(tau) tau-has-a-parity]
+              @with-sigma-list-s |
+                unpack s: Seq from sigma-list-exists {
+                  @sigma-length-exists |
+                    exists m: Nat; isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+                    [by hypothesis with-sigma-list-s]
+                  @with-sigma-length-m |
+                    unpack m: Nat from sigma-length-exists {
+                      @sigma-list-facts |
+                        isAListOfTranspositions(s, m) and productUpTo(s, m) = sigma
+                        [by hypothesis with-sigma-length-m]
+                      @s-is-a-list |
+                        isAListOfTranspositions(s, m)
+                        [by and_lhs sigma-list-facts]
+                      @s-multiplies |
+                        productUpTo(s, m) = sigma
+                        [by and_rhs sigma-list-facts]
+                      @with-tau-list-t |
+                        unpack t: Seq from tau-list-exists {
+                          @tau-length-exists |
+                            exists n: Nat; isAListOfTranspositions(t, n) and productUpTo(t, n) = tau
+                            [by hypothesis with-tau-list-t]
+                          @with-tau-length-n |
+                            unpack n: Nat from tau-length-exists {
+                              @tau-list-facts |
+                                isAListOfTranspositions(t, n) and productUpTo(t, n) = tau
+                                [by hypothesis with-tau-length-n]
+                              @t-is-a-list |
+                                isAListOfTranspositions(t, n)
+                                [by and_lhs tau-list-facts]
+                              @t-multiplies |
+                                productUpTo(t, n) = tau
+                                [by and_rhs tau-list-facts]
+                              @the-joined-list-exists |
+                                exists joined_list: Seq;
+                                  isAListOfTranspositions(joined_list, add(m, n)) and
+                                  productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                [using specialize aProductOfListsIsAList(sigma, tau, s, t, m, n)
+                                  s-is-a-list s-multiplies t-is-a-list t-multiplies]
+                              @with-joined-list-joined-list |
+                                unpack joined_list: Seq from the-joined-list-exists {
+                                  @joined-list-facts |
+                                    isAListOfTranspositions(joined_list, add(m, n)) and
+                                    productUpTo(joined_list, add(m, n)) = compose(sigma, tau)
+                                    [by hypothesis with-joined-list-joined-list]
+                                  @sigma-parities |
+                                    (divides(TWO, m) iff isEvenPerm(sigma)) and
+                                    (divides(TWO, succ(m)) iff isOddPerm(sigma))
+                                    [using specialize aListDeterminesTheParity(sigma, s, m)
+                                      sigma-list-facts]
+                                  @tau-parities |
+                                    (divides(TWO, n) iff isEvenPerm(tau)) and
+                                    (divides(TWO, succ(n)) iff isOddPerm(tau))
+                                    [using specialize aListDeterminesTheParity(tau, t, n)
+                                      tau-list-facts]
+                                  @joined-parities |
+                                    (divides(TWO, add(m, n)) iff
+                                     isEvenPerm(compose(sigma, tau))) and
+                                    (divides(TWO, succ(add(m, n))) iff
+                                     isOddPerm(compose(sigma, tau)))
+                                    [using specialize aListDeterminesTheParity(compose(sigma, tau),
+                                      joined_list, add(m, n)) joined-list-facts]
+                                  @the-lengths-add-their-parities |
+                                    ((divides(TWO, m) and divides(TWO, n)) ->
+                                     divides(TWO, add(m, n))) and
+                                    ((divides(TWO, m) and divides(TWO, succ(n))) ->
+                                     divides(TWO, succ(add(m, n)))) and
+                                    ((divides(TWO, succ(m)) and divides(TWO, n)) ->
+                                     divides(TWO, succ(add(m, n)))) and
+                                    ((divides(TWO, succ(m)) and divides(TWO, succ(n))) ->
+                                     divides(TWO, add(m, n)))
+                                    [using specialize theParityOfASumIsTheSumOfTheParities(m, n)]
+                                  @the-joined-length-is-even-or-odd |
+                                    divides(TWO, add(m, n)) or divides(TWO, succ(add(m, n)))
+                                    [using specialize evenOrOdd(add(m, n))]
+                                  @conclusion-the-parities-add |
+                                    (isEvenPerm(compose(sigma, tau)) or
+                                     isOddPerm(compose(sigma, tau))) and
+                                    (isEvenPerm(sigma) ->
+                                     isEvenPerm(tau) ->
+                                     isEvenPerm(compose(sigma, tau))) and
+                                    (isEvenPerm(sigma) ->
+                                     isOddPerm(tau) ->
+                                     isOddPerm(compose(sigma, tau))) and
+                                    (isOddPerm(sigma) ->
+                                     isEvenPerm(tau) ->
+                                     isOddPerm(compose(sigma, tau))) and
+                                    (isOddPerm(sigma) ->
+                                     isOddPerm(tau) ->
+                                     isEvenPerm(compose(sigma, tau)))
+                                    [using tautology sigma-parities tau-parities joined-parities
+                                      the-lengths-add-their-parities
+                                      the-joined-length-is-even-or-odd]
+                                }
+                              @conclusion-joined-list-gives-parities |
+                                (isEvenPerm(compose(sigma, tau)) or
+                                 isOddPerm(compose(sigma, tau))) and
+                                (isEvenPerm(sigma) ->
+                                 isEvenPerm(tau) ->
+                                 isEvenPerm(compose(sigma, tau))) and
+                                (isEvenPerm(sigma) ->
+                                 isOddPerm(tau) ->
+                                 isOddPerm(compose(sigma, tau))) and
+                                (isOddPerm(sigma) ->
+                                 isEvenPerm(tau) ->
+                                 isOddPerm(compose(sigma, tau))) and
+                                (isOddPerm(sigma) ->
+                                 isOddPerm(tau) ->
+                                 isEvenPerm(compose(sigma, tau)))
+                                [by unpacked with-joined-list-joined-list]
+                            }
+                          @conclusion-tau-length-gives-parities |
+                            (isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+                            (isEvenPerm(sigma) ->
+                             isEvenPerm(tau) ->
+                             isEvenPerm(compose(sigma, tau))) and
+                            (isEvenPerm(sigma) ->
+                             isOddPerm(tau) ->
+                             isOddPerm(compose(sigma, tau))) and
+                            (isOddPerm(sigma) ->
+                             isEvenPerm(tau) ->
+                             isOddPerm(compose(sigma, tau))) and
+                            (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau)))
+                            [by unpacked with-tau-length-n]
+                        }
+                      @conclusion-tau-list-gives-parities |
+                        (isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+                        (isEvenPerm(sigma) ->
+                         isEvenPerm(tau) ->
+                         isEvenPerm(compose(sigma, tau))) and
+                        (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                        (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                        (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau)))
+                        [by unpacked with-tau-list-t]
+                    }
+                  @conclusion-sigma-length-gives-parities |
+                    (isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+                    (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+                    (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                    (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                    (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau)))
+                    [by unpacked with-sigma-length-m]
+                }
+              @conclusion-the-parities-of-the-composite |
+                (isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+                (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+                (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau)))
+                [by unpacked with-sigma-list-s]
+            }
+          @both-have-parities-implies-the-parities-add |
+            ((isEvenPerm(sigma) or isOddPerm(sigma)) and (isEvenPerm(tau) or isOddPerm(tau))) ->
+            ((isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+             (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+             (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+             (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+             (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau))))
+            [by discharge given-both-have-parities]
+        }
+      @discharge-tau |
+        forall tau: Fn;
+          ((isEvenPerm(sigma) or isOddPerm(sigma)) and (isEvenPerm(tau) or isOddPerm(tau))) ->
+          ((isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+           (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+           (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+           (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+           (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau))))
+        [by generalize generalize-tau]
+    }
+  @conclusion |
+    forall sigma: Fn; forall tau: Fn;
+      ((isEvenPerm(sigma) or isOddPerm(sigma)) and (isEvenPerm(tau) or isOddPerm(tau))) ->
+      ((isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+       (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+       (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+       (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+       (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau))))
+    [by generalize generalize-sigma]
+qed
+
+// A sign exists for a permutation that has a parity: +1 for an even one and -1 for an odd one,
+// the two being exclusive.
+lemma aSignExists:
+  forall sigma: Fn; hasAParity(sigma) -> exists sign_value: Int; isASign(sigma, sign_value)
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @given-sigma-has-a-parity |
+        assume hasAParity(sigma) {
+          @sigma-has-a-parity |
+            isEvenPerm(sigma) or isOddPerm(sigma)
+            [by hypothesis given-sigma-has-a-parity]
+          @even-excludes-odd |
+            isEvenPerm(sigma) -> (not isOddPerm(sigma))
+            [using specialize evenIsNotOdd(sigma)]
+          @one-is-reflexive |
+            ONE = ONE
+            [by reflexivity]
+          @minus-one-is-reflexive |
+            neg(ONE) = neg(ONE)
+            [by reflexivity]
+          @given-sigma-is-even |
+            assume isEvenPerm(sigma) {
+              @sigma-is-even |
+                isEvenPerm(sigma)
+                [by hypothesis given-sigma-is-even]
+              @plus-one-is-a-sign |
+                isASign(sigma, ONE)
+                [using tautology sigma-is-even even-excludes-odd one-is-reflexive]
+              @conclusion-plus-one-gives-a-sign |
+                exists sign_value: Int; isASign(sigma, sign_value)
+                [by witness(ONE) plus-one-is-a-sign]
+            }
+          @an-even-permutation-implies-a-sign-exists |
+            isEvenPerm(sigma) -> exists sign_value: Int; isASign(sigma, sign_value)
+            [by discharge given-sigma-is-even]
+          @given-sigma-is-odd |
+            assume isOddPerm(sigma) {
+              @sigma-is-odd |
+                isOddPerm(sigma)
+                [by hypothesis given-sigma-is-odd]
+              @minus-one-is-a-sign |
+                isASign(sigma, neg(ONE))
+                [using tautology sigma-is-odd even-excludes-odd minus-one-is-reflexive]
+              @conclusion-minus-one-gives-a-sign |
+                exists sign_value: Int; isASign(sigma, sign_value)
+                [by witness(neg(ONE)) minus-one-is-a-sign]
+            }
+          @an-odd-permutation-implies-a-sign-exists |
+            isOddPerm(sigma) -> exists sign_value: Int; isASign(sigma, sign_value)
+            [by discharge given-sigma-is-odd]
+          @conclusion-a-sign-exists |
+            exists sign_value: Int; isASign(sigma, sign_value)
+            [using tautology sigma-has-a-parity an-even-permutation-implies-a-sign-exists
+              an-odd-permutation-implies-a-sign-exists]
+        }
+      @sigma-has-a-parity-implies-a-sign-exists |
+        hasAParity(sigma) -> exists sign_value: Int; isASign(sigma, sign_value)
+        [by discharge given-sigma-has-a-parity]
+    }
+  @conclusion |
+    forall sigma: Fn; hasAParity(sigma) -> exists sign_value: Int; isASign(sigma, sign_value)
+    [by generalize generalize-sigma]
+qed
+
+// Two signs of one permutation agree, since the permutation is even or odd.
+lemma aSignIsUnique:
+  forall sigma: Fn; forall first_sign: Int; forall second_sign: Int;
+    isASign(sigma, first_sign) -> isASign(sigma, second_sign) -> first_sign = second_sign
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-first-sign |
+        fix first_sign: Int {
+          @generalize-second-sign |
+            fix second_sign: Int {
+              @given-first-is-a-sign |
+                assume isASign(sigma, first_sign) {
+                  @first-is-a-sign |
+                    isASign(sigma, first_sign)
+                    [by hypothesis given-first-is-a-sign]
+                  @given-second-is-a-sign |
+                    assume isASign(sigma, second_sign) {
+                      @second-is-a-sign |
+                        isASign(sigma, second_sign)
+                        [by hypothesis given-second-is-a-sign]
+                      @sigma-has-a-parity |
+                        isEvenPerm(sigma) or isOddPerm(sigma)
+                        [using tautology first-is-a-sign]
+                      @when-sigma-is-even |
+                        assume isEvenPerm(sigma) {
+                          @sigma-is-even |
+                            isEvenPerm(sigma)
+                            [by hypothesis when-sigma-is-even]
+                          @first-is-plus-one |
+                            first_sign = ONE
+                            [using tautology first-is-a-sign sigma-is-even]
+                          @second-is-plus-one |
+                            second_sign = ONE
+                            [using tautology second-is-a-sign sigma-is-even]
+                          @conclusion-even-signs-agree |
+                            first_sign = second_sign
+                            [using simplify first-is-plus-one second-is-plus-one]
+                        }
+                      @when-sigma-is-odd |
+                        assume isOddPerm(sigma) {
+                          @sigma-is-odd |
+                            isOddPerm(sigma)
+                            [by hypothesis when-sigma-is-odd]
+                          @first-is-minus-one |
+                            first_sign = neg(ONE)
+                            [using tautology first-is-a-sign sigma-is-odd]
+                          @second-is-minus-one |
+                            second_sign = neg(ONE)
+                            [using tautology second-is-a-sign sigma-is-odd]
+                          @conclusion-odd-signs-agree |
+                            first_sign = second_sign
+                            [using simplify first-is-minus-one second-is-minus-one]
+                        }
+                      @conclusion-the-signs-agree |
+                        first_sign = second_sign
+                        [by common_conclusion sigma-has-a-parity when-sigma-is-even
+                          when-sigma-is-odd]
+                    }
+                  @second-is-a-sign-implies-the-signs-agree |
+                    isASign(sigma, second_sign) -> first_sign = second_sign
+                    [by discharge given-second-is-a-sign]
+                }
+              @first-is-a-sign-implies-the-signs-agree |
+                isASign(sigma, first_sign) ->
+                isASign(sigma, second_sign) ->
+                first_sign = second_sign
+                [by discharge given-first-is-a-sign]
+            }
+          @discharge-second-sign |
+            forall second_sign: Int;
+              isASign(sigma, first_sign) -> isASign(sigma, second_sign) -> first_sign = second_sign
+            [by generalize generalize-second-sign]
+        }
+      @discharge-first-sign |
+        forall first_sign: Int; forall second_sign: Int;
+          isASign(sigma, first_sign) -> isASign(sigma, second_sign) -> first_sign = second_sign
+        [by generalize generalize-first-sign]
+    }
+  @conclusion |
+    forall sigma: Fn; forall first_sign: Int; forall second_sign: Int;
+      isASign(sigma, first_sign) -> isASign(sigma, second_sign) -> first_sign = second_sign
+    [by generalize generalize-sigma]
+qed
+
+// An even permutation has the sign +1.
+theorem theSignOfAnEvenPermutationIsPlusOne:
+  forall sigma: Fn; isEvenPerm(sigma) -> sign(sigma) = ONE
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @given-sigma-is-even |
+        assume isEvenPerm(sigma) {
+          @sigma-is-even |
+            isEvenPerm(sigma)
+            [by hypothesis given-sigma-is-even]
+          @sigma-has-a-parity |
+            hasAParity(sigma)
+            [using tautology sigma-is-even]
+          @the-sign-clause |
+            isASign(sigma, sign(sigma))
+            [using specialize definition(sign)(sigma)]
+          @conclusion-the-sign-is-plus-one |
+            sign(sigma) = ONE
+            [using tautology the-sign-clause sigma-is-even sigma-has-a-parity]
+        }
+      @sigma-is-even-implies-the-sign-is-plus-one |
+        isEvenPerm(sigma) -> sign(sigma) = ONE
+        [by discharge given-sigma-is-even]
+    }
+  @conclusion |
+    forall sigma: Fn; isEvenPerm(sigma) -> sign(sigma) = ONE
+    [by generalize generalize-sigma]
+qed
+
+// An odd permutation has the sign -1.
+theorem theSignOfAnOddPermutationIsMinusOne:
+  forall sigma: Fn; isOddPerm(sigma) -> sign(sigma) = neg(ONE)
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @given-sigma-is-odd |
+        assume isOddPerm(sigma) {
+          @sigma-is-odd |
+            isOddPerm(sigma)
+            [by hypothesis given-sigma-is-odd]
+          @sigma-has-a-parity |
+            hasAParity(sigma)
+            [using tautology sigma-is-odd]
+          @the-sign-clause |
+            isASign(sigma, sign(sigma))
+            [using specialize definition(sign)(sigma)]
+          @conclusion-the-sign-is-minus-one |
+            sign(sigma) = neg(ONE)
+            [using tautology the-sign-clause sigma-is-odd sigma-has-a-parity]
+        }
+      @sigma-is-odd-implies-the-sign-is-minus-one |
+        isOddPerm(sigma) -> sign(sigma) = neg(ONE)
+        [by discharge given-sigma-is-odd]
+    }
+  @conclusion |
+    forall sigma: Fn; isOddPerm(sigma) -> sign(sigma) = neg(ONE)
+    [by generalize generalize-sigma]
+qed
+
+// A permutation that moves finitely many points is a product of transpositions, hence even or
+// odd.
+theorem everyPermutationOfFinitelyManyPointsHasAParity:
+  forall sigma: Perm; isFinite(support(sigma)) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+proof
+  @generalize-sigma |
+    fix sigma: Perm {
+      @given-the-support-is-finite |
+        assume isFinite(support(sigma)) {
+          @the-support-is-finite |
+            isFinite(support(sigma))
+            [by hypothesis given-the-support-is-finite]
+          @a-product-of-transpositions-exists |
+            exists t: Seq; exists n: Nat;
+              (forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i))) and
+              productUpTo(t, n) = sigma
+            [using specialize everyPermutationOfAFiniteSetIsAProductOfTranspositions(sigma)
+              the-support-is-finite]
+          @with-sigma-list-t |
+            unpack t: Seq from a-product-of-transpositions-exists {
+              @sigma-length-exists |
+                exists n: Nat;
+                  (forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i))) and
+                  productUpTo(t, n) = sigma
+                [by hypothesis with-sigma-list-t]
+              @with-sigma-length-n |
+                unpack n: Nat from sigma-length-exists {
+                  @list-facts |
+                    (forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i))) and
+                    productUpTo(t, n) = sigma
+                    [by hypothesis with-sigma-length-n]
+                  @t-entries |
+                    forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i))
+                    [by and_lhs list-facts]
+                  @t-multiplies |
+                    productUpTo(t, n) = sigma
+                    [by and_rhs list-facts]
+                  @t-entries-fold |
+                    isAListOfTranspositions(t, n) iff
+                    (forall i: Nat; lessThan(i, n) -> isTransposition(at(t, i)))
+                    [using specialize definition(isAListOfTranspositions)(t, n)]
+                  @t-is-a-list |
+                    isAListOfTranspositions(t, n)
+                    [using tautology t-entries-fold t-entries]
+                  @the-list-facts |
+                    isAListOfTranspositions(t, n) and productUpTo(t, n) = sigma
+                    [by both t-is-a-list t-multiplies]
+                  @the-parities |
+                    (divides(TWO, n) iff isEvenPerm(sigma)) and
+                    (divides(TWO, succ(n)) iff isOddPerm(sigma))
+                    [using specialize aListDeterminesTheParity(sigma, t, n) the-list-facts]
+                  @the-length-is-even-or-odd |
+                    divides(TWO, n) or divides(TWO, succ(n))
+                    [using specialize evenOrOdd(n)]
+                  @conclusion-sigma-has-a-parity |
+                    isEvenPerm(sigma) or isOddPerm(sigma)
+                    [using tautology the-parities the-length-is-even-or-odd]
+                }
+              @conclusion-the-length-gives-a-parity |
+                isEvenPerm(sigma) or isOddPerm(sigma)
+                [by unpacked with-sigma-length-n]
+            }
+          @conclusion-the-list-gives-a-parity |
+            isEvenPerm(sigma) or isOddPerm(sigma)
+            [by unpacked with-sigma-list-t]
+        }
+      @the-support-is-finite-implies-a-parity |
+        isFinite(support(sigma)) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+        [by discharge given-the-support-is-finite]
+    }
+  @conclusion |
+    forall sigma: Perm; isFinite(support(sigma)) -> (isEvenPerm(sigma) or isOddPerm(sigma))
+    [by generalize generalize-sigma]
+qed
+
+// The identity is even, so it has the sign +1.
+theorem theIdentityHasSignPlusOne: hasAParity(IDENTITY_FN) and sign(IDENTITY_FN) = ONE
+proof
+  @identity-is-even |
+    isEvenPerm(IDENTITY_FN)
+    [by cite identityIsEven]
+  @identity-has-a-parity |
+    hasAParity(IDENTITY_FN)
+    [using tautology identity-is-even]
+  @identity-sign-is-plus-one |
+    isEvenPerm(IDENTITY_FN) -> sign(IDENTITY_FN) = ONE
+    [using specialize theSignOfAnEvenPermutationIsPlusOne(IDENTITY_FN)]
+  @identity-sign-value |
+    sign(IDENTITY_FN) = ONE
+    [by modus_ponens identity-sign-is-plus-one identity-is-even]
+  @conclusion |
+    hasAParity(IDENTITY_FN) and sign(IDENTITY_FN) = ONE
+    [by both identity-has-a-parity identity-sign-value]
+qed
+
+// A transposition of two distinct points is odd, so it has the sign -1.
+theorem aTranspositionHasSignMinusOne:
+  forall a: Element; forall b: Element;
+    a != b -> (hasAParity(transposition(a, b)) and sign(transposition(a, b)) = neg(ONE))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @given-the-points-differ |
+            assume a != b {
+              @the-points-differ |
+                a != b
+                [by hypothesis given-the-points-differ]
+              @the-transposition-is-invertible |
+                invertible(transposition(a, b))
+                [using specialize transpositionIsAPermutation(a, b)]
+              @a-singleton-list-exists |
+                exists s: Seq;
+                  at(s, ZERO) = transposition(a, b) and
+                  productUpTo(s, succ(ZERO)) = transposition(a, b)
+                [using specialize seqSingleton(transposition(a, b)) the-transposition-is-invertible]
+              @with-singleton-list-s |
+                unpack s: Seq from a-singleton-list-exists {
+                  @singleton-facts |
+                    at(s, ZERO) = transposition(a, b) and
+                    productUpTo(s, succ(ZERO)) = transposition(a, b)
+                    [by hypothesis with-singleton-list-s]
+                  @the-entry-is-the-transposition |
+                    at(s, ZERO) = transposition(a, b)
+                    [by and_lhs singleton-facts]
+                  @the-list-multiplies |
+                    productUpTo(s, succ(ZERO)) = transposition(a, b)
+                    [by and_rhs singleton-facts]
+                  @the-entry-is-a-transposition-of-two-points |
+                    a != b and at(s, ZERO) = transposition(a, b)
+                    [by both the-points-differ the-entry-is-the-transposition]
+                  @the-entry-is-a-transposition-of-a-point |
+                    exists b3: Element; a != b3 and at(s, ZERO) = transposition(a, b3)
+                    [by witness(b) the-entry-is-a-transposition-of-two-points]
+                  @the-entry-has-two-points |
+                    exists a2: Element; exists b2: Element;
+                      a2 != b2 and at(s, ZERO) = transposition(a2, b2)
+                    [by witness(a) the-entry-is-a-transposition-of-a-point]
+                  @the-entry-is-a-transposition |
+                    isTransposition(at(s, ZERO))
+                    [using tautology the-entry-has-two-points]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-is-below-one |
+                        assume lessThan(i, succ(ZERO)) {
+                          @i-is-below-one |
+                            lessThan(i, succ(ZERO))
+                            [by hypothesis given-i-is-below-one]
+                          @i-is-zero |
+                            i = ZERO
+                            [using specialize belowOneMeansZero(i) i-is-below-one]
+                          @conclusion-the-entry-at-i-is-a-transposition |
+                            isTransposition(at(s, i))
+                            [by rewrite i-is-zero the-entry-is-a-transposition]
+                        }
+                      @i-is-below-one-implies-the-entry-is-a-transposition |
+                        lessThan(i, succ(ZERO)) -> isTransposition(at(s, i))
+                        [by discharge given-i-is-below-one]
+                    }
+                  @every-entry-is-a-transposition |
+                    forall i: Nat; lessThan(i, succ(ZERO)) -> isTransposition(at(s, i))
+                    [by generalize generalize-i]
+                  @what-a-list-means |
+                    isAListOfTranspositions(s, succ(ZERO)) iff
+                    (forall i: Nat; lessThan(i, succ(ZERO)) -> isTransposition(at(s, i)))
+                    [using specialize definition(isAListOfTranspositions)(s, succ(ZERO))]
+                  @s-is-a-list |
+                    isAListOfTranspositions(s, succ(ZERO))
+                    [using tautology what-a-list-means every-entry-is-a-transposition]
+                  @s-is-a-list-that-multiplies |
+                    isAListOfTranspositions(s, succ(ZERO)) and
+                    productUpTo(s, succ(ZERO)) = transposition(a, b)
+                    [by both s-is-a-list the-list-multiplies]
+                  @the-parities |
+                    (divides(TWO, succ(ZERO)) iff isEvenPerm(transposition(a, b))) and
+                    (divides(TWO, succ(succ(ZERO))) iff isOddPerm(transposition(a, b)))
+                    [using specialize aListDeterminesTheParity(transposition(a, b), s, succ(ZERO))
+                      s-is-a-list-that-multiplies]
+                  @two-is-two-successors |
+                    TWO = succ(succ(ZERO))
+                    [using simplify oneIsSuccZero addSuccLeft addZeroLeft]
+                  @two-divides-two |
+                    divides(TWO, TWO)
+                    [using specialize dividesRefl(TWO)]
+                  @two-divides-two-successors |
+                    divides(TWO, succ(succ(ZERO)))
+                    [by rewrite two-is-two-successors two-divides-two]
+                  @the-transposition-is-odd |
+                    isOddPerm(transposition(a, b))
+                    [using tautology the-parities two-divides-two-successors]
+                  @the-transposition-has-a-parity |
+                    hasAParity(transposition(a, b))
+                    [using tautology the-transposition-is-odd]
+                  @the-sign-is-minus-one |
+                    isOddPerm(transposition(a, b)) -> sign(transposition(a, b)) = neg(ONE)
+                    [using specialize theSignOfAnOddPermutationIsMinusOne(transposition(a, b))]
+                  @the-sign-value |
+                    sign(transposition(a, b)) = neg(ONE)
+                    [by modus_ponens the-sign-is-minus-one the-transposition-is-odd]
+                  @conclusion-the-transposition-has-sign-minus-one |
+                    hasAParity(transposition(a, b)) and sign(transposition(a, b)) = neg(ONE)
+                    [by both the-transposition-has-a-parity the-sign-value]
+                }
+              @conclusion-the-transposition-gives-a-sign |
+                hasAParity(transposition(a, b)) and sign(transposition(a, b)) = neg(ONE)
+                [by unpacked with-singleton-list-s]
+            }
+          @the-points-differ-implies-the-sign-is-minus-one |
+            a != b -> (hasAParity(transposition(a, b)) and sign(transposition(a, b)) = neg(ONE))
+            [by discharge given-the-points-differ]
+        }
+      @discharge-b |
+        forall b: Element;
+          a != b -> (hasAParity(transposition(a, b)) and sign(transposition(a, b)) = neg(ONE))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: Element; forall b: Element;
+      a != b -> (hasAParity(transposition(a, b)) and sign(transposition(a, b)) = neg(ONE))
+    [by generalize generalize-a]
+qed
+
+// The sign of a product of two permutations that have parities is the product of their signs:
+// +1 on a product of two permutations of the same parity, -1 on a product of different ones.
+theorem theSignOfACompositeIsTheProductOfTheSigns:
+  forall sigma: Fn; forall tau: Fn;
+    (hasAParity(sigma) and hasAParity(tau)) ->
+    (hasAParity(compose(sigma, tau)) and sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau)))
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-tau |
+        fix tau: Fn {
+          @given-both-have-parities |
+            assume (hasAParity(sigma) and hasAParity(tau)) {
+              @both-have-parities |
+                hasAParity(sigma) and hasAParity(tau)
+                [by hypothesis given-both-have-parities]
+              @the-parities-of-the-composite |
+                (isEvenPerm(compose(sigma, tau)) or isOddPerm(compose(sigma, tau))) and
+                (isEvenPerm(sigma) -> isEvenPerm(tau) -> isEvenPerm(compose(sigma, tau))) and
+                (isEvenPerm(sigma) -> isOddPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                (isOddPerm(sigma) -> isEvenPerm(tau) -> isOddPerm(compose(sigma, tau))) and
+                (isOddPerm(sigma) -> isOddPerm(tau) -> isEvenPerm(compose(sigma, tau)))
+                [using specialize theParityOfACompositeIsTheSumOfTheParities(sigma, tau)
+                  both-have-parities]
+              @the-composite-has-a-parity |
+                hasAParity(compose(sigma, tau))
+                [using tautology the-parities-of-the-composite]
+              @sigma-has-a-parity |
+                hasAParity(sigma)
+                [by and_lhs both-have-parities]
+              @tau-has-a-parity |
+                hasAParity(tau)
+                [by and_rhs both-have-parities]
+              @sigma-sign-clause |
+                isASign(sigma, sign(sigma))
+                [using specialize definition(sign)(sigma)]
+              @tau-sign-clause |
+                isASign(tau, sign(tau))
+                [using specialize definition(sign)(tau)]
+              @composite-sign-clause |
+                isASign(compose(sigma, tau), sign(compose(sigma, tau)))
+                [using specialize definition(sign)(compose(sigma, tau))]
+              @plus-one-times-plus-one |
+                mul(ONE, ONE) = ONE
+                [using specialize mulOneLeft(ONE)]
+              @plus-one-times-minus-one |
+                mul(ONE, neg(ONE)) = neg(ONE)
+                [using specialize mulOneLeft(neg(ONE))]
+              @minus-one-times-plus-one |
+                mul(neg(ONE), ONE) = neg(ONE)
+                [using specialize mulOneRight(neg(ONE))]
+              @minus-one-times-minus-one-unfolds |
+                mul(neg(ONE), neg(ONE)) = mul(ONE, ONE)
+                [using specialize negMulNeg(ONE, ONE)]
+              @minus-one-times-minus-one |
+                mul(neg(ONE), neg(ONE)) = ONE
+                [using simplify minus-one-times-minus-one-unfolds plus-one-times-plus-one]
+              @given-both-even |
+                assume (isEvenPerm(sigma) and isEvenPerm(tau)) {
+                  @both-even |
+                    isEvenPerm(sigma) and isEvenPerm(tau)
+                    [by hypothesis given-both-even]
+                  @composite-is-even |
+                    isEvenPerm(compose(sigma, tau))
+                    [using tautology the-parities-of-the-composite both-even]
+                  @sigma-sign-is-plus-one |
+                    sign(sigma) = ONE
+                    [using tautology sigma-sign-clause both-even]
+                  @tau-sign-is-plus-one |
+                    sign(tau) = ONE
+                    [using tautology tau-sign-clause both-even]
+                  @composite-sign-is-plus-one |
+                    sign(compose(sigma, tau)) = ONE
+                    [using tautology composite-sign-clause composite-is-even]
+                  @conclusion-the-signs-multiply-when-both-are-even |
+                    sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                    [using simplify composite-sign-is-plus-one sigma-sign-is-plus-one
+                      tau-sign-is-plus-one plus-one-times-plus-one]
+                }
+              @both-even-implies-the-signs-multiply |
+                (isEvenPerm(sigma) and isEvenPerm(tau)) ->
+                sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                [by discharge given-both-even]
+              @given-even-and-odd |
+                assume (isEvenPerm(sigma) and isOddPerm(tau)) {
+                  @even-and-odd |
+                    isEvenPerm(sigma) and isOddPerm(tau)
+                    [by hypothesis given-even-and-odd]
+                  @composite-is-odd |
+                    isOddPerm(compose(sigma, tau))
+                    [using tautology the-parities-of-the-composite even-and-odd]
+                  @sigma-sign-is-plus-one |
+                    sign(sigma) = ONE
+                    [using tautology sigma-sign-clause even-and-odd]
+                  @tau-sign-is-minus-one |
+                    sign(tau) = neg(ONE)
+                    [using tautology tau-sign-clause even-and-odd]
+                  @composite-sign-is-minus-one |
+                    sign(compose(sigma, tau)) = neg(ONE)
+                    [using tautology composite-sign-clause composite-is-odd]
+                  @conclusion-the-signs-multiply-when-the-first-is-even |
+                    sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                    [using simplify composite-sign-is-minus-one sigma-sign-is-plus-one
+                      tau-sign-is-minus-one plus-one-times-minus-one]
+                }
+              @even-and-odd-implies-the-signs-multiply |
+                (isEvenPerm(sigma) and isOddPerm(tau)) ->
+                sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                [by discharge given-even-and-odd]
+              @given-odd-and-even |
+                assume (isOddPerm(sigma) and isEvenPerm(tau)) {
+                  @odd-and-even |
+                    isOddPerm(sigma) and isEvenPerm(tau)
+                    [by hypothesis given-odd-and-even]
+                  @composite-is-odd |
+                    isOddPerm(compose(sigma, tau))
+                    [using tautology the-parities-of-the-composite odd-and-even]
+                  @sigma-sign-is-minus-one |
+                    sign(sigma) = neg(ONE)
+                    [using tautology sigma-sign-clause odd-and-even]
+                  @tau-sign-is-plus-one |
+                    sign(tau) = ONE
+                    [using tautology tau-sign-clause odd-and-even]
+                  @composite-sign-is-minus-one |
+                    sign(compose(sigma, tau)) = neg(ONE)
+                    [using tautology composite-sign-clause composite-is-odd]
+                  @conclusion-the-signs-multiply-when-the-first-is-odd |
+                    sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                    [using simplify composite-sign-is-minus-one sigma-sign-is-minus-one
+                      tau-sign-is-plus-one minus-one-times-plus-one]
+                }
+              @odd-and-even-implies-the-signs-multiply |
+                (isOddPerm(sigma) and isEvenPerm(tau)) ->
+                sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                [by discharge given-odd-and-even]
+              @given-both-odd |
+                assume (isOddPerm(sigma) and isOddPerm(tau)) {
+                  @both-odd |
+                    isOddPerm(sigma) and isOddPerm(tau)
+                    [by hypothesis given-both-odd]
+                  @composite-is-even |
+                    isEvenPerm(compose(sigma, tau))
+                    [using tautology the-parities-of-the-composite both-odd]
+                  @sigma-sign-is-minus-one |
+                    sign(sigma) = neg(ONE)
+                    [using tautology sigma-sign-clause both-odd]
+                  @tau-sign-is-minus-one |
+                    sign(tau) = neg(ONE)
+                    [using tautology tau-sign-clause both-odd]
+                  @composite-sign-is-plus-one |
+                    sign(compose(sigma, tau)) = ONE
+                    [using tautology composite-sign-clause composite-is-even]
+                  @conclusion-the-signs-multiply-when-both-are-odd |
+                    sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                    [using simplify composite-sign-is-plus-one sigma-sign-is-minus-one
+                      tau-sign-is-minus-one minus-one-times-minus-one]
+                }
+              @both-odd-implies-the-signs-multiply |
+                (isOddPerm(sigma) and isOddPerm(tau)) ->
+                sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                [by discharge given-both-odd]
+              @the-signs-multiply |
+                sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                [using tautology both-have-parities sigma-has-a-parity tau-has-a-parity
+                  both-even-implies-the-signs-multiply even-and-odd-implies-the-signs-multiply
+                  odd-and-even-implies-the-signs-multiply both-odd-implies-the-signs-multiply]
+              @conclusion-the-composite-has-the-product-sign |
+                hasAParity(compose(sigma, tau)) and
+                sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau))
+                [by both the-composite-has-a-parity the-signs-multiply]
+            }
+          @both-have-parities-implies-the-composite-has-the-product-sign |
+            (hasAParity(sigma) and hasAParity(tau)) ->
+            (hasAParity(compose(sigma, tau)) and
+             sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau)))
+            [by discharge given-both-have-parities]
+        }
+      @discharge-tau |
+        forall tau: Fn;
+          (hasAParity(sigma) and hasAParity(tau)) ->
+          (hasAParity(compose(sigma, tau)) and
+           sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau)))
+        [by generalize generalize-tau]
+    }
+  @conclusion |
+    forall sigma: Fn; forall tau: Fn;
+      (hasAParity(sigma) and hasAParity(tau)) ->
+      (hasAParity(compose(sigma, tau)) and sign(compose(sigma, tau)) = mul(sign(sigma), sign(tau)))
+    [by generalize generalize-sigma]
+qed
