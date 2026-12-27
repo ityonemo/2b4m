@@ -11,6 +11,7 @@
 theory roots <<< "std/field/polynomial/roots.b4m"
 theory module <<< "std/ring/module.b4m"
 theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
 theory peano <<< "std/peano.b4m"
 
 sort Field = roots.Field
@@ -24,6 +25,9 @@ const ZERO_NAT = roots.ZERO_NAT
 const ZERO_FIELD = roots.ZERO_FIELD
 
 oper monomial = roots.monomial
+oper linearPower = roots.linearPower
+oper mulField = field.mul
+oper recipField = field.recip
 oper mul = roots.mul
 oper degree = roots.degree
 oper coeff = roots.coeff
@@ -33,11 +37,13 @@ oper addNat = roots.addNat
 oper atScalarSeq = module.atScalarSeq
 
 macro linear(root) = roots.linear(root)
+macro dividesPoly(divisor, p) = roots.dividesPoly(divisor, p)
 
 pred hasRootMultiplicity = roots.hasRootMultiplicity
 pred hasDegreeAtMost = roots.hasDegreeAtMost
 pred isZeroOf = roots.isZeroOf
 pred lessThanNat = peano.lessThan
+pred nonzeroField = field.nonzero
 
 fact aProductOfNonzerosIsNonzero = roots.aProductOfNonzerosIsNonzero
 fact theLinearPolynomialIsNonzero = roots.theLinearPolynomialIsNonzero
@@ -62,8 +68,20 @@ fact zeroBelowSuccNat = peano.zeroBelowSucc
 fact aZeroPeelsOffALinearFactor = roots.aZeroPeelsOffALinearFactor
 fact mulLeftSwap = field_poly.mulLeftSwap
 fact degreeBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
+fact theProductsLeadingCoefficient = field_poly.theProductsLeadingCoefficient
+fact theProductVanishesAboveTheDegreeSum = field_poly.theProductVanishesAboveTheDegreeSum
+fact theLinearPolynomialLeadsWithOne = field_poly.theLinearPolynomialLeadsWithOne
+fact theLinearPolynomialVanishesAboveOne = field_poly.theLinearPolynomialVanishesAboveOne
+fact degreeIsUnique = field_poly.degreeIsUnique
+fact mulOneRightField = field.mulOneRight
+fact addZeroLeftNat = peano.addZeroLeft
 fact lessThanSelfNat = peano.lessThanSelf
 fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact lessThanIsStrictNat = peano.lessThanIsStrict
+fact oneNotZero = field_poly.oneNotZero
+fact mulIsAssociative = field_poly.mulIsAssociative
+fact recipMulLeftField = field.recipMulLeft
+fact theProductOfConstantMonomialsIsTheMonomialOfTheProduct = field_poly.theProductOfConstantMonomialsIsTheMonomialOfTheProduct
 fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
 
 // Every nonconstant polynomial has a zero.
@@ -71,6 +89,10 @@ fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
 pred isAlgebraicallyClosed() iff
   forall p: Poly;
     p != ZERO_POLY -> (not hasDegreeAtMost(p, ZERO_NAT)) -> exists a: Field; isZeroOf(a, p)
+
+// A polynomial is monic when its leading coefficient is one.
+
+macro isMonicPolynomial(p) = (coeff(p, degree(p)) = ONE_FIELD)
 
 // A nonzero polynomial is a nonzero constant times a product of linear factors.
 
@@ -108,6 +130,8 @@ oper count(listing: ScalarSeq, a: Field, n: Nat) => Nat:
 // What this file proves:
 
 intheory theMultiplicityOfALinearProductIsTheCount
+intheory aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity
+intheory aPolynomialSplitsAsTheProductOverItsRootsWhenMonic
 intheory aPolynomialOverAnAlgebraicallyClosedFieldIsTheProductOfItsLinearFactors
 
 lemma linearProductIsGrounded:
@@ -1674,4 +1698,847 @@ proof
   @conclusion |
     forall p: Poly; isAlgebraicallyClosed() -> p != ZERO_POLY -> isAConstantTimesALinearProduct(p)
     [by generalize generalize-p]
+qed
+
+// The product of n linear factors has degree at most n and leading coefficient one.
+lemma aLinearProductIsMonicOfItsLength:
+  forall listing: ScalarSeq; forall n: Nat;
+    hasDegreeAtMost(linearProduct(listing, n), n) and
+    coeff(linearProduct(listing, n), n) = ONE_FIELD
+proof
+  @the-zeroth-product |
+    forall listing: ScalarSeq; linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearProduct]
+  @the-degree-bound-unfolds |
+    forall p: Poly; forall n: Nat;
+      hasDegreeAtMost(p, n) iff (forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_FIELD)
+    [by definition hasDegreeAtMost]
+  @the-unit-leads-with-one |
+    coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+    [using specialize monomialCoeffAtItsIndex(ONE_FIELD, ZERO_NAT)]
+  @generalize-index |
+    fix i: Nat {
+      @given-zero-is-below-the-index |
+        assume lessThanNat(ZERO_NAT, i) {
+          @zero-is-below-the-index |
+            lessThanNat(ZERO_NAT, i)
+            [by hypothesis given-zero-is-below-the-index]
+          @zero-is-not-the-index |
+            ZERO_NAT != i
+            [using specialize lessThanIsStrictNat(ZERO_NAT, i) zero-is-below-the-index]
+          @the-index-is-not-zero |
+            i != ZERO_NAT
+            [using disequality_symmetry zero-is-not-the-index]
+          @conclusion-the-unit-vanishes-at-the-index |
+            coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+            [using specialize monomialCoeffElsewhere(ONE_FIELD, ZERO_NAT, i) the-index-is-not-zero]
+        }
+      @zero-is-below-the-index-implies-the-unit-vanishes |
+        lessThanNat(ZERO_NAT, i) -> coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+        [by discharge given-zero-is-below-the-index]
+    }
+  @the-unit-vanishes-above-zero |
+    forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD
+    [by generalize generalize-index]
+  @the-unit-bound-unfolds |
+    hasDegreeAtMost(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) iff
+    (forall i: Nat;
+       lessThanNat(ZERO_NAT, i) -> coeff(monomial(ONE_FIELD, ZERO_NAT), i) = ZERO_FIELD)
+    [using specialize the-degree-bound-unfolds(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)]
+  @the-unit-has-degree-at-most-zero |
+    hasDegreeAtMost(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)
+    [using tautology the-unit-bound-unfolds the-unit-vanishes-above-zero]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @the-zeroth-product-at-listing |
+        linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+        [using specialize the-zeroth-product(listing)]
+      @the-empty-product-is-bounded |
+        hasDegreeAtMost(linearProduct(listing, ZERO_NAT), ZERO_NAT)
+        [by rewrite the-zeroth-product-at-listing the-unit-has-degree-at-most-zero]
+      @the-empty-product-leads-with-one |
+        coeff(linearProduct(listing, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+        [by rewrite the-zeroth-product-at-listing the-unit-leads-with-one]
+      @base-case |
+        hasDegreeAtMost(linearProduct(listing, ZERO_NAT), ZERO_NAT) and
+        coeff(linearProduct(listing, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+        [by both the-empty-product-is-bounded the-empty-product-leads-with-one]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume hasDegreeAtMost(linearProduct(listing, k), k) and
+              coeff(linearProduct(listing, k), k) = ONE_FIELD {
+              @inductive-hypothesis |
+                hasDegreeAtMost(linearProduct(listing, k), k) and
+                coeff(linearProduct(listing, k), k) = ONE_FIELD
+                [by hypothesis given-inductive-hypothesis]
+              @the-product-is-bounded-at-k |
+                hasDegreeAtMost(linearProduct(listing, k), k)
+                [using tautology inductive-hypothesis]
+              @the-product-leads-with-one-at-k |
+                coeff(linearProduct(listing, k), k) = ONE_FIELD
+                [using tautology inductive-hypothesis]
+              @the-next-factor-is-bounded |
+                hasDegreeAtMost(linear(atScalarSeq(listing, k)), succNat(ZERO_NAT))
+                [using specialize theLinearPolynomialVanishesAboveOne(atScalarSeq(listing, k))]
+              @the-next-factor-leads-with-one |
+                coeff(linear(atScalarSeq(listing, k)), succNat(ZERO_NAT)) = ONE_FIELD
+                [using specialize theLinearPolynomialLeadsWithOne(atScalarSeq(listing, k))]
+              @the-successor-product |
+                linearProduct(listing, succNat(k)) =
+                  mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+                [using specialize aLinearProductAtTheSuccessorMultipliesByTheNextFactor(listing, k)]
+              @the-degree-sum |
+                addNat(succNat(ZERO_NAT), k) = succNat(k)
+                [using arithmetic(peano)]
+              @the-leading-coefficient |
+                coeff(mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)),
+                  addNat(succNat(ZERO_NAT), k)) =
+                  mulField(coeff(linear(atScalarSeq(listing, k)), succNat(ZERO_NAT)),
+                    coeff(linearProduct(listing, k), k))
+                [using specialize theProductsLeadingCoefficient(linear(atScalarSeq(listing, k)),
+                  linearProduct(listing, k), succNat(ZERO_NAT), k) the-next-factor-is-bounded
+                  the-product-is-bounded-at-k]
+              @one-times-one |
+                mulField(ONE_FIELD, ONE_FIELD) = ONE_FIELD
+                [using specialize mulOneRightField(ONE_FIELD)]
+              @the-leading-coefficient-is-one |
+                coeff(mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)),
+                  addNat(succNat(ZERO_NAT), k)) =
+                  ONE_FIELD
+                [using simplify the-leading-coefficient the-next-factor-leads-with-one
+                  the-product-leads-with-one-at-k one-times-one]
+              @the-leading-coefficient-at-the-successor-index |
+                coeff(mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)), succNat(k)) =
+                  ONE_FIELD
+                [by rewrite the-degree-sum the-leading-coefficient-is-one]
+              @the-leading-coefficient-at-the-successor |
+                coeff(linearProduct(listing, succNat(k)), succNat(k)) = ONE_FIELD
+                [by rewrite the-successor-product the-leading-coefficient-at-the-successor-index]
+              @generalize-above |
+                fix i2: Nat {
+                  @given-the-index-is-above |
+                    assume lessThanNat(succNat(k), i2) {
+                      @the-index-is-above |
+                        lessThanNat(succNat(k), i2)
+                        [by hypothesis given-the-index-is-above]
+                      @the-index-is-above-the-degree-sum |
+                        lessThanNat(addNat(succNat(ZERO_NAT), k), i2)
+                        [by rewrite the-degree-sum the-index-is-above]
+                      @the-product-vanishes-at-the-index |
+                        coeff(mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)), i2) =
+                          ZERO_FIELD
+                        [using specialize theProductVanishesAboveTheDegreeSum(
+                          linear(atScalarSeq(listing, k)), linearProduct(listing, k),
+                          succNat(ZERO_NAT), k, i2) the-next-factor-is-bounded
+                          the-product-is-bounded-at-k the-index-is-above-the-degree-sum]
+                      @conclusion-the-successor-product-vanishes-at-the-index |
+                        coeff(linearProduct(listing, succNat(k)), i2) = ZERO_FIELD
+                        [by rewrite the-successor-product the-product-vanishes-at-the-index]
+                    }
+                  @the-index-is-above-implies-the-successor-product-vanishes |
+                    lessThanNat(succNat(k), i2) ->
+                    coeff(linearProduct(listing, succNat(k)), i2) = ZERO_FIELD
+                    [by discharge given-the-index-is-above]
+                }
+              @the-successor-product-vanishes-above |
+                forall i2: Nat;
+                  lessThanNat(succNat(k), i2) ->
+                  coeff(linearProduct(listing, succNat(k)), i2) = ZERO_FIELD
+                [by generalize generalize-above]
+              @the-successor-bound-unfolds |
+                hasDegreeAtMost(linearProduct(listing, succNat(k)), succNat(k)) iff
+                (forall i: Nat;
+                   lessThanNat(succNat(k), i) ->
+                   coeff(linearProduct(listing, succNat(k)), i) = ZERO_FIELD)
+                [using specialize the-degree-bound-unfolds(linearProduct(listing, succNat(k)),
+                  succNat(k))]
+              @the-successor-product-is-bounded |
+                hasDegreeAtMost(linearProduct(listing, succNat(k)), succNat(k))
+                [using tautology the-successor-bound-unfolds the-successor-product-vanishes-above]
+              @conclusion-the-successor-product-is-monic |
+                hasDegreeAtMost(linearProduct(listing, succNat(k)), succNat(k)) and
+                coeff(linearProduct(listing, succNat(k)), succNat(k)) = ONE_FIELD
+                [by both the-successor-product-is-bounded the-leading-coefficient-at-the-successor]
+            }
+          @induction-step-at-k |
+            (hasDegreeAtMost(linearProduct(listing, k), k) and
+             coeff(linearProduct(listing, k), k) = ONE_FIELD) ->
+            (hasDegreeAtMost(linearProduct(listing, succNat(k)), succNat(k)) and
+             coeff(linearProduct(listing, succNat(k)), succNat(k)) = ONE_FIELD)
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (hasDegreeAtMost(linearProduct(listing, k), k) and
+           coeff(linearProduct(listing, k), k) = ONE_FIELD) ->
+          (hasDegreeAtMost(linearProduct(listing, succNat(k)), succNat(k)) and
+           coeff(linearProduct(listing, succNat(k)), succNat(k)) = ONE_FIELD)
+        [by generalize induction-step]
+      @conclusion-monic-at-every-length |
+        forall n: Nat;
+          hasDegreeAtMost(linearProduct(listing, n), n) and
+          coeff(linearProduct(listing, n), n) = ONE_FIELD
+        [using instantiation inductionNat(
+          (fun k: Nat =>
+             hasDegreeAtMost(linearProduct(listing, k), k) and
+             coeff(linearProduct(listing, k), k) = ONE_FIELD)) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall n: Nat;
+      hasDegreeAtMost(linearProduct(listing, n), n) and
+      coeff(linearProduct(listing, n), n) = ONE_FIELD
+    [by generalize generalize-listing]
+qed
+
+// A monic polynomial is nonzero; its leading coefficient is one.
+lemma aMonicPolynomialIsNonzero: forall p: Poly; isMonicPolynomial(p) -> p != ZERO_POLY
+proof
+  @generalize-p |
+    fix p: Poly {
+      @given-p-is-monic |
+        assume isMonicPolynomial(p) {
+          @p-is-monic |
+            coeff(p, degree(p)) = ONE_FIELD
+            [by hypothesis given-p-is-monic]
+          @given-p-is-zero |
+            assume p = ZERO_POLY {
+              @p-is-zero |
+                p = ZERO_POLY
+                [by hypothesis given-p-is-zero]
+              @the-zero-polynomial-has-no-coefficient |
+                coeff(ZERO_POLY, degree(p)) = ZERO_FIELD
+                [using specialize zeroPolyCoeff(degree(p))]
+              @the-leading-coefficient-of-zero |
+                coeff(p, degree(p)) = ZERO_FIELD
+                [by rewrite p-is-zero the-zero-polynomial-has-no-coefficient]
+              @p-is-monic-flipped |
+                ONE_FIELD = coeff(p, degree(p))
+                [by symmetry p-is-monic]
+              @one-is-zero |
+                ONE_FIELD = ZERO_FIELD
+                [using chain p-is-monic-flipped the-leading-coefficient-of-zero]
+              @one-is-not-zero |
+                ONE_FIELD != ZERO_FIELD
+                [by cite oneNotZero]
+            }
+          @conclusion-p-is-nonzero |
+            p != ZERO_POLY
+            [by contradiction given-p-is-zero one-is-zero one-is-not-zero]
+        }
+      @p-is-monic-implies-p-is-nonzero |
+        isMonicPolynomial(p) -> p != ZERO_POLY
+        [by discharge given-p-is-monic]
+    }
+  @conclusion |
+    forall p: Poly; isMonicPolynomial(p) -> p != ZERO_POLY
+    [by generalize generalize-p]
+qed
+
+// A constant times a product of m linear factors has degree at most m and leads with the constant.
+lemma aConstantTimesALinearProductLeadsWithTheConstant:
+  forall constant: Field; forall listing: ScalarSeq; forall m: Nat;
+    hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) and
+    coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) = constant
+proof
+  @the-degree-bound-unfolds |
+    forall p: Poly; forall n: Nat;
+      hasDegreeAtMost(p, n) iff (forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_FIELD)
+    [by definition hasDegreeAtMost]
+  @generalize-constant |
+    fix constant: Field {
+      @generalize-listing |
+        fix listing: ScalarSeq {
+          @generalize-m |
+            fix m: Nat {
+              @the-constant-leads |
+                coeff(monomial(constant, ZERO_NAT), ZERO_NAT) = constant
+                [using specialize monomialCoeffAtItsIndex(constant, ZERO_NAT)]
+              @generalize-index |
+                fix i: Nat {
+                  @given-zero-is-below-the-index |
+                    assume lessThanNat(ZERO_NAT, i) {
+                      @zero-is-below-the-index |
+                        lessThanNat(ZERO_NAT, i)
+                        [by hypothesis given-zero-is-below-the-index]
+                      @zero-is-not-the-index |
+                        ZERO_NAT != i
+                        [using specialize lessThanIsStrictNat(ZERO_NAT, i) zero-is-below-the-index]
+                      @the-index-is-not-zero |
+                        i != ZERO_NAT
+                        [using disequality_symmetry zero-is-not-the-index]
+                      @conclusion-the-constant-vanishes-at-the-index |
+                        coeff(monomial(constant, ZERO_NAT), i) = ZERO_FIELD
+                        [using specialize monomialCoeffElsewhere(constant, ZERO_NAT, i)
+                          the-index-is-not-zero]
+                    }
+                  @zero-is-below-the-index-implies-the-constant-vanishes |
+                    lessThanNat(ZERO_NAT, i) -> coeff(monomial(constant, ZERO_NAT), i) = ZERO_FIELD
+                    [by discharge given-zero-is-below-the-index]
+                }
+              @the-constant-vanishes-above-zero |
+                forall i: Nat;
+                  lessThanNat(ZERO_NAT, i) -> coeff(monomial(constant, ZERO_NAT), i) = ZERO_FIELD
+                [by generalize generalize-index]
+              @the-constant-bound-unfolds |
+                hasDegreeAtMost(monomial(constant, ZERO_NAT), ZERO_NAT) iff
+                (forall i: Nat;
+                   lessThanNat(ZERO_NAT, i) -> coeff(monomial(constant, ZERO_NAT), i) = ZERO_FIELD)
+                [using specialize the-degree-bound-unfolds(monomial(constant, ZERO_NAT), ZERO_NAT)]
+              @the-constant-is-bounded |
+                hasDegreeAtMost(monomial(constant, ZERO_NAT), ZERO_NAT)
+                [using tautology the-constant-bound-unfolds the-constant-vanishes-above-zero]
+              @the-product-is-monic |
+                hasDegreeAtMost(linearProduct(listing, m), m) and
+                coeff(linearProduct(listing, m), m) = ONE_FIELD
+                [using specialize aLinearProductIsMonicOfItsLength(listing, m)]
+              @the-linear-product-is-bounded |
+                hasDegreeAtMost(linearProduct(listing, m), m)
+                [using tautology the-product-is-monic]
+              @the-linear-product-leads-with-one |
+                coeff(linearProduct(listing, m), m) = ONE_FIELD
+                [using tautology the-product-is-monic]
+              @the-degree-sum |
+                addNat(ZERO_NAT, m) = m
+                [using specialize addZeroLeftNat(m)]
+              @generalize-above |
+                fix i2: Nat {
+                  @given-the-index-is-above |
+                    assume lessThanNat(m, i2) {
+                      @the-index-is-above |
+                        lessThanNat(m, i2)
+                        [by hypothesis given-the-index-is-above]
+                      @the-index-is-above-the-degree-sum |
+                        lessThanNat(addNat(ZERO_NAT, m), i2)
+                        [by rewrite the-degree-sum the-index-is-above]
+                      @conclusion-the-product-vanishes-at-the-index |
+                        coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), i2) =
+                          ZERO_FIELD
+                        [using specialize theProductVanishesAboveTheDegreeSum(
+                          monomial(constant, ZERO_NAT), linearProduct(listing, m), ZERO_NAT, m, i2)
+                          the-constant-is-bounded the-linear-product-is-bounded
+                          the-index-is-above-the-degree-sum]
+                    }
+                  @the-index-is-above-implies-the-product-vanishes |
+                    lessThanNat(m, i2) ->
+                    coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), i2) =
+                      ZERO_FIELD
+                    [by discharge given-the-index-is-above]
+                }
+              @the-product-vanishes-above |
+                forall i2: Nat;
+                  lessThanNat(m, i2) ->
+                  coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), i2) =
+                    ZERO_FIELD
+                [by generalize generalize-above]
+              @the-product-bound-unfolds |
+                hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) iff
+                (forall i: Nat;
+                   lessThanNat(m, i) ->
+                   coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), i) =
+                     ZERO_FIELD)
+                [using specialize the-degree-bound-unfolds(
+                  mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m)]
+              @the-product-is-bounded |
+                hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m)
+                [using tautology the-product-bound-unfolds the-product-vanishes-above]
+              @the-leading-coefficient |
+                coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)),
+                  addNat(ZERO_NAT, m)) =
+                  mulField(coeff(monomial(constant, ZERO_NAT), ZERO_NAT),
+                    coeff(linearProduct(listing, m), m))
+                [using specialize theProductsLeadingCoefficient(monomial(constant, ZERO_NAT),
+                  linearProduct(listing, m), ZERO_NAT, m) the-constant-is-bounded
+                  the-linear-product-is-bounded]
+              @the-constant-times-one |
+                mulField(constant, ONE_FIELD) = constant
+                [using specialize mulOneRightField(constant)]
+              @the-leading-coefficient-at-the-degree-sum |
+                coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)),
+                  addNat(ZERO_NAT, m)) =
+                  constant
+                [using simplify the-leading-coefficient the-constant-leads
+                  the-linear-product-leads-with-one the-constant-times-one]
+              @the-product-leads-with-the-constant |
+                coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) = constant
+                [by rewrite the-degree-sum the-leading-coefficient-at-the-degree-sum]
+              @conclusion-the-product-is-bounded-and-leads |
+                hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) and
+                coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) = constant
+                [by both the-product-is-bounded the-product-leads-with-the-constant]
+            }
+          @discharge-m |
+            forall m: Nat;
+              hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) and
+              coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) = constant
+            [by generalize generalize-m]
+        }
+      @discharge-listing |
+        forall listing: ScalarSeq; forall m: Nat;
+          hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) and
+          coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) = constant
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall constant: Field; forall listing: ScalarSeq; forall m: Nat;
+      hasDegreeAtMost(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) and
+      coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) = constant
+    [by generalize generalize-constant]
+qed
+
+// A monic polynomial over an algebraically closed field is exactly the product of its linear
+// factors: the constant is the leading coefficient, which is one.
+theorem aPolynomialSplitsAsTheProductOverItsRootsWhenMonic:
+  forall p: Poly;
+    isAlgebraicallyClosed() ->
+    isMonicPolynomial(p) ->
+    (exists listing: ScalarSeq; exists m: Nat; p = linearProduct(listing, m))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @given-the-field-is-closed |
+        assume isAlgebraicallyClosed() {
+          @the-field-is-closed |
+            isAlgebraicallyClosed()
+            [by hypothesis given-the-field-is-closed]
+          @given-p-is-monic |
+            assume isMonicPolynomial(p) {
+              @p-is-monic |
+                coeff(p, degree(p)) = ONE_FIELD
+                [by hypothesis given-p-is-monic]
+              @p-is-monic-restated |
+                isMonicPolynomial(p)
+                [by hypothesis given-p-is-monic]
+              @p-is-nonzero |
+                p != ZERO_POLY
+                [using specialize aMonicPolynomialIsNonzero(p) p-is-monic-restated]
+              @p-is-a-product-exists |
+                isAConstantTimesALinearProduct(p)
+                [using specialize aPolynomialOverAnAlgebraicallyClosedFieldIsTheProductOfItsLinearFactors(
+                  p) the-field-is-closed p-is-nonzero]
+              @with-witness-listing |
+                unpack listing: ScalarSeq from p-is-a-product-exists {
+                  @p-has-a-count-exists |
+                    exists m: Nat; exists constant: Field;
+                      constant != ZERO_FIELD and
+                      p = mul(monomial(constant, ZERO_NAT), linearProduct(listing, m))
+                    [by hypothesis with-witness-listing]
+                  @with-witness-m |
+                    unpack m: Nat from p-has-a-count-exists {
+                      @p-has-a-constant-exists |
+                        exists constant: Field;
+                          constant != ZERO_FIELD and
+                          p = mul(monomial(constant, ZERO_NAT), linearProduct(listing, m))
+                        [by hypothesis with-witness-m]
+                      @with-witness-constant |
+                        unpack constant: Field from p-has-a-constant-exists {
+                          @p-is-the-constant-times-the-product |
+                            constant != ZERO_FIELD and
+                            p = mul(monomial(constant, ZERO_NAT), linearProduct(listing, m))
+                            [by hypothesis with-witness-constant]
+                          @the-constant-is-nonzero |
+                            constant != ZERO_FIELD
+                            [using tautology p-is-the-constant-times-the-product]
+                          @p-is-the-product |
+                            p = mul(monomial(constant, ZERO_NAT), linearProduct(listing, m))
+                            [using tautology p-is-the-constant-times-the-product]
+                          @the-product-is-bounded-and-leads |
+                            hasDegreeAtMost(
+                              mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) and
+                            coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) =
+                              constant
+                            [using specialize aConstantTimesALinearProductLeadsWithTheConstant(
+                              constant, listing, m)]
+                          @the-product-is-bounded |
+                            hasDegreeAtMost(
+                              mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m)
+                            [using tautology the-product-is-bounded-and-leads]
+                          @the-product-leads-with-the-constant |
+                            coeff(mul(monomial(constant, ZERO_NAT), linearProduct(listing, m)), m) =
+                              constant
+                            [using tautology the-product-is-bounded-and-leads]
+                          @p-is-bounded |
+                            hasDegreeAtMost(p, m)
+                            [by rewrite p-is-the-product the-product-is-bounded]
+                          @p-leads-with-the-constant |
+                            coeff(p, m) = constant
+                            [by rewrite p-is-the-product the-product-leads-with-the-constant]
+                          @p-leads-with-the-constant-flipped |
+                            constant = coeff(p, m)
+                            [by symmetry p-leads-with-the-constant]
+                          @the-leading-coefficient-is-nonzero |
+                            coeff(p, m) != ZERO_FIELD
+                            [by rewrite p-leads-with-the-constant-flipped the-constant-is-nonzero]
+                          @m-is-the-degree |
+                            m = degree(p)
+                            [using specialize degreeIsUnique(p, m) p-is-nonzero
+                              the-leading-coefficient-is-nonzero p-is-bounded]
+                          @p-is-monic-at-m |
+                            coeff(p, m) = ONE_FIELD
+                            [by rewrite m-is-the-degree p-is-monic]
+                          @the-constant-is-one |
+                            constant = ONE_FIELD
+                            [using chain p-leads-with-the-constant-flipped p-is-monic-at-m]
+                          @p-is-the-unit-times-the-product |
+                            p = mul(monomial(ONE_FIELD, ZERO_NAT), linearProduct(listing, m))
+                            [by rewrite the-constant-is-one p-is-the-product]
+                          @the-unit-is-the-identity |
+                            mul(monomial(ONE_FIELD, ZERO_NAT), linearProduct(listing, m)) =
+                              linearProduct(listing, m)
+                            [using specialize theOneMonomialIsTheIdentity(
+                              linearProduct(listing, m))]
+                          @p-is-the-product-of-its-factors |
+                            p = linearProduct(listing, m)
+                            [using chain p-is-the-unit-times-the-product the-unit-is-the-identity]
+                          @the-product-exists-for-m |
+                            exists m2: Nat; p = linearProduct(listing, m2)
+                            [by witness(m) p-is-the-product-of-its-factors]
+                          @conclusion-the-product-exists-for-listing |
+                            exists listing2: ScalarSeq; exists m2: Nat;
+                              p = linearProduct(listing2, m2)
+                            [by witness(listing) the-product-exists-for-m]
+                        }
+                      @conclusion-the-product-exists-after-constant |
+                        exists listing2: ScalarSeq; exists m2: Nat; p = linearProduct(listing2, m2)
+                        [by unpacked with-witness-constant]
+                    }
+                  @conclusion-the-product-exists-after-m |
+                    exists listing2: ScalarSeq; exists m2: Nat; p = linearProduct(listing2, m2)
+                    [by unpacked with-witness-m]
+                }
+              @conclusion-p-is-the-product-over-its-roots |
+                exists listing2: ScalarSeq; exists m2: Nat; p = linearProduct(listing2, m2)
+                [by unpacked with-witness-listing]
+            }
+          @p-is-monic-implies-p-is-the-product |
+            isMonicPolynomial(p) ->
+            (exists listing: ScalarSeq; exists m: Nat; p = linearProduct(listing, m))
+            [by discharge given-p-is-monic]
+        }
+      @the-field-is-closed-implies-the-rest |
+        isAlgebraicallyClosed() ->
+        isMonicPolynomial(p) ->
+        (exists listing: ScalarSeq; exists m: Nat; p = linearProduct(listing, m))
+        [by discharge given-the-field-is-closed]
+    }
+  @conclusion |
+    forall p: Poly;
+      isAlgebraicallyClosed() ->
+      isMonicPolynomial(p) ->
+      (exists listing: ScalarSeq; exists m: Nat; p = linearProduct(listing, m))
+    [by generalize generalize-p]
+qed
+
+// A divisor of a polynomial divides every constant multiple of it.
+lemma aDivisorOfAPolynomialDividesItsConstantMultiples:
+  forall constant: Field; forall divisor, q: Poly;
+    dividesPoly(divisor, q) -> dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+proof
+  @generalize-constant |
+    fix constant: Field {
+      @generalize-divisor |
+        fix divisor: Poly {
+          @generalize-q |
+            fix q: Poly {
+              @given-the-divisor-divides |
+                assume dividesPoly(divisor, q) {
+                  @the-divisor-divides-exists |
+                    exists cofactor: Poly; q = mul(cofactor, divisor)
+                    [by hypothesis given-the-divisor-divides]
+                  @with-witness-cofactor |
+                    unpack cofactor: Poly from the-divisor-divides-exists {
+                      @q-is-the-cofactor-times-the-divisor |
+                        q = mul(cofactor, divisor)
+                        [by hypothesis with-witness-cofactor]
+                      @the-constant-moves-inside |
+                        mul(mul(monomial(constant, ZERO_NAT), cofactor), divisor) =
+                          mul(monomial(constant, ZERO_NAT), mul(cofactor, divisor))
+                        [using specialize mulIsAssociative(monomial(constant, ZERO_NAT), cofactor,
+                          divisor)]
+                      @the-multiple-is-a-multiple |
+                        mul(monomial(constant, ZERO_NAT), q) =
+                          mul(mul(monomial(constant, ZERO_NAT), cofactor), divisor)
+                        [using simplify q-is-the-cofactor-times-the-divisor
+                          the-constant-moves-inside]
+                      @conclusion-the-divisor-divides-the-multiple |
+                        dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+                        [by witness(mul(monomial(constant, ZERO_NAT), cofactor))
+                          the-multiple-is-a-multiple]
+                    }
+                  @conclusion-the-divisor-divides-the-multiple-after-unpacking |
+                    dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+                    [by unpacked with-witness-cofactor]
+                }
+              @the-divisor-divides-implies-it-divides-the-multiple |
+                dividesPoly(divisor, q) ->
+                dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+                [by discharge given-the-divisor-divides]
+            }
+          @discharge-q |
+            forall q: Poly;
+              dividesPoly(divisor, q) -> dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+            [by generalize generalize-q]
+        }
+      @discharge-divisor |
+        forall divisor, q: Poly;
+          dividesPoly(divisor, q) -> dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+        [by generalize generalize-divisor]
+    }
+  @conclusion |
+    forall constant: Field; forall divisor, q: Poly;
+      dividesPoly(divisor, q) -> dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q))
+    [by generalize generalize-constant]
+qed
+
+// A divisor of a nonzero constant multiple of a polynomial divides the polynomial: multiply by the
+// reciprocal constant.
+lemma aDivisorOfANonzeroConstantMultipleDividesThePolynomial:
+  forall constant: Field; forall divisor, q: Poly;
+    constant != ZERO_FIELD ->
+    dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) ->
+    dividesPoly(divisor, q)
+proof
+  @the-nonzero-unfolds |
+    forall a: Field; nonzeroField(a) iff a != ZERO_FIELD
+    [by definition nonzeroField]
+  @generalize-constant |
+    fix constant: Field {
+      @generalize-divisor |
+        fix divisor: Poly {
+          @generalize-q |
+            fix q: Poly {
+              @given-the-constant-is-nonzero |
+                assume constant != ZERO_FIELD {
+                  @the-constant-is-nonzero |
+                    constant != ZERO_FIELD
+                    [by hypothesis given-the-constant-is-nonzero]
+                  @the-nonzero-unfolds-at-the-constant |
+                    nonzeroField(constant) iff constant != ZERO_FIELD
+                    [using specialize the-nonzero-unfolds(constant)]
+                  @the-constant-is-a-nonzero-element |
+                    nonzeroField(constant)
+                    [using tautology the-nonzero-unfolds-at-the-constant the-constant-is-nonzero]
+                  @the-reciprocal-times-the-constant |
+                    mulField(recipField(constant), constant) = ONE_FIELD
+                    [using specialize recipMulLeftField(constant) the-constant-is-a-nonzero-element]
+                  @the-constants-multiply |
+                    mul(monomial(recipField(constant), ZERO_NAT), monomial(constant, ZERO_NAT)) =
+                      monomial(mulField(recipField(constant), constant), ZERO_NAT)
+                    [using specialize theProductOfConstantMonomialsIsTheMonomialOfTheProduct(
+                      recipField(constant), constant)]
+                  @the-constants-multiply-to-the-unit |
+                    mul(monomial(recipField(constant), ZERO_NAT), monomial(constant, ZERO_NAT)) =
+                      monomial(ONE_FIELD, ZERO_NAT)
+                    [using simplify the-constants-multiply the-reciprocal-times-the-constant]
+                  @given-the-divisor-divides-the-multiple |
+                    assume dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) {
+                      @the-divisor-divides-the-multiple-exists |
+                        exists cofactor: Poly;
+                          mul(monomial(constant, ZERO_NAT), q) = mul(cofactor, divisor)
+                        [by hypothesis given-the-divisor-divides-the-multiple]
+                      @with-witness-cofactor |
+                        unpack cofactor: Poly from the-divisor-divides-the-multiple-exists {
+                          @the-multiple-is-the-cofactor-times-the-divisor |
+                            mul(monomial(constant, ZERO_NAT), q) = mul(cofactor, divisor)
+                            [by hypothesis with-witness-cofactor]
+                          @the-unit-times-q |
+                            mul(monomial(ONE_FIELD, ZERO_NAT), q) = q
+                            [using specialize theOneMonomialIsTheIdentity(q)]
+                          @the-reciprocal-regroups |
+                            mul(
+                              mul(monomial(recipField(constant), ZERO_NAT),
+                                monomial(constant, ZERO_NAT)), q) =
+                              mul(monomial(recipField(constant), ZERO_NAT),
+                                mul(monomial(constant, ZERO_NAT), q))
+                            [using specialize mulIsAssociative(
+                              monomial(recipField(constant), ZERO_NAT),
+                              monomial(constant, ZERO_NAT), q)]
+                          @the-unit-times-q-flipped |
+                            q = mul(monomial(ONE_FIELD, ZERO_NAT), q)
+                            [by symmetry the-unit-times-q]
+                          @the-unit-is-the-reciprocal-product |
+                            mul(monomial(ONE_FIELD, ZERO_NAT), q) =
+                              mul(
+                                mul(monomial(recipField(constant), ZERO_NAT),
+                                  monomial(constant, ZERO_NAT)), q)
+                            [using simplify the-constants-multiply-to-the-unit]
+                          @q-is-the-reciprocal-times-the-multiple |
+                            q =
+                              mul(monomial(recipField(constant), ZERO_NAT),
+                                mul(monomial(constant, ZERO_NAT), q))
+                            [using chain the-unit-times-q-flipped the-unit-is-the-reciprocal-product
+                              the-reciprocal-regroups]
+                          @the-reciprocal-moves-inside |
+                            mul(mul(monomial(recipField(constant), ZERO_NAT), cofactor), divisor) =
+                              mul(monomial(recipField(constant), ZERO_NAT), mul(cofactor, divisor))
+                            [using specialize mulIsAssociative(
+                              monomial(recipField(constant), ZERO_NAT), cofactor, divisor)]
+                          @q-is-the-reciprocal-times-the-cofactor-product |
+                            q =
+                              mul(monomial(recipField(constant), ZERO_NAT), mul(cofactor, divisor))
+                            [by rewrite the-multiple-is-the-cofactor-times-the-divisor
+                              q-is-the-reciprocal-times-the-multiple]
+                          @q-is-a-multiple-of-the-divisor |
+                            q =
+                              mul(mul(monomial(recipField(constant), ZERO_NAT), cofactor), divisor)
+                            [by rewrite the-reciprocal-moves-inside
+                              q-is-the-reciprocal-times-the-cofactor-product]
+                          @conclusion-the-divisor-divides-q |
+                            dividesPoly(divisor, q)
+                            [by witness(mul(monomial(recipField(constant), ZERO_NAT), cofactor))
+                              q-is-a-multiple-of-the-divisor]
+                        }
+                      @conclusion-the-divisor-divides-q-after-unpacking |
+                        dividesPoly(divisor, q)
+                        [by unpacked with-witness-cofactor]
+                    }
+                  @the-divisor-divides-the-multiple-implies-it-divides-q |
+                    dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) ->
+                    dividesPoly(divisor, q)
+                    [by discharge given-the-divisor-divides-the-multiple]
+                }
+              @the-constant-is-nonzero-implies-the-rest |
+                constant != ZERO_FIELD ->
+                dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) ->
+                dividesPoly(divisor, q)
+                [by discharge given-the-constant-is-nonzero]
+            }
+          @discharge-q |
+            forall q: Poly;
+              constant != ZERO_FIELD ->
+              dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) ->
+              dividesPoly(divisor, q)
+            [by generalize generalize-q]
+        }
+      @discharge-divisor |
+        forall divisor, q: Poly;
+          constant != ZERO_FIELD ->
+          dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) ->
+          dividesPoly(divisor, q)
+        [by generalize generalize-divisor]
+    }
+  @conclusion |
+    forall constant: Field; forall divisor, q: Poly;
+      constant != ZERO_FIELD ->
+      dividesPoly(divisor, mul(monomial(constant, ZERO_NAT), q)) ->
+      dividesPoly(divisor, q)
+    [by generalize generalize-constant]
+qed
+
+// A nonzero constant multiple of a product of linear factors has the same roots with the same
+// multiplicities.
+theorem aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity:
+  forall constant: Field; forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+    constant != ZERO_FIELD ->
+    hasRootMultiplicity(mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+      count(listing, a, n))
+proof
+  @the-multiplicity-unfolds |
+    forall p: Poly; forall root: Field; forall m: Nat;
+      hasRootMultiplicity(p, root, m) iff
+      (dividesPoly(linearPower(m, root), p) and (not dividesPoly(linearPower(succNat(m), root), p)))
+    [by definition hasRootMultiplicity]
+  @generalize-constant |
+    fix constant: Field {
+      @generalize-listing |
+        fix listing: ScalarSeq {
+          @generalize-a |
+            fix a: Field {
+              @generalize-n |
+                fix n: Nat {
+                  @given-the-constant-is-nonzero |
+                    assume constant != ZERO_FIELD {
+                      @the-constant-is-nonzero |
+                        constant != ZERO_FIELD
+                        [by hypothesis given-the-constant-is-nonzero]
+                      @the-product-multiplicity |
+                        hasRootMultiplicity(linearProduct(listing, n), a, count(listing, a, n))
+                        [using specialize theMultiplicityOfALinearProductIsTheCount(listing, a, n)]
+                      @the-product-multiplicity-unfolds |
+                        hasRootMultiplicity(linearProduct(listing, n), a, count(listing, a, n)) iff
+                        (dividesPoly(linearPower(count(listing, a, n), a),
+                           linearProduct(listing, n)) and
+                         (not dividesPoly(linearPower(succNat(count(listing, a, n)), a),
+                            linearProduct(listing, n))))
+                        [using specialize the-multiplicity-unfolds(linearProduct(listing, n), a,
+                          count(listing, a, n))]
+                      @the-power-divides-the-product |
+                        dividesPoly(linearPower(count(listing, a, n), a), linearProduct(listing, n))
+                        [using tautology the-product-multiplicity the-product-multiplicity-unfolds]
+                      @the-next-power-does-not-divide-the-product |
+                        (not dividesPoly(linearPower(succNat(count(listing, a, n)), a),
+                           linearProduct(listing, n)))
+                        [using tautology the-product-multiplicity the-product-multiplicity-unfolds]
+                      @the-power-divides-the-multiple |
+                        dividesPoly(linearPower(count(listing, a, n), a),
+                          mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)))
+                        [using specialize aDivisorOfAPolynomialDividesItsConstantMultiples(constant,
+                          linearPower(count(listing, a, n), a), linearProduct(listing, n))
+                          the-power-divides-the-product]
+                      @the-division-by-the-next-power-descends |
+                        dividesPoly(linearPower(succNat(count(listing, a, n)), a),
+                          mul(monomial(constant, ZERO_NAT), linearProduct(listing, n))) ->
+                        dividesPoly(linearPower(succNat(count(listing, a, n)), a),
+                          linearProduct(listing, n))
+                        [using specialize aDivisorOfANonzeroConstantMultipleDividesThePolynomial(
+                          constant, linearPower(succNat(count(listing, a, n)), a),
+                          linearProduct(listing, n)) the-constant-is-nonzero]
+                      @the-next-power-does-not-divide-the-multiple |
+                        (not dividesPoly(linearPower(succNat(count(listing, a, n)), a),
+                           mul(monomial(constant, ZERO_NAT), linearProduct(listing, n))))
+                        [using tautology the-division-by-the-next-power-descends
+                          the-next-power-does-not-divide-the-product]
+                      @the-multiple-multiplicity-unfolds |
+                        hasRootMultiplicity(
+                          mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+                          count(listing, a, n)) iff
+                        (dividesPoly(linearPower(count(listing, a, n), a),
+                           mul(monomial(constant, ZERO_NAT), linearProduct(listing, n))) and
+                         (not dividesPoly(linearPower(succNat(count(listing, a, n)), a),
+                            mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)))))
+                        [using specialize the-multiplicity-unfolds(
+                          mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+                          count(listing, a, n))]
+                      @conclusion-the-multiple-has-the-count-as-multiplicity |
+                        hasRootMultiplicity(
+                          mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+                          count(listing, a, n))
+                        [using tautology the-multiple-multiplicity-unfolds
+                          the-power-divides-the-multiple
+                          the-next-power-does-not-divide-the-multiple]
+                    }
+                  @the-constant-is-nonzero-implies-the-multiplicity |
+                    constant != ZERO_FIELD ->
+                    hasRootMultiplicity(
+                      mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+                      count(listing, a, n))
+                    [by discharge given-the-constant-is-nonzero]
+                }
+              @discharge-n |
+                forall n: Nat;
+                  constant != ZERO_FIELD ->
+                  hasRootMultiplicity(mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)),
+                    a, count(listing, a, n))
+                [by generalize generalize-n]
+            }
+          @discharge-a |
+            forall a: Field; forall n: Nat;
+              constant != ZERO_FIELD ->
+              hasRootMultiplicity(mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+                count(listing, a, n))
+            [by generalize generalize-a]
+        }
+      @discharge-listing |
+        forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+          constant != ZERO_FIELD ->
+          hasRootMultiplicity(mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+            count(listing, a, n))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall constant: Field; forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+      constant != ZERO_FIELD ->
+      hasRootMultiplicity(mul(monomial(constant, ZERO_NAT), linearProduct(listing, n)), a,
+        count(listing, a, n))
+    [by generalize generalize-constant]
 qed
