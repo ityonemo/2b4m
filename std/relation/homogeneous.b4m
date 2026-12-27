@@ -4,15 +4,23 @@
 // WHY A SEPARATE FILE. `reflexive`, `symmetric` and `transitive` cannot even be STATED about a
 // heterogeneous relation: `relates(binary_relation, a, a)` needs the two sorts to coincide, and
 // in the abstract parent they are distinct opaque sorts. The sameness is not a different KIND of
-// object, though — it is a property of the instance. So this file declares one sort, declares
-// the relation surface over it, and MODELS the parent onto that, with `Left` and `Right` both
+// object, though — it is a property of the instance. So this file takes one sort, builds the
+// relation surface over it, and MODELS the parent onto that, with `Left` and `Right` both
 // mapped to the single sort. The parent's corpus then transfers and the properties become
 // statable. Same move as `std/function-pairs/homogeneous.b4m` makes for functions.
 //
-// WHAT THIS REPLACES. `std/relation.b4m` states the same four properties as `macro` macros
-// over a SINGLE GLOBAL `related(a, b)`, so a proof there cannot quantify over relations or hold
-// two at once. Here each property is a PREDICATE OF A RELATION, so "every equivalence relation
-// has property P" and "these two relations are both transitive" are ordinary statements.
+// A RELATION IS A SET OF PAIRS, AND BOTH ARE IN THE UNIVERSE. The universe holds its own pairs
+// (`std/set/pairing.b4m`), so a pair of elements is an element and a set of pairs is a `Set`.
+// `Pair` is the elements that are pairs and `Relation` the sets whose members are all pairs, each
+// a refinement of a sort that exists rather than a sort of its own. The file assumes nothing:
+// every fact here rests on `pairInjective` and the set axioms.
+//
+// THE REFINEMENTS REACH A CALLER AS GUARDS. A binder `forall binary_relation: Relation` carries
+// `isASetOfPairs(binary_relation)`, and an `exists` over the sort asserts it. A projection is
+// applied only to a `Pair`, so it invents no part for an element that is not a pair.
+//
+// EACH PROPERTY IS A PREDICATE OF A RELATION, so "every equivalence relation has property P" and
+// "these two relations are both transitive" are ordinary statements.
 //
 // THE MODEL SPANS TWO SOURCE THEORIES. A transferred relation proof reaches through `relates`
 // to `holds` and on into `std/pair.b4m`'s projections, so the block maps `std_pair` as well as
@@ -25,6 +33,8 @@
 theory element <<< "std/element.b4m"
 theory std_pair <<< "std/pair.b4m"
 theory relation <<< "std/relation.b4m"
+theory set <<< "std/set.b4m"
+theory pairing <<< "std/set/pairing.b4m"
 
 // -- the single-sorted carrier ----------------------------------------------------------------
 //
@@ -34,32 +44,41 @@ theory relation <<< "std/relation.b4m"
 // real identification, so this is not a coincidence of naming.
 
 sort Element = element.Element
-sort Pair
-sort Relation
+sort Set = set.Set
 
-oper pair(a: Element, b: Element) => Pair
-oper fst(ordered_pair: Pair) => Element
-oper snd(ordered_pair: Pair) => Element
+// The pair of two elements is the universe's own, and membership in a relation is the set's.
 
-axiom fstOfPair: forall a, b: Element; fst(pair(a, b)) = a
+oper pair = pairing.pair
 
-axiom sndOfPair: forall a, b: Element; snd(pair(a, b)) = b
+pred inRelation = set.member
 
-axiom pairExtensionality:
-  forall ordered_pair1, ordered_pair2: Pair;
-    fst(ordered_pair1) = fst(ordered_pair2) ->
-    snd(ordered_pair1) = snd(ordered_pair2) ->
-    ordered_pair1 = ordered_pair2
+fact pairInjective = pairing.pairInjective
+fact extensionality = set.extensionality
 
-pred inRelation(ordered_pair: Pair, binary_relation: Relation)
+// -- the pairs, a part of the universe --------------------------------------------------------
 
-axiom relationExtensionality:
-  forall binary_relation1, binary_relation2: Relation;
-    (forall ordered_pair: Pair;
-       inRelation(ordered_pair, binary_relation1) -> inRelation(ordered_pair, binary_relation2)) ->
-    (forall ordered_pair: Pair;
-       inRelation(ordered_pair, binary_relation2) -> inRelation(ordered_pair, binary_relation1)) ->
-    binary_relation1 = binary_relation2
+pred isAPair(entry: Element) iff
+  (exists first_part: Element; exists second_part: Element; entry = pair(first_part, second_part))
+
+sort Pair = Element where isAPair
+
+// The parts of a pair. Each is the one element that builds the pair with some other part:
+// there is one because the argument is a pair, and only one because a pair determines its parts.
+
+oper fst(ordered_pair: Pair) => Element:
+  exists second_part: Element; ordered_pair = pair(fst(ordered_pair), second_part).
+  existence: aPairHasAFirstPart,
+  uniqueness: theFirstPartOfAPairIsDetermined
+oper snd(ordered_pair: Pair) => Element:
+  exists first_part: Element; ordered_pair = pair(first_part, snd(ordered_pair)).
+  existence: aPairHasASecondPart,
+  uniqueness: theSecondPartOfAPairIsDetermined
+
+// -- the relations, the sets of pairs ---------------------------------------------------------
+
+pred isASetOfPairs(A: Set) iff (forall entry: Element; inRelation(entry, A) -> isAPair(entry))
+
+sort Relation = Set where isASetOfPairs
 
 // The caller surface, defined exactly as the parent defines its own — so the two definition
 // blocks pair arm-for-arm in the model's `<-` discharge.
@@ -82,17 +101,23 @@ pred isAnEquivalence(binary_relation: Relation) iff
 
 // What this file proves:
 
+intheory fstOfPair
+intheory sndOfPair
+intheory pairExtensionality
+intheory relationExtensionality
 intheory aHomogeneousRelationIsDeterminedByWhatItRelates
 intheory anEquivalenceIsReflexiveSymmetricAndTransitive
 intheory anEquivalenceRelatesSymmetricPairsBothWays
 intheory anEquivalenceRelatesEveryElementToItself
 intheory anEquivalenceChainsThroughAMiddleElement
 
+// The pair sort is mapped onto the refinement, so the transfer is relativized to the pairs and
+// `pair` nominates the fact that its value is one.
 model HomogeneousRelationIsARelation {
   std_pair.Left: Element
   std_pair.Right: Element
   std_pair.Pair: Pair
-  std_pair.pair: pair
+  std_pair.pair: pair -| thePairOfTwoElementsIsAPair
   std_pair.fst: fst
   std_pair.snd: snd
   std_pair.fstOfPair <- fstOfPair
@@ -103,6 +128,706 @@ model HomogeneousRelationIsARelation {
   relation.relates <- relates
   relation.relationExtensionality <- relationExtensionality
 }
+
+// -- the pair laws -----------------------------------------------------------------------------
+
+// The pair of two elements is a pair: the two elements are its parts.
+lemma thePairOfTwoElementsIsAPair: forall a, b: Element; isAPair(pair(a, b))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @the-pair-is-itself |
+            pair(a, b) = pair(a, b)
+            [by reflexivity]
+          @a-second-part-exists |
+            exists second_part: Element; pair(a, b) = pair(a, second_part)
+            [by witness(b) the-pair-is-itself]
+          @the-parts-exist |
+            exists first_part: Element; exists second_part: Element;
+              pair(a, b) = pair(first_part, second_part)
+            [by witness(a) a-second-part-exists]
+          @is-a-pair-at-the-pair |
+            isAPair(pair(a, b)) iff
+            (exists first_part: Element; exists second_part: Element;
+               pair(a, b) = pair(first_part, second_part))
+            [using specialize definition(isAPair)(pair(a, b))]
+          @conclusion-the-pair-is-a-pair |
+            isAPair(pair(a, b))
+            [using tautology is-a-pair-at-the-pair the-parts-exist]
+        }
+      @discharge-b |
+        forall b: Element; isAPair(pair(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; isAPair(pair(a, b))
+    [by generalize generalize-a]
+qed
+
+// A pair has parts, which is what being a pair says.
+lemma aPairHasAFirstPart:
+  forall ordered_pair: Pair; exists first_part: Element; exists second_part: Element;
+    ordered_pair = pair(first_part, second_part)
+proof
+  @generalize-pair |
+    fix ordered_pair: Pair {
+      @it-is-a-pair |
+        isAPair(ordered_pair)
+        [by predicate generalize-pair]
+      @is-a-pair-at-the-pair |
+        isAPair(ordered_pair) iff
+        (exists first_part: Element; exists second_part: Element;
+           ordered_pair = pair(first_part, second_part))
+        [using specialize definition(isAPair)(ordered_pair)]
+      @conclusion-the-parts-exist |
+        exists first_part: Element; exists second_part: Element;
+          ordered_pair = pair(first_part, second_part)
+        [using tautology is-a-pair-at-the-pair it-is-a-pair]
+    }
+  @conclusion |
+    forall ordered_pair: Pair; exists first_part: Element; exists second_part: Element;
+      ordered_pair = pair(first_part, second_part)
+    [by generalize generalize-pair]
+qed
+
+// The same, with the second part named first, as the second projection asks.
+lemma aPairHasASecondPart:
+  forall ordered_pair: Pair; exists second_part: Element; exists first_part: Element;
+    ordered_pair = pair(first_part, second_part)
+proof
+  @the-parts-exist-for-every-pair |
+    forall ordered_pair: Pair; exists first_part: Element; exists second_part: Element;
+      ordered_pair = pair(first_part, second_part)
+    [by cite aPairHasAFirstPart]
+  @generalize-pair |
+    fix ordered_pair: Pair {
+      @the-parts-exist |
+        exists first_part: Element; exists second_part: Element;
+          ordered_pair = pair(first_part, second_part)
+        [by apply_at(ordered_pair) the-parts-exist-for-every-pair]
+      @with-first-part-found-first |
+        unpack found_first: Element from the-parts-exist {
+          @a-second-part-exists |
+            exists second_part: Element; ordered_pair = pair(found_first, second_part)
+            [by hypothesis with-first-part-found-first]
+          @with-second-part-found-second |
+            unpack found_second: Element from a-second-part-exists {
+              @the-pair-is-built |
+                ordered_pair = pair(found_first, found_second)
+                [by hypothesis with-second-part-found-second]
+              @a-first-part-exists |
+                exists first_part: Element; ordered_pair = pair(first_part, found_second)
+                [by witness(found_first) the-pair-is-built]
+              @conclusion-the-parts-exist-second-first |
+                exists second_part: Element; exists first_part: Element;
+                  ordered_pair = pair(first_part, second_part)
+                [by witness(found_second) a-first-part-exists]
+            }
+          @conclusion-the-parts-exist-at-found-first |
+            exists second_part: Element; exists first_part: Element;
+              ordered_pair = pair(first_part, second_part)
+            [by unpacked with-second-part-found-second]
+        }
+      @conclusion-the-parts-exist-in-the-other-order |
+        exists second_part: Element; exists first_part: Element;
+          ordered_pair = pair(first_part, second_part)
+        [by unpacked with-first-part-found-first]
+    }
+  @conclusion |
+    forall ordered_pair: Pair; exists second_part: Element; exists first_part: Element;
+      ordered_pair = pair(first_part, second_part)
+    [by generalize generalize-pair]
+qed
+
+// Two first parts of one pair are equal: the two ways of building it agree, and a pair
+// determines its parts.
+lemma theFirstPartOfAPairIsDetermined:
+  forall ordered_pair: Pair; forall first_part: Element; forall other_first_part: Element;
+    (exists second_part: Element; ordered_pair = pair(first_part, second_part)) ->
+    (exists second_part: Element; ordered_pair = pair(other_first_part, second_part)) ->
+    first_part = other_first_part
+proof
+  @generalize-pair |
+    fix ordered_pair: Pair {
+      @generalize-first-part |
+        fix first_part: Element {
+          @generalize-other-first-part |
+            fix other_first_part: Element {
+              @given-a-second-part-exists |
+                assume (exists second_part: Element; ordered_pair = pair(first_part, second_part)) {
+                  @a-second-part-exists |
+                    exists second_part: Element; ordered_pair = pair(first_part, second_part)
+                    [by hypothesis given-a-second-part-exists]
+                  @given-another-second-part-exists |
+                    assume (exists second_part: Element;
+                         ordered_pair = pair(other_first_part, second_part)) {
+                      @another-second-part-exists |
+                        exists second_part: Element;
+                          ordered_pair = pair(other_first_part, second_part)
+                        [by hypothesis given-another-second-part-exists]
+                      @with-second-part-found-second |
+                        unpack found_second: Element from a-second-part-exists {
+                          @the-pair-is-built |
+                            ordered_pair = pair(first_part, found_second)
+                            [by hypothesis with-second-part-found-second]
+                          @with-second-part-other-second |
+                            unpack other_second: Element from another-second-part-exists {
+                              @the-pair-is-built-again |
+                                ordered_pair = pair(other_first_part, other_second)
+                                [by hypothesis with-second-part-other-second]
+                              @the-two-pairs-agree |
+                                pair(first_part, found_second) =
+                                  pair(other_first_part, other_second)
+                                [by rewrite the-pair-is-built the-pair-is-built-again]
+                              @the-parts-agree |
+                                first_part = other_first_part and found_second = other_second
+                                [using specialize pairInjective(first_part, found_second,
+                                  other_first_part, other_second) the-two-pairs-agree]
+                              @conclusion-the-first-parts-agree |
+                                first_part = other_first_part
+                                [by and_lhs the-parts-agree]
+                            }
+                          @conclusion-the-first-parts-agree-at-found-second |
+                            first_part = other_first_part
+                            [by unpacked with-second-part-other-second]
+                        }
+                      @conclusion-the-first-parts-are-equal |
+                        first_part = other_first_part
+                        [by unpacked with-second-part-found-second]
+                    }
+                  @another-second-part-implies-equal |
+                    (exists second_part: Element;
+                       ordered_pair = pair(other_first_part, second_part)) ->
+                    first_part = other_first_part
+                    [by discharge given-another-second-part-exists]
+                }
+              @a-second-part-implies-equal |
+                (exists second_part: Element; ordered_pair = pair(first_part, second_part)) ->
+                (exists second_part: Element; ordered_pair = pair(other_first_part, second_part)) ->
+                first_part = other_first_part
+                [by discharge given-a-second-part-exists]
+            }
+          @discharge-other-first-part |
+            forall other_first_part: Element;
+              (exists second_part: Element; ordered_pair = pair(first_part, second_part)) ->
+              (exists second_part: Element; ordered_pair = pair(other_first_part, second_part)) ->
+              first_part = other_first_part
+            [by generalize generalize-other-first-part]
+        }
+      @discharge-first-part |
+        forall first_part: Element; forall other_first_part: Element;
+          (exists second_part: Element; ordered_pair = pair(first_part, second_part)) ->
+          (exists second_part: Element; ordered_pair = pair(other_first_part, second_part)) ->
+          first_part = other_first_part
+        [by generalize generalize-first-part]
+    }
+  @conclusion |
+    forall ordered_pair: Pair; forall first_part: Element; forall other_first_part: Element;
+      (exists second_part: Element; ordered_pair = pair(first_part, second_part)) ->
+      (exists second_part: Element; ordered_pair = pair(other_first_part, second_part)) ->
+      first_part = other_first_part
+    [by generalize generalize-pair]
+qed
+
+// Two second parts of one pair are equal, likewise.
+lemma theSecondPartOfAPairIsDetermined:
+  forall ordered_pair: Pair; forall second_part: Element; forall other_second_part: Element;
+    (exists first_part: Element; ordered_pair = pair(first_part, second_part)) ->
+    (exists first_part: Element; ordered_pair = pair(first_part, other_second_part)) ->
+    second_part = other_second_part
+proof
+  @generalize-pair |
+    fix ordered_pair: Pair {
+      @generalize-second-part |
+        fix second_part: Element {
+          @generalize-other-second-part |
+            fix other_second_part: Element {
+              @given-a-first-part-exists |
+                assume (exists first_part: Element; ordered_pair = pair(first_part, second_part)) {
+                  @a-first-part-exists |
+                    exists first_part: Element; ordered_pair = pair(first_part, second_part)
+                    [by hypothesis given-a-first-part-exists]
+                  @given-another-first-part-exists |
+                    assume (exists first_part: Element;
+                         ordered_pair = pair(first_part, other_second_part)) {
+                      @another-first-part-exists |
+                        exists first_part: Element;
+                          ordered_pair = pair(first_part, other_second_part)
+                        [by hypothesis given-another-first-part-exists]
+                      @with-first-part-found-first |
+                        unpack found_first: Element from a-first-part-exists {
+                          @the-pair-is-built |
+                            ordered_pair = pair(found_first, second_part)
+                            [by hypothesis with-first-part-found-first]
+                          @with-first-part-other-first |
+                            unpack other_first: Element from another-first-part-exists {
+                              @the-pair-is-built-again |
+                                ordered_pair = pair(other_first, other_second_part)
+                                [by hypothesis with-first-part-other-first]
+                              @the-two-pairs-agree |
+                                pair(found_first, second_part) =
+                                  pair(other_first, other_second_part)
+                                [by rewrite the-pair-is-built the-pair-is-built-again]
+                              @the-parts-agree |
+                                found_first = other_first and second_part = other_second_part
+                                [using specialize pairInjective(found_first, second_part,
+                                  other_first, other_second_part) the-two-pairs-agree]
+                              @conclusion-the-second-parts-agree |
+                                second_part = other_second_part
+                                [by and_rhs the-parts-agree]
+                            }
+                          @conclusion-the-second-parts-agree-at-found-first |
+                            second_part = other_second_part
+                            [by unpacked with-first-part-other-first]
+                        }
+                      @conclusion-the-second-parts-are-equal |
+                        second_part = other_second_part
+                        [by unpacked with-first-part-found-first]
+                    }
+                  @another-first-part-implies-equal |
+                    (exists first_part: Element;
+                       ordered_pair = pair(first_part, other_second_part)) ->
+                    second_part = other_second_part
+                    [by discharge given-another-first-part-exists]
+                }
+              @a-first-part-implies-equal |
+                (exists first_part: Element; ordered_pair = pair(first_part, second_part)) ->
+                (exists first_part: Element; ordered_pair = pair(first_part, other_second_part)) ->
+                second_part = other_second_part
+                [by discharge given-a-first-part-exists]
+            }
+          @discharge-other-second-part |
+            forall other_second_part: Element;
+              (exists first_part: Element; ordered_pair = pair(first_part, second_part)) ->
+              (exists first_part: Element; ordered_pair = pair(first_part, other_second_part)) ->
+              second_part = other_second_part
+            [by generalize generalize-other-second-part]
+        }
+      @discharge-second-part |
+        forall second_part: Element; forall other_second_part: Element;
+          (exists first_part: Element; ordered_pair = pair(first_part, second_part)) ->
+          (exists first_part: Element; ordered_pair = pair(first_part, other_second_part)) ->
+          second_part = other_second_part
+        [by generalize generalize-second-part]
+    }
+  @conclusion |
+    forall ordered_pair: Pair; forall second_part: Element; forall other_second_part: Element;
+      (exists first_part: Element; ordered_pair = pair(first_part, second_part)) ->
+      (exists first_part: Element; ordered_pair = pair(first_part, other_second_part)) ->
+      second_part = other_second_part
+    [by generalize generalize-pair]
+qed
+
+// The first part of `pair(a, b)` is `a`: the projection rebuilds the pair with some second
+// part, and a pair determines its parts.
+theorem fstOfPair: forall a, b: Element; fst(pair(a, b)) = a
+proof
+  @every-pair-is-a-pair |
+    forall a, b: Element; isAPair(pair(a, b))
+    [by cite thePairOfTwoElementsIsAPair]
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @it-is-a-pair |
+            isAPair(pair(a, b))
+            [by apply_at(a, b) every-pair-is-a-pair]
+          @a-second-part-exists |
+            exists second_part: Element; pair(a, b) = pair(fst(pair(a, b)), second_part)
+            [using specialize definition(fst)(pair(a, b)) it-is-a-pair]
+          @with-second-part-found-second |
+            unpack found_second: Element from a-second-part-exists {
+              @the-pair-is-rebuilt |
+                pair(a, b) = pair(fst(pair(a, b)), found_second)
+                [by hypothesis with-second-part-found-second]
+              @the-parts-agree |
+                a = fst(pair(a, b)) and b = found_second
+                [using specialize pairInjective(a, b, fst(pair(a, b)), found_second)
+                  the-pair-is-rebuilt]
+              @the-first-part-flipped |
+                a = fst(pair(a, b))
+                [by and_lhs the-parts-agree]
+              @conclusion-the-first-part-is-a |
+                fst(pair(a, b)) = a
+                [by symmetry the-first-part-flipped]
+            }
+          @conclusion-the-first-part |
+            fst(pair(a, b)) = a
+            [by unpacked with-second-part-found-second]
+        }
+      @discharge-b |
+        forall b: Element; fst(pair(a, b)) = a
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; fst(pair(a, b)) = a
+    [by generalize generalize-a]
+qed
+
+// The second part of `pair(a, b)` is `b`, likewise.
+theorem sndOfPair: forall a, b: Element; snd(pair(a, b)) = b
+proof
+  @every-pair-is-a-pair |
+    forall a, b: Element; isAPair(pair(a, b))
+    [by cite thePairOfTwoElementsIsAPair]
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @it-is-a-pair |
+            isAPair(pair(a, b))
+            [by apply_at(a, b) every-pair-is-a-pair]
+          @a-first-part-exists |
+            exists first_part: Element; pair(a, b) = pair(first_part, snd(pair(a, b)))
+            [using specialize definition(snd)(pair(a, b)) it-is-a-pair]
+          @with-first-part-found-first |
+            unpack found_first: Element from a-first-part-exists {
+              @the-pair-is-rebuilt |
+                pair(a, b) = pair(found_first, snd(pair(a, b)))
+                [by hypothesis with-first-part-found-first]
+              @the-parts-agree |
+                a = found_first and b = snd(pair(a, b))
+                [using specialize pairInjective(a, b, found_first, snd(pair(a, b)))
+                  the-pair-is-rebuilt]
+              @the-second-part-flipped |
+                b = snd(pair(a, b))
+                [by and_rhs the-parts-agree]
+              @conclusion-the-second-part-is-b |
+                snd(pair(a, b)) = b
+                [by symmetry the-second-part-flipped]
+            }
+          @conclusion-the-second-part |
+            snd(pair(a, b)) = b
+            [by unpacked with-first-part-found-first]
+        }
+      @discharge-b |
+        forall b: Element; snd(pair(a, b)) = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; snd(pair(a, b)) = b
+    [by generalize generalize-a]
+qed
+
+// A pair is the pair of its two projections: each projection rebuilds it with some other part,
+// and matching the two rebuildings identifies that other part.
+lemma aPairIsThePairOfItsParts:
+  forall ordered_pair: Pair; ordered_pair = pair(fst(ordered_pair), snd(ordered_pair))
+proof
+  @generalize-pair |
+    fix ordered_pair: Pair {
+      @a-second-part-exists |
+        exists second_part: Element; ordered_pair = pair(fst(ordered_pair), second_part)
+        [using specialize definition(fst)(ordered_pair)]
+      @a-first-part-exists |
+        exists first_part: Element; ordered_pair = pair(first_part, snd(ordered_pair))
+        [using specialize definition(snd)(ordered_pair)]
+      @with-second-part-found-second |
+        unpack found_second: Element from a-second-part-exists {
+          @the-pair-from-its-first-part |
+            ordered_pair = pair(fst(ordered_pair), found_second)
+            [by hypothesis with-second-part-found-second]
+          @with-first-part-found-first |
+            unpack found_first: Element from a-first-part-exists {
+              @the-pair-from-its-second-part |
+                ordered_pair = pair(found_first, snd(ordered_pair))
+                [by hypothesis with-first-part-found-first]
+              @the-two-pairs-agree |
+                pair(fst(ordered_pair), found_second) = pair(found_first, snd(ordered_pair))
+                [by rewrite the-pair-from-its-first-part the-pair-from-its-second-part]
+              @pair-injective |
+                forall a1: Element; forall b1: Element; forall a2: Element; forall b2: Element;
+                  pair(a1, b1) = pair(a2, b2) -> (a1 = a2 and b1 = b2)
+                [by cite pairInjective]
+              @pair-injective-at-the-parts |
+                pair(fst(ordered_pair), found_second) = pair(found_first, snd(ordered_pair)) ->
+                (fst(ordered_pair) = found_first and found_second = snd(ordered_pair))
+                [by apply_at(fst(ordered_pair), found_second, found_first, snd(ordered_pair))
+                  pair-injective]
+              @the-found-second-part-is-the-second-part |
+                found_second = snd(ordered_pair)
+                [using tautology pair-injective-at-the-parts the-two-pairs-agree]
+              @conclusion-the-pair-is-rebuilt |
+                ordered_pair = pair(fst(ordered_pair), snd(ordered_pair))
+                [by rewrite the-found-second-part-is-the-second-part the-pair-from-its-first-part]
+            }
+          @conclusion-the-pair-is-rebuilt-at-found-second |
+            ordered_pair = pair(fst(ordered_pair), snd(ordered_pair))
+            [by unpacked with-first-part-found-first]
+        }
+      @conclusion-the-pair-is-the-pair-of-its-parts |
+        ordered_pair = pair(fst(ordered_pair), snd(ordered_pair))
+        [by unpacked with-second-part-found-second]
+    }
+  @conclusion |
+    forall ordered_pair: Pair; ordered_pair = pair(fst(ordered_pair), snd(ordered_pair))
+    [by generalize generalize-pair]
+qed
+
+// Pairs with equal parts are equal: each is the pair of its parts.
+theorem pairExtensionality:
+  forall ordered_pair1, ordered_pair2: Pair;
+    fst(ordered_pair1) = fst(ordered_pair2) ->
+    snd(ordered_pair1) = snd(ordered_pair2) ->
+    ordered_pair1 = ordered_pair2
+proof
+  @a-pair-is-rebuilt-from-its-parts |
+    forall ordered_pair: Pair; ordered_pair = pair(fst(ordered_pair), snd(ordered_pair))
+    [by cite aPairIsThePairOfItsParts]
+  @generalize-pair1 |
+    fix ordered_pair1: Pair {
+      @generalize-pair2 |
+        fix ordered_pair2: Pair {
+          @given-first-parts-agree |
+            assume fst(ordered_pair1) = fst(ordered_pair2) {
+              @first-parts-agree |
+                fst(ordered_pair1) = fst(ordered_pair2)
+                [by hypothesis given-first-parts-agree]
+              @given-second-parts-agree |
+                assume snd(ordered_pair1) = snd(ordered_pair2) {
+                  @second-parts-agree |
+                    snd(ordered_pair1) = snd(ordered_pair2)
+                    [by hypothesis given-second-parts-agree]
+                  @rebuilt-at-pair1 |
+                    ordered_pair1 = pair(fst(ordered_pair1), snd(ordered_pair1))
+                    [using specialize a-pair-is-rebuilt-from-its-parts(ordered_pair1)]
+                  @rebuilt-at-pair2 |
+                    ordered_pair2 = pair(fst(ordered_pair2), snd(ordered_pair2))
+                    [using specialize a-pair-is-rebuilt-from-its-parts(ordered_pair2)]
+                  @pair1-with-the-first-part-of-pair2 |
+                    ordered_pair1 = pair(fst(ordered_pair2), snd(ordered_pair1))
+                    [by rewrite first-parts-agree rebuilt-at-pair1]
+                  @pair1-with-the-parts-of-pair2 |
+                    ordered_pair1 = pair(fst(ordered_pair2), snd(ordered_pair2))
+                    [by rewrite second-parts-agree pair1-with-the-first-part-of-pair2]
+                  @conclusion-the-pairs-are-equal |
+                    ordered_pair1 = ordered_pair2
+                    [by rewrite rebuilt-at-pair2 pair1-with-the-parts-of-pair2]
+                }
+              @second-parts-agree-implies-equal |
+                snd(ordered_pair1) = snd(ordered_pair2) -> ordered_pair1 = ordered_pair2
+                [by discharge given-second-parts-agree]
+            }
+          @first-parts-agree-implies-equal |
+            fst(ordered_pair1) = fst(ordered_pair2) ->
+            snd(ordered_pair1) = snd(ordered_pair2) ->
+            ordered_pair1 = ordered_pair2
+            [by discharge given-first-parts-agree]
+        }
+      @discharge-pair2 |
+        forall ordered_pair2: Pair;
+          fst(ordered_pair1) = fst(ordered_pair2) ->
+          snd(ordered_pair1) = snd(ordered_pair2) ->
+          ordered_pair1 = ordered_pair2
+        [by generalize generalize-pair2]
+    }
+  @conclusion |
+    forall ordered_pair1, ordered_pair2: Pair;
+      fst(ordered_pair1) = fst(ordered_pair2) ->
+      snd(ordered_pair1) = snd(ordered_pair2) ->
+      ordered_pair1 = ordered_pair2
+    [by generalize generalize-pair1]
+qed
+
+// Every member of a relation is a pair, which is what the sort says.
+lemma aMemberOfARelationIsAPair:
+  forall binary_relation: Relation; forall entry: Element;
+    inRelation(entry, binary_relation) -> isAPair(entry)
+proof
+  @generalize-relation |
+    fix binary_relation: Relation {
+      @it-is-a-set-of-pairs |
+        isASetOfPairs(binary_relation)
+        [by predicate generalize-relation]
+      @set-of-pairs-at-relation |
+        isASetOfPairs(binary_relation) iff
+        (forall entry: Element; inRelation(entry, binary_relation) -> isAPair(entry))
+        [using specialize definition(isASetOfPairs)(binary_relation)]
+      @conclusion-every-member-is-a-pair |
+        forall entry: Element; inRelation(entry, binary_relation) -> isAPair(entry)
+        [using tautology set-of-pairs-at-relation it-is-a-set-of-pairs]
+    }
+  @conclusion |
+    forall binary_relation: Relation; forall entry: Element;
+      inRelation(entry, binary_relation) -> isAPair(entry)
+    [by generalize generalize-relation]
+qed
+
+// An inclusion stated over the pairs holds over every element, since a member of a relation is
+// a pair.
+lemma aRelationInsideAnotherOnPairsIsInsideIt:
+  forall binary_relation1, binary_relation2: Relation;
+    (forall ordered_pair: Pair;
+       inRelation(ordered_pair, binary_relation1) -> inRelation(ordered_pair, binary_relation2)) ->
+    (forall entry: Element;
+       inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2))
+proof
+  @a-member-of-a-relation-is-a-pair |
+    forall binary_relation: Relation; forall entry: Element;
+      inRelation(entry, binary_relation) -> isAPair(entry)
+    [by cite aMemberOfARelationIsAPair]
+  @generalize-relation1 |
+    fix binary_relation1: Relation {
+      @generalize-relation2 |
+        fix binary_relation2: Relation {
+          @given-inside-on-pairs |
+            assume (forall ordered_pair: Pair;
+                 inRelation(ordered_pair, binary_relation1) ->
+                 inRelation(ordered_pair, binary_relation2)) {
+              @inside-on-pairs |
+                forall ordered_pair: Pair;
+                  inRelation(ordered_pair, binary_relation1) ->
+                  inRelation(ordered_pair, binary_relation2)
+                [by hypothesis given-inside-on-pairs]
+              @generalize-entry |
+                fix entry: Element {
+                  @given-entry-is-in-relation1 |
+                    assume inRelation(entry, binary_relation1) {
+                      @entry-is-in-relation1 |
+                        inRelation(entry, binary_relation1)
+                        [by hypothesis given-entry-is-in-relation1]
+                      @entry-is-a-pair |
+                        isAPair(entry)
+                        [using specialize a-member-of-a-relation-is-a-pair(binary_relation1, entry)
+                          entry-is-in-relation1]
+                      @conclusion-entry-is-in-relation2 |
+                        inRelation(entry, binary_relation2)
+                        [using specialize inside-on-pairs(entry) entry-is-in-relation1]
+                    }
+                  @conclusion-in-relation1-implies-in-relation2 |
+                    inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2)
+                    [by discharge given-entry-is-in-relation1]
+                }
+              @conclusion-inside-on-every-element |
+                forall entry: Element;
+                  inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2)
+                [by generalize generalize-entry]
+            }
+          @inside-on-pairs-implies-inside |
+            (forall ordered_pair: Pair;
+               inRelation(ordered_pair, binary_relation1) ->
+               inRelation(ordered_pair, binary_relation2)) ->
+            (forall entry: Element;
+               inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2))
+            [by discharge given-inside-on-pairs]
+        }
+      @discharge-relation2 |
+        forall binary_relation2: Relation;
+          (forall ordered_pair: Pair;
+             inRelation(ordered_pair, binary_relation1) ->
+             inRelation(ordered_pair, binary_relation2)) ->
+          (forall entry: Element;
+             inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2))
+        [by generalize generalize-relation2]
+    }
+  @conclusion |
+    forall binary_relation1, binary_relation2: Relation;
+      (forall ordered_pair: Pair;
+         inRelation(ordered_pair, binary_relation1) ->
+         inRelation(ordered_pair, binary_relation2)) ->
+      (forall entry: Element;
+         inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2))
+    [by generalize generalize-relation1]
+qed
+
+// Relations with the same pairs are equal: the inclusions over pairs are inclusions over every
+// element, and sets with the same members are equal.
+theorem relationExtensionality:
+  forall binary_relation1, binary_relation2: Relation;
+    (forall ordered_pair: Pair;
+       inRelation(ordered_pair, binary_relation1) -> inRelation(ordered_pair, binary_relation2)) ->
+    (forall ordered_pair: Pair;
+       inRelation(ordered_pair, binary_relation2) -> inRelation(ordered_pair, binary_relation1)) ->
+    binary_relation1 = binary_relation2
+proof
+  @inside-on-pairs-is-inside |
+    forall binary_relation1, binary_relation2: Relation;
+      (forall ordered_pair: Pair;
+         inRelation(ordered_pair, binary_relation1) ->
+         inRelation(ordered_pair, binary_relation2)) ->
+      (forall entry: Element;
+         inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2))
+    [by cite aRelationInsideAnotherOnPairsIsInsideIt]
+  @generalize-relation1 |
+    fix binary_relation1: Relation {
+      @generalize-relation2 |
+        fix binary_relation2: Relation {
+          @given-forward-on-pairs |
+            assume (forall ordered_pair: Pair;
+                 inRelation(ordered_pair, binary_relation1) ->
+                 inRelation(ordered_pair, binary_relation2)) {
+              @forward-on-pairs |
+                forall ordered_pair: Pair;
+                  inRelation(ordered_pair, binary_relation1) ->
+                  inRelation(ordered_pair, binary_relation2)
+                [by hypothesis given-forward-on-pairs]
+              @the-forward-inclusion |
+                forall entry: Element;
+                  inRelation(entry, binary_relation1) -> inRelation(entry, binary_relation2)
+                [using specialize inside-on-pairs-is-inside(binary_relation1, binary_relation2)
+                  forward-on-pairs]
+              @given-backward-on-pairs |
+                assume (forall ordered_pair: Pair;
+                     inRelation(ordered_pair, binary_relation2) ->
+                     inRelation(ordered_pair, binary_relation1)) {
+                  @backward-on-pairs |
+                    forall ordered_pair: Pair;
+                      inRelation(ordered_pair, binary_relation2) ->
+                      inRelation(ordered_pair, binary_relation1)
+                    [by hypothesis given-backward-on-pairs]
+                  @the-backward-inclusion |
+                    forall entry: Element;
+                      inRelation(entry, binary_relation2) -> inRelation(entry, binary_relation1)
+                    [using specialize inside-on-pairs-is-inside(binary_relation2, binary_relation1)
+                      backward-on-pairs]
+                  @conclusion-the-relations-are-equal |
+                    binary_relation1 = binary_relation2
+                    [using specialize extensionality(binary_relation1, binary_relation2)
+                      the-forward-inclusion the-backward-inclusion]
+                }
+              @backward-on-pairs-implies-equal |
+                (forall ordered_pair: Pair;
+                   inRelation(ordered_pair, binary_relation2) ->
+                   inRelation(ordered_pair, binary_relation1)) ->
+                binary_relation1 = binary_relation2
+                [by discharge given-backward-on-pairs]
+            }
+          @forward-on-pairs-implies-equal |
+            (forall ordered_pair: Pair;
+               inRelation(ordered_pair, binary_relation1) ->
+               inRelation(ordered_pair, binary_relation2)) ->
+            (forall ordered_pair: Pair;
+               inRelation(ordered_pair, binary_relation2) ->
+               inRelation(ordered_pair, binary_relation1)) ->
+            binary_relation1 = binary_relation2
+            [by discharge given-forward-on-pairs]
+        }
+      @discharge-relation2 |
+        forall binary_relation2: Relation;
+          (forall ordered_pair: Pair;
+             inRelation(ordered_pair, binary_relation1) ->
+             inRelation(ordered_pair, binary_relation2)) ->
+          (forall ordered_pair: Pair;
+             inRelation(ordered_pair, binary_relation2) ->
+             inRelation(ordered_pair, binary_relation1)) ->
+          binary_relation1 = binary_relation2
+        [by generalize generalize-relation2]
+    }
+  @conclusion |
+    forall binary_relation1, binary_relation2: Relation;
+      (forall ordered_pair: Pair;
+         inRelation(ordered_pair, binary_relation1) ->
+         inRelation(ordered_pair, binary_relation2)) ->
+      (forall ordered_pair: Pair;
+         inRelation(ordered_pair, binary_relation2) ->
+         inRelation(ordered_pair, binary_relation1)) ->
+      binary_relation1 = binary_relation2
+    [by generalize generalize-relation1]
+qed
+
+// -- the transfer -----------------------------------------------------------------------------
 
 // THE TRANSFER, and the evidence the model earns its keep: the parent's extensionality result
 // arrives over the single-sorted carrier with no restatement.
