@@ -1,0 +1,2061 @@
+// std/field/polynomial/cyclotomic/divisor.b4m — Xⁿ − 1 is the product of the cyclotomic
+// polynomials of the divisors of n.
+//
+// For a primitive n-th root `root`, the cyclotomic polynomial of a divisor d of n is
+// `cyclotomicProduct(root^(n/d), d, d)`: root^(n/d) is a primitive d-th root, so the product of
+// X − (root^(n/d))^j over the j <= d coprime to d is its cyclotomic polynomial. The proof splits the
+// factors X − root^j, 1 <= j <= n, of Xⁿ − 1 by the denominator n / gcd(j, n) of j / n: the factors
+// whose denominator is d form `fibreProduct(n, root, n, d)`, and `divisorFibreProduct(m, root, n, k)`
+// multiplies those fibre products over the divisors d <= m of n. Each j <= k lies in exactly one
+// fibre, so the product over all the divisors regroups the factors at 1, ..., k one at a time; and
+// the fibre of d is the factors at the multiples of n / d, which are the factors of the d-th
+// cyclotomic polynomial at the powers of root^(n/d).
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field_power <<< "std/field/power.b4m"
+theory cyclotomic <<< "std/field/polynomial/cyclotomic.b4m"
+theory power_minus_one <<< "std/field/polynomial/cyclotomic/power-minus-one.b4m"
+theory divisors <<< "std/integer/divisors.b4m"
+theory totient <<< "std/integer/totient.b4m"
+theory roots <<< "std/field/polynomial/roots.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ONE_FIELD = field_poly.ONE_FIELD
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper monomial = field_poly.monomial
+oper mul = field_poly.mul
+oper power = field_poly.power
+oper addNat = peano.add
+oper mulNat = peano.mul
+oper succNat = peano.succ
+oper prevNat = peano.prev
+oper divNat = peano.div
+oper linearPower = roots.linearPower
+oper cyclotomicProduct = cyclotomic.cyclotomicProduct
+oper divisorIndicator = divisors.divisorIndicator
+oper fibreIndicator = divisors.fibreIndicator
+oper fibreStep = divisors.fibreStep
+oper coprimeIndicator = totient.coprimeIndicator
+
+macro dividesNat(d, n) = peano.divides(d, n)
+macro linear(root) = field_poly.linear(root)
+macro powerMinusOne(n) = power_minus_one.powerMinusOne(n)
+
+pred isAPrimitiveRoot = power_minus_one.isAPrimitiveRoot
+pred lessThanNat = peano.lessThan
+
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot = power_minus_one.thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot
+fact theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor = power_minus_one.theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor
+fact theFibreStepOverAllTheDivisorsIsOne = divisors.theFibreStepOverAllTheDivisorsIsOne
+fact mulIsCommutative = field_poly.mulIsCommutative
+fact theFibreStepAtTheSuccessorAddsTheTerm = divisors.theFibreStepAtTheSuccessorAddsTheTerm
+fact aDivisionDeterminesTheRemainder = peano.aDivisionDeterminesTheRemainder
+fact divModProperty = peano.divModProperty
+fact zeroOrPositiveNat = peano.zeroOrPositive
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact addZeroRightNat = peano.addZeroRight
+
+oper modNat = peano.mod
+
+fact dividesMulNat = peano.dividesMul
+fact dividesReflNat = peano.dividesRefl
+fact lessOrEqualReflNat = peano.lessOrEqualRefl
+fact mulSuccRightNat = peano.mulSuccRight
+fact addSuccRightNat = peano.addSuccRight
+fact addIsCommutativeNat = peano.addIsCommutative
+fact mulOneLeftNat = peano.mulOneLeft
+fact powerAtNaturalMul = field_power.powerAtNaturalMul
+fact aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor = cyclotomic.aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor
+
+oper cyclotomicFactor = cyclotomic.cyclotomicFactor
+
+fact addZeroLeftNat = peano.addZeroLeft
+fact addSuccLeftNat = peano.addSuccLeft
+fact aNatIsAtMostItsSuccessorNat = peano.aNatIsAtMostItsSuccessor
+fact lessOrEqualTransitiveNat = peano.lessOrEqualTransitive
+
+pred lessOrEqualNat = peano.lessOrEqual
+
+fact mulIsCommutativeNat = peano.mulIsCommutative
+fact mulZeroRightNat = peano.mulZeroRight
+fact theFibreIndicatorIsZeroAtANonMultiple = divisors.theFibreIndicatorIsZeroAtANonMultiple
+fact theFibreIndicatorAtAMultipleIsTheCoprimeIndicator = divisors.theFibreIndicatorAtAMultipleIsTheCoprimeIndicator
+fact anOffsetInsideABlockIsNotAMultiple = divisors.anOffsetInsideABlockIsNotAMultiple
+fact mulZeroLeftNat = peano.mulZeroLeft
+fact aLinearPowerAtZeroIsTheUnit = roots.aLinearPowerAtZeroIsTheUnit
+fact aLinearPowerAtOneIsTheLinearFactor = roots.aLinearPowerAtOneIsTheLinearFactor
+fact aLinearPowerOfASumIsTheProductOfTheLinearPowers = roots.aLinearPowerOfASumIsTheProductOfTheLinearPowers
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact aDivisorIndicatorIsOneAtADivisor = divisors.aDivisorIndicatorIsOneAtADivisor
+fact aDivisorIndicatorIsZeroAtANonDivisor = divisors.aDivisorIndicatorIsZeroAtANonDivisor
+
+// The factor at the exponent j in the fibre of d: the linear factor X − root^j raised to the power
+// [d | n] · [n / gcd(j, n) = d], the product of the two indicators.
+
+oper fibreFactor(j: Nat, root: Field, n: Nat, d: Nat) => Poly =
+  linearPower(mulNat(divisorIndicator(d, n), fibreIndicator(j, n, d)), power(root, j))
+
+// The product of the fibre factors at the exponents 1, ..., k.
+
+oper fibreProduct(k: Nat, root: Field, n: Nat, d: Nat) => Poly:
+  fibreProduct(ZERO_NAT, root, n, d) = monomial(ONE_FIELD, ZERO_NAT);
+  fibreProduct(k, root, n, d) =
+      mul(fibreFactor(k, root, n, d), fibreProduct(prevNat(k), root, n, d))
+    when k != ZERO_NAT.
+  termination(peano): _, {fibreProductIsGrounded, fibreProductGrounded}
+
+// The fibre products up to k multiplied over the divisors d <= m of n.
+
+oper divisorFibreProduct(m: Nat, root: Field, n: Nat, k: Nat) => Poly:
+  divisorFibreProduct(ZERO_NAT, root, n, k) = monomial(ONE_FIELD, ZERO_NAT);
+  divisorFibreProduct(m, root, n, k) =
+      mul(fibreProduct(k, root, n, m), divisorFibreProduct(prevNat(m), root, n, k))
+    when m != ZERO_NAT.
+  termination(peano): _, {divisorFibreProductIsGrounded, divisorFibreProductGrounded}
+
+// The cyclotomic polynomial of d, taken at the d-th root root^(n/d), over the exponents up to
+// [d | n] · d: a bound of d for a divisor d of n and of 0 otherwise, so that the product over the
+// numbers up to m multiplies the cyclotomic polynomials of the divisors of n alone.
+
+oper cyclotomicTerm(d: Nat, root: Field, n: Nat) => Poly requires d != ZERO_NAT:
+  cyclotomicTerm(d, root, n) =
+      cyclotomicProduct(power(root, divNat(n, d)), d, mulNat(divisorIndicator(d, n), d)).
+
+// The product of the cyclotomic polynomials of the divisors d <= m of n.
+
+oper divisorCyclotomicProduct(m: Nat, root: Field, n: Nat) => Poly:
+  divisorCyclotomicProduct(ZERO_NAT, root, n) = monomial(ONE_FIELD, ZERO_NAT);
+  divisorCyclotomicProduct(m, root, n) =
+      mul(cyclotomicTerm(m, root, n), divisorCyclotomicProduct(prevNat(m), root, n))
+    when m != ZERO_NAT.
+  termination(peano): _, {divisorCyclotomicProductIsGrounded, divisorCyclotomicProductGrounded}
+
+// What this file proves:
+
+intheory theCyclotomicPolynomialsOfTheDivisorsMultiplyToThePowerMinusOne
+
+// The descent by one reaches zero, for each recursion.
+lemma fibreProductIsGrounded:
+  forall k: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+    k != ZERO_NAT -> fibreProductGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      fibreProductGrounded(k) iff (fibreProductGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition fibreProductGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> fibreProductGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => fibreProductGrounded(index))) the-generated-clause]
+  @generalize-k |
+    fix k: Nat {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-d |
+                fix d: Nat {
+                  @conclusion-grounded-at-k |
+                    k != ZERO_NAT -> fibreProductGrounded(k)
+                    [using specialize grounded(k)]
+                }
+              @discharge-d |
+                forall d: Nat; k != ZERO_NAT -> fibreProductGrounded(k)
+                [by generalize generalize-d]
+            }
+          @discharge-n |
+            forall n: Nat; forall d: Nat; k != ZERO_NAT -> fibreProductGrounded(k)
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; forall d: Nat; k != ZERO_NAT -> fibreProductGrounded(k)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall k: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      k != ZERO_NAT -> fibreProductGrounded(k)
+    [by generalize generalize-k]
+qed
+
+lemma divisorFibreProductIsGrounded:
+  forall m: Nat; forall root: Field; forall n: Nat; forall k: Nat;
+    m != ZERO_NAT -> divisorFibreProductGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      divisorFibreProductGrounded(m) iff
+      (divisorFibreProductGrounded(prevNat(m)) or prevNat(m) = ZERO_NAT)
+    [by definition divisorFibreProductGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> divisorFibreProductGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => divisorFibreProductGrounded(index))) the-generated-clause]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @conclusion-grounded-at-m |
+                    m != ZERO_NAT -> divisorFibreProductGrounded(m)
+                    [using specialize grounded(m)]
+                }
+              @discharge-k |
+                forall k: Nat; m != ZERO_NAT -> divisorFibreProductGrounded(m)
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n: Nat; forall k: Nat; m != ZERO_NAT -> divisorFibreProductGrounded(m)
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; forall k: Nat;
+          m != ZERO_NAT -> divisorFibreProductGrounded(m)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall m: Nat; forall root: Field; forall n: Nat; forall k: Nat;
+      m != ZERO_NAT -> divisorFibreProductGrounded(m)
+    [by generalize generalize-m]
+qed
+
+lemma divisorCyclotomicProductIsGrounded:
+  forall m: Nat; forall root: Field; forall n: Nat;
+    m != ZERO_NAT -> divisorCyclotomicProductGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      divisorCyclotomicProductGrounded(m) iff
+      (divisorCyclotomicProductGrounded(prevNat(m)) or prevNat(m) = ZERO_NAT)
+    [by definition divisorCyclotomicProductGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> divisorCyclotomicProductGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => divisorCyclotomicProductGrounded(index))) the-generated-clause]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @conclusion-grounded-at-m |
+                m != ZERO_NAT -> divisorCyclotomicProductGrounded(m)
+                [using specialize grounded(m)]
+            }
+          @discharge-n |
+            forall n: Nat; m != ZERO_NAT -> divisorCyclotomicProductGrounded(m)
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; m != ZERO_NAT -> divisorCyclotomicProductGrounded(m)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall m: Nat; forall root: Field; forall n: Nat;
+      m != ZERO_NAT -> divisorCyclotomicProductGrounded(m)
+    [by generalize generalize-m]
+qed
+
+// The recursion arm, read at the successor.
+lemma fibreProductAtTheSuccessorMultipliesByTheNextFibreFactor:
+  forall k: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+    fibreProduct(succNat(k), root, n, d) =
+      mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+proof
+  @the-clause |
+    forall k: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      k != ZERO_NAT ->
+      fibreProduct(k, root, n, d) =
+        mul(fibreFactor(k, root, n, d), fibreProduct(prevNat(k), root, n, d))
+    [by definition(1) fibreProduct]
+  @generalize-k |
+    fix k: Nat {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-d |
+                fix d: Nat {
+                  @the-successor-is-nonzero |
+                    succNat(k) != ZERO_NAT
+                    [using specialize succNotZeroNat(k)]
+                  @the-predecessor-of-the-successor |
+                    prevNat(succNat(k)) = k
+                    [using specialize prevOfSuccIsIdentityNat(k)]
+                  @the-recursion-arm |
+                    fibreProduct(succNat(k), root, n, d) =
+                      mul(fibreFactor(succNat(k), root, n, d),
+                        fibreProduct(prevNat(succNat(k)), root, n, d))
+                    [using specialize the-clause(succNat(k), root, n, d) the-successor-is-nonzero]
+                  @conclusion-the-clause-at-the-successor |
+                    fibreProduct(succNat(k), root, n, d) =
+                      mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+                    [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+                }
+              @discharge-d |
+                forall d: Nat;
+                  fibreProduct(succNat(k), root, n, d) =
+                    mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+                [by generalize generalize-d]
+            }
+          @discharge-n |
+            forall n: Nat; forall d: Nat;
+              fibreProduct(succNat(k), root, n, d) =
+                mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; forall d: Nat;
+          fibreProduct(succNat(k), root, n, d) =
+            mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall k: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      fibreProduct(succNat(k), root, n, d) =
+        mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+    [by generalize generalize-k]
+qed
+
+// The recursion arm, read at the successor.
+lemma divisorFibreProductAtTheSuccessorMultipliesByTheNextFibreProduct:
+  forall m: Nat; forall root: Field; forall n: Nat; forall k: Nat;
+    divisorFibreProduct(succNat(m), root, n, k) =
+      mul(fibreProduct(k, root, n, succNat(m)), divisorFibreProduct(m, root, n, k))
+proof
+  @the-clause |
+    forall m: Nat; forall root: Field; forall n: Nat; forall k: Nat;
+      m != ZERO_NAT ->
+      divisorFibreProduct(m, root, n, k) =
+        mul(fibreProduct(k, root, n, m), divisorFibreProduct(prevNat(m), root, n, k))
+    [by definition(1) divisorFibreProduct]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @the-successor-is-nonzero |
+                    succNat(m) != ZERO_NAT
+                    [using specialize succNotZeroNat(m)]
+                  @the-predecessor-of-the-successor |
+                    prevNat(succNat(m)) = m
+                    [using specialize prevOfSuccIsIdentityNat(m)]
+                  @the-recursion-arm |
+                    divisorFibreProduct(succNat(m), root, n, k) =
+                      mul(fibreProduct(k, root, n, succNat(m)),
+                        divisorFibreProduct(prevNat(succNat(m)), root, n, k))
+                    [using specialize the-clause(succNat(m), root, n, k) the-successor-is-nonzero]
+                  @conclusion-the-clause-at-the-successor |
+                    divisorFibreProduct(succNat(m), root, n, k) =
+                      mul(fibreProduct(k, root, n, succNat(m)), divisorFibreProduct(m, root, n, k))
+                    [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  divisorFibreProduct(succNat(m), root, n, k) =
+                    mul(fibreProduct(k, root, n, succNat(m)), divisorFibreProduct(m, root, n, k))
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n: Nat; forall k: Nat;
+              divisorFibreProduct(succNat(m), root, n, k) =
+                mul(fibreProduct(k, root, n, succNat(m)), divisorFibreProduct(m, root, n, k))
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat; forall k: Nat;
+          divisorFibreProduct(succNat(m), root, n, k) =
+            mul(fibreProduct(k, root, n, succNat(m)), divisorFibreProduct(m, root, n, k))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall m: Nat; forall root: Field; forall n: Nat; forall k: Nat;
+      divisorFibreProduct(succNat(m), root, n, k) =
+        mul(fibreProduct(k, root, n, succNat(m)), divisorFibreProduct(m, root, n, k))
+    [by generalize generalize-m]
+qed
+
+// The recursion arm, read at the successor.
+lemma divisorCyclotomicProductAtTheSuccessorMultipliesByTheNextTerm:
+  forall m: Nat; forall root: Field; forall n: Nat;
+    divisorCyclotomicProduct(succNat(m), root, n) =
+      mul(cyclotomicTerm(succNat(m), root, n), divisorCyclotomicProduct(m, root, n))
+proof
+  @the-clause |
+    forall m: Nat; forall root: Field; forall n: Nat;
+      m != ZERO_NAT ->
+      divisorCyclotomicProduct(m, root, n) =
+        mul(cyclotomicTerm(m, root, n), divisorCyclotomicProduct(prevNat(m), root, n))
+    [by definition(1) divisorCyclotomicProduct]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-root |
+        fix root: Field {
+          @generalize-n |
+            fix n: Nat {
+              @the-successor-is-nonzero |
+                succNat(m) != ZERO_NAT
+                [using specialize succNotZeroNat(m)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(m)) = m
+                [using specialize prevOfSuccIsIdentityNat(m)]
+              @the-recursion-arm |
+                divisorCyclotomicProduct(succNat(m), root, n) =
+                  mul(cyclotomicTerm(succNat(m), root, n),
+                    divisorCyclotomicProduct(prevNat(succNat(m)), root, n))
+                [using specialize the-clause(succNat(m), root, n) the-successor-is-nonzero]
+              @conclusion-the-clause-at-the-successor |
+                divisorCyclotomicProduct(succNat(m), root, n) =
+                  mul(cyclotomicTerm(succNat(m), root, n), divisorCyclotomicProduct(m, root, n))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-n |
+            forall n: Nat;
+              divisorCyclotomicProduct(succNat(m), root, n) =
+                mul(cyclotomicTerm(succNat(m), root, n), divisorCyclotomicProduct(m, root, n))
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Field; forall n: Nat;
+          divisorCyclotomicProduct(succNat(m), root, n) =
+            mul(cyclotomicTerm(succNat(m), root, n), divisorCyclotomicProduct(m, root, n))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall m: Nat; forall root: Field; forall n: Nat;
+      divisorCyclotomicProduct(succNat(m), root, n) =
+        mul(cyclotomicTerm(succNat(m), root, n), divisorCyclotomicProduct(m, root, n))
+    [by generalize generalize-m]
+qed
+
+// At a number that does not divide n the divisor indicator is zero, so every fibre factor is the
+// unit and so is every fibre product.
+lemma theFibreProductOfANonDivisorIsTheUnit:
+  forall root: Field; forall n: Nat; forall d: Nat;
+    (not dividesNat(d, n)) ->
+    forall k: Nat; fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+proof
+  @the-clause-at-zero |
+    forall root: Field; forall n: Nat; forall d: Nat;
+      fibreProduct(ZERO_NAT, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) fibreProduct]
+  @the-factor-clause |
+    forall j: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      fibreFactor(j, root, n, d) =
+        linearPower(mulNat(divisorIndicator(d, n), fibreIndicator(j, n, d)), power(root, j))
+    [by definition fibreFactor]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @given-d-is-not-a-divisor |
+                assume not dividesNat(d, n) {
+                  @d-is-not-a-divisor |
+                    not dividesNat(d, n)
+                    [by hypothesis given-d-is-not-a-divisor]
+                  @the-indicator-is-zero |
+                    divisorIndicator(d, n) = ZERO_NAT
+                    [using specialize aDivisorIndicatorIsZeroAtANonDivisor(d, n) d-is-not-a-divisor]
+                  @base-case |
+                    fibreProduct(ZERO_NAT, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using specialize the-clause-at-zero(root, n, d)]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT) {
+                          @inductive-hypothesis |
+                            fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                            [by hypothesis given-inductive-hypothesis]
+                          @the-product-at-the-successor |
+                            fibreProduct(succNat(k), root, n, d) =
+                              mul(fibreFactor(succNat(k), root, n, d), fibreProduct(k, root, n, d))
+                            [using specialize fibreProductAtTheSuccessorMultipliesByTheNextFibreFactor(
+                              k, root, n, d)]
+                          @the-factor-here |
+                            fibreFactor(succNat(k), root, n, d) =
+                              linearPower(
+                                mulNat(divisorIndicator(d, n), fibreIndicator(succNat(k), n, d)),
+                                power(root, succNat(k)))
+                            [using specialize the-factor-clause(succNat(k), root, n, d)]
+                          @the-exponent-vanishes |
+                            mulNat(ZERO_NAT, fibreIndicator(succNat(k), n, d)) = ZERO_NAT
+                            [using specialize mulZeroLeftNat(fibreIndicator(succNat(k), n, d))]
+                          @the-power-at-zero |
+                            linearPower(ZERO_NAT, power(root, succNat(k))) =
+                              monomial(ONE_FIELD, ZERO_NAT)
+                            [using specialize aLinearPowerAtZeroIsTheUnit(power(root, succNat(k)))]
+                          @the-factor-is-the-unit |
+                            fibreFactor(succNat(k), root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                            [using simplify the-factor-here the-indicator-is-zero
+                              the-exponent-vanishes the-power-at-zero]
+                          @the-unit-is-the-identity |
+                            mul(monomial(ONE_FIELD, ZERO_NAT), monomial(ONE_FIELD, ZERO_NAT)) =
+                              monomial(ONE_FIELD, ZERO_NAT)
+                            [using specialize theOneMonomialIsTheIdentity(
+                              monomial(ONE_FIELD, ZERO_NAT))]
+                          @conclusion-the-product-at-the-successor-is-the-unit |
+                            fibreProduct(succNat(k), root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                            [using simplify the-product-at-the-successor the-factor-is-the-unit
+                              inductive-hypothesis the-unit-is-the-identity]
+                        }
+                      @induction-step-at-k |
+                        fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT) ->
+                        fibreProduct(succNat(k), root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT) ->
+                      fibreProduct(succNat(k), root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                    [by generalize induction-step]
+                  @conclusion-every-fibre-product-is-the-unit |
+                    forall k: Nat; fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using instantiation peano.induction(
+                      (fun k: Nat => fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)))
+                      base-case induction-step-for-all-k]
+                }
+              @d-is-not-a-divisor-implies-every-fibre-product-is-the-unit |
+                (not dividesNat(d, n)) ->
+                forall k: Nat; fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                [by discharge given-d-is-not-a-divisor]
+            }
+          @discharge-d |
+            forall d: Nat;
+              (not dividesNat(d, n)) ->
+              forall k: Nat; fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+            [by generalize generalize-d]
+        }
+      @discharge-n |
+        forall n: Nat; forall d: Nat;
+          (not dividesNat(d, n)) ->
+          forall k: Nat; fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall d: Nat;
+      (not dividesNat(d, n)) ->
+      forall k: Nat; fibreProduct(k, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+    [by generalize generalize-root]
+qed
+
+// A number divides its multiples.
+lemma aNumberDividesItsMultiples: forall c: Nat; forall d: Nat; dividesNat(d, mulNat(c, d))
+proof
+  @generalize-c |
+    fix c: Nat {
+      @generalize-d |
+        fix d: Nat {
+          @the-product-commutes |
+            mulNat(c, d) = mulNat(d, c)
+            [using specialize mulIsCommutativeNat(c, d)]
+          @conclusion-d-divides-the-multiple |
+            dividesNat(d, mulNat(c, d))
+            [by witness(c) the-product-commutes]
+        }
+      @discharge-d |
+        forall d: Nat; dividesNat(d, mulNat(c, d))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall c: Nat; forall d: Nat; dividesNat(d, mulNat(c, d))
+    [by generalize generalize-c]
+qed
+
+// Past a position that is not a multiple of the block size the fibre product is unchanged: the
+// fibre factor there is the unit.
+lemma theFibreProductAtANonMultipleSuccessorIsUnchanged:
+  forall root: Field; forall c0: Nat; forall d: Nat; forall j: Nat;
+    d != ZERO_NAT ->
+    (not dividesNat(succNat(c0), succNat(j))) ->
+    fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+      fibreProduct(j, root, mulNat(succNat(c0), d), d)
+proof
+  @the-factor-clause |
+    forall j: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      fibreFactor(j, root, n, d) =
+        linearPower(mulNat(divisorIndicator(d, n), fibreIndicator(j, n, d)), power(root, j))
+    [by definition fibreFactor]
+  @generalize-root |
+    fix root: Field {
+      @generalize-c0 |
+        fix c0: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-d-is-nonzero |
+                    assume d != ZERO_NAT {
+                      @d-is-nonzero |
+                        d != ZERO_NAT
+                        [by hypothesis given-d-is-nonzero]
+                      @given-the-successor-is-not-a-multiple |
+                        assume not dividesNat(succNat(c0), succNat(j)) {
+                          @the-successor-is-not-a-multiple |
+                            not dividesNat(succNat(c0), succNat(j))
+                            [by hypothesis given-the-successor-is-not-a-multiple]
+                          @the-block-size-is-nonzero |
+                            succNat(c0) != ZERO_NAT
+                            [using specialize succNotZeroNat(c0)]
+                          @the-indicator-is-zero |
+                            fibreIndicator(succNat(j), mulNat(succNat(c0), d), d) = ZERO_NAT
+                            [using specialize theFibreIndicatorIsZeroAtANonMultiple(succNat(c0), d,
+                              succNat(j)) the-block-size-is-nonzero d-is-nonzero
+                              the-successor-is-not-a-multiple]
+                          @the-factor-here |
+                            fibreFactor(succNat(j), root, mulNat(succNat(c0), d), d) =
+                              linearPower(
+                                mulNat(divisorIndicator(d, mulNat(succNat(c0), d)),
+                                  fibreIndicator(succNat(j), mulNat(succNat(c0), d), d)),
+                                power(root, succNat(j)))
+                            [using specialize the-factor-clause(succNat(j), root,
+                              mulNat(succNat(c0), d), d)]
+                          @the-exponent-vanishes |
+                            mulNat(divisorIndicator(d, mulNat(succNat(c0), d)), ZERO_NAT) = ZERO_NAT
+                            [using specialize mulZeroRightNat(
+                              divisorIndicator(d, mulNat(succNat(c0), d)))]
+                          @the-power-at-zero |
+                            linearPower(ZERO_NAT, power(root, succNat(j))) =
+                              monomial(ONE_FIELD, ZERO_NAT)
+                            [using specialize aLinearPowerAtZeroIsTheUnit(power(root, succNat(j)))]
+                          @the-factor-is-the-unit |
+                            fibreFactor(succNat(j), root, mulNat(succNat(c0), d), d) =
+                              monomial(ONE_FIELD, ZERO_NAT)
+                            [using simplify the-factor-here the-indicator-is-zero
+                              the-exponent-vanishes the-power-at-zero]
+                          @the-product-at-the-successor |
+                            fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+                              mul(fibreFactor(succNat(j), root, mulNat(succNat(c0), d), d),
+                                fibreProduct(j, root, mulNat(succNat(c0), d), d))
+                            [using specialize fibreProductAtTheSuccessorMultipliesByTheNextFibreFactor(
+                              j, root, mulNat(succNat(c0), d), d)]
+                          @the-unit-is-the-identity |
+                            mul(monomial(ONE_FIELD, ZERO_NAT),
+                              fibreProduct(j, root, mulNat(succNat(c0), d), d)) =
+                              fibreProduct(j, root, mulNat(succNat(c0), d), d)
+                            [using specialize theOneMonomialIsTheIdentity(
+                              fibreProduct(j, root, mulNat(succNat(c0), d), d))]
+                          @conclusion-the-product-is-unchanged |
+                            fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+                              fibreProduct(j, root, mulNat(succNat(c0), d), d)
+                            [using simplify the-product-at-the-successor the-factor-is-the-unit
+                              the-unit-is-the-identity]
+                        }
+                      @the-successor-is-not-a-multiple-implies-the-product-is-unchanged |
+                        (not dividesNat(succNat(c0), succNat(j))) ->
+                        fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+                          fibreProduct(j, root, mulNat(succNat(c0), d), d)
+                        [by discharge given-the-successor-is-not-a-multiple]
+                    }
+                  @d-is-nonzero-implies-the-product-is-unchanged |
+                    d != ZERO_NAT ->
+                    (not dividesNat(succNat(c0), succNat(j))) ->
+                    fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+                      fibreProduct(j, root, mulNat(succNat(c0), d), d)
+                    [by discharge given-d-is-nonzero]
+                }
+              @discharge-j |
+                forall j: Nat;
+                  d != ZERO_NAT ->
+                  (not dividesNat(succNat(c0), succNat(j))) ->
+                  fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+                    fibreProduct(j, root, mulNat(succNat(c0), d), d)
+                [by generalize generalize-j]
+            }
+          @discharge-d |
+            forall d: Nat; forall j: Nat;
+              d != ZERO_NAT ->
+              (not dividesNat(succNat(c0), succNat(j))) ->
+              fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+                fibreProduct(j, root, mulNat(succNat(c0), d), d)
+            [by generalize generalize-d]
+        }
+      @discharge-c0 |
+        forall c0: Nat; forall d: Nat; forall j: Nat;
+          d != ZERO_NAT ->
+          (not dividesNat(succNat(c0), succNat(j))) ->
+          fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+            fibreProduct(j, root, mulNat(succNat(c0), d), d)
+        [by generalize generalize-c0]
+    }
+  @conclusion |
+    forall root: Field; forall c0: Nat; forall d: Nat; forall j: Nat;
+      d != ZERO_NAT ->
+      (not dividesNat(succNat(c0), succNat(j))) ->
+      fibreProduct(succNat(j), root, mulNat(succNat(c0), d), d) =
+        fibreProduct(j, root, mulNat(succNat(c0), d), d)
+    [by generalize generalize-root]
+qed
+
+// Inside a block of the block size c = succ(c0) the fibre product stays where the block began: no
+// position strictly after a multiple and before the next one is a multiple.
+lemma theFibreProductIsConstantInsideABlock:
+  forall root: Field; forall c0: Nat; forall d: Nat; forall block_start: Nat;
+    d != ZERO_NAT ->
+    dividesNat(succNat(c0), block_start) ->
+    forall k: Nat;
+      lessOrEqualNat(k, c0) ->
+      fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+        fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-c0 |
+        fix c0: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @generalize-block-start |
+                fix block_start: Nat {
+                  @given-d-is-nonzero |
+                    assume d != ZERO_NAT {
+                      @d-is-nonzero |
+                        d != ZERO_NAT
+                        [by hypothesis given-d-is-nonzero]
+                      @given-the-block-start-is-a-multiple |
+                        assume dividesNat(succNat(c0), block_start) {
+                          @the-block-start-is-a-multiple |
+                            dividesNat(succNat(c0), block_start)
+                            [by hypothesis given-the-block-start-is-a-multiple]
+                          @base-case-proof |
+                            assume lessOrEqualNat(ZERO_NAT, c0) {
+                              @zero-plus-the-block-start |
+                                addNat(ZERO_NAT, block_start) = block_start
+                                [using specialize addZeroLeftNat(block_start)]
+                              @conclusion-the-product-at-zero-offset |
+                                fibreProduct(addNat(ZERO_NAT, block_start), root,
+                                  mulNat(succNat(c0), d), d) =
+                                  fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                                [using simplify zero-plus-the-block-start]
+                            }
+                          @base-case |
+                            lessOrEqualNat(ZERO_NAT, c0) ->
+                            fibreProduct(addNat(ZERO_NAT, block_start), root,
+                              mulNat(succNat(c0), d), d) =
+                              fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                            [by discharge base-case-proof]
+                          @induction-step |
+                            fix k: Nat {
+                              @given-inductive-hypothesis |
+                                assume lessOrEqualNat(k, c0) ->
+                                  fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d),
+                                    d) =
+                                    fibreProduct(block_start, root, mulNat(succNat(c0), d), d) {
+                                  @inductive-hypothesis |
+                                    lessOrEqualNat(k, c0) ->
+                                    fibreProduct(addNat(k, block_start), root,
+                                      mulNat(succNat(c0), d), d) =
+                                      fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                                    [by hypothesis given-inductive-hypothesis]
+                                  @given-the-successor-offset-is-small |
+                                    assume lessOrEqualNat(succNat(k), c0) {
+                                      @the-successor-offset-is-small |
+                                        lessOrEqualNat(succNat(k), c0)
+                                        [by hypothesis given-the-successor-offset-is-small]
+                                      @k-is-at-most-its-successor |
+                                        lessOrEqualNat(k, succNat(k))
+                                        [using specialize aNatIsAtMostItsSuccessorNat(k)]
+                                      @k-is-small |
+                                        lessOrEqualNat(k, c0)
+                                        [using specialize lessOrEqualTransitiveNat(k, succNat(k),
+                                          c0) k-is-at-most-its-successor
+                                          the-successor-offset-is-small]
+                                      @the-product-up-to-the-offset |
+                                        fibreProduct(addNat(k, block_start), root,
+                                          mulNat(succNat(c0), d), d) =
+                                          fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                                        [using specialize inductive-hypothesis k-is-small]
+                                      @the-successor-offset-sum |
+                                        addNat(succNat(k), block_start) =
+                                          succNat(addNat(k, block_start))
+                                        [using specialize addSuccLeftNat(k, block_start)]
+                                      @the-sum-is-not-a-multiple |
+                                        not dividesNat(succNat(c0), addNat(succNat(k), block_start))
+                                        [using specialize anOffsetInsideABlockIsNotAMultiple(c0, k,
+                                          block_start) the-block-start-is-a-multiple
+                                          the-successor-offset-is-small]
+                                      @the-successor-is-not-a-multiple |
+                                        not dividesNat(succNat(c0), succNat(addNat(k, block_start)))
+                                        [by rewrite the-successor-offset-sum
+                                          the-sum-is-not-a-multiple]
+                                      @the-product-is-unchanged |
+                                        fibreProduct(succNat(addNat(k, block_start)), root,
+                                          mulNat(succNat(c0), d), d) =
+                                          fibreProduct(addNat(k, block_start), root,
+                                            mulNat(succNat(c0), d), d)
+                                        [using specialize theFibreProductAtANonMultipleSuccessorIsUnchanged(
+                                          root, c0, d, addNat(k, block_start)) d-is-nonzero
+                                          the-successor-is-not-a-multiple]
+                                      @conclusion-the-product-at-the-successor-offset |
+                                        fibreProduct(addNat(succNat(k), block_start), root,
+                                          mulNat(succNat(c0), d), d) =
+                                          fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                                        [using simplify the-successor-offset-sum
+                                          the-product-is-unchanged the-product-up-to-the-offset]
+                                    }
+                                  @conclusion-the-successor-offset-small-implies-the-product-is-constant |
+                                    lessOrEqualNat(succNat(k), c0) ->
+                                    fibreProduct(addNat(succNat(k), block_start), root,
+                                      mulNat(succNat(c0), d), d) =
+                                      fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                                    [by discharge given-the-successor-offset-is-small]
+                                }
+                              @induction-step-at-k |
+                                (lessOrEqualNat(k, c0) ->
+                                 fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d),
+                                   d) =
+                                   fibreProduct(block_start, root, mulNat(succNat(c0), d), d)) ->
+                                lessOrEqualNat(succNat(k), c0) ->
+                                fibreProduct(addNat(succNat(k), block_start), root,
+                                  mulNat(succNat(c0), d), d) =
+                                  fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                                [by discharge given-inductive-hypothesis]
+                            }
+                          @induction-step-for-all-k |
+                            forall k: Nat;
+                              (lessOrEqualNat(k, c0) ->
+                               fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d),
+                                 d) =
+                                 fibreProduct(block_start, root, mulNat(succNat(c0), d), d)) ->
+                              lessOrEqualNat(succNat(k), c0) ->
+                              fibreProduct(addNat(succNat(k), block_start), root,
+                                mulNat(succNat(c0), d), d) =
+                                fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                            [by generalize induction-step]
+                          @conclusion-for-every-offset |
+                            forall k: Nat;
+                              lessOrEqualNat(k, c0) ->
+                              fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d),
+                                d) =
+                                fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                            [using instantiation peano.induction(
+                              (fun k: Nat =>
+                                 lessOrEqualNat(k, c0) ->
+                                 fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d),
+                                   d) =
+                                   fibreProduct(block_start, root, mulNat(succNat(c0), d), d)))
+                              base-case induction-step-for-all-k]
+                        }
+                      @the-block-start-is-a-multiple-implies-the-product-is-constant |
+                        dividesNat(succNat(c0), block_start) ->
+                        forall k: Nat;
+                          lessOrEqualNat(k, c0) ->
+                          fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+                            fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                        [by discharge given-the-block-start-is-a-multiple]
+                    }
+                  @d-is-nonzero-implies-the-product-is-constant |
+                    d != ZERO_NAT ->
+                    dividesNat(succNat(c0), block_start) ->
+                    forall k: Nat;
+                      lessOrEqualNat(k, c0) ->
+                      fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+                        fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                    [by discharge given-d-is-nonzero]
+                }
+              @discharge-block-start |
+                forall block_start: Nat;
+                  d != ZERO_NAT ->
+                  dividesNat(succNat(c0), block_start) ->
+                  forall k: Nat;
+                    lessOrEqualNat(k, c0) ->
+                    fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+                      fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+                [by generalize generalize-block-start]
+            }
+          @discharge-d |
+            forall d: Nat; forall block_start: Nat;
+              d != ZERO_NAT ->
+              dividesNat(succNat(c0), block_start) ->
+              forall k: Nat;
+                lessOrEqualNat(k, c0) ->
+                fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+                  fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+            [by generalize generalize-d]
+        }
+      @discharge-c0 |
+        forall c0: Nat; forall d: Nat; forall block_start: Nat;
+          d != ZERO_NAT ->
+          dividesNat(succNat(c0), block_start) ->
+          forall k: Nat;
+            lessOrEqualNat(k, c0) ->
+            fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+              fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+        [by generalize generalize-c0]
+    }
+  @conclusion |
+    forall root: Field; forall c0: Nat; forall d: Nat; forall block_start: Nat;
+      d != ZERO_NAT ->
+      dividesNat(succNat(c0), block_start) ->
+      forall k: Nat;
+        lessOrEqualNat(k, c0) ->
+        fibreProduct(addNat(k, block_start), root, mulNat(succNat(c0), d), d) =
+          fibreProduct(block_start, root, mulNat(succNat(c0), d), d)
+    [by generalize generalize-root]
+qed
+
+// At the multiples c * q of the block size c = succ(c0) the fibre product of d in n = c * d is the
+// cyclotomic product of root^c at the bound q: the block structure carries the factor at the
+// multiple c * (q + 1), which is the factor of the next coprime exponent.
+lemma theFibreProductAtABlockBoundaryIsTheCyclotomicProduct:
+  forall root: Field; forall c0: Nat; forall d: Nat;
+    d != ZERO_NAT ->
+    forall k: Nat;
+      fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+        cyclotomicProduct(power(root, succNat(c0)), d, k)
+proof
+  @the-factor-clause |
+    forall j: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      fibreFactor(j, root, n, d) =
+        linearPower(mulNat(divisorIndicator(d, n), fibreIndicator(j, n, d)), power(root, j))
+    [by definition fibreFactor]
+  @the-fibre-product-at-zero |
+    forall root: Field; forall n: Nat; forall d: Nat;
+      fibreProduct(ZERO_NAT, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) fibreProduct]
+  @the-cyclotomic-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @the-cyclotomic-factor-clause |
+    forall root: Field; forall n: Nat; forall j: Nat;
+      cyclotomicFactor(root, n, j) = linearPower(coprimeIndicator(j, n), power(root, j))
+    [by definition cyclotomicFactor]
+  @generalize-root |
+    fix root: Field {
+      @generalize-c0 |
+        fix c0: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @given-d-is-nonzero |
+                assume d != ZERO_NAT {
+                  @d-is-nonzero |
+                    d != ZERO_NAT
+                    [by hypothesis given-d-is-nonzero]
+                  @the-block-size-is-nonzero |
+                    succNat(c0) != ZERO_NAT
+                    [using specialize succNotZeroNat(c0)]
+                  @the-block-size-divides-itself |
+                    dividesNat(succNat(c0), succNat(c0))
+                    [using specialize dividesReflNat(succNat(c0))]
+                  @c0-is-at-most-itself |
+                    lessOrEqualNat(c0, c0)
+                    [using specialize lessOrEqualReflNat(c0)]
+                  @d-divides-the-order |
+                    dividesNat(d, mulNat(succNat(c0), d))
+                    [using specialize aNumberDividesItsMultiples(succNat(c0), d)]
+                  @the-divisor-indicator-is-one |
+                    divisorIndicator(d, mulNat(succNat(c0), d)) = ONE_NAT
+                    [using specialize aDivisorIndicatorIsOneAtADivisor(d, mulNat(succNat(c0), d))
+                      d-divides-the-order]
+                  @c-times-zero |
+                    mulNat(succNat(c0), ZERO_NAT) = ZERO_NAT
+                    [using specialize mulZeroRightNat(succNat(c0))]
+                  @base-case |
+                    fibreProduct(mulNat(succNat(c0), ZERO_NAT), root, mulNat(succNat(c0), d), d) =
+                      cyclotomicProduct(power(root, succNat(c0)), d, ZERO_NAT)
+                    [using simplify c-times-zero the-fibre-product-at-zero
+                      the-cyclotomic-product-at-zero]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d),
+                            d) =
+                            cyclotomicProduct(power(root, succNat(c0)), d, k) {
+                          @inductive-hypothesis |
+                            fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                              cyclotomicProduct(power(root, succNat(c0)), d, k)
+                            [by hypothesis given-inductive-hypothesis]
+                          @the-block-start-is-a-multiple |
+                            dividesNat(succNat(c0), mulNat(succNat(c0), k))
+                            [using specialize dividesMulNat(succNat(c0), succNat(c0), k)
+                              the-block-size-divides-itself]
+                          @the-product-inside-the-block |
+                            fibreProduct(addNat(c0, mulNat(succNat(c0), k)), root,
+                              mulNat(succNat(c0), d), d) =
+                              fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d)
+                            [using specialize theFibreProductIsConstantInsideABlock(root, c0, d,
+                              mulNat(succNat(c0), k), c0) d-is-nonzero the-block-start-is-a-multiple
+                              c0-is-at-most-itself]
+                          @the-product-at-the-successor |
+                            mulNat(succNat(c0), succNat(k)) =
+                              addNat(mulNat(succNat(c0), k), succNat(c0))
+                            [using specialize mulSuccRightNat(succNat(c0), k)]
+                          @the-sum-with-a-successor |
+                            addNat(mulNat(succNat(c0), k), succNat(c0)) =
+                              succNat(addNat(mulNat(succNat(c0), k), c0))
+                            [using specialize addSuccRightNat(mulNat(succNat(c0), k), c0)]
+                          @the-sum-commuted |
+                            addNat(mulNat(succNat(c0), k), c0) = addNat(c0, mulNat(succNat(c0), k))
+                            [using specialize addIsCommutativeNat(mulNat(succNat(c0), k), c0)]
+                          @the-end-of-the-block |
+                            mulNat(succNat(c0), succNat(k)) =
+                              succNat(addNat(c0, mulNat(succNat(c0), k)))
+                            [using simplify the-product-at-the-successor the-sum-with-a-successor
+                              the-sum-commuted]
+                          @the-product-up-to-the-end-of-the-block |
+                            fibreProduct(succNat(addNat(c0, mulNat(succNat(c0), k))), root,
+                              mulNat(succNat(c0), d), d) =
+                              mul(
+                                fibreFactor(succNat(addNat(c0, mulNat(succNat(c0), k))), root,
+                                  mulNat(succNat(c0), d), d),
+                                fibreProduct(addNat(c0, mulNat(succNat(c0), k)), root,
+                                  mulNat(succNat(c0), d), d))
+                            [using specialize fibreProductAtTheSuccessorMultipliesByTheNextFibreFactor(
+                              addNat(c0, mulNat(succNat(c0), k)), root, mulNat(succNat(c0), d), d)]
+                          @the-factor-at-the-boundary-position |
+                            fibreFactor(mulNat(succNat(c0), succNat(k)), root,
+                              mulNat(succNat(c0), d), d) =
+                              linearPower(
+                                mulNat(divisorIndicator(d, mulNat(succNat(c0), d)),
+                                  fibreIndicator(mulNat(succNat(c0), succNat(k)),
+                                    mulNat(succNat(c0), d), d)),
+                                power(root, mulNat(succNat(c0), succNat(k))))
+                            [using specialize the-factor-clause(mulNat(succNat(c0), succNat(k)),
+                              root, mulNat(succNat(c0), d), d)]
+                          @the-indicator-at-the-product |
+                            fibreIndicator(mulNat(succNat(c0), succNat(k)), mulNat(succNat(c0), d),
+                              d) =
+                              coprimeIndicator(succNat(k), d)
+                            [using specialize theFibreIndicatorAtAMultipleIsTheCoprimeIndicator(
+                              succNat(c0), succNat(k), d) the-block-size-is-nonzero d-is-nonzero]
+                          @one-times-the-indicator |
+                            mulNat(ONE_NAT, coprimeIndicator(succNat(k), d)) =
+                              coprimeIndicator(succNat(k), d)
+                            [using specialize mulOneLeftNat(coprimeIndicator(succNat(k), d))]
+                          @the-factor-at-the-product |
+                            fibreFactor(mulNat(succNat(c0), succNat(k)), root,
+                              mulNat(succNat(c0), d), d) =
+                              linearPower(coprimeIndicator(succNat(k), d),
+                                power(root, mulNat(succNat(c0), succNat(k))))
+                            [using simplify the-factor-at-the-boundary-position
+                              the-divisor-indicator-is-one the-indicator-at-the-product
+                              one-times-the-indicator]
+                          @the-factor-at-the-end-of-the-block |
+                            fibreFactor(succNat(addNat(c0, mulNat(succNat(c0), k))), root,
+                              mulNat(succNat(c0), d), d) =
+                              linearPower(coprimeIndicator(succNat(k), d),
+                                power(root, mulNat(succNat(c0), succNat(k))))
+                            [by rewrite the-end-of-the-block the-factor-at-the-product]
+                          @the-cyclotomic-product-at-the-successor |
+                            cyclotomicProduct(power(root, succNat(c0)), d, succNat(k)) =
+                              mul(cyclotomicFactor(power(root, succNat(c0)), d, succNat(k)),
+                                cyclotomicProduct(power(root, succNat(c0)), d, k))
+                            [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                              power(root, succNat(c0)), d, k)]
+                          @the-cyclotomic-factor-here |
+                            cyclotomicFactor(power(root, succNat(c0)), d, succNat(k)) =
+                              linearPower(coprimeIndicator(succNat(k), d),
+                                power(power(root, succNat(c0)), succNat(k)))
+                            [using specialize the-cyclotomic-factor-clause(power(root, succNat(c0)),
+                              d, succNat(k))]
+                          @the-power-of-the-power |
+                            power(power(root, succNat(c0)), succNat(k)) =
+                              power(root, mulNat(succNat(c0), succNat(k)))
+                            [using specialize powerAtNaturalMul(root, succNat(c0), succNat(k))]
+                          @the-fibre-product-at-the-end-of-the-block |
+                            fibreProduct(succNat(addNat(c0, mulNat(succNat(c0), k))), root,
+                              mulNat(succNat(c0), d), d) =
+                              cyclotomicProduct(power(root, succNat(c0)), d, succNat(k))
+                            [using simplify the-product-up-to-the-end-of-the-block
+                              the-factor-at-the-end-of-the-block the-product-inside-the-block
+                              inductive-hypothesis the-cyclotomic-product-at-the-successor
+                              the-cyclotomic-factor-here the-power-of-the-power]
+                          @the-product-is-reflexive |
+                            fibreProduct(mulNat(succNat(c0), succNat(k)), root,
+                              mulNat(succNat(c0), d), d) =
+                              fibreProduct(mulNat(succNat(c0), succNat(k)), root,
+                                mulNat(succNat(c0), d), d)
+                            [by reflexivity]
+                          @the-product-at-the-boundary |
+                            fibreProduct(mulNat(succNat(c0), succNat(k)), root,
+                              mulNat(succNat(c0), d), d) =
+                              fibreProduct(succNat(addNat(c0, mulNat(succNat(c0), k))), root,
+                                mulNat(succNat(c0), d), d)
+                            [by rewrite the-end-of-the-block the-product-is-reflexive]
+                          @conclusion-the-product-at-the-successor-boundary |
+                            fibreProduct(mulNat(succNat(c0), succNat(k)), root,
+                              mulNat(succNat(c0), d), d) =
+                              cyclotomicProduct(power(root, succNat(c0)), d, succNat(k))
+                            [using chain the-product-at-the-boundary
+                              the-fibre-product-at-the-end-of-the-block]
+                        }
+                      @induction-step-at-k |
+                        (fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                           cyclotomicProduct(power(root, succNat(c0)), d, k)) ->
+                        fibreProduct(mulNat(succNat(c0), succNat(k)), root, mulNat(succNat(c0), d),
+                          d) =
+                          cyclotomicProduct(power(root, succNat(c0)), d, succNat(k))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      (fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                         cyclotomicProduct(power(root, succNat(c0)), d, k)) ->
+                      fibreProduct(mulNat(succNat(c0), succNat(k)), root, mulNat(succNat(c0), d),
+                        d) =
+                        cyclotomicProduct(power(root, succNat(c0)), d, succNat(k))
+                    [by generalize induction-step]
+                  @conclusion-for-every-k |
+                    forall k: Nat;
+                      fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                        cyclotomicProduct(power(root, succNat(c0)), d, k)
+                    [using instantiation peano.induction(
+                      (fun k: Nat =>
+                         fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                           cyclotomicProduct(power(root, succNat(c0)), d, k))) base-case
+                      induction-step-for-all-k]
+                }
+              @d-is-nonzero-implies-the-boundary-products-are-cyclotomic |
+                d != ZERO_NAT ->
+                forall k: Nat;
+                  fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                    cyclotomicProduct(power(root, succNat(c0)), d, k)
+                [by discharge given-d-is-nonzero]
+            }
+          @discharge-d |
+            forall d: Nat;
+              d != ZERO_NAT ->
+              forall k: Nat;
+                fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+                  cyclotomicProduct(power(root, succNat(c0)), d, k)
+            [by generalize generalize-d]
+        }
+      @discharge-c0 |
+        forall c0: Nat; forall d: Nat;
+          d != ZERO_NAT ->
+          forall k: Nat;
+            fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+              cyclotomicProduct(power(root, succNat(c0)), d, k)
+        [by generalize generalize-c0]
+    }
+  @conclusion |
+    forall root: Field; forall c0: Nat; forall d: Nat;
+      d != ZERO_NAT ->
+      forall k: Nat;
+        fibreProduct(mulNat(succNat(c0), k), root, mulNat(succNat(c0), d), d) =
+          cyclotomicProduct(power(root, succNat(c0)), d, k)
+    [by generalize generalize-root]
+qed
+
+// A divisor times the quotient of a number by it gives the number back.
+lemma aDivisorTimesTheQuotientIsTheNumber:
+  forall n: Nat; forall d: Nat; d != ZERO_NAT -> dividesNat(d, n) -> mulNat(divNat(n, d), d) = n
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-d |
+        fix d: Nat {
+          @given-d-is-nonzero |
+            assume d != ZERO_NAT {
+              @d-is-nonzero |
+                d != ZERO_NAT
+                [by hypothesis given-d-is-nonzero]
+              @given-d-divides-n |
+                assume dividesNat(d, n) {
+                  @d-divides-n |
+                    dividesNat(d, n)
+                    [by hypothesis given-d-divides-n]
+                  @with-witness-cofactor |
+                    unpack cofactor: Nat from d-divides-n {
+                      @n-is-d-times-the-cofactor |
+                        n = mulNat(d, cofactor)
+                        [by hypothesis with-witness-cofactor]
+                      @zero-is-below-d-or-zero |
+                        d = ZERO_NAT or lessThanNat(ZERO_NAT, d)
+                        [using specialize zeroOrPositiveNat(d)]
+                      @zero-is-below-d |
+                        lessThanNat(ZERO_NAT, d)
+                        [using tautology zero-is-below-d-or-zero d-is-nonzero]
+                      @the-sum-with-zero |
+                        addNat(mulNat(d, cofactor), ZERO_NAT) = mulNat(d, cofactor)
+                        [using specialize addZeroRightNat(mulNat(d, cofactor))]
+                      @the-division-sum |
+                        addNat(mulNat(d, cofactor), ZERO_NAT) = n
+                        [using simplify the-sum-with-zero n-is-d-times-the-cofactor]
+                      @the-remainder-is-zero |
+                        modNat(n, d) = ZERO_NAT
+                        [using specialize aDivisionDeterminesTheRemainder(d, ZERO_NAT, cofactor, n)
+                          d-is-nonzero zero-is-below-d the-division-sum]
+                      @the-division-property |
+                        addNat(mulNat(d, divNat(n, d)), modNat(n, d)) = n
+                        [using specialize divModProperty(d, n) d-is-nonzero]
+                      @the-quotient-sum |
+                        addNat(mulNat(d, divNat(n, d)), ZERO_NAT) = n
+                        [by rewrite the-remainder-is-zero the-division-property]
+                      @the-quotient-sum-with-zero |
+                        addNat(mulNat(d, divNat(n, d)), ZERO_NAT) = mulNat(d, divNat(n, d))
+                        [using specialize addZeroRightNat(mulNat(d, divNat(n, d)))]
+                      @d-times-the-quotient |
+                        mulNat(d, divNat(n, d)) = n
+                        [by rewrite the-quotient-sum-with-zero the-quotient-sum]
+                      @the-product-commutes |
+                        mulNat(divNat(n, d), d) = mulNat(d, divNat(n, d))
+                        [using specialize mulIsCommutativeNat(divNat(n, d), d)]
+                      @conclusion-the-quotient-times-d-is-n |
+                        mulNat(divNat(n, d), d) = n
+                        [using simplify the-product-commutes d-times-the-quotient]
+                    }
+                  @conclusion-given-d-divides-n |
+                    mulNat(divNat(n, d), d) = n
+                    [by unpacked with-witness-cofactor]
+                }
+              @d-divides-n-implies-the-quotient-times-d-is-n |
+                dividesNat(d, n) -> mulNat(divNat(n, d), d) = n
+                [by discharge given-d-divides-n]
+            }
+          @d-is-nonzero-implies-the-quotient-times-d-is-n |
+            d != ZERO_NAT -> dividesNat(d, n) -> mulNat(divNat(n, d), d) = n
+            [by discharge given-d-is-nonzero]
+        }
+      @discharge-d |
+        forall d: Nat; d != ZERO_NAT -> dividesNat(d, n) -> mulNat(divNat(n, d), d) = n
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall n: Nat; forall d: Nat; d != ZERO_NAT -> dividesNat(d, n) -> mulNat(divNat(n, d), d) = n
+    [by generalize generalize-n]
+qed
+
+// The fibre of a divisor d of n is the whole cyclotomic polynomial of d, taken at root^(n/d).
+lemma theFibreProductOfADivisorIsTheCyclotomicTerm:
+  forall root: Field; forall n: Nat; forall d: Nat;
+    n != ZERO_NAT ->
+    d != ZERO_NAT ->
+    dividesNat(d, n) ->
+    fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+proof
+  @the-term-clause |
+    forall d: Nat; forall root: Field; forall n: Nat;
+      cyclotomicTerm(d, root, n) =
+        cyclotomicProduct(power(root, divNat(n, d)), d, mulNat(divisorIndicator(d, n), d))
+    [by definition cyclotomicTerm]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @given-n-is-nonzero |
+                assume n != ZERO_NAT {
+                  @n-is-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-is-nonzero]
+                  @given-d-is-nonzero |
+                    assume d != ZERO_NAT {
+                      @d-is-nonzero |
+                        d != ZERO_NAT
+                        [by hypothesis given-d-is-nonzero]
+                      @given-d-divides-n |
+                        assume dividesNat(d, n) {
+                          @d-divides-n |
+                            dividesNat(d, n)
+                            [by hypothesis given-d-divides-n]
+                          @the-quotient-times-d |
+                            mulNat(divNat(n, d), d) = n
+                            [using specialize aDivisorTimesTheQuotientIsTheNumber(n, d) d-is-nonzero
+                              d-divides-n]
+                          @given-the-quotient-is-zero |
+                            assume divNat(n, d) = ZERO_NAT {
+                              @the-quotient-is-zero |
+                                divNat(n, d) = ZERO_NAT
+                                [by hypothesis given-the-quotient-is-zero]
+                              @zero-times-d |
+                                mulNat(ZERO_NAT, d) = ZERO_NAT
+                                [using specialize mulZeroLeftNat(d)]
+                              @zero-times-d-is-n |
+                                mulNat(ZERO_NAT, d) = n
+                                [by rewrite the-quotient-is-zero the-quotient-times-d]
+                              @zero-is-n |
+                                ZERO_NAT = n
+                                [by rewrite zero-times-d zero-times-d-is-n]
+                              @zero-is-n-flipped |
+                                n = ZERO_NAT
+                                [by symmetry zero-is-n]
+                              @conclusion-n-is-not-zero |
+                                n != ZERO_NAT
+                                [using tautology n-is-nonzero]
+                            }
+                          @the-quotient-is-nonzero |
+                            divNat(n, d) != ZERO_NAT
+                            [by contradiction given-the-quotient-is-zero zero-is-n-flipped
+                              conclusion-n-is-not-zero]
+                          @the-quotient-is-zero-or-a-successor |
+                            divNat(n, d) = ZERO_NAT or
+                            (exists predecessor: Nat; divNat(n, d) = succNat(predecessor))
+                            [using specialize zeroOrSuccNat(divNat(n, d))]
+                          @the-quotient-is-a-successor-exists |
+                            exists predecessor: Nat; divNat(n, d) = succNat(predecessor)
+                            [using tautology the-quotient-is-zero-or-a-successor
+                              the-quotient-is-nonzero]
+                          @with-witness-predecessor |
+                            unpack predecessor: Nat from the-quotient-is-a-successor-exists {
+                              @the-quotient-is-the-successor |
+                                divNat(n, d) = succNat(predecessor)
+                                [by hypothesis with-witness-predecessor]
+                              @the-successor-times-d |
+                                mulNat(succNat(predecessor), d) = n
+                                [by rewrite the-quotient-is-the-successor the-quotient-times-d]
+                              @the-boundary-product |
+                                fibreProduct(mulNat(succNat(predecessor), d), root,
+                                  mulNat(succNat(predecessor), d), d) =
+                                  cyclotomicProduct(power(root, succNat(predecessor)), d, d)
+                                [using specialize theFibreProductAtABlockBoundaryIsTheCyclotomicProduct(
+                                  root, predecessor, d, d) d-is-nonzero]
+                              @the-product-at-the-order |
+                                fibreProduct(n, root, n, d) =
+                                  cyclotomicProduct(power(root, succNat(predecessor)), d, d)
+                                [by rewrite the-successor-times-d the-boundary-product]
+                              @the-indicator-is-one |
+                                divisorIndicator(d, n) = ONE_NAT
+                                [using specialize aDivisorIndicatorIsOneAtADivisor(d, n)
+                                  d-divides-n]
+                              @one-times-d |
+                                mulNat(ONE_NAT, d) = d
+                                [using specialize mulOneLeftNat(d)]
+                              @the-term-bound |
+                                mulNat(divisorIndicator(d, n), d) = d
+                                [using simplify the-indicator-is-one one-times-d]
+                              @the-term-clause-here |
+                                cyclotomicTerm(d, root, n) =
+                                  cyclotomicProduct(power(root, divNat(n, d)), d,
+                                    mulNat(divisorIndicator(d, n), d))
+                                [using specialize the-term-clause(d, root, n)]
+                              @the-term-here |
+                                cyclotomicTerm(d, root, n) =
+                                  cyclotomicProduct(power(root, divNat(n, d)), d, d)
+                                [by rewrite the-term-bound the-term-clause-here]
+                              @the-term-at-the-successor |
+                                cyclotomicTerm(d, root, n) =
+                                  cyclotomicProduct(power(root, succNat(predecessor)), d, d)
+                                [using simplify the-term-here the-quotient-is-the-successor]
+                              @conclusion-the-fibre-product-is-the-term |
+                                fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                                [using simplify the-product-at-the-order the-term-at-the-successor]
+                            }
+                          @conclusion-given-d-divides-n |
+                            fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                            [by unpacked with-witness-predecessor]
+                        }
+                      @d-divides-n-implies-the-fibre-product-is-the-term |
+                        dividesNat(d, n) -> fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                        [by discharge given-d-divides-n]
+                    }
+                  @d-is-nonzero-implies-the-fibre-product-is-the-term |
+                    d != ZERO_NAT ->
+                    dividesNat(d, n) ->
+                    fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                    [by discharge given-d-is-nonzero]
+                }
+              @n-is-nonzero-implies-the-fibre-product-is-the-term |
+                n != ZERO_NAT ->
+                d != ZERO_NAT ->
+                dividesNat(d, n) ->
+                fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                [by discharge given-n-is-nonzero]
+            }
+          @discharge-d |
+            forall d: Nat;
+              n != ZERO_NAT ->
+              d != ZERO_NAT ->
+              dividesNat(d, n) ->
+              fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+            [by generalize generalize-d]
+        }
+      @discharge-n |
+        forall n: Nat; forall d: Nat;
+          n != ZERO_NAT ->
+          d != ZERO_NAT ->
+          dividesNat(d, n) ->
+          fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall d: Nat;
+      n != ZERO_NAT ->
+      d != ZERO_NAT ->
+      dividesNat(d, n) ->
+      fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+    [by generalize generalize-root]
+qed
+
+// Taking one more exponent multiplies each fibre product by its factor there, and the factors over
+// all the divisors up to m multiply to the linear factor raised to the number of fibres holding
+// the exponent.
+lemma theFibreProductsOverTheDivisorsMultiplyByTheNextFactor:
+  forall root: Field; forall n: Nat; forall exponent: Nat; forall k: Nat;
+    divisorFibreProduct(k, root, n, succNat(exponent)) =
+      mul(divisorFibreProduct(k, root, n, exponent),
+        linearPower(fibreStep(k, n, succNat(exponent)), power(root, succNat(exponent))))
+proof
+  @the-factor-clause |
+    forall j: Nat; forall root: Field; forall n: Nat; forall d: Nat;
+      fibreFactor(j, root, n, d) =
+        linearPower(mulNat(divisorIndicator(d, n), fibreIndicator(j, n, d)), power(root, j))
+    [by definition fibreFactor]
+  @the-fibre-product-at-zero |
+    forall root: Field; forall n: Nat; forall exponent: Nat;
+      divisorFibreProduct(ZERO_NAT, root, n, exponent) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) divisorFibreProduct]
+  @the-step-at-zero |
+    forall n: Nat; forall j: Nat; fibreStep(ZERO_NAT, n, j) = ZERO_NAT
+    [by definition(0) fibreStep]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-exponent |
+            fix exponent: Nat {
+              @the-power-at-zero |
+                linearPower(ZERO_NAT, power(root, succNat(exponent))) =
+                  monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize aLinearPowerAtZeroIsTheUnit(power(root, succNat(exponent)))]
+              @the-unit-is-the-identity |
+                mul(monomial(ONE_FIELD, ZERO_NAT), monomial(ONE_FIELD, ZERO_NAT)) =
+                  monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize theOneMonomialIsTheIdentity(monomial(ONE_FIELD, ZERO_NAT))]
+              @the-step-here |
+                fibreStep(ZERO_NAT, n, succNat(exponent)) = ZERO_NAT
+                [using specialize the-step-at-zero(n, succNat(exponent))]
+              @base-case |
+                divisorFibreProduct(ZERO_NAT, root, n, succNat(exponent)) =
+                  mul(divisorFibreProduct(ZERO_NAT, root, n, exponent),
+                    linearPower(fibreStep(ZERO_NAT, n, succNat(exponent)),
+                      power(root, succNat(exponent))))
+                [using simplify the-fibre-product-at-zero the-step-here the-power-at-zero
+                  the-unit-is-the-identity]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume divisorFibreProduct(k, root, n, succNat(exponent)) =
+                        mul(divisorFibreProduct(k, root, n, exponent),
+                          linearPower(fibreStep(k, n, succNat(exponent)),
+                            power(root, succNat(exponent)))) {
+                      @inductive-hypothesis |
+                        divisorFibreProduct(k, root, n, succNat(exponent)) =
+                          mul(divisorFibreProduct(k, root, n, exponent),
+                            linearPower(fibreStep(k, n, succNat(exponent)),
+                              power(root, succNat(exponent))))
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-longer-product-at-the-successor |
+                        divisorFibreProduct(succNat(k), root, n, succNat(exponent)) =
+                          mul(fibreProduct(succNat(exponent), root, n, succNat(k)),
+                            divisorFibreProduct(k, root, n, succNat(exponent)))
+                        [using specialize divisorFibreProductAtTheSuccessorMultipliesByTheNextFibreProduct(
+                          k, root, n, succNat(exponent))]
+                      @the-shorter-product-at-the-successor |
+                        divisorFibreProduct(succNat(k), root, n, exponent) =
+                          mul(fibreProduct(exponent, root, n, succNat(k)),
+                            divisorFibreProduct(k, root, n, exponent))
+                        [using specialize divisorFibreProductAtTheSuccessorMultipliesByTheNextFibreProduct(
+                          k, root, n, exponent)]
+                      @the-fibre-product-at-the-successor |
+                        fibreProduct(succNat(exponent), root, n, succNat(k)) =
+                          mul(fibreFactor(succNat(exponent), root, n, succNat(k)),
+                            fibreProduct(exponent, root, n, succNat(k)))
+                        [using specialize fibreProductAtTheSuccessorMultipliesByTheNextFibreFactor(
+                          exponent, root, n, succNat(k))]
+                      @the-factor-here |
+                        fibreFactor(succNat(exponent), root, n, succNat(k)) =
+                          linearPower(
+                            mulNat(divisorIndicator(succNat(k), n),
+                              fibreIndicator(succNat(exponent), n, succNat(k))),
+                            power(root, succNat(exponent)))
+                        [using specialize the-factor-clause(succNat(exponent), root, n, succNat(k))]
+                      @the-step-at-the-successor |
+                        fibreStep(succNat(k), n, succNat(exponent)) =
+                          addNat(fibreStep(k, n, succNat(exponent)),
+                            mulNat(divisorIndicator(succNat(k), n),
+                              fibreIndicator(succNat(exponent), n, succNat(k))))
+                        [using specialize theFibreStepAtTheSuccessorAddsTheTerm(n,
+                          succNat(exponent), k)]
+                      @the-linear-power-of-the-sum |
+                        linearPower(
+                          addNat(fibreStep(k, n, succNat(exponent)),
+                            mulNat(divisorIndicator(succNat(k), n),
+                              fibreIndicator(succNat(exponent), n, succNat(k)))),
+                          power(root, succNat(exponent))) =
+                          mul(
+                            linearPower(fibreStep(k, n, succNat(exponent)),
+                              power(root, succNat(exponent))),
+                            linearPower(
+                              mulNat(divisorIndicator(succNat(k), n),
+                                fibreIndicator(succNat(exponent), n, succNat(k))),
+                              power(root, succNat(exponent))))
+                        [using specialize aLinearPowerOfASumIsTheProductOfTheLinearPowers(
+                          power(root, succNat(exponent)), fibreStep(k, n, succNat(exponent)),
+                          mulNat(divisorIndicator(succNat(k), n),
+                            fibreIndicator(succNat(exponent), n, succNat(k))))]
+                      @the-factors-regroup |
+                        mul(
+                          mul(
+                            linearPower(
+                              mulNat(divisorIndicator(succNat(k), n),
+                                fibreIndicator(succNat(exponent), n, succNat(k))),
+                              power(root, succNat(exponent))),
+                            fibreProduct(exponent, root, n, succNat(k))),
+                          mul(divisorFibreProduct(k, root, n, exponent),
+                            linearPower(fibreStep(k, n, succNat(exponent)),
+                              power(root, succNat(exponent))))) =
+                          mul(
+                            mul(fibreProduct(exponent, root, n, succNat(k)),
+                              divisorFibreProduct(k, root, n, exponent)),
+                            mul(
+                              linearPower(fibreStep(k, n, succNat(exponent)),
+                                power(root, succNat(exponent))),
+                              linearPower(
+                                mulNat(divisorIndicator(succNat(k), n),
+                                  fibreIndicator(succNat(exponent), n, succNat(k))),
+                                power(root, succNat(exponent)))))
+                        [using assoc_commut]
+                      @conclusion-the-longer-product-multiplies-by-the-factor |
+                        divisorFibreProduct(succNat(k), root, n, succNat(exponent)) =
+                          mul(divisorFibreProduct(succNat(k), root, n, exponent),
+                            linearPower(fibreStep(succNat(k), n, succNat(exponent)),
+                              power(root, succNat(exponent))))
+                        [using simplify the-longer-product-at-the-successor
+                          the-shorter-product-at-the-successor the-fibre-product-at-the-successor
+                          the-factor-here the-step-at-the-successor the-linear-power-of-the-sum
+                          inductive-hypothesis the-factors-regroup]
+                    }
+                  @induction-step-at-k |
+                    (divisorFibreProduct(k, root, n, succNat(exponent)) =
+                       mul(divisorFibreProduct(k, root, n, exponent),
+                         linearPower(fibreStep(k, n, succNat(exponent)),
+                           power(root, succNat(exponent))))) ->
+                    divisorFibreProduct(succNat(k), root, n, succNat(exponent)) =
+                      mul(divisorFibreProduct(succNat(k), root, n, exponent),
+                        linearPower(fibreStep(succNat(k), n, succNat(exponent)),
+                          power(root, succNat(exponent))))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (divisorFibreProduct(k, root, n, succNat(exponent)) =
+                     mul(divisorFibreProduct(k, root, n, exponent),
+                       linearPower(fibreStep(k, n, succNat(exponent)),
+                         power(root, succNat(exponent))))) ->
+                  divisorFibreProduct(succNat(k), root, n, succNat(exponent)) =
+                    mul(divisorFibreProduct(succNat(k), root, n, exponent),
+                      linearPower(fibreStep(succNat(k), n, succNat(exponent)),
+                        power(root, succNat(exponent))))
+                [by generalize induction-step]
+              @conclusion-for-every-k |
+                forall k: Nat;
+                  divisorFibreProduct(k, root, n, succNat(exponent)) =
+                    mul(divisorFibreProduct(k, root, n, exponent),
+                      linearPower(fibreStep(k, n, succNat(exponent)),
+                        power(root, succNat(exponent))))
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     divisorFibreProduct(k, root, n, succNat(exponent)) =
+                       mul(divisorFibreProduct(k, root, n, exponent),
+                         linearPower(fibreStep(k, n, succNat(exponent)),
+                           power(root, succNat(exponent)))))) base-case induction-step-for-all-k]
+            }
+          @discharge-exponent |
+            forall exponent: Nat; forall k: Nat;
+              divisorFibreProduct(k, root, n, succNat(exponent)) =
+                mul(divisorFibreProduct(k, root, n, exponent),
+                  linearPower(fibreStep(k, n, succNat(exponent)), power(root, succNat(exponent))))
+            [by generalize generalize-exponent]
+        }
+      @discharge-n |
+        forall n: Nat; forall exponent: Nat; forall k: Nat;
+          divisorFibreProduct(k, root, n, succNat(exponent)) =
+            mul(divisorFibreProduct(k, root, n, exponent),
+              linearPower(fibreStep(k, n, succNat(exponent)), power(root, succNat(exponent))))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall exponent: Nat; forall k: Nat;
+      divisorFibreProduct(k, root, n, succNat(exponent)) =
+        mul(divisorFibreProduct(k, root, n, exponent),
+          linearPower(fibreStep(k, n, succNat(exponent)), power(root, succNat(exponent))))
+    [by generalize generalize-root]
+qed
+
+// No exponent is taken at zero, so every fibre product there is the unit and so is their product.
+lemma theFibreProductsUpToZeroAreTheUnit:
+  forall root: Field; forall n: Nat; forall k: Nat;
+    divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+proof
+  @the-fibre-product-at-zero |
+    forall root: Field; forall n: Nat; forall d: Nat;
+      fibreProduct(ZERO_NAT, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) fibreProduct]
+  @the-divisor-product-at-zero |
+    forall root: Field; forall n: Nat; forall exponent: Nat;
+      divisorFibreProduct(ZERO_NAT, root, n, exponent) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) divisorFibreProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @the-unit-is-the-identity |
+            mul(monomial(ONE_FIELD, ZERO_NAT), monomial(ONE_FIELD, ZERO_NAT)) =
+              monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize theOneMonomialIsTheIdentity(monomial(ONE_FIELD, ZERO_NAT))]
+          @base-case |
+            divisorFibreProduct(ZERO_NAT, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize the-divisor-product-at-zero(root, n, ZERO_NAT)]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT) {
+                  @inductive-hypothesis |
+                    divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-product-at-the-successor |
+                    divisorFibreProduct(succNat(k), root, n, ZERO_NAT) =
+                      mul(fibreProduct(ZERO_NAT, root, n, succNat(k)),
+                        divisorFibreProduct(k, root, n, ZERO_NAT))
+                    [using specialize divisorFibreProductAtTheSuccessorMultipliesByTheNextFibreProduct(
+                      k, root, n, ZERO_NAT)]
+                  @the-fibre-product-here |
+                    fibreProduct(ZERO_NAT, root, n, succNat(k)) = monomial(ONE_FIELD, ZERO_NAT)
+                    [using specialize the-fibre-product-at-zero(root, n, succNat(k))]
+                  @conclusion-the-product-at-the-successor-is-the-unit |
+                    divisorFibreProduct(succNat(k), root, n, ZERO_NAT) =
+                      monomial(ONE_FIELD, ZERO_NAT)
+                    [using simplify the-product-at-the-successor the-fibre-product-here
+                      inductive-hypothesis the-unit-is-the-identity]
+                }
+              @induction-step-at-k |
+                divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT) ->
+                divisorFibreProduct(succNat(k), root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT) ->
+              divisorFibreProduct(succNat(k), root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat; divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using instantiation peano.induction(
+              (fun k: Nat =>
+                 divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)))
+              base-case induction-step-for-all-k]
+        }
+      @discharge-n |
+        forall n: Nat; forall k: Nat;
+          divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall k: Nat;
+      divisorFibreProduct(k, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by generalize generalize-root]
+qed
+
+// For a positive n every exponent lies in exactly one fibre, so the fibre products over the divisors
+// regroup the linear factors at 1, ..., k.
+lemma theFibreProductsOverTheDivisorsAreTheProductOverThePowers:
+  forall root: Field; forall n: Nat;
+    n != ZERO_NAT ->
+    forall k: Nat; divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)
+proof
+  @the-cyclotomic-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-is-nonzero |
+            assume n != ZERO_NAT {
+              @n-is-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-is-nonzero]
+              @the-divisor-product-at-zero |
+                divisorFibreProduct(n, root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize theFibreProductsUpToZeroAreTheUnit(root, n, n)]
+              @the-cyclotomic-product-here |
+                cyclotomicProduct(root, ONE_NAT, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize the-cyclotomic-product-at-zero(root, ONE_NAT)]
+              @base-case |
+                divisorFibreProduct(n, root, n, ZERO_NAT) =
+                  cyclotomicProduct(root, ONE_NAT, ZERO_NAT)
+                [using simplify the-divisor-product-at-zero the-cyclotomic-product-here]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume divisorFibreProduct(n, root, n, k) =
+                        cyclotomicProduct(root, ONE_NAT, k) {
+                      @inductive-hypothesis |
+                        divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-product-at-the-next-exponent |
+                        divisorFibreProduct(n, root, n, succNat(k)) =
+                          mul(divisorFibreProduct(n, root, n, k),
+                            linearPower(fibreStep(n, n, succNat(k)), power(root, succNat(k))))
+                        [using specialize theFibreProductsOverTheDivisorsMultiplyByTheNextFactor(
+                          root, n, k, n)]
+                      @the-exponent-is-one |
+                        fibreStep(n, n, succNat(k)) = ONE_NAT
+                        [using specialize theFibreStepOverAllTheDivisorsIsOne(n, succNat(k))
+                          n-is-nonzero]
+                      @the-power-at-one |
+                        linearPower(ONE_NAT, power(root, succNat(k))) =
+                          linear(power(root, succNat(k)))
+                        [using specialize aLinearPowerAtOneIsTheLinearFactor(
+                          power(root, succNat(k)))]
+                      @the-cyclotomic-product-at-the-successor |
+                        cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+                          mul(linear(power(root, succNat(k))), cyclotomicProduct(root, ONE_NAT, k))
+                        [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                          root, k)]
+                      @the-factors-commute |
+                        mul(cyclotomicProduct(root, ONE_NAT, k), linear(power(root, succNat(k)))) =
+                          mul(linear(power(root, succNat(k))), cyclotomicProduct(root, ONE_NAT, k))
+                        [using specialize mulIsCommutative(cyclotomicProduct(root, ONE_NAT, k),
+                          linear(power(root, succNat(k))))]
+                      @conclusion-the-product-at-the-next-exponent-is-the-cyclotomic-product |
+                        divisorFibreProduct(n, root, n, succNat(k)) =
+                          cyclotomicProduct(root, ONE_NAT, succNat(k))
+                        [using simplify the-product-at-the-next-exponent inductive-hypothesis
+                          the-exponent-is-one the-power-at-one
+                          the-cyclotomic-product-at-the-successor the-factors-commute]
+                    }
+                  @induction-step-at-k |
+                    (divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)) ->
+                    divisorFibreProduct(n, root, n, succNat(k)) =
+                      cyclotomicProduct(root, ONE_NAT, succNat(k))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)) ->
+                  divisorFibreProduct(n, root, n, succNat(k)) =
+                    cyclotomicProduct(root, ONE_NAT, succNat(k))
+                [by generalize induction-step]
+              @conclusion-for-every-k |
+                forall k: Nat;
+                  divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)))
+                  base-case induction-step-for-all-k]
+            }
+          @n-is-nonzero-implies-the-products-agree |
+            n != ZERO_NAT ->
+            forall k: Nat; divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)
+            [by discharge given-n-is-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          forall k: Nat; divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      n != ZERO_NAT ->
+      forall k: Nat; divisorFibreProduct(n, root, n, k) = cyclotomicProduct(root, ONE_NAT, k)
+    [by generalize generalize-root]
+qed
+
+// The fibre product at the order is the cyclotomic term, at a divisor and at a non-divisor alike:
+// the non-divisors have no fibre and no term.
+lemma theFibreProductAtTheOrderIsTheCyclotomicTermAtEveryNumber:
+  forall root: Field; forall n: Nat; forall d: Nat;
+    n != ZERO_NAT -> d != ZERO_NAT -> fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+proof
+  @the-term-clause |
+    forall d: Nat; forall root: Field; forall n: Nat;
+      cyclotomicTerm(d, root, n) =
+        cyclotomicProduct(power(root, divNat(n, d)), d, mulNat(divisorIndicator(d, n), d))
+    [by definition cyclotomicTerm]
+  @the-cyclotomic-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-d |
+            fix d: Nat {
+              @given-n-is-nonzero |
+                assume n != ZERO_NAT {
+                  @n-is-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-is-nonzero]
+                  @given-d-is-nonzero |
+                    assume d != ZERO_NAT {
+                      @d-is-nonzero |
+                        d != ZERO_NAT
+                        [by hypothesis given-d-is-nonzero]
+                      @d-divides-n-or-not |
+                        dividesNat(d, n) or (not dividesNat(d, n))
+                        [using tautology]
+                      @conclusion-the-fibre-product-is-the-term |
+                        fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                        case d-divides-n-or-not {
+                          @when-d-divides-n |
+                            assume dividesNat(d, n) {
+                              @d-divides-n |
+                                dividesNat(d, n)
+                                [by hypothesis when-d-divides-n]
+                              @conclusion-the-fibre-product-of-a-divisor |
+                                fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                                [using specialize theFibreProductOfADivisorIsTheCyclotomicTerm(root,
+                                  n, d) n-is-nonzero d-is-nonzero d-divides-n]
+                            }
+                          @when-d-does-not-divide-n |
+                            assume not dividesNat(d, n) {
+                              @d-does-not-divide-n |
+                                not dividesNat(d, n)
+                                [by hypothesis when-d-does-not-divide-n]
+                              @the-fibre-product-is-the-unit |
+                                fibreProduct(n, root, n, d) = monomial(ONE_FIELD, ZERO_NAT)
+                                [using specialize theFibreProductOfANonDivisorIsTheUnit(root, n, d,
+                                  n) d-does-not-divide-n]
+                              @the-indicator-is-zero |
+                                divisorIndicator(d, n) = ZERO_NAT
+                                [using specialize aDivisorIndicatorIsZeroAtANonDivisor(d, n)
+                                  d-does-not-divide-n]
+                              @zero-times-d |
+                                mulNat(ZERO_NAT, d) = ZERO_NAT
+                                [using specialize mulZeroLeftNat(d)]
+                              @the-term-bound |
+                                mulNat(divisorIndicator(d, n), d) = ZERO_NAT
+                                [using simplify the-indicator-is-zero zero-times-d]
+                              @the-term-clause-here |
+                                cyclotomicTerm(d, root, n) =
+                                  cyclotomicProduct(power(root, divNat(n, d)), d,
+                                    mulNat(divisorIndicator(d, n), d))
+                                [using specialize the-term-clause(d, root, n)]
+                              @the-term-at-the-empty-bound |
+                                cyclotomicTerm(d, root, n) =
+                                  cyclotomicProduct(power(root, divNat(n, d)), d, ZERO_NAT)
+                                [by rewrite the-term-bound the-term-clause-here]
+                              @the-empty-product |
+                                cyclotomicProduct(power(root, divNat(n, d)), d, ZERO_NAT) =
+                                  monomial(ONE_FIELD, ZERO_NAT)
+                                [using specialize the-cyclotomic-product-at-zero(
+                                  power(root, divNat(n, d)), d)]
+                              @the-term-is-the-unit |
+                                cyclotomicTerm(d, root, n) = monomial(ONE_FIELD, ZERO_NAT)
+                                [using simplify the-term-at-the-empty-bound the-empty-product]
+                              @conclusion-the-fibre-product-of-a-non-divisor |
+                                fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                                [using simplify the-fibre-product-is-the-unit the-term-is-the-unit]
+                            }
+                        }
+                    }
+                  @d-is-nonzero-implies-the-fibre-product-is-the-term |
+                    d != ZERO_NAT -> fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                    [by discharge given-d-is-nonzero]
+                }
+              @n-is-nonzero-implies-the-fibre-product-is-the-term |
+                n != ZERO_NAT ->
+                d != ZERO_NAT ->
+                fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+                [by discharge given-n-is-nonzero]
+            }
+          @discharge-d |
+            forall d: Nat;
+              n != ZERO_NAT ->
+              d != ZERO_NAT ->
+              fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+            [by generalize generalize-d]
+        }
+      @discharge-n |
+        forall n: Nat; forall d: Nat;
+          n != ZERO_NAT -> d != ZERO_NAT -> fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat; forall d: Nat;
+      n != ZERO_NAT -> d != ZERO_NAT -> fibreProduct(n, root, n, d) = cyclotomicTerm(d, root, n)
+    [by generalize generalize-root]
+qed
+
+// The fibre products at the order, over the divisors up to m, are the cyclotomic polynomials of
+// those divisors.
+lemma theFibreProductsAtTheOrderAreTheCyclotomicPolynomials:
+  forall root: Field; forall n: Nat;
+    n != ZERO_NAT ->
+    forall k: Nat; divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)
+proof
+  @the-divisor-product-at-zero |
+    forall root: Field; forall n: Nat; forall exponent: Nat;
+      divisorFibreProduct(ZERO_NAT, root, n, exponent) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) divisorFibreProduct]
+  @the-cyclotomic-product-at-zero |
+    forall root: Field; forall n: Nat;
+      divisorCyclotomicProduct(ZERO_NAT, root, n) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) divisorCyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-is-nonzero |
+            assume n != ZERO_NAT {
+              @n-is-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-is-nonzero]
+              @the-divisor-product-here |
+                divisorFibreProduct(ZERO_NAT, root, n, n) = monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize the-divisor-product-at-zero(root, n, n)]
+              @the-cyclotomic-product-here |
+                divisorCyclotomicProduct(ZERO_NAT, root, n) = monomial(ONE_FIELD, ZERO_NAT)
+                [using specialize the-cyclotomic-product-at-zero(root, n)]
+              @base-case |
+                divisorFibreProduct(ZERO_NAT, root, n, n) =
+                  divisorCyclotomicProduct(ZERO_NAT, root, n)
+                [using simplify the-divisor-product-here the-cyclotomic-product-here]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume divisorFibreProduct(k, root, n, n) =
+                        divisorCyclotomicProduct(k, root, n) {
+                      @inductive-hypothesis |
+                        divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-successor-is-nonzero |
+                        succNat(k) != ZERO_NAT
+                        [using specialize succNotZeroNat(k)]
+                      @the-fibre-product-is-the-term |
+                        fibreProduct(n, root, n, succNat(k)) = cyclotomicTerm(succNat(k), root, n)
+                        [using specialize theFibreProductAtTheOrderIsTheCyclotomicTermAtEveryNumber(
+                          root, n, succNat(k)) n-is-nonzero the-successor-is-nonzero]
+                      @the-divisor-product-at-the-successor |
+                        divisorFibreProduct(succNat(k), root, n, n) =
+                          mul(fibreProduct(n, root, n, succNat(k)),
+                            divisorFibreProduct(k, root, n, n))
+                        [using specialize divisorFibreProductAtTheSuccessorMultipliesByTheNextFibreProduct(
+                          k, root, n, n)]
+                      @the-cyclotomic-product-at-the-successor |
+                        divisorCyclotomicProduct(succNat(k), root, n) =
+                          mul(cyclotomicTerm(succNat(k), root, n),
+                            divisorCyclotomicProduct(k, root, n))
+                        [using specialize divisorCyclotomicProductAtTheSuccessorMultipliesByTheNextTerm(
+                          k, root, n)]
+                      @conclusion-the-products-agree-at-the-successor |
+                        divisorFibreProduct(succNat(k), root, n, n) =
+                          divisorCyclotomicProduct(succNat(k), root, n)
+                        [using simplify the-divisor-product-at-the-successor
+                          the-cyclotomic-product-at-the-successor the-fibre-product-is-the-term
+                          inductive-hypothesis]
+                    }
+                  @induction-step-at-k |
+                    (divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)) ->
+                    divisorFibreProduct(succNat(k), root, n, n) =
+                      divisorCyclotomicProduct(succNat(k), root, n)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)) ->
+                  divisorFibreProduct(succNat(k), root, n, n) =
+                    divisorCyclotomicProduct(succNat(k), root, n)
+                [by generalize induction-step]
+              @conclusion-for-every-k |
+                forall k: Nat;
+                  divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)))
+                  base-case induction-step-for-all-k]
+            }
+          @n-is-nonzero-implies-the-products-agree |
+            n != ZERO_NAT ->
+            forall k: Nat; divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)
+            [by discharge given-n-is-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          forall k: Nat; divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      n != ZERO_NAT ->
+      forall k: Nat; divisorFibreProduct(k, root, n, n) = divisorCyclotomicProduct(k, root, n)
+    [by generalize generalize-root]
+qed
+
+// The cyclotomic polynomials of the divisors of n multiply to Xⁿ − 1: the factors X − root^j of
+// Xⁿ − 1 regroup by the denominator of j / n, and the factors of one denominator d are those of the
+// d-th cyclotomic polynomial.
+theorem theCyclotomicPolynomialsOfTheDivisorsMultiplyToThePowerMinusOne:
+  forall root: Field; forall n: Nat;
+    isAPrimitiveRoot(root, n) -> powerMinusOne(n) = divisorCyclotomicProduct(n, root, n)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Field {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-root-is-primitive |
+            assume isAPrimitiveRoot(root, n) {
+              @the-root-is-primitive |
+                isAPrimitiveRoot(root, n)
+                [by hypothesis given-the-root-is-primitive]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE_FIELD and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-primitive-root-here the-root-is-primitive]
+              @the-difference-is-the-product |
+                powerMinusOne(n) = cyclotomicProduct(root, ONE_NAT, n)
+                [using specialize thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot(root, n)
+                  the-root-is-primitive]
+              @the-fibre-products-are-the-product |
+                divisorFibreProduct(n, root, n, n) = cyclotomicProduct(root, ONE_NAT, n)
+                [using specialize theFibreProductsOverTheDivisorsAreTheProductOverThePowers(root, n,
+                  n) the-order-is-nonzero]
+              @the-fibre-products-are-the-polynomials |
+                divisorFibreProduct(n, root, n, n) = divisorCyclotomicProduct(n, root, n)
+                [using specialize theFibreProductsAtTheOrderAreTheCyclotomicPolynomials(root, n, n)
+                  the-order-is-nonzero]
+              @the-fibre-products-are-the-product-flipped |
+                cyclotomicProduct(root, ONE_NAT, n) = divisorFibreProduct(n, root, n, n)
+                [by symmetry the-fibre-products-are-the-product]
+              @conclusion-the-difference-is-the-product-of-the-polynomials |
+                powerMinusOne(n) = divisorCyclotomicProduct(n, root, n)
+                [using chain the-difference-is-the-product
+                  the-fibre-products-are-the-product-flipped the-fibre-products-are-the-polynomials]
+            }
+          @the-root-is-primitive-implies-the-difference-is-the-product |
+            isAPrimitiveRoot(root, n) -> powerMinusOne(n) = divisorCyclotomicProduct(n, root, n)
+            [by discharge given-the-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isAPrimitiveRoot(root, n) -> powerMinusOne(n) = divisorCyclotomicProduct(n, root, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) -> powerMinusOne(n) = divisorCyclotomicProduct(n, root, n)
+    [by generalize generalize-root]
+qed
