@@ -13,6 +13,9 @@
 // `lessOrEqual(a, b)` is the order: `b` is `INFINITY`, or both have real parts and `a`'s is the
 // smaller. `anExtendedNonnegativeRealIsAtLeastTheRealExactlyWhenItsRealPartIs` compares a real
 // with a finite point through the real part.
+//
+// `mul` is total: `0 * INFINITY = 0`, `a * INFINITY = INFINITY` for `a != 0`, and two finite
+// values multiply through their real parts (`isFiniteProduct`).
 
 theory real <<< "std/real.b4m"
 theory peano <<< "std/peano.b4m"
@@ -46,6 +49,8 @@ fact mulDistributesOverAddLeftReal = real.mulDistributesOverAddLeft
 fact addNonnegReal = real.addNonneg
 fact mulNonnegReal = real.mulNonneg
 fact mulIsCommutativeReal = real.mulIsCommutative
+fact mulZeroLeftReal = real.mulZeroLeft
+fact mulZeroRightReal = real.mulZeroRight
 fact lessOrEqualMulNonnegativeRightReal = real.lessOrEqualMulNonnegativeRight
 fact lessOrEqualMulNonnegativeLeftReal = real.lessOrEqualMulNonnegativeLeft
 fact lessThanMulPositiveRightReal = real.lessThanMulPositiveRight
@@ -53,6 +58,8 @@ fact lessOrEqualIsNotGreaterReal = real.lessOrEqualIsNotGreater
 fact lessOrEqualSplitReal = real.lessOrEqualSplit
 fact lessOrEqualAddRightReal = real.lessOrEqualAddRight
 fact addZeroRightReal = real.addZeroRight
+fact zeroLessThanOneReal = real.zeroLessThanOne
+fact mulOneLeftReal = real.mulOneLeft
 fact lessOrEqualIsReflexiveReal = real.lessOrEqualIsReflexive
 fact lessOrEqualIsTotalReal = real.lessOrEqualTotal
 fact lessOrEqualIsTransitiveReal = real.lessOrEqualTransitive
@@ -87,6 +94,10 @@ const ZERO: ExtendedNonnegativeReal:
   hasRealPart(ZERO, ZERO_REAL).
   existence: theZeroExists,
   uniqueness: theZeroIsUnique
+const ONE: ExtendedNonnegativeReal:
+  hasRealPart(ONE, ONE_REAL).
+  existence: theOneExists,
+  uniqueness: theOneIsUnique
 
 pred lessOrEqual(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal) iff
   b = INFINITY or
@@ -102,14 +113,25 @@ oper add(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal) => ExtendedNonn
   existence: aSumOfExtendedValuesExists,
   uniqueness: aSumOfExtendedValuesIsUnique
 
-pred isProduct(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal, c: ExtendedNonnegativeReal) iff
+pred isFiniteProduct(
+  a: ExtendedNonnegativeReal,
+  b: ExtendedNonnegativeReal,
+  c: ExtendedNonnegativeReal) iff
   exists x: Real; exists y: Real;
     hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, mulReal(x, y))
 
-oper mul(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal) => ExtendedNonnegativeReal
-  requires a != INFINITY and b != INFINITY:
-  isProduct(a, b, mul(a, b)) when a != INFINITY and b != INFINITY.
-  existence: aProductOfFiniteExtendedValuesExists,
+// The product of extended nonnegative reals. Zero absorbs, including `INFINITY`; a nonzero
+// factor times `INFINITY` is `INFINITY`; two nonzero finite values multiply through their real
+// parts.
+
+pred isProduct(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal, c: ExtendedNonnegativeReal) iff
+  ((a = ZERO or b = ZERO) and c = ZERO) or
+  (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) and c = INFINITY) or
+  (a != ZERO and b != ZERO and a != INFINITY and b != INFINITY and isFiniteProduct(a, b, c))
+
+oper mul(a: ExtendedNonnegativeReal, b: ExtendedNonnegativeReal) => ExtendedNonnegativeReal:
+  isProduct(a, b, mul(a, b)).
+  existence: aProductOfExtendedValuesExists,
   uniqueness: aProductOfExtendedValuesIsUnique
 
 pred isPower(a: ExtendedNonnegativeReal, n: Nat, c: ExtendedNonnegativeReal) iff
@@ -3417,15 +3439,15 @@ lemma aProductOfFiniteExtendedValuesExists:
   forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     (a != INFINITY and b != INFINITY) ->
     (a != INFINITY and b != INFINITY) ->
-    (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+    (exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c))
 proof
   @the-product-means |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal;
-      isProduct(a, b, c) iff
+      isFiniteProduct(a, b, c) iff
       (exists x: Real; exists y: Real;
          hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, mulReal(x, y)))
-    [by definition isProduct]
+    [by definition isFiniteProduct]
   @every-value-is-infinite-or-has-a-real-part |
     forall a: ExtendedNonnegativeReal; a = INFINITY or (exists x: Real; hasRealPart(a, x))
     [by cite everyValueIsInfiniteOrHasARealPart]
@@ -3526,7 +3548,7 @@ proof
                               hasRealPart(embed(mulReal(x, y)), mulReal(x2, y2))
                             [by witness(x) a-second-product-exists]
                           @the-product-unfolds |
-                            isProduct(a, b, embed(mulReal(x, y))) iff
+                            isFiniteProduct(a, b, embed(mulReal(x, y))) iff
                             (exists x2: Real; exists y2: Real;
                                hasRealPart(a, x2) and
                                hasRealPart(b, y2) and
@@ -3537,61 +3559,64 @@ proof
                                hasRealPart(a, x2) and
                                hasRealPart(b, y2) and
                                hasRealPart(embed(mulReal(x, y)), mulReal(x2, y2))) ->
-                            isProduct(a, b, embed(mulReal(x, y)))
+                            isFiniteProduct(a, b, embed(mulReal(x, y)))
                             [by equiv_converse the-product-unfolds]
                           @the-finite-product-holds |
-                            isProduct(a, b, embed(mulReal(x, y)))
+                            isFiniteProduct(a, b, embed(mulReal(x, y)))
                             [using specialize the-product-backward a-finite-product-exists]
                           @conclusion-the-finite-product-exists |
-                            exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                            exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c)
                             [by witness(embed(mulReal(x, y))) the-finite-product-holds]
                         }
                       @conclusion-the-second-part-unpacked |
-                        exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                        exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c)
                         [by unpacked with-witness-y]
                     }
                   @conclusion-the-first-part-unpacked |
-                    exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                    exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c)
                     [by unpacked with-witness-x]
                 }
               @finite-again-implies-a-product-exists |
                 (a != INFINITY and b != INFINITY) ->
-                (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+                (exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c))
                 [by discharge given-finite-again]
             }
           @finite-implies-a-product-exists |
             (a != INFINITY and b != INFINITY) ->
             (a != INFINITY and b != INFINITY) ->
-            (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+            (exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c))
             [by discharge given-finite]
         }
       @discharge-b |
         forall b: ExtendedNonnegativeReal;
           (a != INFINITY and b != INFINITY) ->
           (a != INFINITY and b != INFINITY) ->
-          (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+          (exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c))
         [by generalize generalize-b]
     }
   @conclusion |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
       (a != INFINITY and b != INFINITY) ->
       (a != INFINITY and b != INFINITY) ->
-      (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+      (exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c))
     [by generalize generalize-a]
 qed
 
 lemma aProductOfValuesWithRealPartsHasTheProductOfTheRealParts:
   forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
   forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
-    isProduct(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, mulReal(x, y))
+    isFiniteProduct(a, b, c) ->
+    hasRealPart(a, x) ->
+    hasRealPart(b, y) ->
+    hasRealPart(c, mulReal(x, y))
 proof
   @the-product-means |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal;
-      isProduct(a, b, c) iff
+      isFiniteProduct(a, b, c) iff
       (exists x: Real; exists y: Real;
          hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, mulReal(x, y)))
-    [by definition isProduct]
+    [by definition isFiniteProduct]
   @a-value-has-at-most-one-real-part |
     forall a: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
       hasRealPart(a, x) -> hasRealPart(a, y) -> x = y
@@ -3607,9 +3632,9 @@ proof
                   @generalize-y |
                     fix y: Real {
                       @given-product |
-                        assume isProduct(a, b, c) {
+                        assume isFiniteProduct(a, b, c) {
                           @product |
-                            isProduct(a, b, c)
+                            isFiniteProduct(a, b, c)
                             [by hypothesis given-product]
                           @given-first-part |
                             assume hasRealPart(a, x) {
@@ -3622,14 +3647,14 @@ proof
                                     hasRealPart(b, y)
                                     [by hypothesis given-second-part]
                                   @the-product-unfolds |
-                                    isProduct(a, b, c) iff
+                                    isFiniteProduct(a, b, c) iff
                                     (exists x2: Real; exists y2: Real;
                                        hasRealPart(a, x2) and
                                        hasRealPart(b, y2) and
                                        hasRealPart(c, mulReal(x2, y2)))
                                     [using specialize the-product-means(a, b, c)]
                                   @the-product-forward |
-                                    isProduct(a, b, c) ->
+                                    isFiniteProduct(a, b, c) ->
                                     (exists x2: Real; exists y2: Real;
                                        hasRealPart(a, x2) and
                                        hasRealPart(b, y2) and
@@ -3699,7 +3724,7 @@ proof
                             [by discharge given-first-part]
                         }
                       @product-implies-the-product-has-the-product-of-the-parts |
-                        isProduct(a, b, c) ->
+                        isFiniteProduct(a, b, c) ->
                         hasRealPart(a, x) ->
                         hasRealPart(b, y) ->
                         hasRealPart(c, mulReal(x, y))
@@ -3707,7 +3732,7 @@ proof
                     }
                   @discharge-y |
                     forall y: Real;
-                      isProduct(a, b, c) ->
+                      isFiniteProduct(a, b, c) ->
                       hasRealPart(a, x) ->
                       hasRealPart(b, y) ->
                       hasRealPart(c, mulReal(x, y))
@@ -3715,7 +3740,7 @@ proof
                 }
               @discharge-x |
                 forall x: Real; forall y: Real;
-                  isProduct(a, b, c) ->
+                  isFiniteProduct(a, b, c) ->
                   hasRealPart(a, x) ->
                   hasRealPart(b, y) ->
                   hasRealPart(c, mulReal(x, y))
@@ -3723,7 +3748,7 @@ proof
             }
           @discharge-c |
             forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
-              isProduct(a, b, c) ->
+              isFiniteProduct(a, b, c) ->
               hasRealPart(a, x) ->
               hasRealPart(b, y) ->
               hasRealPart(c, mulReal(x, y))
@@ -3732,7 +3757,7 @@ proof
       @discharge-b |
         forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal; forall x: Real;
         forall y: Real;
-          isProduct(a, b, c) ->
+          isFiniteProduct(a, b, c) ->
           hasRealPart(a, x) ->
           hasRealPart(b, y) ->
           hasRealPart(c, mulReal(x, y))
@@ -3741,22 +3766,25 @@ proof
   @conclusion |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
-      isProduct(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, mulReal(x, y))
+      isFiniteProduct(a, b, c) ->
+      hasRealPart(a, x) ->
+      hasRealPart(b, y) ->
+      hasRealPart(c, mulReal(x, y))
     [by generalize generalize-a]
 qed
 
-lemma aProductOfExtendedValuesIsUnique:
+lemma aProductOfFiniteValuesIsUnique:
   forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
   forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
-    isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+    isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
 proof
   @the-product-means |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal;
-      isProduct(a, b, c) iff
+      isFiniteProduct(a, b, c) iff
       (exists x: Real; exists y: Real;
          hasRealPart(a, x) and hasRealPart(b, y) and hasRealPart(c, mulReal(x, y)))
-    [by definition isProduct]
+    [by definition isFiniteProduct]
   @two-values-with-the-same-real-part-are-equal |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
       hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
@@ -3764,7 +3792,10 @@ proof
   @a-product-of-values-with-real-parts-has-the-product-of-the-real-parts |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
-      isProduct(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, mulReal(x, y))
+      isFiniteProduct(a, b, c) ->
+      hasRealPart(a, x) ->
+      hasRealPart(b, y) ->
+      hasRealPart(c, mulReal(x, y))
     [by cite aProductOfValuesWithRealPartsHasTheProductOfTheRealParts]
   @generalize-a |
     fix a: ExtendedNonnegativeReal {
@@ -3775,24 +3806,24 @@ proof
               @generalize-c2 |
                 fix c2: ExtendedNonnegativeReal {
                   @given-first-product |
-                    assume isProduct(a, b, c) {
+                    assume isFiniteProduct(a, b, c) {
                       @first-product |
-                        isProduct(a, b, c)
+                        isFiniteProduct(a, b, c)
                         [by hypothesis given-first-product]
                       @given-second-product |
-                        assume isProduct(a, b, c2) {
+                        assume isFiniteProduct(a, b, c2) {
                           @second-product |
-                            isProduct(a, b, c2)
+                            isFiniteProduct(a, b, c2)
                             [by hypothesis given-second-product]
                           @the-first-unfolds |
-                            isProduct(a, b, c) iff
+                            isFiniteProduct(a, b, c) iff
                             (exists x: Real; exists y: Real;
                                hasRealPart(a, x) and
                                hasRealPart(b, y) and
                                hasRealPart(c, mulReal(x, y)))
                             [using specialize the-product-means(a, b, c)]
                           @the-first-forward |
-                            isProduct(a, b, c) ->
+                            isFiniteProduct(a, b, c) ->
                             (exists x: Real; exists y: Real;
                                hasRealPart(a, x) and
                                hasRealPart(b, y) and
@@ -3848,32 +3879,103 @@ proof
                             [by unpacked with-witness-x]
                         }
                       @second-product-implies-the-products-agree |
-                        isProduct(a, b, c2) -> c = c2
+                        isFiniteProduct(a, b, c2) -> c = c2
                         [by discharge given-second-product]
                     }
                   @first-product-implies-the-products-agree |
-                    isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+                    isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
                     [by discharge given-first-product]
                 }
               @discharge-c2 |
                 forall c2: ExtendedNonnegativeReal;
-                  isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+                  isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
                 [by generalize generalize-c2]
             }
           @discharge-c |
             forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
-              isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+              isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
             [by generalize generalize-c]
         }
       @discharge-b |
         forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal;
-        forall c2: ExtendedNonnegativeReal; isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+        forall c2: ExtendedNonnegativeReal;
+          isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
         [by generalize generalize-b]
     }
   @conclusion |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
-      isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+      isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
+    [by generalize generalize-a]
+qed
+
+lemma theOneExists: (exists a: ExtendedNonnegativeReal; hasRealPart(a, ONE_REAL))
+proof
+  @an-embedding-has-its-real-part |
+    forall a: ExtendedNonnegativeReal; forall x: Real;
+      lessOrEqualReal(ZERO_REAL, x) -> embed(x) = a -> hasRealPart(a, x)
+    [by cite anEmbeddingHasItsRealPart]
+  @zero-is-below-one |
+    lessThanReal(ZERO_REAL, ONE_REAL)
+    [by cite zeroLessThanOneReal]
+  @zero-is-at-most-one |
+    lessOrEqualReal(ZERO_REAL, ONE_REAL)
+    [using specialize lessThanGivesLessOrEqualReal(ZERO_REAL, ONE_REAL) zero-is-below-one]
+  @the-embedding-of-one |
+    embed(ONE_REAL) = embed(ONE_REAL)
+    [by reflexivity]
+  @one-has-a-real-part |
+    hasRealPart(embed(ONE_REAL), ONE_REAL)
+    [using specialize an-embedding-has-its-real-part(embed(ONE_REAL), ONE_REAL) zero-is-at-most-one
+      the-embedding-of-one]
+  @conclusion |
+    exists a: ExtendedNonnegativeReal; hasRealPart(a, ONE_REAL)
+    [by witness(embed(ONE_REAL)) one-has-a-real-part]
+qed
+
+lemma theOneIsUnique:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    hasRealPart(a, ONE_REAL) -> hasRealPart(b, ONE_REAL) -> a = b
+proof
+  @two-values-with-the-same-real-part-are-equal |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+      hasRealPart(a, x) -> hasRealPart(b, x) -> a = b
+    [by cite twoValuesWithTheSameRealPartAreEqual]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @given-first-part |
+            assume hasRealPart(a, ONE_REAL) {
+              @first-part |
+                hasRealPart(a, ONE_REAL)
+                [by hypothesis given-first-part]
+              @given-second-part |
+                assume hasRealPart(b, ONE_REAL) {
+                  @second-part |
+                    hasRealPart(b, ONE_REAL)
+                    [by hypothesis given-second-part]
+                  @conclusion-the-values-are-equal |
+                    a = b
+                    [using specialize two-values-with-the-same-real-part-are-equal(a, b, ONE_REAL)
+                      first-part second-part]
+                }
+              @second-part-implies-the-values-are-equal |
+                hasRealPart(b, ONE_REAL) -> a = b
+                [by discharge given-second-part]
+            }
+          @first-part-implies-the-values-are-equal |
+            hasRealPart(a, ONE_REAL) -> hasRealPart(b, ONE_REAL) -> a = b
+            [by discharge given-first-part]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal;
+          hasRealPart(a, ONE_REAL) -> hasRealPart(b, ONE_REAL) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      hasRealPart(a, ONE_REAL) -> hasRealPart(b, ONE_REAL) -> a = b
     [by generalize generalize-a]
 qed
 
@@ -3982,6 +4084,468 @@ proof
     [by generalize generalize-x]
 qed
 
+lemma twoValuesEqualToOneAreEqual:
+  forall first_value: ExtendedNonnegativeReal; forall second_value: ExtendedNonnegativeReal;
+  forall common_value: ExtendedNonnegativeReal;
+    first_value = common_value -> second_value = common_value -> first_value = second_value
+proof
+  @generalize-first-value |
+    fix first_value: ExtendedNonnegativeReal {
+      @generalize-second-value |
+        fix second_value: ExtendedNonnegativeReal {
+          @generalize-common-value |
+            fix common_value: ExtendedNonnegativeReal {
+              @given-first-equal |
+                assume first_value = common_value {
+                  @first-equal |
+                    first_value = common_value
+                    [by hypothesis given-first-equal]
+                  @given-second-equal |
+                    assume second_value = common_value {
+                      @second-equal |
+                        second_value = common_value
+                        [by hypothesis given-second-equal]
+                      @second-equal-flipped |
+                        common_value = second_value
+                        [by symmetry second-equal]
+                      @conclusion-the-values-are-equal |
+                        first_value = second_value
+                        [by rewrite second-equal-flipped first-equal]
+                    }
+                  @second-equal-implies-the-values-are-equal |
+                    second_value = common_value -> first_value = second_value
+                    [by discharge given-second-equal]
+                }
+              @first-equal-implies-the-values-are-equal |
+                first_value = common_value ->
+                second_value = common_value ->
+                first_value = second_value
+                [by discharge given-first-equal]
+            }
+          @discharge-common-value |
+            forall common_value: ExtendedNonnegativeReal;
+              first_value = common_value ->
+              second_value = common_value ->
+              first_value = second_value
+            [by generalize generalize-common-value]
+        }
+      @discharge-second-value |
+        forall second_value: ExtendedNonnegativeReal; forall common_value: ExtendedNonnegativeReal;
+          first_value = common_value -> second_value = common_value -> first_value = second_value
+        [by generalize generalize-second-value]
+    }
+  @conclusion |
+    forall first_value: ExtendedNonnegativeReal; forall second_value: ExtendedNonnegativeReal;
+    forall common_value: ExtendedNonnegativeReal;
+      first_value = common_value -> second_value = common_value -> first_value = second_value
+    [by generalize generalize-first-value]
+qed
+
+lemma aProductOfExtendedValuesExists:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+  exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+proof
+  @the-product-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isProduct(a, b, c) iff
+      (((a = ZERO or b = ZERO) and c = ZERO) or
+       (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) and c = INFINITY) or
+       (a != ZERO and b != ZERO and a != INFINITY and b != INFINITY and isFiniteProduct(a, b, c)))
+    [by definition isProduct]
+  @a-finite-product-exists |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+      (a != INFINITY and b != INFINITY) ->
+      (a != INFINITY and b != INFINITY) ->
+      (exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c))
+    [by cite aProductOfFiniteExtendedValuesExists]
+  // the clauses at ZERO and INFINITY end in a reflexive equation, which the case steps consume
+  @zero-is-zero |
+    ZERO = ZERO
+    [by reflexivity]
+  @infinity-is-infinity |
+    INFINITY = INFINITY
+    [by reflexivity]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @the-product-means-at-zero |
+            isProduct(a, b, ZERO) iff
+            (((a = ZERO or b = ZERO) and ZERO = ZERO) or
+             (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) and ZERO = INFINITY) or
+             (a != ZERO and
+              b != ZERO and
+              a != INFINITY and
+              b != INFINITY and
+              isFiniteProduct(a, b, ZERO)))
+            [using specialize the-product-means(a, b, ZERO)]
+          @the-product-means-at-infinity |
+            isProduct(a, b, INFINITY) iff
+            (((a = ZERO or b = ZERO) and INFINITY = ZERO) or
+             (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) and INFINITY = INFINITY) or
+             (a != ZERO and
+              b != ZERO and
+              a != INFINITY and
+              b != INFINITY and
+              isFiniteProduct(a, b, INFINITY)))
+            [using specialize the-product-means(a, b, INFINITY)]
+          @given-a-zero-factor |
+            assume a = ZERO or b = ZERO {
+              @a-zero-factor |
+                a = ZERO or b = ZERO
+                [by hypothesis given-a-zero-factor]
+              @the-zero-product-holds |
+                isProduct(a, b, ZERO)
+                [using tautology the-product-means-at-zero zero-is-zero a-zero-factor]
+              @conclusion-a-zero-product-exists |
+                exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                [by witness(ZERO) the-zero-product-holds]
+            }
+          @a-zero-factor-implies-a-product-exists |
+            (a = ZERO or b = ZERO) -> (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+            [by discharge given-a-zero-factor]
+          @given-an-infinite-nonzero-pair |
+            assume a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) {
+              @an-infinite-nonzero-pair |
+                a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY)
+                [by hypothesis given-an-infinite-nonzero-pair]
+              @the-infinite-product-holds |
+                isProduct(a, b, INFINITY)
+                [using tautology the-product-means-at-infinity infinity-is-infinity
+                  an-infinite-nonzero-pair]
+              @conclusion-an-infinite-product-exists |
+                exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                [by witness(INFINITY) the-infinite-product-holds]
+            }
+          @an-infinite-nonzero-pair-implies-a-product-exists |
+            (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY)) ->
+            (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+            [by discharge given-an-infinite-nonzero-pair]
+          @given-a-finite-nonzero-pair |
+            assume a != ZERO and b != ZERO and a != INFINITY and b != INFINITY {
+              @a-finite-nonzero-pair |
+                a != ZERO and b != ZERO and a != INFINITY and b != INFINITY
+                [by hypothesis given-a-finite-nonzero-pair]
+              @both-are-finite |
+                a != INFINITY and b != INFINITY
+                [using tautology a-finite-nonzero-pair]
+              @a-finite-product-of-the-pair-exists |
+                exists c: ExtendedNonnegativeReal; isFiniteProduct(a, b, c)
+                [using specialize a-finite-product-exists(a, b) both-are-finite both-are-finite]
+              @with-product-product-value |
+                unpack product_value: ExtendedNonnegativeReal from a-finite-product-of-the-pair-exists {
+                  @product-value-is-a-finite-product |
+                    isFiniteProduct(a, b, product_value)
+                    [by hypothesis with-product-product-value]
+                  @the-product-means-at-the-product-value |
+                    isProduct(a, b, product_value) iff
+                    (((a = ZERO or b = ZERO) and product_value = ZERO) or
+                     (a != ZERO and
+                      b != ZERO and
+                      (a = INFINITY or b = INFINITY) and
+                      product_value = INFINITY) or
+                     (a != ZERO and
+                      b != ZERO and
+                      a != INFINITY and
+                      b != INFINITY and
+                      isFiniteProduct(a, b, product_value)))
+                    [using specialize the-product-means(a, b, product_value)]
+                  @product-value-is-a-product |
+                    isProduct(a, b, product_value)
+                    [using tautology the-product-means-at-the-product-value
+                      product-value-is-a-finite-product a-finite-nonzero-pair]
+                  @conclusion-a-finite-product-exists |
+                    exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                    [by witness(product_value) product-value-is-a-product]
+                }
+              @conclusion-a-finite-nonzero-product-exists |
+                exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+                [by unpacked with-product-product-value]
+            }
+          @a-finite-nonzero-pair-implies-a-product-exists |
+            (a != ZERO and b != ZERO and a != INFINITY and b != INFINITY) ->
+            (exists c: ExtendedNonnegativeReal; isProduct(a, b, c))
+            [by discharge given-a-finite-nonzero-pair]
+          @the-first-factor-is-zero-or-not |
+            a = ZERO or a != ZERO
+            [using tautology]
+          @the-second-factor-is-zero-or-not |
+            b = ZERO or b != ZERO
+            [using tautology]
+          @the-first-factor-is-infinite-or-not |
+            a = INFINITY or a != INFINITY
+            [using tautology]
+          @the-second-factor-is-infinite-or-not |
+            b = INFINITY or b != INFINITY
+            [using tautology]
+          @conclusion-the-product-exists |
+            exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+            [using tautology a-zero-factor-implies-a-product-exists
+              an-infinite-nonzero-pair-implies-a-product-exists
+              a-finite-nonzero-pair-implies-a-product-exists the-first-factor-is-zero-or-not
+              the-second-factor-is-zero-or-not the-first-factor-is-infinite-or-not
+              the-second-factor-is-infinite-or-not]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    exists c: ExtendedNonnegativeReal; isProduct(a, b, c)
+    [by generalize generalize-a]
+qed
+
+lemma aProductOfExtendedValuesIsUnique:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+  forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+    isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+proof
+  @the-product-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isProduct(a, b, c) iff
+      (((a = ZERO or b = ZERO) and c = ZERO) or
+       (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) and c = INFINITY) or
+       (a != ZERO and b != ZERO and a != INFINITY and b != INFINITY and isFiniteProduct(a, b, c)))
+    [by definition isProduct]
+  @a-finite-product-is-unique |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+      isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
+    [by cite aProductOfFiniteValuesIsUnique]
+  @two-values-equal-to-one-are-equal |
+    forall first_value: ExtendedNonnegativeReal; forall second_value: ExtendedNonnegativeReal;
+    forall common_value: ExtendedNonnegativeReal;
+      first_value = common_value -> second_value = common_value -> first_value = second_value
+    [by cite twoValuesEqualToOneAreEqual]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-c |
+            fix c: ExtendedNonnegativeReal {
+              @generalize-c2 |
+                fix c2: ExtendedNonnegativeReal {
+                  @the-first-means |
+                    isProduct(a, b, c) iff
+                    (((a = ZERO or b = ZERO) and c = ZERO) or
+                     (a != ZERO and
+                      b != ZERO and
+                      (a = INFINITY or b = INFINITY) and
+                      c = INFINITY) or
+                     (a != ZERO and
+                      b != ZERO and
+                      a != INFINITY and
+                      b != INFINITY and
+                      isFiniteProduct(a, b, c)))
+                    [using specialize the-product-means(a, b, c)]
+                  @the-second-means |
+                    isProduct(a, b, c2) iff
+                    (((a = ZERO or b = ZERO) and c2 = ZERO) or
+                     (a != ZERO and
+                      b != ZERO and
+                      (a = INFINITY or b = INFINITY) and
+                      c2 = INFINITY) or
+                     (a != ZERO and
+                      b != ZERO and
+                      a != INFINITY and
+                      b != INFINITY and
+                      isFiniteProduct(a, b, c2)))
+                    [using specialize the-product-means(a, b, c2)]
+                  @the-finite-products-agree |
+                    isFiniteProduct(a, b, c) -> isFiniteProduct(a, b, c2) -> c = c2
+                    [using specialize a-finite-product-is-unique(a, b, c, c2)]
+                  @the-zero-products-agree |
+                    c = ZERO -> c2 = ZERO -> c = c2
+                    [using specialize two-values-equal-to-one-are-equal(c, c2, ZERO)]
+                  @the-infinite-products-agree |
+                    c = INFINITY -> c2 = INFINITY -> c = c2
+                    [using specialize two-values-equal-to-one-are-equal(c, c2, INFINITY)]
+                  @given-first-product |
+                    assume isProduct(a, b, c) {
+                      @first-product |
+                        isProduct(a, b, c)
+                        [by hypothesis given-first-product]
+                      @given-second-product |
+                        assume isProduct(a, b, c2) {
+                          @second-product |
+                            isProduct(a, b, c2)
+                            [by hypothesis given-second-product]
+                          @conclusion-the-products-agree |
+                            c = c2
+                            [using tautology the-first-means the-second-means first-product
+                              second-product the-finite-products-agree the-zero-products-agree
+                              the-infinite-products-agree]
+                        }
+                      @second-product-implies-the-products-agree |
+                        isProduct(a, b, c2) -> c = c2
+                        [by discharge given-second-product]
+                    }
+                  @first-product-implies-the-products-agree |
+                    isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+                    [by discharge given-first-product]
+                }
+              @discharge-c2 |
+                forall c2: ExtendedNonnegativeReal;
+                  isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+                [by generalize generalize-c2]
+            }
+          @discharge-c |
+            forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+              isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall c: ExtendedNonnegativeReal;
+        forall c2: ExtendedNonnegativeReal; isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal; forall c2: ExtendedNonnegativeReal;
+      isProduct(a, b, c) -> isProduct(a, b, c2) -> c = c2
+    [by generalize generalize-a]
+qed
+
+lemma aZeroFactorGivesAZeroProductOfRealParts:
+  forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+  forall y: Real;
+    hasRealPart(a, x) -> hasRealPart(b, y) -> (a = ZERO or b = ZERO) -> mulReal(x, y) = ZERO_REAL
+proof
+  @a-value-has-at-most-one-real-part |
+    forall a: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+      hasRealPart(a, x) -> hasRealPart(a, y) -> x = y
+    [by cite aValueHasAtMostOneRealPart]
+  @zero-has-a-real-part |
+    hasRealPart(ZERO, ZERO_REAL)
+    [by definition ZERO]
+  @zero-times-anything |
+    forall y: Real; mulReal(ZERO_REAL, y) = ZERO_REAL
+    [by cite mulZeroLeftReal]
+  @anything-times-zero |
+    forall x: Real; mulReal(x, ZERO_REAL) = ZERO_REAL
+    [by cite mulZeroRightReal]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-b |
+        fix b: ExtendedNonnegativeReal {
+          @generalize-x |
+            fix x: Real {
+              @generalize-y |
+                fix y: Real {
+                  @given-first-part |
+                    assume hasRealPart(a, x) {
+                      @first-part |
+                        hasRealPart(a, x)
+                        [by hypothesis given-first-part]
+                      @given-second-part |
+                        assume hasRealPart(b, y) {
+                          @second-part |
+                            hasRealPart(b, y)
+                            [by hypothesis given-second-part]
+                          @given-first-is-zero |
+                            assume a = ZERO {
+                              @first-is-zero |
+                                a = ZERO
+                                [by hypothesis given-first-is-zero]
+                              @zero-has-the-first-part |
+                                hasRealPart(ZERO, x)
+                                [by rewrite first-is-zero first-part]
+                              @first-part-is-zero |
+                                x = ZERO_REAL
+                                [using specialize a-value-has-at-most-one-real-part(ZERO, x,
+                                  ZERO_REAL) zero-has-the-first-part zero-has-a-real-part]
+                              @zero-times-the-second |
+                                mulReal(ZERO_REAL, y) = ZERO_REAL
+                                [using specialize zero-times-anything(y)]
+                              @conclusion-the-first-factor-gives-zero |
+                                mulReal(x, y) = ZERO_REAL
+                                [using simplify first-part-is-zero zero-times-the-second]
+                            }
+                          @first-is-zero-implies-the-product-is-zero |
+                            a = ZERO -> mulReal(x, y) = ZERO_REAL
+                            [by discharge given-first-is-zero]
+                          @given-second-is-zero |
+                            assume b = ZERO {
+                              @second-is-zero |
+                                b = ZERO
+                                [by hypothesis given-second-is-zero]
+                              @zero-has-the-second-part |
+                                hasRealPart(ZERO, y)
+                                [by rewrite second-is-zero second-part]
+                              @second-part-is-zero |
+                                y = ZERO_REAL
+                                [using specialize a-value-has-at-most-one-real-part(ZERO, y,
+                                  ZERO_REAL) zero-has-the-second-part zero-has-a-real-part]
+                              @the-first-times-zero |
+                                mulReal(x, ZERO_REAL) = ZERO_REAL
+                                [using specialize anything-times-zero(x)]
+                              @conclusion-the-second-factor-gives-zero |
+                                mulReal(x, y) = ZERO_REAL
+                                [using simplify second-part-is-zero the-first-times-zero]
+                            }
+                          @second-is-zero-implies-the-product-is-zero |
+                            b = ZERO -> mulReal(x, y) = ZERO_REAL
+                            [by discharge given-second-is-zero]
+                          @given-a-zero-factor |
+                            assume a = ZERO or b = ZERO {
+                              @a-zero-factor |
+                                a = ZERO or b = ZERO
+                                [by hypothesis given-a-zero-factor]
+                              @conclusion-the-product-is-zero |
+                                mulReal(x, y) = ZERO_REAL
+                                [using tautology a-zero-factor
+                                  first-is-zero-implies-the-product-is-zero
+                                  second-is-zero-implies-the-product-is-zero]
+                            }
+                          @a-zero-factor-implies-the-product-is-zero |
+                            (a = ZERO or b = ZERO) -> mulReal(x, y) = ZERO_REAL
+                            [by discharge given-a-zero-factor]
+                        }
+                      @second-part-implies-a-zero-factor-gives-a-zero-product |
+                        hasRealPart(b, y) -> (a = ZERO or b = ZERO) -> mulReal(x, y) = ZERO_REAL
+                        [by discharge given-second-part]
+                    }
+                  @first-part-implies-a-zero-factor-gives-a-zero-product |
+                    hasRealPart(a, x) ->
+                    hasRealPart(b, y) ->
+                    (a = ZERO or b = ZERO) ->
+                    mulReal(x, y) = ZERO_REAL
+                    [by discharge given-first-part]
+                }
+              @discharge-y |
+                forall y: Real;
+                  hasRealPart(a, x) ->
+                  hasRealPart(b, y) ->
+                  (a = ZERO or b = ZERO) ->
+                  mulReal(x, y) = ZERO_REAL
+                [by generalize generalize-y]
+            }
+          @discharge-x |
+            forall x: Real; forall y: Real;
+              hasRealPart(a, x) ->
+              hasRealPart(b, y) ->
+              (a = ZERO or b = ZERO) ->
+              mulReal(x, y) = ZERO_REAL
+            [by generalize generalize-x]
+        }
+      @discharge-b |
+        forall b: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
+          hasRealPart(a, x) ->
+          hasRealPart(b, y) ->
+          (a = ZERO or b = ZERO) ->
+          mulReal(x, y) = ZERO_REAL
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real;
+      hasRealPart(a, x) -> hasRealPart(b, y) -> (a = ZERO or b = ZERO) -> mulReal(x, y) = ZERO_REAL
+    [by generalize generalize-a]
+qed
+
 // The product of two finite values with real parts has the product of those real parts as its real part.
 theorem aProductOfRealPartsIsARealPartOfTheProduct:
   forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
@@ -3992,13 +4556,31 @@ theorem aProductOfRealPartsIsARealPartOfTheProduct:
     hasRealPart(mul(a, b), mulReal(x, y))
 proof
   @a-product-is-a-product |
-    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
-      (a != INFINITY and b != INFINITY) -> isProduct(a, b, mul(a, b))
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; isProduct(a, b, mul(a, b))
     [by definition mul]
+  @the-product-means |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
+    forall c: ExtendedNonnegativeReal;
+      isProduct(a, b, c) iff
+      (((a = ZERO or b = ZERO) and c = ZERO) or
+       (a != ZERO and b != ZERO and (a = INFINITY or b = INFINITY) and c = INFINITY) or
+       (a != ZERO and b != ZERO and a != INFINITY and b != INFINITY and isFiniteProduct(a, b, c)))
+    [by definition isProduct]
+  @a-zero-factor-gives-a-zero-product-of-real-parts |
+    forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal; forall x: Real;
+    forall y: Real;
+      hasRealPart(a, x) -> hasRealPart(b, y) -> (a = ZERO or b = ZERO) -> mulReal(x, y) = ZERO_REAL
+    [by cite aZeroFactorGivesAZeroProductOfRealParts]
+  @zero-has-a-real-part |
+    hasRealPart(ZERO, ZERO_REAL)
+    [by definition ZERO]
   @a-product-of-values-with-real-parts-has-the-product-of-the-real-parts |
     forall a: ExtendedNonnegativeReal; forall b: ExtendedNonnegativeReal;
     forall c: ExtendedNonnegativeReal; forall x: Real; forall y: Real;
-      isProduct(a, b, c) -> hasRealPart(a, x) -> hasRealPart(b, y) -> hasRealPart(c, mulReal(x, y))
+      isFiniteProduct(a, b, c) ->
+      hasRealPart(a, x) ->
+      hasRealPart(b, y) ->
+      hasRealPart(c, mulReal(x, y))
     [by cite aProductOfValuesWithRealPartsHasTheProductOfTheRealParts]
   @generalize-a |
     fix a: ExtendedNonnegativeReal {
@@ -4025,12 +4607,60 @@ proof
                                 [by hypothesis given-second-part]
                               @the-product-is-a-product |
                                 isProduct(a, b, mul(a, b))
-                                [using specialize a-product-is-a-product(a, b) finite]
-                              @conclusion-the-product-has-the-product-of-the-parts |
+                                [using specialize a-product-is-a-product(a, b)]
+                              @the-product-means-here |
+                                isProduct(a, b, mul(a, b)) iff
+                                (((a = ZERO or b = ZERO) and mul(a, b) = ZERO) or
+                                 (a != ZERO and
+                                  b != ZERO and
+                                  (a = INFINITY or b = INFINITY) and
+                                  mul(a, b) = INFINITY) or
+                                 (a != ZERO and
+                                  b != ZERO and
+                                  a != INFINITY and
+                                  b != INFINITY and
+                                  isFiniteProduct(a, b, mul(a, b))))
+                                [using specialize the-product-means(a, b, mul(a, b))]
+                              @the-finite-product-has-the-product-of-the-parts |
+                                isFiniteProduct(a, b, mul(a, b)) ->
+                                hasRealPart(a, x) ->
+                                hasRealPart(b, y) ->
                                 hasRealPart(mul(a, b), mulReal(x, y))
                                 [using specialize a-product-of-values-with-real-parts-has-the-product-of-the-real-parts(
-                                  a, b, mul(a, b), x, y) the-product-is-a-product first-part
-                                  second-part]
+                                  a, b, mul(a, b), x, y)]
+                              @the-parts-multiply-to-zero |
+                                (a = ZERO or b = ZERO) -> mulReal(x, y) = ZERO_REAL
+                                [using specialize a-zero-factor-gives-a-zero-product-of-real-parts(
+                                  a, b, x, y) first-part second-part]
+                              @given-a-zero-product |
+                                assume (a = ZERO or b = ZERO) and mul(a, b) = ZERO {
+                                  @a-zero-product |
+                                    (a = ZERO or b = ZERO) and mul(a, b) = ZERO
+                                    [by hypothesis given-a-zero-product]
+                                  @the-product-is-zero |
+                                    mul(a, b) = ZERO
+                                    [using tautology a-zero-product]
+                                  @the-parts-multiply-to-zero-here |
+                                    mulReal(x, y) = ZERO_REAL
+                                    [using tautology a-zero-product the-parts-multiply-to-zero]
+                                  @the-product-has-the-real-part-zero |
+                                    hasRealPart(mul(a, b), ZERO_REAL)
+                                    [by rewrite the-product-is-zero zero-has-a-real-part]
+                                  @conclusion-the-product-has-the-product-of-the-parts-in-the-zero-case |
+                                    hasRealPart(mul(a, b), mulReal(x, y))
+                                    [by rewrite the-parts-multiply-to-zero-here
+                                      the-product-has-the-real-part-zero]
+                                }
+                              @a-zero-product-implies-the-product-has-the-product-of-the-parts |
+                                ((a = ZERO or b = ZERO) and mul(a, b) = ZERO) ->
+                                hasRealPart(mul(a, b), mulReal(x, y))
+                                [by discharge given-a-zero-product]
+                              @conclusion-the-product-has-the-product-of-the-parts |
+                                hasRealPart(mul(a, b), mulReal(x, y))
+                                [using tautology the-product-is-a-product the-product-means-here
+                                  finite the-finite-product-has-the-product-of-the-parts first-part
+                                  second-part
+                                  a-zero-product-implies-the-product-has-the-product-of-the-parts]
                             }
                           @second-part-implies-the-product-has-the-product-of-the-parts |
                             hasRealPart(b, y) -> hasRealPart(mul(a, b), mulReal(x, y))
