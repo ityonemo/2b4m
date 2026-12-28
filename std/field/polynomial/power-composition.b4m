@@ -1,0 +1,1850 @@
+// std/field/polynomial/power-composition.b4m — the composition of a polynomial over a field with a
+// power of X.
+//
+// `composePower(p, exponent)` is the polynomial p(X^exponent) of F[x], for an exponent that is not
+// zero. It is specified by its coefficients, without a division: the coefficient at
+// `exponent * position` is the coefficient of p at `position`, and the coefficient at an index that
+// is not a multiple of the exponent is zero. `isTheComposition(r, p, exponent)` states both halves;
+// the multiples are named by the existence of the position (`exponent * j = i`), so no quotient is
+// formed and the exponent zero, which would give every coefficient of p to the index zero, is
+// excluded by the guard of the operation.
+//
+// The polynomial exists, by induction on a degree bound: the zero bound is the constant term, and
+// each further bound adds the top term a X^(exponent * index), the one-term extension. It is unique
+// because a polynomial of F[x] is determined by its coefficients.
+//
+// The operation is additive, carries the negative, the zero and the monomials as the coefficient
+// specification dictates: a X^k goes to a X^(exponent * k).
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ZERO_NAT = peano.ZERO
+const ZERO_POLY = field_poly.ZERO
+
+oper coeff = field_poly.coeff
+oper add = field_poly.add
+oper monomial = field_poly.monomial
+oper addField = field_poly.addField
+oper negField = field_poly.negField
+oper neg = field_poly.neg
+oper succNat = peano.succ
+oper mulNat = peano.mul
+
+fact addPolyCoeff = field_poly.addPolyCoeff
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact monomialCoeffElsewhere = field_poly.monomialCoeffElsewhere
+fact addZeroLeftField = field.addZeroLeft
+fact addZeroRightField = field.addZeroRight
+fact mulCancelLeftNat = peano.mulCancelLeft
+fact zeroOrPositiveNat = peano.zeroOrPositive
+fact aStrictBoundIsASuccessorBoundNat = peano.aStrictBoundIsASuccessorBound
+fact lessOrEqualSplitNat = peano.lessOrEqualSplit
+
+pred lessOrEqualNat = peano.lessOrEqual
+
+fact addZeroLeftPoly = field_poly.addZeroLeft
+fact negPolyCoeff = field_poly.negPolyCoeff
+fact polyExtensionality = field_poly.polyExtensionality
+fact inductionNat = peano.induction
+fact degreeBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
+
+oper degree = field_poly.degree
+
+fact negZeroField = field.negZero
+fact addNegRightField = field.addNegRight
+fact subPolyCoeff = field_poly.subPolyCoeff
+
+macro subPoly(p, q) = field_poly.sub(p, q)
+
+fact zeroPolyCoeff = field_poly.zeroPolyCoeff
+
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred lessThanNat = peano.lessThan
+
+// The polynomial r is p(X^exponent): its coefficient at exponent * position is the coefficient of
+// p at position, and it vanishes at every index that is not a multiple of the exponent.
+
+pred isTheComposition(r: Poly, p: Poly, exponent: Nat) iff
+  (forall position: Nat; coeff(r, mulNat(exponent, position)) = coeff(p, position)) and
+  (forall i: Nat; (forall j: Nat; mulNat(exponent, j) != i) -> coeff(r, i) = ZERO_FIELD)
+
+oper composePower(p: Poly, exponent: Nat) => Poly requires exponent != ZERO_NAT:
+  isTheComposition(composePower(p, exponent), p, exponent) when exponent != ZERO_NAT.
+  existence: aPolynomialHasAComposition,
+  uniqueness: aCompositionIsUnique
+
+// What this file proves:
+
+intheory composePowerCoeffAtAMultiple
+intheory composePowerCoeffOffTheMultiples
+intheory composePowerPreservesAddition
+intheory composePowerPreservesNegation
+intheory composePowerPreservesZero
+intheory composePowerPreservesMonomials
+intheory theDifferenceLowersTheDegreeBound
+
+// Adding the term a X^(exponent * index) to a composition of rest gives a composition of p, where p
+// agrees with rest away from index, rest vanishes at index and p has the coefficient a there.
+lemma aTermExtendsAComposition:
+  forall p: Poly; forall rest: Poly; forall r: Poly; forall exponent: Nat; forall index: Nat;
+  forall a: Field;
+    exponent != ZERO_NAT ->
+    coeff(p, index) = a ->
+    coeff(rest, index) = ZERO_FIELD ->
+    (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+    isTheComposition(r, rest, exponent) ->
+    isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-rest |
+        fix rest: Poly {
+          @generalize-r |
+            fix r: Poly {
+              @generalize-exponent |
+                fix exponent: Nat {
+                  @generalize-index |
+                    fix index: Nat {
+                      @generalize-a |
+                        fix a: Field {
+                          @given-exponent-nonzero |
+                            assume exponent != ZERO_NAT {
+                              @given-p-at-index |
+                                assume coeff(p, index) = a {
+                                  @given-rest-vanishes-at-index |
+                                    assume coeff(rest, index) = ZERO_FIELD {
+                                      @given-agreement |
+                                        assume (forall j: Nat;
+                                             j != index -> coeff(p, j) = coeff(rest, j)) {
+                                          @given-composition |
+                                            assume isTheComposition(r, rest, exponent) {
+                                              @the-composition-restated |
+                                                isTheComposition(r, rest, exponent)
+                                                [by hypothesis given-composition]
+                                              @the-composition-unfolded |
+                                                isTheComposition(r, rest, exponent) iff
+                                                ((forall position: Nat;
+                                                    coeff(r, mulNat(exponent, position)) =
+                                                      coeff(rest, position)) and
+                                                 (forall i: Nat;
+                                                    (forall j: Nat; mulNat(exponent, j) != i) ->
+                                                    coeff(r, i) = ZERO_FIELD))
+                                                [using specialize definition(isTheComposition)(r, rest,
+                                                  exponent)]
+                                              @rest-multiples |
+                                                forall position: Nat;
+                                                  coeff(r, mulNat(exponent, position)) = coeff(rest, position)
+                                                [using tautology the-composition-restated
+                                                  the-composition-unfolded]
+                                              @rest-gaps |
+                                                forall i: Nat;
+                                                  (forall j: Nat; mulNat(exponent, j) != i) ->
+                                                  coeff(r, i) = ZERO_FIELD
+                                                [using tautology the-composition-restated
+                                                  the-composition-unfolded]
+                                              @exponent-is-nonzero |
+                                                exponent != ZERO_NAT
+                                                [by hypothesis given-exponent-nonzero]
+                                              @p-is-a-at-the-index |
+                                                coeff(p, index) = a
+                                                [by hypothesis given-p-at-index]
+                                              @rest-is-zero-at-the-index |
+                                                coeff(rest, index) = ZERO_FIELD
+                                                [by hypothesis given-rest-vanishes-at-index]
+                                              @the-agreement |
+                                                forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)
+                                                [by hypothesis given-agreement]
+                                              @the-monomial-at-its-index |
+                                                coeff(monomial(a, mulNat(exponent, index)),
+                                                  mulNat(exponent, index)) =
+                                                  a
+                                                [using specialize monomialCoeffAtItsIndex(a,
+                                                  mulNat(exponent, index))]
+                                              @generalize-position |
+                                                fix position: Nat {
+                                                  @the-sum-at-the-multiple |
+                                                    coeff(add(r, monomial(a, mulNat(exponent, index))),
+                                                      mulNat(exponent, position)) =
+                                                      addField(coeff(r, mulNat(exponent, position)),
+                                                        coeff(monomial(a, mulNat(exponent, index)),
+                                                          mulNat(exponent, position)))
+                                                    [using specialize addPolyCoeff(r,
+                                                      monomial(a, mulNat(exponent, index)),
+                                                      mulNat(exponent, position))]
+                                                  @the-rest-at-the-multiple |
+                                                    coeff(r, mulNat(exponent, position)) = coeff(rest, position)
+                                                    [using specialize rest-multiples(position)]
+                                                  @the-position-is-the-index-or-not |
+                                                    position = index or position != index
+                                                    [using tautology]
+                                                  @conclusion-the-multiple-agrees |
+                                                    coeff(add(r, monomial(a, mulNat(exponent, index))),
+                                                      mulNat(exponent, position)) =
+                                                      coeff(p, position)
+                                                    case the-position-is-the-index-or-not {
+                                                      @when-the-position-is-the-index |
+                                                        assume position = index {
+                                                          @the-position-is-the-index |
+                                                            position = index
+                                                            [by hypothesis when-the-position-is-the-index]
+                                                          @the-multiple-is-the-index-multiple |
+                                                            mulNat(exponent, position) = mulNat(exponent, index)
+                                                            [using simplify the-position-is-the-index]
+                                                          @the-monomial-at-the-multiple |
+                                                            coeff(monomial(a, mulNat(exponent, index)),
+                                                              mulNat(exponent, position)) =
+                                                              a
+                                                            [using simplify the-multiple-is-the-index-multiple
+                                                              the-monomial-at-its-index]
+                                                          @the-rest-at-the-position |
+                                                            coeff(rest, position) = ZERO_FIELD
+                                                            [using simplify the-position-is-the-index
+                                                              rest-is-zero-at-the-index]
+                                                          @the-coefficient-at-the-position |
+                                                            coeff(p, position) = a
+                                                            [using simplify the-position-is-the-index
+                                                              p-is-a-at-the-index]
+                                                          @conclusion-at-the-index |
+                                                            coeff(add(r, monomial(a, mulNat(exponent, index))),
+                                                              mulNat(exponent, position)) =
+                                                              coeff(p, position)
+                                                            [using simplify the-sum-at-the-multiple
+                                                              the-rest-at-the-multiple the-monomial-at-the-multiple
+                                                              the-rest-at-the-position the-coefficient-at-the-position
+                                                              addZeroLeftField]
+                                                        }
+                                                      @when-the-position-differs |
+                                                        assume position != index {
+                                                          @the-position-differs |
+                                                            position != index
+                                                            [by hypothesis when-the-position-differs]
+                                                          @the-multiples-cancel |
+                                                            mulNat(exponent, position) = mulNat(exponent, index) ->
+                                                            position = index
+                                                            [using specialize mulCancelLeftNat(exponent, position,
+                                                              index) exponent-is-nonzero]
+                                                          @the-multiples-differ |
+                                                            mulNat(exponent, position) != mulNat(exponent, index)
+                                                            [using tautology the-multiples-cancel the-position-differs]
+                                                          @the-monomial-elsewhere |
+                                                            coeff(monomial(a, mulNat(exponent, index)),
+                                                              mulNat(exponent, position)) =
+                                                              ZERO_FIELD
+                                                            [using specialize monomialCoeffElsewhere(a,
+                                                              mulNat(exponent, index), mulNat(exponent, position))
+                                                              the-multiples-differ]
+                                                          @p-agrees-with-rest |
+                                                            coeff(p, position) = coeff(rest, position)
+                                                            [using specialize the-agreement(position)
+                                                              the-position-differs]
+                                                          @conclusion-away-from-the-index |
+                                                            coeff(add(r, monomial(a, mulNat(exponent, index))),
+                                                              mulNat(exponent, position)) =
+                                                              coeff(p, position)
+                                                            [using simplify the-sum-at-the-multiple
+                                                              the-rest-at-the-multiple the-monomial-elsewhere
+                                                              p-agrees-with-rest addZeroRightField]
+                                                        }
+                                                    }
+                                                }
+                                              @discharge-position |
+                                                forall position: Nat;
+                                                  coeff(add(r, monomial(a, mulNat(exponent, index))),
+                                                    mulNat(exponent, position)) =
+                                                    coeff(p, position)
+                                                [by generalize generalize-position]
+                                              @generalize-i |
+                                                fix i: Nat {
+                                                  @given-no-multiple |
+                                                    assume (forall j: Nat; mulNat(exponent, j) != i) {
+                                                      @no-multiple |
+                                                        forall j: Nat; mulNat(exponent, j) != i
+                                                        [by hypothesis given-no-multiple]
+                                                      @the-index-multiple-differs |
+                                                        mulNat(exponent, index) != i
+                                                        [using specialize no-multiple(index)]
+                                                      @the-index-differs-from-the-multiple |
+                                                        i != mulNat(exponent, index)
+                                                        [using disequality_symmetry the-index-multiple-differs]
+                                                      @the-monomial-vanishes |
+                                                        coeff(monomial(a, mulNat(exponent, index)), i) = ZERO_FIELD
+                                                        [using specialize monomialCoeffElsewhere(a,
+                                                          mulNat(exponent, index), i)
+                                                          the-index-differs-from-the-multiple]
+                                                      @the-rest-vanishes |
+                                                        coeff(r, i) = ZERO_FIELD
+                                                        [using specialize rest-gaps(i) no-multiple]
+                                                      @the-sum-at-the-index |
+                                                        coeff(add(r, monomial(a, mulNat(exponent, index))), i) =
+                                                          addField(coeff(r, i),
+                                                            coeff(monomial(a, mulNat(exponent, index)), i))
+                                                        [using specialize addPolyCoeff(r,
+                                                          monomial(a, mulNat(exponent, index)), i)]
+                                                      @conclusion-the-sum-vanishes |
+                                                        coeff(add(r, monomial(a, mulNat(exponent, index))), i) =
+                                                          ZERO_FIELD
+                                                        [using simplify the-sum-at-the-index the-monomial-vanishes
+                                                          the-rest-vanishes addZeroLeftField]
+                                                    }
+                                                  @no-multiple-implies-the-sum-vanishes |
+                                                    (forall j: Nat; mulNat(exponent, j) != i) ->
+                                                    coeff(add(r, monomial(a, mulNat(exponent, index))), i) =
+                                                      ZERO_FIELD
+                                                    [by discharge given-no-multiple]
+                                                }
+                                              @discharge-i |
+                                                forall i: Nat;
+                                                  (forall j: Nat; mulNat(exponent, j) != i) ->
+                                                  coeff(add(r, monomial(a, mulNat(exponent, index))), i) =
+                                                    ZERO_FIELD
+                                                [by generalize generalize-i]
+                                              @the-composition-unfolded-at-the-sum |
+                                                isTheComposition(
+                                                  add(r, monomial(a, mulNat(exponent, index))), p,
+                                                  exponent) iff
+                                                ((forall position: Nat;
+                                                    coeff(add(r, monomial(a, mulNat(exponent, index))),
+                                                      mulNat(exponent, position)) =
+                                                      coeff(p, position)) and
+                                                 (forall i: Nat;
+                                                    (forall j: Nat; mulNat(exponent, j) != i) ->
+                                                    coeff(add(r, monomial(a, mulNat(exponent, index))), i) =
+                                                      ZERO_FIELD))
+                                                [using specialize definition(isTheComposition)(
+                                                  add(r, monomial(a, mulNat(exponent, index))), p, exponent)]
+                                              @conclusion-the-sum-is-a-composition |
+                                                isTheComposition(
+                                                  add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+                                                [using tautology discharge-position discharge-i
+                                                  the-composition-unfolded-at-the-sum]
+                                            }
+                                          @composition-implies-term-extends |
+                                            isTheComposition(r, rest, exponent) ->
+                                            isTheComposition(
+                                              add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+                                            [by discharge given-composition]
+                                        }
+                                      @agreement-implies-term-extends |
+                                        (forall j: Nat;
+                                           j != index -> coeff(p, j) = coeff(rest, j)) ->
+                                        isTheComposition(r, rest, exponent) ->
+                                        isTheComposition(
+                                          add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+                                        [by discharge given-agreement]
+                                    }
+                                  @rest-vanishes-implies-term-extends |
+                                    coeff(rest, index) = ZERO_FIELD ->
+                                    (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+                                    isTheComposition(r, rest, exponent) ->
+                                    isTheComposition(add(r, monomial(a, mulNat(exponent, index))),
+                                      p, exponent)
+                                    [by discharge given-rest-vanishes-at-index]
+                                }
+                              @p-at-index-implies-term-extends |
+                                coeff(p, index) = a ->
+                                coeff(rest, index) = ZERO_FIELD ->
+                                (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+                                isTheComposition(r, rest, exponent) ->
+                                isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p,
+                                  exponent)
+                                [by discharge given-p-at-index]
+                            }
+                          @exponent-nonzero-implies-term-extends |
+                            exponent != ZERO_NAT ->
+                            coeff(p, index) = a ->
+                            coeff(rest, index) = ZERO_FIELD ->
+                            (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+                            isTheComposition(r, rest, exponent) ->
+                            isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p,
+                              exponent)
+                            [by discharge given-exponent-nonzero]
+                        }
+                      @discharge-a |
+                        forall a: Field;
+                          exponent != ZERO_NAT ->
+                          coeff(p, index) = a ->
+                          coeff(rest, index) = ZERO_FIELD ->
+                          (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+                          isTheComposition(r, rest, exponent) ->
+                          isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p,
+                            exponent)
+                        [by generalize generalize-a]
+                    }
+                  @discharge-index |
+                    forall index: Nat; forall a: Field;
+                      exponent != ZERO_NAT ->
+                      coeff(p, index) = a ->
+                      coeff(rest, index) = ZERO_FIELD ->
+                      (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+                      isTheComposition(r, rest, exponent) ->
+                      isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+                    [by generalize generalize-index]
+                }
+              @discharge-exponent |
+                forall exponent: Nat; forall index: Nat; forall a: Field;
+                  exponent != ZERO_NAT ->
+                  coeff(p, index) = a ->
+                  coeff(rest, index) = ZERO_FIELD ->
+                  (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+                  isTheComposition(r, rest, exponent) ->
+                  isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+                [by generalize generalize-exponent]
+            }
+          @discharge-r |
+            forall r: Poly; forall exponent: Nat; forall index: Nat; forall a: Field;
+              exponent != ZERO_NAT ->
+              coeff(p, index) = a ->
+              coeff(rest, index) = ZERO_FIELD ->
+              (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+              isTheComposition(r, rest, exponent) ->
+              isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+            [by generalize generalize-r]
+        }
+      @discharge-rest |
+        forall rest: Poly; forall r: Poly; forall exponent: Nat; forall index: Nat; forall a: Field;
+          exponent != ZERO_NAT ->
+          coeff(p, index) = a ->
+          coeff(rest, index) = ZERO_FIELD ->
+          (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+          isTheComposition(r, rest, exponent) ->
+          isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+        [by generalize generalize-rest]
+    }
+  @conclusion |
+    forall p: Poly; forall rest: Poly; forall r: Poly; forall exponent: Nat; forall index: Nat;
+    forall a: Field;
+      exponent != ZERO_NAT ->
+      coeff(p, index) = a ->
+      coeff(rest, index) = ZERO_FIELD ->
+      (forall j: Nat; j != index -> coeff(p, j) = coeff(rest, j)) ->
+      isTheComposition(r, rest, exponent) ->
+      isTheComposition(add(r, monomial(a, mulNat(exponent, index))), p, exponent)
+    [by generalize generalize-p]
+qed
+
+// The zero polynomial is a composition of the zero polynomial.
+lemma theZeroComposesToTheZero:
+  forall exponent: Nat; isTheComposition(ZERO_POLY, ZERO_POLY, exponent)
+proof
+  @generalize-exponent |
+    fix exponent: Nat {
+      @the-composition-unfolded |
+        isTheComposition(ZERO_POLY, ZERO_POLY, exponent) iff
+        ((forall position: Nat;
+            coeff(ZERO_POLY, mulNat(exponent, position)) = coeff(ZERO_POLY, position)) and
+         (forall i: Nat;
+            (forall j: Nat; mulNat(exponent, j) != i) -> coeff(ZERO_POLY, i) = ZERO_FIELD))
+        [using specialize definition(isTheComposition)(ZERO_POLY, ZERO_POLY, exponent)]
+      @the-zero-coefficients |
+        forall i: Nat; coeff(ZERO_POLY, i) = ZERO_FIELD
+        [by cite zeroPolyCoeff]
+      @generalize-position |
+        fix position: Nat {
+          @the-zero-at-the-multiple |
+            coeff(ZERO_POLY, mulNat(exponent, position)) = ZERO_FIELD
+            [using specialize the-zero-coefficients(mulNat(exponent, position))]
+          @the-zero-at-the-position |
+            coeff(ZERO_POLY, position) = ZERO_FIELD
+            [using specialize the-zero-coefficients(position)]
+          @conclusion-the-zero-agrees |
+            coeff(ZERO_POLY, mulNat(exponent, position)) = coeff(ZERO_POLY, position)
+            [using simplify the-zero-at-the-multiple the-zero-at-the-position]
+        }
+      @discharge-position |
+        forall position: Nat;
+          coeff(ZERO_POLY, mulNat(exponent, position)) = coeff(ZERO_POLY, position)
+        [by generalize generalize-position]
+      @generalize-i |
+        fix i: Nat {
+          @given-no-multiple |
+            assume (forall j: Nat; mulNat(exponent, j) != i) {
+              @conclusion-the-zero-vanishes |
+                coeff(ZERO_POLY, i) = ZERO_FIELD
+                [using specialize the-zero-coefficients(i)]
+            }
+          @no-multiple-implies-the-zero-vanishes |
+            (forall j: Nat; mulNat(exponent, j) != i) -> coeff(ZERO_POLY, i) = ZERO_FIELD
+            [by discharge given-no-multiple]
+        }
+      @discharge-i |
+        forall i: Nat; (forall j: Nat; mulNat(exponent, j) != i) -> coeff(ZERO_POLY, i) = ZERO_FIELD
+        [by generalize generalize-i]
+      @conclusion-the-zero-is-a-composition |
+        isTheComposition(ZERO_POLY, ZERO_POLY, exponent)
+        [using tautology discharge-position discharge-i the-composition-unfolded]
+    }
+  @conclusion |
+    forall exponent: Nat; isTheComposition(ZERO_POLY, ZERO_POLY, exponent)
+    [by generalize generalize-exponent]
+qed
+
+// A polynomial of degree at most zero has a composition: its constant term at the index zero.
+lemma aConstantHasAComposition:
+  forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    forall p: Poly; hasDegreeAtMost(p, ZERO_NAT) -> exists r: Poly; isTheComposition(r, p, exponent)
+proof
+  @generalize-exponent |
+    fix exponent: Nat {
+      @given-exponent-nonzero |
+        assume exponent != ZERO_NAT {
+          @generalize-p |
+            fix p: Poly {
+              @given-degree-bound |
+                assume hasDegreeAtMost(p, ZERO_NAT) {
+                  @exponent-is-nonzero |
+                    exponent != ZERO_NAT
+                    [by hypothesis given-exponent-nonzero]
+                  @the-bound-restated |
+                    hasDegreeAtMost(p, ZERO_NAT)
+                    [by hypothesis given-degree-bound]
+                  @the-bound-unfolded |
+                    hasDegreeAtMost(p, ZERO_NAT) iff
+                    (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD)
+                    [using specialize definition(hasDegreeAtMost)(p, ZERO_NAT)]
+                  @the-bound |
+                    forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD
+                    [using tautology the-bound-restated the-bound-unfolded]
+                  @the-zero-coefficients |
+                    forall i: Nat; coeff(ZERO_POLY, i) = ZERO_FIELD
+                    [by cite zeroPolyCoeff]
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-j-nonzero |
+                        assume j != ZERO_NAT {
+                          @j-is-nonzero |
+                            j != ZERO_NAT
+                            [by hypothesis given-j-nonzero]
+                          @j-is-zero-or-positive |
+                            j = ZERO_NAT or lessThanNat(ZERO_NAT, j)
+                            [using specialize zeroOrPositiveNat(j)]
+                          @j-is-positive |
+                            lessThanNat(ZERO_NAT, j)
+                            [using tautology j-is-zero-or-positive j-is-nonzero]
+                          @the-coefficient-vanishes |
+                            coeff(p, j) = ZERO_FIELD
+                            [using specialize the-bound(j) j-is-positive]
+                          @the-zero-at-j |
+                            coeff(ZERO_POLY, j) = ZERO_FIELD
+                            [using specialize the-zero-coefficients(j)]
+                          @conclusion-the-coefficients-agree |
+                            coeff(p, j) = coeff(ZERO_POLY, j)
+                            [using simplify the-coefficient-vanishes the-zero-at-j]
+                        }
+                      @j-nonzero-implies-the-coefficients-agree |
+                        j != ZERO_NAT -> coeff(p, j) = coeff(ZERO_POLY, j)
+                        [by discharge given-j-nonzero]
+                    }
+                  @discharge-j |
+                    forall j: Nat; j != ZERO_NAT -> coeff(p, j) = coeff(ZERO_POLY, j)
+                    [by generalize generalize-j]
+                  @the-constant-is-its-own-coefficient |
+                    coeff(p, ZERO_NAT) = coeff(p, ZERO_NAT)
+                    [by reflexivity]
+                  @the-zero-at-zero |
+                    coeff(ZERO_POLY, ZERO_NAT) = ZERO_FIELD
+                    [using specialize the-zero-coefficients(ZERO_NAT)]
+                  @the-zero-composes |
+                    isTheComposition(ZERO_POLY, ZERO_POLY, exponent)
+                    [using specialize theZeroComposesToTheZero(exponent)]
+                  @the-term-extends |
+                    isTheComposition(
+                      add(ZERO_POLY, monomial(coeff(p, ZERO_NAT), mulNat(exponent, ZERO_NAT))), p,
+                      exponent)
+                    [using specialize aTermExtendsAComposition(p, ZERO_POLY, ZERO_POLY, exponent,
+                      ZERO_NAT, coeff(p, ZERO_NAT)) exponent-is-nonzero
+                      the-constant-is-its-own-coefficient the-zero-at-zero discharge-j
+                      the-zero-composes]
+                  @conclusion-a-constant-has-a-composition |
+                    exists r: Poly; isTheComposition(r, p, exponent)
+                    [by witness(
+                      add(ZERO_POLY, monomial(coeff(p, ZERO_NAT), mulNat(exponent, ZERO_NAT))))
+                      the-term-extends]
+                }
+              @degree-bound-implies-constant-composes |
+                hasDegreeAtMost(p, ZERO_NAT) -> exists r: Poly; isTheComposition(r, p, exponent)
+                [by discharge given-degree-bound]
+            }
+          @discharge-p |
+            forall p: Poly;
+              hasDegreeAtMost(p, ZERO_NAT) -> exists r: Poly; isTheComposition(r, p, exponent)
+            [by generalize generalize-p]
+        }
+      @exponent-nonzero-implies-constant-composes |
+        exponent != ZERO_NAT ->
+        forall p: Poly;
+          hasDegreeAtMost(p, ZERO_NAT) -> exists r: Poly; isTheComposition(r, p, exponent)
+        [by discharge given-exponent-nonzero]
+    }
+  @conclusion |
+    forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      forall p: Poly;
+        hasDegreeAtMost(p, ZERO_NAT) -> exists r: Poly; isTheComposition(r, p, exponent)
+    [by generalize generalize-exponent]
+qed
+
+// Subtracting the term of p at an index changes no other coefficient.
+lemma theDifferenceAgreesAwayFromTheIndex:
+  forall p: Poly; forall index: Nat; forall j: Nat;
+    j != index -> coeff(p, j) = coeff(subPoly(p, monomial(coeff(p, index), index)), j)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-index |
+        fix index: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-j-differs |
+                assume j != index {
+                  @j-differs |
+                    j != index
+                    [by hypothesis given-j-differs]
+                  @the-difference-coefficient |
+                    coeff(subPoly(p, monomial(coeff(p, index), index)), j) =
+                      addField(coeff(p, j), negField(coeff(monomial(coeff(p, index), index), j)))
+                    [using specialize subPolyCoeff(p, monomial(coeff(p, index), index), j)]
+                  @the-monomial-vanishes |
+                    coeff(monomial(coeff(p, index), index), j) = ZERO_FIELD
+                    [using specialize monomialCoeffElsewhere(coeff(p, index), index, j) j-differs]
+                  @the-negated-zero |
+                    negField(ZERO_FIELD) = ZERO_FIELD
+                    [by cite negZeroField]
+                  @conclusion-the-difference-agrees-away-from-the-index |
+                    coeff(p, j) = coeff(subPoly(p, monomial(coeff(p, index), index)), j)
+                    [using simplify the-difference-coefficient the-monomial-vanishes
+                      the-negated-zero addZeroRightField]
+                }
+              @j-differs-implies-the-difference-agrees |
+                j != index -> coeff(p, j) = coeff(subPoly(p, monomial(coeff(p, index), index)), j)
+                [by discharge given-j-differs]
+            }
+          @discharge-j |
+            forall j: Nat;
+              j != index -> coeff(p, j) = coeff(subPoly(p, monomial(coeff(p, index), index)), j)
+            [by generalize generalize-j]
+        }
+      @discharge-index |
+        forall index: Nat; forall j: Nat;
+          j != index -> coeff(p, j) = coeff(subPoly(p, monomial(coeff(p, index), index)), j)
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall p: Poly; forall index: Nat; forall j: Nat;
+      j != index -> coeff(p, j) = coeff(subPoly(p, monomial(coeff(p, index), index)), j)
+    [by generalize generalize-p]
+qed
+
+// Subtracting the term of p at an index leaves a zero coefficient there.
+lemma theDifferenceVanishesAtTheIndex:
+  forall p: Poly; forall index: Nat;
+    coeff(subPoly(p, monomial(coeff(p, index), index)), index) = ZERO_FIELD
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-index |
+        fix index: Nat {
+          @the-difference-coefficient |
+            coeff(subPoly(p, monomial(coeff(p, index), index)), index) =
+              addField(coeff(p, index), negField(coeff(monomial(coeff(p, index), index), index)))
+            [using specialize subPolyCoeff(p, monomial(coeff(p, index), index), index)]
+          @the-monomial-at-its-index |
+            coeff(monomial(coeff(p, index), index), index) = coeff(p, index)
+            [using specialize monomialCoeffAtItsIndex(coeff(p, index), index)]
+          @the-coefficient-cancels |
+            addField(coeff(p, index), negField(coeff(p, index))) = ZERO_FIELD
+            [using specialize addNegRightField(coeff(p, index))]
+          @conclusion-the-difference-vanishes-at-the-index |
+            coeff(subPoly(p, monomial(coeff(p, index), index)), index) = ZERO_FIELD
+            [using simplify the-difference-coefficient the-monomial-at-its-index
+              the-coefficient-cancels]
+        }
+      @discharge-index |
+        forall index: Nat; coeff(subPoly(p, monomial(coeff(p, index), index)), index) = ZERO_FIELD
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall p: Poly; forall index: Nat;
+      coeff(subPoly(p, monomial(coeff(p, index), index)), index) = ZERO_FIELD
+    [by generalize generalize-p]
+qed
+
+// Subtracting the top term of a polynomial of degree at most k + 1 leaves degree at most k.
+theorem theDifferenceLowersTheDegreeBound:
+  forall p: Poly; forall k: Nat;
+    hasDegreeAtMost(p, succNat(k)) ->
+    hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-k |
+        fix k: Nat {
+          @given-bound |
+            assume hasDegreeAtMost(p, succNat(k)) {
+              @the-bound-restated |
+                hasDegreeAtMost(p, succNat(k))
+                [by hypothesis given-bound]
+              @the-bound-unfolded |
+                hasDegreeAtMost(p, succNat(k)) iff
+                (forall i: Nat; lessThanNat(succNat(k), i) -> coeff(p, i) = ZERO_FIELD)
+                [using specialize definition(hasDegreeAtMost)(p, succNat(k))]
+              @the-bound |
+                forall i: Nat; lessThanNat(succNat(k), i) -> coeff(p, i) = ZERO_FIELD
+                [using tautology the-bound-restated the-bound-unfolded]
+              @the-lower-bound-unfolded |
+                hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k) iff
+                (forall i: Nat;
+                   lessThanNat(k, i) ->
+                   coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i) = ZERO_FIELD)
+                [using specialize definition(hasDegreeAtMost)(
+                  subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k)]
+              @the-difference-vanishes-at-the-top |
+                coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), succNat(k)) =
+                  ZERO_FIELD
+                [using specialize theDifferenceVanishesAtTheIndex(p, succNat(k))]
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-above-k |
+                    assume lessThanNat(k, i) {
+                      @i-is-above-k |
+                        lessThanNat(k, i)
+                        [by hypothesis given-i-above-k]
+                      @i-is-the-top-or-not |
+                        i = succNat(k) or i != succNat(k)
+                        [using tautology]
+                      @conclusion-the-difference-vanishes-at-i |
+                        coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i) =
+                          ZERO_FIELD
+                        case i-is-the-top-or-not {
+                          @when-i-is-the-top |
+                            assume i = succNat(k) {
+                              @i-is-the-top |
+                                i = succNat(k)
+                                [by hypothesis when-i-is-the-top]
+                              @conclusion-the-top-vanishes |
+                                coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i) =
+                                  ZERO_FIELD
+                                [using chain i-is-the-top the-difference-vanishes-at-the-top]
+                            }
+                          @when-i-is-not-the-top |
+                            assume i != succNat(k) {
+                              @i-is-not-the-top |
+                                i != succNat(k)
+                                [by hypothesis when-i-is-not-the-top]
+                              @the-top-is-at-most-i |
+                                lessOrEqualNat(succNat(k), i)
+                                [using specialize aStrictBoundIsASuccessorBoundNat(k, i)
+                                  i-is-above-k]
+                              @the-top-is-below-i-or-equal |
+                                lessThanNat(succNat(k), i) or succNat(k) = i
+                                [using specialize lessOrEqualSplitNat(succNat(k), i)
+                                  the-top-is-at-most-i]
+                              @the-top-differs |
+                                succNat(k) != i
+                                [using disequality_symmetry i-is-not-the-top]
+                              @i-is-above-the-top |
+                                lessThanNat(succNat(k), i)
+                                [using tautology the-top-is-below-i-or-equal the-top-differs]
+                              @the-coefficient-vanishes |
+                                coeff(p, i) = ZERO_FIELD
+                                [using specialize the-bound(i) i-is-above-the-top]
+                              @the-difference-agrees |
+                                coeff(p, i) =
+                                  coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i)
+                                [using specialize theDifferenceAgreesAwayFromTheIndex(p, succNat(k),
+                                  i) i-is-not-the-top]
+                              @conclusion-the-difference-vanishes-above-the-top |
+                                coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i) =
+                                  ZERO_FIELD
+                                [using chain the-coefficient-vanishes the-difference-agrees]
+                            }
+                        }
+                    }
+                  @i-above-k-implies-the-difference-vanishes |
+                    lessThanNat(k, i) ->
+                    coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i) = ZERO_FIELD
+                    [by discharge given-i-above-k]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessThanNat(k, i) ->
+                  coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), i) = ZERO_FIELD
+                [by generalize generalize-i]
+              @conclusion-the-difference-lowers-the-degree-bound |
+                hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k)
+                [using tautology discharge-i the-lower-bound-unfolded]
+            }
+          @bound-implies-the-difference-is-lower |
+            hasDegreeAtMost(p, succNat(k)) ->
+            hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k)
+            [by discharge given-bound]
+        }
+      @discharge-k |
+        forall k: Nat;
+          hasDegreeAtMost(p, succNat(k)) ->
+          hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall p: Poly; forall k: Nat;
+      hasDegreeAtMost(p, succNat(k)) ->
+      hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), k)
+    [by generalize generalize-p]
+qed
+
+// A polynomial of degree at most k + 1 is its top term plus a polynomial of degree at most k, so a
+// composition at the bound k gives one at the bound k + 1.
+lemma aCompositionExtendsToTheNextBound:
+  forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    forall k: Nat;
+      (forall smaller: Poly;
+         hasDegreeAtMost(smaller, k) -> exists r: Poly; isTheComposition(r, smaller, exponent)) ->
+      forall p: Poly;
+        hasDegreeAtMost(p, succNat(k)) -> exists r: Poly; isTheComposition(r, p, exponent)
+proof
+  @generalize-exponent |
+    fix exponent: Nat {
+      @given-exponent-nonzero |
+        assume exponent != ZERO_NAT {
+          @generalize-k |
+            fix k: Nat {
+              @given-composition-below |
+                assume (forall smaller: Poly;
+                     hasDegreeAtMost(smaller, k) ->
+                     exists r: Poly; isTheComposition(r, smaller, exponent)) {
+                  @generalize-p |
+                    fix p: Poly {
+                      @given-bound |
+                        assume hasDegreeAtMost(p, succNat(k)) {
+                          @exponent-is-nonzero |
+                            exponent != ZERO_NAT
+                            [by hypothesis given-exponent-nonzero]
+                          @the-composition-below |
+                            forall smaller: Poly;
+                              hasDegreeAtMost(smaller, k) ->
+                              exists r: Poly; isTheComposition(r, smaller, exponent)
+                            [by hypothesis given-composition-below]
+                          @the-bound |
+                            hasDegreeAtMost(p, succNat(k))
+                            [by hypothesis given-bound]
+                          @the-difference-bound |
+                            hasDegreeAtMost(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))),
+                              k)
+                            [using specialize theDifferenceLowersTheDegreeBound(p, k) the-bound]
+                          @the-difference-composes-exists |
+                            exists r: Poly;
+                              isTheComposition(r,
+                                subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), exponent)
+                            [using specialize the-composition-below(
+                              subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))))
+                              the-difference-bound]
+                          @the-top-coefficient |
+                            coeff(p, succNat(k)) = coeff(p, succNat(k))
+                            [by reflexivity]
+                          @the-difference-vanishes-at-the-top |
+                            coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))),
+                              succNat(k)) =
+                              ZERO_FIELD
+                            [using specialize theDifferenceVanishesAtTheIndex(p, succNat(k))]
+                          @the-difference-agrees |
+                            forall j: Nat;
+                              j != succNat(k) ->
+                              coeff(p, j) =
+                                coeff(subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), j)
+                            [using specialize theDifferenceAgreesAwayFromTheIndex(p, succNat(k))]
+                          @with-witness-composition |
+                            unpack composition: Poly from the-difference-composes-exists {
+                              @the-composition |
+                                isTheComposition(composition,
+                                  subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))), exponent)
+                                [by hypothesis with-witness-composition]
+                              @the-term-extends |
+                                isTheComposition(
+                                  add(composition,
+                                    monomial(coeff(p, succNat(k)), mulNat(exponent, succNat(k)))),
+                                  p, exponent)
+                                [using specialize aTermExtendsAComposition(p,
+                                  subPoly(p, monomial(coeff(p, succNat(k)), succNat(k))),
+                                  composition, exponent, succNat(k), coeff(p, succNat(k)))
+                                  exponent-is-nonzero the-top-coefficient
+                                  the-difference-vanishes-at-the-top the-difference-agrees
+                                  the-composition]
+                              @conclusion-a-composition-exists |
+                                exists r: Poly; isTheComposition(r, p, exponent)
+                                [by witness(
+                                  add(composition,
+                                    monomial(coeff(p, succNat(k)), mulNat(exponent, succNat(k)))))
+                                  the-term-extends]
+                            }
+                          @conclusion-a-composition-extends-to-the-next-bound |
+                            exists r: Poly; isTheComposition(r, p, exponent)
+                            [by unpacked with-witness-composition]
+                        }
+                      @bound-implies-a-composition-exists |
+                        hasDegreeAtMost(p, succNat(k)) ->
+                        exists r: Poly; isTheComposition(r, p, exponent)
+                        [by discharge given-bound]
+                    }
+                  @discharge-p |
+                    forall p: Poly;
+                      hasDegreeAtMost(p, succNat(k)) ->
+                      exists r: Poly; isTheComposition(r, p, exponent)
+                    [by generalize generalize-p]
+                }
+              @composition-below-implies-the-bound-extends |
+                (forall smaller: Poly;
+                   hasDegreeAtMost(smaller, k) ->
+                   exists r: Poly; isTheComposition(r, smaller, exponent)) ->
+                forall p: Poly;
+                  hasDegreeAtMost(p, succNat(k)) -> exists r: Poly; isTheComposition(r, p, exponent)
+                [by discharge given-composition-below]
+            }
+          @discharge-k |
+            forall k: Nat;
+              (forall smaller: Poly;
+                 hasDegreeAtMost(smaller, k) ->
+                 exists r: Poly; isTheComposition(r, smaller, exponent)) ->
+              forall p: Poly;
+                hasDegreeAtMost(p, succNat(k)) -> exists r: Poly; isTheComposition(r, p, exponent)
+            [by generalize generalize-k]
+        }
+      @exponent-nonzero-implies-the-bound-extends |
+        exponent != ZERO_NAT ->
+        forall k: Nat;
+          (forall smaller: Poly;
+             hasDegreeAtMost(smaller, k) ->
+             exists r: Poly; isTheComposition(r, smaller, exponent)) ->
+          forall p: Poly;
+            hasDegreeAtMost(p, succNat(k)) -> exists r: Poly; isTheComposition(r, p, exponent)
+        [by discharge given-exponent-nonzero]
+    }
+  @conclusion |
+    forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      forall k: Nat;
+        (forall smaller: Poly;
+           hasDegreeAtMost(smaller, k) -> exists r: Poly; isTheComposition(r, smaller, exponent)) ->
+        forall p: Poly;
+          hasDegreeAtMost(p, succNat(k)) -> exists r: Poly; isTheComposition(r, p, exponent)
+    [by generalize generalize-exponent]
+qed
+
+// By induction on the degree bound: the bound zero is the constant case and each further bound adds one
+// term.
+lemma aPolynomialOfBoundedDegreeHasAComposition:
+  forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    forall k: Nat; forall p: Poly;
+      hasDegreeAtMost(p, k) -> exists r: Poly; isTheComposition(r, p, exponent)
+proof
+  @generalize-exponent |
+    fix exponent: Nat {
+      @given-exponent-nonzero |
+        assume exponent != ZERO_NAT {
+          @exponent-is-nonzero |
+            exponent != ZERO_NAT
+            [by hypothesis given-exponent-nonzero]
+          @base-case |
+            forall p: Poly;
+              hasDegreeAtMost(p, ZERO_NAT) -> exists r: Poly; isTheComposition(r, p, exponent)
+            [using specialize aConstantHasAComposition(exponent) exponent-is-nonzero]
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall smaller: Poly;
+                 hasDegreeAtMost(smaller, k) ->
+                 exists r: Poly; isTheComposition(r, smaller, exponent)) ->
+              forall p: Poly;
+                hasDegreeAtMost(p, succNat(k)) -> exists r: Poly; isTheComposition(r, p, exponent)
+            [using specialize aCompositionExtendsToTheNextBound(exponent) exponent-is-nonzero]
+          @conclusion-for-every-bound |
+            forall k: Nat; forall p: Poly;
+              hasDegreeAtMost(p, k) -> exists r: Poly; isTheComposition(r, p, exponent)
+            [using instantiation inductionNat(
+              (fun k: Nat => forall p: Poly;
+                 hasDegreeAtMost(p, k) -> exists r: Poly; isTheComposition(r, p, exponent)))
+              base-case induction-step-for-all-k]
+        }
+      @exponent-nonzero-implies-every-bounded-polynomial-composes |
+        exponent != ZERO_NAT ->
+        forall k: Nat; forall p: Poly;
+          hasDegreeAtMost(p, k) -> exists r: Poly; isTheComposition(r, p, exponent)
+        [by discharge given-exponent-nonzero]
+    }
+  @conclusion |
+    forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      forall k: Nat; forall p: Poly;
+        hasDegreeAtMost(p, k) -> exists r: Poly; isTheComposition(r, p, exponent)
+    [by generalize generalize-exponent]
+qed
+
+// The zero polynomial has no coefficient above any bound.
+lemma theZeroPolynomialHasDegreeAtMostZero: hasDegreeAtMost(ZERO_POLY, ZERO_NAT)
+proof
+  @the-zero-bound-unfolded |
+    hasDegreeAtMost(ZERO_POLY, ZERO_NAT) iff
+    (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(ZERO_POLY, i) = ZERO_FIELD)
+    [using specialize definition(hasDegreeAtMost)(ZERO_POLY, ZERO_NAT)]
+  @the-zero-coefficients |
+    forall i: Nat; coeff(ZERO_POLY, i) = ZERO_FIELD
+    [by cite zeroPolyCoeff]
+  @generalize-i |
+    fix i: Nat {
+      @given-i-above-zero |
+        assume lessThanNat(ZERO_NAT, i) {
+          @conclusion-the-zero-vanishes |
+            coeff(ZERO_POLY, i) = ZERO_FIELD
+            [using specialize the-zero-coefficients(i)]
+        }
+      @i-above-zero-implies-the-zero-vanishes |
+        lessThanNat(ZERO_NAT, i) -> coeff(ZERO_POLY, i) = ZERO_FIELD
+        [by discharge given-i-above-zero]
+    }
+  @discharge-i |
+    forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(ZERO_POLY, i) = ZERO_FIELD
+    [by generalize generalize-i]
+  @conclusion |
+    hasDegreeAtMost(ZERO_POLY, ZERO_NAT)
+    [using tautology discharge-i the-zero-bound-unfolded]
+qed
+
+// Every polynomial has a composition with a power of X, by the bound its degree gives.
+lemma aPolynomialHasAComposition:
+  forall p: Poly; forall exponent: Nat;
+    exponent != ZERO_NAT -> exponent != ZERO_NAT -> exists r: Poly; isTheComposition(r, p, exponent)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-exponent-nonzero |
+            assume exponent != ZERO_NAT {
+              @given-the-guard-again |
+                assume exponent != ZERO_NAT {
+                  @the-first-guard |
+                    exponent != ZERO_NAT
+                    [by hypothesis given-exponent-nonzero]
+                  @the-second-guard |
+                    exponent != ZERO_NAT
+                    [by hypothesis given-the-guard-again]
+                  @exponent-is-nonzero |
+                    exponent != ZERO_NAT
+                    [using tautology the-first-guard the-second-guard]
+                  @every-bound-composes |
+                    forall n: Nat; forall bounded: Poly;
+                      hasDegreeAtMost(bounded, n) ->
+                      exists r: Poly; isTheComposition(r, bounded, exponent)
+                    [using specialize aPolynomialOfBoundedDegreeHasAComposition(exponent)
+                      exponent-is-nonzero]
+                  @p-is-zero-or-not |
+                    p = ZERO_POLY or p != ZERO_POLY
+                    [using tautology]
+                  @conclusion-a-composition-exists |
+                    exists r: Poly; isTheComposition(r, p, exponent)
+                    case p-is-zero-or-not {
+                      @when-p-is-zero |
+                        assume p = ZERO_POLY {
+                          @p-is-zero |
+                            p = ZERO_POLY
+                            [by hypothesis when-p-is-zero]
+                          @the-zero-bound |
+                            hasDegreeAtMost(ZERO_POLY, ZERO_NAT)
+                            [using specialize theZeroPolynomialHasDegreeAtMostZero]
+                          @the-zero-composes-exists |
+                            exists r: Poly; isTheComposition(r, ZERO_POLY, exponent)
+                            [using specialize every-bound-composes(ZERO_NAT, ZERO_POLY)
+                              the-zero-bound]
+                          @conclusion-the-zero-composes |
+                            exists r: Poly; isTheComposition(r, p, exponent)
+                            [by rewrite p-is-zero the-zero-composes-exists]
+                        }
+                      @when-p-is-nonzero |
+                        assume p != ZERO_POLY {
+                          @p-is-nonzero |
+                            p != ZERO_POLY
+                            [by hypothesis when-p-is-nonzero]
+                          @the-degree-bound |
+                            hasDegreeAtMost(p, degree(p))
+                            [using specialize degreeBoundsTheCoefficients(p) p-is-nonzero]
+                          @conclusion-the-polynomial-composes |
+                            exists r: Poly; isTheComposition(r, p, exponent)
+                            [using specialize every-bound-composes(degree(p), p) the-degree-bound]
+                        }
+                    }
+                }
+              @guard-again-implies-a-composition-exists |
+                exponent != ZERO_NAT -> exists r: Poly; isTheComposition(r, p, exponent)
+                [by discharge given-the-guard-again]
+            }
+          @exponent-nonzero-implies-a-composition-exists |
+            exponent != ZERO_NAT ->
+            exponent != ZERO_NAT ->
+            exists r: Poly; isTheComposition(r, p, exponent)
+            [by discharge given-exponent-nonzero]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          exponent != ZERO_NAT ->
+          exponent != ZERO_NAT ->
+          exists r: Poly; isTheComposition(r, p, exponent)
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Poly; forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      exponent != ZERO_NAT ->
+      exists r: Poly; isTheComposition(r, p, exponent)
+    [by generalize generalize-p]
+qed
+
+// Two compositions of p have the same coefficient at every index, a multiple of the exponent or not.
+lemma aCompositionIsUnique:
+  forall p: Poly; forall exponent: Nat; forall first_composition: Poly;
+  forall second_composition: Poly;
+    isTheComposition(first_composition, p, exponent) ->
+    isTheComposition(second_composition, p, exponent) ->
+    first_composition = second_composition
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @generalize-first-composition |
+            fix first_composition: Poly {
+              @generalize-second-composition |
+                fix second_composition: Poly {
+                  @given-first |
+                    assume isTheComposition(first_composition, p, exponent) {
+                      @given-second |
+                        assume isTheComposition(second_composition, p, exponent) {
+                          @the-first-restated |
+                            isTheComposition(first_composition, p, exponent)
+                            [by hypothesis given-first]
+                          @the-second-restated |
+                            isTheComposition(second_composition, p, exponent)
+                            [by hypothesis given-second]
+                          @the-first-unfolded |
+                            isTheComposition(first_composition, p, exponent) iff
+                            ((forall position: Nat;
+                                coeff(first_composition, mulNat(exponent, position)) =
+                                  coeff(p, position)) and
+                             (forall i: Nat;
+                                (forall j: Nat; mulNat(exponent, j) != i) ->
+                                coeff(first_composition, i) = ZERO_FIELD))
+                            [using specialize definition(isTheComposition)(first_composition, p,
+                              exponent)]
+                          @the-second-unfolded |
+                            isTheComposition(second_composition, p, exponent) iff
+                            ((forall position: Nat;
+                                coeff(second_composition, mulNat(exponent, position)) =
+                                  coeff(p, position)) and
+                             (forall i: Nat;
+                                (forall j: Nat; mulNat(exponent, j) != i) ->
+                                coeff(second_composition, i) = ZERO_FIELD))
+                            [using specialize definition(isTheComposition)(second_composition, p,
+                              exponent)]
+                          @the-first-multiples |
+                            forall position: Nat;
+                              coeff(first_composition, mulNat(exponent, position)) =
+                                coeff(p, position)
+                            [using tautology the-first-restated the-first-unfolded]
+                          @the-first-gaps |
+                            forall i: Nat;
+                              (forall j: Nat; mulNat(exponent, j) != i) ->
+                              coeff(first_composition, i) = ZERO_FIELD
+                            [using tautology the-first-restated the-first-unfolded]
+                          @the-second-multiples |
+                            forall position: Nat;
+                              coeff(second_composition, mulNat(exponent, position)) =
+                                coeff(p, position)
+                            [using tautology the-second-restated the-second-unfolded]
+                          @the-second-gaps |
+                            forall i: Nat;
+                              (forall j: Nat; mulNat(exponent, j) != i) ->
+                              coeff(second_composition, i) = ZERO_FIELD
+                            [using tautology the-second-restated the-second-unfolded]
+                          @generalize-i |
+                            fix i: Nat {
+                              @the-index-is-a-multiple-or-not |
+                                (exists j: Nat; mulNat(exponent, j) = i) or
+                                (not (exists j: Nat; mulNat(exponent, j) = i))
+                                [using tautology]
+                              @conclusion-the-coefficients-agree |
+                                coeff(first_composition, i) = coeff(second_composition, i)
+                                case the-index-is-a-multiple-or-not {
+                                  @when-the-index-is-a-multiple |
+                                    assume (exists j: Nat; mulNat(exponent, j) = i) {
+                                      @the-multiple-exists |
+                                        exists j: Nat; mulNat(exponent, j) = i
+                                        [by hypothesis when-the-index-is-a-multiple]
+                                      @with-witness-multiple-position |
+                                        unpack multiple_position: Nat from the-multiple-exists {
+                                          @the-multiple |
+                                            mulNat(exponent, multiple_position) = i
+                                            [by hypothesis with-witness-multiple-position]
+                                          @the-first-at-the-multiple-position |
+                                            coeff(first_composition,
+                                              mulNat(exponent, multiple_position)) =
+                                              coeff(p, multiple_position)
+                                            [using specialize the-first-multiples(multiple_position)]
+                                          @the-second-at-the-multiple-position |
+                                            coeff(second_composition,
+                                              mulNat(exponent, multiple_position)) =
+                                              coeff(p, multiple_position)
+                                            [using specialize the-second-multiples(multiple_position)]
+                                          @conclusion-the-multiples-agree |
+                                            coeff(first_composition, i) = coeff(second_composition, i)
+                                            [using chain the-multiple the-first-at-the-multiple-position
+                                              the-second-at-the-multiple-position]
+                                        }
+                                      @conclusion-the-multiple-agrees |
+                                        coeff(first_composition, i) = coeff(second_composition, i)
+                                        [by unpacked with-witness-multiple-position]
+                                    }
+                                  @when-the-index-is-not-a-multiple |
+                                    assume (not (exists j: Nat; mulNat(exponent, j) = i)) {
+                                      @no-multiple-exists |
+                                        not (exists j: Nat; mulNat(exponent, j) = i)
+                                        [by hypothesis when-the-index-is-not-a-multiple]
+                                      @no-multiple |
+                                        forall j: Nat; mulNat(exponent, j) != i
+                                        [using quantifier_negation no-multiple-exists]
+                                      @the-first-vanishes |
+                                        coeff(first_composition, i) = ZERO_FIELD
+                                        [using specialize the-first-gaps(i) no-multiple]
+                                      @the-second-vanishes |
+                                        coeff(second_composition, i) = ZERO_FIELD
+                                        [using specialize the-second-gaps(i) no-multiple]
+                                      @conclusion-the-gaps-agree |
+                                        coeff(first_composition, i) = coeff(second_composition, i)
+                                        [using chain the-first-vanishes the-second-vanishes]
+                                    }
+                                }
+                            }
+                          @discharge-i |
+                            forall i: Nat;
+                              coeff(first_composition, i) = coeff(second_composition, i)
+                            [by generalize generalize-i]
+                          @conclusion-a-composition-is-unique |
+                            first_composition = second_composition
+                            [using specialize polyExtensionality(first_composition,
+                              second_composition) discharge-i]
+                        }
+                      @second-composes-implies-unique |
+                        isTheComposition(second_composition, p, exponent) ->
+                        first_composition = second_composition
+                        [by discharge given-second]
+                    }
+                  @first-composes-implies-unique |
+                    isTheComposition(first_composition, p, exponent) ->
+                    isTheComposition(second_composition, p, exponent) ->
+                    first_composition = second_composition
+                    [by discharge given-first]
+                }
+              @discharge-second-composition |
+                forall second_composition: Poly;
+                  isTheComposition(first_composition, p, exponent) ->
+                  isTheComposition(second_composition, p, exponent) ->
+                  first_composition = second_composition
+                [by generalize generalize-second-composition]
+            }
+          @discharge-first-composition |
+            forall first_composition: Poly; forall second_composition: Poly;
+              isTheComposition(first_composition, p, exponent) ->
+              isTheComposition(second_composition, p, exponent) ->
+              first_composition = second_composition
+            [by generalize generalize-first-composition]
+        }
+      @discharge-exponent |
+        forall exponent: Nat; forall first_composition: Poly; forall second_composition: Poly;
+          isTheComposition(first_composition, p, exponent) ->
+          isTheComposition(second_composition, p, exponent) ->
+          first_composition = second_composition
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Poly; forall exponent: Nat; forall first_composition: Poly;
+    forall second_composition: Poly;
+      isTheComposition(first_composition, p, exponent) ->
+      isTheComposition(second_composition, p, exponent) ->
+      first_composition = second_composition
+    [by generalize generalize-p]
+qed
+
+// The polynomial composePower(p, exponent) is a composition of p.
+lemma composePowerIsAComposition:
+  forall p: Poly; forall exponent: Nat;
+    exponent != ZERO_NAT -> isTheComposition(composePower(p, exponent), p, exponent)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-exponent-nonzero |
+            assume exponent != ZERO_NAT {
+              @exponent-is-nonzero |
+                exponent != ZERO_NAT
+                [by hypothesis given-exponent-nonzero]
+              @conclusion-compose-power-is-a-composition |
+                isTheComposition(composePower(p, exponent), p, exponent)
+                [using specialize definition(composePower)(p, exponent) exponent-is-nonzero]
+            }
+          @exponent-nonzero-implies-the-composition-composes |
+            exponent != ZERO_NAT -> isTheComposition(composePower(p, exponent), p, exponent)
+            [by discharge given-exponent-nonzero]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          exponent != ZERO_NAT -> isTheComposition(composePower(p, exponent), p, exponent)
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Poly; forall exponent: Nat;
+      exponent != ZERO_NAT -> isTheComposition(composePower(p, exponent), p, exponent)
+    [by generalize generalize-p]
+qed
+
+// The coefficient of p(X^exponent) at exponent * position is the coefficient of p at position.
+theorem composePowerCoeffAtAMultiple:
+  forall p: Poly; forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    forall position: Nat;
+      coeff(composePower(p, exponent), mulNat(exponent, position)) = coeff(p, position)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-exponent-nonzero |
+            assume exponent != ZERO_NAT {
+              @generalize-position |
+                fix position: Nat {
+                  @exponent-is-nonzero |
+                    exponent != ZERO_NAT
+                    [by hypothesis given-exponent-nonzero]
+                  @the-composition |
+                    isTheComposition(composePower(p, exponent), p, exponent)
+                    [using specialize composePowerIsAComposition(p, exponent) exponent-is-nonzero]
+                  @the-composition-unfolded |
+                    isTheComposition(composePower(p, exponent), p, exponent) iff
+                    ((forall other_position: Nat;
+                        coeff(composePower(p, exponent), mulNat(exponent, other_position)) =
+                          coeff(p, other_position)) and
+                     (forall i: Nat;
+                        (forall j: Nat; mulNat(exponent, j) != i) ->
+                        coeff(composePower(p, exponent), i) = ZERO_FIELD))
+                    [using specialize definition(isTheComposition)(composePower(p, exponent), p,
+                      exponent)]
+                  @the-multiples |
+                    forall other_position: Nat;
+                      coeff(composePower(p, exponent), mulNat(exponent, other_position)) =
+                        coeff(p, other_position)
+                    [using tautology the-composition the-composition-unfolded]
+                  @conclusion-compose-power-coeff-at-a-multiple |
+                    coeff(composePower(p, exponent), mulNat(exponent, position)) =
+                      coeff(p, position)
+                    [using specialize the-multiples(position)]
+                }
+              @discharge-position |
+                forall position: Nat;
+                  coeff(composePower(p, exponent), mulNat(exponent, position)) = coeff(p, position)
+                [by generalize generalize-position]
+            }
+          @exponent-nonzero-implies-the-multiple-coefficient |
+            exponent != ZERO_NAT ->
+            forall position: Nat;
+              coeff(composePower(p, exponent), mulNat(exponent, position)) = coeff(p, position)
+            [by discharge given-exponent-nonzero]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          exponent != ZERO_NAT ->
+          forall position: Nat;
+            coeff(composePower(p, exponent), mulNat(exponent, position)) = coeff(p, position)
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Poly; forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      forall position: Nat;
+        coeff(composePower(p, exponent), mulNat(exponent, position)) = coeff(p, position)
+    [by generalize generalize-p]
+qed
+
+// The coefficient of p(X^exponent) vanishes at every index that is not a multiple of the exponent.
+theorem composePowerCoeffOffTheMultiples:
+  forall p: Poly; forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    forall i: Nat;
+      (forall j: Nat; mulNat(exponent, j) != i) -> coeff(composePower(p, exponent), i) = ZERO_FIELD
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-exponent-nonzero |
+            assume exponent != ZERO_NAT {
+              @generalize-i |
+                fix i: Nat {
+                  @given-no-multiple |
+                    assume (forall j: Nat; mulNat(exponent, j) != i) {
+                      @exponent-is-nonzero |
+                        exponent != ZERO_NAT
+                        [by hypothesis given-exponent-nonzero]
+                      @no-multiple |
+                        forall j: Nat; mulNat(exponent, j) != i
+                        [by hypothesis given-no-multiple]
+                      @the-composition |
+                        isTheComposition(composePower(p, exponent), p, exponent)
+                        [using specialize composePowerIsAComposition(p, exponent)
+                          exponent-is-nonzero]
+                      @the-composition-unfolded |
+                        isTheComposition(composePower(p, exponent), p, exponent) iff
+                        ((forall position: Nat;
+                            coeff(composePower(p, exponent), mulNat(exponent, position)) =
+                              coeff(p, position)) and
+                         (forall other_index: Nat;
+                            (forall j: Nat; mulNat(exponent, j) != other_index) ->
+                            coeff(composePower(p, exponent), other_index) = ZERO_FIELD))
+                        [using specialize definition(isTheComposition)(composePower(p, exponent), p,
+                          exponent)]
+                      @the-gaps |
+                        forall other_index: Nat;
+                          (forall j: Nat; mulNat(exponent, j) != other_index) ->
+                          coeff(composePower(p, exponent), other_index) = ZERO_FIELD
+                        [using tautology the-composition the-composition-unfolded]
+                      @conclusion-compose-power-coeff-off-the-multiples |
+                        coeff(composePower(p, exponent), i) = ZERO_FIELD
+                        [using specialize the-gaps(i) no-multiple]
+                    }
+                  @no-multiple-implies-the-gap-coefficient |
+                    (forall j: Nat; mulNat(exponent, j) != i) ->
+                    coeff(composePower(p, exponent), i) = ZERO_FIELD
+                    [by discharge given-no-multiple]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  (forall j: Nat; mulNat(exponent, j) != i) ->
+                  coeff(composePower(p, exponent), i) = ZERO_FIELD
+                [by generalize generalize-i]
+            }
+          @exponent-nonzero-implies-the-gap-coefficient |
+            exponent != ZERO_NAT ->
+            forall i: Nat;
+              (forall j: Nat; mulNat(exponent, j) != i) ->
+              coeff(composePower(p, exponent), i) = ZERO_FIELD
+            [by discharge given-exponent-nonzero]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          exponent != ZERO_NAT ->
+          forall i: Nat;
+            (forall j: Nat; mulNat(exponent, j) != i) ->
+            coeff(composePower(p, exponent), i) = ZERO_FIELD
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Poly; forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      forall i: Nat;
+        (forall j: Nat; mulNat(exponent, j) != i) ->
+        coeff(composePower(p, exponent), i) = ZERO_FIELD
+    [by generalize generalize-p]
+qed
+
+// Composition with X^exponent is additive: the sum of two compositions is a composition of the sum,
+// and a composition is unique.
+theorem composePowerPreservesAddition:
+  forall p: Poly; forall r: Poly; forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    composePower(add(p, r), exponent) = add(composePower(p, exponent), composePower(r, exponent))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-r |
+        fix r: Poly {
+          @generalize-exponent |
+            fix exponent: Nat {
+              @given-exponent-nonzero |
+                assume exponent != ZERO_NAT {
+                  @exponent-is-nonzero |
+                    exponent != ZERO_NAT
+                    [by hypothesis given-exponent-nonzero]
+                  @the-sum-composes |
+                    isTheComposition(composePower(add(p, r), exponent), add(p, r), exponent)
+                    [using specialize composePowerIsAComposition(add(p, r), exponent)
+                      exponent-is-nonzero]
+                  @generalize-position |
+                    fix position: Nat {
+                      @the-sum-at-the-multiple |
+                        coeff(add(composePower(p, exponent), composePower(r, exponent)),
+                          mulNat(exponent, position)) =
+                          addField(coeff(composePower(p, exponent), mulNat(exponent, position)),
+                            coeff(composePower(r, exponent), mulNat(exponent, position)))
+                        [using specialize addPolyCoeff(composePower(p, exponent),
+                          composePower(r, exponent), mulNat(exponent, position))]
+                      @the-first-at-the-position |
+                        coeff(composePower(p, exponent), mulNat(exponent, position)) =
+                          coeff(p, position)
+                        [using specialize composePowerCoeffAtAMultiple(p, exponent, position)
+                          exponent-is-nonzero]
+                      @the-second-at-the-position |
+                        coeff(composePower(r, exponent), mulNat(exponent, position)) =
+                          coeff(r, position)
+                        [using specialize composePowerCoeffAtAMultiple(r, exponent, position)
+                          exponent-is-nonzero]
+                      @the-sum-at-the-position |
+                        coeff(add(p, r), position) =
+                          addField(coeff(p, position), coeff(r, position))
+                        [using specialize addPolyCoeff(p, r, position)]
+                      @conclusion-the-sum-agrees-at-the-multiple |
+                        coeff(add(composePower(p, exponent), composePower(r, exponent)),
+                          mulNat(exponent, position)) =
+                          coeff(add(p, r), position)
+                        [using simplify the-sum-at-the-multiple the-first-at-the-position
+                          the-second-at-the-position the-sum-at-the-position]
+                    }
+                  @discharge-position |
+                    forall position: Nat;
+                      coeff(add(composePower(p, exponent), composePower(r, exponent)),
+                        mulNat(exponent, position)) =
+                        coeff(add(p, r), position)
+                    [by generalize generalize-position]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-no-multiple |
+                        assume (forall j: Nat; mulNat(exponent, j) != i) {
+                          @no-multiple |
+                            forall j: Nat; mulNat(exponent, j) != i
+                            [by hypothesis given-no-multiple]
+                          @the-sum-at-the-index |
+                            coeff(add(composePower(p, exponent), composePower(r, exponent)), i) =
+                              addField(coeff(composePower(p, exponent), i),
+                                coeff(composePower(r, exponent), i))
+                            [using specialize addPolyCoeff(composePower(p, exponent),
+                              composePower(r, exponent), i)]
+                          @the-first-vanishes |
+                            coeff(composePower(p, exponent), i) = ZERO_FIELD
+                            [using specialize composePowerCoeffOffTheMultiples(p, exponent, i)
+                              exponent-is-nonzero no-multiple]
+                          @the-second-vanishes |
+                            coeff(composePower(r, exponent), i) = ZERO_FIELD
+                            [using specialize composePowerCoeffOffTheMultiples(r, exponent, i)
+                              exponent-is-nonzero no-multiple]
+                          @conclusion-the-sum-vanishes |
+                            coeff(add(composePower(p, exponent), composePower(r, exponent)), i) =
+                              ZERO_FIELD
+                            [using simplify the-sum-at-the-index the-first-vanishes
+                              the-second-vanishes addZeroLeftField]
+                        }
+                      @no-multiple-implies-the-sum-vanishes |
+                        (forall j: Nat; mulNat(exponent, j) != i) ->
+                        coeff(add(composePower(p, exponent), composePower(r, exponent)), i) =
+                          ZERO_FIELD
+                        [by discharge given-no-multiple]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      (forall j: Nat; mulNat(exponent, j) != i) ->
+                      coeff(add(composePower(p, exponent), composePower(r, exponent)), i) =
+                        ZERO_FIELD
+                    [by generalize generalize-i]
+                  @the-sum-of-compositions-unfolded |
+                    isTheComposition(add(composePower(p, exponent), composePower(r, exponent)),
+                      add(p, r), exponent) iff
+                    ((forall position: Nat;
+                        coeff(add(composePower(p, exponent), composePower(r, exponent)),
+                          mulNat(exponent, position)) =
+                          coeff(add(p, r), position)) and
+                     (forall i: Nat;
+                        (forall j: Nat; mulNat(exponent, j) != i) ->
+                        coeff(add(composePower(p, exponent), composePower(r, exponent)), i) =
+                          ZERO_FIELD))
+                    [using specialize definition(isTheComposition)(
+                      add(composePower(p, exponent), composePower(r, exponent)), add(p, r),
+                      exponent)]
+                  @the-sum-of-compositions-composes |
+                    isTheComposition(add(composePower(p, exponent), composePower(r, exponent)),
+                      add(p, r), exponent)
+                    [using tautology discharge-position discharge-i
+                      the-sum-of-compositions-unfolded]
+                  @conclusion-compose-power-preserves-addition |
+                    composePower(add(p, r), exponent) =
+                      add(composePower(p, exponent), composePower(r, exponent))
+                    [using specialize aCompositionIsUnique(add(p, r), exponent,
+                      composePower(add(p, r), exponent),
+                      add(composePower(p, exponent), composePower(r, exponent))) the-sum-composes
+                      the-sum-of-compositions-composes]
+                }
+              @exponent-nonzero-implies-composition-adds |
+                exponent != ZERO_NAT ->
+                composePower(add(p, r), exponent) =
+                  add(composePower(p, exponent), composePower(r, exponent))
+                [by discharge given-exponent-nonzero]
+            }
+          @discharge-exponent |
+            forall exponent: Nat;
+              exponent != ZERO_NAT ->
+              composePower(add(p, r), exponent) =
+                add(composePower(p, exponent), composePower(r, exponent))
+            [by generalize generalize-exponent]
+        }
+      @discharge-r |
+        forall r: Poly; forall exponent: Nat;
+          exponent != ZERO_NAT ->
+          composePower(add(p, r), exponent) =
+            add(composePower(p, exponent), composePower(r, exponent))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall p: Poly; forall r: Poly; forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      composePower(add(p, r), exponent) = add(composePower(p, exponent), composePower(r, exponent))
+    [by generalize generalize-p]
+qed
+
+// Composition with X^exponent carries the negative of p to the negative of its composition.
+theorem composePowerPreservesNegation:
+  forall p: Poly; forall exponent: Nat;
+    exponent != ZERO_NAT -> composePower(neg(p), exponent) = neg(composePower(p, exponent))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-exponent-nonzero |
+            assume exponent != ZERO_NAT {
+              @exponent-is-nonzero |
+                exponent != ZERO_NAT
+                [by hypothesis given-exponent-nonzero]
+              @the-negative-composes |
+                isTheComposition(composePower(neg(p), exponent), neg(p), exponent)
+                [using specialize composePowerIsAComposition(neg(p), exponent) exponent-is-nonzero]
+              @generalize-position |
+                fix position: Nat {
+                  @the-negative-at-the-multiple |
+                    coeff(neg(composePower(p, exponent)), mulNat(exponent, position)) =
+                      negField(coeff(composePower(p, exponent), mulNat(exponent, position)))
+                    [using specialize negPolyCoeff(composePower(p, exponent),
+                      mulNat(exponent, position))]
+                  @the-composition-at-the-position |
+                    coeff(composePower(p, exponent), mulNat(exponent, position)) =
+                      coeff(p, position)
+                    [using specialize composePowerCoeffAtAMultiple(p, exponent, position)
+                      exponent-is-nonzero]
+                  @the-negative-at-the-position |
+                    coeff(neg(p), position) = negField(coeff(p, position))
+                    [using specialize negPolyCoeff(p, position)]
+                  @conclusion-the-negative-agrees-at-the-multiple |
+                    coeff(neg(composePower(p, exponent)), mulNat(exponent, position)) =
+                      coeff(neg(p), position)
+                    [using simplify the-negative-at-the-multiple the-composition-at-the-position
+                      the-negative-at-the-position]
+                }
+              @discharge-position |
+                forall position: Nat;
+                  coeff(neg(composePower(p, exponent)), mulNat(exponent, position)) =
+                    coeff(neg(p), position)
+                [by generalize generalize-position]
+              @generalize-i |
+                fix i: Nat {
+                  @given-no-multiple |
+                    assume (forall j: Nat; mulNat(exponent, j) != i) {
+                      @no-multiple |
+                        forall j: Nat; mulNat(exponent, j) != i
+                        [by hypothesis given-no-multiple]
+                      @the-negative-at-the-index |
+                        coeff(neg(composePower(p, exponent)), i) =
+                          negField(coeff(composePower(p, exponent), i))
+                        [using specialize negPolyCoeff(composePower(p, exponent), i)]
+                      @the-composition-vanishes |
+                        coeff(composePower(p, exponent), i) = ZERO_FIELD
+                        [using specialize composePowerCoeffOffTheMultiples(p, exponent, i)
+                          exponent-is-nonzero no-multiple]
+                      @conclusion-the-negative-vanishes |
+                        coeff(neg(composePower(p, exponent)), i) = ZERO_FIELD
+                        [using simplify the-negative-at-the-index the-composition-vanishes
+                          negZeroField]
+                    }
+                  @no-multiple-implies-the-negative-vanishes |
+                    (forall j: Nat; mulNat(exponent, j) != i) ->
+                    coeff(neg(composePower(p, exponent)), i) = ZERO_FIELD
+                    [by discharge given-no-multiple]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  (forall j: Nat; mulNat(exponent, j) != i) ->
+                  coeff(neg(composePower(p, exponent)), i) = ZERO_FIELD
+                [by generalize generalize-i]
+              @the-negative-of-the-composition-unfolded |
+                isTheComposition(neg(composePower(p, exponent)), neg(p), exponent) iff
+                ((forall position: Nat;
+                    coeff(neg(composePower(p, exponent)), mulNat(exponent, position)) =
+                      coeff(neg(p), position)) and
+                 (forall i: Nat;
+                    (forall j: Nat; mulNat(exponent, j) != i) ->
+                    coeff(neg(composePower(p, exponent)), i) = ZERO_FIELD))
+                [using specialize definition(isTheComposition)(neg(composePower(p, exponent)),
+                  neg(p), exponent)]
+              @the-negative-of-the-composition-composes |
+                isTheComposition(neg(composePower(p, exponent)), neg(p), exponent)
+                [using tautology discharge-position discharge-i
+                  the-negative-of-the-composition-unfolded]
+              @conclusion-compose-power-preserves-negation |
+                composePower(neg(p), exponent) = neg(composePower(p, exponent))
+                [using specialize aCompositionIsUnique(neg(p), exponent,
+                  composePower(neg(p), exponent), neg(composePower(p, exponent)))
+                  the-negative-composes the-negative-of-the-composition-composes]
+            }
+          @exponent-nonzero-implies-composition-negates |
+            exponent != ZERO_NAT -> composePower(neg(p), exponent) = neg(composePower(p, exponent))
+            [by discharge given-exponent-nonzero]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          exponent != ZERO_NAT -> composePower(neg(p), exponent) = neg(composePower(p, exponent))
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Poly; forall exponent: Nat;
+      exponent != ZERO_NAT -> composePower(neg(p), exponent) = neg(composePower(p, exponent))
+    [by generalize generalize-p]
+qed
+
+// Composition with X^exponent carries the zero polynomial to the zero polynomial.
+theorem composePowerPreservesZero:
+  forall exponent: Nat; exponent != ZERO_NAT -> composePower(ZERO_POLY, exponent) = ZERO_POLY
+proof
+  @generalize-exponent |
+    fix exponent: Nat {
+      @given-exponent-nonzero |
+        assume exponent != ZERO_NAT {
+          @exponent-is-nonzero |
+            exponent != ZERO_NAT
+            [by hypothesis given-exponent-nonzero]
+          @the-zero-composes |
+            isTheComposition(composePower(ZERO_POLY, exponent), ZERO_POLY, exponent)
+            [using specialize composePowerIsAComposition(ZERO_POLY, exponent) exponent-is-nonzero]
+          @the-zero-composes-to-zero |
+            isTheComposition(ZERO_POLY, ZERO_POLY, exponent)
+            [using specialize theZeroComposesToTheZero(exponent)]
+          @conclusion-compose-power-preserves-zero |
+            composePower(ZERO_POLY, exponent) = ZERO_POLY
+            [using specialize aCompositionIsUnique(ZERO_POLY, exponent,
+              composePower(ZERO_POLY, exponent), ZERO_POLY) the-zero-composes
+              the-zero-composes-to-zero]
+        }
+      @exponent-nonzero-implies-composition-keeps-zero |
+        exponent != ZERO_NAT -> composePower(ZERO_POLY, exponent) = ZERO_POLY
+        [by discharge given-exponent-nonzero]
+    }
+  @conclusion |
+    forall exponent: Nat; exponent != ZERO_NAT -> composePower(ZERO_POLY, exponent) = ZERO_POLY
+    [by generalize generalize-exponent]
+qed
+
+// Composition with X^exponent carries a X^k to a X^(exponent * k).
+theorem composePowerPreservesMonomials:
+  forall a: Field; forall k: Nat; forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    composePower(monomial(a, k), exponent) = monomial(a, mulNat(exponent, k))
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-exponent |
+            fix exponent: Nat {
+              @given-exponent-nonzero |
+                assume exponent != ZERO_NAT {
+                  @exponent-is-nonzero |
+                    exponent != ZERO_NAT
+                    [by hypothesis given-exponent-nonzero]
+                  @the-monomial-composes |
+                    isTheComposition(composePower(monomial(a, k), exponent), monomial(a, k),
+                      exponent)
+                    [using specialize composePowerIsAComposition(monomial(a, k), exponent)
+                      exponent-is-nonzero]
+                  @the-coefficient-at-k |
+                    coeff(monomial(a, k), k) = a
+                    [using specialize monomialCoeffAtItsIndex(a, k)]
+                  @the-zero-at-k |
+                    coeff(ZERO_POLY, k) = ZERO_FIELD
+                    [using specialize zeroPolyCoeff(k)]
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-j-differs |
+                        assume j != k {
+                          @j-differs |
+                            j != k
+                            [by hypothesis given-j-differs]
+                          @the-monomial-vanishes |
+                            coeff(monomial(a, k), j) = ZERO_FIELD
+                            [using specialize monomialCoeffElsewhere(a, k, j) j-differs]
+                          @the-zero-at-j |
+                            coeff(ZERO_POLY, j) = ZERO_FIELD
+                            [using specialize zeroPolyCoeff(j)]
+                          @conclusion-the-coefficients-agree |
+                            coeff(monomial(a, k), j) = coeff(ZERO_POLY, j)
+                            [using chain the-monomial-vanishes the-zero-at-j]
+                        }
+                      @j-differs-implies-the-coefficients-agree |
+                        j != k -> coeff(monomial(a, k), j) = coeff(ZERO_POLY, j)
+                        [by discharge given-j-differs]
+                    }
+                  @discharge-j |
+                    forall j: Nat; j != k -> coeff(monomial(a, k), j) = coeff(ZERO_POLY, j)
+                    [by generalize generalize-j]
+                  @the-zero-composes |
+                    isTheComposition(ZERO_POLY, ZERO_POLY, exponent)
+                    [using specialize theZeroComposesToTheZero(exponent)]
+                  @the-term-extends |
+                    isTheComposition(add(ZERO_POLY, monomial(a, mulNat(exponent, k))),
+                      monomial(a, k), exponent)
+                    [using specialize aTermExtendsAComposition(monomial(a, k), ZERO_POLY, ZERO_POLY,
+                      exponent, k, a) exponent-is-nonzero the-coefficient-at-k the-zero-at-k
+                      discharge-j the-zero-composes]
+                  @the-zero-is-the-left-identity |
+                    add(ZERO_POLY, monomial(a, mulNat(exponent, k))) =
+                      monomial(a, mulNat(exponent, k))
+                    [using specialize addZeroLeftPoly(monomial(a, mulNat(exponent, k)))]
+                  @the-monomial-of-the-multiple-composes |
+                    isTheComposition(monomial(a, mulNat(exponent, k)), monomial(a, k), exponent)
+                    [by rewrite the-zero-is-the-left-identity the-term-extends]
+                  @conclusion-compose-power-preserves-monomials |
+                    composePower(monomial(a, k), exponent) = monomial(a, mulNat(exponent, k))
+                    [using specialize aCompositionIsUnique(monomial(a, k), exponent,
+                      composePower(monomial(a, k), exponent), monomial(a, mulNat(exponent, k)))
+                      the-monomial-composes the-monomial-of-the-multiple-composes]
+                }
+              @exponent-nonzero-implies-composition-moves-the-monomial |
+                exponent != ZERO_NAT ->
+                composePower(monomial(a, k), exponent) = monomial(a, mulNat(exponent, k))
+                [by discharge given-exponent-nonzero]
+            }
+          @discharge-exponent |
+            forall exponent: Nat;
+              exponent != ZERO_NAT ->
+              composePower(monomial(a, k), exponent) = monomial(a, mulNat(exponent, k))
+            [by generalize generalize-exponent]
+        }
+      @discharge-k |
+        forall k: Nat; forall exponent: Nat;
+          exponent != ZERO_NAT ->
+          composePower(monomial(a, k), exponent) = monomial(a, mulNat(exponent, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Field; forall k: Nat; forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      composePower(monomial(a, k), exponent) = monomial(a, mulNat(exponent, k))
+    [by generalize generalize-a]
+qed
