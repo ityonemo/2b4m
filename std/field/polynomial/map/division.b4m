@@ -1,0 +1,1423 @@
+// std/field/polynomial/map/division.b4m — A[x] as a polynomial ring over the field A of the
+// pair of `std/field/polynomial/map.b4m`, with the division algorithm.
+//
+// SHAPE. `map.b4m` posits A[x] by its coefficients: the sum, negative, product and monomial of
+// `APoly` are given by coefficient equations and there is no degree operation. This file adds
+// the recursive coefficient families the ring laws of a polynomial ring are proved from, a
+// degree operation `degreeAPoly` that reads the degree of the image in B[x] (`mapPoly` is
+// injective and carries coefficients to their images, so a nonzero polynomial of A[x] has the
+// degree of its image), and the unit polynomial. The model `APolyIsAFieldPoly` then carries every
+// theorem of `std/field/polynomial.b4m` to A[x]: the ring laws and the division algorithm.
+//
+// GUARDS. `degreeAPoly(p)` is guarded by `p != ZERO_A_POLY` and is the degree of the image in B[x], `degreeBPoly(mapPoly(p))`;
+// every law of the degree is guarded on a nonzero polynomial. The division algorithm has no quotient function: for a
+// nonzero divisor it states the existence of a quotient and a remainder, the remainder being
+// zero or of degree below the divisor's.
+
+theory map <<< "std/field/polynomial/map.b4m"
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort A = map.A
+sort APoly = map.APoly
+sort Nat = map.Nat
+
+const ZERO_A = map.ZERO_A
+const ONE_A = map.ONE_A
+const ZERO_B = map.ZERO_B
+const ZERO_A_POLY = map.ZERO_A_POLY
+const ZERO_B_POLY = map.ZERO_B_POLY
+const ZERO_NAT = map.ZERO_NAT
+
+oper addA = map.addA
+oper mulA = map.mulA
+oper negA = map.negA
+oper recipA = map.recipA
+oper phi = map.phi
+oper coeffAPoly = map.coeffAPoly
+oper coeffBPoly = map.coeffBPoly
+oper addAPoly = map.addAPoly
+oper negAPoly = map.negAPoly
+oper mulAPoly = map.mulAPoly
+oper monomialAPoly = map.monomialAPoly
+oper convolutionAPoly = map.convolutionAPoly
+oper mapPoly = map.mapPoly
+oper degreeBPoly = map.degreeBPoly
+oper monusNat = peano.monus
+oper addNat = peano.add
+
+pred nonzeroA = map.nonzeroA
+pred hasDegreeAtMostAPoly = map.hasDegreeAtMostAPoly
+pred hasDegreeAtMostBPoly = field_poly.hasDegreeAtMost
+pred hasDegreeAPoly = map.hasDegreeAPoly
+pred lessThanNat = peano.lessThan
+
+fact addAIsAssociative = map.addAIsAssociative
+fact addAZeroLeft = map.addAZeroLeft
+fact addANegLeft = map.addANegLeft
+fact addAIsCommutative = map.addAIsCommutative
+fact mulAIsAssociative = map.mulAIsAssociative
+fact mulAOneLeft = map.mulAOneLeft
+fact mulAOneRight = map.mulAOneRight
+fact mulADistributesOverAddLeft = map.mulADistributesOverAddLeft
+fact mulADistributesOverAddRight = map.mulADistributesOverAddRight
+fact mulAIsCommutative = map.mulAIsCommutative
+fact recipAMulLeft = map.recipAMulLeft
+fact oneNotZeroA = map.oneNotZeroA
+fact aPolyExtensionality = map.aPolyExtensionality
+fact zeroAPolyCoeff = map.zeroAPolyCoeff
+fact phiIsInjective = map.phiIsInjective
+fact phiPreservesZero = map.phiPreservesZero
+fact mapPolyPreservesDegree = map.mapPolyPreservesDegree
+fact mapPolyCoeff = map.mapPolyCoeff
+fact zeroBPolyCoeff = map.zeroBPolyCoeff
+fact degreeBPolyIsALeadingIndex = field_poly.degreeIsALeadingIndex
+fact degreeBPolyBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
+
+// The degree of a polynomial of A[x], as in the polynomial theory.
+
+oper degreeAPoly(p: APoly) => Nat requires p != ZERO_A_POLY:
+  degreeAPoly(p) = degreeBPoly(mapPoly(p)).
+
+// The unit polynomial: one at index zero.
+
+const ONE_A_POLY: APoly = monomialAPoly(ONE_A, ZERO_NAT)
+
+// The mirror of the convolution: there the second index descends and the first ascends, here the
+// first descends and the second ascends. Termination asks only about the DESCENDING index.
+
+oper tailConvolutionAPoly(p: APoly, q: APoly, j: Nat, m: Nat) => A:
+  tailConvolutionAPoly(p, q, ZERO_NAT, m) = mulA(coeffAPoly(p, ZERO_NAT), coeffAPoly(q, m));
+  tailConvolutionAPoly(p, q, j, m) =
+      addA(mulA(coeffAPoly(p, j), coeffAPoly(q, m)),
+        tailConvolutionAPoly(p, q, peano.prev(j), peano.succ(m)))
+    when j != ZERO_NAT.
+  termination(peano): _, {tailConvolutionAPolyIsGrounded, tailConvolutionAPolyGrounded}
+
+// `n` IS THE LENGTH and the only descent; `j` and `k` are exponents that RIDE in the
+// payload.
+
+oper segmentAPoly(p: APoly, q: APoly, j: Nat, k: Nat, n: Nat) => A:
+  segmentAPoly(p, q, j, k, ZERO_NAT) = mulA(coeffAPoly(p, j), coeffAPoly(q, k));
+  segmentAPoly(p, q, j, k, n) =
+      addA(mulA(coeffAPoly(p, j), coeffAPoly(q, k)),
+        segmentAPoly(p, q, peano.prev(j), peano.succ(k), peano.prev(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {segmentAPolyIsGrounded, segmentAPolyGrounded}
+
+// the mirror: the FIRST exponent rides up and the SECOND rides down, while `n` is the
+// LENGTH and the only descent.
+
+oper rsegmentAPoly(p: APoly, q: APoly, j: Nat, k: Nat, n: Nat) => A:
+  rsegmentAPoly(p, q, j, k, ZERO_NAT) = mulA(coeffAPoly(p, j), coeffAPoly(q, k));
+  rsegmentAPoly(p, q, j, k, n) =
+      addA(mulA(coeffAPoly(p, j), coeffAPoly(q, k)),
+        rsegmentAPoly(p, q, peano.succ(j), peano.prev(k), peano.prev(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {rsegmentAPolyIsGrounded, rsegmentAPolyGrounded}
+
+// The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
+// l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
+// Every index is `peano.prev(n)` (a clause variable would denote the PREDECESSOR when the arm
+// matched `peano.succ(n)`), since the PARAMETER is what `peano.succ(n)` would be: the recursive
+// call, `coeffAPoly(q, ·)` and `monusNat(total, ·)` all take it.
+// `monusNat` is total, so it owes nothing beyond `peano.prev`'s own guard, which the arm's
+// condition discharges.
+
+oper cappedRunAPoly(q: APoly, r: APoly, total: Nat, n: Nat) => A:
+  cappedRunAPoly(q, r, total, ZERO_NAT) = ZERO_A;
+  cappedRunAPoly(q, r, total, n) =
+      addA(cappedRunAPoly(q, r, total, peano.prev(n)),
+        mulA(coeffAPoly(q, peano.prev(n)), coeffAPoly(r, monusNat(total, peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {cappedRunAPolyIsGrounded, cappedRunAPolyGrounded}
+oper tripleTermAPoly(p: APoly, q: APoly, r: APoly, i: Nat, j: Nat, k: Nat) => A =
+  mulA(mulA(coeffAPoly(p, j), coeffAPoly(q, k)), coeffAPoly(r, monusNat(monusNat(i, j), k)))
+
+// The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which
+// the l-value rule requires of a recursive definition — the descent must be readable on the
+// RIGHT. Both `n`s are `peano.prev(n)`: the parameter denotes what a matching
+// arm would match as `peano.succ(n)`, so the accumulated sum and the added term both step back.
+
+oper tripleRowAPoly(p: APoly, q: APoly, r: APoly, i: Nat, j: Nat, n: Nat) => A:
+  tripleRowAPoly(p, q, r, i, j, ZERO_NAT) = ZERO_A;
+  tripleRowAPoly(p, q, r, i, j, n) =
+      addA(tripleRowAPoly(p, q, r, i, j, peano.prev(n)),
+        tripleTermAPoly(p, q, r, i, j, peano.prev(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {tripleRowAPolyIsGrounded, tripleRowAPolyGrounded}
+
+// The recursion descends by `peano.prev`, which the l-value rule requires — the descent must
+// be readable on the RIGHT. THREE `n`s are `peano.prev(n)`: the accumulated
+// sum, the term's own index, and the index inside `monusNat`. The parameter denotes what a
+// matching arm would take as `peano.succ(n)`, so every one of them steps back.
+//
+// `monusNat` is TOTAL (it floors at zero), so `monusNat(m, peano.prev(n))` owes nothing beyond
+// `peano.prev(n)`'s own `n != ZERO_NAT`, which the arm's guard supplies.
+
+oper tripleDiagonalAPoly(p: APoly, q: APoly, r: APoly, i: Nat, m: Nat, n: Nat) => A:
+  tripleDiagonalAPoly(p, q, r, i, m, ZERO_NAT) = ZERO_A;
+  tripleDiagonalAPoly(p, q, r, i, m, n) =
+      addA(tripleDiagonalAPoly(p, q, r, i, m, peano.prev(n)),
+        tripleTermAPoly(p, q, r, i, peano.prev(n), monusNat(m, peano.prev(n))))
+    when n != ZERO_NAT.
+  termination(peano): _, {tripleDiagonalAPolyIsGrounded, tripleDiagonalAPolyGrounded}
+
+// The recursion descends by `peano.prev`, which the l-value rule requires. The payload's two
+// indices move DIFFERENTLY, the subtlety here: the accumulated triangle steps back to
+// `peano.prev(n)`, but the anti-diagonal's LENGTH was `peano.succ(n)` against a matched
+// argument, and the parameter IS that `peano.succ(n)` — so it becomes plain `n`, not
+// `peano.succ(peano.prev(n))`.
+
+oper tripleTriAPoly(p: APoly, q: APoly, r: APoly, i: Nat, n: Nat) => A:
+  tripleTriAPoly(p, q, r, i, ZERO_NAT) = ZERO_A;
+  tripleTriAPoly(p, q, r, i, n) =
+      addA(tripleTriAPoly(p, q, r, i, peano.prev(n)),
+        tripleDiagonalAPoly(p, q, r, i, peano.prev(n), n))
+    when n != ZERO_NAT.
+  termination(peano): _, {tripleTriAPolyIsGrounded, tripleTriAPolyGrounded}
+
+// The recursion descends by `peano.prev`, which the l-value rule requires. NOTE the descent is
+// on `m`, the FIFTH of six arguments — `n` rides through AFTER it, so the base arm's pattern
+// sits mid-list and the generated predicate narrows that slot. `peano.prev(m)` stands in three
+// places: the accumulated rows, the row index, and the index `monusNat` subtracts from.
+
+oper tripleRowsAPoly(p: APoly, q: APoly, r: APoly, i: Nat, m: Nat, n: Nat) => A:
+  tripleRowsAPoly(p, q, r, i, ZERO_NAT, n) = ZERO_A;
+  tripleRowsAPoly(p, q, r, i, m, n) =
+      addA(tripleRowsAPoly(p, q, r, i, peano.prev(m), n),
+        tripleRowAPoly(p, q, r, i, peano.prev(m), monusNat(n, peano.prev(m))))
+    when m != ZERO_NAT.
+  termination(peano): _, {tripleRowsAPolyIsGrounded, tripleRowsAPolyGrounded}
+
+// What this file proves:
+
+intheory aNonzeroPolynomialHasADegree
+intheory mulAPolyIsCommutative
+intheory divisionAlgorithmExistsAPoly
+intheory degreeAPolyIsTheIndexWhereThePolynomialHasADegree
+intheory aProductOfNonzeroPolynomialsIsNonzero
+intheory degreeAPolyOfAProductIsTheSum
+intheory mulAPolyOneLeft
+intheory mulAPolyZeroLeft
+intheory mulAPolyZeroRight
+intheory addAPolyIsAssociative
+intheory addAPolyIsCommutative
+intheory addAPolyZeroLeft
+intheory addAPolyNegLeft
+intheory mulAPolyIsAssociative
+intheory mulAPolyDistributesOverAddLeft
+intheory mulAPolyDistributesOverAddRight
+intheory addAPolyZeroRight
+intheory addAPolyNegRight
+intheory mulAPolyOneRight
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma segmentAPolyIsGrounded:
+  forall q, r: APoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      segmentAPolyGrounded(n) iff (segmentAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition segmentAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => segmentAPolyGrounded(index))) the-generated-clause]
+  @generalize-q |
+    fix q: APoly {
+      @generalize-r |
+        fix r: APoly {
+          @generalize-j |
+            fix j: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @conclusion-grounded-at-every-n |
+                    forall n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+                    [using tautology grounded]
+                }
+              @discharge-k |
+                forall k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+                [by generalize generalize-k]
+            }
+          @discharge-j |
+            forall j, k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+            [by generalize generalize-j]
+        }
+      @discharge-r |
+        forall r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall q, r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
+    [by generalize generalize-q]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma rsegmentAPolyIsGrounded:
+  forall q, r: APoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      rsegmentAPolyGrounded(n) iff
+      (rsegmentAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition rsegmentAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => rsegmentAPolyGrounded(index))) the-generated-clause]
+  @generalize-q |
+    fix q: APoly {
+      @generalize-r |
+        fix r: APoly {
+          @generalize-j |
+            fix j: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @conclusion-grounded-at-every-n |
+                    forall n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+                    [using tautology grounded]
+                }
+              @discharge-k |
+                forall k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+                [by generalize generalize-k]
+            }
+          @discharge-j |
+            forall j, k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+            [by generalize generalize-j]
+        }
+      @discharge-r |
+        forall r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall q, r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
+    [by generalize generalize-q]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma cappedRunAPolyIsGrounded:
+  forall q, r: APoly; forall total, n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      cappedRunAPolyGrounded(n) iff
+      (cappedRunAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition cappedRunAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => cappedRunAPolyGrounded(index))) the-generated-clause]
+  @generalize-q |
+    fix q: APoly {
+      @generalize-r |
+        fix r: APoly {
+          @generalize-total |
+            fix total: Nat {
+              @conclusion-grounded-at-every-n |
+                forall n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
+                [using tautology grounded]
+            }
+          @discharge-total |
+            forall total, n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
+            [by generalize generalize-total]
+        }
+      @discharge-r |
+        forall r: APoly; forall total, n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall q, r: APoly; forall total, n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
+    [by generalize generalize-q]
+qed
+
+// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
+lemma tailConvolutionAPolyIsGrounded:
+  forall p: APoly; forall q: APoly; forall j: Nat; forall m: Nat;
+    j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+proof
+  @the-generated-clause |
+    forall j: Nat;
+      tailConvolutionAPolyGrounded(j) iff
+      (tailConvolutionAPolyGrounded(peano.prev(j)) or peano.prev(j) = ZERO_NAT)
+    [by definition tailConvolutionAPolyGrounded]
+  @grounded |
+    forall j: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tailConvolutionAPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-q |
+        fix q: APoly {
+          @generalize-j |
+            fix j: Nat {
+              @generalize-m |
+                fix m: Nat {
+                  @conclusion-grounded-at-j |
+                    j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+                    [using specialize grounded(j)]
+                }
+              @discharge-m |
+                forall m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+                [by generalize generalize-m]
+            }
+          @discharge-j |
+            forall j, m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+            [by generalize generalize-j]
+        }
+      @discharge-q |
+        forall q: APoly; forall j, m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: APoly; forall j, m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma tripleRowAPolyIsGrounded:
+  forall p, q, r: APoly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      tripleRowAPolyGrounded(n) iff
+      (tripleRowAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleRowAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleRowAPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-q |
+        fix q: APoly {
+          @generalize-r |
+            fix r: APoly {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @conclusion-grounded-at-every-n |
+                        forall n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+                        [using tautology grounded]
+                    }
+                  @discharge-j |
+                    forall j, n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+                    [by generalize generalize-j]
+                }
+              @discharge-i |
+                forall i, j, n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: APoly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: APoly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: APoly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowAPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma tripleDiagonalAPolyIsGrounded:
+  forall p, q, r: APoly; forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      tripleDiagonalAPolyGrounded(n) iff
+      (tripleDiagonalAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleDiagonalAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleDiagonalAPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-q |
+        fix q: APoly {
+          @generalize-r |
+            fix r: APoly {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-m |
+                    fix m: Nat {
+                      @conclusion-grounded-at-every-n |
+                        forall n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+                        [using tautology grounded]
+                    }
+                  @discharge-m |
+                    forall m, n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+                    [by generalize generalize-m]
+                }
+              @discharge-i |
+                forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: APoly; forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: APoly; forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: APoly; forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagonalAPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma tripleTriAPolyIsGrounded:
+  forall p, q, r: APoly; forall i, n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      tripleTriAPolyGrounded(n) iff
+      (tripleTriAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleTriAPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleTriAPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-q |
+        fix q: APoly {
+          @generalize-r |
+            fix r: APoly {
+              @generalize-i |
+                fix i: Nat {
+                  @conclusion-grounded-at-every-n |
+                    forall n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+                    [using tautology grounded]
+                }
+              @discharge-i |
+                forall i, n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: APoly; forall i, n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: APoly; forall i, n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: APoly; forall i, n: Nat; n != ZERO_NAT -> tripleTriAPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `m`; every other argument rides along.
+lemma tripleRowsAPolyIsGrounded:
+  forall p, q, r: APoly; forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      tripleRowsAPolyGrounded(m) iff
+      (tripleRowsAPolyGrounded(peano.prev(m)) or peano.prev(m) = ZERO_NAT)
+    [by definition tripleRowsAPolyGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleRowsAPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-q |
+        fix q: APoly {
+          @generalize-r |
+            fix r: APoly {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-m |
+                    fix m: Nat {
+                      @generalize-n |
+                        fix n: Nat {
+                          @conclusion-grounded-at-m |
+                            m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+                            [using specialize grounded(m)]
+                        }
+                      @discharge-n |
+                        forall n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+                        [by generalize generalize-n]
+                    }
+                  @discharge-m |
+                    forall m, n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+                    [by generalize generalize-m]
+                }
+              @discharge-i |
+                forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: APoly; forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: APoly; forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: APoly; forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsAPolyGrounded(m)
+    [by generalize generalize-p]
+qed
+
+// A coefficient of a polynomial of A[x] vanishes exactly when the coefficient of the image does:
+// the image coefficient is the image of the coefficient, and φ is injective with φ(0) = 0.
+lemma aCoefficientVanishesExactlyWhenItsImageDoes:
+  forall p: APoly; forall i: Nat; coeffAPoly(p, i) = ZERO_A iff coeffBPoly(mapPoly(p), i) = ZERO_B
+proof
+  @generalize-p |
+    fix p: APoly {
+      @generalize-i |
+        fix i: Nat {
+          @the-image-coefficient |
+            coeffBPoly(mapPoly(p), i) = phi(coeffAPoly(p, i))
+            [using specialize mapPolyCoeff(p, i)]
+          @the-image-of-zero |
+            phi(ZERO_A) = ZERO_B
+            [by cite phiPreservesZero]
+          @given-the-coefficient-vanishes |
+            assume coeffAPoly(p, i) = ZERO_A {
+              @the-coefficient-vanishes |
+                coeffAPoly(p, i) = ZERO_A
+                [by hypothesis given-the-coefficient-vanishes]
+              @the-image-of-the-coefficient |
+                phi(coeffAPoly(p, i)) = phi(ZERO_A)
+                [using simplify the-coefficient-vanishes]
+              @the-image-vanishes |
+                phi(coeffAPoly(p, i)) = ZERO_B
+                [using chain the-image-of-the-coefficient the-image-of-zero]
+              @conclusion-the-image-coefficient-vanishes |
+                coeffBPoly(mapPoly(p), i) = ZERO_B
+                [using chain the-image-coefficient the-image-vanishes]
+            }
+          @the-coefficient-vanishes-implies-the-image-does |
+            coeffAPoly(p, i) = ZERO_A -> coeffBPoly(mapPoly(p), i) = ZERO_B
+            [by discharge given-the-coefficient-vanishes]
+          @given-the-image-coefficient-vanishes |
+            assume coeffBPoly(mapPoly(p), i) = ZERO_B {
+              @the-image-coefficient-vanishes |
+                coeffBPoly(mapPoly(p), i) = ZERO_B
+                [by hypothesis given-the-image-coefficient-vanishes]
+              @the-image-coefficient-flipped |
+                phi(coeffAPoly(p, i)) = coeffBPoly(mapPoly(p), i)
+                [by symmetry the-image-coefficient]
+              @the-image-of-zero-flipped |
+                ZERO_B = phi(ZERO_A)
+                [by symmetry the-image-of-zero]
+              @the-images-agree |
+                phi(coeffAPoly(p, i)) = phi(ZERO_A)
+                [using chain the-image-coefficient-flipped the-image-coefficient-vanishes
+                  the-image-of-zero-flipped]
+              @conclusion-the-coefficient-vanishes |
+                coeffAPoly(p, i) = ZERO_A
+                [using specialize phiIsInjective(coeffAPoly(p, i), ZERO_A) the-images-agree]
+            }
+          @the-image-vanishes-implies-the-coefficient-does |
+            coeffBPoly(mapPoly(p), i) = ZERO_B -> coeffAPoly(p, i) = ZERO_A
+            [by discharge given-the-image-coefficient-vanishes]
+          @conclusion-the-coefficient-vanishes-exactly-when |
+            coeffAPoly(p, i) = ZERO_A iff coeffBPoly(mapPoly(p), i) = ZERO_B
+            [by make_equivalence the-coefficient-vanishes-implies-the-image-does
+              the-image-vanishes-implies-the-coefficient-does]
+        }
+      @discharge-i |
+        forall i: Nat; coeffAPoly(p, i) = ZERO_A iff coeffBPoly(mapPoly(p), i) = ZERO_B
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall p: APoly; forall i: Nat; coeffAPoly(p, i) = ZERO_A iff coeffBPoly(mapPoly(p), i) = ZERO_B
+    [by generalize generalize-p]
+qed
+
+// A nonzero polynomial of A[x] has a nonzero image: a vanishing image vanishes coefficient by
+// coefficient, so the polynomial does.
+lemma aNonzeroPolynomialHasANonzeroImage:
+  forall p: APoly; p != ZERO_A_POLY -> mapPoly(p) != ZERO_B_POLY
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @given-the-image-is-zero |
+            assume mapPoly(p) = ZERO_B_POLY {
+              @the-image-is-zero |
+                mapPoly(p) = ZERO_B_POLY
+                [by hypothesis given-the-image-is-zero]
+              @generalize-i |
+                fix i: Nat {
+                  @the-image-coefficient-is-zero |
+                    coeffBPoly(mapPoly(p), i) = ZERO_B
+                    [using simplify the-image-is-zero zeroBPolyCoeff]
+                  @the-meaning-of-vanishing |
+                    coeffAPoly(p, i) = ZERO_A iff coeffBPoly(mapPoly(p), i) = ZERO_B
+                    [using specialize aCoefficientVanishesExactlyWhenItsImageDoes(p, i)]
+                  @the-coefficient-vanishes |
+                    coeffAPoly(p, i) = ZERO_A
+                    [using tautology the-meaning-of-vanishing the-image-coefficient-is-zero]
+                  @conclusion-the-coefficients-agree |
+                    coeffAPoly(p, i) = coeffAPoly(ZERO_A_POLY, i)
+                    [using simplify the-coefficient-vanishes zeroAPolyCoeff]
+                }
+              @discharge-i |
+                forall i: Nat; coeffAPoly(p, i) = coeffAPoly(ZERO_A_POLY, i)
+                [by generalize generalize-i]
+              @conclusion-the-polynomial-is-zero |
+                p = ZERO_A_POLY
+                [using specialize aPolyExtensionality(p, ZERO_A_POLY) discharge-i]
+            }
+          @conclusion-the-image-is-nonzero |
+            not (mapPoly(p) = ZERO_B_POLY)
+            [by contradiction given-the-image-is-zero conclusion-the-polynomial-is-zero
+              p-is-nonzero]
+        }
+      @p-is-nonzero-implies-the-image-is-nonzero |
+        p != ZERO_A_POLY -> mapPoly(p) != ZERO_B_POLY
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> mapPoly(p) != ZERO_B_POLY
+    [by generalize generalize-p]
+qed
+
+// The coefficient at the degree of a nonzero polynomial is nonzero.
+lemma theImageDegreeIsALeadingIndex:
+  forall p: APoly; p != ZERO_A_POLY -> coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @the-image-is-nonzero |
+            mapPoly(p) != ZERO_B_POLY
+            [using specialize aNonzeroPolynomialHasANonzeroImage(p) p-is-nonzero]
+          @the-image-leads |
+            coeffBPoly(mapPoly(p), degreeBPoly(mapPoly(p))) != ZERO_B
+            [using specialize degreeBPolyIsALeadingIndex(mapPoly(p)) the-image-is-nonzero]
+          @the-meaning-of-vanishing |
+            coeffAPoly(p, degreeBPoly(mapPoly(p))) = ZERO_A iff
+            coeffBPoly(mapPoly(p), degreeBPoly(mapPoly(p))) = ZERO_B
+            [using specialize aCoefficientVanishesExactlyWhenItsImageDoes(p,
+              degreeBPoly(mapPoly(p)))]
+          @conclusion-the-leading-coefficient-at-the-degree |
+            coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A
+            [using tautology the-meaning-of-vanishing the-image-leads]
+        }
+      @p-is-nonzero-implies-the-leading-coefficient-is-nonzero |
+        p != ZERO_A_POLY -> coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A
+    [by generalize generalize-p]
+qed
+
+// Every coefficient above the degree of a nonzero polynomial vanishes.
+lemma theImageDegreeBoundsTheCoefficients:
+  forall p: APoly; p != ZERO_A_POLY -> hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p)))
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @the-image-is-nonzero |
+            mapPoly(p) != ZERO_B_POLY
+            [using specialize aNonzeroPolynomialHasANonzeroImage(p) p-is-nonzero]
+          @the-image-is-bounded |
+            hasDegreeAtMostBPoly(mapPoly(p), degreeBPoly(mapPoly(p)))
+            [using specialize degreeBPolyBoundsTheCoefficients(mapPoly(p)) the-image-is-nonzero]
+          @the-meaning-of-the-bound |
+            hasDegreeAtMostBPoly(mapPoly(p), degreeBPoly(mapPoly(p))) iff
+            (forall i: Nat;
+               lessThanNat(degreeBPoly(mapPoly(p)), i) -> coeffBPoly(mapPoly(p), i) = ZERO_B)
+            [using specialize definition(hasDegreeAtMostBPoly)(mapPoly(p), degreeBPoly(mapPoly(p)))]
+          @the-image-coefficients-vanish |
+            forall i: Nat;
+              lessThanNat(degreeBPoly(mapPoly(p)), i) -> coeffBPoly(mapPoly(p), i) = ZERO_B
+            [using tautology the-meaning-of-the-bound the-image-is-bounded]
+          @generalize-i |
+            fix i: Nat {
+              @given-i-is-above-the-degree |
+                assume lessThanNat(degreeBPoly(mapPoly(p)), i) {
+                  @i-is-above-the-degree |
+                    lessThanNat(degreeBPoly(mapPoly(p)), i)
+                    [by hypothesis given-i-is-above-the-degree]
+                  @the-image-coefficient-vanishes |
+                    coeffBPoly(mapPoly(p), i) = ZERO_B
+                    [using specialize the-image-coefficients-vanish(i) i-is-above-the-degree]
+                  @the-meaning-of-vanishing |
+                    coeffAPoly(p, i) = ZERO_A iff coeffBPoly(mapPoly(p), i) = ZERO_B
+                    [using specialize aCoefficientVanishesExactlyWhenItsImageDoes(p, i)]
+                  @conclusion-the-coefficient-vanishes |
+                    coeffAPoly(p, i) = ZERO_A
+                    [using tautology the-meaning-of-vanishing the-image-coefficient-vanishes]
+                }
+              @i-is-above-the-degree-implies-the-coefficient-vanishes |
+                lessThanNat(degreeBPoly(mapPoly(p)), i) -> coeffAPoly(p, i) = ZERO_A
+                [by discharge given-i-is-above-the-degree]
+            }
+          @discharge-i |
+            forall i: Nat; lessThanNat(degreeBPoly(mapPoly(p)), i) -> coeffAPoly(p, i) = ZERO_A
+            [by generalize generalize-i]
+          @the-meaning-of-the-bound-at-p |
+            hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p))) iff
+            (forall i: Nat; lessThanNat(degreeBPoly(mapPoly(p)), i) -> coeffAPoly(p, i) = ZERO_A)
+            [using specialize definition(hasDegreeAtMostAPoly)(p, degreeBPoly(mapPoly(p)))]
+          @conclusion-the-polynomial-is-bounded |
+            hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p)))
+            [using tautology the-meaning-of-the-bound-at-p discharge-i]
+        }
+      @p-is-nonzero-implies-the-polynomial-is-bounded |
+        p != ZERO_A_POLY -> hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p)))
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p)))
+    [by generalize generalize-p]
+qed
+
+// A polynomial that has a degree is nonzero: its coefficient at the degree is nonzero, and every
+// coefficient of the zero polynomial vanishes.
+lemma aPolynomialWithADegreeIsNonzero:
+  forall p: APoly; forall n: Nat; hasDegreeAPoly(p, n) -> p != ZERO_A_POLY
+proof
+  @generalize-p |
+    fix p: APoly {
+      @generalize-n |
+        fix n: Nat {
+          @given-p-has-degree-n |
+            assume hasDegreeAPoly(p, n) {
+              @p-has-degree-n |
+                hasDegreeAPoly(p, n)
+                [by hypothesis given-p-has-degree-n]
+              @the-meaning-of-having-a-degree |
+                hasDegreeAPoly(p, n) iff (coeffAPoly(p, n) != ZERO_A and hasDegreeAtMostAPoly(p, n))
+                [using specialize definition(hasDegreeAPoly)(p, n)]
+              @the-leading-coefficient-is-nonzero |
+                coeffAPoly(p, n) != ZERO_A
+                [using tautology the-meaning-of-having-a-degree p-has-degree-n]
+              @given-p-is-zero |
+                assume p = ZERO_A_POLY {
+                  @p-is-zero |
+                    p = ZERO_A_POLY
+                    [by hypothesis given-p-is-zero]
+                  @the-coefficient-of-zero |
+                    coeffAPoly(ZERO_A_POLY, n) = ZERO_A
+                    [using specialize zeroAPolyCoeff(n)]
+                  @conclusion-the-leading-coefficient-of-zero-vanishes |
+                    coeffAPoly(p, n) = ZERO_A
+                    [by rewrite p-is-zero the-coefficient-of-zero]
+                }
+              @conclusion-p-is-nonzero |
+                p != ZERO_A_POLY
+                [by contradiction given-p-is-zero
+                  conclusion-the-leading-coefficient-of-zero-vanishes
+                  the-leading-coefficient-is-nonzero]
+            }
+          @has-a-degree-implies-p-is-nonzero |
+            hasDegreeAPoly(p, n) -> p != ZERO_A_POLY
+            [by discharge given-p-has-degree-n]
+        }
+      @discharge-n |
+        forall n: Nat; hasDegreeAPoly(p, n) -> p != ZERO_A_POLY
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: APoly; forall n: Nat; hasDegreeAPoly(p, n) -> p != ZERO_A_POLY
+    [by generalize generalize-p]
+qed
+
+// A polynomial has at most one degree: the image has that degree.
+lemma aPolynomialHasAtMostOneDegree:
+  forall p: APoly; forall first_degree: Nat; forall second_degree: Nat;
+    hasDegreeAPoly(p, first_degree) ->
+    hasDegreeAPoly(p, second_degree) ->
+    first_degree = second_degree
+proof
+  @generalize-p |
+    fix p: APoly {
+      @generalize-first-degree |
+        fix first_degree: Nat {
+          @generalize-second-degree |
+            fix second_degree: Nat {
+              @given-p-has-degree-first-degree |
+                assume hasDegreeAPoly(p, first_degree) {
+                  @given-p-has-degree-second-degree |
+                    assume hasDegreeAPoly(p, second_degree) {
+                      @p-has-degree-first-degree |
+                        hasDegreeAPoly(p, first_degree)
+                        [by hypothesis given-p-has-degree-first-degree]
+                      @p-has-degree-second-degree |
+                        hasDegreeAPoly(p, second_degree)
+                        [by hypothesis given-p-has-degree-second-degree]
+                      @the-image-has-degree-first-degree |
+                        mapPoly(p) != ZERO_B_POLY and degreeBPoly(mapPoly(p)) = first_degree
+                        [using specialize mapPolyPreservesDegree(p, first_degree)
+                          p-has-degree-first-degree]
+                      @the-image-has-degree-second-degree |
+                        mapPoly(p) != ZERO_B_POLY and degreeBPoly(mapPoly(p)) = second_degree
+                        [using specialize mapPolyPreservesDegree(p, second_degree)
+                          p-has-degree-second-degree]
+                      @the-image-degree-is-first-degree |
+                        degreeBPoly(mapPoly(p)) = first_degree
+                        [by and_rhs the-image-has-degree-first-degree]
+                      @the-image-degree-is-second-degree |
+                        degreeBPoly(mapPoly(p)) = second_degree
+                        [by and_rhs the-image-has-degree-second-degree]
+                      @the-image-degree-is-first-degree-flipped |
+                        first_degree = degreeBPoly(mapPoly(p))
+                        [by symmetry the-image-degree-is-first-degree]
+                      @conclusion-the-degrees-agree |
+                        first_degree = second_degree
+                        [using chain the-image-degree-is-first-degree-flipped
+                          the-image-degree-is-second-degree]
+                    }
+                  @has-second-degree-implies-the-degrees-agree |
+                    hasDegreeAPoly(p, second_degree) -> first_degree = second_degree
+                    [by discharge given-p-has-degree-second-degree]
+                }
+              @has-first-degree-implies-the-degrees-agree |
+                hasDegreeAPoly(p, first_degree) ->
+                hasDegreeAPoly(p, second_degree) ->
+                first_degree = second_degree
+                [by discharge given-p-has-degree-first-degree]
+            }
+          @discharge-second-degree |
+            forall second_degree: Nat;
+              hasDegreeAPoly(p, first_degree) ->
+              hasDegreeAPoly(p, second_degree) ->
+              first_degree = second_degree
+            [by generalize generalize-second-degree]
+        }
+      @discharge-first-degree |
+        forall first_degree, second_degree: Nat;
+          hasDegreeAPoly(p, first_degree) ->
+          hasDegreeAPoly(p, second_degree) ->
+          first_degree = second_degree
+        [by generalize generalize-first-degree]
+    }
+  @conclusion |
+    forall p: APoly; forall first_degree: Nat; forall second_degree: Nat;
+      hasDegreeAPoly(p, first_degree) ->
+      hasDegreeAPoly(p, second_degree) ->
+      first_degree = second_degree
+    [by generalize generalize-p]
+qed
+
+// A nonzero polynomial has its degree operation's value as a degree.
+lemma aNonzeroPolynomialHasTheDegreeOperationAsADegree:
+  forall p: APoly; p != ZERO_A_POLY -> hasDegreeAPoly(p, degreeAPoly(p))
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @the-image-is-nonzero |
+            mapPoly(p) != ZERO_B_POLY
+            [using specialize aNonzeroPolynomialHasANonzeroImage(p) p-is-nonzero]
+          @the-leading-coefficient-is-nonzero |
+            coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A
+            [using specialize theImageDegreeIsALeadingIndex(p) p-is-nonzero]
+          @the-polynomial-is-bounded |
+            hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p)))
+            [using specialize theImageDegreeBoundsTheCoefficients(p) p-is-nonzero]
+          @the-meaning-of-having-a-degree |
+            hasDegreeAPoly(p, degreeBPoly(mapPoly(p))) iff
+            (coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A and
+             hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p))))
+            [using specialize definition(hasDegreeAPoly)(p, degreeBPoly(mapPoly(p)))]
+          @p-has-the-image-degree |
+            hasDegreeAPoly(p, degreeBPoly(mapPoly(p)))
+            [using tautology the-meaning-of-having-a-degree the-leading-coefficient-is-nonzero
+              the-polynomial-is-bounded]
+          @the-degree-operation |
+            degreeAPoly(p) = degreeBPoly(mapPoly(p))
+            [using specialize definition(degreeAPoly)(p) p-is-nonzero]
+          @conclusion-p-has-the-operation-as-a-degree |
+            hasDegreeAPoly(p, degreeAPoly(p))
+            [by rewrite the-degree-operation p-has-the-image-degree]
+        }
+      @p-is-nonzero-implies-p-has-the-operation-as-a-degree |
+        p != ZERO_A_POLY -> hasDegreeAPoly(p, degreeAPoly(p))
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> hasDegreeAPoly(p, degreeAPoly(p))
+    [by generalize generalize-p]
+qed
+
+// The coefficient at the degree of a nonzero polynomial is nonzero.
+lemma degreeAPolyIsALeadingIndex:
+  forall p: APoly; p != ZERO_A_POLY -> coeffAPoly(p, degreeAPoly(p)) != ZERO_A
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @p-has-the-degree |
+            hasDegreeAPoly(p, degreeAPoly(p))
+            [using specialize aNonzeroPolynomialHasTheDegreeOperationAsADegree(p) p-is-nonzero]
+          @the-meaning-of-having-a-degree |
+            hasDegreeAPoly(p, degreeAPoly(p)) iff
+            (coeffAPoly(p, degreeAPoly(p)) != ZERO_A and hasDegreeAtMostAPoly(p, degreeAPoly(p)))
+            [using specialize definition(hasDegreeAPoly)(p, degreeAPoly(p))]
+          @conclusion-the-leading-coefficient-is-nonzero |
+            coeffAPoly(p, degreeAPoly(p)) != ZERO_A
+            [using tautology the-meaning-of-having-a-degree p-has-the-degree]
+        }
+      @p-is-nonzero-implies-the-leading-coefficient-is-nonzero |
+        p != ZERO_A_POLY -> coeffAPoly(p, degreeAPoly(p)) != ZERO_A
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> coeffAPoly(p, degreeAPoly(p)) != ZERO_A
+    [by generalize generalize-p]
+qed
+
+// Every coefficient above the degree of a nonzero polynomial vanishes.
+lemma degreeAPolyBoundsTheCoefficients:
+  forall p: APoly; p != ZERO_A_POLY -> hasDegreeAtMostAPoly(p, degreeAPoly(p))
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @p-has-the-degree |
+            hasDegreeAPoly(p, degreeAPoly(p))
+            [using specialize aNonzeroPolynomialHasTheDegreeOperationAsADegree(p) p-is-nonzero]
+          @the-meaning-of-having-a-degree |
+            hasDegreeAPoly(p, degreeAPoly(p)) iff
+            (coeffAPoly(p, degreeAPoly(p)) != ZERO_A and hasDegreeAtMostAPoly(p, degreeAPoly(p)))
+            [using specialize definition(hasDegreeAPoly)(p, degreeAPoly(p))]
+          @conclusion-the-polynomial-is-bounded |
+            hasDegreeAtMostAPoly(p, degreeAPoly(p))
+            [using tautology the-meaning-of-having-a-degree p-has-the-degree]
+        }
+      @p-is-nonzero-implies-the-polynomial-is-bounded |
+        p != ZERO_A_POLY -> hasDegreeAtMostAPoly(p, degreeAPoly(p))
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> hasDegreeAtMostAPoly(p, degreeAPoly(p))
+    [by generalize generalize-p]
+qed
+
+// The unit polynomial is the monomial of one at index zero.
+lemma theUnitPolynomialIsTheUnitMonomial: ONE_A_POLY = monomialAPoly(ONE_A, ZERO_NAT)
+proof
+  @conclusion |
+    ONE_A_POLY = monomialAPoly(ONE_A, ZERO_NAT)
+    [by definition ONE_A_POLY]
+qed
+
+// The unit polynomial has one at index zero and zero above.
+lemma theCoefficientOfTheUnitPolynomialAtZeroIsOne: coeffAPoly(ONE_A_POLY, ZERO_NAT) = ONE_A
+proof
+  @the-unit-is-the-unit-monomial |
+    ONE_A_POLY = monomialAPoly(ONE_A, ZERO_NAT)
+    [by cite theUnitPolynomialIsTheUnitMonomial]
+  @the-monomial-clause |
+    forall a: A; forall k: Nat; coeffAPoly(monomialAPoly(a, k), k) = a
+    [by definition(0) monomialAPoly]
+  @the-monomial-at-its-index |
+    coeffAPoly(monomialAPoly(ONE_A, ZERO_NAT), ZERO_NAT) = ONE_A
+    [by apply_at(ONE_A, ZERO_NAT) the-monomial-clause]
+  @conclusion |
+    coeffAPoly(ONE_A_POLY, ZERO_NAT) = ONE_A
+    [by rewrite the-unit-is-the-unit-monomial the-monomial-at-its-index]
+qed
+
+lemma theCoefficientOfTheUnitPolynomialAboveZeroIsZero:
+  forall i: Nat; coeffAPoly(ONE_A_POLY, peano.succ(i)) = ZERO_A
+proof
+  @generalize-i |
+    fix i: Nat {
+      @the-unit-is-the-unit-monomial |
+        ONE_A_POLY = monomialAPoly(ONE_A, ZERO_NAT)
+        [by cite theUnitPolynomialIsTheUnitMonomial]
+      @the-index-differs |
+        not (peano.succ(i) = ZERO_NAT)
+        [using specialize peano.succNotZero(i)]
+      @the-monomial-clause |
+        forall a: A; forall k, position: Nat;
+          (not (position = k)) -> coeffAPoly(monomialAPoly(a, k), position) = ZERO_A
+        [by definition(1) monomialAPoly]
+      @the-monomial-clause-at-the-unit |
+        (not (peano.succ(i) = ZERO_NAT)) ->
+        coeffAPoly(monomialAPoly(ONE_A, ZERO_NAT), peano.succ(i)) = ZERO_A
+        [by apply_at(ONE_A, ZERO_NAT, peano.succ(i)) the-monomial-clause]
+      @the-monomial-above |
+        coeffAPoly(monomialAPoly(ONE_A, ZERO_NAT), peano.succ(i)) = ZERO_A
+        [by modus_ponens the-monomial-clause-at-the-unit the-index-differs]
+      @conclusion-the-unit-above |
+        coeffAPoly(ONE_A_POLY, peano.succ(i)) = ZERO_A
+        [by rewrite the-unit-is-the-unit-monomial the-monomial-above]
+    }
+  @conclusion |
+    forall i: Nat; coeffAPoly(ONE_A_POLY, peano.succ(i)) = ZERO_A
+    [by generalize generalize-i]
+qed
+
+model APolyIsARingPoly {
+  ring.Ring: A
+  ring.ZERO: ZERO_A
+  ring.ONE: ONE_A
+  ring.add: addA
+  ring.mul: mulA
+  ring.neg: negA
+  ring.addIsAssociative <- addAIsAssociative
+  ring.addZeroLeft <- addAZeroLeft
+  ring.addNegLeft <- addANegLeft
+  ring.addIsCommutative <- addAIsCommutative
+  ring.mulIsAssociative <- mulAIsAssociative
+  ring.mulDistributesOverAddLeft <- mulADistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulADistributesOverAddRight
+  ring.mulOneLeft <- mulAOneLeft
+  ring.mulOneRight <- mulAOneRight
+  commutative.mulIsCommutative <- mulAIsCommutative
+  peano.Nat: Nat
+  peano.ZERO: ZERO_NAT
+  peano.succ: peano.succ
+  peano.add: peano.add
+  peano.lessThan: peano.lessThan
+  ring_poly.Poly: APoly
+  ring_poly.coeff: coeffAPoly
+  ring_poly.ZERO: ZERO_A_POLY
+  ring_poly.ONE: ONE_A_POLY
+  ring_poly.hasDegreeAtMost: hasDegreeAtMostAPoly
+  ring_poly.degree: degreeAPoly
+  ring_poly.polyExtensionality <- aPolyExtensionality
+  ring_poly.zeroPolyCoeff <- zeroAPolyCoeff
+  ring_poly.onePolyCoeffZero <- theCoefficientOfTheUnitPolynomialAtZeroIsOne
+  ring_poly.onePolyCoeffHigher <- theCoefficientOfTheUnitPolynomialAboveZeroIsZero
+  ring_poly.add <- addAPoly
+  ring_poly.neg <- negAPoly
+  ring_poly.hasDegreeAtMost <- hasDegreeAtMostAPoly
+  ring_poly.degreeIsALeadingIndex <- degreeAPolyIsALeadingIndex
+  ring_poly.degreeBoundsTheCoefficients <- degreeAPolyBoundsTheCoefficients
+  ring_poly.convolution <- convolutionAPoly
+  ring_poly.tailConvolution <- tailConvolutionAPoly
+  ring_poly.segment <- segmentAPoly
+  ring_poly.rsegment <- rsegmentAPoly
+  ring_poly.cappedRun <- cappedRunAPoly
+  ring_poly.tripleTerm <- tripleTermAPoly
+  ring_poly.tripleRow <- tripleRowAPoly
+  ring_poly.tripleDiag <- tripleDiagonalAPoly
+  ring_poly.tripleTri <- tripleTriAPoly
+  ring_poly.tripleRows <- tripleRowsAPoly
+  ring_poly.mul <- mulAPoly
+}
+
+// What the field-polynomial theory owes the ring it models, read off the ring-polynomial theory.
+theorem addAPolyIsAssociative:
+  forall p, q, r: APoly; addAPoly(addAPoly(p, q), r) = addAPoly(p, addAPoly(q, r))
+proof
+  @conclusion |
+    forall p, q, r: APoly; addAPoly(addAPoly(p, q), r) = addAPoly(p, addAPoly(q, r))
+    [using model(APolyIsARingPoly) ring_poly.addIsAssociative]
+qed
+
+theorem addAPolyIsCommutative: forall p, q: APoly; addAPoly(p, q) = addAPoly(q, p)
+proof
+  @conclusion |
+    forall p, q: APoly; addAPoly(p, q) = addAPoly(q, p)
+    [using model(APolyIsARingPoly) ring_poly.addIsCommutative]
+qed
+
+theorem addAPolyZeroLeft: forall p: APoly; addAPoly(ZERO_A_POLY, p) = p
+proof
+  @conclusion |
+    forall p: APoly; addAPoly(ZERO_A_POLY, p) = p
+    [using model(APolyIsARingPoly) ring_poly.addZeroLeft]
+qed
+
+theorem addAPolyNegLeft: forall p: APoly; addAPoly(negAPoly(p), p) = ZERO_A_POLY
+proof
+  @conclusion |
+    forall p: APoly; addAPoly(negAPoly(p), p) = ZERO_A_POLY
+    [using model(APolyIsARingPoly) ring_poly.addNegLeft]
+qed
+
+theorem mulAPolyIsAssociative:
+  forall p, q, r: APoly; mulAPoly(mulAPoly(p, q), r) = mulAPoly(p, mulAPoly(q, r))
+proof
+  @conclusion |
+    forall p, q, r: APoly; mulAPoly(mulAPoly(p, q), r) = mulAPoly(p, mulAPoly(q, r))
+    [using model(APolyIsARingPoly) ring_poly.mulIsAssociative]
+qed
+
+theorem mulAPolyDistributesOverAddLeft:
+  forall p, q, r: APoly; mulAPoly(p, addAPoly(q, r)) = addAPoly(mulAPoly(p, q), mulAPoly(p, r))
+proof
+  @conclusion |
+    forall p, q, r: APoly; mulAPoly(p, addAPoly(q, r)) = addAPoly(mulAPoly(p, q), mulAPoly(p, r))
+    [using model(APolyIsARingPoly) ring_poly.mulDistributesOverAddLeft]
+qed
+
+theorem mulAPolyDistributesOverAddRight:
+  forall p, q, r: APoly; mulAPoly(addAPoly(p, q), r) = addAPoly(mulAPoly(p, r), mulAPoly(q, r))
+proof
+  @conclusion |
+    forall p, q, r: APoly; mulAPoly(addAPoly(p, q), r) = addAPoly(mulAPoly(p, r), mulAPoly(q, r))
+    [using model(APolyIsARingPoly) ring_poly.mulDistributesOverAddRight]
+qed
+
+model APolyIsAFieldPoly {
+  ring.Ring: A
+  ring.ZERO: ZERO_A
+  ring.ONE: ONE_A
+  ring.add: addA
+  ring.mul: mulA
+  ring.neg: negA
+  field.recip: recipA
+  ring.nonzero <- nonzeroA
+  ring.addIsAssociative <- addAIsAssociative
+  ring.addZeroLeft <- addAZeroLeft
+  ring.addNegLeft <- addANegLeft
+  ring.addIsCommutative <- addAIsCommutative
+  ring.mulIsAssociative <- mulAIsAssociative
+  ring.mulOneLeft <- mulAOneLeft
+  ring.mulOneRight <- mulAOneRight
+  ring.mulDistributesOverAddLeft <- mulADistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulADistributesOverAddRight
+  commutative.mulIsCommutative <- mulAIsCommutative
+  field.recipMulLeft <- recipAMulLeft
+  field.oneNotZero <- oneNotZeroA
+  field_poly.Poly: APoly
+  field_poly.coeff: coeffAPoly
+  field_poly.ZERO: ZERO_A_POLY
+  field_poly.monomialOne: ONE_A_POLY
+  field_poly.monomialOneIsTheUnitMonomial <- theUnitPolynomialIsTheUnitMonomial
+  field_poly.polyExtensionality <- aPolyExtensionality
+  field_poly.zeroPolyCoeff <- zeroAPolyCoeff
+  field_poly.add <- addAPoly
+  field_poly.neg <- negAPoly
+  field_poly.monomial <- monomialAPoly
+  field_poly.hasDegreeAtMost <- hasDegreeAtMostAPoly
+  field_poly.degree: degreeAPoly
+  field_poly.degreeIsALeadingIndex <- degreeAPolyIsALeadingIndex
+  field_poly.degreeBoundsTheCoefficients <- degreeAPolyBoundsTheCoefficients
+  field_poly.convolution <- convolutionAPoly
+  field_poly.mul <- mulAPoly
+  field_poly.tailConvolution <- tailConvolutionAPoly
+  field_poly.segment <- segmentAPoly
+  field_poly.rsegment <- rsegmentAPoly
+  field_poly.cappedRun <- cappedRunAPoly
+  field_poly.tripleTerm <- tripleTermAPoly
+  field_poly.tripleRow <- tripleRowAPoly
+  field_poly.tripleDiag <- tripleDiagonalAPoly
+  field_poly.tripleTri <- tripleTriAPoly
+  field_poly.tripleRows <- tripleRowsAPoly
+  field_poly.PolyIsARing@ring.addIsAssociative <- addAPolyIsAssociative
+  field_poly.PolyIsARing@ring.addIsCommutative <- addAPolyIsCommutative
+  field_poly.PolyIsARing@ring.addZeroLeft <- addAPolyZeroLeft
+  field_poly.PolyIsARing@ring.addNegLeft <- addAPolyNegLeft
+  field_poly.PolyIsARing@ring.mulIsAssociative <- mulAPolyIsAssociative
+  field_poly.PolyIsARing@ring.mulDistributesOverAddLeft <- mulAPolyDistributesOverAddLeft
+  field_poly.PolyIsARing@ring.mulDistributesOverAddRight <- mulAPolyDistributesOverAddRight
+}
+
+// A nonzero polynomial of A[x] has a degree.
+theorem aNonzeroPolynomialHasADegree:
+  forall p: APoly; p != ZERO_A_POLY -> (exists n: Nat; hasDegreeAPoly(p, n))
+proof
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-nonzero |
+        assume p != ZERO_A_POLY {
+          @p-is-nonzero |
+            p != ZERO_A_POLY
+            [by hypothesis given-p-is-nonzero]
+          @the-image-is-nonzero |
+            mapPoly(p) != ZERO_B_POLY
+            [using specialize aNonzeroPolynomialHasANonzeroImage(p) p-is-nonzero]
+          @the-leading-coefficient-is-nonzero |
+            coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A
+            [using specialize theImageDegreeIsALeadingIndex(p) p-is-nonzero]
+          @the-polynomial-is-bounded |
+            hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p)))
+            [using specialize theImageDegreeBoundsTheCoefficients(p) p-is-nonzero]
+          @the-meaning-of-having-a-degree |
+            hasDegreeAPoly(p, degreeBPoly(mapPoly(p))) iff
+            (coeffAPoly(p, degreeBPoly(mapPoly(p))) != ZERO_A and
+             hasDegreeAtMostAPoly(p, degreeBPoly(mapPoly(p))))
+            [using specialize definition(hasDegreeAPoly)(p, degreeBPoly(mapPoly(p)))]
+          @p-has-the-degree |
+            hasDegreeAPoly(p, degreeBPoly(mapPoly(p)))
+            [using tautology the-meaning-of-having-a-degree the-leading-coefficient-is-nonzero
+              the-polynomial-is-bounded]
+          @conclusion-a-degree-exists |
+            exists n: Nat; hasDegreeAPoly(p, n)
+            [by witness(degreeBPoly(mapPoly(p))) p-has-the-degree]
+        }
+      @p-is-nonzero-implies-a-degree-exists |
+        p != ZERO_A_POLY -> (exists n: Nat; hasDegreeAPoly(p, n))
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: APoly; p != ZERO_A_POLY -> (exists n: Nat; hasDegreeAPoly(p, n))
+    [by generalize generalize-p]
+qed
+
+// The product of polynomials of A[x] is commutative.
+theorem mulAPolyIsCommutative: forall p, q: APoly; mulAPoly(p, q) = mulAPoly(q, p)
+proof
+  @conclusion |
+    forall p, q: APoly; mulAPoly(p, q) = mulAPoly(q, p)
+    [using model(APolyIsAFieldPoly) field_poly.mulIsCommutative]
+qed
+
+// Division with remainder: for a nonzero divisor the dividend is a multiple plus a remainder
+// that is zero or, when nonzero, of lower degree.
+theorem divisionAlgorithmExistsAPoly:
+  forall divisor: APoly;
+    divisor != ZERO_A_POLY ->
+    forall dividend: APoly; exists quotient: APoly; exists remainder: APoly;
+      dividend = addAPoly(mulAPoly(divisor, quotient), remainder) and
+      ((not (remainder = ZERO_A_POLY)) -> lessThanNat(degreeAPoly(remainder), degreeAPoly(divisor)))
+proof
+  @conclusion |
+    forall divisor: APoly;
+      divisor != ZERO_A_POLY ->
+      forall dividend: APoly; exists quotient: APoly; exists remainder: APoly;
+        dividend = addAPoly(mulAPoly(divisor, quotient), remainder) and
+        ((not (remainder = ZERO_A_POLY)) ->
+         lessThanNat(degreeAPoly(remainder), degreeAPoly(divisor)))
+    [using model(APolyIsAFieldPoly) field_poly.divisionAlgorithmExists]
+qed
+
+// The index at which a polynomial has a degree is its degree.
+theorem degreeAPolyIsTheIndexWhereThePolynomialHasADegree:
+  forall p: APoly; forall n: Nat; hasDegreeAPoly(p, n) -> degreeAPoly(p) = n
+proof
+  @generalize-p |
+    fix p: APoly {
+      @generalize-n |
+        fix n: Nat {
+          @given-p-has-degree-n |
+            assume hasDegreeAPoly(p, n) {
+              @p-has-degree-n |
+                hasDegreeAPoly(p, n)
+                [by hypothesis given-p-has-degree-n]
+              @p-is-nonzero |
+                p != ZERO_A_POLY
+                [using specialize aPolynomialWithADegreeIsNonzero(p, n) p-has-degree-n]
+              @the-operation-gives-a-degree |
+                hasDegreeAPoly(p, degreeAPoly(p))
+                [using specialize aNonzeroPolynomialHasTheDegreeOperationAsADegree(p) p-is-nonzero]
+              @conclusion-the-degree-is-n |
+                degreeAPoly(p) = n
+                [using specialize aPolynomialHasAtMostOneDegree(p, degreeAPoly(p), n)
+                  the-operation-gives-a-degree p-has-degree-n]
+            }
+          @p-has-degree-n-implies-the-degree-is-n |
+            hasDegreeAPoly(p, n) -> degreeAPoly(p) = n
+            [by discharge given-p-has-degree-n]
+        }
+      @discharge-n |
+        forall n: Nat; hasDegreeAPoly(p, n) -> degreeAPoly(p) = n
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: APoly; forall n: Nat; hasDegreeAPoly(p, n) -> degreeAPoly(p) = n
+    [by generalize generalize-p]
+qed
+
+// The product of nonzero polynomials is nonzero.
+theorem aProductOfNonzeroPolynomialsIsNonzero:
+  forall p, q: APoly; p != ZERO_A_POLY -> q != ZERO_A_POLY -> mulAPoly(p, q) != ZERO_A_POLY
+proof
+  @conclusion |
+    forall p, q: APoly; p != ZERO_A_POLY -> q != ZERO_A_POLY -> mulAPoly(p, q) != ZERO_A_POLY
+    [using model(APolyIsAFieldPoly) field_poly.aProductOfNonzerosIsNonzero]
+qed
+
+// The degree of a product of nonzero polynomials is the sum of their degrees.
+theorem degreeAPolyOfAProductIsTheSum:
+  forall p, q: APoly;
+    p != ZERO_A_POLY ->
+    q != ZERO_A_POLY ->
+    degreeAPoly(mulAPoly(p, q)) = addNat(degreeAPoly(p), degreeAPoly(q))
+proof
+  @conclusion |
+    forall p, q: APoly;
+      p != ZERO_A_POLY ->
+      q != ZERO_A_POLY ->
+      degreeAPoly(mulAPoly(p, q)) = addNat(degreeAPoly(p), degreeAPoly(q))
+    [using model(APolyIsAFieldPoly) field_poly.degreeOfAProduct]
+qed
+
+// The unit polynomial is a left identity of the product.
+theorem mulAPolyOneLeft: forall p: APoly; mulAPoly(ONE_A_POLY, p) = p
+proof
+  @conclusion |
+    forall p: APoly; mulAPoly(ONE_A_POLY, p) = p
+    [using model(APolyIsARingPoly) ring_poly.mulOneLeft]
+qed
+
+// The zero polynomial annihilates on the left.
+theorem mulAPolyZeroLeft: forall p: APoly; mulAPoly(ZERO_A_POLY, p) = ZERO_A_POLY
+proof
+  @conclusion |
+    forall p: APoly; mulAPoly(ZERO_A_POLY, p) = ZERO_A_POLY
+    [using model(APolyIsAFieldPoly) field_poly.mulZeroLeft]
+qed
+
+// The zero polynomial annihilates on the right.
+theorem mulAPolyZeroRight: forall p: APoly; mulAPoly(p, ZERO_A_POLY) = ZERO_A_POLY
+proof
+  @conclusion |
+    forall p: APoly; mulAPoly(p, ZERO_A_POLY) = ZERO_A_POLY
+    [using model(APolyIsAFieldPoly) field_poly.mulZeroRight]
+qed
+
+// The zero polynomial is a right identity of the sum.
+theorem addAPolyZeroRight: forall p: APoly; addAPoly(p, ZERO_A_POLY) = p
+proof
+  @conclusion |
+    forall p: APoly; addAPoly(p, ZERO_A_POLY) = p
+    [using model(APolyIsAFieldPoly) field_poly.addZeroRight]
+qed
+
+// A polynomial is cancelled by its negative on the right.
+theorem addAPolyNegRight: forall p: APoly; addAPoly(p, negAPoly(p)) = ZERO_A_POLY
+proof
+  @conclusion |
+    forall p: APoly; addAPoly(p, negAPoly(p)) = ZERO_A_POLY
+    [using model(APolyIsAFieldPoly) field_poly.addNegRight]
+qed
+
+// The unit polynomial is a right identity of the product.
+theorem mulAPolyOneRight: forall p: APoly; mulAPoly(p, ONE_A_POLY) = p
+proof
+  @conclusion |
+    forall p: APoly; mulAPoly(p, ONE_A_POLY) = p
+    [using model(APolyIsARingPoly) ring_poly.mulOneRight]
+qed
