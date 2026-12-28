@@ -1,0 +1,2193 @@
+// std/complex/heine-borel.b4m — A CLOSED AND BOUNDED SET OF COMPLEX NUMBERS IS COMPACT.
+//
+// A set of modulus at most `R` lies in the box of half-width `R` (`std/complex/box.b4m`), and a
+// closed subset of a compact set is compact, so it is enough to show a box is compact. The box
+// over `[-R, R]` is reached by finitely many members of an open cover by the interval theorem
+// (`std/real/interval-induction.b4m`) read along the real parts: the property "finitely many
+// members reach the box over `[a, b]`" joins across a shared endpoint by joining the two lists,
+// and holds near each real part `x`, where `std/complex/box/slice.b4m` supplies finitely many
+// members reaching the whole vertical strip about the line through `x`.
+//
+// A box of negative half-width is empty and a bound may be negative, so the theorem raises the
+// bound to a nonnegative one with `max` before it forms the box.
+
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+theory peano <<< "std/peano.b4m"
+theory topology <<< "std/complex/topology.b4m"
+theory compact <<< "std/complex/compact.b4m"
+theory box <<< "std/complex/box.b4m"
+theory slice <<< "std/complex/box/slice.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort Complex = complex.Complex
+sort ComplexSet = topology.ComplexSet
+sort Collection = compact.Collection
+sort ComplexSetSeq = compact.ComplexSetSeq
+
+oper addReal = real.add
+oper subReal = real.sub
+oper negReal = real.neg
+oper absReal = real.abs
+oper maxReal = real.max
+oper re = complex.re
+oper im = complex.im
+oper abs = complex.abs
+
+const ZERO_REAL = real.ZERO
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+pred member = topology.member
+pred isOpen = topology.isOpen
+pred isClosed = topology.isClosed
+pred isCompact = compact.isCompact
+pred inCollection = compact.inCollection
+pred listedIn = compact.listedIn
+pred reachedBy = compact.reachedBy
+pred isOpenCover = compact.isOpenCover
+pred hasFiniteSubcover = compact.hasFiniteSubcover
+
+fact lessOrEqualTransitiveReal = real.lessOrEqualTransitive
+fact negationFlipsLessOrEqualReal = real.negationFlipsLessOrEqual
+fact negZeroReal = real.negZero
+fact maxIsAtLeastTheLeftReal = real.maxIsAtLeastTheLeft
+fact maxIsAtLeastTheRightReal = real.maxIsAtLeastTheRight
+fact lessOrEqualTotalReal = real.lessOrEqualTotal
+fact lessThanThenLessOrEqualReal = real.lessThanThenLessOrEqual
+fact lessOrEqualThenLessThanReal = real.lessOrEqualThenLessThan
+fact aPointBetweenTheShiftsIsWithinTheRadiusReal = real.aPointBetweenTheShiftsIsWithinTheRadius
+fact aBoxOfComplexNumbersExists = box.aBoxOfComplexNumbersExists
+fact aClosedSetOfBoundedModulusIsCompactWhenTheBoxIs = box.aClosedSetOfBoundedModulusIsCompactWhenTheBoxIs
+fact aStripAboutAVerticalLineOfABoxIsListedFromAnOpenCover = slice.aStripAboutAVerticalLineOfABoxIsListedFromAnOpenCover
+
+intheory aClosedAndBoundedSetOfComplexNumbersIsCompact
+
+// A nonnegative number is at least its own negation.
+lemma aNegationOfANonnegativeNumberIsAtMostIt:
+  forall width: Real; lessOrEqualReal(ZERO_REAL, width) -> lessOrEqualReal(negReal(width), width)
+proof
+  @negation-flips-the-order |
+    forall x, y: Real; lessOrEqualReal(x, y) iff lessOrEqualReal(negReal(y), negReal(x))
+    [by cite negationFlipsLessOrEqualReal]
+  @negation-of-zero |
+    negReal(ZERO_REAL) = ZERO_REAL
+    [by cite negZeroReal]
+  @the-order-is-transitive |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(y, z) -> lessOrEqualReal(x, z)
+    [by cite lessOrEqualTransitiveReal]
+  @generalize-width |
+    fix width: Real {
+      @given-the-width-is-nonnegative |
+        assume lessOrEqualReal(ZERO_REAL, width) {
+          @the-width-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, width)
+            [by hypothesis given-the-width-is-nonnegative]
+          @the-flipped-order |
+            lessOrEqualReal(ZERO_REAL, width) iff
+            lessOrEqualReal(negReal(width), negReal(ZERO_REAL))
+            [using specialize negation-flips-the-order(ZERO_REAL, width)]
+          @the-negation-is-below-the-negated-zero |
+            lessOrEqualReal(negReal(width), negReal(ZERO_REAL))
+            [using tautology the-width-is-nonnegative the-flipped-order]
+          @the-negation-is-at-most-zero |
+            lessOrEqualReal(negReal(width), ZERO_REAL)
+            [by rewrite negation-of-zero the-negation-is-below-the-negated-zero]
+          @conclusion-the-negation-is-at-most-the-width |
+            lessOrEqualReal(negReal(width), width)
+            [using specialize the-order-is-transitive(negReal(width), ZERO_REAL, width)
+              the-negation-is-at-most-zero the-width-is-nonnegative]
+        }
+      @the-width-is-nonnegative-implies-the-rest |
+        lessOrEqualReal(ZERO_REAL, width) -> lessOrEqualReal(negReal(width), width)
+        [by discharge given-the-width-is-nonnegative]
+    }
+  @conclusion |
+    forall width: Real; lessOrEqualReal(ZERO_REAL, width) -> lessOrEqualReal(negReal(width), width)
+    [by generalize generalize-width]
+qed
+
+// A box over an interval splits into the boxes over the two parts of the interval at a midpoint.
+lemma aBoxOverAnIntervalSplitsAtAMidpoint:
+  forall half_width: Real; forall a: Real; forall midpoint: Real; forall b: Real;
+  forall delta: Real; forall z: Complex;
+    lessOrEqualReal(a, midpoint) ->
+    lessOrEqualReal(midpoint, b) ->
+    (lessOrEqualReal(a, re(z)) and
+     lessOrEqualReal(re(z), b) and
+     lessOrEqualReal(negReal(half_width), im(z)) and
+     lessOrEqualReal(im(z), half_width)) ->
+    ((lessOrEqualReal(a, re(z)) and
+      lessOrEqualReal(re(z), midpoint) and
+      lessOrEqualReal(negReal(half_width), im(z)) and
+      lessOrEqualReal(im(z), half_width)) or
+     (lessOrEqualReal(midpoint, re(z)) and
+      lessOrEqualReal(re(z), b) and
+      lessOrEqualReal(negReal(half_width), im(z)) and
+      lessOrEqualReal(im(z), half_width)))
+proof
+  @the-order-is-total |
+    forall x, y: Real; lessOrEqualReal(x, y) or lessOrEqualReal(y, x)
+    [by cite lessOrEqualTotalReal]
+  @generalize-half-width |
+    fix half_width: Real {
+      @generalize-a |
+        fix a: Real {
+          @generalize-midpoint |
+            fix midpoint: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-delta |
+                    fix delta: Real {
+                      @generalize-z |
+                        fix z: Complex {
+                          @given-a-is-at-most-the-midpoint |
+                            assume lessOrEqualReal(a, midpoint) {
+                              @a-is-at-most-the-midpoint |
+                                lessOrEqualReal(a, midpoint)
+                                [by hypothesis given-a-is-at-most-the-midpoint]
+                              @given-the-midpoint-is-at-most-b |
+                                assume lessOrEqualReal(midpoint, b) {
+                                  @the-midpoint-is-at-most-b |
+                                    lessOrEqualReal(midpoint, b)
+                                    [by hypothesis given-the-midpoint-is-at-most-b]
+                                  @given-z-is-in-the-whole-box |
+                                    assume (lessOrEqualReal(a, re(z)) and
+                                       lessOrEqualReal(re(z), b) and
+                                       lessOrEqualReal(negReal(half_width), im(z)) and
+                                       lessOrEqualReal(im(z), half_width)) {
+                                      @z-is-in-the-whole-box |
+                                        (lessOrEqualReal(a, re(z)) and
+                                         lessOrEqualReal(re(z), b) and
+                                         lessOrEqualReal(negReal(half_width), im(z)) and
+                                         lessOrEqualReal(im(z), half_width))
+                                        [by hypothesis given-z-is-in-the-whole-box]
+                                      @the-real-part-is-on-one-side |
+                                        lessOrEqualReal(re(z), midpoint) or
+                                        lessOrEqualReal(midpoint, re(z))
+                                        [using specialize the-order-is-total(re(z), midpoint)]
+                                      @conclusion-the-box-splits |
+                                        ((lessOrEqualReal(a, re(z)) and
+                                          lessOrEqualReal(re(z), midpoint) and
+                                          lessOrEqualReal(negReal(half_width), im(z)) and
+                                          lessOrEqualReal(im(z), half_width)) or
+                                         (lessOrEqualReal(midpoint, re(z)) and
+                                          lessOrEqualReal(re(z), b) and
+                                          lessOrEqualReal(negReal(half_width), im(z)) and
+                                          lessOrEqualReal(im(z), half_width)))
+                                        [using tautology z-is-in-the-whole-box
+                                          the-real-part-is-on-one-side a-is-at-most-the-midpoint
+                                          the-midpoint-is-at-most-b]
+                                    }
+                                  @z-is-in-the-whole-box-implies-the-rest |
+                                    (lessOrEqualReal(a, re(z)) and
+                                     lessOrEqualReal(re(z), b) and
+                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                     lessOrEqualReal(im(z), half_width)) ->
+                                    ((lessOrEqualReal(a, re(z)) and
+                                      lessOrEqualReal(re(z), midpoint) and
+                                      lessOrEqualReal(negReal(half_width), im(z)) and
+                                      lessOrEqualReal(im(z), half_width)) or
+                                     (lessOrEqualReal(midpoint, re(z)) and
+                                      lessOrEqualReal(re(z), b) and
+                                      lessOrEqualReal(negReal(half_width), im(z)) and
+                                      lessOrEqualReal(im(z), half_width)))
+                                    [by discharge given-z-is-in-the-whole-box]
+                                }
+                              @the-midpoint-is-at-most-b-implies-the-rest |
+                                lessOrEqualReal(midpoint, b) ->
+                                (lessOrEqualReal(a, re(z)) and
+                                 lessOrEqualReal(re(z), b) and
+                                 lessOrEqualReal(negReal(half_width), im(z)) and
+                                 lessOrEqualReal(im(z), half_width)) ->
+                                ((lessOrEqualReal(a, re(z)) and
+                                  lessOrEqualReal(re(z), midpoint) and
+                                  lessOrEqualReal(negReal(half_width), im(z)) and
+                                  lessOrEqualReal(im(z), half_width)) or
+                                 (lessOrEqualReal(midpoint, re(z)) and
+                                  lessOrEqualReal(re(z), b) and
+                                  lessOrEqualReal(negReal(half_width), im(z)) and
+                                  lessOrEqualReal(im(z), half_width)))
+                                [by discharge given-the-midpoint-is-at-most-b]
+                            }
+                          @a-is-at-most-the-midpoint-implies-the-rest |
+                            lessOrEqualReal(a, midpoint) ->
+                            lessOrEqualReal(midpoint, b) ->
+                            (lessOrEqualReal(a, re(z)) and
+                             lessOrEqualReal(re(z), b) and
+                             lessOrEqualReal(negReal(half_width), im(z)) and
+                             lessOrEqualReal(im(z), half_width)) ->
+                            ((lessOrEqualReal(a, re(z)) and
+                              lessOrEqualReal(re(z), midpoint) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width)) or
+                             (lessOrEqualReal(midpoint, re(z)) and
+                              lessOrEqualReal(re(z), b) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width)))
+                            [by discharge given-a-is-at-most-the-midpoint]
+                        }
+                      @discharge-z |
+                        forall z: Complex;
+                          lessOrEqualReal(a, midpoint) ->
+                          lessOrEqualReal(midpoint, b) ->
+                          (lessOrEqualReal(a, re(z)) and
+                           lessOrEqualReal(re(z), b) and
+                           lessOrEqualReal(negReal(half_width), im(z)) and
+                           lessOrEqualReal(im(z), half_width)) ->
+                          ((lessOrEqualReal(a, re(z)) and
+                            lessOrEqualReal(re(z), midpoint) and
+                            lessOrEqualReal(negReal(half_width), im(z)) and
+                            lessOrEqualReal(im(z), half_width)) or
+                           (lessOrEqualReal(midpoint, re(z)) and
+                            lessOrEqualReal(re(z), b) and
+                            lessOrEqualReal(negReal(half_width), im(z)) and
+                            lessOrEqualReal(im(z), half_width)))
+                        [by generalize generalize-z]
+                    }
+                  @discharge-delta |
+                    forall delta: Real; forall z: Complex;
+                      lessOrEqualReal(a, midpoint) ->
+                      lessOrEqualReal(midpoint, b) ->
+                      (lessOrEqualReal(a, re(z)) and
+                       lessOrEqualReal(re(z), b) and
+                       lessOrEqualReal(negReal(half_width), im(z)) and
+                       lessOrEqualReal(im(z), half_width)) ->
+                      ((lessOrEqualReal(a, re(z)) and
+                        lessOrEqualReal(re(z), midpoint) and
+                        lessOrEqualReal(negReal(half_width), im(z)) and
+                        lessOrEqualReal(im(z), half_width)) or
+                       (lessOrEqualReal(midpoint, re(z)) and
+                        lessOrEqualReal(re(z), b) and
+                        lessOrEqualReal(negReal(half_width), im(z)) and
+                        lessOrEqualReal(im(z), half_width)))
+                    [by generalize generalize-delta]
+                }
+              @discharge-b |
+                forall b: Real; forall delta: Real; forall z: Complex;
+                  lessOrEqualReal(a, midpoint) ->
+                  lessOrEqualReal(midpoint, b) ->
+                  (lessOrEqualReal(a, re(z)) and
+                   lessOrEqualReal(re(z), b) and
+                   lessOrEqualReal(negReal(half_width), im(z)) and
+                   lessOrEqualReal(im(z), half_width)) ->
+                  ((lessOrEqualReal(a, re(z)) and
+                    lessOrEqualReal(re(z), midpoint) and
+                    lessOrEqualReal(negReal(half_width), im(z)) and
+                    lessOrEqualReal(im(z), half_width)) or
+                   (lessOrEqualReal(midpoint, re(z)) and
+                    lessOrEqualReal(re(z), b) and
+                    lessOrEqualReal(negReal(half_width), im(z)) and
+                    lessOrEqualReal(im(z), half_width)))
+                [by generalize generalize-b]
+            }
+          @discharge-midpoint |
+            forall midpoint: Real; forall b: Real; forall delta: Real; forall z: Complex;
+              lessOrEqualReal(a, midpoint) ->
+              lessOrEqualReal(midpoint, b) ->
+              (lessOrEqualReal(a, re(z)) and
+               lessOrEqualReal(re(z), b) and
+               lessOrEqualReal(negReal(half_width), im(z)) and
+               lessOrEqualReal(im(z), half_width)) ->
+              ((lessOrEqualReal(a, re(z)) and
+                lessOrEqualReal(re(z), midpoint) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width)) or
+               (lessOrEqualReal(midpoint, re(z)) and
+                lessOrEqualReal(re(z), b) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width)))
+            [by generalize generalize-midpoint]
+        }
+      @discharge-a |
+        forall a: Real; forall midpoint: Real; forall b: Real; forall delta: Real;
+        forall z: Complex;
+          lessOrEqualReal(a, midpoint) ->
+          lessOrEqualReal(midpoint, b) ->
+          (lessOrEqualReal(a, re(z)) and
+           lessOrEqualReal(re(z), b) and
+           lessOrEqualReal(negReal(half_width), im(z)) and
+           lessOrEqualReal(im(z), half_width)) ->
+          ((lessOrEqualReal(a, re(z)) and
+            lessOrEqualReal(re(z), midpoint) and
+            lessOrEqualReal(negReal(half_width), im(z)) and
+            lessOrEqualReal(im(z), half_width)) or
+           (lessOrEqualReal(midpoint, re(z)) and
+            lessOrEqualReal(re(z), b) and
+            lessOrEqualReal(negReal(half_width), im(z)) and
+            lessOrEqualReal(im(z), half_width)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall half_width: Real; forall a: Real; forall midpoint: Real; forall b: Real;
+    forall delta: Real; forall z: Complex;
+      lessOrEqualReal(a, midpoint) ->
+      lessOrEqualReal(midpoint, b) ->
+      (lessOrEqualReal(a, re(z)) and
+       lessOrEqualReal(re(z), b) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width)) ->
+      ((lessOrEqualReal(a, re(z)) and
+        lessOrEqualReal(re(z), midpoint) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width)) or
+       (lessOrEqualReal(midpoint, re(z)) and
+        lessOrEqualReal(re(z), b) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width)))
+    [by generalize generalize-half-width]
+qed
+
+// A box is contained in the box of any larger width parameter.
+lemma aBoxOverAnIntervalGrowsWithItsWidth:
+  forall half_width: Real; forall a: Real; forall b: Real; forall narrow_delta: Real;
+  forall wide_delta: Real; forall z: Complex;
+    lessOrEqualReal(narrow_delta, wide_delta) ->
+    (lessOrEqualReal(a, re(z)) and
+     lessOrEqualReal(re(z), b) and
+     lessOrEqualReal(negReal(half_width), im(z)) and
+     lessOrEqualReal(im(z), half_width)) ->
+    (lessOrEqualReal(a, re(z)) and
+     lessOrEqualReal(re(z), b) and
+     lessOrEqualReal(negReal(half_width), im(z)) and
+     lessOrEqualReal(im(z), half_width))
+proof
+  @generalize-half-width |
+    fix half_width: Real {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @generalize-narrow-delta |
+                fix narrow_delta: Real {
+                  @generalize-wide-delta |
+                    fix wide_delta: Real {
+                      @generalize-z |
+                        fix z: Complex {
+                          @given-the-first-width-is-at-most-the-second |
+                            assume lessOrEqualReal(narrow_delta, wide_delta) {
+                              @the-first-width-is-at-most-the-second |
+                                lessOrEqualReal(narrow_delta, wide_delta)
+                                [by hypothesis given-the-first-width-is-at-most-the-second]
+                              @given-z-is-in-the-narrower-box |
+                                assume (lessOrEqualReal(a, re(z)) and
+                                   lessOrEqualReal(re(z), b) and
+                                   lessOrEqualReal(negReal(half_width), im(z)) and
+                                   lessOrEqualReal(im(z), half_width)) {
+                                  @z-is-in-the-narrower-box |
+                                    (lessOrEqualReal(a, re(z)) and
+                                     lessOrEqualReal(re(z), b) and
+                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                     lessOrEqualReal(im(z), half_width))
+                                    [by hypothesis given-z-is-in-the-narrower-box]
+                                  @conclusion-the-box-grows |
+                                    (lessOrEqualReal(a, re(z)) and
+                                     lessOrEqualReal(re(z), b) and
+                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                     lessOrEqualReal(im(z), half_width))
+                                    [using tautology z-is-in-the-narrower-box
+                                      the-first-width-is-at-most-the-second]
+                                }
+                              @z-is-in-the-narrower-box-implies-the-rest |
+                                (lessOrEqualReal(a, re(z)) and
+                                 lessOrEqualReal(re(z), b) and
+                                 lessOrEqualReal(negReal(half_width), im(z)) and
+                                 lessOrEqualReal(im(z), half_width)) ->
+                                (lessOrEqualReal(a, re(z)) and
+                                 lessOrEqualReal(re(z), b) and
+                                 lessOrEqualReal(negReal(half_width), im(z)) and
+                                 lessOrEqualReal(im(z), half_width))
+                                [by discharge given-z-is-in-the-narrower-box]
+                            }
+                          @the-first-width-is-at-most-the-second-implies-the-rest |
+                            lessOrEqualReal(narrow_delta, wide_delta) ->
+                            (lessOrEqualReal(a, re(z)) and
+                             lessOrEqualReal(re(z), b) and
+                             lessOrEqualReal(negReal(half_width), im(z)) and
+                             lessOrEqualReal(im(z), half_width)) ->
+                            (lessOrEqualReal(a, re(z)) and
+                             lessOrEqualReal(re(z), b) and
+                             lessOrEqualReal(negReal(half_width), im(z)) and
+                             lessOrEqualReal(im(z), half_width))
+                            [by discharge given-the-first-width-is-at-most-the-second]
+                        }
+                      @discharge-z |
+                        forall z: Complex;
+                          lessOrEqualReal(narrow_delta, wide_delta) ->
+                          (lessOrEqualReal(a, re(z)) and
+                           lessOrEqualReal(re(z), b) and
+                           lessOrEqualReal(negReal(half_width), im(z)) and
+                           lessOrEqualReal(im(z), half_width)) ->
+                          (lessOrEqualReal(a, re(z)) and
+                           lessOrEqualReal(re(z), b) and
+                           lessOrEqualReal(negReal(half_width), im(z)) and
+                           lessOrEqualReal(im(z), half_width))
+                        [by generalize generalize-z]
+                    }
+                  @discharge-wide-delta |
+                    forall wide_delta: Real; forall z: Complex;
+                      lessOrEqualReal(narrow_delta, wide_delta) ->
+                      (lessOrEqualReal(a, re(z)) and
+                       lessOrEqualReal(re(z), b) and
+                       lessOrEqualReal(negReal(half_width), im(z)) and
+                       lessOrEqualReal(im(z), half_width)) ->
+                      (lessOrEqualReal(a, re(z)) and
+                       lessOrEqualReal(re(z), b) and
+                       lessOrEqualReal(negReal(half_width), im(z)) and
+                       lessOrEqualReal(im(z), half_width))
+                    [by generalize generalize-wide-delta]
+                }
+              @discharge-narrow-delta |
+                forall narrow_delta: Real; forall wide_delta: Real; forall z: Complex;
+                  lessOrEqualReal(narrow_delta, wide_delta) ->
+                  (lessOrEqualReal(a, re(z)) and
+                   lessOrEqualReal(re(z), b) and
+                   lessOrEqualReal(negReal(half_width), im(z)) and
+                   lessOrEqualReal(im(z), half_width)) ->
+                  (lessOrEqualReal(a, re(z)) and
+                   lessOrEqualReal(re(z), b) and
+                   lessOrEqualReal(negReal(half_width), im(z)) and
+                   lessOrEqualReal(im(z), half_width))
+                [by generalize generalize-narrow-delta]
+            }
+          @discharge-b |
+            forall b: Real; forall narrow_delta: Real; forall wide_delta: Real; forall z: Complex;
+              lessOrEqualReal(narrow_delta, wide_delta) ->
+              (lessOrEqualReal(a, re(z)) and
+               lessOrEqualReal(re(z), b) and
+               lessOrEqualReal(negReal(half_width), im(z)) and
+               lessOrEqualReal(im(z), half_width)) ->
+              (lessOrEqualReal(a, re(z)) and
+               lessOrEqualReal(re(z), b) and
+               lessOrEqualReal(negReal(half_width), im(z)) and
+               lessOrEqualReal(im(z), half_width))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a: Real; forall b: Real; forall narrow_delta: Real; forall wide_delta: Real;
+        forall z: Complex;
+          lessOrEqualReal(narrow_delta, wide_delta) ->
+          (lessOrEqualReal(a, re(z)) and
+           lessOrEqualReal(re(z), b) and
+           lessOrEqualReal(negReal(half_width), im(z)) and
+           lessOrEqualReal(im(z), half_width)) ->
+          (lessOrEqualReal(a, re(z)) and
+           lessOrEqualReal(re(z), b) and
+           lessOrEqualReal(negReal(half_width), im(z)) and
+           lessOrEqualReal(im(z), half_width))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall half_width: Real; forall a: Real; forall b: Real; forall narrow_delta: Real;
+    forall wide_delta: Real; forall z: Complex;
+      lessOrEqualReal(narrow_delta, wide_delta) ->
+      (lessOrEqualReal(a, re(z)) and
+       lessOrEqualReal(re(z), b) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width)) ->
+      (lessOrEqualReal(a, re(z)) and
+       lessOrEqualReal(re(z), b) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width))
+    [by generalize generalize-half-width]
+qed
+
+// Over an open cover of a box, the strip about a vertical line is listed, so the box over a short enough interval about the line's abscissa is listed.
+lemma aBoxOverAShortIntervalIsListedNearAnAbscissa:
+  forall X: Collection; forall half_width: Real;
+    (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+    (forall z: Complex;
+       (lessOrEqualReal(negReal(half_width), re(z)) and
+        lessOrEqualReal(re(z), half_width) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width)) ->
+       exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+    forall x: Real;
+      lessOrEqualReal(negReal(half_width), x) ->
+      lessOrEqualReal(x, half_width) ->
+      exists d: Real;
+        lessThanReal(ZERO_REAL, d) and
+        (exists delta: Real;
+           lessThanReal(ZERO_REAL, delta) and
+           (exists s: ComplexSetSeq; exists n: Nat;
+              listedIn(s, n, X) and
+              (forall a, b: Real;
+                 lessOrEqualReal(a, x) ->
+                 lessOrEqualReal(x, b) ->
+                 lessThanReal(subReal(x, d), a) ->
+                 lessThanReal(b, addReal(x, d)) ->
+                 lessOrEqualReal(negReal(half_width), a) ->
+                 lessOrEqualReal(b, half_width) ->
+                 (forall z: Complex;
+                    (lessOrEqualReal(a, re(z)) and
+                     lessOrEqualReal(re(z), b) and
+                     lessOrEqualReal(negReal(half_width), im(z)) and
+                     lessOrEqualReal(im(z), half_width)) ->
+                    reachedBy(z, s, n)))))
+proof
+  @the-point-between-the-shifts |
+    forall center, radius, y: Real;
+      lessThanReal(subReal(center, radius), y) ->
+      lessThanReal(y, addReal(center, radius)) ->
+      lessThanReal(absReal(subReal(y, center)), radius)
+    [by cite aPointBetweenTheShiftsIsWithinTheRadiusReal]
+  @below-then-at-most-is-below |
+    forall x, y, z: Real; lessThanReal(x, y) -> lessOrEqualReal(y, z) -> lessThanReal(x, z)
+    [by cite lessThanThenLessOrEqualReal]
+  @at-most-then-below-is-below |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [by cite lessOrEqualThenLessThanReal]
+  @a-strip-about-a-line-is-listed |
+    forall X: Collection; forall half_width: Real; forall abscissa: Real;
+      (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+      (forall z: Complex;
+         (lessOrEqualReal(negReal(half_width), re(z)) and
+          lessOrEqualReal(re(z), half_width) and
+          lessOrEqualReal(negReal(half_width), im(z)) and
+          lessOrEqualReal(im(z), half_width)) ->
+         exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+      lessOrEqualReal(negReal(half_width), abscissa) ->
+      lessOrEqualReal(abscissa, half_width) ->
+      (exists delta: Real;
+         lessThanReal(ZERO_REAL, delta) and
+         (exists s: ComplexSetSeq; exists n: Nat;
+            listedIn(s, n, X) and
+            (forall z: Complex;
+               (lessThanReal(absReal(subReal(re(z), abscissa)), delta) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width)) ->
+               reachedBy(z, s, n))))
+    [by cite aStripAboutAVerticalLineOfABoxIsListedFromAnOpenCover]
+  @generalize-X |
+    fix X: Collection {
+      @generalize-half-width |
+        fix half_width: Real {
+          @given-every-member-is-open |
+            assume (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) {
+              @every-member-is-open |
+                forall A: ComplexSet; inCollection(A, X) -> isOpen(A)
+                [by hypothesis given-every-member-is-open]
+              @given-the-box-is-covered |
+                assume (forall z: Complex;
+                     (lessOrEqualReal(negReal(half_width), re(z)) and
+                      lessOrEqualReal(re(z), half_width) and
+                      lessOrEqualReal(negReal(half_width), im(z)) and
+                      lessOrEqualReal(im(z), half_width)) ->
+                     exists A: ComplexSet; inCollection(A, X) and member(z, A)) {
+                  @the-box-is-covered |
+                    forall z: Complex;
+                      (lessOrEqualReal(negReal(half_width), re(z)) and
+                       lessOrEqualReal(re(z), half_width) and
+                       lessOrEqualReal(negReal(half_width), im(z)) and
+                       lessOrEqualReal(im(z), half_width)) ->
+                      exists A: ComplexSet; inCollection(A, X) and member(z, A)
+                    [by hypothesis given-the-box-is-covered]
+                  @generalize-x |
+                    fix x: Real {
+                      @given-x-is-at-least-the-lower-end |
+                        assume lessOrEqualReal(negReal(half_width), x) {
+                          @x-is-at-least-the-lower-end |
+                            lessOrEqualReal(negReal(half_width), x)
+                            [by hypothesis given-x-is-at-least-the-lower-end]
+                          @given-x-is-at-most-the-upper-end |
+                            assume lessOrEqualReal(x, half_width) {
+                              @x-is-at-most-the-upper-end |
+                                lessOrEqualReal(x, half_width)
+                                [by hypothesis given-x-is-at-most-the-upper-end]
+                              @the-strip-exists |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (exists s: ComplexSetSeq; exists n: Nat;
+                                     listedIn(s, n, X) and
+                                     (forall z: Complex;
+                                        (lessThanReal(absReal(subReal(re(z), x)), delta) and
+                                         lessOrEqualReal(negReal(half_width), im(z)) and
+                                         lessOrEqualReal(im(z), half_width)) ->
+                                        reachedBy(z, s, n)))
+                                [using specialize a-strip-about-a-line-is-listed(X, half_width, x)
+                                  every-member-is-open the-box-is-covered
+                                  x-is-at-least-the-lower-end x-is-at-most-the-upper-end]
+                              @with-the-strip-width-chosen-width |
+                                unpack chosen_width: Real from the-strip-exists {
+                                  @the-strip-facts |
+                                    lessThanReal(ZERO_REAL, chosen_width) and
+                                    (exists s: ComplexSetSeq; exists n: Nat;
+                                       listedIn(s, n, X) and
+                                       (forall z: Complex;
+                                          (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                           lessOrEqualReal(negReal(half_width), im(z)) and
+                                           lessOrEqualReal(im(z), half_width)) ->
+                                          reachedBy(z, s, n)))
+                                    [by hypothesis with-the-strip-width-chosen-width]
+                                  @the-width-is-positive |
+                                    lessThanReal(ZERO_REAL, chosen_width)
+                                    [using tautology the-strip-facts]
+                                  @the-list-exists |
+                                    exists s: ComplexSetSeq; exists n: Nat;
+                                      listedIn(s, n, X) and
+                                      (forall z: Complex;
+                                         (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                          lessOrEqualReal(negReal(half_width), im(z)) and
+                                          lessOrEqualReal(im(z), half_width)) ->
+                                         reachedBy(z, s, n))
+                                    [using tautology the-strip-facts]
+                                  @with-the-list-chosen-list |
+                                    unpack chosen_list: ComplexSetSeq from the-list-exists {
+                                      @the-count-exists |
+                                        exists n: Nat;
+                                          listedIn(chosen_list, n, X) and
+                                          (forall z: Complex;
+                                             (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                              lessOrEqualReal(negReal(half_width), im(z)) and
+                                              lessOrEqualReal(im(z), half_width)) ->
+                                             reachedBy(z, chosen_list, n))
+                                        [by hypothesis with-the-list-chosen-list]
+                                      @with-the-count-chosen-count |
+                                        unpack chosen_count: Nat from the-count-exists {
+                                          @the-count-facts |
+                                            listedIn(chosen_list, chosen_count, X) and
+                                            (forall z: Complex;
+                                               (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                                lessOrEqualReal(negReal(half_width), im(z)) and
+                                                lessOrEqualReal(im(z), half_width)) ->
+                                               reachedBy(z, chosen_list, chosen_count))
+                                            [by hypothesis with-the-count-chosen-count]
+                                          @the-list-is-listed |
+                                            listedIn(chosen_list, chosen_count, X)
+                                            [using tautology the-count-facts]
+                                          @the-strip-law |
+                                            forall z: Complex;
+                                              (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                               lessOrEqualReal(negReal(half_width), im(z)) and
+                                               lessOrEqualReal(im(z), half_width)) ->
+                                              reachedBy(z, chosen_list, chosen_count)
+                                            [using tautology the-count-facts]
+                                          @generalize-a |
+                                            fix a: Real {
+                                              @generalize-b |
+                                                fix b: Real {
+                                                  @given-a-is-at-most-x |
+                                                    assume lessOrEqualReal(a, x) {
+                                                      @a-is-at-most-x |
+                                                        lessOrEqualReal(a, x)
+                                                        [by hypothesis given-a-is-at-most-x]
+                                                      @given-x-is-at-most-b |
+                                                        assume lessOrEqualReal(x, b) {
+                                                          @x-is-at-most-b |
+                                                            lessOrEqualReal(x, b)
+                                                            [by hypothesis given-x-is-at-most-b]
+                                                          @given-a-is-above-the-left-shift |
+                                                            assume lessThanReal(subReal(x, chosen_width), a) {
+                                                              @a-is-above-the-left-shift |
+                                                                lessThanReal(subReal(x, chosen_width), a)
+                                                                [by hypothesis given-a-is-above-the-left-shift]
+                                                              @given-b-is-below-the-right-shift |
+                                                                assume lessThanReal(b, addReal(x, chosen_width)) {
+                                                                  @b-is-below-the-right-shift |
+                                                                    lessThanReal(b, addReal(x, chosen_width))
+                                                                    [by hypothesis given-b-is-below-the-right-shift]
+                                                                  @given-a-is-at-least-the-lower-end |
+                                                                    assume lessOrEqualReal(negReal(half_width), a) {
+                                                                      @a-is-at-least-the-lower-end |
+                                                                        lessOrEqualReal(negReal(half_width), a)
+                                                                        [by hypothesis given-a-is-at-least-the-lower-end]
+                                                                      @given-b-is-at-most-the-upper-end |
+                                                                        assume lessOrEqualReal(b, half_width) {
+                                                                          @b-is-at-most-the-upper-end |
+                                                                            lessOrEqualReal(b, half_width)
+                                                                            [by hypothesis given-b-is-at-most-the-upper-end]
+                                                                          @generalize-z |
+                                                                            fix z: Complex {
+                                                                              @given-z-is-in-the-near-box |
+                                                                                assume (lessOrEqualReal(a, re(z)) and
+                                                                                   lessOrEqualReal(re(z), b) and
+                                                                                   lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                                   lessOrEqualReal(im(z), half_width)) {
+                                                                                  @z-is-in-the-near-box |
+                                                                                    (lessOrEqualReal(a, re(z)) and
+                                                                                     lessOrEqualReal(re(z), b) and
+                                                                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                                     lessOrEqualReal(im(z), half_width))
+                                                                                    [by hypothesis given-z-is-in-the-near-box]
+                                                                                  @the-left-edge-is-at-most-the-real-part |
+                                                                                    lessOrEqualReal(a, re(z))
+                                                                                    [using tautology z-is-in-the-near-box]
+                                                                                  @the-real-part-is-at-most-b |
+                                                                                    lessOrEqualReal(re(z), b)
+                                                                                    [using tautology z-is-in-the-near-box]
+                                                                                  @the-real-part-is-above-the-left-shift |
+                                                                                    lessThanReal(subReal(x, chosen_width), re(z))
+                                                                                    [using specialize below-then-at-most-is-below(
+                                                                                      subReal(x, chosen_width), a, re(z))
+                                                                                      a-is-above-the-left-shift
+                                                                                      the-left-edge-is-at-most-the-real-part]
+                                                                                  @the-real-part-is-below-the-right-shift |
+                                                                                    lessThanReal(re(z), addReal(x, chosen_width))
+                                                                                    [using specialize at-most-then-below-is-below(re(z), b,
+                                                                                      addReal(x, chosen_width)) the-real-part-is-at-most-b
+                                                                                      b-is-below-the-right-shift]
+                                                                                  @the-real-parts-are-within-the-width |
+                                                                                    lessThanReal(absReal(subReal(re(z), x)), chosen_width)
+                                                                                    [using specialize the-point-between-the-shifts(x,
+                                                                                      chosen_width, re(z)) the-real-part-is-above-the-left-shift
+                                                                                      the-real-part-is-below-the-right-shift]
+                                                                                  @the-strip-region |
+                                                                                    (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                                                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                                     lessOrEqualReal(im(z), half_width))
+                                                                                    [using tautology the-real-parts-are-within-the-width
+                                                                                      z-is-in-the-near-box]
+                                                                                  @the-strip-reaches-z |
+                                                                                    (lessThanReal(absReal(subReal(re(z), x)), chosen_width) and
+                                                                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                                     lessOrEqualReal(im(z), half_width)) ->
+                                                                                    reachedBy(z, chosen_list, chosen_count)
+                                                                                    [using specialize the-strip-law(z)]
+                                                                                  @conclusion-z-is-reached |
+                                                                                    reachedBy(z, chosen_list, chosen_count)
+                                                                                    [using tautology the-strip-reaches-z the-strip-region
+                                                                                      a-is-at-most-x x-is-at-most-b a-is-at-least-the-lower-end
+                                                                                      b-is-at-most-the-upper-end]
+                                                                                }
+                                                                              @z-is-in-the-near-box-implies-the-rest |
+                                                                                (lessOrEqualReal(a, re(z)) and
+                                                                                 lessOrEqualReal(re(z), b) and
+                                                                                 lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                                 lessOrEqualReal(im(z), half_width)) ->
+                                                                                reachedBy(z, chosen_list, chosen_count)
+                                                                                [by discharge given-z-is-in-the-near-box]
+                                                                            }
+                                                                          @discharge-z |
+                                                                            forall z: Complex;
+                                                                              (lessOrEqualReal(a, re(z)) and
+                                                                               lessOrEqualReal(re(z), b) and
+                                                                               lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                               lessOrEqualReal(im(z), half_width)) ->
+                                                                              reachedBy(z, chosen_list, chosen_count)
+                                                                            [by generalize generalize-z]
+                                                                        }
+                                                                      @b-is-at-most-the-upper-end-implies-the-rest |
+                                                                        lessOrEqualReal(b, half_width) ->
+                                                                        (forall z: Complex;
+                                                                           (lessOrEqualReal(a, re(z)) and
+                                                                            lessOrEqualReal(re(z), b) and
+                                                                            lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                            lessOrEqualReal(im(z), half_width)) ->
+                                                                           reachedBy(z, chosen_list, chosen_count))
+                                                                        [by discharge given-b-is-at-most-the-upper-end]
+                                                                    }
+                                                                  @a-is-at-least-the-lower-end-implies-the-rest |
+                                                                    lessOrEqualReal(negReal(half_width), a) ->
+                                                                    lessOrEqualReal(b, half_width) ->
+                                                                    (forall z: Complex;
+                                                                       (lessOrEqualReal(a, re(z)) and
+                                                                        lessOrEqualReal(re(z), b) and
+                                                                        lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                        lessOrEqualReal(im(z), half_width)) ->
+                                                                       reachedBy(z, chosen_list, chosen_count))
+                                                                    [by discharge given-a-is-at-least-the-lower-end]
+                                                                }
+                                                              @b-is-below-the-right-shift-implies-the-rest |
+                                                                lessThanReal(b, addReal(x, chosen_width)) ->
+                                                                lessOrEqualReal(negReal(half_width), a) ->
+                                                                lessOrEqualReal(b, half_width) ->
+                                                                (forall z: Complex;
+                                                                   (lessOrEqualReal(a, re(z)) and
+                                                                    lessOrEqualReal(re(z), b) and
+                                                                    lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                    lessOrEqualReal(im(z), half_width)) ->
+                                                                   reachedBy(z, chosen_list, chosen_count))
+                                                                [by discharge given-b-is-below-the-right-shift]
+                                                            }
+                                                          @a-is-above-the-left-shift-implies-the-rest |
+                                                            lessThanReal(subReal(x, chosen_width), a) ->
+                                                            lessThanReal(b, addReal(x, chosen_width)) ->
+                                                            lessOrEqualReal(negReal(half_width), a) ->
+                                                            lessOrEqualReal(b, half_width) ->
+                                                            (forall z: Complex;
+                                                               (lessOrEqualReal(a, re(z)) and
+                                                                lessOrEqualReal(re(z), b) and
+                                                                lessOrEqualReal(negReal(half_width), im(z)) and
+                                                                lessOrEqualReal(im(z), half_width)) ->
+                                                               reachedBy(z, chosen_list, chosen_count))
+                                                            [by discharge given-a-is-above-the-left-shift]
+                                                        }
+                                                      @x-is-at-most-b-implies-the-rest |
+                                                        lessOrEqualReal(x, b) ->
+                                                        lessThanReal(subReal(x, chosen_width), a) ->
+                                                        lessThanReal(b, addReal(x, chosen_width)) ->
+                                                        lessOrEqualReal(negReal(half_width), a) ->
+                                                        lessOrEqualReal(b, half_width) ->
+                                                        (forall z: Complex;
+                                                           (lessOrEqualReal(a, re(z)) and
+                                                            lessOrEqualReal(re(z), b) and
+                                                            lessOrEqualReal(negReal(half_width), im(z)) and
+                                                            lessOrEqualReal(im(z), half_width)) ->
+                                                           reachedBy(z, chosen_list, chosen_count))
+                                                        [by discharge given-x-is-at-most-b]
+                                                    }
+                                                  @a-is-at-most-x-implies-the-rest |
+                                                    lessOrEqualReal(a, x) ->
+                                                    lessOrEqualReal(x, b) ->
+                                                    lessThanReal(subReal(x, chosen_width), a) ->
+                                                    lessThanReal(b, addReal(x, chosen_width)) ->
+                                                    lessOrEqualReal(negReal(half_width), a) ->
+                                                    lessOrEqualReal(b, half_width) ->
+                                                    (forall z: Complex;
+                                                       (lessOrEqualReal(a, re(z)) and
+                                                        lessOrEqualReal(re(z), b) and
+                                                        lessOrEqualReal(negReal(half_width), im(z)) and
+                                                        lessOrEqualReal(im(z), half_width)) ->
+                                                       reachedBy(z, chosen_list, chosen_count))
+                                                    [by discharge given-a-is-at-most-x]
+                                                }
+                                              @discharge-b |
+                                                forall b: Real;
+                                                  lessOrEqualReal(a, x) ->
+                                                  lessOrEqualReal(x, b) ->
+                                                  lessThanReal(subReal(x, chosen_width), a) ->
+                                                  lessThanReal(b, addReal(x, chosen_width)) ->
+                                                  lessOrEqualReal(negReal(half_width), a) ->
+                                                  lessOrEqualReal(b, half_width) ->
+                                                  (forall z: Complex;
+                                                     (lessOrEqualReal(a, re(z)) and
+                                                      lessOrEqualReal(re(z), b) and
+                                                      lessOrEqualReal(negReal(half_width), im(z)) and
+                                                      lessOrEqualReal(im(z), half_width)) ->
+                                                     reachedBy(z, chosen_list, chosen_count))
+                                                [by generalize generalize-b]
+                                            }
+                                          @discharge-a |
+                                            forall a: Real; forall b: Real;
+                                              lessOrEqualReal(a, x) ->
+                                              lessOrEqualReal(x, b) ->
+                                              lessThanReal(subReal(x, chosen_width), a) ->
+                                              lessThanReal(b, addReal(x, chosen_width)) ->
+                                              lessOrEqualReal(negReal(half_width), a) ->
+                                              lessOrEqualReal(b, half_width) ->
+                                              (forall z: Complex;
+                                                 (lessOrEqualReal(a, re(z)) and
+                                                  lessOrEqualReal(re(z), b) and
+                                                  lessOrEqualReal(negReal(half_width), im(z)) and
+                                                  lessOrEqualReal(im(z), half_width)) ->
+                                                 reachedBy(z, chosen_list, chosen_count))
+                                            [by generalize generalize-a]
+                                          @the-listing-facts |
+                                            listedIn(chosen_list, chosen_count, X) and
+                                            (forall a, b: Real;
+                                               lessOrEqualReal(a, x) ->
+                                               lessOrEqualReal(x, b) ->
+                                               lessThanReal(subReal(x, chosen_width), a) ->
+                                               lessThanReal(b, addReal(x, chosen_width)) ->
+                                               lessOrEqualReal(negReal(half_width), a) ->
+                                               lessOrEqualReal(b, half_width) ->
+                                               (forall z: Complex;
+                                                  (lessOrEqualReal(a, re(z)) and
+                                                   lessOrEqualReal(re(z), b) and
+                                                   lessOrEqualReal(negReal(half_width), im(z)) and
+                                                   lessOrEqualReal(im(z), half_width)) ->
+                                                  reachedBy(z, chosen_list, chosen_count)))
+                                            [using tautology the-list-is-listed discharge-a]
+                                          @a-count-exists |
+                                            exists n: Nat;
+                                              listedIn(chosen_list, n, X) and
+                                              (forall a, b: Real;
+                                                 lessOrEqualReal(a, x) ->
+                                                 lessOrEqualReal(x, b) ->
+                                                 lessThanReal(subReal(x, chosen_width), a) ->
+                                                 lessThanReal(b, addReal(x, chosen_width)) ->
+                                                 lessOrEqualReal(negReal(half_width), a) ->
+                                                 lessOrEqualReal(b, half_width) ->
+                                                 (forall z: Complex;
+                                                    (lessOrEqualReal(a, re(z)) and
+                                                     lessOrEqualReal(re(z), b) and
+                                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                                     lessOrEqualReal(im(z), half_width)) ->
+                                                    reachedBy(z, chosen_list, n)))
+                                            [by witness(chosen_count) the-listing-facts]
+                                          @a-list-exists |
+                                            exists s: ComplexSetSeq; exists n: Nat;
+                                              listedIn(s, n, X) and
+                                              (forall a, b: Real;
+                                                 lessOrEqualReal(a, x) ->
+                                                 lessOrEqualReal(x, b) ->
+                                                 lessThanReal(subReal(x, chosen_width), a) ->
+                                                 lessThanReal(b, addReal(x, chosen_width)) ->
+                                                 lessOrEqualReal(negReal(half_width), a) ->
+                                                 lessOrEqualReal(b, half_width) ->
+                                                 (forall z: Complex;
+                                                    (lessOrEqualReal(a, re(z)) and
+                                                     lessOrEqualReal(re(z), b) and
+                                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                                     lessOrEqualReal(im(z), half_width)) ->
+                                                    reachedBy(z, s, n)))
+                                            [by witness(chosen_list) a-count-exists]
+                                          @the-delta-facts |
+                                            lessThanReal(ZERO_REAL, chosen_width) and
+                                            (exists s: ComplexSetSeq; exists n: Nat;
+                                               listedIn(s, n, X) and
+                                               (forall a, b: Real;
+                                                  lessOrEqualReal(a, x) ->
+                                                  lessOrEqualReal(x, b) ->
+                                                  lessThanReal(subReal(x, chosen_width), a) ->
+                                                  lessThanReal(b, addReal(x, chosen_width)) ->
+                                                  lessOrEqualReal(negReal(half_width), a) ->
+                                                  lessOrEqualReal(b, half_width) ->
+                                                  (forall z: Complex;
+                                                     (lessOrEqualReal(a, re(z)) and
+                                                      lessOrEqualReal(re(z), b) and
+                                                      lessOrEqualReal(negReal(half_width), im(z)) and
+                                                      lessOrEqualReal(im(z), half_width)) ->
+                                                     reachedBy(z, s, n))))
+                                            [using tautology the-width-is-positive a-list-exists]
+                                          @the-delta-exists |
+                                            exists delta: Real;
+                                              lessThanReal(ZERO_REAL, delta) and
+                                              (exists s: ComplexSetSeq; exists n: Nat;
+                                                 listedIn(s, n, X) and
+                                                 (forall a, b: Real;
+                                                    lessOrEqualReal(a, x) ->
+                                                    lessOrEqualReal(x, b) ->
+                                                    lessThanReal(subReal(x, chosen_width), a) ->
+                                                    lessThanReal(b, addReal(x, chosen_width)) ->
+                                                    lessOrEqualReal(negReal(half_width), a) ->
+                                                    lessOrEqualReal(b, half_width) ->
+                                                    (forall z: Complex;
+                                                       (lessOrEqualReal(a, re(z)) and
+                                                        lessOrEqualReal(re(z), b) and
+                                                        lessOrEqualReal(negReal(half_width), im(z)) and
+                                                        lessOrEqualReal(im(z), half_width)) ->
+                                                       reachedBy(z, s, n))))
+                                            [by witness(chosen_width) the-delta-facts]
+                                          @the-radius-facts |
+                                            lessThanReal(ZERO_REAL, chosen_width) and
+                                            (exists delta: Real;
+                                               lessThanReal(ZERO_REAL, delta) and
+                                               (exists s: ComplexSetSeq; exists n: Nat;
+                                                  listedIn(s, n, X) and
+                                                  (forall a, b: Real;
+                                                     lessOrEqualReal(a, x) ->
+                                                     lessOrEqualReal(x, b) ->
+                                                     lessThanReal(subReal(x, chosen_width), a) ->
+                                                     lessThanReal(b, addReal(x, chosen_width)) ->
+                                                     lessOrEqualReal(negReal(half_width), a) ->
+                                                     lessOrEqualReal(b, half_width) ->
+                                                     (forall z: Complex;
+                                                        (lessOrEqualReal(a, re(z)) and
+                                                         lessOrEqualReal(re(z), b) and
+                                                         lessOrEqualReal(negReal(half_width), im(z)) and
+                                                         lessOrEqualReal(im(z), half_width)) ->
+                                                        reachedBy(z, s, n)))))
+                                            [using tautology the-width-is-positive the-delta-exists]
+                                          @conclusion-the-local-data-at-the-list |
+                                            exists d: Real;
+                                              lessThanReal(ZERO_REAL, d) and
+                                              (exists delta: Real;
+                                                 lessThanReal(ZERO_REAL, delta) and
+                                                 (exists s: ComplexSetSeq; exists n: Nat;
+                                                    listedIn(s, n, X) and
+                                                    (forall a, b: Real;
+                                                       lessOrEqualReal(a, x) ->
+                                                       lessOrEqualReal(x, b) ->
+                                                       lessThanReal(subReal(x, d), a) ->
+                                                       lessThanReal(b, addReal(x, d)) ->
+                                                       lessOrEqualReal(negReal(half_width), a) ->
+                                                       lessOrEqualReal(b, half_width) ->
+                                                       (forall z: Complex;
+                                                          (lessOrEqualReal(a, re(z)) and
+                                                           lessOrEqualReal(re(z), b) and
+                                                           lessOrEqualReal(negReal(half_width), im(z)) and
+                                                           lessOrEqualReal(im(z), half_width)) ->
+                                                          reachedBy(z, s, n)))))
+                                            [by witness(chosen_width) the-radius-facts]
+                                        }
+                                      @conclusion-the-local-data-from-the-count |
+                                        exists d: Real;
+                                          lessThanReal(ZERO_REAL, d) and
+                                          (exists delta: Real;
+                                             lessThanReal(ZERO_REAL, delta) and
+                                             (exists s: ComplexSetSeq; exists n: Nat;
+                                                listedIn(s, n, X) and
+                                                (forall a, b: Real;
+                                                   lessOrEqualReal(a, x) ->
+                                                   lessOrEqualReal(x, b) ->
+                                                   lessThanReal(subReal(x, d), a) ->
+                                                   lessThanReal(b, addReal(x, d)) ->
+                                                   lessOrEqualReal(negReal(half_width), a) ->
+                                                   lessOrEqualReal(b, half_width) ->
+                                                   (forall z: Complex;
+                                                      (lessOrEqualReal(a, re(z)) and
+                                                       lessOrEqualReal(re(z), b) and
+                                                       lessOrEqualReal(negReal(half_width), im(z)) and
+                                                       lessOrEqualReal(im(z), half_width)) ->
+                                                      reachedBy(z, s, n)))))
+                                        [by unpacked with-the-count-chosen-count]
+                                    }
+                                  @conclusion-the-local-data-from-the-list |
+                                    exists d: Real;
+                                      lessThanReal(ZERO_REAL, d) and
+                                      (exists delta: Real;
+                                         lessThanReal(ZERO_REAL, delta) and
+                                         (exists s: ComplexSetSeq; exists n: Nat;
+                                            listedIn(s, n, X) and
+                                            (forall a, b: Real;
+                                               lessOrEqualReal(a, x) ->
+                                               lessOrEqualReal(x, b) ->
+                                               lessThanReal(subReal(x, d), a) ->
+                                               lessThanReal(b, addReal(x, d)) ->
+                                               lessOrEqualReal(negReal(half_width), a) ->
+                                               lessOrEqualReal(b, half_width) ->
+                                               (forall z: Complex;
+                                                  (lessOrEqualReal(a, re(z)) and
+                                                   lessOrEqualReal(re(z), b) and
+                                                   lessOrEqualReal(negReal(half_width), im(z)) and
+                                                   lessOrEqualReal(im(z), half_width)) ->
+                                                  reachedBy(z, s, n)))))
+                                    [by unpacked with-the-list-chosen-list]
+                                }
+                              @conclusion-the-local-data-from-the-width |
+                                exists d: Real;
+                                  lessThanReal(ZERO_REAL, d) and
+                                  (exists delta: Real;
+                                     lessThanReal(ZERO_REAL, delta) and
+                                     (exists s: ComplexSetSeq; exists n: Nat;
+                                        listedIn(s, n, X) and
+                                        (forall a, b: Real;
+                                           lessOrEqualReal(a, x) ->
+                                           lessOrEqualReal(x, b) ->
+                                           lessThanReal(subReal(x, d), a) ->
+                                           lessThanReal(b, addReal(x, d)) ->
+                                           lessOrEqualReal(negReal(half_width), a) ->
+                                           lessOrEqualReal(b, half_width) ->
+                                           (forall z: Complex;
+                                              (lessOrEqualReal(a, re(z)) and
+                                               lessOrEqualReal(re(z), b) and
+                                               lessOrEqualReal(negReal(half_width), im(z)) and
+                                               lessOrEqualReal(im(z), half_width)) ->
+                                              reachedBy(z, s, n)))))
+                                [by unpacked with-the-strip-width-chosen-width]
+                            }
+                          @x-is-at-most-the-upper-end-implies-the-rest |
+                            lessOrEqualReal(x, half_width) ->
+                            exists d: Real;
+                              lessThanReal(ZERO_REAL, d) and
+                              (exists delta: Real;
+                                 lessThanReal(ZERO_REAL, delta) and
+                                 (exists s: ComplexSetSeq; exists n: Nat;
+                                    listedIn(s, n, X) and
+                                    (forall a, b: Real;
+                                       lessOrEqualReal(a, x) ->
+                                       lessOrEqualReal(x, b) ->
+                                       lessThanReal(subReal(x, d), a) ->
+                                       lessThanReal(b, addReal(x, d)) ->
+                                       lessOrEqualReal(negReal(half_width), a) ->
+                                       lessOrEqualReal(b, half_width) ->
+                                       (forall z: Complex;
+                                          (lessOrEqualReal(a, re(z)) and
+                                           lessOrEqualReal(re(z), b) and
+                                           lessOrEqualReal(negReal(half_width), im(z)) and
+                                           lessOrEqualReal(im(z), half_width)) ->
+                                          reachedBy(z, s, n)))))
+                            [by discharge given-x-is-at-most-the-upper-end]
+                        }
+                      @x-is-at-least-the-lower-end-implies-the-rest |
+                        lessOrEqualReal(negReal(half_width), x) ->
+                        lessOrEqualReal(x, half_width) ->
+                        exists d: Real;
+                          lessThanReal(ZERO_REAL, d) and
+                          (exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (exists s: ComplexSetSeq; exists n: Nat;
+                                listedIn(s, n, X) and
+                                (forall a, b: Real;
+                                   lessOrEqualReal(a, x) ->
+                                   lessOrEqualReal(x, b) ->
+                                   lessThanReal(subReal(x, d), a) ->
+                                   lessThanReal(b, addReal(x, d)) ->
+                                   lessOrEqualReal(negReal(half_width), a) ->
+                                   lessOrEqualReal(b, half_width) ->
+                                   (forall z: Complex;
+                                      (lessOrEqualReal(a, re(z)) and
+                                       lessOrEqualReal(re(z), b) and
+                                       lessOrEqualReal(negReal(half_width), im(z)) and
+                                       lessOrEqualReal(im(z), half_width)) ->
+                                      reachedBy(z, s, n)))))
+                        [by discharge given-x-is-at-least-the-lower-end]
+                    }
+                  @discharge-x |
+                    forall x: Real;
+                      lessOrEqualReal(negReal(half_width), x) ->
+                      lessOrEqualReal(x, half_width) ->
+                      exists d: Real;
+                        lessThanReal(ZERO_REAL, d) and
+                        (exists delta: Real;
+                           lessThanReal(ZERO_REAL, delta) and
+                           (exists s: ComplexSetSeq; exists n: Nat;
+                              listedIn(s, n, X) and
+                              (forall a, b: Real;
+                                 lessOrEqualReal(a, x) ->
+                                 lessOrEqualReal(x, b) ->
+                                 lessThanReal(subReal(x, d), a) ->
+                                 lessThanReal(b, addReal(x, d)) ->
+                                 lessOrEqualReal(negReal(half_width), a) ->
+                                 lessOrEqualReal(b, half_width) ->
+                                 (forall z: Complex;
+                                    (lessOrEqualReal(a, re(z)) and
+                                     lessOrEqualReal(re(z), b) and
+                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                     lessOrEqualReal(im(z), half_width)) ->
+                                    reachedBy(z, s, n)))))
+                    [by generalize generalize-x]
+                }
+              @the-box-is-covered-implies-the-rest |
+                (forall z: Complex;
+                   (lessOrEqualReal(negReal(half_width), re(z)) and
+                    lessOrEqualReal(re(z), half_width) and
+                    lessOrEqualReal(negReal(half_width), im(z)) and
+                    lessOrEqualReal(im(z), half_width)) ->
+                   exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+                forall x: Real;
+                  lessOrEqualReal(negReal(half_width), x) ->
+                  lessOrEqualReal(x, half_width) ->
+                  exists d: Real;
+                    lessThanReal(ZERO_REAL, d) and
+                    (exists delta: Real;
+                       lessThanReal(ZERO_REAL, delta) and
+                       (exists s: ComplexSetSeq; exists n: Nat;
+                          listedIn(s, n, X) and
+                          (forall a, b: Real;
+                             lessOrEqualReal(a, x) ->
+                             lessOrEqualReal(x, b) ->
+                             lessThanReal(subReal(x, d), a) ->
+                             lessThanReal(b, addReal(x, d)) ->
+                             lessOrEqualReal(negReal(half_width), a) ->
+                             lessOrEqualReal(b, half_width) ->
+                             (forall z: Complex;
+                                (lessOrEqualReal(a, re(z)) and
+                                 lessOrEqualReal(re(z), b) and
+                                 lessOrEqualReal(negReal(half_width), im(z)) and
+                                 lessOrEqualReal(im(z), half_width)) ->
+                                reachedBy(z, s, n)))))
+                [by discharge given-the-box-is-covered]
+            }
+          @every-member-is-open-implies-the-rest |
+            (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+            (forall z: Complex;
+               (lessOrEqualReal(negReal(half_width), re(z)) and
+                lessOrEqualReal(re(z), half_width) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width)) ->
+               exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+            forall x: Real;
+              lessOrEqualReal(negReal(half_width), x) ->
+              lessOrEqualReal(x, half_width) ->
+              exists d: Real;
+                lessThanReal(ZERO_REAL, d) and
+                (exists delta: Real;
+                   lessThanReal(ZERO_REAL, delta) and
+                   (exists s: ComplexSetSeq; exists n: Nat;
+                      listedIn(s, n, X) and
+                      (forall a, b: Real;
+                         lessOrEqualReal(a, x) ->
+                         lessOrEqualReal(x, b) ->
+                         lessThanReal(subReal(x, d), a) ->
+                         lessThanReal(b, addReal(x, d)) ->
+                         lessOrEqualReal(negReal(half_width), a) ->
+                         lessOrEqualReal(b, half_width) ->
+                         (forall z: Complex;
+                            (lessOrEqualReal(a, re(z)) and
+                             lessOrEqualReal(re(z), b) and
+                             lessOrEqualReal(negReal(half_width), im(z)) and
+                             lessOrEqualReal(im(z), half_width)) ->
+                            reachedBy(z, s, n)))))
+            [by discharge given-every-member-is-open]
+        }
+      @discharge-half-width |
+        forall half_width: Real;
+          (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+          (forall z: Complex;
+             (lessOrEqualReal(negReal(half_width), re(z)) and
+              lessOrEqualReal(re(z), half_width) and
+              lessOrEqualReal(negReal(half_width), im(z)) and
+              lessOrEqualReal(im(z), half_width)) ->
+             exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+          forall x: Real;
+            lessOrEqualReal(negReal(half_width), x) ->
+            lessOrEqualReal(x, half_width) ->
+            exists d: Real;
+              lessThanReal(ZERO_REAL, d) and
+              (exists delta: Real;
+                 lessThanReal(ZERO_REAL, delta) and
+                 (exists s: ComplexSetSeq; exists n: Nat;
+                    listedIn(s, n, X) and
+                    (forall a, b: Real;
+                       lessOrEqualReal(a, x) ->
+                       lessOrEqualReal(x, b) ->
+                       lessThanReal(subReal(x, d), a) ->
+                       lessThanReal(b, addReal(x, d)) ->
+                       lessOrEqualReal(negReal(half_width), a) ->
+                       lessOrEqualReal(b, half_width) ->
+                       (forall z: Complex;
+                          (lessOrEqualReal(a, re(z)) and
+                           lessOrEqualReal(re(z), b) and
+                           lessOrEqualReal(negReal(half_width), im(z)) and
+                           lessOrEqualReal(im(z), half_width)) ->
+                          reachedBy(z, s, n)))))
+        [by generalize generalize-half-width]
+    }
+  @conclusion |
+    forall X: Collection; forall half_width: Real;
+      (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+      (forall z: Complex;
+         (lessOrEqualReal(negReal(half_width), re(z)) and
+          lessOrEqualReal(re(z), half_width) and
+          lessOrEqualReal(negReal(half_width), im(z)) and
+          lessOrEqualReal(im(z), half_width)) ->
+         exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+      forall x: Real;
+        lessOrEqualReal(negReal(half_width), x) ->
+        lessOrEqualReal(x, half_width) ->
+        exists d: Real;
+          lessThanReal(ZERO_REAL, d) and
+          (exists delta: Real;
+             lessThanReal(ZERO_REAL, delta) and
+             (exists s: ComplexSetSeq; exists n: Nat;
+                listedIn(s, n, X) and
+                (forall a, b: Real;
+                   lessOrEqualReal(a, x) ->
+                   lessOrEqualReal(x, b) ->
+                   lessThanReal(subReal(x, d), a) ->
+                   lessThanReal(b, addReal(x, d)) ->
+                   lessOrEqualReal(negReal(half_width), a) ->
+                   lessOrEqualReal(b, half_width) ->
+                   (forall z: Complex;
+                      (lessOrEqualReal(a, re(z)) and
+                       lessOrEqualReal(re(z), b) and
+                       lessOrEqualReal(negReal(half_width), im(z)) and
+                       lessOrEqualReal(im(z), half_width)) ->
+                      reachedBy(z, s, n)))))
+    [by generalize generalize-X]
+qed
+
+// Over an open cover of a nonempty box, finitely many members reach the whole box.
+lemma aBoxIsListedFromAnOpenCover:
+  forall X: Collection; forall half_width: Real;
+    lessOrEqualReal(ZERO_REAL, half_width) ->
+    (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+    (forall z: Complex;
+       (lessOrEqualReal(negReal(half_width), re(z)) and
+        lessOrEqualReal(re(z), half_width) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width)) ->
+       exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+    (exists delta: Real;
+       lessThanReal(ZERO_REAL, delta) and
+       (exists s: ComplexSetSeq; exists n: Nat;
+          listedIn(s, n, X) and
+          (forall z: Complex;
+             (lessOrEqualReal(negReal(half_width), re(z)) and
+              lessOrEqualReal(re(z), half_width) and
+              lessOrEqualReal(negReal(half_width), im(z)) and
+              lessOrEqualReal(im(z), half_width)) ->
+             reachedBy(z, s, n))))
+proof
+  @a-nonnegative-number-is-at-least-its-negation |
+    forall width: Real; lessOrEqualReal(ZERO_REAL, width) -> lessOrEqualReal(negReal(width), width)
+    [by cite aNegationOfANonnegativeNumberIsAtMostIt]
+  @the-box-splits-at-any-midpoint |
+    forall half_width: Real; forall a, midpoint, b, delta: Real; forall z: Complex;
+      lessOrEqualReal(a, midpoint) ->
+      lessOrEqualReal(midpoint, b) ->
+      (lessOrEqualReal(a, re(z)) and
+       lessOrEqualReal(re(z), b) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width)) ->
+      ((lessOrEqualReal(a, re(z)) and
+        lessOrEqualReal(re(z), midpoint) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width)) or
+       (lessOrEqualReal(midpoint, re(z)) and
+        lessOrEqualReal(re(z), b) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width)))
+    [by cite aBoxOverAnIntervalSplitsAtAMidpoint]
+  @the-box-grows-with-the-width |
+    forall half_width: Real; forall a, b, narrow_delta, wide_delta: Real; forall z: Complex;
+      lessOrEqualReal(narrow_delta, wide_delta) ->
+      (lessOrEqualReal(a, re(z)) and
+       lessOrEqualReal(re(z), b) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width)) ->
+      (lessOrEqualReal(a, re(z)) and
+       lessOrEqualReal(re(z), b) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width))
+    [by cite aBoxOverAnIntervalGrowsWithItsWidth]
+  @the-box-is-listed-near-each-abscissa |
+    forall X: Collection; forall half_width: Real;
+      (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+      (forall z: Complex;
+         (lessOrEqualReal(negReal(half_width), re(z)) and
+          lessOrEqualReal(re(z), half_width) and
+          lessOrEqualReal(negReal(half_width), im(z)) and
+          lessOrEqualReal(im(z), half_width)) ->
+         exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+      forall x: Real;
+        lessOrEqualReal(negReal(half_width), x) ->
+        lessOrEqualReal(x, half_width) ->
+        (exists d: Real;
+           lessThanReal(ZERO_REAL, d) and
+           (exists delta: Real;
+              lessThanReal(ZERO_REAL, delta) and
+              (exists s: ComplexSetSeq; exists n: Nat;
+                 listedIn(s, n, X) and
+                 (forall a, b: Real;
+                    lessOrEqualReal(a, x) ->
+                    lessOrEqualReal(x, b) ->
+                    lessThanReal(subReal(x, d), a) ->
+                    lessThanReal(b, addReal(x, d)) ->
+                    lessOrEqualReal(negReal(half_width), a) ->
+                    lessOrEqualReal(b, half_width) ->
+                    (forall z: Complex;
+                       (lessOrEqualReal(a, re(z)) and
+                        lessOrEqualReal(re(z), b) and
+                        lessOrEqualReal(negReal(half_width), im(z)) and
+                        lessOrEqualReal(im(z), half_width)) ->
+                       reachedBy(z, s, n))))))
+    [by cite aBoxOverAShortIntervalIsListedNearAnAbscissa]
+  @generalize-X |
+    fix X: Collection {
+      @generalize-half-width |
+        fix half_width: Real {
+          @given-the-width-is-nonnegative |
+            assume lessOrEqualReal(ZERO_REAL, half_width) {
+              @the-width-is-nonnegative |
+                lessOrEqualReal(ZERO_REAL, half_width)
+                [by hypothesis given-the-width-is-nonnegative]
+              @given-every-member-is-open |
+                assume (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) {
+                  @every-member-is-open |
+                    forall A: ComplexSet; inCollection(A, X) -> isOpen(A)
+                    [by hypothesis given-every-member-is-open]
+                  @given-the-box-is-covered |
+                    assume (forall z: Complex;
+                         (lessOrEqualReal(negReal(half_width), re(z)) and
+                          lessOrEqualReal(re(z), half_width) and
+                          lessOrEqualReal(negReal(half_width), im(z)) and
+                          lessOrEqualReal(im(z), half_width)) ->
+                         exists A: ComplexSet; inCollection(A, X) and member(z, A)) {
+                      @the-box-is-covered |
+                        forall z: Complex;
+                          (lessOrEqualReal(negReal(half_width), re(z)) and
+                           lessOrEqualReal(re(z), half_width) and
+                           lessOrEqualReal(negReal(half_width), im(z)) and
+                           lessOrEqualReal(im(z), half_width)) ->
+                          exists A: ComplexSet; inCollection(A, X) and member(z, A)
+                        [by hypothesis given-the-box-is-covered]
+                      @the-region-is-listed-by-interval-induction |
+                        forall Y: Collection; forall lo, hi: Real;
+                          lessOrEqualReal(lo, hi) ->
+                          (forall a, midpoint, b, delta: Real; forall z: Complex;
+                             lessOrEqualReal(a, midpoint) ->
+                             lessOrEqualReal(midpoint, b) ->
+                             (lessOrEqualReal(a, re(z)) and
+                              lessOrEqualReal(re(z), b) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width)) ->
+                             ((lessOrEqualReal(a, re(z)) and
+                               lessOrEqualReal(re(z), midpoint) and
+                               lessOrEqualReal(negReal(half_width), im(z)) and
+                               lessOrEqualReal(im(z), half_width)) or
+                              (lessOrEqualReal(midpoint, re(z)) and
+                               lessOrEqualReal(re(z), b) and
+                               lessOrEqualReal(negReal(half_width), im(z)) and
+                               lessOrEqualReal(im(z), half_width)))) ->
+                          (forall a, b, narrow_delta, wide_delta: Real; forall z: Complex;
+                             lessOrEqualReal(narrow_delta, wide_delta) ->
+                             (lessOrEqualReal(a, re(z)) and
+                              lessOrEqualReal(re(z), b) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width)) ->
+                             (lessOrEqualReal(a, re(z)) and
+                              lessOrEqualReal(re(z), b) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width))) ->
+                          (forall x: Real;
+                             lessOrEqualReal(lo, x) ->
+                             lessOrEqualReal(x, hi) ->
+                             exists d: Real;
+                               lessThanReal(ZERO_REAL, d) and
+                               (exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (exists s: ComplexSetSeq; exists n: Nat;
+                                     listedIn(s, n, Y) and
+                                     (forall a, b: Real;
+                                        lessOrEqualReal(a, x) ->
+                                        lessOrEqualReal(x, b) ->
+                                        lessThanReal(subReal(x, d), a) ->
+                                        lessThanReal(b, addReal(x, d)) ->
+                                        lessOrEqualReal(lo, a) ->
+                                        lessOrEqualReal(b, hi) ->
+                                        (forall z: Complex;
+                                           (lessOrEqualReal(a, re(z)) and
+                                            lessOrEqualReal(re(z), b) and
+                                            lessOrEqualReal(negReal(half_width), im(z)) and
+                                            lessOrEqualReal(im(z), half_width)) ->
+                                           reachedBy(z, s, n)))))) ->
+                          (exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (exists s: ComplexSetSeq; exists n: Nat;
+                                listedIn(s, n, Y) and
+                                (forall z: Complex;
+                                   (lessOrEqualReal(lo, re(z)) and
+                                    lessOrEqualReal(re(z), hi) and
+                                    lessOrEqualReal(negReal(half_width), im(z)) and
+                                    lessOrEqualReal(im(z), half_width)) ->
+                                   reachedBy(z, s, n))))
+                        [using instantiation slice.aRegionOverAnIntervalIsListedWhereverItIsListedLocally(
+                          (fun a: Real, b: Real, delta: Real, z: Complex =>
+                             (lessOrEqualReal(a, re(z)) and
+                              lessOrEqualReal(re(z), b) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width))))]
+                      @the-negation-is-at-most-the-width |
+                        lessOrEqualReal(negReal(half_width), half_width)
+                        [using specialize a-nonnegative-number-is-at-least-its-negation(half_width)
+                          the-width-is-nonnegative]
+                      @the-box-splits |
+                        (forall a, midpoint, b, delta: Real; forall z: Complex;
+                           lessOrEqualReal(a, midpoint) ->
+                           lessOrEqualReal(midpoint, b) ->
+                           (lessOrEqualReal(a, re(z)) and
+                            lessOrEqualReal(re(z), b) and
+                            lessOrEqualReal(negReal(half_width), im(z)) and
+                            lessOrEqualReal(im(z), half_width)) ->
+                           ((lessOrEqualReal(a, re(z)) and
+                             lessOrEqualReal(re(z), midpoint) and
+                             lessOrEqualReal(negReal(half_width), im(z)) and
+                             lessOrEqualReal(im(z), half_width)) or
+                            (lessOrEqualReal(midpoint, re(z)) and
+                             lessOrEqualReal(re(z), b) and
+                             lessOrEqualReal(negReal(half_width), im(z)) and
+                             lessOrEqualReal(im(z), half_width))))
+                        [using specialize the-box-splits-at-any-midpoint(half_width)]
+                      @the-box-grows |
+                        (forall a, b, narrow_delta, wide_delta: Real; forall z: Complex;
+                           lessOrEqualReal(narrow_delta, wide_delta) ->
+                           (lessOrEqualReal(a, re(z)) and
+                            lessOrEqualReal(re(z), b) and
+                            lessOrEqualReal(negReal(half_width), im(z)) and
+                            lessOrEqualReal(im(z), half_width)) ->
+                           (lessOrEqualReal(a, re(z)) and
+                            lessOrEqualReal(re(z), b) and
+                            lessOrEqualReal(negReal(half_width), im(z)) and
+                            lessOrEqualReal(im(z), half_width)))
+                        [using specialize the-box-grows-with-the-width(half_width)]
+                      @generalize-x |
+                        fix x: Real {
+                          @given-x-is-at-least-the-lower-end |
+                            assume lessOrEqualReal(negReal(half_width), x) {
+                              @x-is-at-least-the-lower-end |
+                                lessOrEqualReal(negReal(half_width), x)
+                                [by hypothesis given-x-is-at-least-the-lower-end]
+                              @given-x-is-at-most-the-upper-end |
+                                assume lessOrEqualReal(x, half_width) {
+                                  @x-is-at-most-the-upper-end |
+                                    lessOrEqualReal(x, half_width)
+                                    [by hypothesis given-x-is-at-most-the-upper-end]
+                                  @conclusion-the-box-is-listed-near-x |
+                                    exists d: Real;
+                                      lessThanReal(ZERO_REAL, d) and
+                                      (exists delta: Real;
+                                         lessThanReal(ZERO_REAL, delta) and
+                                         (exists s: ComplexSetSeq; exists n: Nat;
+                                            listedIn(s, n, X) and
+                                            (forall a, b: Real;
+                                               lessOrEqualReal(a, x) ->
+                                               lessOrEqualReal(x, b) ->
+                                               lessThanReal(subReal(x, d), a) ->
+                                               lessThanReal(b, addReal(x, d)) ->
+                                               lessOrEqualReal(negReal(half_width), a) ->
+                                               lessOrEqualReal(b, half_width) ->
+                                               (forall z: Complex;
+                                                  (lessOrEqualReal(a, re(z)) and
+                                                   lessOrEqualReal(re(z), b) and
+                                                   lessOrEqualReal(negReal(half_width), im(z)) and
+                                                   lessOrEqualReal(im(z), half_width)) ->
+                                                  reachedBy(z, s, n)))))
+                                    [using specialize the-box-is-listed-near-each-abscissa(X,
+                                      half_width, x) every-member-is-open the-box-is-covered
+                                      x-is-at-least-the-lower-end x-is-at-most-the-upper-end]
+                                }
+                              @x-is-at-most-the-upper-end-implies-the-rest |
+                                lessOrEqualReal(x, half_width) ->
+                                exists d: Real;
+                                  lessThanReal(ZERO_REAL, d) and
+                                  (exists delta: Real;
+                                     lessThanReal(ZERO_REAL, delta) and
+                                     (exists s: ComplexSetSeq; exists n: Nat;
+                                        listedIn(s, n, X) and
+                                        (forall a, b: Real;
+                                           lessOrEqualReal(a, x) ->
+                                           lessOrEqualReal(x, b) ->
+                                           lessThanReal(subReal(x, d), a) ->
+                                           lessThanReal(b, addReal(x, d)) ->
+                                           lessOrEqualReal(negReal(half_width), a) ->
+                                           lessOrEqualReal(b, half_width) ->
+                                           (forall z: Complex;
+                                              (lessOrEqualReal(a, re(z)) and
+                                               lessOrEqualReal(re(z), b) and
+                                               lessOrEqualReal(negReal(half_width), im(z)) and
+                                               lessOrEqualReal(im(z), half_width)) ->
+                                              reachedBy(z, s, n)))))
+                                [by discharge given-x-is-at-most-the-upper-end]
+                            }
+                          @x-is-at-least-the-lower-end-implies-the-rest |
+                            lessOrEqualReal(negReal(half_width), x) ->
+                            lessOrEqualReal(x, half_width) ->
+                            exists d: Real;
+                              lessThanReal(ZERO_REAL, d) and
+                              (exists delta: Real;
+                                 lessThanReal(ZERO_REAL, delta) and
+                                 (exists s: ComplexSetSeq; exists n: Nat;
+                                    listedIn(s, n, X) and
+                                    (forall a, b: Real;
+                                       lessOrEqualReal(a, x) ->
+                                       lessOrEqualReal(x, b) ->
+                                       lessThanReal(subReal(x, d), a) ->
+                                       lessThanReal(b, addReal(x, d)) ->
+                                       lessOrEqualReal(negReal(half_width), a) ->
+                                       lessOrEqualReal(b, half_width) ->
+                                       (forall z: Complex;
+                                          (lessOrEqualReal(a, re(z)) and
+                                           lessOrEqualReal(re(z), b) and
+                                           lessOrEqualReal(negReal(half_width), im(z)) and
+                                           lessOrEqualReal(im(z), half_width)) ->
+                                          reachedBy(z, s, n)))))
+                            [by discharge given-x-is-at-least-the-lower-end]
+                        }
+                      @discharge-x |
+                        forall x: Real;
+                          lessOrEqualReal(negReal(half_width), x) ->
+                          lessOrEqualReal(x, half_width) ->
+                          exists d: Real;
+                            lessThanReal(ZERO_REAL, d) and
+                            (exists delta: Real;
+                               lessThanReal(ZERO_REAL, delta) and
+                               (exists s: ComplexSetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall a, b: Real;
+                                     lessOrEqualReal(a, x) ->
+                                     lessOrEqualReal(x, b) ->
+                                     lessThanReal(subReal(x, d), a) ->
+                                     lessThanReal(b, addReal(x, d)) ->
+                                     lessOrEqualReal(negReal(half_width), a) ->
+                                     lessOrEqualReal(b, half_width) ->
+                                     (forall z: Complex;
+                                        (lessOrEqualReal(a, re(z)) and
+                                         lessOrEqualReal(re(z), b) and
+                                         lessOrEqualReal(negReal(half_width), im(z)) and
+                                         lessOrEqualReal(im(z), half_width)) ->
+                                        reachedBy(z, s, n)))))
+                        [by generalize generalize-x]
+                      @conclusion-the-box-is-listed |
+                        (exists delta: Real;
+                           lessThanReal(ZERO_REAL, delta) and
+                           (exists s: ComplexSetSeq; exists n: Nat;
+                              listedIn(s, n, X) and
+                              (forall z: Complex;
+                                 (lessOrEqualReal(negReal(half_width), re(z)) and
+                                  lessOrEqualReal(re(z), half_width) and
+                                  lessOrEqualReal(negReal(half_width), im(z)) and
+                                  lessOrEqualReal(im(z), half_width)) ->
+                                 reachedBy(z, s, n))))
+                        [using specialize the-region-is-listed-by-interval-induction(X,
+                          negReal(half_width), half_width) the-negation-is-at-most-the-width
+                          the-box-splits the-box-grows discharge-x]
+                    }
+                  @the-box-is-covered-implies-the-rest |
+                    (forall z: Complex;
+                       (lessOrEqualReal(negReal(half_width), re(z)) and
+                        lessOrEqualReal(re(z), half_width) and
+                        lessOrEqualReal(negReal(half_width), im(z)) and
+                        lessOrEqualReal(im(z), half_width)) ->
+                       exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+                    (exists delta: Real;
+                       lessThanReal(ZERO_REAL, delta) and
+                       (exists s: ComplexSetSeq; exists n: Nat;
+                          listedIn(s, n, X) and
+                          (forall z: Complex;
+                             (lessOrEqualReal(negReal(half_width), re(z)) and
+                              lessOrEqualReal(re(z), half_width) and
+                              lessOrEqualReal(negReal(half_width), im(z)) and
+                              lessOrEqualReal(im(z), half_width)) ->
+                             reachedBy(z, s, n))))
+                    [by discharge given-the-box-is-covered]
+                }
+              @every-member-is-open-implies-the-rest |
+                (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+                (forall z: Complex;
+                   (lessOrEqualReal(negReal(half_width), re(z)) and
+                    lessOrEqualReal(re(z), half_width) and
+                    lessOrEqualReal(negReal(half_width), im(z)) and
+                    lessOrEqualReal(im(z), half_width)) ->
+                   exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+                (exists delta: Real;
+                   lessThanReal(ZERO_REAL, delta) and
+                   (exists s: ComplexSetSeq; exists n: Nat;
+                      listedIn(s, n, X) and
+                      (forall z: Complex;
+                         (lessOrEqualReal(negReal(half_width), re(z)) and
+                          lessOrEqualReal(re(z), half_width) and
+                          lessOrEqualReal(negReal(half_width), im(z)) and
+                          lessOrEqualReal(im(z), half_width)) ->
+                         reachedBy(z, s, n))))
+                [by discharge given-every-member-is-open]
+            }
+          @the-width-is-nonnegative-implies-the-rest |
+            lessOrEqualReal(ZERO_REAL, half_width) ->
+            (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+            (forall z: Complex;
+               (lessOrEqualReal(negReal(half_width), re(z)) and
+                lessOrEqualReal(re(z), half_width) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width)) ->
+               exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+            (exists delta: Real;
+               lessThanReal(ZERO_REAL, delta) and
+               (exists s: ComplexSetSeq; exists n: Nat;
+                  listedIn(s, n, X) and
+                  (forall z: Complex;
+                     (lessOrEqualReal(negReal(half_width), re(z)) and
+                      lessOrEqualReal(re(z), half_width) and
+                      lessOrEqualReal(negReal(half_width), im(z)) and
+                      lessOrEqualReal(im(z), half_width)) ->
+                     reachedBy(z, s, n))))
+            [by discharge given-the-width-is-nonnegative]
+        }
+      @discharge-half-width |
+        forall half_width: Real;
+          lessOrEqualReal(ZERO_REAL, half_width) ->
+          (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+          (forall z: Complex;
+             (lessOrEqualReal(negReal(half_width), re(z)) and
+              lessOrEqualReal(re(z), half_width) and
+              lessOrEqualReal(negReal(half_width), im(z)) and
+              lessOrEqualReal(im(z), half_width)) ->
+             exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+          (exists delta: Real;
+             lessThanReal(ZERO_REAL, delta) and
+             (exists s: ComplexSetSeq; exists n: Nat;
+                listedIn(s, n, X) and
+                (forall z: Complex;
+                   (lessOrEqualReal(negReal(half_width), re(z)) and
+                    lessOrEqualReal(re(z), half_width) and
+                    lessOrEqualReal(negReal(half_width), im(z)) and
+                    lessOrEqualReal(im(z), half_width)) ->
+                   reachedBy(z, s, n))))
+        [by generalize generalize-half-width]
+    }
+  @conclusion |
+    forall X: Collection; forall half_width: Real;
+      lessOrEqualReal(ZERO_REAL, half_width) ->
+      (forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) ->
+      (forall z: Complex;
+         (lessOrEqualReal(negReal(half_width), re(z)) and
+          lessOrEqualReal(re(z), half_width) and
+          lessOrEqualReal(negReal(half_width), im(z)) and
+          lessOrEqualReal(im(z), half_width)) ->
+         exists A: ComplexSet; inCollection(A, X) and member(z, A)) ->
+      (exists delta: Real;
+         lessThanReal(ZERO_REAL, delta) and
+         (exists s: ComplexSetSeq; exists n: Nat;
+            listedIn(s, n, X) and
+            (forall z: Complex;
+               (lessOrEqualReal(negReal(half_width), re(z)) and
+                lessOrEqualReal(re(z), half_width) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width)) ->
+               reachedBy(z, s, n))))
+    [by generalize generalize-X]
+qed
+
+// A box of nonnegative half-width is compact.
+lemma aBoxOfNonnegativeHalfWidthIsCompact:
+  forall Box: ComplexSet; forall half_width: Real;
+    lessOrEqualReal(ZERO_REAL, half_width) ->
+    (forall z: Complex;
+       member(z, Box) iff
+       (lessOrEqualReal(negReal(half_width), re(z)) and
+        lessOrEqualReal(re(z), half_width) and
+        lessOrEqualReal(negReal(half_width), im(z)) and
+        lessOrEqualReal(im(z), half_width))) ->
+    isCompact(Box)
+proof
+  @generalize-Box |
+    fix Box: ComplexSet {
+      @generalize-half-width |
+        fix half_width: Real {
+          @given-the-width-is-nonnegative |
+            assume lessOrEqualReal(ZERO_REAL, half_width) {
+              @the-width-is-nonnegative |
+                lessOrEqualReal(ZERO_REAL, half_width)
+                [by hypothesis given-the-width-is-nonnegative]
+              @given-the-box-law |
+                assume (forall z: Complex;
+                     member(z, Box) iff
+                     (lessOrEqualReal(negReal(half_width), re(z)) and
+                      lessOrEqualReal(re(z), half_width) and
+                      lessOrEqualReal(negReal(half_width), im(z)) and
+                      lessOrEqualReal(im(z), half_width))) {
+                  @the-box-law |
+                    forall z: Complex;
+                      member(z, Box) iff
+                      (lessOrEqualReal(negReal(half_width), re(z)) and
+                       lessOrEqualReal(re(z), half_width) and
+                       lessOrEqualReal(negReal(half_width), im(z)) and
+                       lessOrEqualReal(im(z), half_width))
+                    [by hypothesis given-the-box-law]
+                  @generalize-X |
+                    fix X: Collection {
+                      @given-the-open-cover-is-given |
+                        assume isOpenCover(X, Box) {
+                          @the-open-cover-is-given |
+                            isOpenCover(X, Box)
+                            [by hypothesis given-the-open-cover-is-given]
+                          @the-open-cover-unfolded |
+                            isOpenCover(X, Box) iff
+                            ((forall A: ComplexSet; inCollection(A, X) -> isOpen(A)) and
+                             (forall z: Complex;
+                                member(z, Box) ->
+                                exists A: ComplexSet; inCollection(A, X) and member(z, A)))
+                            [using specialize definition(isOpenCover)(X, Box)]
+                          @the-members-are-open |
+                            forall A: ComplexSet; inCollection(A, X) -> isOpen(A)
+                            [using tautology the-open-cover-is-given the-open-cover-unfolded]
+                          @the-box-points-are-covered |
+                            forall z: Complex;
+                              member(z, Box) ->
+                              exists A: ComplexSet; inCollection(A, X) and member(z, A)
+                            [using tautology the-open-cover-is-given the-open-cover-unfolded]
+                          @generalize-z |
+                            fix z: Complex {
+                              @given-z-is-in-the-box-bounds |
+                                assume (lessOrEqualReal(negReal(half_width), re(z)) and
+                                   lessOrEqualReal(re(z), half_width) and
+                                   lessOrEqualReal(negReal(half_width), im(z)) and
+                                   lessOrEqualReal(im(z), half_width)) {
+                                  @z-is-in-the-box-bounds |
+                                    (lessOrEqualReal(negReal(half_width), re(z)) and
+                                     lessOrEqualReal(re(z), half_width) and
+                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                     lessOrEqualReal(im(z), half_width))
+                                    [by hypothesis given-z-is-in-the-box-bounds]
+                                  @the-law-at-z |
+                                    member(z, Box) iff
+                                    (lessOrEqualReal(negReal(half_width), re(z)) and
+                                     lessOrEqualReal(re(z), half_width) and
+                                     lessOrEqualReal(negReal(half_width), im(z)) and
+                                     lessOrEqualReal(im(z), half_width))
+                                    [using specialize the-box-law(z)]
+                                  @z-is-in-the-box |
+                                    member(z, Box)
+                                    [using tautology the-law-at-z z-is-in-the-box-bounds]
+                                  @conclusion-z-is-covered |
+                                    exists A: ComplexSet; inCollection(A, X) and member(z, A)
+                                    [using specialize the-box-points-are-covered(z) z-is-in-the-box]
+                                }
+                              @z-is-in-the-box-bounds-implies-the-rest |
+                                (lessOrEqualReal(negReal(half_width), re(z)) and
+                                 lessOrEqualReal(re(z), half_width) and
+                                 lessOrEqualReal(negReal(half_width), im(z)) and
+                                 lessOrEqualReal(im(z), half_width)) ->
+                                exists A: ComplexSet; inCollection(A, X) and member(z, A)
+                                [by discharge given-z-is-in-the-box-bounds]
+                            }
+                          @discharge-z |
+                            forall z: Complex;
+                              (lessOrEqualReal(negReal(half_width), re(z)) and
+                               lessOrEqualReal(re(z), half_width) and
+                               lessOrEqualReal(negReal(half_width), im(z)) and
+                               lessOrEqualReal(im(z), half_width)) ->
+                              exists A: ComplexSet; inCollection(A, X) and member(z, A)
+                            [by generalize generalize-z]
+                          @the-box-width-exists |
+                            (exists delta: Real;
+                               lessThanReal(ZERO_REAL, delta) and
+                               (exists s: ComplexSetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall z: Complex;
+                                     (lessOrEqualReal(negReal(half_width), re(z)) and
+                                      lessOrEqualReal(re(z), half_width) and
+                                      lessOrEqualReal(negReal(half_width), im(z)) and
+                                      lessOrEqualReal(im(z), half_width)) ->
+                                     reachedBy(z, s, n))))
+                            [using specialize aBoxIsListedFromAnOpenCover(X, half_width)
+                              the-width-is-nonnegative the-members-are-open discharge-z]
+                          @with-the-box-width-chosen-width |
+                            unpack chosen_width: Real from the-box-width-exists {
+                              @the-width-facts |
+                                lessThanReal(ZERO_REAL, chosen_width) and
+                                (exists s: ComplexSetSeq; exists n: Nat;
+                                   listedIn(s, n, X) and
+                                   (forall z: Complex;
+                                      (lessOrEqualReal(negReal(half_width), re(z)) and
+                                       lessOrEqualReal(re(z), half_width) and
+                                       lessOrEqualReal(negReal(half_width), im(z)) and
+                                       lessOrEqualReal(im(z), half_width)) ->
+                                      reachedBy(z, s, n)))
+                                [by hypothesis with-the-box-width-chosen-width]
+                              @the-list-exists |
+                                exists s: ComplexSetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall z: Complex;
+                                     (lessOrEqualReal(negReal(half_width), re(z)) and
+                                      lessOrEqualReal(re(z), half_width) and
+                                      lessOrEqualReal(negReal(half_width), im(z)) and
+                                      lessOrEqualReal(im(z), half_width)) ->
+                                     reachedBy(z, s, n))
+                                [using tautology the-width-facts]
+                              @with-the-list-chosen-list |
+                                unpack chosen_list: ComplexSetSeq from the-list-exists {
+                                  @the-count-exists |
+                                    exists n: Nat;
+                                      listedIn(chosen_list, n, X) and
+                                      (forall z: Complex;
+                                         (lessOrEqualReal(negReal(half_width), re(z)) and
+                                          lessOrEqualReal(re(z), half_width) and
+                                          lessOrEqualReal(negReal(half_width), im(z)) and
+                                          lessOrEqualReal(im(z), half_width)) ->
+                                         reachedBy(z, chosen_list, n))
+                                    [by hypothesis with-the-list-chosen-list]
+                                  @with-the-count-chosen-count |
+                                    unpack chosen_count: Nat from the-count-exists {
+                                      @the-count-facts |
+                                        listedIn(chosen_list, chosen_count, X) and
+                                        (forall z: Complex;
+                                           (lessOrEqualReal(negReal(half_width), re(z)) and
+                                            lessOrEqualReal(re(z), half_width) and
+                                            lessOrEqualReal(negReal(half_width), im(z)) and
+                                            lessOrEqualReal(im(z), half_width)) ->
+                                           reachedBy(z, chosen_list, chosen_count))
+                                        [by hypothesis with-the-count-chosen-count]
+                                      @the-list-is-listed |
+                                        listedIn(chosen_list, chosen_count, X)
+                                        [using tautology the-count-facts]
+                                      @the-region-law |
+                                        forall z: Complex;
+                                          (lessOrEqualReal(negReal(half_width), re(z)) and
+                                           lessOrEqualReal(re(z), half_width) and
+                                           lessOrEqualReal(negReal(half_width), im(z)) and
+                                           lessOrEqualReal(im(z), half_width)) ->
+                                          reachedBy(z, chosen_list, chosen_count)
+                                        [using tautology the-count-facts]
+                                      @generalize-w |
+                                        fix w: Complex {
+                                          @given-w-is-in-the-box |
+                                            assume member(w, Box) {
+                                              @w-is-in-the-box |
+                                                member(w, Box)
+                                                [by hypothesis given-w-is-in-the-box]
+                                              @the-law-at-w |
+                                                member(w, Box) iff
+                                                (lessOrEqualReal(negReal(half_width), re(w)) and
+                                                 lessOrEqualReal(re(w), half_width) and
+                                                 lessOrEqualReal(negReal(half_width), im(w)) and
+                                                 lessOrEqualReal(im(w), half_width))
+                                                [using specialize the-box-law(w)]
+                                              @w-is-in-the-box-bounds |
+                                                (lessOrEqualReal(negReal(half_width), re(w)) and
+                                                 lessOrEqualReal(re(w), half_width) and
+                                                 lessOrEqualReal(negReal(half_width), im(w)) and
+                                                 lessOrEqualReal(im(w), half_width))
+                                                [using tautology the-law-at-w w-is-in-the-box]
+                                              @w-is-reached-by-the-region |
+                                                (lessOrEqualReal(negReal(half_width), re(w)) and
+                                                 lessOrEqualReal(re(w), half_width) and
+                                                 lessOrEqualReal(negReal(half_width), im(w)) and
+                                                 lessOrEqualReal(im(w), half_width)) ->
+                                                reachedBy(w, chosen_list, chosen_count)
+                                                [using specialize the-region-law(w)]
+                                              @conclusion-w-is-reached |
+                                                reachedBy(w, chosen_list, chosen_count)
+                                                [using tautology w-is-reached-by-the-region
+                                                  w-is-in-the-box-bounds]
+                                            }
+                                          @w-is-in-the-box-implies-the-rest |
+                                            member(w, Box) -> reachedBy(w, chosen_list, chosen_count)
+                                            [by discharge given-w-is-in-the-box]
+                                        }
+                                      @discharge-w |
+                                        forall w: Complex;
+                                          member(w, Box) -> reachedBy(w, chosen_list, chosen_count)
+                                        [by generalize generalize-w]
+                                      @the-finite-subcover-facts |
+                                        listedIn(chosen_list, chosen_count, X) and
+                                        (forall z: Complex;
+                                           member(z, Box) -> reachedBy(z, chosen_list, chosen_count))
+                                        [using tautology the-list-is-listed discharge-w]
+                                      @a-count-exists |
+                                        exists n: Nat;
+                                          listedIn(chosen_list, n, X) and
+                                          (forall z: Complex;
+                                             member(z, Box) -> reachedBy(z, chosen_list, n))
+                                        [by witness(chosen_count) the-finite-subcover-facts]
+                                      @a-list-exists |
+                                        (exists s: ComplexSetSeq; exists n: Nat;
+                                           listedIn(s, n, X) and
+                                           (forall z: Complex; member(z, Box) -> reachedBy(z, s, n)))
+                                        [by witness(chosen_list) a-count-exists]
+                                      @the-subcover-unfolded |
+                                        hasFiniteSubcover(X, Box) iff
+                                        (exists s: ComplexSetSeq; exists n: Nat;
+                                           listedIn(s, n, X) and
+                                           (forall z: Complex; member(z, Box) -> reachedBy(z, s, n)))
+                                        [using specialize definition(hasFiniteSubcover)(X, Box)]
+                                      @conclusion-the-subcover-exists |
+                                        hasFiniteSubcover(X, Box)
+                                        [using tautology a-list-exists the-subcover-unfolded]
+                                    }
+                                  @conclusion-the-subcover-from-the-count |
+                                    hasFiniteSubcover(X, Box)
+                                    [by unpacked with-the-count-chosen-count]
+                                }
+                              @conclusion-the-subcover-from-the-list |
+                                hasFiniteSubcover(X, Box)
+                                [by unpacked with-the-list-chosen-list]
+                            }
+                          @conclusion-the-subcover-from-the-width |
+                            hasFiniteSubcover(X, Box)
+                            [by unpacked with-the-box-width-chosen-width]
+                        }
+                      @the-open-cover-is-given-implies-the-rest |
+                        isOpenCover(X, Box) -> hasFiniteSubcover(X, Box)
+                        [by discharge given-the-open-cover-is-given]
+                    }
+                  @discharge-X |
+                    forall X: Collection; isOpenCover(X, Box) -> hasFiniteSubcover(X, Box)
+                    [by generalize generalize-X]
+                  @the-compactness-unfolded |
+                    isCompact(Box) iff
+                    (forall X: Collection; isOpenCover(X, Box) -> hasFiniteSubcover(X, Box))
+                    [using specialize definition(isCompact)(Box)]
+                  @conclusion-the-box-is-compact |
+                    isCompact(Box)
+                    [using tautology discharge-X the-compactness-unfolded]
+                }
+              @the-box-law-implies-the-rest |
+                (forall z: Complex;
+                   member(z, Box) iff
+                   (lessOrEqualReal(negReal(half_width), re(z)) and
+                    lessOrEqualReal(re(z), half_width) and
+                    lessOrEqualReal(negReal(half_width), im(z)) and
+                    lessOrEqualReal(im(z), half_width))) ->
+                isCompact(Box)
+                [by discharge given-the-box-law]
+            }
+          @the-width-is-nonnegative-implies-the-rest |
+            lessOrEqualReal(ZERO_REAL, half_width) ->
+            (forall z: Complex;
+               member(z, Box) iff
+               (lessOrEqualReal(negReal(half_width), re(z)) and
+                lessOrEqualReal(re(z), half_width) and
+                lessOrEqualReal(negReal(half_width), im(z)) and
+                lessOrEqualReal(im(z), half_width))) ->
+            isCompact(Box)
+            [by discharge given-the-width-is-nonnegative]
+        }
+      @discharge-half-width |
+        forall half_width: Real;
+          lessOrEqualReal(ZERO_REAL, half_width) ->
+          (forall z: Complex;
+             member(z, Box) iff
+             (lessOrEqualReal(negReal(half_width), re(z)) and
+              lessOrEqualReal(re(z), half_width) and
+              lessOrEqualReal(negReal(half_width), im(z)) and
+              lessOrEqualReal(im(z), half_width))) ->
+          isCompact(Box)
+        [by generalize generalize-half-width]
+    }
+  @conclusion |
+    forall Box: ComplexSet; forall half_width: Real;
+      lessOrEqualReal(ZERO_REAL, half_width) ->
+      (forall z: Complex;
+         member(z, Box) iff
+         (lessOrEqualReal(negReal(half_width), re(z)) and
+          lessOrEqualReal(re(z), half_width) and
+          lessOrEqualReal(negReal(half_width), im(z)) and
+          lessOrEqualReal(im(z), half_width))) ->
+      isCompact(Box)
+    [by generalize generalize-Box]
+qed
+
+// A closed set of complex numbers of bounded modulus is compact: it lies in a box, which finitely many members of any open cover reach.
+theorem aClosedAndBoundedSetOfComplexNumbersIsCompact:
+  forall ClosedSet: ComplexSet;
+    isClosed(ClosedSet) ->
+    (exists bound: Real; forall z: Complex;
+       member(z, ClosedSet) -> lessOrEqualReal(abs(z), bound)) ->
+    isCompact(ClosedSet)
+proof
+  @a-box-of-any-width-exists |
+    forall half_width: Real; exists Box: ComplexSet; forall z: Complex;
+      member(z, Box) iff
+      (lessOrEqualReal(negReal(half_width), re(z)) and
+       lessOrEqualReal(re(z), half_width) and
+       lessOrEqualReal(negReal(half_width), im(z)) and
+       lessOrEqualReal(im(z), half_width))
+    [by cite aBoxOfComplexNumbersExists]
+  @a-bounded-closed-set-is-compact-when-the-box-is |
+    forall ClosedSet, Box: ComplexSet; forall half_width: Real;
+      ((forall z: Complex;
+          member(z, Box) iff
+          (lessOrEqualReal(negReal(half_width), re(z)) and
+           lessOrEqualReal(re(z), half_width) and
+           lessOrEqualReal(negReal(half_width), im(z)) and
+           lessOrEqualReal(im(z), half_width))) and
+       isCompact(Box) and
+       isClosed(ClosedSet) and
+       (forall z: Complex; member(z, ClosedSet) -> lessOrEqualReal(abs(z), half_width))) ->
+      isCompact(ClosedSet)
+    [by cite aClosedSetOfBoundedModulusIsCompactWhenTheBoxIs]
+  @a-box-of-nonnegative-width-is-compact |
+    forall Box: ComplexSet; forall half_width: Real;
+      lessOrEqualReal(ZERO_REAL, half_width) ->
+      (forall z: Complex;
+         member(z, Box) iff
+         (lessOrEqualReal(negReal(half_width), re(z)) and
+          lessOrEqualReal(re(z), half_width) and
+          lessOrEqualReal(negReal(half_width), im(z)) and
+          lessOrEqualReal(im(z), half_width))) ->
+      isCompact(Box)
+    [by cite aBoxOfNonnegativeHalfWidthIsCompact]
+  @the-max-is-at-least-the-left |
+    forall x, y: Real; lessOrEqualReal(x, maxReal(x, y))
+    [by cite maxIsAtLeastTheLeftReal]
+  @the-max-is-at-least-the-right |
+    forall x, y: Real; lessOrEqualReal(y, maxReal(x, y))
+    [by cite maxIsAtLeastTheRightReal]
+  @the-order-is-transitive |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(y, z) -> lessOrEqualReal(x, z)
+    [by cite lessOrEqualTransitiveReal]
+  @generalize-ClosedSet |
+    fix ClosedSet: ComplexSet {
+      @given-the-set-is-closed |
+        assume isClosed(ClosedSet) {
+          @the-set-is-closed |
+            isClosed(ClosedSet)
+            [by hypothesis given-the-set-is-closed]
+          @given-the-set-is-bounded |
+            assume (exists bound: Real; forall z: Complex;
+                 member(z, ClosedSet) -> lessOrEqualReal(abs(z), bound)) {
+              @a-bound-exists |
+                exists bound: Real; forall z: Complex;
+                  member(z, ClosedSet) -> lessOrEqualReal(abs(z), bound)
+                [by hypothesis given-the-set-is-bounded]
+              @with-the-bound-chosen-bound |
+                unpack chosen_bound: Real from a-bound-exists {
+                  @the-bound-law |
+                    forall z: Complex; member(z, ClosedSet) -> lessOrEqualReal(abs(z), chosen_bound)
+                    [by hypothesis with-the-bound-chosen-bound]
+                  @the-width-is-nonnegative |
+                    lessOrEqualReal(ZERO_REAL, maxReal(chosen_bound, ZERO_REAL))
+                    [using specialize the-max-is-at-least-the-right(chosen_bound, ZERO_REAL)]
+                  @the-bound-is-at-most-the-width |
+                    lessOrEqualReal(chosen_bound, maxReal(chosen_bound, ZERO_REAL))
+                    [using specialize the-max-is-at-least-the-left(chosen_bound, ZERO_REAL)]
+                  @generalize-z |
+                    fix z: Complex {
+                      @given-z-is-in-the-set |
+                        assume member(z, ClosedSet) {
+                          @z-is-in-the-set |
+                            member(z, ClosedSet)
+                            [by hypothesis given-z-is-in-the-set]
+                          @the-modulus-is-at-most-the-bound |
+                            lessOrEqualReal(abs(z), chosen_bound)
+                            [using specialize the-bound-law(z) z-is-in-the-set]
+                          @conclusion-the-modulus-is-at-most-the-width |
+                            lessOrEqualReal(abs(z), maxReal(chosen_bound, ZERO_REAL))
+                            [using specialize the-order-is-transitive(abs(z), chosen_bound,
+                              maxReal(chosen_bound, ZERO_REAL)) the-modulus-is-at-most-the-bound
+                              the-bound-is-at-most-the-width]
+                        }
+                      @z-is-in-the-set-implies-the-rest |
+                        member(z, ClosedSet) ->
+                        lessOrEqualReal(abs(z), maxReal(chosen_bound, ZERO_REAL))
+                        [by discharge given-z-is-in-the-set]
+                    }
+                  @discharge-z |
+                    forall z: Complex;
+                      member(z, ClosedSet) ->
+                      lessOrEqualReal(abs(z), maxReal(chosen_bound, ZERO_REAL))
+                    [by generalize generalize-z]
+                  @the-box-exists |
+                    exists Box: ComplexSet; forall z: Complex;
+                      member(z, Box) iff
+                      (lessOrEqualReal(negReal(maxReal(chosen_bound, ZERO_REAL)), re(z)) and
+                       lessOrEqualReal(re(z), maxReal(chosen_bound, ZERO_REAL)) and
+                       lessOrEqualReal(negReal(maxReal(chosen_bound, ZERO_REAL)), im(z)) and
+                       lessOrEqualReal(im(z), maxReal(chosen_bound, ZERO_REAL)))
+                    [using specialize a-box-of-any-width-exists(maxReal(chosen_bound, ZERO_REAL))]
+                  @with-the-box-ChosenBox |
+                    unpack ChosenBox: ComplexSet from the-box-exists {
+                      @the-box-law |
+                        forall z: Complex;
+                          member(z, ChosenBox) iff
+                          (lessOrEqualReal(negReal(maxReal(chosen_bound, ZERO_REAL)), re(z)) and
+                           lessOrEqualReal(re(z), maxReal(chosen_bound, ZERO_REAL)) and
+                           lessOrEqualReal(negReal(maxReal(chosen_bound, ZERO_REAL)), im(z)) and
+                           lessOrEqualReal(im(z), maxReal(chosen_bound, ZERO_REAL)))
+                        [by hypothesis with-the-box-ChosenBox]
+                      @the-box-is-compact |
+                        isCompact(ChosenBox)
+                        [using specialize a-box-of-nonnegative-width-is-compact(ChosenBox,
+                          maxReal(chosen_bound, ZERO_REAL)) the-width-is-nonnegative the-box-law]
+                      @the-closed-set-premises |
+                        ((forall z: Complex;
+                            member(z, ChosenBox) iff
+                            (lessOrEqualReal(negReal(maxReal(chosen_bound, ZERO_REAL)), re(z)) and
+                             lessOrEqualReal(re(z), maxReal(chosen_bound, ZERO_REAL)) and
+                             lessOrEqualReal(negReal(maxReal(chosen_bound, ZERO_REAL)), im(z)) and
+                             lessOrEqualReal(im(z), maxReal(chosen_bound, ZERO_REAL)))) and
+                         isCompact(ChosenBox) and
+                         isClosed(ClosedSet) and
+                         (forall z: Complex;
+                            member(z, ClosedSet) ->
+                            lessOrEqualReal(abs(z), maxReal(chosen_bound, ZERO_REAL))))
+                        [using tautology the-box-law the-box-is-compact the-set-is-closed
+                          discharge-z]
+                      @conclusion-the-set-is-compact-from-the-box |
+                        isCompact(ClosedSet)
+                        [using specialize a-bounded-closed-set-is-compact-when-the-box-is(ClosedSet,
+                          ChosenBox, maxReal(chosen_bound, ZERO_REAL)) the-closed-set-premises]
+                    }
+                  @conclusion-the-set-is-compact-from-the-bound |
+                    isCompact(ClosedSet)
+                    [by unpacked with-the-box-ChosenBox]
+                }
+              @conclusion-the-set-is-compact |
+                isCompact(ClosedSet)
+                [by unpacked with-the-bound-chosen-bound]
+            }
+          @the-set-is-bounded-implies-the-rest |
+            (exists bound: Real; forall z: Complex;
+               member(z, ClosedSet) -> lessOrEqualReal(abs(z), bound)) ->
+            isCompact(ClosedSet)
+            [by discharge given-the-set-is-bounded]
+        }
+      @the-set-is-closed-implies-the-rest |
+        isClosed(ClosedSet) ->
+        (exists bound: Real; forall z: Complex;
+           member(z, ClosedSet) -> lessOrEqualReal(abs(z), bound)) ->
+        isCompact(ClosedSet)
+        [by discharge given-the-set-is-closed]
+    }
+  @conclusion |
+    forall ClosedSet: ComplexSet;
+      isClosed(ClosedSet) ->
+      (exists bound: Real; forall z: Complex;
+         member(z, ClosedSet) -> lessOrEqualReal(abs(z), bound)) ->
+      isCompact(ClosedSet)
+    [by generalize generalize-ClosedSet]
+qed
