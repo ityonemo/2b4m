@@ -163,7 +163,7 @@ A sort name is a noun phrase that ends in the noun saying what its elements are.
 - **A carved-out sort (`sort X = Parent where …`) ends in its parent, pluralized:**
   `NonNegInts`, `IntRats`, `NatReals`, `RatReals`, `InvertibleFns`, `FiniteSupportPerms`,
   `NotMinusOneReals`, `HElements`. Every other sort is singular. The exception is `SubGroup`,
-  the elements of a subgroup, since `SubGroups` would read as many subgroups.
+  the elements of a subgroup, since `SubGroups` would read as many subgroups. The other exception is the fixed-length vector sort: `Vec where len = N` is `VecN`, the bag sort followed by the name of its length constant (`VecN`, `VecM`; a template file `vec-n.b4m` is imported as `vec_n`).
 - **The abstract sort a generic theory is stated over is `Sort`**, to be modeled onto a
   consumer's own: `accessed.Sort`, `sized.Sort`, `indexed.Sort`, `counted.Sort`,
   `ordering.Sort`.

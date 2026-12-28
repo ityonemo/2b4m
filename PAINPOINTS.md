@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 106 or higher** (105 is the highest number ever used); bump this line
+entry. **A new entry takes 107 or higher** (106 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -172,3 +172,12 @@ hypothesis with `[by hypothesis …]`), and the result of a `specialize` cannot 
 `[using specialize local-label(args)]` on a macro-expanded `forall` whose body holds a guarded
 `setProduct` fails strictly with an unproved `isFinite(segment(...))` obligation even with the flat
 `isFinite` step in scope (a case of 97): use `[by apply_at(args) label]` and one `modus_ponens`.
+
+**106. A model onto a sort refined twice cannot discharge a guard premise.** With
+`sort Sub = LengthTwoVecs where isAny` (a refinement of a refinement) and a model mapping the
+template's `VecN` onto `Sub`, with the zero constant nominated by both guard facts, the transfer of
+`theZeroHasLengthN` fails with "cannot discharge the guard premise 'hasLengthTwo(ZERO_SUB)' at this
+call site". The same model onto the singly refined `LengthTwoVecs` passes, and so does the two-length
+pattern (two models of one template). A refinement inside another refinement, as a matrix-times-vector
+instance needs (`Vec where len = cols` inside a refined matrix sort), is what fails. The conjoined
+single refinement `Vec where hasLengthTwo and isAny` was not carried to a verdict.
