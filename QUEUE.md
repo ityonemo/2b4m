@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology refactor; finite Galois theory; the roots-of-unity and topology remnants; vectors that carry their length; residue classes that carry their modulus; ideals; direct sums and tensor products; multivariate polynomials; splitting fields and cyclotomic polynomials; unconditional sums and ℝ≥0∞; normed and Banach spaces; matrices; infinite Galois theory; the choice file; the multivariate polynomials over a target ring (an experiment: model the coefficient-ring development) |
+| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind built; tower law, Artin's bound, splitting fields and the correspondence left); ideals; direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; infinite Galois theory; the choice file |
 | 2 | measure and the Lebesgue integral; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -130,150 +130,95 @@ The audit: every way std and the engine express recursion, listed and compared. 
 
 The conversion it orders: about 160 axioms in 40 files state a recursion as a `…Zero` and `…Succ` pair (`productUpTo`, the integer and power laws, `binomialSum`, `nested-sum`, `cauchy-product`). Convert each pair to a definition block with `termination:` where the block form fits, and to the long form `definition f(x): clause` at the least, so `--axioms` reports a definition and not an assumption. A citation `[by cite fZero]` becomes `[by definition(0) f]` and `[by definition(1) f]`; a model line `src.fZero <- fZero` pairs the two blocks arm for arm. Take one file at a time, base theories first (`std/peano`, `std/integer`, `std/real`, `std/power`, `std/group/product`), the way the naming sweep does.
 
-## Then: refactor open and closed sets in ℝ and ℂ to model the topology
+## Then: std: the ℝ/ℂ topology, and the topology remnants
 
-Wave 1. Depends on: general topology and filters. Unlocks: one topology for the whole tree, in place of the
-metric-only open and closed sets std has today.
+Wave 1, partly built. Depends on: general topology and filters. Unlocks: one topology for the whole tree in place of the metric-only open and closed sets, the restricted-product topology rows (adelic groups), and the uniform and quotient rows that need the root `isOpen`.
 
-Files: `std/real/metric/open.b4m`, `std/real/metric.b4m`, `std/real/metric/compact.b4m`, `std/real/heine-borel.b4m`, `std/complex/contour.b4m`, and the holomorphic and continuity files that cite them. The compact-image and bounded-range facts on compact sets join `std/real/metric/compact.b4m` here.
+Built: ℝ and ℂ model the topology, and compactness, the compact image, the extreme value and boundedness theorems, the intermediate value theorem and connectedness go through it; sum, product, scaling, composite and (for ℝ, with a denominator vanishing nowhere) quotient of continuous maps in topological form; ℂ compactness (closed subset, union of two compact sets) and the bridge from ℂ's limit-based continuity to the topology. The two-factor restricted product (`std/topology/restricted-product.b4m`), the uniform topology as a model of the root over a fresh point sort (`std/topology/uniform/topology.b4m`) and the universal property of a quotient into a third space (`std/topology/quotient/space.b4m`).
 
-Once `std/topology.b4m` exists, ℝ and ℂ model it, and `isOpen`, `isClosed`, compactness and continuity
-become the topology's notions at the metric topology, not separate definitions with their own laws. The
-consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic
-functions) keep their statements and cite the topology's facts. The same rule as everywhere: the theorems
-the refactor makes redundant are deleted, and `check std --library` stays green.
+Remaining:
+
+- Heine–Borel for ℂ (closed and bounded implies compact): sequential compactness giving compactness in a metric space, a tube lemma and a ℂ analogue of nested intervals and Bolzano–Weierstrass, or two nested bisections of a box; well over a few thousand lines;
+- the ℂ quotient of continuous maps, and a pointwise quotient at a point where the divisor is nonzero but may vanish elsewhere;
+- the consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic functions) citing the topology's facts, with the theorems the refactor makes redundant deleted (`std/real/metric/{open,compact}.b4m`, `std/complex/contour.b4m`);
+- the root `std/real.b4m` forwarding `aFunctionWithPrescribedValuesExists`, `absOfAProduct` and `absOfOneIsOne`, so that no file imports the sub-theory;
+- the restricted product of a FAMILY of spaces over different point sorts (see the decision entry below): std has no vocabulary for such a family;
+- a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself (it needs the filter theory at two sorts);
+- the third space of a quotient as a model of the root, if a consumer needs laws on it; std's compactness for metric spaces is still the separate metric one.
 
 ## Then: std: ideals as objects
 
-Wave 1. Depends on: submodules as objects (an ideal is a submodule of the ring over itself). Unlocks: about 55 rows (`ring/ideal/objects`, `ring/ideal/lattice`, `ring/ideal/maximal-prime`).
+Wave 1, partly built. Depends on: submodules as objects. Unlocks: about 55 rows (`ring/ideal/objects`, `ring/ideal/lattice`, `ring/ideal/maximal-prime`).
 
-Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,prime,maximal,quotient}.b4m`.
+Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,prime,maximal,quotient}.b4m`, all built, with the quotient by an ideal a field exactly when the ideal is maximal (`quotient/field.b4m`).
 
-An ideal as a value, not a membership predicate over one fixed ring: span, sum, product, power, comap, prime and maximal ideals. A theory is stated for one ambient ring and reached at each instance through a model, as std does everywhere; a limit of that route is addressed when an entry hits it.
+Remaining: the existence of a maximal ideal over a proper ideal, which Zorn's lemma gives (`std/choice.b4m` may be used where needed, with its header) but which first needs the decision whether a primitive sort such as `Ideal` may be injected into `Element` by an approved axiom, since `zornsLemma` is stated over the universe sorts (the same injection decides the set-size forms of zero sets and the restricted product of a family); index and cardinality.
 
 ## Then: std: direct sums, tensor products and the length of modules
 
-Wave 1. Depends on: submodules as objects, finite sums and products over a finite set. Unlocks: about 25 rows (`module/direct-sum`, `module/tensor-product`, `ring/tensor-product`, `module/length`).
+Wave 1, partly built. Depends on: submodules as objects, finite sums and products over a finite set. Unlocks: about 25 rows (`module/direct-sum`, `module/tensor-product`, `ring/tensor-product`, `module/length`).
 
-Files: `std/ring/module/{direct-sum,tensor,length}.b4m`; algebras and the tensor product of rings in `std/ring/tensor.b4m`.
-
-Direct sums of finite families, the tensor product by its universal property, algebras, and composition length.
+Files built: `std/ring/module/{direct-sum,tensor,length}.b4m`, `std/ring/tensor.b4m`. Remaining: associativity and scaling on all tensors (a three-module construction); the length of a quotient and of an image (the submodule correspondence theorem); module length as a function, since `length.b4m` has chains and covers only.
 
 ## Then: std: multivariate polynomials, substitution and evaluation
 
-Wave 1. Depends on: finite sums and products over a finite set (monomials are finitely supported). Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
+Wave 1, partly built. Depends on: finite sums and products over a finite set. Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
 
-Files: `std/ring/polynomial/multivariate.b4m` with `std/ring/polynomial/multivariate/{homogeneous,substitution,evaluation}.b4m`.
-
-Multivariate polynomials, homogeneous pieces, substitution, and evaluation at an element of an algebra.
-
-## Then: std: splitting fields, cyclotomic polynomials and roots as a multiset
-
-Wave 1. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`).
-
-Files: `std/field/polynomial/{splitting,cyclotomic,roots}.b4m`.
-
-Splitting fields, the cyclotomic polynomials, and the roots of a polynomial as a multiset with multiplicity.
-
-## Then: std: the roots-of-unity remnants
-
-Wave 1. Depends on: roots of unity. Unlocks: the cyclotomic and splitting-field entries' use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
-
-Built: `std/ring/homomorphism/power.b4m` (a ring map carries natural powers to powers) and `power-primitive-root.b4m` (an injective ring map carries a primitive root of order n to one of order n), `std/field/polynomial/root-count.b4m` (a nonzero polynomial of degree at most j with zeros at j distinct powers of one element has no other zero), `std/field/root-of-unity/{power-minus-one,roots}.b4m` (the zeros of Xⁿ−1 are exactly the powers of a primitive n-th root) and `cyclic.b4m` (ℤ_N ≅ the group of powers of a primitive root, stated as the four facts, at the fixed modulus of `std/integer/mod-n.b4m`).
+Built: the monomial and polynomial products and their laws, the quotient, decomposition, the finite set of a box of exponents (so a support and a divisor set are finite by proof), induction over the monomial polynomials, and evaluation at a point with its values on a sum, a monomial polynomial and a product, on zero, one, a variable, a negation, a difference, a scalar multiple and a power, and evaluation at a fixed point as a model of the ring homomorphism theory (`evaluation-homomorphism.b4m`, `evaluation-power.b4m`). The polynomial algebra over a target ring B (user direction 2026-12-27): the development is stated once over the coefficient ring and reached at B by a model, not re-proved. `target.b4m` declares B (its laws modelled onto `commutative.b4m`), the polynomial sort `BPoly` and the model of `multivariate.b4m`; `target-evaluation.b4m` transfers evaluation at a point of B, the power and the product; `target-map.b4m` gives the ring map `iota`, the coefficientwise image `mapPoly` (existence proved from the monomial-sum induction, no axiom) and `aeval(p, point) = evaluateBPoly(mapPoly(p), point)` with its sum and product laws. Every axiom repeats a statement an existing file already posits (the review required the recursion and one-sided laws to be definitions and theorems). The model recipe: map the root names, map a defined symbol with `<-` onto a definition block, two models where a transfer needs a prelude, `N@axiom <- fact` for a theorem the ring layer proves through its own models.
 
 Remaining:
 
-- the integer-exponent form of the primitive-root preservation for the `FStar`/`Int` predicate of `std/field/root-of-unity.b4m` (the built form has natural exponents, which covers fields; integer powers need inverses);
+- substitution, the instance where B is the polynomial ring itself (the point's entries are polynomials; `iota` is the constant-polynomial map). The target-ring files declare their own `BPoly`, family sort and existence axioms, so they are not parametric in B: a second instance needs a polynomial-over-`Poly` sort and the same axioms again. Decide whether to state the theory once over an arbitrary commutative ring so one declaration serves every target, or accept a second copy (about 700 lines per ring, five models each repeating a 33-line block because a model cannot extend another); this is the first item of the survey for shared structure below;
+- homogeneous pieces and the multivariate statements over a general variable type (renaming, homogeneous components, partial derivatives): std's multivariate files use natural-number variables.
+
+## Then: std: cyclotomic polynomials, splitting fields, roots of unity and roots as a multiset
+
+Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
+
+Built: the totient, the divisor sum of totients, the cyclotomic product and its degree, `X^n - 1` as the product of the cyclotomic polynomials of the divisors, the zeros of the cyclotomic product as the distinct powers at the coprime exponents (their count is a bijection and `totient(n) = coprimeCount(n, n)`), `Φ_p(1) = p` (`cyclotomic/prime.b4m`), the monic split form, the constant-multiple multiplicity theorem and the mapped-roots theorem (`std/field/polynomial/map*`). `std/ring/homomorphism/power.b4m` and `power-primitive-root.b4m` (a ring map carries natural powers to powers, and an injective ring map carries a primitive root of order n to one of order n), `std/field/polynomial/root-count.b4m`, `std/field/root-of-unity/{power-minus-one,roots}.b4m` (the zeros of Xⁿ−1 are exactly the powers of a primitive n-th root) and `cyclic.b4m` (ℤ_N ≅ the group of powers of a primitive root, at the fixed modulus of `std/integer/mod-n.b4m`).
+
+Remaining:
+
+- the prime-power factorization of the cyclotomic polynomial (it needs the composition of a polynomial with a power of X); the set-size form `hasSize(zeroSet, totient)` and a bound on the zeros of a nonzero polynomial as a labelled set without the power hypothesis (`zero-count.b4m` bounds a labelled family through a non-injective `embedField`; both need the universe-injection decision above);
+- the bridge from `std/field/root-of-unity.b4m` (`FStar`, Int exponents, `isPrimitiveRoot`) to `field_poly` (Nat exponents), which needs a sort-shape decision; the integer-exponent form of the primitive-root preservation;
 - the isomorphism at a particular modulus n, by a model of the fixed-modulus template, where a consumer needs one;
-- a bound on the number of zeros of a nonzero polynomial as a set of labelled elements without the power hypothesis (`std/field/polynomial/zero-count.b4m` bounds a labelled family through a non-injective `embedField`).
-
-## Then: std: the topology remnants
-
-Wave 1. Depends on: general topology and filters. Unlocks: the restricted-product topology rows (adelic groups) and the uniform and quotient rows that need the root `isOpen`.
-
-Built: `std/topology/restricted-product.b4m` (the two-factor restricted product: its integral part, a rectangle of two open sets, and the basic rectangles inside it), `std/topology/uniform/topology.b4m` (the uniform topology as a model of the root over a fresh point sort, and a uniformly continuous self-map is continuous) and `std/topology/quotient/space.b4m` (the universal property of a quotient into a third space, which carries no topology laws of its own).
-
-Remaining:
-
-- the restricted product of a FAMILY of spaces over different point sorts: std has no vocabulary for such a family, so only the two-factor case is stated;
-- a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself and not the same clause restated at one sort. It needs the filter theory (`Filter` and `PointFilter`) at two sorts, which is the filter file's five-axiom group at a new sort plus existence lemmas;
-- the third space of a quotient as a model of the root `std/topology.b4m`, if a consumer needs laws on it;
-- std's compactness for metric spaces is still the separate metric one.
+- a cyclotomic root being primitive over a domain with a characteristic hypothesis, the monic split evaluation form, and the splitting-field and correspondence files (see finite Galois theory below).
 
 ## Then: std: residue classes that carry their modulus
 
-Wave 1. Depends on: the matrix convention (it fixes the convention), `std/integer/mod-n` (exists). Unlocks: the
-residue, Dirichlet-character and unit-group rows that quantify over the modulus (`ZMod`, `MulChar`, the
-Chinese remainder product), and Dirichlet characters at every modulus at once.
+Wave 1, partly built. Depends on: the matrix convention, `std/integer/mod-n`. Unlocks: the residue, Dirichlet-character and unit-group rows that quantify over the modulus (`ZMod`, `MulChar`, the Chinese remainder product), and Dirichlet characters at every modulus at once.
 
-Files: `std/integer/residue.b4m` with `std/integer/residue/{units,chinese-remainder}.b4m`.
+Files built: `std/integer/residue.b4m` with `residue/{units,chinese-remainder,modulus-two}.b4m`. One sort of residues whose elements carry their modulus: `modulus(x)` is an oper, and `add(x, y)` and `mul(x, y)` require `modulus(x) = modulus(y)`; the fixed-n template is reached from the bag as the refined sort `Residue where modulus = n`, by a model per instance. The convention is the matrix convention's: a parameterized structure is a bag sort whose elements carry the parameter, with guarded operations where parameters must agree.
 
-One sort of residues whose elements carry their modulus: `modulus(x)` is an oper, and `add(x, y)` and `mul(x, y)`
-require `modulus(x) = modulus(y)`. `std/integer/mod-n.b4m` and everything built on it stay as they are, the
-theory of ℤ_n at one fixed n. The fixed-n template is reached from the bag as the refined sort
-`Residue where modulus = n`, by a model per instance, so each theory serves its own use: one modulus
-at a time, or "for all n". The convention is the matrix convention's: a parameterized structure is a bag sort
-whose elements carry the parameter, with guarded operations where parameters must agree.
+Remaining: the units group model (a doubly refined sort fails with an unproved obligation).
 
-## Then: std: unconditional sums and the extended nonnegative reals
+## Then: std: unconditional sums, the extended nonnegative reals, and normed and Banach spaces
 
-Wave 1. Depends on: general topology and filters, finite sums and products over a finite set. Unlocks: about 30 rows (`series/unconditional-sum`, `real/extended-nonnegative`, `measure/ennreal`, `finsum/finprod`).
+Wave 1, partly built. Depends on: general topology and filters, finite sums and products over a finite set. Unlocks: about 50 rows (`series/unconditional-sum`, `real/extended-nonnegative`, `measure/ennreal`, `finsum/finprod`, `normed/*`, `topology/complete-module`); the Bochner integral and the Fréchet derivative both need the normed layer.
 
-Files: `std/series/unconditional.b4m`, `std/real/extended-nonnegative.b4m`.
+Built: `std/series/unconditional.b4m` (sums over an arbitrary index with a convergence predicate, never a totalized `tsum`); ℝ≥0∞ with its order and arithmetic, division of a finite value by a finite nonzero one and the real power of a finite nonzero value, both guarded (`std/real/extended-nonnegative/{division,power}.b4m`); `std/normed.b4m` with `normed/{banach,bounded-linear}.b4m`, and ℝ and ℂ as Banach spaces over themselves by models of the normed and complete layers.
 
-Sums over an arbitrary index with a convergence predicate (never a totalized `tsum`), reindexing invariance, dominated convergence for series, and ℝ≥0∞ with its order and arithmetic.
-
-## Then: std: normed and Banach spaces
-
-Wave 1. Depends on: general topology and filters (`std/field/vector` exists). Unlocks: about 20 rows (`normed/*`, `topology/complete-module`, Banach spaces).
-
-Files: `std/normed.b4m` with `std/normed/{banach,bounded-linear}.b4m`.
-
-Normed vector spaces over ℝ and ℂ, completeness, and bounded linear maps. The Bochner integral and the Fréchet derivative both need it.
+Remaining: closure of the order under limits for ℝ≥0∞ (a new `ExtendedSequence` sort and a convergence definition, the finite part converges or the sequence tends to ∞; the statement is that if every term is at most b and the sequence converges to a then a is at most b); division by zero or infinity and `0^b`, `∞^b` stay unstated because the literature writes no single total value.
 
 ## Then: std: vectors that carry their length
 
-Wave 1. Depends on: the matrix convention, finite sums and products over a finite set (`std/ring/module` and `std/field/vector` exist). Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
+Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
-Files: `std/tuple.b4m` (the container, over any sort) and `std/vec.b4m` (the abstract vector space over a cartesian product: the layer over `Tuple` where `Scalar` is an abstract ring, and the model of the fully abstract `Vector` at `Vec where len = n`) with `std/vec/dot.b4m` (the dot product and the sum of entries; it imports the commutative layer `std/ring/commutative.b4m` and the finite-sum theory).
+Files built: `std/tuple.b4m` (the container, over any sort), `std/vec.b4m` (the abstract vector space over a cartesian product) with `std/vec/dot.b4m` (the dot product and the sum of entries) and `vec/dot/linearity.b4m` (scalar multiples, sums and zero). `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths.
 
-`len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths. Extensionality, and an existence axiom building a vector from a sequence of scalars and a count.
+Remaining: a field-level `Vector` model of `Vec where len = n` at a general length needs a sort per length, which the no-parameterized-sorts ruling excludes, so it is a question for the user (the only module model of `Vec` today is at fixed length 2, `std/vec/scaling/laws/length-two.b4m`).
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
-Wave 1. Depends on: the matrix convention, finite sums and products over a finite set (`std/permutation/parity`, `std/field/vector` and `std/ring/polynomial` exist). Unlocks: about 150 rows (`matrix/*`).
+Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 150 rows (`matrix/*`).
 
-Files: `std/mat.b4m` with `std/mat/{determinant,trace,adjugate,block,charpoly,conjugate}.b4m`.
+Built: the matrix product, trace, block matrices, the algebra laws and the commutative transpose (`std/mat.b4m`, `std/mat/{grid,block,algebra,commutative,trace}.b4m`); the permutation sign (`std/permutation/sign.b4m`); the Leibniz sum along a listing (`std/mat/determinant.b4m`), its independence of the listing and `determinant(matrix)` (`std/mat/determinant/{independence,value}.b4m`).
 
-Built after the matrix convention above: matrices over a ring, the determinant by the Leibniz formula, trace, adjugate, block matrices, characteristic polynomial, conjugate transpose.
+Remaining, in order: `det(identity) = 1`, `det(transpose) = det` (the inverses of a listing form a listing; `sequence.mappedSequenceExists` builds it; the sign of an inverse equals the sign), the determinant of a diagonal matrix; row linearity, equal rows give zero, a row swap negates, the block-triangular case; multiplicativity `det(AB) = det(A) det(B)`; then the adjugate, the characteristic polynomial and the conjugate. The GRH determinant reads row σ(i), column i while the Leibniz sum reads row i, column σ(i), so the bridge by the inverse permutation and a determinant statement not tied to a listing are wanted. Reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
-## Then: std: the matrix remainder
+## Then: std: the gaps the second GRH reconciliation found
 
-Built: the product, trace, block matrices, the algebra laws and the commutative transpose (`std/mat/`). Built since: the permutation sign (`std/permutation/sign.b4m`), the Leibniz sum along a listing (`std/mat/determinant.b4m`), its independence of the listing and `determinant(matrix)` (`std/mat/determinant/{independence,value}.b4m`). Remaining, in order: `det(identity) = 1`, `det(transpose) = det` (the inverses of a listing form a listing; `sequence.mappedSequenceExists` builds it; the sign of an inverse equals the sign), the determinant of a diagonal matrix; row linearity, equal rows give zero, a row swap negates, the block-triangular case; multiplicativity `det(AB) = det(A) det(B)`; then the adjugate, the characteristic polynomial and the conjugate; reconciling the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` (directly or through a macro) fails strictly with an unproved obligation and passes under `--fast`; the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`. An engine trap shared by all of these: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct (see the engine entry below).
-
-## Then: std: the multivariate remainder
-
-Built: the monomial and polynomial products and their laws, the quotient, decomposition, the finite set of a box of exponents (so a support and a divisor set are finite by proof), induction over the monomial polynomials, and evaluation at a point with its values on a sum, a monomial polynomial and a product. Built since: the evaluation of zero, one, a variable, a negation, a difference, a scalar multiple and a power, and evaluation at a fixed point as a model of the ring homomorphism theory (`evaluation-homomorphism.b4m`, `evaluation-power.b4m`). Built since: evaluation into a target ring B, as a model of the coefficient-ring development, with the coefficientwise map along a ring map and `aeval` (`target.b4m`, `target-evaluation.b4m`, `target-map.b4m`; see the entry below). Remaining: substitution of polynomials for variables, the instance where B is the polynomial ring itself.
-
-## Then: std: cyclotomic polynomials and the splitting remainder
-
-Built: the totient, the divisor sum of totients, the cyclotomic product and its degree, `X^n - 1` as the product of the cyclotomic polynomials of the divisors, the zeros of the cyclotomic product as the distinct powers at the coprime exponents (their count is a bijection and `totient(n) = coprimeCount(n, n)`; the set-size form `hasSize(zeroSet, totient)` is a follow-up), the monic split form, the constant-multiple multiplicity theorem and the mapped-roots theorem (`std/field/polynomial/map*`). Built since: `Φ_p(1) = p` (`std/field/polynomial/cyclotomic/prime.b4m`). Remaining: the prime-power factorization (it needs the composition of a polynomial with a power of X); the set-size form of the zero set and the labelled zero bound (they need the per-sort universe-injection decision, see the ideals entry); the bridge from `std/field/root-of-unity.b4m` (`FStar`, Int exponents, `isPrimitiveRoot`) to `field_poly` (Nat exponents), which needs a sort-shape decision; a ring-level `sub` could not be mapped through a model (`unknown statement 'definition{subA}{0}'`), no fixture yet.
-
-## Then: std: the real and complex topology remainder
-
-Built: ℝ and ℂ model the topology; compactness, the compact image, the extreme value and boundedness theorems and the intermediate value theorem go through it, and connectedness is built. Built since: sum, product and scaling of continuous maps of ℝ and ℂ in topological form, the composite of two continuous maps, the quotient of continuous real maps (denominator vanishing nowhere), ℂ compactness (closed subset, union of two compact sets), and the ℂ bridge from limit-based continuity to the topology. Remaining: Heine–Borel for ℂ (closed and bounded implies compact; it needs sequential compactness giving compactness in a metric space, a tube lemma and a ℂ analogue of nested intervals and Bolzano–Weierstrass, or two nested bisections of a box; well over a few thousand lines); the ℂ quotient of continuous maps; a pointwise quotient at a point where the divisor is nonzero but may vanish elsewhere; the root `std/real.b4m` forwarding `aFunctionWithPrescribedValuesExists`, `absOfAProduct` and `absOfOneIsOne`, so that no file imports the sub-theory.
-
-## Then: std: what the finished wave-1 entries left
-
-Residue classes: the units group model (a doubly refined sort fails with an unproved obligation). Ideals: index and cardinality, and the existence of maximal ideals, which Zorn's lemma gives (`std/choice.b4m` may be used where needed, with its header) but which first needs the decision whether a primitive sort such as `Ideal` may be injected into `Element` by an approved axiom, since `zornsLemma` is stated over the universe sorts; the same injection decides the set-size forms of zero sets and the restricted product of a family. Unconditional sums: closure of the order under limits for ℝ≥0∞ (a new `ExtendedSequence` sort and a convergence definition: the finite part converges, or the sequence tends to ∞; the statement is that if every term is at most b and the sequence converges to a, then a is at most b). Roots of unity: the isomorphism at a particular modulus. Direct sums and tensors: associativity and scaling on all tensors (a three-module construction), length of a quotient and of an image (the submodule correspondence). Vectors: a field-level `Vector` model of `Vec` at a general length needs a sort per length, which the no-parameterized-sorts ruling excludes, so it is a question for the user. Topology: the third space of a quotient.
-
-## Then: std: the multivariate polynomials over a target ring, as a model of the coefficient-ring development
-
-Built (wave 1, user direction 2026-12-27): the multivariate development stated once over the coefficient ring and reached at a second ring B by a model, not re-proved. `target.b4m` declares the target ring B (commutative, its laws modelled onto `commutative.b4m`), the polynomial sort `BPoly` over it and the model of `multivariate.b4m`; `target-evaluation.b4m` transfers evaluation at a point of B, the power and the product; `target-map.b4m` gives the ring map `iota` from the coefficient ring, the coefficientwise image `mapPoly` (its existence proved from the monomial-sum induction, no axiom) and `aeval(p, point) = evaluateBPoly(mapPoly(p), point)` with its sum and product laws. Every axiom repeats a statement an existing file already posits (the ring laws of B, the six polynomial existence statements, `ringMapBFromSpec`, `aProductBPolyExists`, and the two `iota` laws that are the hypotheses of the ring homomorphism theory); the review required the other recursion and one-sided laws to be definitions and theorems. The model recipe (map the root names, map a defined symbol with `<-` onto a definition block, two models where a transfer needs a prelude, `N@axiom <- fact` for a theorem the ring layer proves through its own models) is the one the degree and tower layers use.
-
-Remaining: substitution, the instance where B is the polynomial ring itself (the point's entries are polynomials; `iota` is the constant-polynomial map). The target-ring files declare their own `BPoly`, family sort and existence axioms, so they are not parametric in B: a second instance needs a polynomial-over-`Poly` sort and the same axioms again, which no existing theorem discharges. Decide whether to state the theory once over an arbitrary commutative ring so that one declaration serves every target, or to accept a second copy (about 700 lines per ring, five models each repeating a 33-line ring and polynomial block because a model cannot extend another). This is the first item of the survey for shared structure below.
-
-The second GRH reconciliation (end of wave 1) turned 17 holes into theorems citing std and left these std gaps, each a candidate for a later entry: the determinant read at row σ(i), column i with the bridge by the inverse permutation, the transpose law and a determinant statement not tied to a listing; existence of a maximal ideal over a proper ideal (Zorn); divides-equals-contains for Dedekind ideals; the monic split evaluation form; module length as a function; the strict-monotone direction of the exponential and the geometric series for |r| < 1; scaling of a continuous map by a constant on the right and in a topological group; the integral of a difference over a general measure; unique coordinates for any independent family; multivariate statements over a general variable type (renaming, homogeneous components, partial derivatives); tensor and direct-sum statements; general compactness over a topological or uniform space; the order of an element from `g^e = 1` with `e > 0`; a cyclotomic root being primitive over a domain with a characteristic hypothesis; the bound of a continuous function on a compact set with a general codomain norm. A statement-level matcher over the 221 holes that already state a macro would likely find more.
+The second GRH reconciliation (end of wave 1) turned 17 holes into theorems citing std; the std gaps it found, each a candidate for a later entry: the determinant read at row σ(i), column i with the bridge by the inverse permutation, the transpose law and a determinant statement not tied to a listing; existence of a maximal ideal over a proper ideal (Zorn); divides-equals-contains for Dedekind ideals; the monic split evaluation form; module length as a function; the strict-monotone direction of the exponential and the geometric series for |r| < 1; scaling of a continuous map by a constant on the right and in a topological group; the integral of a difference over a general measure; unique coordinates for any independent family; multivariate statements over a general variable type (renaming, homogeneous components, partial derivatives); tensor and direct-sum statements; general compactness over a topological or uniform space; the order of an element from `g^e = 1` with `e > 0`; a cyclotomic root being primitive over a domain with a characteristic hypothesis; the bound of a continuous function on a compact set with a general codomain norm. A statement-level matcher over the 221 holes that already state a macro would likely find more.
 
 ## Then: std: finite Galois theory
 
