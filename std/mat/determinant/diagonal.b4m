@@ -1,0 +1,2085 @@
+// std/mat/determinant/diagonal.b4m — the determinant of a diagonal matrix and of the identity.
+
+// A matrix whose entries off the diagonal are zero has the product of its diagonal entries as its
+// determinant, and the identity matrix, whose diagonal entries are one, has determinant one. The
+// Leibniz sum along a listing has one nonzero summand, the one of the identity permutation: any
+// other permutation moves a row to another column, and the entry it reads there is zero.
+
+theory mat <<< "std/mat.b4m"
+theory trace <<< "std/mat/trace.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory monoid <<< "std/set/monoid.b4m"
+theory exchange <<< "std/set/monoid/exchange.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory count <<< "std/permutation/count.b4m"
+theory dihedral <<< "std/permutation/dihedral.b4m"
+theory alternating <<< "std/permutation/alternating.b4m"
+theory mat_determinant <<< "std/mat/determinant.b4m"
+theory value <<< "std/mat/determinant/value.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+sort Element = element.Element
+sort Set = set.Set
+sort RingMap = ring.RingMap
+sort Fn = homogeneous.Fn
+sort Seq = sequence.Seq
+
+const ZERO_RING = ring.ZERO_RING
+const ONE_RING = ring.ONE_RING
+const ONE_SCALAR = mat.ONE_SCALAR
+const IDENTITY_FN = homogeneous.IDENTITY_FN
+
+pred lessThan = peano.lessThan
+pred member = set.member
+pred isEvenPerm = alternating.isEvenPerm
+pred isOddPerm = alternating.isOddPerm
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper identity = mat.identity
+oper factorial = peano.factorial
+oper numeral = set.numeral
+oper segment = set.segment
+oper difference = set.difference
+oper singleton = set.singleton
+oper apply = homogeneous.apply
+oper at = sequence.at
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+oper setProduct = ring.setProduct
+oper addRing = ring.addRing
+oper mulRing = ring.mulRing
+oper neg = commutative.neg
+oper leibnizSum = mat_determinant.leibnizSum
+oper determinant = value.determinant
+
+macro isFinite(A) = set.isFinite(A)
+macro enumerates(s, n, m) = count.enumerates(s, n, m)
+macro permutesTheSegment(sigma, n) = count.permutesTheSegment(sigma, n)
+macro isTermMap(term_map, sigma, matrix) = mat_determinant.isTermMap(term_map, sigma, matrix)
+macro isTheSignedProduct(term_value, sigma, matrix) =
+  mat_determinant.isTheSignedProduct(term_value, sigma, matrix)
+macro isSummandFamily(f, s, matrix) = mat_determinant.isSummandFamily(f, s, matrix)
+macro isALeibnizSum(s, matrix, sum_value) = mat_determinant.isALeibnizSum(s, matrix, sum_value)
+macro isSignedProduct(term_value, sigma, matrix, term_map) =
+  mat_determinant.isSignedProduct(term_value, sigma, matrix, term_map)
+macro isReadAt(matrix, sigma, x, read_value) =
+  mat_determinant.isReadAt(matrix, sigma, x, read_value)
+macro isDiagonal(f, matrix) = mat.isDiagonal(f, matrix)
+
+fact numeralInjective = set.numeralInjective
+fact numeralInSegment = set.numeralInSegment
+fact segmentMember = set.segmentMember
+fact differenceMember = set.differenceMember
+fact singletonMember = set.singletonMember
+fact aFiniteRingSumSplitsOffAnyMember = sums.aFiniteRingSumSplitsOffAnyMember
+fact aRingSumOfZeroValuesIsZero = sums.aRingSumOfZeroValuesIsZero
+fact mulZeroRight = commutative.mulZeroRight
+fact negZero = commutative.negZero
+fact addZeroLeft = commutative.addZeroLeft
+fact identityApply = homogeneous.theIdentityAppliesAsItself
+fact selfMapExtensionality = homogeneous.selfMapExtensionality
+fact identityPermutesTheSegment = dihedral.identityPermutesTheSegment
+fact identityIsEven = alternating.identityIsEven
+fact aTermMapExists = mat_determinant.aTermMapExists
+fact aPermutationOfTheSegmentHasAParity = mat_determinant.aPermutationOfTheSegmentHasAParity
+fact aSummandFamilyExists = mat_determinant.aSummandFamilyExists
+fact theRingProductFollowsTheFactorOnTheSet = mat_determinant.theRingProductFollowsTheFactorOnTheSet
+fact anIdentityMatrixIsSquareOfItsOrder = mat.anIdentityMatrixIsSquareOfItsOrder
+fact theDiagonalEntriesOfTheIdentityAreOne = mat.theDiagonalEntriesOfTheIdentityAreOne
+fact theOffDiagonalEntriesOfTheIdentityAreZero = mat.theOffDiagonalEntriesOfTheIdentityAreZero
+fact aDiagonalFamilyExists = mat.aDiagonalFamilyExists
+fact aSegmentIsFinite = mat_determinant.aSegmentIsFinite
+fact aLeibnizSumFollowsItsDefinition = mat_determinant.aLeibnizSumFollowsItsDefinition
+fact theDeterminantIsTheLeibnizSumAlongAnyListing = value.theDeterminantIsTheLeibnizSumAlongAnyListing
+fact symmetricGroupHasFactorialManyElements = count.symmetricGroupHasFactorialManyElements
+
+// What this file proves:
+
+intheory theDeterminantOfADiagonalMatrixIsTheProductOfItsDiagonal
+intheory theDeterminantOfTheIdentityMatrixIsOne
+
+// A square matrix is diagonal when every entry off the diagonal is zero.
+
+macro isADiagonalMatrix(matrix) =
+  (rows(matrix) = cols(matrix) and
+   (forall i: Nat; forall j: Nat;
+      lessThan(i, rows(matrix)) ->
+      lessThan(j, cols(matrix)) ->
+      i != j ->
+      entry(matrix, i, j) = ZERO_RING))
+
+// A finite product is the product over the rest times the value at any member.
+lemma aFiniteRingProductSplitsOffAnyMember:
+  forall FactorSet: Set; forall f: RingMap; forall a: Element;
+    isFinite(FactorSet) ->
+    member(a, FactorSet) ->
+    (isFinite(difference(FactorSet, singleton(a))) and
+     setProduct(FactorSet, f) =
+       mulRing(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a)))
+proof
+  @conclusion |
+    forall FactorSet: Set; forall f: RingMap; forall a: Element;
+      isFinite(FactorSet) ->
+      member(a, FactorSet) ->
+      (isFinite(difference(FactorSet, singleton(a))) and
+       setProduct(FactorSet, f) =
+         mulRing(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a)))
+    [using model(ring.RingMapHasSetProducts) monoid.aFiniteSumSplitsOffAnyMember]
+qed
+
+// A permutation of n letters other than the identity moves one of the letters.
+lemma aPermutationOtherThanTheIdentityMovesALetter:
+  forall sigma: Fn; forall n: Nat;
+    permutesTheSegment(sigma, n) ->
+    sigma != IDENTITY_FN ->
+    exists i: Nat; lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)
+proof
+  @generalize-sigma |
+    fix sigma: Fn {
+      @generalize-n |
+        fix n: Nat {
+          @given-sigma-permutes-the-segment |
+            assume permutesTheSegment(sigma, n) {
+              @sigma-permutes-the-segment |
+                permutesTheSegment(sigma, n)
+                [by hypothesis given-sigma-permutes-the-segment]
+              @sigma-fixes-the-outside |
+                forall x: Element; (not member(x, segment(n))) -> apply(sigma, x) = x
+                [using tautology sigma-permutes-the-segment]
+              @given-sigma-is-not-the-identity |
+                assume sigma != IDENTITY_FN {
+                  @sigma-is-not-the-identity |
+                    sigma != IDENTITY_FN
+                    [by hypothesis given-sigma-is-not-the-identity]
+                  @given-nothing-is-moved |
+                    assume (not (exists i: Nat;
+                          lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i))) {
+                      @nothing-is-moved |
+                        not (exists i: Nat;
+                           lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i))
+                        [by hypothesis given-nothing-is-moved]
+                      @no-letter-below-n-is-moved |
+                        forall i: Nat;
+                          not (lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i))
+                        [using quantifier_negation nothing-is-moved]
+                      @generalize-x |
+                        fix x: Element {
+                          @given-x-is-in-the-segment |
+                            assume member(x, segment(n)) {
+                              @x-is-in-the-segment |
+                                member(x, segment(n))
+                                [by hypothesis given-x-is-in-the-segment]
+                              @x-is-numbered |
+                                member(x, segment(n)) iff
+                                (exists k: Nat; lessThan(k, n) and x = numeral(k))
+                                [using specialize segmentMember(n, x)]
+                              @a-number-of-x-exists |
+                                exists k: Nat; lessThan(k, n) and x = numeral(k)
+                                [using tautology x-is-numbered x-is-in-the-segment]
+                              @with-number-k |
+                                unpack k: Nat from a-number-of-x-exists {
+                                  @k-numbers-x |
+                                    lessThan(k, n) and x = numeral(k)
+                                    [by hypothesis with-number-k]
+                                  @k-is-below-n |
+                                    lessThan(k, n)
+                                    [by and_lhs k-numbers-x]
+                                  @x-is-the-numeral-of-k |
+                                    x = numeral(k)
+                                    [by and_rhs k-numbers-x]
+                                  @k-is-not-moved |
+                                    not (lessThan(k, n) and apply(sigma, numeral(k)) != numeral(k))
+                                    [by apply_at(k) no-letter-below-n-is-moved]
+                                  @sigma-fixes-the-numeral-of-k |
+                                    apply(sigma, numeral(k)) = numeral(k)
+                                    [using tautology k-is-not-moved k-is-below-n]
+                                  @conclusion-sigma-fixes-x |
+                                    apply(sigma, x) = x
+                                    [by rewrite x-is-the-numeral-of-k sigma-fixes-the-numeral-of-k]
+                                }
+                              @conclusion-sigma-fixes-x-in-the-segment |
+                                apply(sigma, x) = x
+                                [by unpacked with-number-k]
+                            }
+                          @x-is-in-the-segment-implies-sigma-fixes-x |
+                            member(x, segment(n)) -> apply(sigma, x) = x
+                            [by discharge given-x-is-in-the-segment]
+                          @sigma-fixes-x-outside |
+                            (not member(x, segment(n))) -> apply(sigma, x) = x
+                            [by apply_at(x) sigma-fixes-the-outside]
+                          @sigma-fixes-x |
+                            apply(sigma, x) = x
+                            [using tautology x-is-in-the-segment-implies-sigma-fixes-x
+                              sigma-fixes-x-outside]
+                          @the-identity-fixes-x |
+                            apply(IDENTITY_FN, x) = x
+                            [using specialize identityApply(x)]
+                          @conclusion-sigma-and-the-identity-agree-at-x |
+                            apply(sigma, x) = apply(IDENTITY_FN, x)
+                            [by rewrite the-identity-fixes-x sigma-fixes-x]
+                        }
+                      @discharge-x |
+                        forall x: Element; apply(sigma, x) = apply(IDENTITY_FN, x)
+                        [by generalize generalize-x]
+                      @conclusion-sigma-is-the-identity |
+                        sigma = IDENTITY_FN
+                        [using specialize selfMapExtensionality(sigma, IDENTITY_FN) discharge-x]
+                    }
+                  @something-is-moved |
+                    not (not (exists i: Nat;
+                        lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)))
+                    [by contradiction given-nothing-is-moved conclusion-sigma-is-the-identity
+                      sigma-is-not-the-identity]
+                  @conclusion-a-letter-is-moved |
+                    exists i: Nat; lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)
+                    [by double_negation something-is-moved]
+                }
+              @sigma-is-not-the-identity-implies-a-letter-is-moved |
+                sigma != IDENTITY_FN ->
+                exists i: Nat; lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)
+                [by discharge given-sigma-is-not-the-identity]
+            }
+          @sigma-permutes-the-segment-implies-the-conclusion |
+            permutesTheSegment(sigma, n) ->
+            sigma != IDENTITY_FN ->
+            exists i: Nat; lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)
+            [by discharge given-sigma-permutes-the-segment]
+        }
+      @discharge-n |
+        forall n: Nat;
+          permutesTheSegment(sigma, n) ->
+          sigma != IDENTITY_FN ->
+          exists i: Nat; lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall sigma: Fn; forall n: Nat;
+      permutesTheSegment(sigma, n) ->
+      sigma != IDENTITY_FN ->
+      exists i: Nat; lessThan(i, n) and apply(sigma, numeral(i)) != numeral(i)
+    [by generalize generalize-sigma]
+qed
+
+// The entry a permutation reads at a numbered row of a matrix with zero off-diagonal entries is
+// zero when the permutation moves that row.
+lemma aMovedRowReadsAZero:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall i: Nat;
+    isADiagonalMatrix(matrix) ->
+    lessThan(i, rows(matrix)) ->
+    isTermMap(term_map, sigma, matrix) ->
+    apply(sigma, numeral(i)) != numeral(i) ->
+    valueAt(term_map, numeral(i)) = ZERO_RING
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-i |
+                fix i: Nat {
+                  @given-the-matrix-is-diagonal |
+                    assume isADiagonalMatrix(matrix) {
+                      @the-matrix-is-diagonal |
+                        isADiagonalMatrix(matrix)
+                        [by hypothesis given-the-matrix-is-diagonal]
+                      @the-off-diagonal-entries-are-zero |
+                        forall any_row: Nat; forall any_column: Nat;
+                          lessThan(any_row, rows(matrix)) ->
+                          lessThan(any_column, cols(matrix)) ->
+                          any_row != any_column ->
+                          entry(matrix, any_row, any_column) = ZERO_RING
+                        [by and_rhs the-matrix-is-diagonal]
+                      @given-i-is-a-row |
+                        assume lessThan(i, rows(matrix)) {
+                          @i-is-a-row |
+                            lessThan(i, rows(matrix))
+                            [by hypothesis given-i-is-a-row]
+                          @given-term-map-reads-sigma |
+                            assume isTermMap(term_map, sigma, matrix) {
+                              @term-map-reads-sigma |
+                                isTermMap(term_map, sigma, matrix)
+                                [by hypothesis given-term-map-reads-sigma]
+                              @given-sigma-moves-i |
+                                assume apply(sigma, numeral(i)) != numeral(i) {
+                                  @sigma-moves-i |
+                                    apply(sigma, numeral(i)) != numeral(i)
+                                    [by hypothesis given-sigma-moves-i]
+                                  @the-numeral-is-in-the-segment |
+                                    member(numeral(i), segment(rows(matrix))) iff
+                                    lessThan(i, rows(matrix))
+                                    [using specialize numeralInSegment(rows(matrix), i)]
+                                  @the-numeral-is-a-member |
+                                    member(numeral(i), segment(rows(matrix)))
+                                    [using tautology the-numeral-is-in-the-segment i-is-a-row]
+                                  @the-term-map-at-every-row |
+                                    forall x: Element;
+                                      member(x, segment(rows(matrix))) ->
+                                      isReadAt(matrix, sigma, x, valueAt(term_map, x))
+                                    [using tautology term-map-reads-sigma]
+                                  @the-term-map-at-the-numeral |
+                                    member(numeral(i), segment(rows(matrix))) ->
+                                    isReadAt(matrix, sigma, numeral(i),
+                                      valueAt(term_map, numeral(i)))
+                                    [by apply_at(numeral(i)) the-term-map-at-every-row]
+                                  @the-reading-exists |
+                                    isReadAt(matrix, sigma, numeral(i),
+                                      valueAt(term_map, numeral(i)))
+                                    [by modus_ponens the-term-map-at-the-numeral
+                                      the-numeral-is-a-member]
+                                  @with-reading-row-j |
+                                    unpack j: Nat from the-reading-exists {
+                                      @the-reading-at-row-j-exists |
+                                        exists k: Nat;
+                                          (((lessThan(j, rows(matrix)) and
+                                             lessThan(k, cols(matrix))) and
+                                            (numeral(i) = numeral(j) and
+                                             apply(sigma, numeral(i)) = numeral(k))) and
+                                           valueAt(term_map, numeral(i)) = entry(matrix, j, k))
+                                        [by hypothesis with-reading-row-j]
+                                      @with-reading-column-k |
+                                        unpack k: Nat from the-reading-at-row-j-exists {
+                                          @the-reading |
+                                            (((lessThan(j, rows(matrix)) and
+                                               lessThan(k, cols(matrix))) and
+                                              (numeral(i) = numeral(j) and
+                                               apply(sigma, numeral(i)) = numeral(k))) and
+                                             valueAt(term_map, numeral(i)) = entry(matrix, j, k))
+                                            [by hypothesis with-reading-column-k]
+                                          @the-cells |
+                                            (lessThan(j, rows(matrix)) and
+                                             lessThan(k, cols(matrix))) and
+                                            (numeral(i) = numeral(j) and
+                                             apply(sigma, numeral(i)) = numeral(k))
+                                            [by and_lhs the-reading]
+                                          @the-bounds |
+                                            lessThan(j, rows(matrix)) and lessThan(k, cols(matrix))
+                                            [by and_lhs the-cells]
+                                          @j-is-a-row |
+                                            lessThan(j, rows(matrix))
+                                            [by and_lhs the-bounds]
+                                          @k-is-a-column |
+                                            lessThan(k, cols(matrix))
+                                            [by and_rhs the-bounds]
+                                          @the-numerals |
+                                            numeral(i) = numeral(j) and
+                                            apply(sigma, numeral(i)) = numeral(k)
+                                            [by and_rhs the-cells]
+                                          @i-numbers-j |
+                                            numeral(i) = numeral(j)
+                                            [by and_lhs the-numerals]
+                                          @sigma-sends-i-to-k |
+                                            apply(sigma, numeral(i)) = numeral(k)
+                                            [by and_rhs the-numerals]
+                                          @the-read-value |
+                                            valueAt(term_map, numeral(i)) = entry(matrix, j, k)
+                                            [by and_rhs the-reading]
+                                          @given-j-is-k |
+                                            assume j = k {
+                                              @j-is-k |
+                                                j = k
+                                                [by hypothesis given-j-is-k]
+                                              @i-numbers-k |
+                                                numeral(i) = numeral(k)
+                                                [by rewrite j-is-k i-numbers-j]
+                                              @i-numbers-k-flipped |
+                                                numeral(k) = numeral(i)
+                                                [by symmetry i-numbers-k]
+                                              @conclusion-sigma-fixes-i |
+                                                apply(sigma, numeral(i)) = numeral(i)
+                                                [by rewrite i-numbers-k-flipped sigma-sends-i-to-k]
+                                            }
+                                          @j-is-not-k |
+                                            not (j = k)
+                                            [by contradiction given-j-is-k conclusion-sigma-fixes-i
+                                              sigma-moves-i]
+                                          @the-off-diagonal-entry-at-j-k |
+                                            lessThan(j, rows(matrix)) ->
+                                            lessThan(k, cols(matrix)) ->
+                                            j != k ->
+                                            entry(matrix, j, k) = ZERO_RING
+                                            [by apply_at(j, k) the-off-diagonal-entries-are-zero]
+                                          @the-entry-is-zero |
+                                            entry(matrix, j, k) = ZERO_RING
+                                            [using tautology the-off-diagonal-entry-at-j-k j-is-a-row
+                                              k-is-a-column j-is-not-k]
+                                          @conclusion-the-read-value-is-zero |
+                                            valueAt(term_map, numeral(i)) = ZERO_RING
+                                            [using chain the-read-value the-entry-is-zero]
+                                        }
+                                      @conclusion-the-read-value-is-zero-at-column-k |
+                                        valueAt(term_map, numeral(i)) = ZERO_RING
+                                        [by unpacked with-reading-column-k]
+                                    }
+                                  @conclusion-the-read-value-is-zero-at-row-j |
+                                    valueAt(term_map, numeral(i)) = ZERO_RING
+                                    [by unpacked with-reading-row-j]
+                                }
+                              @sigma-moves-i-implies-the-value-is-zero |
+                                apply(sigma, numeral(i)) != numeral(i) ->
+                                valueAt(term_map, numeral(i)) = ZERO_RING
+                                [by discharge given-sigma-moves-i]
+                            }
+                          @term-map-reads-sigma-implies-the-value-is-zero |
+                            isTermMap(term_map, sigma, matrix) ->
+                            (apply(sigma, numeral(i)) != numeral(i) ->
+                             valueAt(term_map, numeral(i)) = ZERO_RING)
+                            [by discharge given-term-map-reads-sigma]
+                        }
+                      @i-is-a-row-implies-the-value-is-zero |
+                        lessThan(i, rows(matrix)) ->
+                        (isTermMap(term_map, sigma, matrix) ->
+                         (apply(sigma, numeral(i)) != numeral(i) ->
+                          valueAt(term_map, numeral(i)) = ZERO_RING))
+                        [by discharge given-i-is-a-row]
+                    }
+                  @the-matrix-is-diagonal-implies-the-value-is-zero |
+                    isADiagonalMatrix(matrix) ->
+                    (lessThan(i, rows(matrix)) ->
+                     (isTermMap(term_map, sigma, matrix) ->
+                      (apply(sigma, numeral(i)) != numeral(i) ->
+                       valueAt(term_map, numeral(i)) = ZERO_RING)))
+                    [by discharge given-the-matrix-is-diagonal]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  isADiagonalMatrix(matrix) ->
+                  (lessThan(i, rows(matrix)) ->
+                   (isTermMap(term_map, sigma, matrix) ->
+                    (apply(sigma, numeral(i)) != numeral(i) ->
+                     valueAt(term_map, numeral(i)) = ZERO_RING)))
+                [by generalize generalize-i]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall i: Nat;
+              isADiagonalMatrix(matrix) ->
+              (lessThan(i, rows(matrix)) ->
+               (isTermMap(term_map, sigma, matrix) ->
+                (apply(sigma, numeral(i)) != numeral(i) ->
+                 valueAt(term_map, numeral(i)) = ZERO_RING)))
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap; forall i: Nat;
+          isADiagonalMatrix(matrix) ->
+          (lessThan(i, rows(matrix)) ->
+           (isTermMap(term_map, sigma, matrix) ->
+            (apply(sigma, numeral(i)) != numeral(i) -> valueAt(term_map, numeral(i)) = ZERO_RING)))
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall i: Nat;
+      isADiagonalMatrix(matrix) ->
+      lessThan(i, rows(matrix)) ->
+      isTermMap(term_map, sigma, matrix) ->
+      apply(sigma, numeral(i)) != numeral(i) ->
+      valueAt(term_map, numeral(i)) = ZERO_RING
+    [by generalize generalize-matrix]
+qed
+
+// A product with a zero factor is zero.
+lemma aProductWithAZeroFactorIsZero:
+  forall FactorSet: Set; forall f: RingMap; forall a: Element;
+    ((isFinite(FactorSet) and member(a, FactorSet)) and valueAt(f, a) = ZERO_RING) ->
+    setProduct(FactorSet, f) = ZERO_RING
+proof
+  @generalize-factor-set |
+    fix FactorSet: Set {
+      @generalize-f |
+        fix f: RingMap {
+          @generalize-a |
+            fix a: Element {
+              @given-a-zero-factor |
+                assume ((isFinite(FactorSet) and member(a, FactorSet)) and
+                   valueAt(f, a) = ZERO_RING) {
+                  @a-zero-factor |
+                    (isFinite(FactorSet) and member(a, FactorSet)) and valueAt(f, a) = ZERO_RING
+                    [by hypothesis given-a-zero-factor]
+                  @factor-set-is-finite-and-a-is-a-member |
+                    isFinite(FactorSet) and member(a, FactorSet)
+                    [by and_lhs a-zero-factor]
+                  @factor-set-is-finite |
+                    isFinite(FactorSet)
+                    [by and_lhs factor-set-is-finite-and-a-is-a-member]
+                  @a-is-a-member |
+                    member(a, FactorSet)
+                    [by and_rhs factor-set-is-finite-and-a-is-a-member]
+                  @the-value-is-zero |
+                    valueAt(f, a) = ZERO_RING
+                    [by and_rhs a-zero-factor]
+                  @the-split-law |
+                    forall AnySet: Set; forall any_family: RingMap; forall any_element: Element;
+                      isFinite(AnySet) ->
+                      member(any_element, AnySet) ->
+                      (isFinite(difference(AnySet, singleton(any_element))) and
+                       setProduct(AnySet, any_family) =
+                         mulRing(setProduct(difference(AnySet, singleton(any_element)), any_family),
+                           valueAt(any_family, any_element)))
+                    [by cite aFiniteRingProductSplitsOffAnyMember]
+                  @the-split-at-a |
+                    isFinite(FactorSet) ->
+                    member(a, FactorSet) ->
+                    (isFinite(difference(FactorSet, singleton(a))) and
+                     setProduct(FactorSet, f) =
+                       mulRing(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a)))
+                    [by apply_at(FactorSet, f, a) the-split-law]
+                  @the-split-holds |
+                    isFinite(difference(FactorSet, singleton(a))) and
+                    setProduct(FactorSet, f) =
+                      mulRing(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a))
+                    [using tautology the-split-at-a factor-set-is-finite a-is-a-member]
+                  @the-product-splits |
+                    setProduct(FactorSet, f) =
+                      mulRing(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a))
+                    [by and_rhs the-split-holds]
+                  @the-product-times-zero |
+                    setProduct(FactorSet, f) =
+                      mulRing(setProduct(difference(FactorSet, singleton(a)), f), ZERO_RING)
+                    [by rewrite the-value-is-zero the-product-splits]
+                  @the-zero-law |
+                    forall b: Scalar; mulRing(b, ZERO_RING) = ZERO_RING
+                    [by cite mulZeroRight]
+                  @the-zero-law-at-the-rest |
+                    mulRing(setProduct(difference(FactorSet, singleton(a)), f), ZERO_RING) =
+                      ZERO_RING
+                    [by apply_at(setProduct(difference(FactorSet, singleton(a)), f)) the-zero-law]
+                  @conclusion-the-product-is-zero |
+                    setProduct(FactorSet, f) = ZERO_RING
+                    [by rewrite the-zero-law-at-the-rest the-product-times-zero]
+                }
+              @a-zero-factor-implies-the-product-is-zero |
+                ((isFinite(FactorSet) and member(a, FactorSet)) and valueAt(f, a) = ZERO_RING) ->
+                setProduct(FactorSet, f) = ZERO_RING
+                [by discharge given-a-zero-factor]
+            }
+          @discharge-a |
+            forall a: Element;
+              ((isFinite(FactorSet) and member(a, FactorSet)) and valueAt(f, a) = ZERO_RING) ->
+              setProduct(FactorSet, f) = ZERO_RING
+            [by generalize generalize-a]
+        }
+      @discharge-f |
+        forall f: RingMap; forall a: Element;
+          ((isFinite(FactorSet) and member(a, FactorSet)) and valueAt(f, a) = ZERO_RING) ->
+          setProduct(FactorSet, f) = ZERO_RING
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall FactorSet: Set; forall f: RingMap; forall a: Element;
+      ((isFinite(FactorSet) and member(a, FactorSet)) and valueAt(f, a) = ZERO_RING) ->
+      setProduct(FactorSet, f) = ZERO_RING
+    [by generalize generalize-factor-set]
+qed
+
+// The signed product of a permutation that moves a row of a diagonal matrix is zero: the entry it
+// reads at that row is off the diagonal.
+lemma theSignedProductOfAMovingPermutationIsZero:
+  forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+    (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+      sigma != IDENTITY_FN) and
+     isTheSignedProduct(term_value, sigma, matrix)) ->
+    term_value = ZERO_RING
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-value |
+            fix term_value: Scalar {
+              @the-rows-are-finite |
+                isFinite(segment(rows(matrix)))
+                [using specialize aSegmentIsFinite(rows(matrix))]
+              @given-the-gathered-facts |
+                assume (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                    sigma != IDENTITY_FN) and
+                   isTheSignedProduct(term_value, sigma, matrix)) {
+                  @the-gathered-facts |
+                    (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                      sigma != IDENTITY_FN) and
+                     isTheSignedProduct(term_value, sigma, matrix))
+                    [by hypothesis given-the-gathered-facts]
+                  @the-first-three-facts |
+                    ((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                     sigma != IDENTITY_FN)
+                    [by and_lhs the-gathered-facts]
+                  @the-first-two-facts |
+                    isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))
+                    [by and_lhs the-first-three-facts]
+                  @the-matrix-is-diagonal |
+                    isADiagonalMatrix(matrix)
+                    [by and_lhs the-first-two-facts]
+                  @sigma-permutes-the-rows |
+                    permutesTheSegment(sigma, rows(matrix))
+                    [by and_rhs the-first-two-facts]
+                  @sigma-is-not-the-identity |
+                    sigma != IDENTITY_FN
+                    [by and_rhs the-first-three-facts]
+                  @the-signed-product |
+                    isTheSignedProduct(term_value, sigma, matrix)
+                    [by and_rhs the-gathered-facts]
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by and_lhs the-matrix-is-diagonal]
+                  @a-term-map-exists |
+                    exists term_map: RingMap; isTermMap(term_map, sigma, matrix)
+                    [using specialize aTermMapExists(matrix, sigma) the-matrix-is-square
+                      sigma-permutes-the-rows]
+                  @with-reading-term-map |
+                    unpack term_map: RingMap from a-term-map-exists {
+                      @term-map-reads-sigma |
+                        isTermMap(term_map, sigma, matrix)
+                        [by hypothesis with-reading-term-map]
+                      @the-signed-product-at-the-term-map |
+                        isTermMap(term_map, sigma, matrix) ->
+                        isSignedProduct(term_value, sigma, matrix, term_map)
+                        [by apply_at(term_map) the-signed-product]
+                      @the-value-is-signed |
+                        isSignedProduct(term_value, sigma, matrix, term_map)
+                        [by modus_ponens the-signed-product-at-the-term-map term-map-reads-sigma]
+                      @a-moved-row-exists |
+                        exists i: Nat;
+                          lessThan(i, rows(matrix)) and apply(sigma, numeral(i)) != numeral(i)
+                        [using specialize aPermutationOtherThanTheIdentityMovesALetter(sigma,
+                          rows(matrix)) sigma-permutes-the-rows sigma-is-not-the-identity]
+                      @with-moved-row-i |
+                        unpack i: Nat from a-moved-row-exists {
+                          @the-moved-row |
+                            lessThan(i, rows(matrix)) and apply(sigma, numeral(i)) != numeral(i)
+                            [by hypothesis with-moved-row-i]
+                          @i-is-a-row |
+                            lessThan(i, rows(matrix))
+                            [by and_lhs the-moved-row]
+                          @sigma-moves-i |
+                            apply(sigma, numeral(i)) != numeral(i)
+                            [by and_rhs the-moved-row]
+                          @the-value-at-i-is-zero |
+                            valueAt(term_map, numeral(i)) = ZERO_RING
+                            [using specialize aMovedRowReadsAZero(matrix, sigma, term_map, i)
+                              the-matrix-is-diagonal i-is-a-row term-map-reads-sigma sigma-moves-i]
+                          @the-numeral-is-in-the-segment |
+                            member(numeral(i), segment(rows(matrix))) iff lessThan(i, rows(matrix))
+                            [using specialize numeralInSegment(rows(matrix), i)]
+                          @the-numeral-is-a-member |
+                            member(numeral(i), segment(rows(matrix)))
+                            [using tautology the-numeral-is-in-the-segment i-is-a-row]
+                          @the-rows-are-finite-and-i-is-in-them |
+                            isFinite(segment(rows(matrix))) and
+                            member(numeral(i), segment(rows(matrix)))
+                            [by both the-rows-are-finite the-numeral-is-a-member]
+                          @a-zero-factor |
+                            (isFinite(segment(rows(matrix))) and
+                             member(numeral(i), segment(rows(matrix)))) and
+                            valueAt(term_map, numeral(i)) = ZERO_RING
+                            [by both the-rows-are-finite-and-i-is-in-them the-value-at-i-is-zero]
+                          @the-zero-factor-law |
+                            forall A: Set; forall f: RingMap; forall a: Element;
+                              ((isFinite(A) and member(a, A)) and valueAt(f, a) = ZERO_RING) ->
+                              setProduct(A, f) = ZERO_RING
+                            [by cite aProductWithAZeroFactorIsZero]
+                          @the-zero-factor-at-i |
+                            ((isFinite(segment(rows(matrix))) and
+                              member(numeral(i), segment(rows(matrix)))) and
+                             valueAt(term_map, numeral(i)) = ZERO_RING) ->
+                            setProduct(segment(rows(matrix)), term_map) = ZERO_RING
+                            [by apply_at(segment(rows(matrix)), term_map, numeral(i))
+                              the-zero-factor-law]
+                          @the-product-is-zero |
+                            setProduct(segment(rows(matrix)), term_map) = ZERO_RING
+                            [by modus_ponens the-zero-factor-at-i a-zero-factor]
+                          @the-parity-law |
+                            forall any_permutation: Fn; forall n: Nat;
+                              permutesTheSegment(any_permutation, n) ->
+                              (isEvenPerm(any_permutation) or isOddPerm(any_permutation))
+                            [by cite aPermutationOfTheSegmentHasAParity]
+                          @the-parity-at-sigma |
+                            permutesTheSegment(sigma, rows(matrix)) ->
+                            (isEvenPerm(sigma) or isOddPerm(sigma))
+                            [by apply_at(sigma, rows(matrix)) the-parity-law]
+                          @sigma-has-a-parity |
+                            isEvenPerm(sigma) or isOddPerm(sigma)
+                            [by modus_ponens the-parity-at-sigma sigma-permutes-the-rows]
+                          @the-value-if-even |
+                            isEvenPerm(sigma) ->
+                            (term_value = setProduct(segment(rows(matrix)), term_map))
+                            [using tautology the-value-is-signed]
+                          @the-value-if-odd |
+                            isOddPerm(sigma) ->
+                            (term_value = neg(setProduct(segment(rows(matrix)), term_map)))
+                            [using tautology the-value-is-signed]
+                          @when-even |
+                            assume isEvenPerm(sigma) {
+                              @sigma-is-even |
+                                isEvenPerm(sigma)
+                                [by hypothesis when-even]
+                              @the-value-is-the-product |
+                                term_value = setProduct(segment(rows(matrix)), term_map)
+                                [by modus_ponens the-value-if-even sigma-is-even]
+                              @conclusion-the-value-is-zero-when-even |
+                                term_value = ZERO_RING
+                                [using chain the-value-is-the-product the-product-is-zero]
+                            }
+                          @when-odd |
+                            assume isOddPerm(sigma) {
+                              @sigma-is-odd |
+                                isOddPerm(sigma)
+                                [by hypothesis when-odd]
+                              @the-value-is-the-negated-product |
+                                term_value = neg(setProduct(segment(rows(matrix)), term_map))
+                                [by modus_ponens the-value-if-odd sigma-is-odd]
+                              @the-value-is-the-negated-zero |
+                                term_value = neg(ZERO_RING)
+                                [by rewrite the-product-is-zero the-value-is-the-negated-product]
+                              @negated-zero-is-zero |
+                                neg(ZERO_RING) = ZERO_RING
+                                [by cite negZero]
+                              @conclusion-the-value-is-zero-when-odd |
+                                term_value = ZERO_RING
+                                [using chain the-value-is-the-negated-zero negated-zero-is-zero]
+                            }
+                          @conclusion-the-value-is-zero-at-row-i |
+                            term_value = ZERO_RING
+                            [by common_conclusion sigma-has-a-parity when-even when-odd]
+                        }
+                      @conclusion-the-value-is-zero-at-the-term-map |
+                        term_value = ZERO_RING
+                        [by unpacked with-moved-row-i]
+                    }
+                  @conclusion-the-value-is-zero |
+                    term_value = ZERO_RING
+                    [by unpacked with-reading-term-map]
+                }
+              @the-gathered-facts-implies-the-value-is-zero |
+                (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                  sigma != IDENTITY_FN) and
+                 isTheSignedProduct(term_value, sigma, matrix)) ->
+                term_value = ZERO_RING
+                [by discharge given-the-gathered-facts]
+            }
+          @discharge-term-value |
+            forall term_value: Scalar;
+              (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                sigma != IDENTITY_FN) and
+               isTheSignedProduct(term_value, sigma, matrix)) ->
+              term_value = ZERO_RING
+            [by generalize generalize-term-value]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_value: Scalar;
+          (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+            sigma != IDENTITY_FN) and
+           isTheSignedProduct(term_value, sigma, matrix)) ->
+          term_value = ZERO_RING
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+      (((isADiagonalMatrix(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+        sigma != IDENTITY_FN) and
+       isTheSignedProduct(term_value, sigma, matrix)) ->
+      term_value = ZERO_RING
+    [by generalize generalize-matrix]
+qed
+
+// The identity permutation reads the diagonal entries: at a numbered row a term map of the identity
+// holds the diagonal entry of that row.
+lemma theIdentityPermutationReadsTheDiagonal:
+  forall matrix: Mat; forall f: RingMap; forall term_map: RingMap; forall x: Element;
+    isDiagonal(f, matrix) ->
+    isTermMap(term_map, IDENTITY_FN, matrix) ->
+    member(x, segment(rows(matrix))) ->
+    valueAt(term_map, x) = valueAt(f, x)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-f |
+        fix f: RingMap {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-x |
+                fix x: Element {
+                  @given-f-is-diagonal |
+                    assume isDiagonal(f, matrix) {
+                      @f-is-diagonal |
+                        isDiagonal(f, matrix)
+                        [by hypothesis given-f-is-diagonal]
+                      @given-term-map-reads-the-identity |
+                        assume isTermMap(term_map, IDENTITY_FN, matrix) {
+                          @term-map-reads-the-identity |
+                            isTermMap(term_map, IDENTITY_FN, matrix)
+                            [by hypothesis given-term-map-reads-the-identity]
+                          @given-x-is-a-row |
+                            assume member(x, segment(rows(matrix))) {
+                              @x-is-a-row |
+                                member(x, segment(rows(matrix)))
+                                [by hypothesis given-x-is-a-row]
+                              @the-term-map-at-every-row |
+                                forall y: Element;
+                                  member(y, segment(rows(matrix))) ->
+                                  isReadAt(matrix, IDENTITY_FN, y, valueAt(term_map, y))
+                                [using tautology term-map-reads-the-identity]
+                              @the-term-map-at-x |
+                                member(x, segment(rows(matrix))) ->
+                                isReadAt(matrix, IDENTITY_FN, x, valueAt(term_map, x))
+                                [by apply_at(x) the-term-map-at-every-row]
+                              @the-reading-exists |
+                                isReadAt(matrix, IDENTITY_FN, x, valueAt(term_map, x))
+                                [by modus_ponens the-term-map-at-x x-is-a-row]
+                              @the-diagonal-at-every-row |
+                                forall y: Element;
+                                  member(y, segment(rows(matrix))) ->
+                                  trace.diagonalAt(matrix, y, valueAt(f, y))
+                                [using tautology f-is-diagonal]
+                              @the-diagonal-at-x |
+                                member(x, segment(rows(matrix))) ->
+                                trace.diagonalAt(matrix, x, valueAt(f, x))
+                                [by apply_at(x) the-diagonal-at-every-row]
+                              @the-diagonal-exists |
+                                trace.diagonalAt(matrix, x, valueAt(f, x))
+                                [by modus_ponens the-diagonal-at-x x-is-a-row]
+                              @with-reading-row-j |
+                                unpack j: Nat from the-reading-exists {
+                                  @the-reading-at-row-j-exists |
+                                    exists k: Nat;
+                                      (((lessThan(j, rows(matrix)) and
+                                         lessThan(k, cols(matrix))) and
+                                        (x = numeral(j) and apply(IDENTITY_FN, x) = numeral(k))) and
+                                       valueAt(term_map, x) = entry(matrix, j, k))
+                                    [by hypothesis with-reading-row-j]
+                                  @with-reading-column-k |
+                                    unpack k: Nat from the-reading-at-row-j-exists {
+                                      @the-reading |
+                                        (((lessThan(j, rows(matrix)) and
+                                           lessThan(k, cols(matrix))) and
+                                          (x = numeral(j) and apply(IDENTITY_FN, x) = numeral(k))) and
+                                         valueAt(term_map, x) = entry(matrix, j, k))
+                                        [by hypothesis with-reading-column-k]
+                                      @the-cells |
+                                        (lessThan(j, rows(matrix)) and
+                                         lessThan(k, cols(matrix))) and
+                                        (x = numeral(j) and apply(IDENTITY_FN, x) = numeral(k))
+                                        [by and_lhs the-reading]
+                                      @the-bounds |
+                                        lessThan(j, rows(matrix)) and lessThan(k, cols(matrix))
+                                        [by and_lhs the-cells]
+                                      @j-is-a-row |
+                                        lessThan(j, rows(matrix))
+                                        [by and_lhs the-bounds]
+                                      @the-numerals |
+                                        x = numeral(j) and apply(IDENTITY_FN, x) = numeral(k)
+                                        [by and_rhs the-cells]
+                                      @x-numbers-j |
+                                        x = numeral(j)
+                                        [by and_lhs the-numerals]
+                                      @the-identity-sends-x-to-k |
+                                        apply(IDENTITY_FN, x) = numeral(k)
+                                        [by and_rhs the-numerals]
+                                      @the-read-value |
+                                        valueAt(term_map, x) = entry(matrix, j, k)
+                                        [by and_rhs the-reading]
+                                      @the-identity-fixes-x |
+                                        apply(IDENTITY_FN, x) = x
+                                        [using specialize identityApply(x)]
+                                      @x-numbers-k |
+                                        x = numeral(k)
+                                        [by rewrite the-identity-fixes-x the-identity-sends-x-to-k]
+                                      @j-numbers-k |
+                                        numeral(j) = numeral(k)
+                                        [by rewrite x-numbers-j x-numbers-k]
+                                      @j-is-k |
+                                        j = k
+                                        [using specialize numeralInjective(j, k) j-numbers-k]
+                                      @j-is-k-flipped |
+                                        k = j
+                                        [by symmetry j-is-k]
+                                      @with-diagonal-row-m |
+                                        unpack m: Nat from the-diagonal-exists {
+                                          @the-diagonal-facts |
+                                            ((lessThan(m, rows(matrix)) and
+                                              lessThan(m, cols(matrix))) and
+                                             x = numeral(m)) and
+                                            valueAt(f, x) = entry(matrix, m, m)
+                                            [by hypothesis with-diagonal-row-m]
+                                          @the-diagonal-cells |
+                                            (lessThan(m, rows(matrix)) and
+                                             lessThan(m, cols(matrix))) and
+                                            x = numeral(m)
+                                            [by and_lhs the-diagonal-facts]
+                                          @the-diagonal-bounds |
+                                            lessThan(m, rows(matrix)) and lessThan(m, cols(matrix))
+                                            [by and_lhs the-diagonal-cells]
+                                          @m-is-a-column |
+                                            lessThan(m, cols(matrix))
+                                            [by and_rhs the-diagonal-bounds]
+                                          @x-numbers-m |
+                                            x = numeral(m)
+                                            [by and_rhs the-diagonal-cells]
+                                          @the-diagonal-value |
+                                            valueAt(f, x) = entry(matrix, m, m)
+                                            [by and_rhs the-diagonal-facts]
+                                          @m-numbers-j |
+                                            numeral(m) = numeral(j)
+                                            [by rewrite x-numbers-m x-numbers-j]
+                                          @m-is-j |
+                                            m = j
+                                            [using specialize numeralInjective(m, j) m-numbers-j]
+                                          @j-is-a-column |
+                                            lessThan(j, cols(matrix))
+                                            [by rewrite m-is-j m-is-a-column]
+                                          @j-is-a-row-and-a-column |
+                                            lessThan(j, rows(matrix)) and lessThan(j, cols(matrix))
+                                            [by both j-is-a-row j-is-a-column]
+                                          @the-read-value-at-j |
+                                            valueAt(term_map, x) = entry(matrix, j, j)
+                                            [by rewrite j-is-k-flipped the-read-value]
+                                          @the-diagonal-value-at-j |
+                                            valueAt(f, x) = entry(matrix, j, j)
+                                            [by rewrite m-is-j the-diagonal-value]
+                                          @the-diagonal-value-at-j-flipped |
+                                            entry(matrix, j, j) = valueAt(f, x)
+                                            [by symmetry the-diagonal-value-at-j]
+                                          @conclusion-the-values-agree |
+                                            valueAt(term_map, x) = valueAt(f, x)
+                                            [using chain the-read-value-at-j
+                                              the-diagonal-value-at-j-flipped]
+                                        }
+                                      @conclusion-the-values-agree-at-column-k |
+                                        valueAt(term_map, x) = valueAt(f, x)
+                                        [by unpacked with-diagonal-row-m]
+                                    }
+                                  @conclusion-the-values-agree-at-row-j |
+                                    valueAt(term_map, x) = valueAt(f, x)
+                                    [by unpacked with-reading-column-k]
+                                }
+                              @conclusion-the-values-agree-at-x |
+                                valueAt(term_map, x) = valueAt(f, x)
+                                [by unpacked with-reading-row-j]
+                            }
+                          @x-is-a-row-implies-the-values-agree |
+                            member(x, segment(rows(matrix))) ->
+                            (valueAt(term_map, x) = valueAt(f, x))
+                            [by discharge given-x-is-a-row]
+                        }
+                      @term-map-reads-the-identity-implies-the-values-agree |
+                        isTermMap(term_map, IDENTITY_FN, matrix) ->
+                        (member(x, segment(rows(matrix))) -> (valueAt(term_map, x) = valueAt(f, x)))
+                        [by discharge given-term-map-reads-the-identity]
+                    }
+                  @f-is-diagonal-implies-the-values-agree |
+                    isDiagonal(f, matrix) ->
+                    (isTermMap(term_map, IDENTITY_FN, matrix) ->
+                     (member(x, segment(rows(matrix))) -> (valueAt(term_map, x) = valueAt(f, x))))
+                    [by discharge given-f-is-diagonal]
+                }
+              @discharge-x |
+                forall x: Element;
+                  isDiagonal(f, matrix) ->
+                  (isTermMap(term_map, IDENTITY_FN, matrix) ->
+                   (member(x, segment(rows(matrix))) -> (valueAt(term_map, x) = valueAt(f, x))))
+                [by generalize generalize-x]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall x: Element;
+              isDiagonal(f, matrix) ->
+              (isTermMap(term_map, IDENTITY_FN, matrix) ->
+               (member(x, segment(rows(matrix))) -> (valueAt(term_map, x) = valueAt(f, x))))
+            [by generalize generalize-term-map]
+        }
+      @discharge-f |
+        forall f: RingMap; forall term_map: RingMap; forall x: Element;
+          isDiagonal(f, matrix) ->
+          (isTermMap(term_map, IDENTITY_FN, matrix) ->
+           (member(x, segment(rows(matrix))) -> (valueAt(term_map, x) = valueAt(f, x))))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall matrix: Mat; forall f: RingMap; forall term_map: RingMap; forall x: Element;
+      isDiagonal(f, matrix) ->
+      isTermMap(term_map, IDENTITY_FN, matrix) ->
+      member(x, segment(rows(matrix))) ->
+      valueAt(term_map, x) = valueAt(f, x)
+    [by generalize generalize-matrix]
+qed
+
+// The signed product of the identity permutation is the product of the diagonal entries.
+lemma theSignedProductOfTheIdentityIsTheProductOfTheDiagonal:
+  forall matrix: Mat; forall f: RingMap; forall term_value: Scalar;
+    rows(matrix) = cols(matrix) ->
+    isDiagonal(f, matrix) ->
+    isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+    term_value = setProduct(segment(rows(matrix)), f)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-rows-are-finite |
+        isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @generalize-f |
+        fix f: RingMap {
+          @generalize-term-value |
+            fix term_value: Scalar {
+              @given-the-matrix-is-square |
+                assume rows(matrix) = cols(matrix) {
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by hypothesis given-the-matrix-is-square]
+                  @given-f-is-diagonal |
+                    assume isDiagonal(f, matrix) {
+                      @f-is-diagonal |
+                        isDiagonal(f, matrix)
+                        [by hypothesis given-f-is-diagonal]
+                      @given-the-signed-product |
+                        assume isTheSignedProduct(term_value, IDENTITY_FN, matrix) {
+                          @the-signed-product |
+                            isTheSignedProduct(term_value, IDENTITY_FN, matrix)
+                            [by hypothesis given-the-signed-product]
+                          @the-identity-permutes-the-rows |
+                            permutesTheSegment(IDENTITY_FN, rows(matrix))
+                            [using specialize identityPermutesTheSegment(rows(matrix))]
+                          @a-term-map-exists |
+                            exists term_map: RingMap; isTermMap(term_map, IDENTITY_FN, matrix)
+                            [using specialize aTermMapExists(matrix, IDENTITY_FN)
+                              the-matrix-is-square the-identity-permutes-the-rows]
+                          @with-reading-term-map |
+                            unpack term_map: RingMap from a-term-map-exists {
+                              @term-map-reads-the-identity |
+                                isTermMap(term_map, IDENTITY_FN, matrix)
+                                [by hypothesis with-reading-term-map]
+                              @the-signed-product-at-the-term-map |
+                                isTermMap(term_map, IDENTITY_FN, matrix) ->
+                                isSignedProduct(term_value, IDENTITY_FN, matrix, term_map)
+                                [by apply_at(term_map) the-signed-product]
+                              @the-value-is-signed |
+                                isSignedProduct(term_value, IDENTITY_FN, matrix, term_map)
+                                [by modus_ponens the-signed-product-at-the-term-map
+                                  term-map-reads-the-identity]
+                              @the-value-if-even |
+                                isEvenPerm(IDENTITY_FN) ->
+                                (term_value = setProduct(segment(rows(matrix)), term_map))
+                                [using tautology the-value-is-signed]
+                              @the-identity-is-even |
+                                isEvenPerm(IDENTITY_FN)
+                                [by cite identityIsEven]
+                              @the-value-is-the-product-of-the-term-map |
+                                term_value = setProduct(segment(rows(matrix)), term_map)
+                                [by modus_ponens the-value-if-even the-identity-is-even]
+                              @generalize-a |
+                                fix a: Element {
+                                  @given-a-is-a-row |
+                                    assume member(a, segment(rows(matrix))) {
+                                      @a-is-a-row |
+                                        member(a, segment(rows(matrix)))
+                                        [by hypothesis given-a-is-a-row]
+                                      @conclusion-the-values-agree-at-a |
+                                        valueAt(term_map, a) = valueAt(f, a)
+                                        [using specialize theIdentityPermutationReadsTheDiagonal(
+                                          matrix, f, term_map, a) f-is-diagonal
+                                          term-map-reads-the-identity a-is-a-row]
+                                    }
+                                  @a-is-a-row-implies-the-values-agree |
+                                    member(a, segment(rows(matrix))) ->
+                                    (valueAt(term_map, a) = valueAt(f, a))
+                                    [by discharge given-a-is-a-row]
+                                }
+                              @discharge-a |
+                                forall a: Element;
+                                  member(a, segment(rows(matrix))) ->
+                                  (valueAt(term_map, a) = valueAt(f, a))
+                                [by generalize generalize-a]
+                              @the-products-agree |
+                                setProduct(segment(rows(matrix)), term_map) =
+                                  setProduct(segment(rows(matrix)), f)
+                                [using specialize theRingProductFollowsTheFactorOnTheSet(
+                                  segment(rows(matrix)), term_map, f) the-rows-are-finite
+                                  discharge-a]
+                              @conclusion-the-value-is-the-product-of-f |
+                                term_value = setProduct(segment(rows(matrix)), f)
+                                [using chain the-value-is-the-product-of-the-term-map
+                                  the-products-agree]
+                            }
+                          @conclusion-the-value-is-the-product |
+                            term_value = setProduct(segment(rows(matrix)), f)
+                            [by unpacked with-reading-term-map]
+                        }
+                      @the-signed-product-implies-the-value-is-the-product |
+                        isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+                        (term_value = setProduct(segment(rows(matrix)), f))
+                        [by discharge given-the-signed-product]
+                    }
+                  @f-is-diagonal-implies-the-value-is-the-product |
+                    isDiagonal(f, matrix) ->
+                    (isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+                     (term_value = setProduct(segment(rows(matrix)), f)))
+                    [by discharge given-f-is-diagonal]
+                }
+              @the-matrix-is-square-implies-the-value-is-the-product |
+                rows(matrix) = cols(matrix) ->
+                (isDiagonal(f, matrix) ->
+                 (isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+                  (term_value = setProduct(segment(rows(matrix)), f))))
+                [by discharge given-the-matrix-is-square]
+            }
+          @discharge-term-value |
+            forall term_value: Scalar;
+              rows(matrix) = cols(matrix) ->
+              (isDiagonal(f, matrix) ->
+               (isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+                (term_value = setProduct(segment(rows(matrix)), f))))
+            [by generalize generalize-term-value]
+        }
+      @discharge-f |
+        forall f: RingMap; forall term_value: Scalar;
+          rows(matrix) = cols(matrix) ->
+          (isDiagonal(f, matrix) ->
+           (isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+            (term_value = setProduct(segment(rows(matrix)), f))))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall matrix: Mat; forall f: RingMap; forall term_value: Scalar;
+      rows(matrix) = cols(matrix) ->
+      isDiagonal(f, matrix) ->
+      isTheSignedProduct(term_value, IDENTITY_FN, matrix) ->
+      term_value = setProduct(segment(rows(matrix)), f)
+    [by generalize generalize-matrix]
+qed
+
+// Every summand of a diagonal matrix off the position of the identity is zero, from one hypothesis
+// that gathers the matrix, the listing, the summand family and the position of the identity.
+lemma theRestOfTheSummandsOfADiagonalMatrixVanishes:
+  forall matrix: Mat; forall s: Seq; forall g: RingMap; forall identity_position: Nat;
+    (((isADiagonalMatrix(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+      isSummandFamily(g, s, matrix)) and
+     (lessThan(identity_position, factorial(rows(matrix))) and
+      at(s, identity_position) = IDENTITY_FN)) ->
+    (forall a: Element;
+       member(a,
+         difference(segment(factorial(rows(matrix))), singleton(numeral(identity_position)))) ->
+       valueAt(g, a) = ZERO_RING)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-rows-are-finite |
+        isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @generalize-s |
+        fix s: Seq {
+          @generalize-g |
+            fix g: RingMap {
+              @generalize-identity-position |
+                fix identity_position: Nat {
+                  @given-the-gathered-facts |
+                    assume (((isADiagonalMatrix(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                        isSummandFamily(g, s, matrix)) and
+                       (lessThan(identity_position, factorial(rows(matrix))) and
+                        at(s, identity_position) = IDENTITY_FN)) {
+                      @the-gathered-facts |
+                        ((isADiagonalMatrix(matrix) and
+                          enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                         isSummandFamily(g, s, matrix)) and
+                        (lessThan(identity_position, factorial(rows(matrix))) and
+                         at(s, identity_position) = IDENTITY_FN)
+                        [by hypothesis given-the-gathered-facts]
+                      @the-first-three-facts |
+                        (isADiagonalMatrix(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                        isSummandFamily(g, s, matrix)
+                        [by and_lhs the-gathered-facts]
+                      @the-first-two-facts |
+                        isADiagonalMatrix(matrix) and
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by and_lhs the-first-three-facts]
+                      @generalize-a |
+                        fix a: Element {
+                          @given-a-is-off-the-identity |
+                            assume member(a,
+                                difference(segment(factorial(rows(matrix))),
+                                  singleton(numeral(identity_position)))) {
+                              @a-is-off-the-identity |
+                                member(a,
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position))))
+                                [by hypothesis given-a-is-off-the-identity]
+                              @the-matrix-is-diagonal |
+                                isADiagonalMatrix(matrix)
+                                [by and_lhs the-first-two-facts]
+                              @s-enumerates |
+                                enumerates(s, rows(matrix), factorial(rows(matrix)))
+                                [by and_rhs the-first-two-facts]
+                              @g-is-a-summand-family |
+                                isSummandFamily(g, s, matrix)
+                                [by and_rhs the-first-three-facts]
+                              @identity-position-lists-the-identity |
+                                lessThan(identity_position, factorial(rows(matrix))) and
+                                at(s, identity_position) = IDENTITY_FN
+                                [by and_rhs the-gathered-facts]
+                              @identity-position-is-a-position |
+                                lessThan(identity_position, factorial(rows(matrix)))
+                                [by and_lhs identity-position-lists-the-identity]
+                              @the-identity-is-at-identity-position |
+                                at(s, identity_position) = IDENTITY_FN
+                                [by and_rhs identity-position-lists-the-identity]
+                              @s-lists-permutations |
+                                forall j: Nat;
+                                  lessThan(j, factorial(rows(matrix))) ->
+                                  permutesTheSegment(at(s, j), rows(matrix))
+                                [using tautology s-enumerates]
+                              @s-lists-without-repeats |
+                                forall i: Nat; forall j: Nat;
+                                  lessThan(i, factorial(rows(matrix))) ->
+                                  lessThan(j, factorial(rows(matrix))) ->
+                                  at(s, i) = at(s, j) ->
+                                  i = j
+                                [using tautology s-enumerates]
+                              @the-difference-unfolds |
+                                member(a,
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position)))) iff
+                                (member(a, segment(factorial(rows(matrix)))) and
+                                 (not member(a, singleton(numeral(identity_position)))))
+                                [using specialize differenceMember(segment(factorial(rows(matrix))),
+                                  singleton(numeral(identity_position)), a)]
+                              @the-difference-facts |
+                                member(a, segment(factorial(rows(matrix)))) and
+                                (not member(a, singleton(numeral(identity_position))))
+                                [using tautology the-difference-unfolds a-is-off-the-identity]
+                              @a-is-a-position |
+                                member(a, segment(factorial(rows(matrix))))
+                                [by and_lhs the-difference-facts]
+                              @a-is-not-the-position-of-identity-position |
+                                not member(a, singleton(numeral(identity_position)))
+                                [by and_rhs the-difference-facts]
+                              @the-singleton-unfolds |
+                                member(a, singleton(numeral(identity_position))) iff
+                                a = numeral(identity_position)
+                                [using specialize singletonMember(numeral(identity_position), a)]
+                              @a-is-not-numeral-identity-position |
+                                not (a = numeral(identity_position))
+                                [using tautology the-singleton-unfolds
+                                  a-is-not-the-position-of-identity-position]
+                              @a-is-numbered |
+                                member(a, segment(factorial(rows(matrix)))) iff
+                                (exists j: Nat;
+                                   lessThan(j, factorial(rows(matrix))) and a = numeral(j))
+                                [using specialize segmentMember(factorial(rows(matrix)), a)]
+                              @a-number-of-a-exists |
+                                exists j: Nat;
+                                  lessThan(j, factorial(rows(matrix))) and a = numeral(j)
+                                [using tautology a-is-numbered a-is-a-position]
+                              @with-position-j |
+                                unpack j: Nat from a-number-of-a-exists {
+                                  @the-position |
+                                    lessThan(j, factorial(rows(matrix))) and a = numeral(j)
+                                    [by hypothesis with-position-j]
+                                  @j-is-a-position |
+                                    lessThan(j, factorial(rows(matrix)))
+                                    [by and_lhs the-position]
+                                  @a-numbers-j |
+                                    a = numeral(j)
+                                    [by and_rhs the-position]
+                                  @given-j-is-identity-position |
+                                    assume j = identity_position {
+                                      @j-is-identity-position |
+                                        j = identity_position
+                                        [by hypothesis given-j-is-identity-position]
+                                      @conclusion-a-numbers-identity-position |
+                                        a = numeral(identity_position)
+                                        [by rewrite j-is-identity-position a-numbers-j]
+                                    }
+                                  @j-is-not-identity-position |
+                                    not (j = identity_position)
+                                    [by contradiction given-j-is-identity-position
+                                      conclusion-a-numbers-identity-position
+                                      a-is-not-numeral-identity-position]
+                                  @given-j-lists-the-identity |
+                                    assume at(s, j) = IDENTITY_FN {
+                                      @j-lists-the-identity |
+                                        at(s, j) = IDENTITY_FN
+                                        [by hypothesis given-j-lists-the-identity]
+                                      @the-identity-is-at-identity-position-flipped |
+                                        IDENTITY_FN = at(s, identity_position)
+                                        [by symmetry the-identity-is-at-identity-position]
+                                      @j-and-identity-position-list-the-one-permutation |
+                                        at(s, j) = at(s, identity_position)
+                                        [using chain j-lists-the-identity
+                                          the-identity-is-at-identity-position-flipped]
+                                      @conclusion-j-is-identity-position |
+                                        j = identity_position
+                                        [using specialize s-lists-without-repeats(j,
+                                          identity_position) j-is-a-position
+                                          identity-position-is-a-position
+                                          j-and-identity-position-list-the-one-permutation]
+                                    }
+                                  @j-does-not-list-the-identity |
+                                    not (at(s, j) = IDENTITY_FN)
+                                    [by contradiction given-j-lists-the-identity
+                                      conclusion-j-is-identity-position j-is-not-identity-position]
+                                  @j-lists-a-permutation |
+                                    permutesTheSegment(at(s, j), rows(matrix))
+                                    [using specialize s-lists-permutations(j) j-is-a-position]
+                                  @the-moving-law |
+                                    forall any_matrix: Mat; forall any_permutation: Fn;
+                                    forall any_value: Scalar;
+                                      (((isADiagonalMatrix(any_matrix) and
+                                         permutesTheSegment(any_permutation, rows(any_matrix))) and
+                                        any_permutation != IDENTITY_FN) and
+                                       isTheSignedProduct(any_value, any_permutation,
+                                         any_matrix)) ->
+                                      any_value = ZERO_RING
+                                    [by cite theSignedProductOfAMovingPermutationIsZero]
+                                  @the-moving-law-at-j |
+                                    (((isADiagonalMatrix(matrix) and
+                                       permutesTheSegment(at(s, j), rows(matrix))) and
+                                      at(s, j) != IDENTITY_FN) and
+                                     isTheSignedProduct(valueAt(g, numeral(j)), at(s, j),
+                                       matrix)) ->
+                                    valueAt(g, numeral(j)) = ZERO_RING
+                                    [by apply_at(matrix, at(s, j), valueAt(g, numeral(j)))
+                                      the-moving-law]
+                                  @j-lists-a-different-permutation |
+                                    at(s, j) != IDENTITY_FN
+                                    [using tautology j-does-not-list-the-identity]
+                                  @the-signed-product-at-j |
+                                    lessThan(j, factorial(rows(matrix))) ->
+                                    isTheSignedProduct(valueAt(g, numeral(j)), at(s, j), matrix)
+                                    [by apply_at(j) g-is-a-summand-family]
+                                  @the-signed-product-of-j |
+                                    isTheSignedProduct(valueAt(g, numeral(j)), at(s, j), matrix)
+                                    [by modus_ponens the-signed-product-at-j j-is-a-position]
+                                  @the-diagonal-permutes-at-j |
+                                    isADiagonalMatrix(matrix) and
+                                    permutesTheSegment(at(s, j), rows(matrix))
+                                    [by both the-matrix-is-diagonal j-lists-a-permutation]
+                                  @the-diagonal-moves-at-j |
+                                    (isADiagonalMatrix(matrix) and
+                                     permutesTheSegment(at(s, j), rows(matrix))) and
+                                    at(s, j) != IDENTITY_FN
+                                    [by both the-diagonal-permutes-at-j
+                                      j-lists-a-different-permutation]
+                                  @the-moving-facts-at-j |
+                                    (((isADiagonalMatrix(matrix) and
+                                       permutesTheSegment(at(s, j), rows(matrix))) and
+                                      at(s, j) != IDENTITY_FN) and
+                                     isTheSignedProduct(valueAt(g, numeral(j)), at(s, j), matrix))
+                                    [by both the-diagonal-moves-at-j the-signed-product-of-j]
+                                  @the-value-at-j-is-zero |
+                                    valueAt(g, numeral(j)) = ZERO_RING
+                                    [by modus_ponens the-moving-law-at-j the-moving-facts-at-j]
+                                  @conclusion-the-value-at-a-is-zero |
+                                    valueAt(g, a) = ZERO_RING
+                                    [by rewrite a-numbers-j the-value-at-j-is-zero]
+                                }
+                              @conclusion-the-value-at-a-is-zero-at-the-position |
+                                valueAt(g, a) = ZERO_RING
+                                [by unpacked with-position-j]
+                            }
+                          @a-is-off-the-identity-implies-the-value-is-zero |
+                            member(a,
+                              difference(segment(factorial(rows(matrix))),
+                                singleton(numeral(identity_position)))) ->
+                            valueAt(g, a) = ZERO_RING
+                            [by discharge given-a-is-off-the-identity]
+                        }
+                      @discharge-a |
+                        forall a: Element;
+                          member(a,
+                            difference(segment(factorial(rows(matrix))),
+                              singleton(numeral(identity_position)))) ->
+                          valueAt(g, a) = ZERO_RING
+                        [by generalize generalize-a]
+                    }
+                  @the-gathered-facts-implies-the-summands-vanish |
+                    (((isADiagonalMatrix(matrix) and
+                       enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                      isSummandFamily(g, s, matrix)) and
+                     (lessThan(identity_position, factorial(rows(matrix))) and
+                      at(s, identity_position) = IDENTITY_FN)) ->
+                    (forall a: Element;
+                       member(a,
+                         difference(segment(factorial(rows(matrix))),
+                           singleton(numeral(identity_position)))) ->
+                       valueAt(g, a) = ZERO_RING)
+                    [by discharge given-the-gathered-facts]
+                }
+              @discharge-identity-position |
+                forall identity_position: Nat;
+                  (((isADiagonalMatrix(matrix) and
+                     enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                    isSummandFamily(g, s, matrix)) and
+                   (lessThan(identity_position, factorial(rows(matrix))) and
+                    at(s, identity_position) = IDENTITY_FN)) ->
+                  (forall a: Element;
+                     member(a,
+                       difference(segment(factorial(rows(matrix))),
+                         singleton(numeral(identity_position)))) ->
+                     valueAt(g, a) = ZERO_RING)
+                [by generalize generalize-identity-position]
+            }
+          @discharge-g |
+            forall g: RingMap; forall identity_position: Nat;
+              (((isADiagonalMatrix(matrix) and
+                 enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                isSummandFamily(g, s, matrix)) and
+               (lessThan(identity_position, factorial(rows(matrix))) and
+                at(s, identity_position) = IDENTITY_FN)) ->
+              (forall a: Element;
+                 member(a,
+                   difference(segment(factorial(rows(matrix))),
+                     singleton(numeral(identity_position)))) ->
+                 valueAt(g, a) = ZERO_RING)
+            [by generalize generalize-g]
+        }
+      @discharge-s |
+        forall s: Seq; forall g: RingMap; forall identity_position: Nat;
+          (((isADiagonalMatrix(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+            isSummandFamily(g, s, matrix)) and
+           (lessThan(identity_position, factorial(rows(matrix))) and
+            at(s, identity_position) = IDENTITY_FN)) ->
+          (forall a: Element;
+             member(a,
+               difference(segment(factorial(rows(matrix))),
+                 singleton(numeral(identity_position)))) ->
+             valueAt(g, a) = ZERO_RING)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall matrix: Mat; forall s: Seq; forall g: RingMap; forall identity_position: Nat;
+      (((isADiagonalMatrix(matrix) and enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+        isSummandFamily(g, s, matrix)) and
+       (lessThan(identity_position, factorial(rows(matrix))) and
+        at(s, identity_position) = IDENTITY_FN)) ->
+      (forall a: Element;
+         member(a,
+           difference(segment(factorial(rows(matrix))), singleton(numeral(identity_position)))) ->
+         valueAt(g, a) = ZERO_RING)
+    [by generalize generalize-matrix]
+qed
+
+// The determinant of a diagonal matrix is the product of its diagonal entries: along a listing, the
+// one summand that is not zero is the one of the identity permutation.
+theorem theDeterminantOfADiagonalMatrixIsTheProductOfItsDiagonal:
+  forall matrix: Mat; forall f: RingMap;
+    isADiagonalMatrix(matrix) ->
+    isDiagonal(f, matrix) ->
+    determinant(matrix) = setProduct(segment(rows(matrix)), f)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-rows-are-finite |
+        isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @the-positions-are-finite |
+        isFinite(segment(factorial(rows(matrix))))
+        [using specialize aSegmentIsFinite(factorial(rows(matrix)))]
+      @generalize-f |
+        fix f: RingMap {
+          @given-the-matrix-is-diagonal |
+            assume isADiagonalMatrix(matrix) {
+              @the-matrix-is-diagonal |
+                isADiagonalMatrix(matrix)
+                [by hypothesis given-the-matrix-is-diagonal]
+              @the-matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by and_lhs the-matrix-is-diagonal]
+              @given-f-is-diagonal |
+                assume isDiagonal(f, matrix) {
+                  @f-is-diagonal |
+                    isDiagonal(f, matrix)
+                    [by hypothesis given-f-is-diagonal]
+                  @listings-law |
+                    forall n: Nat; exists s: Seq; enumerates(s, n, factorial(n))
+                    [by cite symmetricGroupHasFactorialManyElements]
+                  @a-listing-exists |
+                    exists s: Seq; enumerates(s, rows(matrix), factorial(rows(matrix)))
+                    [by apply_at(rows(matrix)) listings-law]
+                  @with-listing-s |
+                    unpack s: Seq from a-listing-exists {
+                      @s-enumerates |
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by hypothesis with-listing-s]
+                      @the-guard |
+                        rows(matrix) = cols(matrix) and
+                        enumerates(s, rows(matrix), factorial(rows(matrix)))
+                        [by both the-matrix-is-square s-enumerates]
+                      @the-determinant-law |
+                        forall any_listing: Seq; forall any_matrix: Mat;
+                          (rows(any_matrix) = cols(any_matrix) and
+                           enumerates(any_listing, rows(any_matrix),
+                             factorial(rows(any_matrix)))) ->
+                          determinant(any_matrix) = leibnizSum(any_listing, any_matrix)
+                        [by cite theDeterminantIsTheLeibnizSumAlongAnyListing]
+                      @the-determinant-law-at-s |
+                        (rows(matrix) = cols(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+                        determinant(matrix) = leibnizSum(s, matrix)
+                        [by apply_at(s, matrix) the-determinant-law]
+                      @the-determinant-is-the-sum-along-s |
+                        determinant(matrix) = leibnizSum(s, matrix)
+                        [by modus_ponens the-determinant-law-at-s the-guard]
+                      @the-family-law |
+                        forall any_listing: Seq; forall any_matrix: Mat;
+                          (rows(any_matrix) = cols(any_matrix) and
+                           enumerates(any_listing, rows(any_matrix),
+                             factorial(rows(any_matrix)))) ->
+                          exists g: RingMap; isSummandFamily(g, any_listing, any_matrix)
+                        [by cite aSummandFamilyExists]
+                      @the-family-law-at-s |
+                        (rows(matrix) = cols(matrix) and
+                         enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+                        exists g: RingMap; isSummandFamily(g, s, matrix)
+                        [by apply_at(s, matrix) the-family-law]
+                      @a-summand-family-exists |
+                        exists g: RingMap; isSummandFamily(g, s, matrix)
+                        [by modus_ponens the-family-law-at-s the-guard]
+                      @with-summand-family-g |
+                        unpack g: RingMap from a-summand-family-exists {
+                          @g-is-a-summand-family |
+                            isSummandFamily(g, s, matrix)
+                            [by hypothesis with-summand-family-g]
+                          @the-listing-reaches-every-permutation |
+                            forall sigma: Fn;
+                              permutesTheSegment(sigma, rows(matrix)) ->
+                              (exists j: Nat;
+                                 lessThan(j, factorial(rows(matrix))) and at(s, j) = sigma)
+                            [by and_rhs s-enumerates]
+                          @the-listing-reaches-the-identity-if |
+                            permutesTheSegment(IDENTITY_FN, rows(matrix)) ->
+                            (exists j: Nat;
+                               lessThan(j, factorial(rows(matrix))) and at(s, j) = IDENTITY_FN)
+                            [by apply_at(IDENTITY_FN) the-listing-reaches-every-permutation]
+                          @the-identity-permutes-the-rows |
+                            permutesTheSegment(IDENTITY_FN, rows(matrix))
+                            [using specialize identityPermutesTheSegment(rows(matrix))]
+                          @an-identity-position-exists |
+                            exists j: Nat;
+                              lessThan(j, factorial(rows(matrix))) and at(s, j) = IDENTITY_FN
+                            [by modus_ponens the-listing-reaches-the-identity-if
+                              the-identity-permutes-the-rows]
+                          @with-listing-identity-position |
+                            unpack identity_position: Nat from an-identity-position-exists {
+                              @identity-position-lists-the-identity |
+                                lessThan(identity_position, factorial(rows(matrix))) and
+                                at(s, identity_position) = IDENTITY_FN
+                                [by hypothesis with-listing-identity-position]
+                              @identity-position-is-a-position |
+                                lessThan(identity_position, factorial(rows(matrix)))
+                                [by and_lhs identity-position-lists-the-identity]
+                              @the-identity-is-at-identity-position |
+                                at(s, identity_position) = IDENTITY_FN
+                                [by and_rhs identity-position-lists-the-identity]
+                              @the-numeral-of-identity-position-is-a-position |
+                                member(numeral(identity_position),
+                                  segment(factorial(rows(matrix)))) iff
+                                lessThan(identity_position, factorial(rows(matrix)))
+                                [using specialize numeralInSegment(factorial(rows(matrix)),
+                                  identity_position)]
+                              @the-numeral-of-identity-position-is-in-the-positions |
+                                member(numeral(identity_position), segment(factorial(rows(matrix))))
+                                [using tautology the-numeral-of-identity-position-is-a-position
+                                  identity-position-is-a-position]
+                              @the-split-law |
+                                forall A: Set; forall any_family: RingMap; forall a: Element;
+                                  isFinite(A) ->
+                                  member(a, A) ->
+                                  (isFinite(difference(A, singleton(a))) and
+                                   setSum(A, any_family) =
+                                     addRing(setSum(difference(A, singleton(a)), any_family),
+                                       valueAt(any_family, a)))
+                                [by cite aFiniteRingSumSplitsOffAnyMember]
+                              @the-split-at-identity-position |
+                                isFinite(segment(factorial(rows(matrix)))) ->
+                                member(numeral(identity_position),
+                                  segment(factorial(rows(matrix)))) ->
+                                (isFinite(
+                                   difference(segment(factorial(rows(matrix))),
+                                     singleton(numeral(identity_position)))) and
+                                 setSum(segment(factorial(rows(matrix))), g) =
+                                   addRing(
+                                     setSum(
+                                       difference(segment(factorial(rows(matrix))),
+                                         singleton(numeral(identity_position))), g),
+                                     valueAt(g, numeral(identity_position))))
+                                [by apply_at(segment(factorial(rows(matrix))), g,
+                                  numeral(identity_position)) the-split-law]
+                              @the-split-holds |
+                                isFinite(
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position)))) and
+                                setSum(segment(factorial(rows(matrix))), g) =
+                                  addRing(
+                                    setSum(
+                                      difference(segment(factorial(rows(matrix))),
+                                        singleton(numeral(identity_position))), g),
+                                    valueAt(g, numeral(identity_position)))
+                                [using tautology the-split-at-identity-position
+                                  the-positions-are-finite
+                                  the-numeral-of-identity-position-is-in-the-positions]
+                              @the-rest-is-finite |
+                                isFinite(
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position))))
+                                [by and_lhs the-split-holds]
+                              @the-sum-splits |
+                                setSum(segment(factorial(rows(matrix))), g) =
+                                  addRing(
+                                    setSum(
+                                      difference(segment(factorial(rows(matrix))),
+                                        singleton(numeral(identity_position))), g),
+                                    valueAt(g, numeral(identity_position)))
+                                [by and_rhs the-split-holds]
+                              @the-vanishing-law |
+                                forall any_matrix: Mat; forall any_listing: Seq;
+                                forall any_family: RingMap; forall any_position: Nat;
+                                  (((isADiagonalMatrix(any_matrix) and
+                                     enumerates(any_listing, rows(any_matrix),
+                                       factorial(rows(any_matrix)))) and
+                                    isSummandFamily(any_family, any_listing, any_matrix)) and
+                                   (lessThan(any_position, factorial(rows(any_matrix))) and
+                                    at(any_listing, any_position) = IDENTITY_FN)) ->
+                                  (forall a: Element;
+                                     member(a,
+                                       difference(segment(factorial(rows(any_matrix))),
+                                         singleton(numeral(any_position)))) ->
+                                     valueAt(any_family, a) = ZERO_RING)
+                                [by cite theRestOfTheSummandsOfADiagonalMatrixVanishes]
+                              @the-vanishing-law-at-identity-position |
+                                (((isADiagonalMatrix(matrix) and
+                                   enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                                  isSummandFamily(g, s, matrix)) and
+                                 (lessThan(identity_position, factorial(rows(matrix))) and
+                                  at(s, identity_position) = IDENTITY_FN)) ->
+                                (forall a: Element;
+                                   member(a,
+                                     difference(segment(factorial(rows(matrix))),
+                                       singleton(numeral(identity_position)))) ->
+                                   valueAt(g, a) = ZERO_RING)
+                                [by apply_at(matrix, s, g, identity_position) the-vanishing-law]
+                              @the-diagonal-and-the-listing |
+                                isADiagonalMatrix(matrix) and
+                                enumerates(s, rows(matrix), factorial(rows(matrix)))
+                                [by both the-matrix-is-diagonal s-enumerates]
+                              @the-matrix-listing-and-family |
+                                (isADiagonalMatrix(matrix) and
+                                 enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                                isSummandFamily(g, s, matrix)
+                                [by both the-diagonal-and-the-listing g-is-a-summand-family]
+                              @all-the-gathered-facts |
+                                (((isADiagonalMatrix(matrix) and
+                                   enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+                                  isSummandFamily(g, s, matrix)) and
+                                 (lessThan(identity_position, factorial(rows(matrix))) and
+                                  at(s, identity_position) = IDENTITY_FN))
+                                [by both the-matrix-listing-and-family
+                                  identity-position-lists-the-identity]
+                              @the-rest-vanishes |
+                                forall a: Element;
+                                  member(a,
+                                    difference(segment(factorial(rows(matrix))),
+                                      singleton(numeral(identity_position)))) ->
+                                  valueAt(g, a) = ZERO_RING
+                                [by modus_ponens the-vanishing-law-at-identity-position
+                                  all-the-gathered-facts]
+                              @the-zero-sum-law |
+                                forall A: Set; forall any_family: RingMap;
+                                  isFinite(A) ->
+                                  (forall a: Element;
+                                     member(a, A) -> valueAt(any_family, a) = ZERO_RING) ->
+                                  setSum(A, any_family) = ZERO_RING
+                                [by cite aRingSumOfZeroValuesIsZero]
+                              @the-zero-sum-at-the-rest |
+                                isFinite(
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position)))) ->
+                                (forall a: Element;
+                                   member(a,
+                                     difference(segment(factorial(rows(matrix))),
+                                       singleton(numeral(identity_position)))) ->
+                                   valueAt(g, a) = ZERO_RING) ->
+                                setSum(
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position))), g) =
+                                  ZERO_RING
+                                [by apply_at(
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position))), g) the-zero-sum-law]
+                              @the-rest-sums-to-zero |
+                                setSum(
+                                  difference(segment(factorial(rows(matrix))),
+                                    singleton(numeral(identity_position))), g) =
+                                  ZERO_RING
+                                [using tautology the-zero-sum-at-the-rest the-rest-is-finite
+                                  the-rest-vanishes]
+                              @the-sum-is-the-value-at-identity-position-after-zero |
+                                setSum(segment(factorial(rows(matrix))), g) =
+                                  addRing(ZERO_RING, valueAt(g, numeral(identity_position)))
+                                [by rewrite the-rest-sums-to-zero the-sum-splits]
+                              @the-zero-left-law |
+                                forall b: Scalar; addRing(ZERO_RING, b) = b
+                                [by cite addZeroLeft]
+                              @the-zero-left-at-the-value |
+                                addRing(ZERO_RING, valueAt(g, numeral(identity_position))) =
+                                  valueAt(g, numeral(identity_position))
+                                [by apply_at(valueAt(g, numeral(identity_position)))
+                                  the-zero-left-law]
+                              @the-summand-at-identity-position-if |
+                                lessThan(identity_position, factorial(rows(matrix))) ->
+                                isTheSignedProduct(valueAt(g, numeral(identity_position)),
+                                  at(s, identity_position), matrix)
+                                [by apply_at(identity_position) g-is-a-summand-family]
+                              @the-summand-at-identity-position |
+                                isTheSignedProduct(valueAt(g, numeral(identity_position)),
+                                  at(s, identity_position), matrix)
+                                [by modus_ponens the-summand-at-identity-position-if
+                                  identity-position-is-a-position]
+                              @the-identity-law |
+                                forall any_matrix: Mat; forall any_family: RingMap;
+                                forall term_value: Scalar;
+                                  rows(any_matrix) = cols(any_matrix) ->
+                                  isDiagonal(any_family, any_matrix) ->
+                                  isTheSignedProduct(term_value, IDENTITY_FN, any_matrix) ->
+                                  term_value = setProduct(segment(rows(any_matrix)), any_family)
+                                [by cite theSignedProductOfTheIdentityIsTheProductOfTheDiagonal]
+                              @the-identity-law-at-identity-position |
+                                rows(matrix) = cols(matrix) ->
+                                isDiagonal(f, matrix) ->
+                                isTheSignedProduct(valueAt(g, numeral(identity_position)),
+                                  IDENTITY_FN, matrix) ->
+                                valueAt(g, numeral(identity_position)) =
+                                  setProduct(segment(rows(matrix)), f)
+                                [by apply_at(matrix, f, valueAt(g, numeral(identity_position)))
+                                  the-identity-law]
+                              @the-summand-is-the-signed-product-of-the-identity |
+                                isTheSignedProduct(valueAt(g, numeral(identity_position)),
+                                  IDENTITY_FN, matrix)
+                                [by rewrite the-identity-is-at-identity-position
+                                  the-summand-at-identity-position]
+                              @the-value-at-identity-position-is-the-product |
+                                valueAt(g, numeral(identity_position)) =
+                                  setProduct(segment(rows(matrix)), f)
+                                [using tautology the-identity-law-at-identity-position
+                                  the-matrix-is-square f-is-diagonal
+                                  the-summand-is-the-signed-product-of-the-identity]
+                              @the-definition-law |
+                                forall any_listing: Seq; forall any_matrix: Mat;
+                                  (rows(any_matrix) = cols(any_matrix) and
+                                   enumerates(any_listing, rows(any_matrix),
+                                     factorial(rows(any_matrix)))) ->
+                                  isALeibnizSum(any_listing, any_matrix,
+                                    leibnizSum(any_listing, any_matrix))
+                                [by cite aLeibnizSumFollowsItsDefinition]
+                              @the-definition-at-s |
+                                (rows(matrix) = cols(matrix) and
+                                 enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+                                isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+                                [by apply_at(s, matrix) the-definition-law]
+                              @the-sum-follows-its-definition |
+                                isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+                                [by modus_ponens the-definition-at-s the-guard]
+                              @the-clause |
+                                isFinite(segment(rows(matrix))) and
+                                (isFinite(segment(factorial(rows(matrix)))) and
+                                 (forall any_family: RingMap;
+                                    isSummandFamily(any_family, s, matrix) ->
+                                    leibnizSum(s, matrix) =
+                                      setSum(segment(factorial(rows(matrix))), any_family)))
+                                [by and_rhs the-sum-follows-its-definition]
+                              @the-clause-after-the-rows |
+                                isFinite(segment(factorial(rows(matrix)))) and
+                                (forall any_family: RingMap;
+                                   isSummandFamily(any_family, s, matrix) ->
+                                   leibnizSum(s, matrix) =
+                                     setSum(segment(factorial(rows(matrix))), any_family))
+                                [by and_rhs the-clause]
+                              @the-sum-at-every-family |
+                                forall any_family: RingMap;
+                                  isSummandFamily(any_family, s, matrix) ->
+                                  leibnizSum(s, matrix) =
+                                    setSum(segment(factorial(rows(matrix))), any_family)
+                                [by and_rhs the-clause-after-the-rows]
+                              @the-sum-at-g |
+                                isSummandFamily(g, s, matrix) ->
+                                (leibnizSum(s, matrix) =
+                                   setSum(segment(factorial(rows(matrix))), g))
+                                [by apply_at(g) the-sum-at-every-family]
+                              @the-sum-along-s |
+                                leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), g)
+                                [by modus_ponens the-sum-at-g g-is-a-summand-family]
+                              @the-sum-is-the-value-at-identity-position |
+                                setSum(segment(factorial(rows(matrix))), g) =
+                                  valueAt(g, numeral(identity_position))
+                                [using chain the-sum-is-the-value-at-identity-position-after-zero
+                                  the-zero-left-at-the-value]
+                              @conclusion-the-determinant-is-the-product |
+                                determinant(matrix) = setProduct(segment(rows(matrix)), f)
+                                [using chain the-determinant-is-the-sum-along-s the-sum-along-s
+                                  the-sum-is-the-value-at-identity-position
+                                  the-value-at-identity-position-is-the-product]
+                            }
+                          @conclusion-the-determinant-is-the-product-at-the-identity-position |
+                            determinant(matrix) = setProduct(segment(rows(matrix)), f)
+                            [by unpacked with-listing-identity-position]
+                        }
+                      @conclusion-the-determinant-is-the-product-at-the-family |
+                        determinant(matrix) = setProduct(segment(rows(matrix)), f)
+                        [by unpacked with-summand-family-g]
+                    }
+                  @conclusion-the-determinant-is-the-product-along-s |
+                    determinant(matrix) = setProduct(segment(rows(matrix)), f)
+                    [by unpacked with-listing-s]
+                }
+              @f-is-diagonal-implies-the-determinant-is-the-product |
+                isDiagonal(f, matrix) ->
+                (determinant(matrix) = setProduct(segment(rows(matrix)), f))
+                [by discharge given-f-is-diagonal]
+            }
+          @the-matrix-is-diagonal-implies-the-determinant-is-the-product |
+            isADiagonalMatrix(matrix) ->
+            (isDiagonal(f, matrix) -> (determinant(matrix) = setProduct(segment(rows(matrix)), f)))
+            [by discharge given-the-matrix-is-diagonal]
+        }
+      @discharge-f |
+        forall f: RingMap;
+          isADiagonalMatrix(matrix) ->
+          (isDiagonal(f, matrix) -> (determinant(matrix) = setProduct(segment(rows(matrix)), f)))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall matrix: Mat; forall f: RingMap;
+      isADiagonalMatrix(matrix) ->
+      isDiagonal(f, matrix) ->
+      determinant(matrix) = setProduct(segment(rows(matrix)), f)
+    [by generalize generalize-matrix]
+qed
+
+// A product whose factors are all one is one.
+lemma aProductOfOnesIsOne:
+  forall FactorSet: Set; forall f: RingMap;
+    isFinite(FactorSet) ->
+    (forall a: Element; member(a, FactorSet) -> valueAt(f, a) = ONE_RING) ->
+    setProduct(FactorSet, f) = ONE_RING
+proof
+  @conclusion |
+    forall FactorSet: Set; forall f: RingMap;
+      isFinite(FactorSet) ->
+      (forall a: Element; member(a, FactorSet) -> valueAt(f, a) = ONE_RING) ->
+      setProduct(FactorSet, f) = ONE_RING
+    [using model(ring.RingMapHasSetProducts) exchange.aSumOfIdentityValuesIsTheIdentity]
+qed
+
+// The determinant of the identity matrix is one: it is diagonal, with ones on the diagonal.
+theorem theDeterminantOfTheIdentityMatrixIsOne:
+  forall order: Nat; determinant(identity(order)) = ONE_SCALAR
+proof
+  @generalize-order |
+    fix order: Nat {
+      @the-identity-has-the-order |
+        rows(identity(order)) = order and cols(identity(order)) = order
+        [using specialize anIdentityMatrixIsSquareOfItsOrder(order)]
+      @the-identity-has-the-rows |
+        rows(identity(order)) = order
+        [by and_lhs the-identity-has-the-order]
+      @the-identity-has-the-columns |
+        cols(identity(order)) = order
+        [by and_rhs the-identity-has-the-order]
+      @the-identity-has-the-columns-flipped |
+        order = cols(identity(order))
+        [by symmetry the-identity-has-the-columns]
+      @the-identity-is-square |
+        rows(identity(order)) = cols(identity(order))
+        [using chain the-identity-has-the-rows the-identity-has-the-columns-flipped]
+      @the-rows-are-finite |
+        isFinite(segment(rows(identity(order))))
+        [using specialize aSegmentIsFinite(rows(identity(order)))]
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-i-is-a-row |
+                assume lessThan(i, rows(identity(order))) {
+                  @i-is-a-row |
+                    lessThan(i, rows(identity(order)))
+                    [by hypothesis given-i-is-a-row]
+                  @given-j-is-a-column |
+                    assume lessThan(j, cols(identity(order))) {
+                      @j-is-a-column |
+                        lessThan(j, cols(identity(order)))
+                        [by hypothesis given-j-is-a-column]
+                      @given-i-is-not-j |
+                        assume i != j {
+                          @i-is-not-j |
+                            i != j
+                            [by hypothesis given-i-is-not-j]
+                          @the-cell-is-in-the-identity |
+                            lessThan(i, rows(identity(order))) and
+                            lessThan(j, cols(identity(order)))
+                            [by both i-is-a-row j-is-a-column]
+                          @conclusion-the-entry-is-zero |
+                            entry(identity(order), i, j) = ZERO_RING
+                            [using specialize theOffDiagonalEntriesOfTheIdentityAreZero(order, i, j)
+                              i-is-a-row j-is-a-column i-is-not-j]
+                        }
+                      @i-is-not-j-implies-the-entry-is-zero |
+                        i != j -> entry(identity(order), i, j) = ZERO_RING
+                        [by discharge given-i-is-not-j]
+                    }
+                  @j-is-a-column-implies-the-entry-is-zero |
+                    lessThan(j, cols(identity(order))) ->
+                    (i != j -> entry(identity(order), i, j) = ZERO_RING)
+                    [by discharge given-j-is-a-column]
+                }
+              @i-is-a-row-implies-the-entry-is-zero |
+                lessThan(i, rows(identity(order))) ->
+                (lessThan(j, cols(identity(order))) ->
+                 (i != j -> entry(identity(order), i, j) = ZERO_RING))
+                [by discharge given-i-is-a-row]
+            }
+          @discharge-j |
+            forall j: Nat;
+              lessThan(i, rows(identity(order))) ->
+              (lessThan(j, cols(identity(order))) ->
+               (i != j -> entry(identity(order), i, j) = ZERO_RING))
+            [by generalize generalize-j]
+        }
+      @the-off-diagonal-entries-are-zero |
+        forall i: Nat; forall j: Nat;
+          lessThan(i, rows(identity(order))) ->
+          lessThan(j, cols(identity(order))) ->
+          i != j ->
+          entry(identity(order), i, j) = ZERO_RING
+        [by generalize generalize-i]
+      @the-identity-is-diagonal |
+        isADiagonalMatrix(identity(order))
+        [by both the-identity-is-square the-off-diagonal-entries-are-zero]
+      @the-diagonal-family-law |
+        forall matrix: Mat; rows(matrix) = cols(matrix) -> exists f: RingMap; isDiagonal(f, matrix)
+        [by cite aDiagonalFamilyExists]
+      @the-diagonal-family-at-the-identity |
+        rows(identity(order)) = cols(identity(order)) ->
+        exists f: RingMap; isDiagonal(f, identity(order))
+        [by apply_at(identity(order)) the-diagonal-family-law]
+      @a-diagonal-family-exists |
+        exists f: RingMap; isDiagonal(f, identity(order))
+        [by modus_ponens the-diagonal-family-at-the-identity the-identity-is-square]
+      @with-diagonal-family-f |
+        unpack f: RingMap from a-diagonal-family-exists {
+          @f-is-diagonal |
+            isDiagonal(f, identity(order))
+            [by hypothesis with-diagonal-family-f]
+          @the-diagonal-theorem |
+            forall matrix: Mat; forall any_family: RingMap;
+              isADiagonalMatrix(matrix) ->
+              isDiagonal(any_family, matrix) ->
+              determinant(matrix) = setProduct(segment(rows(matrix)), any_family)
+            [by cite theDeterminantOfADiagonalMatrixIsTheProductOfItsDiagonal]
+          @the-diagonal-theorem-at-the-identity |
+            isADiagonalMatrix(identity(order)) ->
+            isDiagonal(f, identity(order)) ->
+            determinant(identity(order)) = setProduct(segment(rows(identity(order))), f)
+            [by apply_at(identity(order), f) the-diagonal-theorem]
+          @the-determinant-is-the-product |
+            determinant(identity(order)) = setProduct(segment(rows(identity(order))), f)
+            [using tautology the-diagonal-theorem-at-the-identity the-identity-is-diagonal
+              f-is-diagonal]
+          @generalize-a |
+            fix a: Element {
+              @given-a-is-a-row |
+                assume member(a, segment(rows(identity(order)))) {
+                  @a-is-a-row |
+                    member(a, segment(rows(identity(order))))
+                    [by hypothesis given-a-is-a-row]
+                  @the-diagonal-at-every-row |
+                    forall y: Element;
+                      member(y, segment(rows(identity(order)))) ->
+                      trace.diagonalAt(identity(order), y, valueAt(f, y))
+                    [using tautology f-is-diagonal]
+                  @the-diagonal-at-a |
+                    member(a, segment(rows(identity(order)))) ->
+                    trace.diagonalAt(identity(order), a, valueAt(f, a))
+                    [by apply_at(a) the-diagonal-at-every-row]
+                  @the-diagonal-exists |
+                    trace.diagonalAt(identity(order), a, valueAt(f, a))
+                    [by modus_ponens the-diagonal-at-a a-is-a-row]
+                  @with-diagonal-row-k |
+                    unpack k: Nat from the-diagonal-exists {
+                      @the-diagonal-facts |
+                        ((lessThan(k, rows(identity(order))) and
+                          lessThan(k, cols(identity(order)))) and
+                         a = numeral(k)) and
+                        valueAt(f, a) = entry(identity(order), k, k)
+                        [by hypothesis with-diagonal-row-k]
+                      @the-diagonal-cells |
+                        (lessThan(k, rows(identity(order))) and
+                         lessThan(k, cols(identity(order)))) and
+                        a = numeral(k)
+                        [by and_lhs the-diagonal-facts]
+                      @the-diagonal-bounds |
+                        lessThan(k, rows(identity(order))) and lessThan(k, cols(identity(order)))
+                        [by and_lhs the-diagonal-cells]
+                      @k-is-a-row |
+                        lessThan(k, rows(identity(order)))
+                        [by and_lhs the-diagonal-bounds]
+                      @k-is-a-column |
+                        lessThan(k, cols(identity(order)))
+                        [by and_rhs the-diagonal-bounds]
+                      @the-diagonal-value |
+                        valueAt(f, a) = entry(identity(order), k, k)
+                        [by and_rhs the-diagonal-facts]
+                      @k-is-k |
+                        k = k
+                        [by reflexivity]
+                      @the-diagonal-entry-is-one |
+                        entry(identity(order), k, k) = ONE_RING
+                        [using specialize theDiagonalEntriesOfTheIdentityAreOne(order, k, k)
+                          k-is-a-row k-is-a-column k-is-k]
+                      @conclusion-the-value-is-one |
+                        valueAt(f, a) = ONE_RING
+                        [using chain the-diagonal-value the-diagonal-entry-is-one]
+                    }
+                  @conclusion-the-value-at-a-is-one |
+                    valueAt(f, a) = ONE_RING
+                    [by unpacked with-diagonal-row-k]
+                }
+              @a-is-a-row-implies-the-value-is-one |
+                member(a, segment(rows(identity(order)))) -> valueAt(f, a) = ONE_RING
+                [by discharge given-a-is-a-row]
+            }
+          @discharge-a |
+            forall a: Element; member(a, segment(rows(identity(order)))) -> valueAt(f, a) = ONE_RING
+            [by generalize generalize-a]
+          @the-ones-law |
+            forall A: Set; forall any_family: RingMap;
+              isFinite(A) ->
+              (forall a: Element; member(a, A) -> valueAt(any_family, a) = ONE_RING) ->
+              setProduct(A, any_family) = ONE_RING
+            [by cite aProductOfOnesIsOne]
+          @the-ones-at-the-rows |
+            isFinite(segment(rows(identity(order)))) ->
+            (forall a: Element;
+               member(a, segment(rows(identity(order)))) -> valueAt(f, a) = ONE_RING) ->
+            setProduct(segment(rows(identity(order))), f) = ONE_RING
+            [by apply_at(segment(rows(identity(order))), f) the-ones-law]
+          @the-product-is-one |
+            setProduct(segment(rows(identity(order))), f) = ONE_RING
+            [using tautology the-ones-at-the-rows the-rows-are-finite discharge-a]
+          @conclusion-the-determinant-is-one-at-f |
+            determinant(identity(order)) = ONE_SCALAR
+            [using chain the-determinant-is-the-product the-product-is-one]
+        }
+      @conclusion-the-determinant-is-one |
+        determinant(identity(order)) = ONE_SCALAR
+        [by unpacked with-diagonal-family-f]
+    }
+  @conclusion |
+    forall order: Nat; determinant(identity(order)) = ONE_SCALAR
+    [by generalize generalize-order]
+qed
