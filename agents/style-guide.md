@@ -63,7 +63,7 @@ write and check that it reads.
 | role | name |
 |---|---|
 | final step of every proof | `@conclusion` (NOT `@done`, `@result`, `@qed`) |
-| concluding step of a NESTED subproof block | `@conclusion-<what-it-concludes>` (`@conclusion-add-left-swaps`, `@conclusion-two-divides-p`) — the `@conclusion-` prefix marks a subproof's final step; the suffix says what it proved (NOT the bare `@conclusion-inner`) |
+| concluding step of a NESTED subproof block | `@conclusion-<what-it-concludes>` (`@conclusion-add-left-swaps`, `@conclusion-two-divides-p`) — the `@conclusion-` prefix marks a subproof's final step; the suffix says what it proved (NOT the bare `@conclusion-inner`). EXCEPTION: a step with a label of its own below (a `generalize` closer `@discharge-<var>`, a `discharge` export `@<cond>-implies-<result>`, a restatement `@inductive-hypothesis`) keeps that label even when it is the last step of its block; `@conclusion-` is for the other final steps |
 | `P(ZERO)` base premise | `@base-case` |
 | base needing its own subproof | `@base-case-proof` (export → `@base-case`) |
 | fix-block deriving the successor case | `@induction-step` |
