@@ -63,7 +63,7 @@ write and check that it reads.
 | role | name |
 |---|---|
 | final step of every proof | `@conclusion` (NOT `@done`, `@result`, `@qed`) |
-| concluding step of a NESTED subproof block | `@conclusion-<what-it-concludes>` (`@conclusion-add-left-swaps`, `@conclusion-two-divides-p`) — the `@conclusion-` prefix marks a subproof's final step; the suffix says what it proved (NOT the bare `@conclusion-inner`). EXCEPTION: a step with a label of its own below (a `generalize` closer `@discharge-<var>`, a `discharge` export `@<cond>-implies-<result>`, a restatement `@inductive-hypothesis`) keeps that label even when it is the last step of its block; `@conclusion-` is for the other final steps |
+| concluding step of a NESTED subproof block | `@conclusion-<what-it-concludes>` (`@conclusion-add-left-swaps`, `@conclusion-two-divides-p`) — the `@conclusion-` prefix marks a subproof's final step; the suffix says what it proved (NOT the bare `@conclusion-inner`). EXCEPTION: a step with a label of its own below (a `generalize` closer `@discharge-<var>`, a `discharge` export `@<cond>-implies-<result>`, a restatement `@inductive-hypothesis`) keeps that label even when it is the last step of its block; `@conclusion-` is for the other final steps of a nested block; the proof's own last step is always `@conclusion`, whatever step it is |
 | `P(ZERO)` base premise | `@base-case` |
 | base needing its own subproof | `@base-case-proof` (export → `@base-case`) |
 | fix-block deriving the successor case | `@induction-step` |
@@ -72,7 +72,7 @@ write and check that it reads.
 | implication at fixed `k` | `@induction-step-at-k` |
 | generalized step premise | `@induction-step-for-all-k` |
 | fix-block generalizing a statement binder | `@generalize-<var>` (NOT `@gen-a`) |
-| `generalize` closing such a block | `@discharge-<var>` (NOT `@close-a`, and NOT `@for-all-<var>` which just echoes the formula; it keeps this label when it is also the last step of its enclosing block, where `@discharge-<var>` takes the place of `@conclusion-<what>`) |
+| `generalize` closing such a block | `@discharge-<var>` (NOT `@close-a`, and NOT `@for-all-<var>` which just echoes the formula; it keeps this label when it is also the last step of its enclosing NESTED block, where `@discharge-<var>` takes the place of `@conclusion-<what>`; the last step of the whole proof is `@conclusion`) |
 | `apply_at` specializing a lemma | `@specialized-<to-what>` / `@<fact>-at-<args>` |
 | assume-block (hypothesis intro) | `@given-<content>` (`@given-b-nonzero`) |
 | `discharge` export | `@<cond>-implies-<result>` |
