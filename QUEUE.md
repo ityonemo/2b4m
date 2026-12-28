@@ -33,8 +33,8 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; infinite Galois theory |
-| 2 | measure and the Lebesgue integral; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants |
+| 2 | measure and the Lebesgue integral; infinite Galois theory and profinite groups; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
@@ -222,7 +222,9 @@ Built since: `det(identity) = 1` and the determinant of a diagonal matrix (`std/
 
 Built since: the determinant of a product is the product of the determinants for square matrices of one order (`std/mat/determinant/{zero-row,expansion,product,product-base,product-rule,swap-existence}.b4m`: a matrix with a zero row has determinant zero, a row that is a finite combination of rows of a source expands the determinant, the product rule grows by one unit row and holds when every row of the first factor is a unit row, then by induction up to the order).
 
-Remaining, in order: the adjugate (an agent is on it), the block-triangular case, the characteristic polynomial and the conjugate. The GRH determinant reads row σ(i), column i while the Leibniz sum reads row i, column σ(i), so the bridge by the inverse permutation and a determinant statement not tied to a listing are wanted. Reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
+Built since: the cofactor as a relation, the Laplace expansion along a row, the vanishing for a different row and the adjugate with `A adj(A) = det(A) I` (`std/mat/determinant/{cofactor,laplace,adjugate}.b4m`).
+
+Remaining, in order: `adj(A) A = det(A) I` (it needs the cofactor of the transpose), a matrix inverse notion (std has none), the block-triangular case, the characteristic polynomial and the conjugate. The GRH determinant reads row σ(i), column i while the Leibniz sum reads row i, column σ(i), so the bridge by the inverse permutation and a determinant statement not tied to a listing are wanted. Reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
 ## Then: std: the gaps the second GRH reconciliation found
 
@@ -249,7 +251,7 @@ The finite theory is built before the infinite layer: the Krull topology is the 
 
 ## Then: std: infinite Galois theory and profinite groups
 
-Wave 1. Depends on: general topology and filters, roots of unity, finite Galois theory (`std/field/vector/extension` exists). Unlocks: about 15 rows (`galois/infinite-galois`, `profinite/*`, `galois/cyclotomic-character`).
+Wave 2. Depends on: general topology and filters, roots of unity, finite Galois theory (`std/field/vector/extension` exists). Unlocks: about 15 rows (`galois/infinite-galois`, `profinite/*`, `galois/cyclotomic-character`).
 
 Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field/cyclotomic-character.b4m`.
 
