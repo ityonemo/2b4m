@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; Artin's bound, splitting fields and the correspondence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; infinite Galois theory |
+| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; Artin's bound, splitting fields and the correspondence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; the restricted product of a family over graphs; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -140,7 +140,7 @@ Remaining:
 
 - the consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic functions) citing the topology's facts, with the theorems the refactor makes redundant deleted (`std/real/metric/{open,compact}.b4m`, `std/complex/contour.b4m`);
 - the root `std/real.b4m` forwarding `aFunctionWithPrescribedValuesExists` (`absOfAProduct` and `absOfOneIsOne` are forwarded), which would be an import cycle because `std/real/function.b4m` imports the root; moving the function theory into the root is a design decision, and `std/real/continuity/{negation,intermediate-value}.b4m` also import `std/real/function.b4m` directly;
-- the restricted product of a FAMILY of spaces over different point sorts (see the decision entry below): std has no vocabulary for such a family;
+- the restricted product of a FAMILY of spaces over different point sorts (see `std: the restricted product of a family, stated over graphs`): std has no vocabulary for such a family;
 - a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself (it needs the filter theory at two sorts);
 - the third space of a quotient as a model of the root, if a consumer needs laws on it; std's compactness for metric spaces is still the separate metric one.
 
@@ -150,7 +150,7 @@ Wave 1, partly built. Depends on: submodules as objects. Unlocks: about 55 rows 
 
 Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,prime,maximal,quotient}.b4m`, all built, with the quotient by an ideal a field exactly when the ideal is maximal (`quotient/field.b4m`).
 
-Built: a proper ideal lies in a maximal ideal, a nonzero ring has a maximal ideal and a non-unit lies in one (`std/choice/ideal.b4m`, `std/choice/ideal-zorn.b4m`). The Zorn argument is a theorem schema over a coding of ideals by elements; the one axiom, `codeIsInjective` (the sort `Ideal` is no bigger than the universe, a smallness axiom and not choice), sits in its own file so only a consumer of the maximal-ideal theorems carries it, and a model of a file that cites those theorems must discharge it (for ideals of a concrete ring, by a proved embedding; PAINPOINT 103 describes the error a missing discharge gives). The same kind of injection, one small file per sort, is available to the set-size forms of zero sets and to the restricted product of a family if a consumer needs it.
+Built: a proper ideal lies in a maximal ideal, a nonzero ring has a maximal ideal and a non-unit lies in one (`std/choice/ideal.b4m`, `std/choice/ideal-zorn.b4m`). The Zorn argument is a theorem schema over a coding of ideals by elements; the one axiom, `codeIsInjective` (the sort `Ideal` is no bigger than the universe, a smallness axiom and not choice), sits in its own file so only a consumer of the maximal-ideal theorems carries it, and a model of a file that cites those theorems must discharge it (for ideals of a concrete ring, by a proved embedding; PAINPOINT 103 describes the error a missing discharge gives). The same kind of injection, one small file per sort, is available to the set-size forms of zero sets if a consumer needs it (the restricted product of a family needs none: it is stated over graphs).
 
 Remaining: the quotient by the maximal ideal the theorem produces is a field (the quotient-field file fixes its modulus as a constant); index and cardinality.
 
@@ -251,9 +251,13 @@ Files: `std/field/galois/infinite.b4m`, `std/topology/profinite.b4m`, `std/field
 
 The Krull topology, profinite groups, the cyclotomic character, and the decomposition and inertia groups.
 
-## Decide: the open sets of the restricted product of a family
+## Then: std: the restricted product of a family, stated over graphs
 
-`std/topology/restricted-product/family.b4m` states the basic boxes of the restricted product of a family of spaces, a family of points being an `Fn`. The open sets of the product are unions of basic boxes, which are sets of families, and a family is an `Fn`, not an `Element`, so they are not a `Set` of the universe. Choose how to state them: an axiom embedding `Fn` into `Element` (as `std/set/pairing.b4m` embeds pairs), or a collection-level model of the root topology over sets of families. Blocks the adelic rows `isOpen_forall_mem`, `isEmbedding_structureMap` and `continuous_eval` of the GRH tree.
+Wave 1. Depends on: general topology and filters. Unlocks: the adelic rows `isOpen_forall_mem`, `isEmbedding_structureMap` and `continuous_eval` of the GRH tree.
+
+`std/topology/restricted-product/family.b4m` states the basic boxes of the restricted product of a family of spaces, a family of points being an `Fn` from the indices to the points. An open set of the product is a union of basic boxes, a collection of families, and an `Fn` is not an `Element`, so such a collection is not a `Set` of the universe. The way through needs no embedding axiom: a family is represented by its graph, the set of pairs (index, value), which is an `Element` (`std/set/pairing.b4m` gives the pair). The graph of an `Fn` on a set of indices exists by `setFromPredicate` (probed: fully verified, no axiom), and a graph that is single-valued on the indices is the graph of an `Fn` by `functionFromGraph` with the argument itself as the value off the indices. The open sets of the product are then ordinary `Set`s of graphs.
+
+Steps: the two bridging lemmas (the graph of a family exists; a single-valued graph is the graph of a family, agreeing on the indices); the basic boxes, the restricted-family condition and the open sets of the product over graphs, as a model of the root topology; the three adelic statements.
 
 ## Then: engine: a short-form oper is not checked for the guards of the opers it applies
 
