@@ -80,7 +80,7 @@ write and check that it reads.
 | unpack-block naming a witness | `@with-<role>-<var>` (`@with-quotient-j`); fallback `@with-witness-<var>` |
 | case / common_conclusion arms | `@when-<condition>` (`@when-zero`, `@when-successor`) |
 | a flipped equation (`[by symmetry x]`) | `@<content>-flipped` |
-| a label naming a variable | spelled with the variable's exact name, underscores as hyphens: `@generalize-<var>`, `@discharge-<var>` and `@with-<role>-<var>` end in the variable they name (`fix second_i` is `@generalize-second-i`); a variable fixed or unpacked twice in one proof takes a role name (`second_i`, `later_index`), never a digit suffix, and an unpack witness never repeats a name bound earlier in the declaration |
+| a label naming a variable | spelled with the variable's exact name, underscores as hyphens, capitals kept (`A`, `UnionOfChain`): `@generalize-<var>`, `@discharge-<var>` and `@with-<role>-<var>` end in the variable they name (`fix second_i` is `@generalize-second-i`); a variable fixed or unpacked twice in one proof takes a role name (`second_i`, `later_index`), never a digit suffix, and an unpack witness never repeats a name bound earlier in the declaration |
 | a base case with steps of its own | a block labelled `@base-case-proof` that exports `@base-case`, including an unpack or assume block that feeds it |
 
 (When a lemma's own name is already an assertion — `addIsCommutative` — its kebab
@@ -114,7 +114,7 @@ prohibited-forms list.
 | constants | SCREAMING_CASE | `ZERO`, `ONE_NAT`, `ZERO_RAT_POLY`, `EMPTY_SET` |
 | operations, predicates | camelCase | `lessThan`, `isPrime` |
 | axioms, theorems, lemmas, exercises, facts | camelCase | `addIsCommutative` |
-| proof labels | kebab-case | `@induction-step` |
+| proof labels | kebab-case; a segment that spells an actual identifier (a variable, theorem, operation or constant in scope) keeps that identifier's casing | `@induction-step`, `@with-chain-ideal-ProductIdeal`, `@lessThanIrreflexive-at-x` |
 | variables | snake_case; sets and the threshold `N` capitalized | `high_word`, `A`, `N` |
 | theory imports | snake_case | `heine_borel`, `rat_poly` |
 
