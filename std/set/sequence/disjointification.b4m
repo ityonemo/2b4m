@@ -1,0 +1,762 @@
+// std/set/sequence/disjointification.b4m — pairwise disjoint sequences of sets, and the
+// disjointification of a sequence.
+//
+// A sequence of sets `isPairwiseDisjoint` when entries of different indices have the empty
+// intersection. The `disjointification` of a sequence has as its n-th entry the n-th set minus the
+// union of the sets before it. Its entries are pairwise disjoint, each is inside the set it came
+// from, and its union is the union of the original sequence. The sequence is built by the
+// prescribed-entries theorem of `std/set/sequence.b4m`, and determined by extensionality.
+
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+theory sequence <<< "std/set/sequence.b4m"
+theory finite_union <<< "std/set/sequence/finite-union.b4m"
+
+sort Element = sequence.Element
+sort Set = sequence.Set
+sort SetSeq = sequence.SetSeq
+sort Nat = sequence.Nat
+
+const EMPTY_SET = set.EMPTY_SET
+
+oper setAt = sequence.setAt
+oper unionOfSeq = sequence.unionOfSeq
+oper unionUpTo = finite_union.unionUpTo
+oper intersection = set.intersection
+oper difference = set.difference
+
+pred member = sequence.member
+pred lessThan = peano.lessThan
+
+macro subset(A, B) = sequence.subset(A, B)
+
+fact extensionality = set.extensionality
+fact intersectionMember = set.intersectionMember
+fact differenceMember = set.differenceMember
+fact emptySetMember = set.emptySetMember
+fact trichotomy = peano.trichotomy
+fact strongInduction = peano.strongInduction
+fact setSeqExtensionality = sequence.setSeqExtensionality
+fact aSetSeqWithPrescribedEntriesExists = sequence.aSetSeqWithPrescribedEntriesExists
+fact unionOfSeqMember = sequence.unionOfSeqMember
+fact unionUpToMember = finite_union.unionUpToMember
+
+// What this file proves:
+
+intheory theDisjointificationIsPairwiseDisjoint
+intheory theDisjointificationHasTheSameUnion
+intheory anEntryOfTheDisjointificationIsInsideTheEntry
+
+// The entries of different indices share no element.
+
+pred isPairwiseDisjoint(s: SetSeq) iff
+  forall i: Nat; forall j: Nat; i != j -> intersection(setAt(s, i), setAt(s, j)) = EMPTY_SET
+
+// The DISJOINTIFICATION: the entry n is the set n minus the union of the sets before it.
+
+oper disjointification(s: SetSeq) => SetSeq:
+  forall i: Nat; setAt(disjointification(s), i) = difference(setAt(s, i), unionUpTo(s, i)).
+  existence: theDisjointificationExists,
+  uniqueness: theDisjointificationIsDetermined
+
+// Strategy: the prescribed-entries theorem at the term of the clause.
+lemma theDisjointificationExists:
+  forall s: SetSeq; exists pieces: SetSeq; forall i: Nat;
+    setAt(pieces, i) = difference(setAt(s, i), unionUpTo(s, i))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @conclusion-the-disjointification-exists |
+        exists pieces: SetSeq; forall i: Nat;
+          setAt(pieces, i) = difference(setAt(s, i), unionUpTo(s, i))
+        [using instantiation aSetSeqWithPrescribedEntriesExists(
+          (fun i: Nat => difference(setAt(s, i), unionUpTo(s, i))))]
+    }
+  @conclusion |
+    forall s: SetSeq; exists pieces: SetSeq; forall i: Nat;
+      setAt(pieces, i) = difference(setAt(s, i), unionUpTo(s, i))
+    [by generalize generalize-s]
+qed
+
+// Strategy: two sequences with the same entries are equal.
+lemma theDisjointificationIsDetermined:
+  forall s: SetSeq; forall first_candidate, second_candidate: SetSeq;
+    (forall i: Nat; setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+    (forall i: Nat; setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+    first_candidate = second_candidate
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-first-candidate |
+        fix first_candidate: SetSeq {
+          @generalize-second-candidate |
+            fix second_candidate: SetSeq {
+              @given-first-candidate-has-the-entries |
+                assume forall i: Nat;
+                    setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i)) {
+                  @first-candidate-has-the-entries |
+                    forall i: Nat;
+                      setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))
+                    [by hypothesis given-first-candidate-has-the-entries]
+                  @given-second-candidate-has-the-entries |
+                    assume forall i: Nat;
+                        setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i)) {
+                      @second-candidate-has-the-entries |
+                        forall i: Nat;
+                          setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))
+                        [by hypothesis given-second-candidate-has-the-entries]
+                      @generalize-i |
+                        fix i: Nat {
+                          @first-candidate-at-i |
+                            setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))
+                            [using specialize first-candidate-has-the-entries(i)]
+                          @second-candidate-at-i |
+                            setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))
+                            [using specialize second-candidate-has-the-entries(i)]
+                          @conclusion-the-entries-agree |
+                            setAt(first_candidate, i) = setAt(second_candidate, i)
+                            [by rewrite second-candidate-at-i first-candidate-at-i]
+                        }
+                      @discharge-i |
+                        forall i: Nat; setAt(first_candidate, i) = setAt(second_candidate, i)
+                        [by generalize generalize-i]
+                      @conclusion-the-sequences-are-equal |
+                        first_candidate = second_candidate
+                        [using specialize setSeqExtensionality(first_candidate, second_candidate)
+                          discharge-i]
+                    }
+                  @second-candidate-has-the-entries-implies-equal |
+                    (forall i: Nat;
+                       setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+                    first_candidate = second_candidate
+                    [by discharge given-second-candidate-has-the-entries]
+                }
+              @first-candidate-has-the-entries-implies-equal |
+                (forall i: Nat;
+                   setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+                (forall i: Nat;
+                   setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+                first_candidate = second_candidate
+                [by discharge given-first-candidate-has-the-entries]
+            }
+          @discharge-second-candidate |
+            forall second_candidate: SetSeq;
+              (forall i: Nat;
+                 setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+              (forall i: Nat;
+                 setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+              first_candidate = second_candidate
+            [by generalize generalize-second-candidate]
+        }
+      @discharge-first-candidate |
+        forall first_candidate, second_candidate: SetSeq;
+          (forall i: Nat; setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+          (forall i: Nat; setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+          first_candidate = second_candidate
+        [by generalize generalize-first-candidate]
+    }
+  @conclusion |
+    forall s: SetSeq; forall first_candidate, second_candidate: SetSeq;
+      (forall i: Nat; setAt(first_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+      (forall i: Nat; setAt(second_candidate, i) = difference(setAt(s, i), unionUpTo(s, i))) ->
+      first_candidate = second_candidate
+    [by generalize generalize-s]
+qed
+
+// An element lies in an entry of the disjointification exactly when it lies in the set and in no
+// earlier set.
+//
+// Strategy: the defining clause, then the membership law of the difference.
+lemma disjointificationMember:
+  forall s: SetSeq; forall i: Nat; forall a: Element;
+    member(a, setAt(disjointification(s), i)) iff
+    (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @clause |
+        forall i: Nat; setAt(disjointification(s), i) = difference(setAt(s, i), unionUpTo(s, i))
+        [using specialize definition(disjointification)(s)]
+      @generalize-i |
+        fix i: Nat {
+          @generalize-a |
+            fix a: Element {
+              @entry-at-i |
+                setAt(disjointification(s), i) = difference(setAt(s, i), unionUpTo(s, i))
+                [using specialize clause(i)]
+              @difference-member-at-a |
+                member(a, difference(setAt(s, i), unionUpTo(s, i))) iff
+                (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+                [using specialize differenceMember(setAt(s, i), unionUpTo(s, i), a)]
+              @conclusion-the-membership-of-the-entry |
+                member(a, setAt(disjointification(s), i)) iff
+                (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+                [by rewrite entry-at-i difference-member-at-a]
+            }
+          @discharge-a |
+            forall a: Element;
+              member(a, setAt(disjointification(s), i)) iff
+              (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+            [by generalize generalize-a]
+        }
+      @discharge-i |
+        forall i: Nat; forall a: Element;
+          member(a, setAt(disjointification(s), i)) iff
+          (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: SetSeq; forall i: Nat; forall a: Element;
+      member(a, setAt(disjointification(s), i)) iff
+      (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+    [by generalize generalize-s]
+qed
+
+// Each entry of the disjointification is inside the set it came from.
+//
+// Strategy: a member of the entry is a member of the set, by the membership law.
+theorem anEntryOfTheDisjointificationIsInsideTheEntry:
+  forall s: SetSeq; forall i: Nat; subset(setAt(disjointification(s), i), setAt(s, i))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-a |
+            fix a: Element {
+              @entry-member-at-a |
+                member(a, setAt(disjointification(s), i)) iff
+                (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+                [using specialize disjointificationMember(s, i, a)]
+              @conclusion-a-in-the-entry-implies-a-in-the-set |
+                member(a, setAt(disjointification(s), i)) -> member(a, setAt(s, i))
+                [using tautology entry-member-at-a]
+            }
+          @discharge-a |
+            subset(setAt(disjointification(s), i), setAt(s, i))
+            [by generalize generalize-a]
+        }
+      @discharge-i |
+        forall i: Nat; subset(setAt(disjointification(s), i), setAt(s, i))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: SetSeq; forall i: Nat; subset(setAt(disjointification(s), i), setAt(s, i))
+    [by generalize generalize-s]
+qed
+
+// An earlier entry of the disjointification shares no element with a later one.
+//
+// Strategy: an element of the earlier entry lies in the earlier set, hence in the union of the
+// sets before the later one, which the later entry avoids.
+lemma anEarlierEntryAvoidsALaterEntry:
+  forall s: SetSeq; forall i: Nat; forall j: Nat;
+    lessThan(i, j) ->
+    forall a: Element;
+      member(a, setAt(disjointification(s), i)) -> (not member(a, setAt(disjointification(s), j)))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-i-below-j |
+                assume lessThan(i, j) {
+                  @i-below-j |
+                    lessThan(i, j)
+                    [by hypothesis given-i-below-j]
+                  @generalize-a |
+                    fix a: Element {
+                      @earlier-member-at-a |
+                        member(a, setAt(disjointification(s), i)) iff
+                        (member(a, setAt(s, i)) and (not member(a, unionUpTo(s, i))))
+                        [using specialize disjointificationMember(s, i, a)]
+                      @later-member-at-a |
+                        member(a, setAt(disjointification(s), j)) iff
+                        (member(a, setAt(s, j)) and (not member(a, unionUpTo(s, j))))
+                        [using specialize disjointificationMember(s, j, a)]
+                      @union-member-at-a |
+                        member(a, unionUpTo(s, j)) iff
+                        (exists k: Nat; lessThan(k, j) and member(a, setAt(s, k)))
+                        [using specialize unionUpToMember(s, j, a)]
+                      @given-a-in-the-earlier-entry |
+                        assume member(a, setAt(disjointification(s), i)) {
+                          @a-in-the-earlier-entry |
+                            member(a, setAt(disjointification(s), i))
+                            [by hypothesis given-a-in-the-earlier-entry]
+                          @a-in-the-earlier-set |
+                            member(a, setAt(s, i))
+                            [using tautology earlier-member-at-a a-in-the-earlier-entry]
+                          @earlier-set-below-j |
+                            lessThan(i, j) and member(a, setAt(s, i))
+                            [by both i-below-j a-in-the-earlier-set]
+                          @a-in-a-set-before-j-exists |
+                            exists k: Nat; lessThan(k, j) and member(a, setAt(s, k))
+                            [by witness(i) earlier-set-below-j]
+                          @a-in-the-union-before-j |
+                            member(a, unionUpTo(s, j))
+                            [using tautology union-member-at-a a-in-a-set-before-j-exists]
+                          @conclusion-a-outside-the-later-entry |
+                            not member(a, setAt(disjointification(s), j))
+                            [using tautology later-member-at-a a-in-the-union-before-j]
+                        }
+                      @a-in-the-earlier-entry-implies-outside-the-later-entry |
+                        member(a, setAt(disjointification(s), i)) ->
+                        (not member(a, setAt(disjointification(s), j)))
+                        [by discharge given-a-in-the-earlier-entry]
+                    }
+                  @discharge-a |
+                    forall a: Element;
+                      member(a, setAt(disjointification(s), i)) ->
+                      (not member(a, setAt(disjointification(s), j)))
+                    [by generalize generalize-a]
+                }
+              @i-below-j-implies-entries-avoid-each-other |
+                lessThan(i, j) ->
+                forall a: Element;
+                  member(a, setAt(disjointification(s), i)) ->
+                  (not member(a, setAt(disjointification(s), j)))
+                [by discharge given-i-below-j]
+            }
+          @discharge-j |
+            forall j: Nat;
+              lessThan(i, j) ->
+              forall a: Element;
+                member(a, setAt(disjointification(s), i)) ->
+                (not member(a, setAt(disjointification(s), j)))
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i: Nat; forall j: Nat;
+          lessThan(i, j) ->
+          forall a: Element;
+            member(a, setAt(disjointification(s), i)) ->
+            (not member(a, setAt(disjointification(s), j)))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: SetSeq; forall i: Nat; forall j: Nat;
+      lessThan(i, j) ->
+      forall a: Element;
+        member(a, setAt(disjointification(s), i)) -> (not member(a, setAt(disjointification(s), j)))
+    [by generalize generalize-s]
+qed
+
+// Two sets with no common member have the empty intersection.
+//
+// Strategy: extensionality; a common member is impossible and the empty set has no members.
+lemma setsWithNoCommonMemberAreDisjoint:
+  forall A: Set; forall B: Set;
+    (forall a: Element; member(a, A) -> (not member(a, B))) -> intersection(A, B) = EMPTY_SET
+proof
+  @generalize-A |
+    fix A: Set {
+      @generalize-B |
+        fix B: Set {
+          @given-no-common-member |
+            assume forall a: Element; member(a, A) -> (not member(a, B)) {
+              @no-common-member |
+                forall a: Element; member(a, A) -> (not member(a, B))
+                [by hypothesis given-no-common-member]
+              @generalize-a |
+                fix a: Element {
+                  @intersection-member-at-a |
+                    member(a, intersection(A, B)) iff (member(a, A) and member(a, B))
+                    [using specialize intersectionMember(A, B, a)]
+                  @not-both-at-a |
+                    member(a, A) -> (not member(a, B))
+                    [using specialize no-common-member(a)]
+                  @conclusion-a-in-the-intersection-implies-a-in-the-empty-set |
+                    member(a, intersection(A, B)) -> member(a, EMPTY_SET)
+                    [using tautology intersection-member-at-a not-both-at-a]
+                }
+              @discharge-a |
+                forall a: Element; member(a, intersection(A, B)) -> member(a, EMPTY_SET)
+                [by generalize generalize-a]
+              @generalize-empty-element |
+                fix empty_element: Element {
+                  @empty-element-not-in-the-empty-set |
+                    not member(empty_element, EMPTY_SET)
+                    [using specialize emptySetMember(empty_element)]
+                  @conclusion-in-the-empty-set-implies-in-the-intersection |
+                    member(empty_element, EMPTY_SET) -> member(empty_element, intersection(A, B))
+                    [using tautology empty-element-not-in-the-empty-set]
+                }
+              @discharge-empty-element |
+                forall empty_element: Element;
+                  member(empty_element, EMPTY_SET) -> member(empty_element, intersection(A, B))
+                [by generalize generalize-empty-element]
+              @conclusion-the-intersection-is-empty |
+                intersection(A, B) = EMPTY_SET
+                [using specialize extensionality(intersection(A, B), EMPTY_SET) discharge-a
+                  discharge-empty-element]
+            }
+          @no-common-member-implies-disjoint |
+            (forall a: Element; member(a, A) -> (not member(a, B))) ->
+            intersection(A, B) = EMPTY_SET
+            [by discharge given-no-common-member]
+        }
+      @discharge-B |
+        forall B: Set;
+          (forall a: Element; member(a, A) -> (not member(a, B))) -> intersection(A, B) = EMPTY_SET
+        [by generalize generalize-B]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set;
+      (forall a: Element; member(a, A) -> (not member(a, B))) -> intersection(A, B) = EMPTY_SET
+    [by generalize generalize-A]
+qed
+
+// The entries of the disjointification are pairwise disjoint.
+//
+// Strategy: of two different indices one is the earlier; the earlier entry avoids the later one.
+theorem theDisjointificationIsPairwiseDisjoint:
+  forall s: SetSeq; isPairwiseDisjoint(disjointification(s))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @pairwise-unfolded |
+        isPairwiseDisjoint(disjointification(s)) iff
+        (forall i: Nat; forall j: Nat;
+           i != j ->
+           intersection(setAt(disjointification(s), i), setAt(disjointification(s), j)) = EMPTY_SET)
+        [using specialize definition(isPairwiseDisjoint)(disjointification(s))]
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-i-differs-from-j |
+                assume i != j {
+                  @i-differs-from-j |
+                    i != j
+                    [by hypothesis given-i-differs-from-j]
+                  @trichotomy-at-i-j |
+                    (lessThan(i, j) or i = j) or lessThan(j, i)
+                    [using specialize trichotomy(i, j)]
+                  @entries-avoid-each-other |
+                    forall a: Element;
+                      member(a, setAt(disjointification(s), i)) ->
+                      (not member(a, setAt(disjointification(s), j)))
+                    case trichotomy-at-i-j {
+                      @when-i-below-j |
+                        assume lessThan(i, j) {
+                          @i-below-j |
+                            lessThan(i, j)
+                            [by hypothesis when-i-below-j]
+                          @conclusion-earlier-entry-avoids-later |
+                            forall a: Element;
+                              member(a, setAt(disjointification(s), i)) ->
+                              (not member(a, setAt(disjointification(s), j)))
+                            [using specialize anEarlierEntryAvoidsALaterEntry(s, i, j) i-below-j]
+                        }
+                      @when-i-equals-j |
+                        assume i = j {
+                          @i-equals-j |
+                            i = j
+                            [by hypothesis when-i-equals-j]
+                          @conclusion-entries-avoid-each-other-when-equal |
+                            forall a: Element;
+                              member(a, setAt(disjointification(s), i)) ->
+                              (not member(a, setAt(disjointification(s), j)))
+                            [by ex_falso i-equals-j i-differs-from-j]
+                        }
+                      @when-j-below-i |
+                        assume lessThan(j, i) {
+                          @j-below-i |
+                            lessThan(j, i)
+                            [by hypothesis when-j-below-i]
+                          @later-entry-avoids-earlier |
+                            forall a: Element;
+                              member(a, setAt(disjointification(s), j)) ->
+                              (not member(a, setAt(disjointification(s), i)))
+                            [using specialize anEarlierEntryAvoidsALaterEntry(s, j, i) j-below-i]
+                          @generalize-a |
+                            fix a: Element {
+                              @later-at-a |
+                                member(a, setAt(disjointification(s), j)) ->
+                                (not member(a, setAt(disjointification(s), i)))
+                                [using specialize later-entry-avoids-earlier(a)]
+                              @conclusion-a-in-the-entry-i-implies-outside-the-entry-j |
+                                member(a, setAt(disjointification(s), i)) ->
+                                (not member(a, setAt(disjointification(s), j)))
+                                [using tautology later-at-a]
+                            }
+                          @discharge-a |
+                            forall a: Element;
+                              member(a, setAt(disjointification(s), i)) ->
+                              (not member(a, setAt(disjointification(s), j)))
+                            [by generalize generalize-a]
+                        }
+                    }
+                  @conclusion-the-entries-are-disjoint |
+                    intersection(setAt(disjointification(s), i), setAt(disjointification(s), j)) =
+                      EMPTY_SET
+                    [using specialize setsWithNoCommonMemberAreDisjoint(
+                      setAt(disjointification(s), i), setAt(disjointification(s), j))
+                      entries-avoid-each-other]
+                }
+              @i-differs-from-j-implies-disjoint-entries |
+                i != j ->
+                intersection(setAt(disjointification(s), i), setAt(disjointification(s), j)) =
+                  EMPTY_SET
+                [by discharge given-i-differs-from-j]
+            }
+          @discharge-j |
+            forall j: Nat;
+              i != j ->
+              intersection(setAt(disjointification(s), i), setAt(disjointification(s), j)) =
+                EMPTY_SET
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i: Nat; forall j: Nat;
+          i != j ->
+          intersection(setAt(disjointification(s), i), setAt(disjointification(s), j)) = EMPTY_SET
+        [by generalize generalize-i]
+      @conclusion-the-disjointification-is-pairwise-disjoint |
+        isPairwiseDisjoint(disjointification(s))
+        [using tautology pairwise-unfolded discharge-i]
+    }
+  @conclusion |
+    forall s: SetSeq; isPairwiseDisjoint(disjointification(s))
+    [by generalize generalize-s]
+qed
+
+// The disjointification has the union of the original sequence.
+//
+// Strategy: an entry is inside its set, so one inclusion is immediate; for the other, strong
+// induction on the index shows that an element of a set lies in an entry, either of an earlier set
+// or of its own set.
+theorem theDisjointificationHasTheSameUnion:
+  forall s: SetSeq; unionOfSeq(disjointification(s)) = unionOfSeq(s)
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-a |
+        fix a: Element {
+          @given-a-in-the-pieces-union |
+            assume member(a, unionOfSeq(disjointification(s))) {
+              @a-in-the-pieces-union |
+                member(a, unionOfSeq(disjointification(s)))
+                [by hypothesis given-a-in-the-pieces-union]
+              @pieces-union-member-at-a |
+                member(a, unionOfSeq(disjointification(s))) iff
+                (exists i: Nat; member(a, setAt(disjointification(s), i)))
+                [using specialize unionOfSeqMember(disjointification(s), a)]
+              @a-in-a-piece-exists |
+                exists i: Nat; member(a, setAt(disjointification(s), i))
+                [using tautology pieces-union-member-at-a a-in-the-pieces-union]
+              @with-piece-index |
+                unpack index: Nat from a-in-a-piece-exists {
+                  @a-in-the-piece |
+                    member(a, setAt(disjointification(s), index))
+                    [by hypothesis with-piece-index]
+                  @piece-inside-the-set |
+                    subset(setAt(disjointification(s), index), setAt(s, index))
+                    [using specialize anEntryOfTheDisjointificationIsInsideTheEntry(s, index)]
+                  @a-in-the-set |
+                    member(a, setAt(s, index))
+                    [using specialize piece-inside-the-set(a) a-in-the-piece]
+                  @a-in-some-set-exists |
+                    exists j: Nat; member(a, setAt(s, j))
+                    [by witness(index) a-in-the-set]
+                  @union-member-at-a |
+                    member(a, unionOfSeq(s)) iff (exists j: Nat; member(a, setAt(s, j)))
+                    [using specialize unionOfSeqMember(s, a)]
+                  @conclusion-a-in-the-union-of-the-sets |
+                    member(a, unionOfSeq(s))
+                    [using tautology union-member-at-a a-in-some-set-exists]
+                }
+              @conclusion-a-in-the-union |
+                member(a, unionOfSeq(s))
+                [by unpacked with-piece-index]
+            }
+          @a-in-the-pieces-union-implies-a-in-the-union |
+            member(a, unionOfSeq(disjointification(s))) -> member(a, unionOfSeq(s))
+            [by discharge given-a-in-the-pieces-union]
+        }
+      @discharge-a |
+        forall a: Element; member(a, unionOfSeq(disjointification(s))) -> member(a, unionOfSeq(s))
+        [by generalize generalize-a]
+      @generalize-k |
+        fix k: Nat {
+          @given-earlier-sets-are-covered |
+            assume forall m: Nat;
+                lessThan(m, k) ->
+                forall a: Element;
+                  member(a, setAt(s, m)) -> member(a, unionOfSeq(disjointification(s))) {
+              @earlier-sets-are-covered |
+                forall m: Nat;
+                  lessThan(m, k) ->
+                  forall a: Element;
+                    member(a, setAt(s, m)) -> member(a, unionOfSeq(disjointification(s)))
+                [by hypothesis given-earlier-sets-are-covered]
+              @generalize-covered-element |
+                fix covered_element: Element {
+                  @given-covered-element-in-the-set |
+                    assume member(covered_element, setAt(s, k)) {
+                      @covered-element-in-the-set |
+                        member(covered_element, setAt(s, k))
+                        [by hypothesis given-covered-element-in-the-set]
+                      @in-an-earlier-set-or-not |
+                        member(covered_element, unionUpTo(s, k)) or
+                        (not member(covered_element, unionUpTo(s, k)))
+                        [using tautology]
+                      @earlier-union-member |
+                        member(covered_element, unionUpTo(s, k)) iff
+                        (exists earlier_position: Nat;
+                           lessThan(earlier_position, k) and
+                           member(covered_element, setAt(s, earlier_position)))
+                        [using specialize unionUpToMember(s, k, covered_element)]
+                      @when-in-an-earlier-set |
+                        assume member(covered_element, unionUpTo(s, k)) {
+                          @in-the-earlier-union |
+                            member(covered_element, unionUpTo(s, k))
+                            [by hypothesis when-in-an-earlier-set]
+                          @in-an-earlier-set-exists |
+                            exists earlier_position: Nat;
+                              lessThan(earlier_position, k) and
+                              member(covered_element, setAt(s, earlier_position))
+                            [using tautology earlier-union-member in-the-earlier-union]
+                          @with-set-earlier-index |
+                            unpack earlier_index: Nat from in-an-earlier-set-exists {
+                              @earlier-set |
+                                lessThan(earlier_index, k) and
+                                member(covered_element, setAt(s, earlier_index))
+                                [by hypothesis with-set-earlier-index]
+                              @earlier-index-below-k |
+                                lessThan(earlier_index, k)
+                                [by and_lhs earlier-set]
+                              @in-the-earlier-set |
+                                member(covered_element, setAt(s, earlier_index))
+                                [by and_rhs earlier-set]
+                              @earlier-set-is-covered |
+                                forall a: Element;
+                                  member(a, setAt(s, earlier_index)) ->
+                                  member(a, unionOfSeq(disjointification(s)))
+                                [using specialize earlier-sets-are-covered(earlier_index)
+                                  earlier-index-below-k]
+                              @conclusion-covered-through-the-earlier-set |
+                                member(covered_element, unionOfSeq(disjointification(s)))
+                                [using specialize earlier-set-is-covered(covered_element)
+                                  in-the-earlier-set]
+                            }
+                          @conclusion-covered-when-in-an-earlier-set |
+                            member(covered_element, unionOfSeq(disjointification(s)))
+                            [by unpacked with-set-earlier-index]
+                        }
+                      @when-in-no-earlier-set |
+                        assume not member(covered_element, unionUpTo(s, k)) {
+                          @in-no-earlier-set |
+                            not member(covered_element, unionUpTo(s, k))
+                            [by hypothesis when-in-no-earlier-set]
+                          @piece-member-at-the-element |
+                            member(covered_element, setAt(disjointification(s), k)) iff
+                            (member(covered_element, setAt(s, k)) and
+                             (not member(covered_element, unionUpTo(s, k))))
+                            [using specialize disjointificationMember(s, k, covered_element)]
+                          @in-the-piece-k |
+                            member(covered_element, setAt(disjointification(s), k))
+                            [using tautology piece-member-at-the-element covered-element-in-the-set
+                              in-no-earlier-set]
+                          @in-a-piece-exists |
+                            exists i: Nat; member(covered_element, setAt(disjointification(s), i))
+                            [by witness(k) in-the-piece-k]
+                          @pieces-union-member-at-the-element |
+                            member(covered_element, unionOfSeq(disjointification(s))) iff
+                            (exists i: Nat; member(covered_element, setAt(disjointification(s), i)))
+                            [using specialize unionOfSeqMember(disjointification(s),
+                              covered_element)]
+                          @conclusion-covered-when-in-no-earlier-set |
+                            member(covered_element, unionOfSeq(disjointification(s)))
+                            [using tautology pieces-union-member-at-the-element in-a-piece-exists]
+                        }
+                      @conclusion-the-element-is-covered |
+                        member(covered_element, unionOfSeq(disjointification(s)))
+                        [by common_conclusion in-an-earlier-set-or-not when-in-an-earlier-set
+                          when-in-no-earlier-set]
+                    }
+                  @in-the-set-implies-covered |
+                    member(covered_element, setAt(s, k)) ->
+                    member(covered_element, unionOfSeq(disjointification(s)))
+                    [by discharge given-covered-element-in-the-set]
+                }
+              @discharge-covered-element |
+                forall a: Element;
+                  member(a, setAt(s, k)) -> member(a, unionOfSeq(disjointification(s)))
+                [by generalize generalize-covered-element]
+            }
+          @induction-step-at-k |
+            (forall m: Nat;
+               lessThan(m, k) ->
+               forall a: Element;
+                 member(a, setAt(s, m)) -> member(a, unionOfSeq(disjointification(s)))) ->
+            forall a: Element; member(a, setAt(s, k)) -> member(a, unionOfSeq(disjointification(s)))
+            [by discharge given-earlier-sets-are-covered]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall m: Nat;
+             lessThan(m, k) ->
+             forall a: Element;
+               member(a, setAt(s, m)) -> member(a, unionOfSeq(disjointification(s)))) ->
+          forall a: Element; member(a, setAt(s, k)) -> member(a, unionOfSeq(disjointification(s)))
+        [by generalize generalize-k]
+      @every-set-is-covered |
+        forall k: Nat; forall a: Element;
+          member(a, setAt(s, k)) -> member(a, unionOfSeq(disjointification(s)))
+        [using instantiation strongInduction(
+          (fun k: Nat => forall a: Element;
+             member(a, setAt(s, k)) -> member(a, unionOfSeq(disjointification(s)))))
+          induction-step-for-all-k]
+      @generalize-union-element |
+        fix union_element: Element {
+          @given-union-element-in-the-union |
+            assume member(union_element, unionOfSeq(s)) {
+              @union-element-in-the-union |
+                member(union_element, unionOfSeq(s))
+                [by hypothesis given-union-element-in-the-union]
+              @union-member-at-the-element |
+                member(union_element, unionOfSeq(s)) iff
+                (exists j: Nat; member(union_element, setAt(s, j)))
+                [using specialize unionOfSeqMember(s, union_element)]
+              @in-some-set-exists |
+                exists j: Nat; member(union_element, setAt(s, j))
+                [using tautology union-member-at-the-element union-element-in-the-union]
+              @with-covered-set-index |
+                unpack set_index: Nat from in-some-set-exists {
+                  @union-element-in-the-set |
+                    member(union_element, setAt(s, set_index))
+                    [by hypothesis with-covered-set-index]
+                  @that-set-is-covered |
+                    forall a: Element;
+                      member(a, setAt(s, set_index)) -> member(a, unionOfSeq(disjointification(s)))
+                    [using specialize every-set-is-covered(set_index)]
+                  @conclusion-union-element-in-the-pieces-union |
+                    member(union_element, unionOfSeq(disjointification(s)))
+                    [using specialize that-set-is-covered(union_element) union-element-in-the-set]
+                }
+              @conclusion-union-element-is-covered |
+                member(union_element, unionOfSeq(disjointification(s)))
+                [by unpacked with-covered-set-index]
+            }
+          @union-element-in-the-union-implies-covered |
+            member(union_element, unionOfSeq(s)) ->
+            member(union_element, unionOfSeq(disjointification(s)))
+            [by discharge given-union-element-in-the-union]
+        }
+      @discharge-union-element |
+        forall union_element: Element;
+          member(union_element, unionOfSeq(s)) ->
+          member(union_element, unionOfSeq(disjointification(s)))
+        [by generalize generalize-union-element]
+      @conclusion-the-unions-are-equal |
+        unionOfSeq(disjointification(s)) = unionOfSeq(s)
+        [using specialize extensionality(unionOfSeq(disjointification(s)), unionOfSeq(s))
+          discharge-a discharge-union-element]
+    }
+  @conclusion |
+    forall s: SetSeq; unionOfSeq(disjointification(s)) = unionOfSeq(s)
+    [by generalize generalize-s]
+qed

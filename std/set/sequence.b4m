@@ -1,0 +1,391 @@
+// std/set/sequence.b4m — sequences of sets, built and combined: the countable union and the
+// countable intersection.
+//
+// `SetSeq` is the sort of `std/set/subsets.b4m`, read by `setAt`; it is reused as it stands,
+// not generalized. That file gives it a one-entry sequence and a concatenation and nothing to
+// build a sequence by a rule, so this file adds the two axioms every sequence sort of
+// `std/function/sequence.b4m` carries, in the same shape as `ExtendedSequence`'s
+// (`std/real/extended-nonnegative/sequence.b4m`): `setSeqExtensionality`, a sequence is its
+// entries, and `setSeqFromSpecification`, a specification picking exactly one set at each index is
+// realized by a sequence. The model `ASetSeqIsASequence` discharges the abstract theory's two
+// axioms with them, so everything proved of a sequence transfers.
+//
+// `unionOfSeq(s)` is the set of the elements lying in some entry of `s`, and
+// `intersectionOfSeq(s)` the set of those lying in every entry. Each is defined by its
+// membership clause, whose existence is comprehension (`setFromPredicate`) and whose uniqueness
+// is extensionality. The intersection of a sequence is the intersection of all its entries, so
+// an element of the universe lies in it when it lies in each entry.
+
+theory element <<< "std/element.b4m"
+theory peano <<< "std/peano.b4m"
+theory sequence <<< "std/function/sequence.b4m"
+theory set <<< "std/set.b4m"
+theory subsets <<< "std/set/subsets.b4m"
+
+sort Element = element.Element
+sort Set = set.Set
+sort SetSeq = subsets.SetSeq
+sort Nat = peano.Nat
+
+pred member = set.member
+
+macro subset(A, B) = set.subset(A, B)
+
+oper setAt = subsets.setAt
+
+fact setFromPredicate = set.setFromPredicate
+fact extensionality = set.extensionality
+
+// What this file proves:
+
+intheory aSetSeqWithPrescribedEntriesExists
+intheory setSeqsAgreeingEverywhereAreEqual
+intheory unionOfSeqMember
+intheory intersectionOfSeqMember
+intheory anEntryIsInsideTheUnionOfSeq
+intheory theIntersectionOfSeqIsInsideAnEntry
+intheory setsWithTheSameSpecificationAreEqual
+
+// -- the builders of a sequence of sets --------------------------------------------------------
+
+// A sequence of sets is its entries.
+axiom setSeqExtensionality: forall s, t: SetSeq; (forall i: Nat; setAt(s, i) = setAt(t, i)) -> s = t
+
+// A specification picking exactly one set at each index is realized by a sequence.
+axiom setSeqFromSpecification(specification(Nat, Set)):
+  (forall i: Nat; exists A: Set;
+     specification(i, A) and (forall B: Set; specification(i, B) -> A = B)) ->
+  (exists s: SetSeq; forall i: Nat; specification(i, setAt(s, i)))
+
+model ASetSeqIsASequence {
+  sequence.Seq: SetSeq
+  element.Element: Set
+  peano.Nat: Nat
+  sequence.at: setAt
+  sequence.sequenceExtensionality <- setSeqExtensionality
+  sequence.sequenceFromSpec <- setSeqFromSpecification
+}
+
+// Any term in `i` prescribes a sequence of sets.
+//
+// Strategy: the abstract theory's prescribed-entries theorem, transferred through the model.
+theorem aSetSeqWithPrescribedEntriesExists(entryAt(Nat) => Set):
+  exists s: SetSeq; forall i: Nat; setAt(s, i) = entryAt(i)
+proof
+  @conclusion |
+    exists s: SetSeq; forall i: Nat; setAt(s, i) = entryAt(i)
+    [using model(ASetSeqIsASequence) sequence.aSequenceWithPrescribedEntriesExists(
+        (fun i: Nat => entryAt(i)))]
+qed
+
+// Two sequences of sets agree at every index exactly when they are equal.
+//
+// Strategy: the abstract theory's extensionality biconditional, transferred through the model.
+theorem setSeqsAgreeingEverywhereAreEqual:
+  forall s, t: SetSeq; (forall i: Nat; setAt(s, i) = setAt(t, i)) iff s = t
+proof
+  @conclusion |
+    forall s, t: SetSeq; (forall i: Nat; setAt(s, i) = setAt(t, i)) iff s = t
+    [using model(ASetSeqIsASequence) sequence.sequencesAgreeingEverywhereAreEqual]
+qed
+
+// -- the countable union and intersection -------------------------------------------------------
+
+// The UNION of a sequence: the elements lying in some entry.
+
+oper unionOfSeq(s: SetSeq) => Set:
+  forall a: Element; member(a, unionOfSeq(s)) iff (exists i: Nat; member(a, setAt(s, i))).
+  existence: theUnionOfSeqExists,
+  uniqueness: theUnionOfSeqIsDetermined
+
+// The INTERSECTION of a sequence: the elements lying in every entry.
+
+oper intersectionOfSeq(s: SetSeq) => Set:
+  forall a: Element; member(a, intersectionOfSeq(s)) iff (forall i: Nat; member(a, setAt(s, i))).
+  existence: theIntersectionOfSeqExists,
+  uniqueness: theIntersectionOfSeqIsDetermined
+
+// Strategy: comprehension at the membership specification.
+lemma theUnionOfSeqExists:
+  forall s: SetSeq; exists B: Set; forall a: Element;
+    member(a, B) iff (exists i: Nat; member(a, setAt(s, i)))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @conclusion-the-union-exists |
+        exists B: Set; forall a: Element; member(a, B) iff (exists i: Nat; member(a, setAt(s, i)))
+        [using instantiation setFromPredicate(
+          (fun a: Element => exists i: Nat; member(a, setAt(s, i))))]
+    }
+  @conclusion |
+    forall s: SetSeq; exists B: Set; forall a: Element;
+      member(a, B) iff (exists i: Nat; member(a, setAt(s, i)))
+    [by generalize generalize-s]
+qed
+
+// Strategy: comprehension at the membership specification.
+lemma theIntersectionOfSeqExists:
+  forall s: SetSeq; exists B: Set; forall a: Element;
+    member(a, B) iff (forall i: Nat; member(a, setAt(s, i)))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @conclusion-the-intersection-exists |
+        exists B: Set; forall a: Element; member(a, B) iff (forall i: Nat; member(a, setAt(s, i)))
+        [using instantiation setFromPredicate(
+          (fun a: Element => forall i: Nat; member(a, setAt(s, i))))]
+    }
+  @conclusion |
+    forall s: SetSeq; exists B: Set; forall a: Element;
+      member(a, B) iff (forall i: Nat; member(a, setAt(s, i)))
+    [by generalize generalize-s]
+qed
+
+// Two sets described by the same specification are equal.
+//
+// Strategy: the described sets have the same members, so extensionality closes it.
+theorem setsWithTheSameSpecificationAreEqual(specification(Element)):
+  forall B, A: Set;
+    (forall a: Element; member(a, B) iff specification(a)) ->
+    (forall a: Element; member(a, A) iff specification(a)) ->
+    B = A
+proof
+  @generalize-B |
+    fix B: Set {
+      @generalize-A |
+        fix A: Set {
+          @given-B-is-described |
+            assume forall a: Element; member(a, B) iff specification(a) {
+              @B-is-described |
+                forall a: Element; member(a, B) iff specification(a)
+                [by hypothesis given-B-is-described]
+              @given-A-is-described |
+                assume forall a: Element; member(a, A) iff specification(a) {
+                  @A-is-described |
+                    forall a: Element; member(a, A) iff specification(a)
+                    [by hypothesis given-A-is-described]
+                  @generalize-a |
+                    fix a: Element {
+                      @B-at-a |
+                        member(a, B) iff specification(a)
+                        [using specialize B-is-described(a)]
+                      @A-at-a |
+                        member(a, A) iff specification(a)
+                        [using specialize A-is-described(a)]
+                      @conclusion-B-at-a-implies-A-at-a |
+                        member(a, B) -> member(a, A)
+                        [using tautology B-at-a A-at-a]
+                    }
+                  @discharge-a |
+                    forall a: Element; member(a, B) -> member(a, A)
+                    [by generalize generalize-a]
+                  @generalize-other-element |
+                    fix other_element: Element {
+                      @B-at-other-element |
+                        member(other_element, B) iff specification(other_element)
+                        [using specialize B-is-described(other_element)]
+                      @A-at-other-element |
+                        member(other_element, A) iff specification(other_element)
+                        [using specialize A-is-described(other_element)]
+                      @conclusion-A-at-other-element-implies-B-at-other-element |
+                        member(other_element, A) -> member(other_element, B)
+                        [using tautology B-at-other-element A-at-other-element]
+                    }
+                  @discharge-other-element |
+                    forall other_element: Element;
+                      member(other_element, A) -> member(other_element, B)
+                    [by generalize generalize-other-element]
+                  @conclusion-the-sets-are-equal |
+                    B = A
+                    [using specialize extensionality(B, A) discharge-a discharge-other-element]
+                }
+              @A-described-implies-equal |
+                (forall a: Element; member(a, A) iff specification(a)) -> B = A
+                [by discharge given-A-is-described]
+            }
+          @B-described-implies-equal |
+            (forall a: Element; member(a, B) iff specification(a)) ->
+            (forall a: Element; member(a, A) iff specification(a)) ->
+            B = A
+            [by discharge given-B-is-described]
+        }
+      @discharge-A |
+        forall A: Set;
+          (forall a: Element; member(a, B) iff specification(a)) ->
+          (forall a: Element; member(a, A) iff specification(a)) ->
+          B = A
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall B, A: Set;
+      (forall a: Element; member(a, B) iff specification(a)) ->
+      (forall a: Element; member(a, A) iff specification(a)) ->
+      B = A
+    [by generalize generalize-B]
+qed
+
+// Strategy: the schema at the union's specification.
+lemma theUnionOfSeqIsDetermined:
+  forall s: SetSeq; forall B, A: Set;
+    (forall a: Element; member(a, B) iff (exists i: Nat; member(a, setAt(s, i)))) ->
+    (forall a: Element; member(a, A) iff (exists i: Nat; member(a, setAt(s, i)))) ->
+    B = A
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @conclusion-the-union-is-determined |
+        forall B, A: Set;
+          (forall a: Element; member(a, B) iff (exists i: Nat; member(a, setAt(s, i)))) ->
+          (forall a: Element; member(a, A) iff (exists i: Nat; member(a, setAt(s, i)))) ->
+          B = A
+        [using instantiation setsWithTheSameSpecificationAreEqual(
+          (fun a: Element => exists i: Nat; member(a, setAt(s, i))))]
+    }
+  @conclusion |
+    forall s: SetSeq; forall B, A: Set;
+      (forall a: Element; member(a, B) iff (exists i: Nat; member(a, setAt(s, i)))) ->
+      (forall a: Element; member(a, A) iff (exists i: Nat; member(a, setAt(s, i)))) ->
+      B = A
+    [by generalize generalize-s]
+qed
+
+// Strategy: the schema at the intersection's specification.
+lemma theIntersectionOfSeqIsDetermined:
+  forall s: SetSeq; forall B, A: Set;
+    (forall a: Element; member(a, B) iff (forall i: Nat; member(a, setAt(s, i)))) ->
+    (forall a: Element; member(a, A) iff (forall i: Nat; member(a, setAt(s, i)))) ->
+    B = A
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @conclusion-the-intersection-is-determined |
+        forall B, A: Set;
+          (forall a: Element; member(a, B) iff (forall i: Nat; member(a, setAt(s, i)))) ->
+          (forall a: Element; member(a, A) iff (forall i: Nat; member(a, setAt(s, i)))) ->
+          B = A
+        [using instantiation setsWithTheSameSpecificationAreEqual(
+          (fun a: Element => forall i: Nat; member(a, setAt(s, i))))]
+    }
+  @conclusion |
+    forall s: SetSeq; forall B, A: Set;
+      (forall a: Element; member(a, B) iff (forall i: Nat; member(a, setAt(s, i)))) ->
+      (forall a: Element; member(a, A) iff (forall i: Nat; member(a, setAt(s, i)))) ->
+      B = A
+    [by generalize generalize-s]
+qed
+
+// -- membership -----------------------------------------------------------------------------
+
+// An element lies in the union of a sequence exactly when it lies in some entry.
+//
+// Strategy: the defining clause.
+theorem unionOfSeqMember:
+  forall s: SetSeq; forall a: Element;
+    member(a, unionOfSeq(s)) iff (exists i: Nat; member(a, setAt(s, i)))
+proof
+  @conclusion |
+    forall s: SetSeq; forall a: Element;
+      member(a, unionOfSeq(s)) iff (exists i: Nat; member(a, setAt(s, i)))
+    [by definition unionOfSeq]
+qed
+
+// An element lies in the intersection of a sequence exactly when it lies in every entry.
+//
+// Strategy: the defining clause.
+theorem intersectionOfSeqMember:
+  forall s: SetSeq; forall a: Element;
+    member(a, intersectionOfSeq(s)) iff (forall i: Nat; member(a, setAt(s, i)))
+proof
+  @conclusion |
+    forall s: SetSeq; forall a: Element;
+      member(a, intersectionOfSeq(s)) iff (forall i: Nat; member(a, setAt(s, i)))
+    [by definition intersectionOfSeq]
+qed
+
+// Every entry of a sequence is inside its union.
+//
+// Strategy: an element of the entry is in some entry, namely this one.
+theorem anEntryIsInsideTheUnionOfSeq:
+  forall s: SetSeq; forall i: Nat; subset(setAt(s, i), unionOfSeq(s))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-a |
+            fix a: Element {
+              @given-a-in-the-entry |
+                assume member(a, setAt(s, i)) {
+                  @a-in-the-entry |
+                    member(a, setAt(s, i))
+                    [by hypothesis given-a-in-the-entry]
+                  @a-in-some-entry |
+                    exists j: Nat; member(a, setAt(s, j))
+                    [by witness(i) a-in-the-entry]
+                  @union-member-at-a |
+                    member(a, unionOfSeq(s)) iff (exists j: Nat; member(a, setAt(s, j)))
+                    [using specialize unionOfSeqMember(s, a)]
+                  @conclusion-a-in-the-union |
+                    member(a, unionOfSeq(s))
+                    [using tautology union-member-at-a a-in-some-entry]
+                }
+              @a-in-the-entry-implies-a-in-the-union |
+                member(a, setAt(s, i)) -> member(a, unionOfSeq(s))
+                [by discharge given-a-in-the-entry]
+            }
+          @discharge-a |
+            subset(setAt(s, i), unionOfSeq(s))
+            [by generalize generalize-a]
+        }
+      @discharge-i |
+        forall i: Nat; subset(setAt(s, i), unionOfSeq(s))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: SetSeq; forall i: Nat; subset(setAt(s, i), unionOfSeq(s))
+    [by generalize generalize-s]
+qed
+
+// The intersection of a sequence is inside every entry.
+//
+// Strategy: a member of the intersection lies in every entry, in particular this one.
+theorem theIntersectionOfSeqIsInsideAnEntry:
+  forall s: SetSeq; forall i: Nat; subset(intersectionOfSeq(s), setAt(s, i))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-a |
+            fix a: Element {
+              @given-a-in-the-intersection |
+                assume member(a, intersectionOfSeq(s)) {
+                  @a-in-the-intersection |
+                    member(a, intersectionOfSeq(s))
+                    [by hypothesis given-a-in-the-intersection]
+                  @intersection-member-at-a |
+                    member(a, intersectionOfSeq(s)) iff (forall j: Nat; member(a, setAt(s, j)))
+                    [using specialize intersectionOfSeqMember(s, a)]
+                  @a-in-every-entry |
+                    forall j: Nat; member(a, setAt(s, j))
+                    [using tautology intersection-member-at-a a-in-the-intersection]
+                  @conclusion-a-in-the-entry |
+                    member(a, setAt(s, i))
+                    [using specialize a-in-every-entry(i)]
+                }
+              @a-in-the-intersection-implies-a-in-the-entry |
+                member(a, intersectionOfSeq(s)) -> member(a, setAt(s, i))
+                [by discharge given-a-in-the-intersection]
+            }
+          @discharge-a |
+            subset(intersectionOfSeq(s), setAt(s, i))
+            [by generalize generalize-a]
+        }
+      @discharge-i |
+        forall i: Nat; subset(intersectionOfSeq(s), setAt(s, i))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: SetSeq; forall i: Nat; subset(intersectionOfSeq(s), setAt(s, i))
+    [by generalize generalize-s]
+qed

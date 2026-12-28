@@ -1,0 +1,748 @@
+// std/set/sequence/monotone.b4m — increasing and decreasing sequences of sets, and the union of an
+// increasing chain.
+//
+// A sequence of sets `isIncreasing` when each entry is inside the next, and `isDecreasing` when
+// each entry contains the next. The inclusion then holds across every gap of indices, and between
+// any two indices in order. An increasing sequence is a chain: the union of its first n + 1
+// entries is its last of them, and an element of the union of the whole sequence lies in every
+// entry from some index on. Dually, an element outside the intersection of a decreasing sequence
+// lies outside every entry from some index on.
+
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+theory sequence <<< "std/set/sequence.b4m"
+theory finite_union <<< "std/set/sequence/finite-union.b4m"
+
+sort Element = sequence.Element
+sort Set = sequence.Set
+sort SetSeq = sequence.SetSeq
+sort Nat = sequence.Nat
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper setAt = sequence.setAt
+oper unionOfSeq = sequence.unionOfSeq
+oper intersectionOfSeq = sequence.intersectionOfSeq
+oper unionUpTo = finite_union.unionUpTo
+
+pred member = sequence.member
+pred lessThan = peano.lessThan
+
+macro subset(A, B) = sequence.subset(A, B)
+macro lessOrEqual(a, b) = peano.lessOrEqual(a, b)
+
+fact addZeroRight = peano.addZeroRight
+fact addSuccRight = peano.addSuccRight
+fact induction = peano.induction
+fact lessOrEqualIsGapExistential = peano.lessOrEqualIsGapExistential
+fact lessThanSuccSplit = peano.lessThanSuccSplit
+fact lessThanSelf = peano.lessThanSelf
+fact unionOfSeqMember = sequence.unionOfSeqMember
+fact intersectionOfSeqMember = sequence.intersectionOfSeqMember
+fact unionUpToMember = finite_union.unionUpToMember
+fact extensionality = set.extensionality
+
+// What this file proves:
+
+intheory anIncreasingSequenceGrowsAcrossAGap
+intheory aDecreasingSequenceShrinksAcrossAGap
+intheory anIncreasingSequenceGrowsWithTheIndex
+intheory aDecreasingSequenceShrinksWithTheIndex
+intheory theUnionOfAnIncreasingChainUpToAnEntryIsTheEntry
+intheory anElementOfAChainUnionLiesInEveryLaterEntry
+intheory anElementOutsideADecreasingIntersectionLiesOutsideEveryLaterEntry
+
+// Each entry is inside the next.
+
+pred isIncreasing(s: SetSeq) iff forall i: Nat; subset(setAt(s, i), setAt(s, succ(i)))
+
+// Each entry contains the next.
+
+pred isDecreasing(s: SetSeq) iff forall i: Nat; subset(setAt(s, succ(i)), setAt(s, i))
+
+// The inclusion of an entry in the entry a gap later.
+//
+// Strategy: induction on the gap; one more step of the gap is one more inclusion.
+theorem anIncreasingSequenceGrowsAcrossAGap:
+  forall s: SetSeq;
+    isIncreasing(s) -> forall i: Nat; forall k: Nat; subset(setAt(s, i), setAt(s, add(i, k)))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-increasing |
+        assume isIncreasing(s) {
+          @s-is-increasing |
+            isIncreasing(s)
+            [by hypothesis given-s-is-increasing]
+          @generalize-i |
+            fix i: Nat {
+              @zero-gap |
+                add(i, ZERO) = i
+                [using specialize addZeroRight(i)]
+              @base-case-proof |
+                fix a: Element {
+                  @given-a-in-the-entry |
+                    assume member(a, setAt(s, i)) {
+                      @a-in-the-entry |
+                        member(a, setAt(s, i))
+                        [by hypothesis given-a-in-the-entry]
+                      @conclusion-a-in-the-entry-at-the-zero-gap |
+                        member(a, setAt(s, add(i, ZERO)))
+                        [by rewrite zero-gap a-in-the-entry]
+                    }
+                  @a-in-the-entry-implies-in-the-zero-gap-entry |
+                    member(a, setAt(s, i)) -> member(a, setAt(s, add(i, ZERO)))
+                    [by discharge given-a-in-the-entry]
+                }
+              @base-case |
+                subset(setAt(s, i), setAt(s, add(i, ZERO)))
+                [by generalize base-case-proof]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume subset(setAt(s, i), setAt(s, add(i, k))) {
+                      @inductive-hypothesis |
+                        subset(setAt(s, i), setAt(s, add(i, k)))
+                        [by hypothesis given-inductive-hypothesis]
+                      @gap-successor |
+                        add(i, succ(k)) = succ(add(i, k))
+                        [using specialize addSuccRight(i, k)]
+                      @increasing-unfolded |
+                        isIncreasing(s) iff (forall j: Nat; subset(setAt(s, j), setAt(s, succ(j))))
+                        [using specialize definition(isIncreasing)(s)]
+                      @each-entry-is-inside-the-next |
+                        forall j: Nat; subset(setAt(s, j), setAt(s, succ(j)))
+                        [using tautology increasing-unfolded s-is-increasing]
+                      @increasing-at-the-gap |
+                        subset(setAt(s, add(i, k)), setAt(s, succ(add(i, k))))
+                        [using specialize each-entry-is-inside-the-next(add(i, k))]
+                      @generalize-b |
+                        fix b: Element {
+                          @given-b-in-the-entry |
+                            assume member(b, setAt(s, i)) {
+                              @b-in-the-entry |
+                                member(b, setAt(s, i))
+                                [by hypothesis given-b-in-the-entry]
+                              @b-in-the-entry-at-the-gap |
+                                member(b, setAt(s, add(i, k)))
+                                [using specialize inductive-hypothesis(b) b-in-the-entry]
+                              @b-in-the-entry-after-the-gap |
+                                member(b, setAt(s, succ(add(i, k))))
+                                [using specialize increasing-at-the-gap(b)
+                                  b-in-the-entry-at-the-gap]
+                              @conclusion-b-in-the-entry-at-the-longer-gap |
+                                member(b, setAt(s, add(i, succ(k))))
+                                [by rewrite gap-successor b-in-the-entry-after-the-gap]
+                            }
+                          @b-in-the-entry-implies-in-the-longer-gap-entry |
+                            member(b, setAt(s, i)) -> member(b, setAt(s, add(i, succ(k))))
+                            [by discharge given-b-in-the-entry]
+                        }
+                      @discharge-b |
+                        subset(setAt(s, i), setAt(s, add(i, succ(k))))
+                        [by generalize generalize-b]
+                    }
+                  @induction-step-at-k |
+                    subset(setAt(s, i), setAt(s, add(i, k))) ->
+                    subset(setAt(s, i), setAt(s, add(i, succ(k))))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  subset(setAt(s, i), setAt(s, add(i, k))) ->
+                  subset(setAt(s, i), setAt(s, add(i, succ(k))))
+                [by generalize induction-step]
+              @conclusion-across-every-gap |
+                forall k: Nat; subset(setAt(s, i), setAt(s, add(i, k)))
+                [using instantiation induction(
+                  (fun k: Nat => subset(setAt(s, i), setAt(s, add(i, k))))) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-i |
+            forall i: Nat; forall k: Nat; subset(setAt(s, i), setAt(s, add(i, k)))
+            [by generalize generalize-i]
+        }
+      @s-is-increasing-implies-growth |
+        isIncreasing(s) -> forall i: Nat; forall k: Nat; subset(setAt(s, i), setAt(s, add(i, k)))
+        [by discharge given-s-is-increasing]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isIncreasing(s) -> forall i: Nat; forall k: Nat; subset(setAt(s, i), setAt(s, add(i, k)))
+    [by generalize generalize-s]
+qed
+
+// The inclusion of the entry a gap later in an entry.
+//
+// Strategy: induction on the gap; one more step of the gap is one more inclusion.
+theorem aDecreasingSequenceShrinksAcrossAGap:
+  forall s: SetSeq;
+    isDecreasing(s) -> forall i: Nat; forall k: Nat; subset(setAt(s, add(i, k)), setAt(s, i))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-decreasing |
+        assume isDecreasing(s) {
+          @s-is-decreasing |
+            isDecreasing(s)
+            [by hypothesis given-s-is-decreasing]
+          @decreasing-unfolded |
+            isDecreasing(s) iff (forall j: Nat; subset(setAt(s, succ(j)), setAt(s, j)))
+            [using specialize definition(isDecreasing)(s)]
+          @each-entry-contains-the-next |
+            forall j: Nat; subset(setAt(s, succ(j)), setAt(s, j))
+            [using tautology decreasing-unfolded s-is-decreasing]
+          @generalize-i |
+            fix i: Nat {
+              @zero-gap |
+                add(i, ZERO) = i
+                [using specialize addZeroRight(i)]
+              @base-case-proof |
+                fix a: Element {
+                  @given-a-in-the-zero-gap-entry |
+                    assume member(a, setAt(s, add(i, ZERO))) {
+                      @a-in-the-zero-gap-entry |
+                        member(a, setAt(s, add(i, ZERO)))
+                        [by hypothesis given-a-in-the-zero-gap-entry]
+                      @conclusion-a-in-the-entry |
+                        member(a, setAt(s, i))
+                        [by rewrite zero-gap a-in-the-zero-gap-entry]
+                    }
+                  @a-in-the-zero-gap-entry-implies-in-the-entry |
+                    member(a, setAt(s, add(i, ZERO))) -> member(a, setAt(s, i))
+                    [by discharge given-a-in-the-zero-gap-entry]
+                }
+              @base-case |
+                subset(setAt(s, add(i, ZERO)), setAt(s, i))
+                [by generalize base-case-proof]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume subset(setAt(s, add(i, k)), setAt(s, i)) {
+                      @inductive-hypothesis |
+                        subset(setAt(s, add(i, k)), setAt(s, i))
+                        [by hypothesis given-inductive-hypothesis]
+                      @gap-successor |
+                        add(i, succ(k)) = succ(add(i, k))
+                        [using specialize addSuccRight(i, k)]
+                      @decreasing-at-the-gap |
+                        subset(setAt(s, succ(add(i, k))), setAt(s, add(i, k)))
+                        [using specialize each-entry-contains-the-next(add(i, k))]
+                      @generalize-b |
+                        fix b: Element {
+                          @given-b-in-the-longer-gap-entry |
+                            assume member(b, setAt(s, add(i, succ(k)))) {
+                              @b-in-the-longer-gap-entry |
+                                member(b, setAt(s, add(i, succ(k))))
+                                [by hypothesis given-b-in-the-longer-gap-entry]
+                              @b-in-the-entry-after-the-gap |
+                                member(b, setAt(s, succ(add(i, k))))
+                                [by rewrite gap-successor b-in-the-longer-gap-entry]
+                              @b-in-the-entry-at-the-gap |
+                                member(b, setAt(s, add(i, k)))
+                                [using specialize decreasing-at-the-gap(b)
+                                  b-in-the-entry-after-the-gap]
+                              @conclusion-b-in-the-entry |
+                                member(b, setAt(s, i))
+                                [using specialize inductive-hypothesis(b) b-in-the-entry-at-the-gap]
+                            }
+                          @b-in-the-longer-gap-entry-implies-in-the-entry |
+                            member(b, setAt(s, add(i, succ(k)))) -> member(b, setAt(s, i))
+                            [by discharge given-b-in-the-longer-gap-entry]
+                        }
+                      @discharge-b |
+                        subset(setAt(s, add(i, succ(k))), setAt(s, i))
+                        [by generalize generalize-b]
+                    }
+                  @induction-step-at-k |
+                    subset(setAt(s, add(i, k)), setAt(s, i)) ->
+                    subset(setAt(s, add(i, succ(k))), setAt(s, i))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  subset(setAt(s, add(i, k)), setAt(s, i)) ->
+                  subset(setAt(s, add(i, succ(k))), setAt(s, i))
+                [by generalize induction-step]
+              @conclusion-across-every-gap |
+                forall k: Nat; subset(setAt(s, add(i, k)), setAt(s, i))
+                [using instantiation induction(
+                  (fun k: Nat => subset(setAt(s, add(i, k)), setAt(s, i)))) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-i |
+            forall i: Nat; forall k: Nat; subset(setAt(s, add(i, k)), setAt(s, i))
+            [by generalize generalize-i]
+        }
+      @s-is-decreasing-implies-shrinking |
+        isDecreasing(s) -> forall i: Nat; forall k: Nat; subset(setAt(s, add(i, k)), setAt(s, i))
+        [by discharge given-s-is-decreasing]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isDecreasing(s) -> forall i: Nat; forall k: Nat; subset(setAt(s, add(i, k)), setAt(s, i))
+    [by generalize generalize-s]
+qed
+
+// The inclusion of an entry in every later entry.
+//
+// Strategy: a later index is the index plus a gap, so the inclusion across a gap applies.
+theorem anIncreasingSequenceGrowsWithTheIndex:
+  forall s: SetSeq;
+    isIncreasing(s) ->
+    forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-increasing |
+        assume isIncreasing(s) {
+          @s-is-increasing |
+            isIncreasing(s)
+            [by hypothesis given-s-is-increasing]
+          @growth-across-a-gap |
+            forall i: Nat; forall k: Nat; subset(setAt(s, i), setAt(s, add(i, k)))
+            [using specialize anIncreasingSequenceGrowsAcrossAGap(s) s-is-increasing]
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-i-is-at-most-j |
+                    assume lessOrEqual(i, j) {
+                      @i-is-at-most-j |
+                        lessOrEqual(i, j)
+                        [by hypothesis given-i-is-at-most-j]
+                      @at-most-as-a-gap |
+                        lessOrEqual(i, j) iff (exists offset: Nat; add(i, offset) = j)
+                        [using specialize lessOrEqualIsGapExistential(i, j)]
+                      @gap-exists |
+                        exists offset: Nat; add(i, offset) = j
+                        [using tautology at-most-as-a-gap i-is-at-most-j]
+                      @with-index-distance |
+                        unpack distance: Nat from gap-exists {
+                          @index-gap |
+                            add(i, distance) = j
+                            [by hypothesis with-index-distance]
+                          @growth-at-the-gap |
+                            subset(setAt(s, i), setAt(s, add(i, distance)))
+                            [using specialize growth-across-a-gap(i, distance)]
+                          @conclusion-entry-inside-the-later-entry |
+                            subset(setAt(s, i), setAt(s, j))
+                            [by rewrite index-gap growth-at-the-gap]
+                        }
+                      @conclusion-entry-inside-the-entry-at-j |
+                        subset(setAt(s, i), setAt(s, j))
+                        [by unpacked with-index-distance]
+                    }
+                  @i-at-most-j-implies-inclusion |
+                    lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+                    [by discharge given-i-is-at-most-j]
+                }
+              @discharge-j |
+                forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+                [by generalize generalize-j]
+            }
+          @discharge-i |
+            forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+            [by generalize generalize-i]
+        }
+      @s-is-increasing-implies-growth |
+        isIncreasing(s) ->
+        forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+        [by discharge given-s-is-increasing]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isIncreasing(s) ->
+      forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+    [by generalize generalize-s]
+qed
+
+// The inclusion of every later entry in an entry.
+//
+// Strategy: a later index is the index plus a gap, so the inclusion across a gap applies.
+theorem aDecreasingSequenceShrinksWithTheIndex:
+  forall s: SetSeq;
+    isDecreasing(s) ->
+    forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-decreasing |
+        assume isDecreasing(s) {
+          @s-is-decreasing |
+            isDecreasing(s)
+            [by hypothesis given-s-is-decreasing]
+          @shrinking-across-a-gap |
+            forall i: Nat; forall k: Nat; subset(setAt(s, add(i, k)), setAt(s, i))
+            [using specialize aDecreasingSequenceShrinksAcrossAGap(s) s-is-decreasing]
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-i-is-at-most-j |
+                    assume lessOrEqual(i, j) {
+                      @i-is-at-most-j |
+                        lessOrEqual(i, j)
+                        [by hypothesis given-i-is-at-most-j]
+                      @at-most-as-a-gap |
+                        lessOrEqual(i, j) iff (exists offset: Nat; add(i, offset) = j)
+                        [using specialize lessOrEqualIsGapExistential(i, j)]
+                      @gap-exists |
+                        exists offset: Nat; add(i, offset) = j
+                        [using tautology at-most-as-a-gap i-is-at-most-j]
+                      @with-index-distance |
+                        unpack distance: Nat from gap-exists {
+                          @index-gap |
+                            add(i, distance) = j
+                            [by hypothesis with-index-distance]
+                          @shrinking-at-the-gap |
+                            subset(setAt(s, add(i, distance)), setAt(s, i))
+                            [using specialize shrinking-across-a-gap(i, distance)]
+                          @conclusion-later-entry-inside-the-entry |
+                            subset(setAt(s, j), setAt(s, i))
+                            [by rewrite index-gap shrinking-at-the-gap]
+                        }
+                      @conclusion-entry-at-j-inside-the-entry |
+                        subset(setAt(s, j), setAt(s, i))
+                        [by unpacked with-index-distance]
+                    }
+                  @i-at-most-j-implies-inclusion |
+                    lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+                    [by discharge given-i-is-at-most-j]
+                }
+              @discharge-j |
+                forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+                [by generalize generalize-j]
+            }
+          @discharge-i |
+            forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+            [by generalize generalize-i]
+        }
+      @s-is-decreasing-implies-shrinking |
+        isDecreasing(s) ->
+        forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+        [by discharge given-s-is-decreasing]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isDecreasing(s) ->
+      forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+    [by generalize generalize-s]
+qed
+
+// The union of the first n + 1 entries of an increasing sequence is its last of them.
+//
+// Strategy: an entry of smaller index is inside the entry n, and the entry n is itself one of them.
+theorem theUnionOfAnIncreasingChainUpToAnEntryIsTheEntry:
+  forall s: SetSeq; isIncreasing(s) -> forall n: Nat; unionUpTo(s, succ(n)) = setAt(s, n)
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-increasing |
+        assume isIncreasing(s) {
+          @s-is-increasing |
+            isIncreasing(s)
+            [by hypothesis given-s-is-increasing]
+          @growth-with-the-index |
+            forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+            [using specialize anIncreasingSequenceGrowsWithTheIndex(s) s-is-increasing]
+          @generalize-n |
+            fix n: Nat {
+              @generalize-a |
+                fix a: Element {
+                  @given-a-in-the-union |
+                    assume member(a, unionUpTo(s, succ(n))) {
+                      @a-in-the-union |
+                        member(a, unionUpTo(s, succ(n)))
+                        [by hypothesis given-a-in-the-union]
+                      @union-member-at-a |
+                        member(a, unionUpTo(s, succ(n))) iff
+                        (exists i: Nat; lessThan(i, succ(n)) and member(a, setAt(s, i)))
+                        [using specialize unionUpToMember(s, succ(n), a)]
+                      @a-in-an-entry-exists |
+                        exists i: Nat; lessThan(i, succ(n)) and member(a, setAt(s, i))
+                        [using tautology union-member-at-a a-in-the-union]
+                      @with-entry-index |
+                        unpack index: Nat from a-in-an-entry-exists {
+                          @index-entry |
+                            lessThan(index, succ(n)) and member(a, setAt(s, index))
+                            [by hypothesis with-entry-index]
+                          @index-below-the-successor |
+                            lessThan(index, succ(n))
+                            [by and_lhs index-entry]
+                          @a-in-the-index-entry |
+                            member(a, setAt(s, index))
+                            [by and_rhs index-entry]
+                          @index-at-most-n |
+                            lessOrEqual(index, n)
+                            [using specialize lessThanSuccSplit(index, n) index-below-the-successor]
+                          @index-entry-inside-the-entry-n |
+                            subset(setAt(s, index), setAt(s, n))
+                            [using specialize growth-with-the-index(index, n) index-at-most-n]
+                          @conclusion-a-in-the-entry-n |
+                            member(a, setAt(s, n))
+                            [using specialize index-entry-inside-the-entry-n(a)
+                              a-in-the-index-entry]
+                        }
+                      @conclusion-a-in-the-entry |
+                        member(a, setAt(s, n))
+                        [by unpacked with-entry-index]
+                    }
+                  @a-in-the-union-implies-a-in-the-entry |
+                    member(a, unionUpTo(s, succ(n))) -> member(a, setAt(s, n))
+                    [by discharge given-a-in-the-union]
+                }
+              @discharge-a |
+                forall a: Element; member(a, unionUpTo(s, succ(n))) -> member(a, setAt(s, n))
+                [by generalize generalize-a]
+              @generalize-entry-element |
+                fix entry_element: Element {
+                  @given-the-element-in-the-entry |
+                    assume member(entry_element, setAt(s, n)) {
+                      @element-in-the-entry |
+                        member(entry_element, setAt(s, n))
+                        [by hypothesis given-the-element-in-the-entry]
+                      @n-below-the-successor |
+                        lessThan(n, succ(n))
+                        [using specialize lessThanSelf(n)]
+                      @entry-n-below-the-successor |
+                        lessThan(n, succ(n)) and member(entry_element, setAt(s, n))
+                        [by both n-below-the-successor element-in-the-entry]
+                      @element-in-an-entry-exists |
+                        exists i: Nat; lessThan(i, succ(n)) and member(entry_element, setAt(s, i))
+                        [by witness(n) entry-n-below-the-successor]
+                      @element-union-member |
+                        member(entry_element, unionUpTo(s, succ(n))) iff
+                        (exists i: Nat; lessThan(i, succ(n)) and member(entry_element, setAt(s, i)))
+                        [using specialize unionUpToMember(s, succ(n), entry_element)]
+                      @conclusion-the-element-in-the-union |
+                        member(entry_element, unionUpTo(s, succ(n)))
+                        [using tautology element-union-member element-in-an-entry-exists]
+                    }
+                  @the-element-in-the-entry-implies-in-the-union |
+                    member(entry_element, setAt(s, n)) ->
+                    member(entry_element, unionUpTo(s, succ(n)))
+                    [by discharge given-the-element-in-the-entry]
+                }
+              @discharge-entry-element |
+                forall entry_element: Element;
+                  member(entry_element, setAt(s, n)) -> member(entry_element, unionUpTo(s, succ(n)))
+                [by generalize generalize-entry-element]
+              @conclusion-the-union-is-the-entry |
+                unionUpTo(s, succ(n)) = setAt(s, n)
+                [using specialize extensionality(unionUpTo(s, succ(n)), setAt(s, n)) discharge-a
+                  discharge-entry-element]
+            }
+          @discharge-n |
+            forall n: Nat; unionUpTo(s, succ(n)) = setAt(s, n)
+            [by generalize generalize-n]
+        }
+      @s-is-increasing-implies-the-union-is-the-entry |
+        isIncreasing(s) -> forall n: Nat; unionUpTo(s, succ(n)) = setAt(s, n)
+        [by discharge given-s-is-increasing]
+    }
+  @conclusion |
+    forall s: SetSeq; isIncreasing(s) -> forall n: Nat; unionUpTo(s, succ(n)) = setAt(s, n)
+    [by generalize generalize-s]
+qed
+
+// An element of the union of an increasing chain lies in every entry from some index on.
+//
+// Strategy: take an entry holding the element; every later entry contains it.
+theorem anElementOfAChainUnionLiesInEveryLaterEntry:
+  forall s: SetSeq;
+    isIncreasing(s) ->
+    forall a: Element;
+      member(a, unionOfSeq(s)) ->
+      (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j)))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-increasing |
+        assume isIncreasing(s) {
+          @s-is-increasing |
+            isIncreasing(s)
+            [by hypothesis given-s-is-increasing]
+          @growth-with-the-index |
+            forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, i), setAt(s, j))
+            [using specialize anIncreasingSequenceGrowsWithTheIndex(s) s-is-increasing]
+          @generalize-a |
+            fix a: Element {
+              @given-a-in-the-union |
+                assume member(a, unionOfSeq(s)) {
+                  @a-in-the-union |
+                    member(a, unionOfSeq(s))
+                    [by hypothesis given-a-in-the-union]
+                  @union-member-at-a |
+                    member(a, unionOfSeq(s)) iff (exists i: Nat; member(a, setAt(s, i)))
+                    [using specialize unionOfSeqMember(s, a)]
+                  @a-in-an-entry-exists |
+                    exists i: Nat; member(a, setAt(s, i))
+                    [using tautology union-member-at-a a-in-the-union]
+                  @with-entry-index |
+                    unpack index: Nat from a-in-an-entry-exists {
+                      @a-in-the-index-entry |
+                        member(a, setAt(s, index))
+                        [by hypothesis with-entry-index]
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-index-at-most-j |
+                            assume lessOrEqual(index, j) {
+                              @index-at-most-j |
+                                lessOrEqual(index, j)
+                                [by hypothesis given-index-at-most-j]
+                              @index-entry-inside-the-entry-j |
+                                subset(setAt(s, index), setAt(s, j))
+                                [using specialize growth-with-the-index(index, j) index-at-most-j]
+                              @conclusion-a-in-the-entry-j |
+                                member(a, setAt(s, j))
+                                [using specialize index-entry-inside-the-entry-j(a)
+                                  a-in-the-index-entry]
+                            }
+                          @index-at-most-j-implies-a-in-the-entry |
+                            lessOrEqual(index, j) -> member(a, setAt(s, j))
+                            [by discharge given-index-at-most-j]
+                        }
+                      @discharge-j |
+                        forall j: Nat; lessOrEqual(index, j) -> member(a, setAt(s, j))
+                        [by generalize generalize-j]
+                      @conclusion-a-in-every-later-entry-from-the-index |
+                        exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j))
+                        [by witness(index) discharge-j]
+                    }
+                  @conclusion-a-in-every-later-entry |
+                    exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j))
+                    [by unpacked with-entry-index]
+                }
+              @a-in-the-union-implies-a-in-every-later-entry |
+                member(a, unionOfSeq(s)) ->
+                (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j)))
+                [by discharge given-a-in-the-union]
+            }
+          @discharge-a |
+            forall a: Element;
+              member(a, unionOfSeq(s)) ->
+              (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j)))
+            [by generalize generalize-a]
+        }
+      @s-is-increasing-implies-chain-membership |
+        isIncreasing(s) ->
+        forall a: Element;
+          member(a, unionOfSeq(s)) ->
+          (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j)))
+        [by discharge given-s-is-increasing]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isIncreasing(s) ->
+      forall a: Element;
+        member(a, unionOfSeq(s)) ->
+        (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> member(a, setAt(s, j)))
+    [by generalize generalize-s]
+qed
+
+// An element outside the intersection of a decreasing sequence lies outside every entry from some
+// index on.
+//
+// Strategy: take an entry missing the element; every later entry is inside it.
+theorem anElementOutsideADecreasingIntersectionLiesOutsideEveryLaterEntry:
+  forall s: SetSeq;
+    isDecreasing(s) ->
+    forall a: Element;
+      (not member(a, intersectionOfSeq(s))) ->
+      (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> (not member(a, setAt(s, j))))
+proof
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-decreasing |
+        assume isDecreasing(s) {
+          @s-is-decreasing |
+            isDecreasing(s)
+            [by hypothesis given-s-is-decreasing]
+          @shrinking-with-the-index |
+            forall i: Nat; forall j: Nat; lessOrEqual(i, j) -> subset(setAt(s, j), setAt(s, i))
+            [using specialize aDecreasingSequenceShrinksWithTheIndex(s) s-is-decreasing]
+          @generalize-a |
+            fix a: Element {
+              @given-a-is-outside |
+                assume (not member(a, intersectionOfSeq(s))) {
+                  @a-is-outside |
+                    not member(a, intersectionOfSeq(s))
+                    [by hypothesis given-a-is-outside]
+                  @intersection-member-at-a |
+                    member(a, intersectionOfSeq(s)) iff (forall i: Nat; member(a, setAt(s, i)))
+                    [using specialize intersectionOfSeqMember(s, a)]
+                  @not-in-every-entry |
+                    not (forall i: Nat; member(a, setAt(s, i)))
+                    [using tautology intersection-member-at-a a-is-outside]
+                  @missing-an-entry-exists |
+                    exists i: Nat; not member(a, setAt(s, i))
+                    [using quantifier_negation not-in-every-entry]
+                  @with-entry-missing-index |
+                    unpack missing_index: Nat from missing-an-entry-exists {
+                      @a-outside-the-missing-entry |
+                        not member(a, setAt(s, missing_index))
+                        [by hypothesis with-entry-missing-index]
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-missing-index-at-most-j |
+                            assume lessOrEqual(missing_index, j) {
+                              @missing-index-at-most-j |
+                                lessOrEqual(missing_index, j)
+                                [by hypothesis given-missing-index-at-most-j]
+                              @entry-j-inside-the-missing-entry |
+                                subset(setAt(s, j), setAt(s, missing_index))
+                                [using specialize shrinking-with-the-index(missing_index, j)
+                                  missing-index-at-most-j]
+                              @a-in-the-entry-j-implies-in-the-missing-entry |
+                                member(a, setAt(s, j)) -> member(a, setAt(s, missing_index))
+                                [using specialize entry-j-inside-the-missing-entry(a)]
+                              @conclusion-a-outside-the-entry-j |
+                                not member(a, setAt(s, j))
+                                [using tautology a-in-the-entry-j-implies-in-the-missing-entry
+                                  a-outside-the-missing-entry]
+                            }
+                          @missing-index-at-most-j-implies-a-outside-the-entry |
+                            lessOrEqual(missing_index, j) -> (not member(a, setAt(s, j)))
+                            [by discharge given-missing-index-at-most-j]
+                        }
+                      @discharge-j |
+                        forall j: Nat; lessOrEqual(missing_index, j) -> (not member(a, setAt(s, j)))
+                        [by generalize generalize-j]
+                      @conclusion-a-outside-every-later-entry-from-the-index |
+                        exists i: Nat; forall j: Nat;
+                          lessOrEqual(i, j) -> (not member(a, setAt(s, j)))
+                        [by witness(missing_index) discharge-j]
+                    }
+                  @conclusion-a-outside-every-later-entry |
+                    exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> (not member(a, setAt(s, j)))
+                    [by unpacked with-entry-missing-index]
+                }
+              @a-is-outside-implies-a-outside-every-later-entry |
+                (not member(a, intersectionOfSeq(s))) ->
+                (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> (not member(a, setAt(s, j))))
+                [by discharge given-a-is-outside]
+            }
+          @discharge-a |
+            forall a: Element;
+              (not member(a, intersectionOfSeq(s))) ->
+              (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> (not member(a, setAt(s, j))))
+            [by generalize generalize-a]
+        }
+      @s-is-decreasing-implies-outside-membership |
+        isDecreasing(s) ->
+        forall a: Element;
+          (not member(a, intersectionOfSeq(s))) ->
+          (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> (not member(a, setAt(s, j))))
+        [by discharge given-s-is-decreasing]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isDecreasing(s) ->
+      forall a: Element;
+        (not member(a, intersectionOfSeq(s))) ->
+        (exists i: Nat; forall j: Nat; lessOrEqual(i, j) -> (not member(a, setAt(s, j))))
+    [by generalize generalize-s]
+qed
