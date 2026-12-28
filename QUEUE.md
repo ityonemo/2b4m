@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind built; tower law, Artin's bound, splitting fields and the correspondence left); ideals; direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; infinite Galois theory; the choice file |
+| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; Artin's bound, splitting fields and the correspondence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; infinite Galois theory |
 | 2 | measure and the Lebesgue integral; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -280,7 +280,7 @@ Files: `std/mat/column.b4m`.
 
 `asColumn(v)` is the matrix with `cols = 1` whose entries are the vector's, and `apply(A, v) requires cols(A) = len(v)` is the column product. The matrix of a linear map between `Vec where len = n` instances, eigenvectors, and the matrix as a linear map of a free module.
 
-## Then: std: a choice file, and the gauge, Haar and Riesz route beside Lebesgue
+## Then: std: the gauge, Haar and Riesz route beside Lebesgue
 
 Direction (user, 2026-12-25): the Lebesgue entry below stays in the plan and is built. Alongside it,
 go as far as possible with a choice-free route: a gauge (Henstock–Kurzweil) integral, Haar integrals
@@ -288,13 +288,8 @@ on second-countable groups, and a Riesz-style integral from a positive functiona
 supported continuous functions. If that route proves intractable the choiceful version carries the
 load.
 
-Waves: the choice file is wave 1 and depends on nothing; the measure entry waits on it. The gauge integral is wave 2, beside the Lebesgue integral, and depends on the real and complex topology refactor (compactness gives the tagged partitions subordinate to a gauge). The choice-free Haar and Riesz integrals are wave 3, beside Haar measure, and depend on general topology and filters (topological groups) and on normed and Banach spaces. The bridge entry of wave 4 waits on the gauge integral.
+Waves: `std/choice.b4m` is built (the measure entry may use it where it needs choice). The gauge integral is wave 2, beside the Lebesgue integral, and depends on the real and complex topology refactor (compactness gives the tagged partitions subordinate to a gauge). The choice-free Haar and Riesz integrals are wave 3, beside Haar measure, and depend on general topology and filters (topological groups) and on normed and Banach spaces. The bridge entry of wave 4 waits on the gauge integral.
 
-- `std/choice.b4m`: three axioms, the axiom of choice, the well-ordering theorem (every set
-  carries a well-order; named apart from the well-ordering of ℕ already in std) and Zorn's lemma.
-  They are equivalent, and all three are stated as axioms so a proof can cite whichever shape
-  is easiest; proving the equivalences would leave one axiom and is optional. Only files that import `choice` carry it, and `--axioms` discloses the use. The
-  Lebesgue theory imports it where it needs countable or dependent choice.
 - The cycle of equivalences, as exercises in `std/choice/examples.b4m`: well-ordering gives choice (choose the least member), choice gives Zorn (a Bourbaki–Witt fixed-point argument built from `setFromPredicate`), and Zorn gives well-ordering (Zorn on the well-ordered subsets under end-extension). Each exercise is checked with `--axioms` to rest on its premise axiom alone. Once proved, two of the three can become theorems, leaving one axiom; settle which with the user first. The order is the one in this sentence. Stating the arrows needs a form of choice that is not the `choice` operator, since an exercise that assumes the operator already has choice: a theorem that says a family of nonempty sets has a choice function, as a set of pairs, is the target of well-ordering gives choice and the source of choice gives Zorn.
 - The gauge integral is a second carrier of the abstract integral theory
   (`ABSTRACT-INTEGRAL-PLAN.md`), with its Fubini, dominated convergence and change of variables.
@@ -401,7 +396,7 @@ nothing to earn) no longer holds once the Bochner integral exists.
 ## Then: std: the Riemann, Lebesgue and gauge integrals agree
 
 Wave 4. Depends on: the Bochner integral, product measures and Lp spaces, and the gauge integral of the choice-free
-route (`std: a choice file, and the gauge, Haar and Riesz route beside Lebesgue`). Unlocks: GRH statements about the
+route (`std: the gauge, Haar and Riesz route beside Lebesgue`). Unlocks: GRH statements about the
 Lebesgue, Bochner and gauge integrals talking to the existing Riemann-based real and complex analysis.
 
 Files: `std/measure/riemann.b4m`.
