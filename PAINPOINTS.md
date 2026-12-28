@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 103 or higher** (102 is the highest number ever used); bump this line
+entry. **A new entry takes 106 or higher** (105 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -154,3 +154,21 @@ second; the first is open.
 and plain `arithmetic` segfaulted once.** The peano lemmas (`mulSuccRight`,
 `lessThanAddCancelLeft`, `lessOrEqualIsGapExistential`, `multiplicationPreservesAtMost`) carry the
 goal. `lessOrEqualIsGapExistential` is an `iff`, so cite it through `tautology`, not `specialize`.
+
+**103. A model transfer that cannot discharge an axiom of the cited source theorem reports an
+unrelated step mismatch.** Citing `[using model(M) source.theorem]` when the model leaves an axiom
+the theorem depends on undischarged fails with "step claims 'forall x: T …' but instantiate derives
+'forall x: S …'", naming the unmapped sort and never the axiom. The cause is found by reading which
+of the source file's axioms the theorem cites and checking the model discharges each.
+
+**104. `witness(...)` with two reference arguments fails when the first conjunct is a predicate
+(`'witness' expects 1 reference(s), got 2`).** Build the conjunction as its own step with `both` and
+pass that one step. Related: a `tautology` step cannot cite an `assume` block label (restate the
+hypothesis with `[by hypothesis …]`), and the result of a `specialize` cannot be an argument of
+`rewrite` or `tautology` (give it its own step).
+
+**105. `tautology` has an atom cap of 16.** A step that extracts from a macro such as
+`hasTheRowsSwapped` together with other facts exceeds it; use `and_lhs`/`and_rhs` chains or `both`.
+`[using specialize local-label(args)]` on a macro-expanded `forall` whose body holds a guarded
+`setProduct` fails strictly with an unproved `isFinite(segment(...))` obligation even with the flat
+`isFinite` step in scope (a case of 97): use `[by apply_at(args) label]` and one `modus_ponens`.
