@@ -1,0 +1,2356 @@
+// std/field/splitting-field.b4m — a polynomial that splits over an extension, and the normal and
+// separable extensions.
+//
+// SHAPE. The extension is the pair of fields of `std/field/polynomial/map.b4m`: a base field A and
+// an extension field B joined by an injective field homomorphism φ = `phi`, with the polynomials
+// of A and of B and the coefficientwise map `mapPoly` from A[x] to B[x]. A model cannot be
+// parameterized, so no field is built from a polynomial here: every property is a predicate on the
+// pair (B over A) given as declared sorts.
+//
+// The roots of a polynomial of A[x] over B are those of its image in B[x], and a root of
+// multiplicity m is read off a listing: a constant times a product of linear factors over a
+// listing has, at each element, the number of entries equal to it as its multiplicity.
+//
+// WHAT THIS FILE PROVIDES. `splitsOver(p)` says the image of p is a nonzero constant times a
+// product of linear factors over some listing of B. `isSeparablePolynomial(p)` says each root of
+// the image has multiplicity at most one. The roots of a separable polynomial are distinct
+// (`aSeparableSplitPolynomialHasDistinctRoots`), and a split polynomial with distinct roots is
+// separable (`aSplitPolynomialWithDistinctRootsIsSeparable`). A normal extension is one over
+// which an irreducible polynomial with a root splits, and a separable extension one over which an
+// irreducible polynomial with a root is separable (`isNormalExtension()`, `isSeparableExtension()`,
+// predicates of the pair, with `isIrreduciblePolynomial` and `hasRootOver` on polynomials of A[x]).
+// Over a normal and separable extension an irreducible polynomial with a root splits over a
+// listing of distinct roots.
+//
+// WHAT THIS FILE DOES NOT PROVIDE. A splitting field is a minimal extension over which the
+// polynomial splits, and minimality quantifies over every intermediate field, which a predicate
+// of the pair cannot range over. The degree bound and the construction of a field by adjoining
+// roots belong to the degree layer `std/field/extension/degree.b4m`, whose declared sorts K and L
+// are a different pair of fields from A and B here.
+
+theory map <<< "std/field/polynomial/map.b4m"
+theory roots <<< "std/field/polynomial/roots.b4m"
+theory splitting <<< "std/field/polynomial/map/splitting.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort A = splitting.A
+sort B = splitting.B
+sort APoly = splitting.APoly
+sort Nat = splitting.Nat
+sort BSeq = splitting.BSeq
+sort ASeq = splitting.ASeq
+
+const ZERO_A = splitting.ZERO_A
+const ZERO_B = splitting.ZERO_B
+const ZERO_NAT = splitting.ZERO_NAT
+
+oper phi = splitting.phi
+oper mapPoly = splitting.mapPoly
+oper mulBPoly = splitting.mulBPoly
+oper monomialBPoly = splitting.monomialBPoly
+oper mulAPoly = splitting.mulAPoly
+oper linearProductAPoly = splitting.linearProductAPoly
+oper atASeq = splitting.atASeq
+oper countASeq = splitting.countASeq
+oper monomialAPoly = splitting.monomialAPoly
+oper succNat = splitting.succNat
+oper prevNat = splitting.prevNat
+oper addNat = splitting.addNat
+oper atBSeq = splitting.atBSeq
+oper linearProductBPoly = splitting.linearProductBPoly
+oper agreementB = splitting.agreementB
+oper countBSeq = splitting.countBSeq
+
+pred hasRootMultiplicity = splitting.hasRootMultiplicity
+pred hasDegreeAPoly = map.hasDegreeAPoly
+pred isZeroOf = roots.isZeroOf
+pred lessThanNat = peano.lessThan
+
+fact aRootMultiplicityIsUnique = roots.aRootMultiplicityIsUnique
+fact theRootsOfAMappedSplitPolynomialAreTheMappedRoots = splitting.theRootsOfAMappedSplitPolynomialAreTheMappedRoots
+fact aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity = splitting.aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity
+fact addZeroRightNat = peano.addZeroRight
+fact addSuccLeftNat = peano.addSuccLeft
+fact addSuccRightNat = peano.addSuccRight
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact succInjectiveNat = peano.succInjective
+fact addZeroLeftNat = peano.addZeroLeft
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact inductionNat = peano.induction
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact lessThanSuccSplitNat = peano.lessThanSuccSplit
+fact notLessThanZeroNat = peano.notLessThanZero
+
+// The image of p is a nonzero constant times a product of linear factors.
+
+pred splitsOver(p: APoly) iff
+  (exists mapped: BSeq; exists n: Nat; exists c: B;
+     c != ZERO_B and
+     mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)))
+
+// Every root of the image of p has multiplicity zero or one.
+
+pred isSeparablePolynomial(p: APoly) iff
+  (forall b: B; forall m: Nat;
+     hasRootMultiplicity(mapPoly(p), b, m) -> (m = ZERO_NAT or m = succNat(ZERO_NAT)))
+
+// The first n entries of a listing are pairwise different.
+
+pred hasDistinctEntries(mapped: BSeq, n: Nat) iff
+  (forall i, j: Nat;
+     lessThanNat(i, j) -> lessThanNat(j, n) -> atBSeq(mapped, i) != atBSeq(mapped, j))
+
+// The image of p has a root in B.
+
+pred hasRootOver(p: APoly) iff (exists b: B; isZeroOf(b, mapPoly(p)))
+
+// p is nonconstant and is not a product of two polynomials of strictly smaller degree.
+
+pred isIrreduciblePolynomial(p: APoly) iff
+  (exists n: Nat;
+     hasDegreeAPoly(p, n) and
+     lessThanNat(ZERO_NAT, n) and
+     (forall q, r: APoly;
+        p = mulAPoly(q, r) ->
+        (forall j, k: Nat;
+           hasDegreeAPoly(q, j) ->
+           hasDegreeAPoly(r, k) ->
+           (not (lessThanNat(j, n) and lessThanNat(k, n))))))
+
+// B is normal over A: an irreducible polynomial of A[x] with a root in B splits over B.
+
+pred isNormalExtension() iff
+  (forall p: APoly; isIrreduciblePolynomial(p) -> hasRootOver(p) -> splitsOver(p))
+
+// B is separable over A: an irreducible polynomial of A[x] with a root in B is separable.
+
+pred isSeparableExtension() iff
+  (forall p: APoly; isIrreduciblePolynomial(p) -> hasRootOver(p) -> isSeparablePolynomial(p))
+
+// What this file proves:
+
+intheory aSeparableSplitPolynomialHasDistinctRoots
+intheory aSplitPolynomialWithDistinctRootsIsSeparable
+intheory aZeroOfTheImageIsARootOfThePolynomial
+intheory anIrreduciblePolynomialHasAPositiveDegree
+intheory aPolynomialThatSplitsOverTheBaseSplitsOverTheExtension
+intheory aNormalExtensionSplitsAnIrreduciblePolynomialWithARoot
+intheory aSeparableExtensionMakesAnIrreduciblePolynomialWithARootSeparable
+intheory anIrreduciblePolynomialWithARootOverANormalSeparableExtensionHasDistinctRoots
+
+// The count of the first k + 1 entries adds the agreement of entry k.
+lemma aCountAtTheSuccessorAddsTheAgreement:
+  forall s: BSeq; forall a: B; forall k: Nat;
+    countBSeq(s, a, succNat(k)) = addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+proof
+  @the-clause |
+    forall s: BSeq; forall a: B; forall n: Nat;
+      n != ZERO_NAT ->
+      countBSeq(s, a, n) = addNat(countBSeq(s, a, prevNat(n)), agreementB(atBSeq(s, prevNat(n)), a))
+    [by definition(1) countBSeq]
+  @generalize-s |
+    fix s: BSeq {
+      @generalize-a |
+        fix a: B {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using specialize succNotZeroNat(k)]
+              @the-predecessor-of-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevOfSuccIsIdentityNat(k)]
+              @the-recursion-arm |
+                countBSeq(s, a, succNat(k)) =
+                  addNat(countBSeq(s, a, prevNat(succNat(k))),
+                    agreementB(atBSeq(s, prevNat(succNat(k))), a))
+                [using specialize the-clause(s, a, succNat(k)) the-successor-is-nonzero]
+              @conclusion-successor-count |
+                countBSeq(s, a, succNat(k)) =
+                  addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+                [by rewrite the-predecessor-of-the-successor the-recursion-arm]
+            }
+          @discharge-k |
+            forall k: Nat;
+              countBSeq(s, a, succNat(k)) = addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: B; forall k: Nat;
+          countBSeq(s, a, succNat(k)) = addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: BSeq; forall a: B; forall k: Nat;
+      countBSeq(s, a, succNat(k)) = addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+    [by generalize generalize-s]
+qed
+
+// The agreement of an entry with an element is one when they are equal and zero otherwise.
+lemma theAgreementOfEqualEntriesIsOne:
+  forall entry, a: B; entry = a -> agreementB(entry, a) = succNat(ZERO_NAT)
+proof
+  @conclusion |
+    forall entry, a: B; entry = a -> agreementB(entry, a) = succNat(ZERO_NAT)
+    [by definition(0) agreementB]
+qed
+
+lemma theAgreementOfDifferentEntriesIsZero:
+  forall entry, a: B; entry != a -> agreementB(entry, a) = ZERO_NAT
+proof
+  @conclusion |
+    forall entry, a: B; entry != a -> agreementB(entry, a) = ZERO_NAT
+    [by definition(1) agreementB]
+qed
+
+// A listing none of whose first m entries is a has count zero: each further entry adds zero.
+lemma aListingThatAvoidsAnElementHasCountZero:
+  forall s: BSeq; forall a: B; forall m: Nat;
+    (forall i: Nat; lessThanNat(i, m) -> atBSeq(s, i) != a) -> countBSeq(s, a, m) = ZERO_NAT
+proof
+  @the-zeroth-count |
+    forall s: BSeq; forall a: B; countBSeq(s, a, ZERO_NAT) = ZERO_NAT
+    [by definition(0) countBSeq]
+  @generalize-s |
+    fix s: BSeq {
+      @generalize-a |
+        fix a: B {
+          @base-case-proof |
+            assume (forall i: Nat; lessThanNat(i, ZERO_NAT) -> atBSeq(s, i) != a) {
+              @conclusion-the-zeroth-count-is-zero |
+                countBSeq(s, a, ZERO_NAT) = ZERO_NAT
+                [using specialize the-zeroth-count(s, a)]
+            }
+          @base-case |
+            (forall i: Nat; lessThanNat(i, ZERO_NAT) -> atBSeq(s, i) != a) ->
+            countBSeq(s, a, ZERO_NAT) = ZERO_NAT
+            [by discharge base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume ((forall i: Nat; lessThanNat(i, k) -> atBSeq(s, i) != a) ->
+                   countBSeq(s, a, k) = ZERO_NAT) {
+                  @inductive-hypothesis |
+                    (forall i: Nat; lessThanNat(i, k) -> atBSeq(s, i) != a) ->
+                    countBSeq(s, a, k) = ZERO_NAT
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-the-entries-avoid-a |
+                    assume (forall i: Nat; lessThanNat(i, succNat(k)) -> atBSeq(s, i) != a) {
+                      @the-entries-avoid-a |
+                        forall i: Nat; lessThanNat(i, succNat(k)) -> atBSeq(s, i) != a
+                        [by hypothesis given-the-entries-avoid-a]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-is-below-k |
+                            assume lessThanNat(i, k) {
+                              @i-is-below-k |
+                                lessThanNat(i, k)
+                                [by hypothesis given-i-is-below-k]
+                              @i-is-below-the-successor |
+                                lessThanNat(i, succNat(k))
+                                [using specialize lessThanSuccRightNat(i, k) i-is-below-k]
+                              @conclusion-the-entry-avoids-a |
+                                atBSeq(s, i) != a
+                                [using specialize the-entries-avoid-a(i) i-is-below-the-successor]
+                            }
+                          @i-is-below-k-implies-the-entry-avoids-a |
+                            lessThanNat(i, k) -> atBSeq(s, i) != a
+                            [by discharge given-i-is-below-k]
+                        }
+                      @discharge-i |
+                        forall i: Nat; lessThanNat(i, k) -> atBSeq(s, i) != a
+                        [by generalize generalize-i]
+                      @the-count-below-is-zero |
+                        countBSeq(s, a, k) = ZERO_NAT
+                        [using tautology inductive-hypothesis discharge-i]
+                      @k-is-below-the-successor |
+                        lessThanNat(k, succNat(k))
+                        [using specialize lessThanSelfNat(k)]
+                      @entry-k-avoids-a |
+                        atBSeq(s, k) != a
+                        [using specialize the-entries-avoid-a(k) k-is-below-the-successor]
+                      @the-entry-agrees-zero |
+                        agreementB(atBSeq(s, k), a) = ZERO_NAT
+                        [using specialize theAgreementOfDifferentEntriesIsZero(atBSeq(s, k), a)
+                          entry-k-avoids-a]
+                      @the-successor-count |
+                        countBSeq(s, a, succNat(k)) =
+                          addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+                        [using specialize aCountAtTheSuccessorAddsTheAgreement(s, a, k)]
+                      @the-count-with-the-count-below |
+                        countBSeq(s, a, succNat(k)) = addNat(ZERO_NAT, agreementB(atBSeq(s, k), a))
+                        [by rewrite the-count-below-is-zero the-successor-count]
+                      @the-count-with-zero-agreement |
+                        countBSeq(s, a, succNat(k)) = addNat(ZERO_NAT, ZERO_NAT)
+                        [by rewrite the-entry-agrees-zero the-count-with-the-count-below]
+                      @zero-plus-zero |
+                        addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                        [using specialize addZeroRightNat(ZERO_NAT)]
+                      @conclusion-the-successor-count-is-zero |
+                        countBSeq(s, a, succNat(k)) = ZERO_NAT
+                        [by rewrite zero-plus-zero the-count-with-zero-agreement]
+                    }
+                  @the-entries-avoid-a-implies-the-successor-count-is-zero |
+                    (forall i: Nat; lessThanNat(i, succNat(k)) -> atBSeq(s, i) != a) ->
+                    countBSeq(s, a, succNat(k)) = ZERO_NAT
+                    [by discharge given-the-entries-avoid-a]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat; lessThanNat(i, k) -> atBSeq(s, i) != a) ->
+                 countBSeq(s, a, k) = ZERO_NAT) ->
+                ((forall i: Nat; lessThanNat(i, succNat(k)) -> atBSeq(s, i) != a) ->
+                 countBSeq(s, a, succNat(k)) = ZERO_NAT)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat; lessThanNat(i, k) -> atBSeq(s, i) != a) ->
+               countBSeq(s, a, k) = ZERO_NAT) ->
+              ((forall i: Nat; lessThanNat(i, succNat(k)) -> atBSeq(s, i) != a) ->
+               countBSeq(s, a, succNat(k)) = ZERO_NAT)
+            [by generalize induction-step]
+          @conclusion-count-zero-at-every-bound |
+            forall m: Nat;
+              (forall i: Nat; lessThanNat(i, m) -> atBSeq(s, i) != a) ->
+              countBSeq(s, a, m) = ZERO_NAT
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 ((forall i: Nat; lessThanNat(i, k) -> atBSeq(s, i) != a) ->
+                  countBSeq(s, a, k) = ZERO_NAT))) base-case induction-step-for-all-k]
+        }
+      @discharge-a |
+        forall a: B; forall m: Nat;
+          (forall i: Nat; lessThanNat(i, m) -> atBSeq(s, i) != a) -> countBSeq(s, a, m) = ZERO_NAT
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: BSeq; forall a: B; forall m: Nat;
+      (forall i: Nat; lessThanNat(i, m) -> atBSeq(s, i) != a) -> countBSeq(s, a, m) = ZERO_NAT
+    [by generalize generalize-s]
+qed
+
+// A sum with a nonzero left summand is nonzero.
+lemma aSumWithANonzeroSummandIsNonzero: forall n, m: Nat; n != ZERO_NAT -> addNat(n, m) != ZERO_NAT
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @given-n-is-nonzero |
+            assume n != ZERO_NAT {
+              @n-is-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-is-nonzero]
+              @n-is-zero-or-a-successor |
+                n = ZERO_NAT or (exists preceding: Nat; n = succNat(preceding))
+                [using specialize zeroOrSuccNat(n)]
+              @when-n-is-zero |
+                assume n = ZERO_NAT {
+                  @n-is-zero |
+                    n = ZERO_NAT
+                    [by hypothesis when-n-is-zero]
+                  @conclusion-absurd-zero |
+                    addNat(n, m) != ZERO_NAT
+                    [by ex_falso n-is-zero n-is-nonzero]
+                }
+              @when-n-is-a-successor |
+                assume (exists preceding: Nat; n = succNat(preceding)) {
+                  @the-successor-exists |
+                    exists preceding: Nat; n = succNat(preceding)
+                    [by hypothesis when-n-is-a-successor]
+                  @with-the-predecessor |
+                    unpack predecessor: Nat from the-successor-exists {
+                      @n-is-the-successor-of-the-predecessor |
+                        n = succNat(predecessor)
+                        [by hypothesis with-the-predecessor]
+                      @the-sum-unfolds |
+                        addNat(succNat(predecessor), m) = succNat(addNat(predecessor, m))
+                        [using specialize addSuccLeftNat(predecessor, m)]
+                      @the-successor-is-nonzero |
+                        succNat(addNat(predecessor, m)) != ZERO_NAT
+                        [using specialize succNotZeroNat(addNat(predecessor, m))]
+                      @the-sum-is-nonzero-at-the-successor |
+                        addNat(succNat(predecessor), m) != ZERO_NAT
+                        [by rewrite the-sum-unfolds the-successor-is-nonzero]
+                      @conclusion-the-sum-is-nonzero |
+                        addNat(n, m) != ZERO_NAT
+                        [by rewrite n-is-the-successor-of-the-predecessor
+                          the-sum-is-nonzero-at-the-successor]
+                    }
+                  @conclusion-when-n-is-a-successor |
+                    addNat(n, m) != ZERO_NAT
+                    [by unpacked with-the-predecessor]
+                }
+              @conclusion-the-sum-is-nonzero-for-n |
+                addNat(n, m) != ZERO_NAT
+                [by common_conclusion n-is-zero-or-a-successor when-n-is-zero when-n-is-a-successor]
+            }
+          @n-is-nonzero-implies-the-sum-is-nonzero |
+            n != ZERO_NAT -> addNat(n, m) != ZERO_NAT
+            [by discharge given-n-is-nonzero]
+        }
+      @discharge-m |
+        forall m: Nat; n != ZERO_NAT -> addNat(n, m) != ZERO_NAT
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m: Nat; n != ZERO_NAT -> addNat(n, m) != ZERO_NAT
+    [by generalize generalize-n]
+qed
+
+// A sum whose right summand is a successor is nonzero.
+lemma aSumWithASuccessorSummandIsNonzero: forall n, m: Nat; addNat(n, succNat(m)) != ZERO_NAT
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @the-sum-unfolds |
+            addNat(n, succNat(m)) = succNat(addNat(n, m))
+            [using specialize addSuccRightNat(n, m)]
+          @the-successor-is-nonzero |
+            succNat(addNat(n, m)) != ZERO_NAT
+            [using specialize succNotZeroNat(addNat(n, m))]
+          @conclusion-the-sum-is-nonzero |
+            addNat(n, succNat(m)) != ZERO_NAT
+            [by rewrite the-sum-unfolds the-successor-is-nonzero]
+        }
+      @discharge-m |
+        forall m: Nat; addNat(n, succNat(m)) != ZERO_NAT
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m: Nat; addNat(n, succNat(m)) != ZERO_NAT
+    [by generalize generalize-n]
+qed
+
+// An entry equal to a below the bound makes the count of a positive.
+lemma anEntryEqualToAMakesTheCountNonzero:
+  forall s: BSeq; forall a: B; forall m: Nat; forall i: Nat;
+    lessThanNat(i, m) -> atBSeq(s, i) = a -> countBSeq(s, a, m) != ZERO_NAT
+proof
+  @generalize-s |
+    fix s: BSeq {
+      @generalize-a |
+        fix a: B {
+          @base-case-proof |
+            fix base_earlier_index: Nat {
+              @given-base-earlier-index-is-below-zero |
+                assume lessThanNat(base_earlier_index, ZERO_NAT) {
+                  @base-earlier-index-is-below-zero |
+                    lessThanNat(base_earlier_index, ZERO_NAT)
+                    [by hypothesis given-base-earlier-index-is-below-zero]
+                  @nothing-is-below-zero |
+                    not lessThanNat(base_earlier_index, ZERO_NAT)
+                    [using specialize notLessThanZeroNat(base_earlier_index)]
+                  @conclusion-the-count-is-nonzero |
+                    atBSeq(s, base_earlier_index) = a -> countBSeq(s, a, ZERO_NAT) != ZERO_NAT
+                    [by ex_falso base-earlier-index-is-below-zero nothing-is-below-zero]
+                }
+              @base-earlier-index-is-below-zero-implies-the-count-is-nonzero |
+                lessThanNat(base_earlier_index, ZERO_NAT) ->
+                atBSeq(s, base_earlier_index) = a ->
+                countBSeq(s, a, ZERO_NAT) != ZERO_NAT
+                [by discharge given-base-earlier-index-is-below-zero]
+            }
+          @base-case |
+            forall i: Nat;
+              lessThanNat(i, ZERO_NAT) -> atBSeq(s, i) = a -> countBSeq(s, a, ZERO_NAT) != ZERO_NAT
+            [by generalize base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i: Nat;
+                     lessThanNat(i, k) -> atBSeq(s, i) = a -> countBSeq(s, a, k) != ZERO_NAT) {
+                  @inductive-hypothesis |
+                    forall i: Nat;
+                      lessThanNat(i, k) -> atBSeq(s, i) = a -> countBSeq(s, a, k) != ZERO_NAT
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-successor-count |
+                    countBSeq(s, a, succNat(k)) =
+                      addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+                    [using specialize aCountAtTheSuccessorAddsTheAgreement(s, a, k)]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-is-below-the-successor |
+                        assume lessThanNat(i, succNat(k)) {
+                          @i-is-below-the-successor |
+                            lessThanNat(i, succNat(k))
+                            [by hypothesis given-i-is-below-the-successor]
+                          @given-the-entry-is-a |
+                            assume atBSeq(s, i) = a {
+                              @the-entry-is-a |
+                                atBSeq(s, i) = a
+                                [by hypothesis given-the-entry-is-a]
+                              @i-is-below-k-or-is-k |
+                                lessThanNat(i, k) or i = k
+                                [using specialize lessThanSuccSplitNat(i, k)
+                                  i-is-below-the-successor]
+                              @when-i-is-below-k |
+                                assume lessThanNat(i, k) {
+                                  @i-is-below-k |
+                                    lessThanNat(i, k)
+                                    [by hypothesis when-i-is-below-k]
+                                  @the-count-below-is-nonzero |
+                                    countBSeq(s, a, k) != ZERO_NAT
+                                    [using specialize inductive-hypothesis(i) i-is-below-k
+                                      the-entry-is-a]
+                                  @the-sum-is-nonzero |
+                                    countBSeq(s, a, k) != ZERO_NAT ->
+                                    addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a)) !=
+                                      ZERO_NAT
+                                    [using specialize aSumWithANonzeroSummandIsNonzero(
+                                      countBSeq(s, a, k), agreementB(atBSeq(s, k), a))]
+                                  @the-sum-is-nonzero-at-the-count |
+                                    addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a)) !=
+                                      ZERO_NAT
+                                    [using tautology the-sum-is-nonzero the-count-below-is-nonzero]
+                                  @conclusion-the-count-grows-from-nonzero |
+                                    countBSeq(s, a, succNat(k)) != ZERO_NAT
+                                    [by rewrite the-successor-count the-sum-is-nonzero-at-the-count]
+                                }
+                              @when-i-is-k |
+                                assume i = k {
+                                  @i-is-k |
+                                    i = k
+                                    [by hypothesis when-i-is-k]
+                                  @entry-k-is-a |
+                                    atBSeq(s, k) = a
+                                    [by rewrite i-is-k the-entry-is-a]
+                                  @the-agreement-is-one |
+                                    agreementB(atBSeq(s, k), a) = succNat(ZERO_NAT)
+                                    [using specialize theAgreementOfEqualEntriesIsOne(atBSeq(s, k),
+                                      a) entry-k-is-a]
+                                  @the-count-adds-one |
+                                    countBSeq(s, a, succNat(k)) =
+                                      addNat(countBSeq(s, a, k), succNat(ZERO_NAT))
+                                    [by rewrite the-agreement-is-one the-successor-count]
+                                  @the-sum-with-one-is-nonzero |
+                                    addNat(countBSeq(s, a, k), succNat(ZERO_NAT)) != ZERO_NAT
+                                    [using specialize aSumWithASuccessorSummandIsNonzero(
+                                      countBSeq(s, a, k), ZERO_NAT)]
+                                  @conclusion-the-count-is-at-least-one |
+                                    countBSeq(s, a, succNat(k)) != ZERO_NAT
+                                    [by rewrite the-count-adds-one the-sum-with-one-is-nonzero]
+                                }
+                              @conclusion-the-successor-count-is-nonzero |
+                                countBSeq(s, a, succNat(k)) != ZERO_NAT
+                                [by common_conclusion i-is-below-k-or-is-k when-i-is-below-k
+                                  when-i-is-k]
+                            }
+                          @the-entry-is-a-implies-the-successor-count-is-nonzero |
+                            atBSeq(s, i) = a -> countBSeq(s, a, succNat(k)) != ZERO_NAT
+                            [by discharge given-the-entry-is-a]
+                        }
+                      @i-is-below-the-successor-implies-the-implication |
+                        lessThanNat(i, succNat(k)) ->
+                        atBSeq(s, i) = a ->
+                        countBSeq(s, a, succNat(k)) != ZERO_NAT
+                        [by discharge given-i-is-below-the-successor]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      lessThanNat(i, succNat(k)) ->
+                      atBSeq(s, i) = a ->
+                      countBSeq(s, a, succNat(k)) != ZERO_NAT
+                    [by generalize generalize-i]
+                }
+              @induction-step-at-k |
+                (forall i: Nat;
+                   lessThanNat(i, k) -> atBSeq(s, i) = a -> countBSeq(s, a, k) != ZERO_NAT) ->
+                (forall i: Nat;
+                   lessThanNat(i, succNat(k)) ->
+                   atBSeq(s, i) = a ->
+                   countBSeq(s, a, succNat(k)) != ZERO_NAT)
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall i: Nat;
+                 lessThanNat(i, k) -> atBSeq(s, i) = a -> countBSeq(s, a, k) != ZERO_NAT) ->
+              (forall i: Nat;
+                 lessThanNat(i, succNat(k)) ->
+                 atBSeq(s, i) = a ->
+                 countBSeq(s, a, succNat(k)) != ZERO_NAT)
+            [by generalize induction-step]
+          @conclusion-nonzero-at-every-bound |
+            forall m: Nat; forall i: Nat;
+              lessThanNat(i, m) -> atBSeq(s, i) = a -> countBSeq(s, a, m) != ZERO_NAT
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 (forall i: Nat;
+                    lessThanNat(i, k) -> atBSeq(s, i) = a -> countBSeq(s, a, k) != ZERO_NAT)))
+              base-case induction-step-for-all-k]
+        }
+      @discharge-a |
+        forall a: B; forall m: Nat; forall i: Nat;
+          lessThanNat(i, m) -> atBSeq(s, i) = a -> countBSeq(s, a, m) != ZERO_NAT
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: BSeq; forall a: B; forall m: Nat; forall i: Nat;
+      lessThanNat(i, m) -> atBSeq(s, i) = a -> countBSeq(s, a, m) != ZERO_NAT
+    [by generalize generalize-s]
+qed
+
+// Two successors in front of a summand stay in front of the sum.
+lemma aDoubleSuccessorPlusASummandIsADoubleSuccessor:
+  forall n, m: Nat; addNat(succNat(succNat(n)), m) = succNat(succNat(addNat(n, m)))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @the-outer-sum-unfolds |
+            addNat(succNat(succNat(n)), m) = succNat(addNat(succNat(n), m))
+            [using specialize addSuccLeftNat(succNat(n), m)]
+          @the-inner-sum-unfolds |
+            addNat(succNat(n), m) = succNat(addNat(n, m))
+            [using specialize addSuccLeftNat(n, m)]
+          @conclusion-the-sum-unfolds-twice |
+            addNat(succNat(succNat(n)), m) = succNat(succNat(addNat(n, m)))
+            [by rewrite the-inner-sum-unfolds the-outer-sum-unfolds]
+        }
+      @discharge-m |
+        forall m: Nat; addNat(succNat(succNat(n)), m) = succNat(succNat(addNat(n, m)))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m: Nat; addNat(succNat(succNat(n)), m) = succNat(succNat(addNat(n, m)))
+    [by generalize generalize-n]
+qed
+
+// A nonzero number plus one is a double successor.
+lemma aNonzeroPlusOneIsADoubleSuccessor:
+  forall n: Nat;
+    n != ZERO_NAT -> exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @given-n-is-nonzero |
+        assume n != ZERO_NAT {
+          @n-is-nonzero |
+            n != ZERO_NAT
+            [by hypothesis given-n-is-nonzero]
+          @n-is-zero-or-a-successor |
+            n = ZERO_NAT or (exists preceding: Nat; n = succNat(preceding))
+            [using specialize zeroOrSuccNat(n)]
+          @when-n-is-zero |
+            assume n = ZERO_NAT {
+              @n-is-zero |
+                n = ZERO_NAT
+                [by hypothesis when-n-is-zero]
+              @conclusion-absurd-zero |
+                exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+                [by ex_falso n-is-zero n-is-nonzero]
+            }
+          @when-n-is-a-successor |
+            assume (exists preceding: Nat; n = succNat(preceding)) {
+              @the-successor-exists |
+                exists preceding: Nat; n = succNat(preceding)
+                [by hypothesis when-n-is-a-successor]
+              @with-the-predecessor |
+                unpack predecessor: Nat from the-successor-exists {
+                  @n-is-the-successor-of-the-predecessor |
+                    n = succNat(predecessor)
+                    [by hypothesis with-the-predecessor]
+                  @the-sum-unfolds-on-the-left |
+                    addNat(succNat(predecessor), succNat(ZERO_NAT)) =
+                      succNat(addNat(predecessor, succNat(ZERO_NAT)))
+                    [using specialize addSuccLeftNat(predecessor, succNat(ZERO_NAT))]
+                  @the-sum-unfolds-on-the-right |
+                    addNat(predecessor, succNat(ZERO_NAT)) = succNat(addNat(predecessor, ZERO_NAT))
+                    [using specialize addSuccRightNat(predecessor, ZERO_NAT)]
+                  @the-sum-at-the-successor |
+                    addNat(succNat(predecessor), succNat(ZERO_NAT)) =
+                      succNat(succNat(addNat(predecessor, ZERO_NAT)))
+                    [by rewrite the-sum-unfolds-on-the-right the-sum-unfolds-on-the-left]
+                  @the-sum-at-n |
+                    addNat(n, succNat(ZERO_NAT)) = succNat(succNat(addNat(predecessor, ZERO_NAT)))
+                    [by rewrite n-is-the-successor-of-the-predecessor the-sum-at-the-successor]
+                  @conclusion-the-sum-is-a-double-successor |
+                    exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+                    [by witness(addNat(predecessor, ZERO_NAT)) the-sum-at-n]
+                }
+              @conclusion-when-n-is-a-successor |
+                exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+                [by unpacked with-the-predecessor]
+            }
+          @conclusion-the-sum-is-a-double-successor-for-n |
+            exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+            [by common_conclusion n-is-zero-or-a-successor when-n-is-zero when-n-is-a-successor]
+        }
+      @n-is-nonzero-implies-the-sum-is-a-double-successor |
+        n != ZERO_NAT -> exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+        [by discharge given-n-is-nonzero]
+    }
+  @conclusion |
+    forall n: Nat;
+      n != ZERO_NAT -> exists rest: Nat; addNat(n, succNat(ZERO_NAT)) = succNat(succNat(rest))
+    [by generalize generalize-n]
+qed
+
+// Two entries equal to a below the bound make the count of a at least two.
+lemma twoEqualEntriesMakeTheCountAtLeastTwo:
+  forall s: BSeq; forall a: B; forall m: Nat; forall i, j: Nat;
+    lessThanNat(i, j) ->
+    lessThanNat(j, m) ->
+    atBSeq(s, i) = a ->
+    atBSeq(s, j) = a ->
+    exists rest: Nat; countBSeq(s, a, m) = succNat(succNat(rest))
+proof
+  @generalize-s |
+    fix s: BSeq {
+      @generalize-a |
+        fix a: B {
+          @base-case-proof |
+            fix base_earlier_index: Nat {
+              @generalize-base-later-index |
+                fix base_later_index: Nat {
+                  @given-base-earlier-index-is-below-base-later-index |
+                    assume lessThanNat(base_earlier_index, base_later_index) {
+                      @given-base-later-index-is-below-zero |
+                        assume lessThanNat(base_later_index, ZERO_NAT) {
+                          @base-later-index-is-below-zero |
+                            lessThanNat(base_later_index, ZERO_NAT)
+                            [by hypothesis given-base-later-index-is-below-zero]
+                          @nothing-is-below-zero |
+                            not lessThanNat(base_later_index, ZERO_NAT)
+                            [using specialize notLessThanZeroNat(base_later_index)]
+                          @conclusion-absurd-below-zero |
+                            atBSeq(s, base_earlier_index) = a ->
+                            atBSeq(s, base_later_index) = a ->
+                            exists rest: Nat; countBSeq(s, a, ZERO_NAT) = succNat(succNat(rest))
+                            [by ex_falso base-later-index-is-below-zero nothing-is-below-zero]
+                        }
+                      @base-later-index-is-below-zero-implies-the-rest |
+                        lessThanNat(base_later_index, ZERO_NAT) ->
+                        atBSeq(s, base_earlier_index) = a ->
+                        atBSeq(s, base_later_index) = a ->
+                        exists rest: Nat; countBSeq(s, a, ZERO_NAT) = succNat(succNat(rest))
+                        [by discharge given-base-later-index-is-below-zero]
+                    }
+                  @base-earlier-index-is-below-base-later-index-implies-the-rest |
+                    lessThanNat(base_earlier_index, base_later_index) ->
+                    lessThanNat(base_later_index, ZERO_NAT) ->
+                    atBSeq(s, base_earlier_index) = a ->
+                    atBSeq(s, base_later_index) = a ->
+                    exists rest: Nat; countBSeq(s, a, ZERO_NAT) = succNat(succNat(rest))
+                    [by discharge given-base-earlier-index-is-below-base-later-index]
+                }
+              @discharge-base-later-index |
+                forall base_later_index: Nat;
+                  lessThanNat(base_earlier_index, base_later_index) ->
+                  lessThanNat(base_later_index, ZERO_NAT) ->
+                  atBSeq(s, base_earlier_index) = a ->
+                  atBSeq(s, base_later_index) = a ->
+                  exists rest: Nat; countBSeq(s, a, ZERO_NAT) = succNat(succNat(rest))
+                [by generalize generalize-base-later-index]
+            }
+          @base-case |
+            forall i, j: Nat;
+              lessThanNat(i, j) ->
+              lessThanNat(j, ZERO_NAT) ->
+              atBSeq(s, i) = a ->
+              atBSeq(s, j) = a ->
+              exists rest: Nat; countBSeq(s, a, ZERO_NAT) = succNat(succNat(rest))
+            [by generalize base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i, j: Nat;
+                     lessThanNat(i, j) ->
+                     lessThanNat(j, k) ->
+                     atBSeq(s, i) = a ->
+                     atBSeq(s, j) = a ->
+                     exists rest: Nat; countBSeq(s, a, k) = succNat(succNat(rest))) {
+                  @inductive-hypothesis |
+                    forall i, j: Nat;
+                      lessThanNat(i, j) ->
+                      lessThanNat(j, k) ->
+                      atBSeq(s, i) = a ->
+                      atBSeq(s, j) = a ->
+                      exists rest: Nat; countBSeq(s, a, k) = succNat(succNat(rest))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-successor-count |
+                    countBSeq(s, a, succNat(k)) =
+                      addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+                    [using specialize aCountAtTheSuccessorAddsTheAgreement(s, a, k)]
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-i-is-below-j |
+                            assume lessThanNat(i, j) {
+                              @i-is-below-j |
+                                lessThanNat(i, j)
+                                [by hypothesis given-i-is-below-j]
+                              @given-j-is-below-the-successor |
+                                assume lessThanNat(j, succNat(k)) {
+                                  @j-is-below-the-successor |
+                                    lessThanNat(j, succNat(k))
+                                    [by hypothesis given-j-is-below-the-successor]
+                                  @given-entry-i-is-a |
+                                    assume atBSeq(s, i) = a {
+                                      @entry-i-is-a |
+                                        atBSeq(s, i) = a
+                                        [by hypothesis given-entry-i-is-a]
+                                      @given-entry-j-is-a |
+                                        assume atBSeq(s, j) = a {
+                                          @entry-j-is-a |
+                                            atBSeq(s, j) = a
+                                            [by hypothesis given-entry-j-is-a]
+                                          @j-is-below-k-or-is-k |
+                                            lessThanNat(j, k) or j = k
+                                            [using specialize lessThanSuccSplitNat(j, k)
+                                              j-is-below-the-successor]
+                                          @when-j-is-below-k |
+                                            assume lessThanNat(j, k) {
+                                              @j-is-below-k |
+                                                lessThanNat(j, k)
+                                                [by hypothesis when-j-is-below-k]
+                                              @the-double-successor-count-exists |
+                                                exists rest: Nat;
+                                                  countBSeq(s, a, k) = succNat(succNat(rest))
+                                                [using specialize inductive-hypothesis(i, j) i-is-below-j
+                                                  j-is-below-k entry-i-is-a entry-j-is-a]
+                                              @with-double-successor-counted-rest |
+                                                unpack counted_rest: Nat from the-double-successor-count-exists {
+                                                  @the-count-below-is-counted-rest-plus-two |
+                                                    countBSeq(s, a, k) = succNat(succNat(counted_rest))
+                                                    [by hypothesis with-double-successor-counted-rest]
+                                                  @the-successor-count-at-rest |
+                                                    countBSeq(s, a, succNat(k)) =
+                                                      addNat(succNat(succNat(counted_rest)),
+                                                        agreementB(atBSeq(s, k), a))
+                                                    [by rewrite the-count-below-is-counted-rest-plus-two
+                                                      the-successor-count]
+                                                  @the-sum-unfolds |
+                                                    addNat(succNat(succNat(counted_rest)),
+                                                      agreementB(atBSeq(s, k), a)) =
+                                                      succNat(
+                                                        succNat(addNat(counted_rest, agreementB(atBSeq(s, k), a))))
+                                                    [using specialize aDoubleSuccessorPlusASummandIsADoubleSuccessor(
+                                                      counted_rest, agreementB(atBSeq(s, k), a))]
+                                                  @the-successor-count-is-counted-rest-plus-two |
+                                                    countBSeq(s, a, succNat(k)) =
+                                                      succNat(
+                                                        succNat(addNat(counted_rest, agreementB(atBSeq(s, k), a))))
+                                                    [by rewrite the-sum-unfolds the-successor-count-at-rest]
+                                                  @conclusion-the-successor-count-is-a-double-successor |
+                                                    exists rest_after: Nat;
+                                                      countBSeq(s, a, succNat(k)) = succNat(succNat(rest_after))
+                                                    [by witness(
+                                                      addNat(counted_rest, agreementB(atBSeq(s, k), a)))
+                                                      the-successor-count-is-counted-rest-plus-two]
+                                                }
+                                              @conclusion-when-j-is-below-k |
+                                                exists rest: Nat;
+                                                  countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                                                [by unpacked with-double-successor-counted-rest]
+                                            }
+                                          @when-j-is-k |
+                                            assume j = k {
+                                              @j-is-k |
+                                                j = k
+                                                [by hypothesis when-j-is-k]
+                                              @i-is-below-k |
+                                                lessThanNat(i, k)
+                                                [by rewrite j-is-k i-is-below-j]
+                                              @the-count-below-is-nonzero |
+                                                countBSeq(s, a, k) != ZERO_NAT
+                                                [using specialize anEntryEqualToAMakesTheCountNonzero(s, a,
+                                                  k, i) i-is-below-k entry-i-is-a]
+                                              @entry-k-is-a |
+                                                atBSeq(s, k) = a
+                                                [by rewrite j-is-k entry-j-is-a]
+                                              @the-agreement-is-one |
+                                                agreementB(atBSeq(s, k), a) = succNat(ZERO_NAT)
+                                                [using specialize theAgreementOfEqualEntriesIsOne(
+                                                  atBSeq(s, k), a) entry-k-is-a]
+                                              @the-count-adds-one |
+                                                countBSeq(s, a, succNat(k)) =
+                                                  addNat(countBSeq(s, a, k), succNat(ZERO_NAT))
+                                                [by rewrite the-agreement-is-one the-successor-count]
+                                              @the-double-successor-sum-exists |
+                                                exists sum_rest: Nat;
+                                                  addNat(countBSeq(s, a, k), succNat(ZERO_NAT)) =
+                                                    succNat(succNat(sum_rest))
+                                                [using specialize aNonzeroPlusOneIsADoubleSuccessor(
+                                                  countBSeq(s, a, k)) the-count-below-is-nonzero]
+                                              @with-double-successor-predecessor-rest |
+                                                unpack predecessor_rest: Nat from the-double-successor-sum-exists {
+                                                  @the-sum-is-predecessor-rest-plus-two |
+                                                    addNat(countBSeq(s, a, k), succNat(ZERO_NAT)) =
+                                                      succNat(succNat(predecessor_rest))
+                                                    [by hypothesis with-double-successor-predecessor-rest]
+                                                  @the-successor-count-is-predecessor-rest-plus-two |
+                                                    countBSeq(s, a, succNat(k)) =
+                                                      succNat(succNat(predecessor_rest))
+                                                    [by rewrite the-sum-is-predecessor-rest-plus-two
+                                                      the-count-adds-one]
+                                                  @conclusion-the-successor-count-is-a-double-successor |
+                                                    exists rest_after: Nat;
+                                                      countBSeq(s, a, succNat(k)) = succNat(succNat(rest_after))
+                                                    [by witness(predecessor_rest)
+                                                      the-successor-count-is-predecessor-rest-plus-two]
+                                                }
+                                              @conclusion-when-j-is-k |
+                                                exists rest: Nat;
+                                                  countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                                                [by unpacked with-double-successor-predecessor-rest]
+                                            }
+                                          @conclusion-the-successor-count-is-a-double-successor |
+                                            exists rest: Nat;
+                                              countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                                            [by common_conclusion j-is-below-k-or-is-k when-j-is-below-k
+                                              when-j-is-k]
+                                        }
+                                      @entry-j-is-a-implies-the-count-is-a-double-successor |
+                                        atBSeq(s, j) = a ->
+                                        exists rest: Nat;
+                                          countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                                        [by discharge given-entry-j-is-a]
+                                    }
+                                  @entry-i-is-a-implies-the-rest |
+                                    atBSeq(s, i) = a ->
+                                    atBSeq(s, j) = a ->
+                                    exists rest: Nat;
+                                      countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                                    [by discharge given-entry-i-is-a]
+                                }
+                              @j-is-below-the-successor-implies-the-rest |
+                                lessThanNat(j, succNat(k)) ->
+                                atBSeq(s, i) = a ->
+                                atBSeq(s, j) = a ->
+                                exists rest: Nat;
+                                  countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                                [by discharge given-j-is-below-the-successor]
+                            }
+                          @i-is-below-j-implies-the-rest |
+                            lessThanNat(i, j) ->
+                            lessThanNat(j, succNat(k)) ->
+                            atBSeq(s, i) = a ->
+                            atBSeq(s, j) = a ->
+                            exists rest: Nat; countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                            [by discharge given-i-is-below-j]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          lessThanNat(i, j) ->
+                          lessThanNat(j, succNat(k)) ->
+                          atBSeq(s, i) = a ->
+                          atBSeq(s, j) = a ->
+                          exists rest: Nat; countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                        [by generalize generalize-j]
+                    }
+                  @discharge-i |
+                    forall i, j: Nat;
+                      lessThanNat(i, j) ->
+                      lessThanNat(j, succNat(k)) ->
+                      atBSeq(s, i) = a ->
+                      atBSeq(s, j) = a ->
+                      exists rest: Nat; countBSeq(s, a, succNat(k)) = succNat(succNat(rest))
+                    [by generalize generalize-i]
+                }
+              @induction-step-at-k |
+                (forall i, j: Nat;
+                   lessThanNat(i, j) ->
+                   lessThanNat(j, k) ->
+                   atBSeq(s, i) = a ->
+                   atBSeq(s, j) = a ->
+                   exists rest: Nat; countBSeq(s, a, k) = succNat(succNat(rest))) ->
+                (forall i, j: Nat;
+                   lessThanNat(i, j) ->
+                   lessThanNat(j, succNat(k)) ->
+                   atBSeq(s, i) = a ->
+                   atBSeq(s, j) = a ->
+                   exists rest: Nat; countBSeq(s, a, succNat(k)) = succNat(succNat(rest)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall i, j: Nat;
+                 lessThanNat(i, j) ->
+                 lessThanNat(j, k) ->
+                 atBSeq(s, i) = a ->
+                 atBSeq(s, j) = a ->
+                 exists rest: Nat; countBSeq(s, a, k) = succNat(succNat(rest))) ->
+              (forall i, j: Nat;
+                 lessThanNat(i, j) ->
+                 lessThanNat(j, succNat(k)) ->
+                 atBSeq(s, i) = a ->
+                 atBSeq(s, j) = a ->
+                 exists rest: Nat; countBSeq(s, a, succNat(k)) = succNat(succNat(rest)))
+            [by generalize induction-step]
+          @conclusion-double-successor-at-every-bound |
+            forall m: Nat; forall i, j: Nat;
+              lessThanNat(i, j) ->
+              lessThanNat(j, m) ->
+              atBSeq(s, i) = a ->
+              atBSeq(s, j) = a ->
+              exists rest: Nat; countBSeq(s, a, m) = succNat(succNat(rest))
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 (forall i, j: Nat;
+                    lessThanNat(i, j) ->
+                    lessThanNat(j, k) ->
+                    atBSeq(s, i) = a ->
+                    atBSeq(s, j) = a ->
+                    exists rest: Nat; countBSeq(s, a, k) = succNat(succNat(rest))))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-a |
+        forall a: B; forall m: Nat; forall i, j: Nat;
+          lessThanNat(i, j) ->
+          lessThanNat(j, m) ->
+          atBSeq(s, i) = a ->
+          atBSeq(s, j) = a ->
+          exists rest: Nat; countBSeq(s, a, m) = succNat(succNat(rest))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: BSeq; forall a: B; forall m: Nat; forall i, j: Nat;
+      lessThanNat(i, j) ->
+      lessThanNat(j, m) ->
+      atBSeq(s, i) = a ->
+      atBSeq(s, j) = a ->
+      exists rest: Nat; countBSeq(s, a, m) = succNat(succNat(rest))
+    [by generalize generalize-s]
+qed
+
+// Distinct entries below a bound differ at any two indices below it.
+lemma aDistinctListingHasDifferingEntries:
+  forall s: BSeq; forall m: Nat;
+    hasDistinctEntries(s, m) ->
+    (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+proof
+  @distinct-entries-unfold |
+    forall s: BSeq; forall m: Nat;
+      hasDistinctEntries(s, m) iff
+      (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+    [by definition hasDistinctEntries]
+  @generalize-s |
+    fix s: BSeq {
+      @generalize-m |
+        fix m: Nat {
+          @unfolded |
+            hasDistinctEntries(s, m) iff
+            (forall i, j: Nat;
+               lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+            [using specialize distinct-entries-unfold(s, m)]
+          @conclusion-distinct-entries-differ |
+            hasDistinctEntries(s, m) ->
+            (forall i, j: Nat;
+               lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+            [by equiv_forward unfolded]
+        }
+      @discharge-m |
+        forall m: Nat;
+          hasDistinctEntries(s, m) ->
+          (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall s: BSeq; forall m: Nat;
+      hasDistinctEntries(s, m) ->
+      (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+    [by generalize generalize-s]
+qed
+
+// Entries below a bound that differ at every pair of indices are distinct entries.
+lemma pairwiseDifferingEntriesAreDistinct:
+  forall s: BSeq; forall m: Nat;
+    (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j)) ->
+    hasDistinctEntries(s, m)
+proof
+  @distinct-entries-unfold |
+    forall s: BSeq; forall m: Nat;
+      hasDistinctEntries(s, m) iff
+      (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+    [by definition hasDistinctEntries]
+  @generalize-s |
+    fix s: BSeq {
+      @generalize-m |
+        fix m: Nat {
+          @unfolded |
+            hasDistinctEntries(s, m) iff
+            (forall i, j: Nat;
+               lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j))
+            [using specialize distinct-entries-unfold(s, m)]
+          @conclusion-distinct-entries |
+            (forall i, j: Nat;
+               lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j)) ->
+            hasDistinctEntries(s, m)
+            [by equiv_converse unfolded]
+        }
+      @discharge-m |
+        forall m: Nat;
+          (forall i, j: Nat;
+             lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j)) ->
+          hasDistinctEntries(s, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall s: BSeq; forall m: Nat;
+      (forall i, j: Nat; lessThanNat(i, j) -> lessThanNat(j, m) -> atBSeq(s, i) != atBSeq(s, j)) ->
+      hasDistinctEntries(s, m)
+    [by generalize generalize-s]
+qed
+
+// With distinct entries, every element is counted at most once.
+lemma aDistinctListingCountsEachElementAtMostOnce:
+  forall s: BSeq; forall m: Nat;
+    hasDistinctEntries(s, m) ->
+    (forall a: B; countBSeq(s, a, m) = ZERO_NAT or countBSeq(s, a, m) = succNat(ZERO_NAT))
+proof
+  @the-zeroth-count |
+    forall s: BSeq; forall a: B; countBSeq(s, a, ZERO_NAT) = ZERO_NAT
+    [by definition(0) countBSeq]
+  @generalize-s |
+    fix s: BSeq {
+      @base-case-proof |
+        assume hasDistinctEntries(s, ZERO_NAT) {
+          @generalize-base-element |
+            fix base_element: B {
+              @zeroth-count-at-base-element |
+                countBSeq(s, base_element, ZERO_NAT) = ZERO_NAT
+                [using specialize the-zeroth-count(s, base_element)]
+              @conclusion-the-zeroth-count-is-small |
+                countBSeq(s, base_element, ZERO_NAT) = ZERO_NAT or
+                countBSeq(s, base_element, ZERO_NAT) = succNat(ZERO_NAT)
+                [using tautology zeroth-count-at-base-element]
+            }
+          @discharge-base-element |
+            forall a: B;
+              countBSeq(s, a, ZERO_NAT) = ZERO_NAT or countBSeq(s, a, ZERO_NAT) = succNat(ZERO_NAT)
+            [by generalize generalize-base-element]
+        }
+      @base-case |
+        hasDistinctEntries(s, ZERO_NAT) ->
+        (forall a: B;
+           countBSeq(s, a, ZERO_NAT) = ZERO_NAT or countBSeq(s, a, ZERO_NAT) = succNat(ZERO_NAT))
+        [by discharge base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (hasDistinctEntries(s, k) ->
+               (forall a: B;
+                  countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT))) {
+              @inductive-hypothesis |
+                hasDistinctEntries(s, k) ->
+                (forall a: B;
+                   countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT))
+                [by hypothesis given-inductive-hypothesis]
+              @given-the-successor-prefix-is-distinct |
+                assume hasDistinctEntries(s, succNat(k)) {
+                  @the-successor-prefix-is-distinct |
+                    hasDistinctEntries(s, succNat(k))
+                    [by hypothesis given-the-successor-prefix-is-distinct]
+                  @the-entries-differ-below-the-successor |
+                    forall i, j: Nat;
+                      lessThanNat(i, j) ->
+                      lessThanNat(j, succNat(k)) ->
+                      atBSeq(s, i) != atBSeq(s, j)
+                    [using specialize aDistinctListingHasDifferingEntries(s, succNat(k))
+                      the-successor-prefix-is-distinct]
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-i-is-below-j |
+                            assume lessThanNat(i, j) {
+                              @i-is-below-j |
+                                lessThanNat(i, j)
+                                [by hypothesis given-i-is-below-j]
+                              @given-j-is-below-k |
+                                assume lessThanNat(j, k) {
+                                  @j-is-below-k |
+                                    lessThanNat(j, k)
+                                    [by hypothesis given-j-is-below-k]
+                                  @j-is-below-the-successor |
+                                    lessThanNat(j, succNat(k))
+                                    [using specialize lessThanSuccRightNat(j, k) j-is-below-k]
+                                  @conclusion-the-entries-differ |
+                                    atBSeq(s, i) != atBSeq(s, j)
+                                    [using specialize the-entries-differ-below-the-successor(i, j)
+                                      i-is-below-j j-is-below-the-successor]
+                                }
+                              @j-is-below-k-implies-the-entries-differ |
+                                lessThanNat(j, k) -> atBSeq(s, i) != atBSeq(s, j)
+                                [by discharge given-j-is-below-k]
+                            }
+                          @i-is-below-j-implies-the-rest |
+                            lessThanNat(i, j) -> lessThanNat(j, k) -> atBSeq(s, i) != atBSeq(s, j)
+                            [by discharge given-i-is-below-j]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          lessThanNat(i, j) -> lessThanNat(j, k) -> atBSeq(s, i) != atBSeq(s, j)
+                        [by generalize generalize-j]
+                    }
+                  @discharge-i |
+                    forall i, j: Nat;
+                      lessThanNat(i, j) -> lessThanNat(j, k) -> atBSeq(s, i) != atBSeq(s, j)
+                    [by generalize generalize-i]
+                  @the-prefix-is-distinct |
+                    hasDistinctEntries(s, k)
+                    [using specialize pairwiseDifferingEntriesAreDistinct(s, k) discharge-i]
+                  @the-counts-below-are-small |
+                    forall a: B;
+                      countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT)
+                    [using specialize inductive-hypothesis the-prefix-is-distinct]
+                  @generalize-a |
+                    fix a: B {
+                      @the-count-below-is-small |
+                        countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT)
+                        [using specialize the-counts-below-are-small(a)]
+                      @the-successor-count |
+                        countBSeq(s, a, succNat(k)) =
+                          addNat(countBSeq(s, a, k), agreementB(atBSeq(s, k), a))
+                        [using specialize aCountAtTheSuccessorAddsTheAgreement(s, a, k)]
+                      @entry-k-is-a-or-not |
+                        atBSeq(s, k) = a or atBSeq(s, k) != a
+                        [using tautology]
+                      @when-entry-k-is-a |
+                        assume atBSeq(s, k) = a {
+                          @entry-k-is-a |
+                            atBSeq(s, k) = a
+                            [by hypothesis when-entry-k-is-a]
+                          @generalize-earlier-index |
+                            fix earlier_index: Nat {
+                              @given-earlier-index-is-below-k |
+                                assume lessThanNat(earlier_index, k) {
+                                  @earlier-index-is-below-k |
+                                    lessThanNat(earlier_index, k)
+                                    [by hypothesis given-earlier-index-is-below-k]
+                                  @k-is-below-the-successor |
+                                    lessThanNat(k, succNat(k))
+                                    [using specialize lessThanSelfNat(k)]
+                                  @entry-earlier-index-differs-from-entry-k |
+                                    atBSeq(s, earlier_index) != atBSeq(s, k)
+                                    [using specialize the-entries-differ-below-the-successor(
+                                      earlier_index, k) earlier-index-is-below-k
+                                      k-is-below-the-successor]
+                                  @conclusion-entry-earlier-index-differs-from-a |
+                                    atBSeq(s, earlier_index) != a
+                                    [by rewrite entry-k-is-a
+                                      entry-earlier-index-differs-from-entry-k]
+                                }
+                              @earlier-index-is-below-k-implies-entry-earlier-index-differs-from-a |
+                                lessThanNat(earlier_index, k) -> atBSeq(s, earlier_index) != a
+                                [by discharge given-earlier-index-is-below-k]
+                            }
+                          @discharge-earlier-index |
+                            forall earlier_index: Nat;
+                              lessThanNat(earlier_index, k) -> atBSeq(s, earlier_index) != a
+                            [by generalize generalize-earlier-index]
+                          @the-count-below-is-zero |
+                            countBSeq(s, a, k) = ZERO_NAT
+                            [using specialize aListingThatAvoidsAnElementHasCountZero(s, a, k)
+                              discharge-earlier-index]
+                          @the-agreement-is-one |
+                            agreementB(atBSeq(s, k), a) = succNat(ZERO_NAT)
+                            [using specialize theAgreementOfEqualEntriesIsOne(atBSeq(s, k), a)
+                              entry-k-is-a]
+                          @the-count-with-zero-below |
+                            countBSeq(s, a, succNat(k)) =
+                              addNat(ZERO_NAT, agreementB(atBSeq(s, k), a))
+                            [by rewrite the-count-below-is-zero the-successor-count]
+                          @the-count-with-agreement-one |
+                            countBSeq(s, a, succNat(k)) = addNat(ZERO_NAT, succNat(ZERO_NAT))
+                            [by rewrite the-agreement-is-one the-count-with-zero-below]
+                          @zero-plus-one |
+                            addNat(ZERO_NAT, succNat(ZERO_NAT)) = succNat(ZERO_NAT)
+                            [using specialize addZeroLeftNat(succNat(ZERO_NAT))]
+                          @the-successor-count-is-one |
+                            countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)
+                            [by rewrite zero-plus-one the-count-with-agreement-one]
+                          @conclusion-the-count-is-one |
+                            countBSeq(s, a, succNat(k)) = ZERO_NAT or
+                            countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)
+                            [using tautology the-successor-count-is-one]
+                        }
+                      @when-entry-k-is-not-a |
+                        assume atBSeq(s, k) != a {
+                          @entry-k-is-not-a |
+                            atBSeq(s, k) != a
+                            [by hypothesis when-entry-k-is-not-a]
+                          @the-agreement-is-zero |
+                            agreementB(atBSeq(s, k), a) = ZERO_NAT
+                            [using specialize theAgreementOfDifferentEntriesIsZero(atBSeq(s, k), a)
+                              entry-k-is-not-a]
+                          @the-count-with-agreement-zero |
+                            countBSeq(s, a, succNat(k)) = addNat(countBSeq(s, a, k), ZERO_NAT)
+                            [by rewrite the-agreement-is-zero the-successor-count]
+                          @adding-zero |
+                            addNat(countBSeq(s, a, k), ZERO_NAT) = countBSeq(s, a, k)
+                            [using specialize addZeroRightNat(countBSeq(s, a, k))]
+                          @the-successor-count-is-the-count-below |
+                            countBSeq(s, a, succNat(k)) = countBSeq(s, a, k)
+                            [by rewrite adding-zero the-count-with-agreement-zero]
+                          @conclusion-the-count-is-unchanged |
+                            countBSeq(s, a, succNat(k)) = ZERO_NAT or
+                            countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)
+                            [by rewrite the-successor-count-is-the-count-below
+                              the-count-below-is-small]
+                        }
+                      @conclusion-the-count-is-small-at-a |
+                        countBSeq(s, a, succNat(k)) = ZERO_NAT or
+                        countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)
+                        [by common_conclusion entry-k-is-a-or-not when-entry-k-is-a
+                          when-entry-k-is-not-a]
+                    }
+                  @discharge-a |
+                    forall a: B;
+                      countBSeq(s, a, succNat(k)) = ZERO_NAT or
+                      countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)
+                    [by generalize generalize-a]
+                }
+              @the-successor-prefix-is-distinct-implies-small-counts |
+                hasDistinctEntries(s, succNat(k)) ->
+                (forall a: B;
+                   countBSeq(s, a, succNat(k)) = ZERO_NAT or
+                   countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT))
+                [by discharge given-the-successor-prefix-is-distinct]
+            }
+          @induction-step-at-k |
+            (hasDistinctEntries(s, k) ->
+             (forall a: B;
+                countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT))) ->
+            (hasDistinctEntries(s, succNat(k)) ->
+             (forall a: B;
+                countBSeq(s, a, succNat(k)) = ZERO_NAT or
+                countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (hasDistinctEntries(s, k) ->
+           (forall a: B;
+              countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT))) ->
+          (hasDistinctEntries(s, succNat(k)) ->
+           (forall a: B;
+              countBSeq(s, a, succNat(k)) = ZERO_NAT or
+              countBSeq(s, a, succNat(k)) = succNat(ZERO_NAT)))
+        [by generalize induction-step]
+      @conclusion-small-counts-at-every-bound |
+        forall m: Nat;
+          hasDistinctEntries(s, m) ->
+          (forall a: B; countBSeq(s, a, m) = ZERO_NAT or countBSeq(s, a, m) = succNat(ZERO_NAT))
+        [using instantiation inductionNat(
+          (fun k: Nat =>
+             (hasDistinctEntries(s, k) ->
+              (forall a: B;
+                 countBSeq(s, a, k) = ZERO_NAT or countBSeq(s, a, k) = succNat(ZERO_NAT)))))
+          base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall s: BSeq; forall m: Nat;
+      hasDistinctEntries(s, m) ->
+      (forall a: B; countBSeq(s, a, m) = ZERO_NAT or countBSeq(s, a, m) = succNat(ZERO_NAT))
+    [by generalize generalize-s]
+qed
+
+// A double successor is neither zero nor one.
+lemma aDoubleSuccessorIsNeitherZeroNorOne:
+  forall rest: Nat;
+    succNat(succNat(rest)) != ZERO_NAT and succNat(succNat(rest)) != succNat(ZERO_NAT)
+proof
+  @generalize-rest |
+    fix rest: Nat {
+      @the-double-successor-is-nonzero |
+        succNat(succNat(rest)) != ZERO_NAT
+        [using specialize succNotZeroNat(succNat(rest))]
+      @given-the-double-successor-is-one |
+        assume succNat(succNat(rest)) = succNat(ZERO_NAT) {
+          @the-double-successor-is-one |
+            succNat(succNat(rest)) = succNat(ZERO_NAT)
+            [by hypothesis given-the-double-successor-is-one]
+          @the-successor-is-zero |
+            succNat(rest) = ZERO_NAT
+            [using specialize succInjectiveNat(succNat(rest), ZERO_NAT) the-double-successor-is-one]
+          @the-successor-is-nonzero |
+            succNat(rest) != ZERO_NAT
+            [using specialize succNotZeroNat(rest)]
+          @conclusion-absurd-successor |
+            succNat(succNat(rest)) != succNat(ZERO_NAT)
+            [by ex_falso the-successor-is-zero the-successor-is-nonzero]
+        }
+      @the-double-successor-is-not-one |
+        succNat(succNat(rest)) != succNat(ZERO_NAT)
+        [by contradiction given-the-double-successor-is-one the-successor-is-zero
+          the-successor-is-nonzero]
+      @conclusion-neither-zero-nor-one |
+        succNat(succNat(rest)) != ZERO_NAT and succNat(succNat(rest)) != succNat(ZERO_NAT)
+        [by both the-double-successor-is-nonzero the-double-successor-is-not-one]
+    }
+  @conclusion |
+    forall rest: Nat;
+      succNat(succNat(rest)) != ZERO_NAT and succNat(succNat(rest)) != succNat(ZERO_NAT)
+    [by generalize generalize-rest]
+qed
+
+// The multiplicity of an entry is its count, which two equal entries push above one. So a
+// separable polynomial that splits has pairwise different entries in its listing.
+theorem aSeparableSplitPolynomialHasDistinctRoots:
+  forall p: APoly; forall mapped: BSeq; forall n: Nat; forall c: B;
+    c != ZERO_B ->
+    mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+    isSeparablePolynomial(p) ->
+    hasDistinctEntries(mapped, n)
+proof
+  @separable-unfolds |
+    forall p: APoly;
+      isSeparablePolynomial(p) iff
+      (forall b: B; forall m: Nat;
+         hasRootMultiplicity(mapPoly(p), b, m) -> (m = ZERO_NAT or m = succNat(ZERO_NAT)))
+    [by definition isSeparablePolynomial]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-mapped |
+        fix mapped: BSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-c |
+                fix c: B {
+                  @given-c-is-nonzero |
+                    assume c != ZERO_B {
+                      @c-is-nonzero |
+                        c != ZERO_B
+                        [by hypothesis given-c-is-nonzero]
+                      @given-the-image-splits |
+                        assume mapPoly(p) =
+                            mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) {
+                          @the-image-splits |
+                            mapPoly(p) =
+                              mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n))
+                            [by hypothesis given-the-image-splits]
+                          @given-p-is-separable |
+                            assume isSeparablePolynomial(p) {
+                              @p-is-separable |
+                                isSeparablePolynomial(p)
+                                [by hypothesis given-p-is-separable]
+                              @separable-unfolds-at-p |
+                                isSeparablePolynomial(p) iff
+                                (forall b: B; forall m: Nat;
+                                   hasRootMultiplicity(mapPoly(p), b, m) ->
+                                   (m = ZERO_NAT or m = succNat(ZERO_NAT)))
+                                [using specialize separable-unfolds(p)]
+                              @the-multiplicities-are-small |
+                                forall b: B; forall m: Nat;
+                                  hasRootMultiplicity(mapPoly(p), b, m) ->
+                                  (m = ZERO_NAT or m = succNat(ZERO_NAT))
+                                [using tautology separable-unfolds-at-p p-is-separable]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @generalize-j |
+                                    fix j: Nat {
+                                      @given-i-is-below-j |
+                                        assume lessThanNat(i, j) {
+                                          @i-is-below-j |
+                                            lessThanNat(i, j)
+                                            [by hypothesis given-i-is-below-j]
+                                          @given-j-is-below-n |
+                                            assume lessThanNat(j, n) {
+                                              @j-is-below-n |
+                                                lessThanNat(j, n)
+                                                [by hypothesis given-j-is-below-n]
+                                              @given-the-entries-agree |
+                                                assume atBSeq(mapped, i) = atBSeq(mapped, j) {
+                                                  @the-entries-agree |
+                                                    atBSeq(mapped, i) = atBSeq(mapped, j)
+                                                    [by hypothesis given-the-entries-agree]
+                                                  @entry-j-is-itself |
+                                                    atBSeq(mapped, j) = atBSeq(mapped, j)
+                                                    [by reflexivity]
+                                                  @the-double-successor-count-exists |
+                                                    exists rest: Nat;
+                                                      countBSeq(mapped, atBSeq(mapped, j), n) =
+                                                        succNat(succNat(rest))
+                                                    [using specialize twoEqualEntriesMakeTheCountAtLeastTwo(
+                                                      mapped, atBSeq(mapped, j), n, i, j) i-is-below-j
+                                                      j-is-below-n the-entries-agree entry-j-is-itself]
+                                                  @the-image-multiplicity |
+                                                    hasRootMultiplicity(
+                                                      mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                                        linearProductBPoly(mapped, n)), atBSeq(mapped, j),
+                                                      countBSeq(mapped, atBSeq(mapped, j), n))
+                                                    [using specialize aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity(
+                                                      c, mapped, atBSeq(mapped, j), n) c-is-nonzero]
+                                                  @the-multiplicity-of-the-image |
+                                                    hasRootMultiplicity(mapPoly(p), atBSeq(mapped, j),
+                                                      countBSeq(mapped, atBSeq(mapped, j), n))
+                                                    [by rewrite the-image-splits the-image-multiplicity]
+                                                  @the-count-is-small |
+                                                    countBSeq(mapped, atBSeq(mapped, j), n) = ZERO_NAT or
+                                                    countBSeq(mapped, atBSeq(mapped, j), n) = succNat(ZERO_NAT)
+                                                    [using specialize the-multiplicities-are-small(
+                                                      atBSeq(mapped, j), countBSeq(mapped, atBSeq(mapped, j), n))
+                                                      the-multiplicity-of-the-image]
+                                                  @with-double-successor-counted-rest |
+                                                    unpack counted_rest: Nat from the-double-successor-count-exists {
+                                                      @the-count-is-counted-rest-plus-two |
+                                                        countBSeq(mapped, atBSeq(mapped, j), n) =
+                                                          succNat(succNat(counted_rest))
+                                                        [by hypothesis with-double-successor-counted-rest]
+                                                      @the-double-successor-is-small |
+                                                        succNat(succNat(counted_rest)) = ZERO_NAT or
+                                                        succNat(succNat(counted_rest)) = succNat(ZERO_NAT)
+                                                        [by rewrite the-count-is-counted-rest-plus-two
+                                                          the-count-is-small]
+                                                      @neither-zero-nor-one |
+                                                        succNat(succNat(counted_rest)) != ZERO_NAT and
+                                                        succNat(succNat(counted_rest)) != succNat(ZERO_NAT)
+                                                        [using specialize aDoubleSuccessorIsNeitherZeroNorOne(
+                                                          counted_rest)]
+                                                      @conclusion-the-entries-differ-absurdly |
+                                                        atBSeq(mapped, i) != atBSeq(mapped, j)
+                                                        [using tautology the-double-successor-is-small
+                                                          neither-zero-nor-one]
+                                                    }
+                                                  @conclusion-the-entries-differ-after-agreeing |
+                                                    atBSeq(mapped, i) != atBSeq(mapped, j)
+                                                    [by unpacked with-double-successor-counted-rest]
+                                                }
+                                              @conclusion-the-entries-differ-at-i-and-j |
+                                                atBSeq(mapped, i) != atBSeq(mapped, j)
+                                                [by contradiction given-the-entries-agree the-entries-agree
+                                                  conclusion-the-entries-differ-after-agreeing]
+                                            }
+                                          @j-is-below-n-implies-the-entries-differ |
+                                            lessThanNat(j, n) -> atBSeq(mapped, i) != atBSeq(mapped, j)
+                                            [by discharge given-j-is-below-n]
+                                        }
+                                      @i-is-below-j-implies-the-rest |
+                                        lessThanNat(i, j) ->
+                                        lessThanNat(j, n) ->
+                                        atBSeq(mapped, i) != atBSeq(mapped, j)
+                                        [by discharge given-i-is-below-j]
+                                    }
+                                  @discharge-j |
+                                    forall j: Nat;
+                                      lessThanNat(i, j) ->
+                                      lessThanNat(j, n) ->
+                                      atBSeq(mapped, i) != atBSeq(mapped, j)
+                                    [by generalize generalize-j]
+                                }
+                              @discharge-i |
+                                forall i, j: Nat;
+                                  lessThanNat(i, j) ->
+                                  lessThanNat(j, n) ->
+                                  atBSeq(mapped, i) != atBSeq(mapped, j)
+                                [by generalize generalize-i]
+                              @conclusion-the-entries-are-distinct |
+                                hasDistinctEntries(mapped, n)
+                                [using specialize pairwiseDifferingEntriesAreDistinct(mapped, n)
+                                  discharge-i]
+                            }
+                          @p-is-separable-implies-the-entries-are-distinct |
+                            isSeparablePolynomial(p) -> hasDistinctEntries(mapped, n)
+                            [by discharge given-p-is-separable]
+                        }
+                      @the-image-splits-implies-the-rest |
+                        mapPoly(p) =
+                          mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+                        isSeparablePolynomial(p) ->
+                        hasDistinctEntries(mapped, n)
+                        [by discharge given-the-image-splits]
+                    }
+                  @c-is-nonzero-implies-the-rest |
+                    c != ZERO_B ->
+                    mapPoly(p) =
+                      mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+                    isSeparablePolynomial(p) ->
+                    hasDistinctEntries(mapped, n)
+                    [by discharge given-c-is-nonzero]
+                }
+              @discharge-c |
+                forall c: B;
+                  c != ZERO_B ->
+                  mapPoly(p) =
+                    mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+                  isSeparablePolynomial(p) ->
+                  hasDistinctEntries(mapped, n)
+                [by generalize generalize-c]
+            }
+          @discharge-n |
+            forall n: Nat; forall c: B;
+              c != ZERO_B ->
+              mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+              isSeparablePolynomial(p) ->
+              hasDistinctEntries(mapped, n)
+            [by generalize generalize-n]
+        }
+      @discharge-mapped |
+        forall mapped: BSeq; forall n: Nat; forall c: B;
+          c != ZERO_B ->
+          mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+          isSeparablePolynomial(p) ->
+          hasDistinctEntries(mapped, n)
+        [by generalize generalize-mapped]
+    }
+  @conclusion |
+    forall p: APoly; forall mapped: BSeq; forall n: Nat; forall c: B;
+      c != ZERO_B ->
+      mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+      isSeparablePolynomial(p) ->
+      hasDistinctEntries(mapped, n)
+    [by generalize generalize-p]
+qed
+
+// The multiplicity of a root is the count of its entry, which distinct entries keep at most one.
+theorem aSplitPolynomialWithDistinctRootsIsSeparable:
+  forall p: APoly; forall mapped: BSeq; forall n: Nat; forall c: B;
+    c != ZERO_B ->
+    mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+    hasDistinctEntries(mapped, n) ->
+    isSeparablePolynomial(p)
+proof
+  @separable-unfolds |
+    forall p: APoly;
+      isSeparablePolynomial(p) iff
+      (forall b: B; forall m: Nat;
+         hasRootMultiplicity(mapPoly(p), b, m) -> (m = ZERO_NAT or m = succNat(ZERO_NAT)))
+    [by definition isSeparablePolynomial]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-mapped |
+        fix mapped: BSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-c |
+                fix c: B {
+                  @given-c-is-nonzero |
+                    assume c != ZERO_B {
+                      @c-is-nonzero |
+                        c != ZERO_B
+                        [by hypothesis given-c-is-nonzero]
+                      @given-the-image-splits |
+                        assume mapPoly(p) =
+                            mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) {
+                          @the-image-splits |
+                            mapPoly(p) =
+                              mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n))
+                            [by hypothesis given-the-image-splits]
+                          @given-the-entries-are-distinct |
+                            assume hasDistinctEntries(mapped, n) {
+                              @the-entries-are-distinct |
+                                hasDistinctEntries(mapped, n)
+                                [by hypothesis given-the-entries-are-distinct]
+                              @the-counts-are-small |
+                                forall a: B;
+                                  countBSeq(mapped, a, n) = ZERO_NAT or
+                                  countBSeq(mapped, a, n) = succNat(ZERO_NAT)
+                                [using specialize aDistinctListingCountsEachElementAtMostOnce(
+                                  mapped, n) the-entries-are-distinct]
+                              @generalize-b |
+                                fix b: B {
+                                  @generalize-m |
+                                    fix m: Nat {
+                                      @given-m-is-the-multiplicity |
+                                        assume hasRootMultiplicity(mapPoly(p), b, m) {
+                                          @m-is-the-multiplicity |
+                                            hasRootMultiplicity(mapPoly(p), b, m)
+                                            [by hypothesis given-m-is-the-multiplicity]
+                                          @the-image-multiplicity |
+                                            hasRootMultiplicity(
+                                              mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                                linearProductBPoly(mapped, n)), b, countBSeq(mapped, b, n))
+                                            [using specialize aConstantMultipleOfALinearProductHasTheCountAsItsMultiplicity(
+                                              c, mapped, b, n) c-is-nonzero]
+                                          @the-count-is-the-multiplicity |
+                                            hasRootMultiplicity(mapPoly(p), b, countBSeq(mapped, b, n))
+                                            [by rewrite the-image-splits the-image-multiplicity]
+                                          @m-is-the-count |
+                                            m = countBSeq(mapped, b, n)
+                                            [using specialize aRootMultiplicityIsUnique(mapPoly(p), b,
+                                              m, countBSeq(mapped, b, n)) m-is-the-multiplicity
+                                              the-count-is-the-multiplicity]
+                                          @the-count-is-small |
+                                            countBSeq(mapped, b, n) = ZERO_NAT or
+                                            countBSeq(mapped, b, n) = succNat(ZERO_NAT)
+                                            [using specialize the-counts-are-small(b)]
+                                          @conclusion-the-multiplicity-is-small |
+                                            m = ZERO_NAT or m = succNat(ZERO_NAT)
+                                            [by rewrite m-is-the-count the-count-is-small]
+                                        }
+                                      @m-is-the-multiplicity-implies-it-is-small |
+                                        hasRootMultiplicity(mapPoly(p), b, m) ->
+                                        (m = ZERO_NAT or m = succNat(ZERO_NAT))
+                                        [by discharge given-m-is-the-multiplicity]
+                                    }
+                                  @discharge-m |
+                                    forall m: Nat;
+                                      hasRootMultiplicity(mapPoly(p), b, m) ->
+                                      (m = ZERO_NAT or m = succNat(ZERO_NAT))
+                                    [by generalize generalize-m]
+                                }
+                              @discharge-b |
+                                forall b: B; forall m: Nat;
+                                  hasRootMultiplicity(mapPoly(p), b, m) ->
+                                  (m = ZERO_NAT or m = succNat(ZERO_NAT))
+                                [by generalize generalize-b]
+                              @separable-unfolds-at-p |
+                                isSeparablePolynomial(p) iff
+                                (forall b: B; forall m: Nat;
+                                   hasRootMultiplicity(mapPoly(p), b, m) ->
+                                   (m = ZERO_NAT or m = succNat(ZERO_NAT)))
+                                [using specialize separable-unfolds(p)]
+                              @conclusion-p-is-separable |
+                                isSeparablePolynomial(p)
+                                [using tautology separable-unfolds-at-p discharge-b]
+                            }
+                          @the-entries-are-distinct-implies-p-is-separable |
+                            hasDistinctEntries(mapped, n) -> isSeparablePolynomial(p)
+                            [by discharge given-the-entries-are-distinct]
+                        }
+                      @the-image-splits-implies-the-rest |
+                        mapPoly(p) =
+                          mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+                        hasDistinctEntries(mapped, n) ->
+                        isSeparablePolynomial(p)
+                        [by discharge given-the-image-splits]
+                    }
+                  @c-is-nonzero-implies-the-rest |
+                    c != ZERO_B ->
+                    mapPoly(p) =
+                      mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+                    hasDistinctEntries(mapped, n) ->
+                    isSeparablePolynomial(p)
+                    [by discharge given-c-is-nonzero]
+                }
+              @discharge-c |
+                forall c: B;
+                  c != ZERO_B ->
+                  mapPoly(p) =
+                    mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+                  hasDistinctEntries(mapped, n) ->
+                  isSeparablePolynomial(p)
+                [by generalize generalize-c]
+            }
+          @discharge-n |
+            forall n: Nat; forall c: B;
+              c != ZERO_B ->
+              mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+              hasDistinctEntries(mapped, n) ->
+              isSeparablePolynomial(p)
+            [by generalize generalize-n]
+        }
+      @discharge-mapped |
+        forall mapped: BSeq; forall n: Nat; forall c: B;
+          c != ZERO_B ->
+          mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+          hasDistinctEntries(mapped, n) ->
+          isSeparablePolynomial(p)
+        [by generalize generalize-mapped]
+    }
+  @conclusion |
+    forall p: APoly; forall mapped: BSeq; forall n: Nat; forall c: B;
+      c != ZERO_B ->
+      mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)) ->
+      hasDistinctEntries(mapped, n) ->
+      isSeparablePolynomial(p)
+    [by generalize generalize-p]
+qed
+
+// A constant times a product of linear factors over A maps to the image constant times the
+// product over the images of the entries.
+theorem aPolynomialThatSplitsOverTheBaseSplitsOverTheExtension:
+  forall p: APoly; forall listing: ASeq; forall n: Nat; forall base_constant: A;
+    base_constant != ZERO_A ->
+    p = mulAPoly(monomialAPoly(base_constant, ZERO_NAT), linearProductAPoly(listing, n)) ->
+    splitsOver(p)
+proof
+  @splits-unfolds |
+    forall p: APoly;
+      splitsOver(p) iff
+      (exists mapped: BSeq; exists n: Nat; exists c: B;
+         c != ZERO_B and
+         mapPoly(p) = mulBPoly(monomialBPoly(c, ZERO_NAT), linearProductBPoly(mapped, n)))
+    [by definition splitsOver]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-listing |
+        fix listing: ASeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-base-constant |
+                fix base_constant: A {
+                  @given-the-constant-is-nonzero |
+                    assume base_constant != ZERO_A {
+                      @the-constant-is-nonzero |
+                        base_constant != ZERO_A
+                        [by hypothesis given-the-constant-is-nonzero]
+                      @given-p-is-a-product |
+                        assume p =
+                            mulAPoly(monomialAPoly(base_constant, ZERO_NAT),
+                              linearProductAPoly(listing, n)) {
+                          @p-is-a-product |
+                            p =
+                              mulAPoly(monomialAPoly(base_constant, ZERO_NAT),
+                                linearProductAPoly(listing, n))
+                            [by hypothesis given-p-is-a-product]
+                          @the-mapped-listing-exists |
+                            exists mapped: BSeq;
+                              (forall i: Nat; atBSeq(mapped, i) = phi(atASeq(listing, i))) and
+                              mapPoly(p) =
+                                mulBPoly(monomialBPoly(phi(base_constant), ZERO_NAT),
+                                  linearProductBPoly(mapped, n)) and
+                              phi(base_constant) != ZERO_B and
+                              (forall a: A;
+                                 hasRootMultiplicity(mapPoly(p), phi(a),
+                                   countASeq(listing, a, n))) and
+                              (forall b: B;
+                                 (forall a: A; b != phi(a)) ->
+                                 hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                            [using specialize theRootsOfAMappedSplitPolynomialAreTheMappedRoots(p,
+                              listing, n, base_constant) the-constant-is-nonzero p-is-a-product]
+                          @with-the-mapped-roots |
+                            unpack mapped_roots: BSeq from the-mapped-listing-exists {
+                              @the-mapped-facts |
+                                (forall i: Nat;
+                                   atBSeq(mapped_roots, i) = phi(atASeq(listing, i))) and
+                                mapPoly(p) =
+                                  mulBPoly(monomialBPoly(phi(base_constant), ZERO_NAT),
+                                    linearProductBPoly(mapped_roots, n)) and
+                                phi(base_constant) != ZERO_B and
+                                (forall a: A;
+                                   hasRootMultiplicity(mapPoly(p), phi(a),
+                                     countASeq(listing, a, n))) and
+                                (forall b: B;
+                                   (forall a: A; b != phi(a)) ->
+                                   hasRootMultiplicity(mapPoly(p), b, ZERO_NAT))
+                                [by hypothesis with-the-mapped-roots]
+                              @the-image-constant-is-nonzero |
+                                phi(base_constant) != ZERO_B
+                                [using tautology the-mapped-facts]
+                              @the-image-splits |
+                                mapPoly(p) =
+                                  mulBPoly(monomialBPoly(phi(base_constant), ZERO_NAT),
+                                    linearProductBPoly(mapped_roots, n))
+                                [using tautology the-mapped-facts]
+                              @the-image-constant-and-product |
+                                phi(base_constant) != ZERO_B and
+                                mapPoly(p) =
+                                  mulBPoly(monomialBPoly(phi(base_constant), ZERO_NAT),
+                                    linearProductBPoly(mapped_roots, n))
+                                [by both the-image-constant-is-nonzero the-image-splits]
+                              @with-the-image-constant |
+                                exists c: B;
+                                  c != ZERO_B and
+                                  mapPoly(p) =
+                                    mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                      linearProductBPoly(mapped_roots, n))
+                                [by witness(phi(base_constant)) the-image-constant-and-product]
+                              @with-the-length |
+                                exists length: Nat; exists c: B;
+                                  c != ZERO_B and
+                                  mapPoly(p) =
+                                    mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                      linearProductBPoly(mapped_roots, length))
+                                [by witness(n) with-the-image-constant]
+                              @conclusion-the-image-listing-exists |
+                                exists image_listing: BSeq; exists length: Nat; exists c: B;
+                                  c != ZERO_B and
+                                  mapPoly(p) =
+                                    mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                      linearProductBPoly(image_listing, length))
+                                [by witness(mapped_roots) with-the-length]
+                            }
+                          @the-image-listing-exists |
+                            exists mapped: BSeq; exists length: Nat; exists c: B;
+                              c != ZERO_B and
+                              mapPoly(p) =
+                                mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                  linearProductBPoly(mapped, length))
+                            [by unpacked with-the-mapped-roots]
+                          @splits-unfolds-at-p |
+                            splitsOver(p) iff
+                            (exists mapped: BSeq; exists length: Nat; exists c: B;
+                               c != ZERO_B and
+                               mapPoly(p) =
+                                 mulBPoly(monomialBPoly(c, ZERO_NAT),
+                                   linearProductBPoly(mapped, length)))
+                            [using specialize splits-unfolds(p)]
+                          @conclusion-p-splits |
+                            splitsOver(p)
+                            [using tautology splits-unfolds-at-p the-image-listing-exists]
+                        }
+                      @p-is-a-product-implies-p-splits |
+                        p =
+                          mulAPoly(monomialAPoly(base_constant, ZERO_NAT),
+                            linearProductAPoly(listing, n)) ->
+                        splitsOver(p)
+                        [by discharge given-p-is-a-product]
+                    }
+                  @the-constant-is-nonzero-implies-the-rest |
+                    base_constant != ZERO_A ->
+                    p =
+                      mulAPoly(monomialAPoly(base_constant, ZERO_NAT),
+                        linearProductAPoly(listing, n)) ->
+                    splitsOver(p)
+                    [by discharge given-the-constant-is-nonzero]
+                }
+              @discharge-base-constant |
+                forall base_constant: A;
+                  base_constant != ZERO_A ->
+                  p =
+                    mulAPoly(monomialAPoly(base_constant, ZERO_NAT),
+                      linearProductAPoly(listing, n)) ->
+                  splitsOver(p)
+                [by generalize generalize-base-constant]
+            }
+          @discharge-n |
+            forall n: Nat; forall base_constant: A;
+              base_constant != ZERO_A ->
+              p =
+                mulAPoly(monomialAPoly(base_constant, ZERO_NAT), linearProductAPoly(listing, n)) ->
+              splitsOver(p)
+            [by generalize generalize-n]
+        }
+      @discharge-listing |
+        forall listing: ASeq; forall n: Nat; forall base_constant: A;
+          base_constant != ZERO_A ->
+          p = mulAPoly(monomialAPoly(base_constant, ZERO_NAT), linearProductAPoly(listing, n)) ->
+          splitsOver(p)
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall p: APoly; forall listing: ASeq; forall n: Nat; forall base_constant: A;
+      base_constant != ZERO_A ->
+      p = mulAPoly(monomialAPoly(base_constant, ZERO_NAT), linearProductAPoly(listing, n)) ->
+      splitsOver(p)
+    [by generalize generalize-p]
+qed
+
+// Over a normal extension an irreducible polynomial with a root splits.
+theorem aNormalExtensionSplitsAnIrreduciblePolynomialWithARoot:
+  forall p: APoly;
+    isNormalExtension() -> isIrreduciblePolynomial(p) -> hasRootOver(p) -> splitsOver(p)
+proof
+  @normal-unfolds |
+    isNormalExtension() iff
+    (forall p: APoly; isIrreduciblePolynomial(p) -> hasRootOver(p) -> splitsOver(p))
+    [by definition isNormalExtension]
+  @generalize-p |
+    fix p: APoly {
+      @given-the-extension-is-normal |
+        assume isNormalExtension() {
+          @the-extension-is-normal |
+            isNormalExtension()
+            [by hypothesis given-the-extension-is-normal]
+          @every-irreducible-polynomial-with-a-root-splits |
+            forall q: APoly; isIrreduciblePolynomial(q) -> hasRootOver(q) -> splitsOver(q)
+            [using tautology normal-unfolds the-extension-is-normal]
+          @conclusion-p-splits-if-irreducible-with-a-root |
+            isIrreduciblePolynomial(p) -> hasRootOver(p) -> splitsOver(p)
+            [using specialize every-irreducible-polynomial-with-a-root-splits(p)]
+        }
+      @normal-implies-p-splits-if-irreducible-with-a-root |
+        isNormalExtension() -> isIrreduciblePolynomial(p) -> hasRootOver(p) -> splitsOver(p)
+        [by discharge given-the-extension-is-normal]
+    }
+  @conclusion |
+    forall p: APoly;
+      isNormalExtension() -> isIrreduciblePolynomial(p) -> hasRootOver(p) -> splitsOver(p)
+    [by generalize generalize-p]
+qed
+
+// Over a separable extension an irreducible polynomial with a root is separable.
+theorem aSeparableExtensionMakesAnIrreduciblePolynomialWithARootSeparable:
+  forall p: APoly;
+    isSeparableExtension() ->
+    isIrreduciblePolynomial(p) ->
+    hasRootOver(p) ->
+    isSeparablePolynomial(p)
+proof
+  @separable-unfolds |
+    isSeparableExtension() iff
+    (forall p: APoly; isIrreduciblePolynomial(p) -> hasRootOver(p) -> isSeparablePolynomial(p))
+    [by definition isSeparableExtension]
+  @generalize-p |
+    fix p: APoly {
+      @given-the-extension-is-separable |
+        assume isSeparableExtension() {
+          @the-extension-is-separable |
+            isSeparableExtension()
+            [by hypothesis given-the-extension-is-separable]
+          @every-irreducible-polynomial-with-a-root-is-separable |
+            forall q: APoly;
+              isIrreduciblePolynomial(q) -> hasRootOver(q) -> isSeparablePolynomial(q)
+            [using tautology separable-unfolds the-extension-is-separable]
+          @conclusion-p-is-separable-if-irreducible-with-a-root |
+            isIrreduciblePolynomial(p) -> hasRootOver(p) -> isSeparablePolynomial(p)
+            [using specialize every-irreducible-polynomial-with-a-root-is-separable(p)]
+        }
+      @separable-implies-p-is-separable-if-irreducible-with-a-root |
+        isSeparableExtension() ->
+        isIrreduciblePolynomial(p) ->
+        hasRootOver(p) ->
+        isSeparablePolynomial(p)
+        [by discharge given-the-extension-is-separable]
+    }
+  @conclusion |
+    forall p: APoly;
+      isSeparableExtension() ->
+      isIrreduciblePolynomial(p) ->
+      hasRootOver(p) ->
+      isSeparablePolynomial(p)
+    [by generalize generalize-p]
+qed
+
+// Over a normal and separable extension an irreducible polynomial with a root splits over a
+// listing of distinct roots.
+theorem anIrreduciblePolynomialWithARootOverANormalSeparableExtensionHasDistinctRoots:
+  forall p: APoly;
+    isNormalExtension() ->
+    isSeparableExtension() ->
+    isIrreduciblePolynomial(p) ->
+    hasRootOver(p) ->
+    (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+       (image_constant != ZERO_B and
+        mapPoly(p) =
+          mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+            linearProductBPoly(image_listing, length))) and
+       hasDistinctEntries(image_listing, length))
+proof
+  @splits-unfolds |
+    forall p: APoly;
+      splitsOver(p) iff
+      (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+         image_constant != ZERO_B and
+         mapPoly(p) =
+           mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+             linearProductBPoly(image_listing, length)))
+    [by definition splitsOver]
+  @generalize-p |
+    fix p: APoly {
+      @given-the-extension-is-normal |
+        assume isNormalExtension() {
+          @the-extension-is-normal |
+            isNormalExtension()
+            [by hypothesis given-the-extension-is-normal]
+          @given-the-extension-is-separable |
+            assume isSeparableExtension() {
+              @the-extension-is-separable |
+                isSeparableExtension()
+                [by hypothesis given-the-extension-is-separable]
+              @given-p-is-irreducible |
+                assume isIrreduciblePolynomial(p) {
+                  @p-is-irreducible |
+                    isIrreduciblePolynomial(p)
+                    [by hypothesis given-p-is-irreducible]
+                  @given-p-has-a-root |
+                    assume hasRootOver(p) {
+                      @p-has-a-root |
+                        hasRootOver(p)
+                        [by hypothesis given-p-has-a-root]
+                      @p-splits |
+                        splitsOver(p)
+                        [using specialize aNormalExtensionSplitsAnIrreduciblePolynomialWithARoot(p)
+                          the-extension-is-normal p-is-irreducible p-has-a-root]
+                      @p-is-separable |
+                        isSeparablePolynomial(p)
+                        [using specialize aSeparableExtensionMakesAnIrreduciblePolynomialWithARootSeparable(
+                          p) the-extension-is-separable p-is-irreducible p-has-a-root]
+                      @splits-unfolds-at-p |
+                        splitsOver(p) iff
+                        (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+                           image_constant != ZERO_B and
+                           mapPoly(p) =
+                             mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                               linearProductBPoly(image_listing, length)))
+                        [using specialize splits-unfolds(p)]
+                      @the-listing-exists |
+                        exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+                          image_constant != ZERO_B and
+                          mapPoly(p) =
+                            mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                              linearProductBPoly(image_listing, length))
+                        [using tautology splits-unfolds-at-p p-splits]
+                      @with-image-roots-listing |
+                        unpack roots_listing: BSeq from the-listing-exists {
+                          @the-length-exists |
+                            exists length: Nat; exists image_constant: B;
+                              image_constant != ZERO_B and
+                              mapPoly(p) =
+                                mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                  linearProductBPoly(roots_listing, length))
+                            [by hypothesis with-image-roots-listing]
+                          @with-image-roots-length |
+                            unpack roots_length: Nat from the-length-exists {
+                              @the-constant-exists |
+                                exists image_constant: B;
+                                  image_constant != ZERO_B and
+                                  mapPoly(p) =
+                                    mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                      linearProductBPoly(roots_listing, roots_length))
+                                [by hypothesis with-image-roots-length]
+                              @with-image-roots-constant |
+                                unpack roots_constant: B from the-constant-exists {
+                                  @the-constant-and-product |
+                                    roots_constant != ZERO_B and
+                                    mapPoly(p) =
+                                      mulBPoly(monomialBPoly(roots_constant, ZERO_NAT),
+                                        linearProductBPoly(roots_listing, roots_length))
+                                    [by hypothesis with-image-roots-constant]
+                                  @roots-constant-is-nonzero |
+                                    roots_constant != ZERO_B
+                                    [using tautology the-constant-and-product]
+                                  @the-image-splits |
+                                    mapPoly(p) =
+                                      mulBPoly(monomialBPoly(roots_constant, ZERO_NAT),
+                                        linearProductBPoly(roots_listing, roots_length))
+                                    [using tautology the-constant-and-product]
+                                  @the-entries-are-distinct |
+                                    hasDistinctEntries(roots_listing, roots_length)
+                                    [using specialize aSeparableSplitPolynomialHasDistinctRoots(p,
+                                      roots_listing, roots_length, roots_constant)
+                                      roots-constant-is-nonzero the-image-splits p-is-separable]
+                                  @the-whole-statement |
+                                    (roots_constant != ZERO_B and
+                                     mapPoly(p) =
+                                       mulBPoly(monomialBPoly(roots_constant, ZERO_NAT),
+                                         linearProductBPoly(roots_listing, roots_length))) and
+                                    hasDistinctEntries(roots_listing, roots_length)
+                                    [by both the-constant-and-product the-entries-are-distinct]
+                                  @with-the-constant |
+                                    exists image_constant: B;
+                                      (image_constant != ZERO_B and
+                                       mapPoly(p) =
+                                         mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                           linearProductBPoly(roots_listing, roots_length))) and
+                                      hasDistinctEntries(roots_listing, roots_length)
+                                    [by witness(roots_constant) the-whole-statement]
+                                  @with-the-length |
+                                    exists length: Nat; exists image_constant: B;
+                                      (image_constant != ZERO_B and
+                                       mapPoly(p) =
+                                         mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                           linearProductBPoly(roots_listing, length))) and
+                                      hasDistinctEntries(roots_listing, length)
+                                    [by witness(roots_length) with-the-constant]
+                                  @conclusion-the-listing-with-distinct-roots |
+                                    exists image_listing: BSeq; exists length: Nat;
+                                    exists image_constant: B;
+                                      (image_constant != ZERO_B and
+                                       mapPoly(p) =
+                                         mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                           linearProductBPoly(image_listing, length))) and
+                                      hasDistinctEntries(image_listing, length)
+                                    [by witness(roots_listing) with-the-length]
+                                }
+                              @conclusion-with-the-constant-unpacked |
+                                exists image_listing: BSeq; exists length: Nat;
+                                exists image_constant: B;
+                                  (image_constant != ZERO_B and
+                                   mapPoly(p) =
+                                     mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                       linearProductBPoly(image_listing, length))) and
+                                  hasDistinctEntries(image_listing, length)
+                                [by unpacked with-image-roots-constant]
+                            }
+                          @conclusion-with-the-length-unpacked |
+                            exists image_listing: BSeq; exists length: Nat;
+                            exists image_constant: B;
+                              (image_constant != ZERO_B and
+                               mapPoly(p) =
+                                 mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                                   linearProductBPoly(image_listing, length))) and
+                              hasDistinctEntries(image_listing, length)
+                            [by unpacked with-image-roots-length]
+                        }
+                      @conclusion-the-roots-are-distinct |
+                        exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+                          (image_constant != ZERO_B and
+                           mapPoly(p) =
+                             mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                               linearProductBPoly(image_listing, length))) and
+                          hasDistinctEntries(image_listing, length)
+                        [by unpacked with-image-roots-listing]
+                    }
+                  @p-has-a-root-implies-the-roots-are-distinct |
+                    hasRootOver(p) ->
+                    (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+                       (image_constant != ZERO_B and
+                        mapPoly(p) =
+                          mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                            linearProductBPoly(image_listing, length))) and
+                       hasDistinctEntries(image_listing, length))
+                    [by discharge given-p-has-a-root]
+                }
+              @p-is-irreducible-implies-the-rest |
+                isIrreduciblePolynomial(p) ->
+                hasRootOver(p) ->
+                (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+                   (image_constant != ZERO_B and
+                    mapPoly(p) =
+                      mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                        linearProductBPoly(image_listing, length))) and
+                   hasDistinctEntries(image_listing, length))
+                [by discharge given-p-is-irreducible]
+            }
+          @separable-implies-the-rest |
+            isSeparableExtension() ->
+            isIrreduciblePolynomial(p) ->
+            hasRootOver(p) ->
+            (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+               (image_constant != ZERO_B and
+                mapPoly(p) =
+                  mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                    linearProductBPoly(image_listing, length))) and
+               hasDistinctEntries(image_listing, length))
+            [by discharge given-the-extension-is-separable]
+        }
+      @normal-implies-the-rest |
+        isNormalExtension() ->
+        isSeparableExtension() ->
+        isIrreduciblePolynomial(p) ->
+        hasRootOver(p) ->
+        (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+           (image_constant != ZERO_B and
+            mapPoly(p) =
+              mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+                linearProductBPoly(image_listing, length))) and
+           hasDistinctEntries(image_listing, length))
+        [by discharge given-the-extension-is-normal]
+    }
+  @conclusion |
+    forall p: APoly;
+      isNormalExtension() ->
+      isSeparableExtension() ->
+      isIrreduciblePolynomial(p) ->
+      hasRootOver(p) ->
+      (exists image_listing: BSeq; exists length: Nat; exists image_constant: B;
+         (image_constant != ZERO_B and
+          mapPoly(p) =
+            mulBPoly(monomialBPoly(image_constant, ZERO_NAT),
+              linearProductBPoly(image_listing, length))) and
+         hasDistinctEntries(image_listing, length))
+    [by generalize generalize-p]
+qed
+
+// A zero of the image of p in B is a root of p over B.
+theorem aZeroOfTheImageIsARootOfThePolynomial:
+  forall p: APoly; forall b: B; isZeroOf(b, mapPoly(p)) -> hasRootOver(p)
+proof
+  @root-unfolds |
+    forall p: APoly; hasRootOver(p) iff (exists b: B; isZeroOf(b, mapPoly(p)))
+    [by definition hasRootOver]
+  @generalize-p |
+    fix p: APoly {
+      @generalize-b |
+        fix b: B {
+          @given-b-is-a-zero |
+            assume isZeroOf(b, mapPoly(p)) {
+              @b-is-a-zero |
+                isZeroOf(b, mapPoly(p))
+                [by hypothesis given-b-is-a-zero]
+              @a-zero-exists |
+                exists root: B; isZeroOf(root, mapPoly(p))
+                [by witness(b) b-is-a-zero]
+              @root-unfolds-at-p |
+                hasRootOver(p) iff (exists root: B; isZeroOf(root, mapPoly(p)))
+                [using specialize root-unfolds(p)]
+              @conclusion-p-has-a-root |
+                hasRootOver(p)
+                [using tautology root-unfolds-at-p a-zero-exists]
+            }
+          @b-is-a-zero-implies-p-has-a-root |
+            isZeroOf(b, mapPoly(p)) -> hasRootOver(p)
+            [by discharge given-b-is-a-zero]
+        }
+      @discharge-b |
+        forall b: B; isZeroOf(b, mapPoly(p)) -> hasRootOver(p)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall p: APoly; forall b: B; isZeroOf(b, mapPoly(p)) -> hasRootOver(p)
+    [by generalize generalize-p]
+qed
+
+// An irreducible polynomial has a positive degree.
+theorem anIrreduciblePolynomialHasAPositiveDegree:
+  forall p: APoly;
+    isIrreduciblePolynomial(p) -> (exists n: Nat; hasDegreeAPoly(p, n) and lessThanNat(ZERO_NAT, n))
+proof
+  @irreducible-unfolds |
+    forall p: APoly;
+      isIrreduciblePolynomial(p) iff
+      (exists n: Nat;
+         hasDegreeAPoly(p, n) and
+         lessThanNat(ZERO_NAT, n) and
+         (forall q, r: APoly;
+            p = mulAPoly(q, r) ->
+            (forall j, k: Nat;
+               hasDegreeAPoly(q, j) ->
+               hasDegreeAPoly(r, k) ->
+               (not (lessThanNat(j, n) and lessThanNat(k, n))))))
+    [by definition isIrreduciblePolynomial]
+  @generalize-p |
+    fix p: APoly {
+      @given-p-is-irreducible |
+        assume isIrreduciblePolynomial(p) {
+          @p-is-irreducible |
+            isIrreduciblePolynomial(p)
+            [by hypothesis given-p-is-irreducible]
+          @irreducible-unfolds-at-p |
+            isIrreduciblePolynomial(p) iff
+            (exists n: Nat;
+               hasDegreeAPoly(p, n) and
+               lessThanNat(ZERO_NAT, n) and
+               (forall q, r: APoly;
+                  p = mulAPoly(q, r) ->
+                  (forall j, k: Nat;
+                     hasDegreeAPoly(q, j) ->
+                     hasDegreeAPoly(r, k) ->
+                     (not (lessThanNat(j, n) and lessThanNat(k, n))))))
+            [using specialize irreducible-unfolds(p)]
+          @the-degree-exists |
+            exists n: Nat;
+              hasDegreeAPoly(p, n) and
+              lessThanNat(ZERO_NAT, n) and
+              (forall q, r: APoly;
+                 p = mulAPoly(q, r) ->
+                 (forall j, k: Nat;
+                    hasDegreeAPoly(q, j) ->
+                    hasDegreeAPoly(r, k) ->
+                    (not (lessThanNat(j, n) and lessThanNat(k, n)))))
+            [using tautology irreducible-unfolds-at-p p-is-irreducible]
+          @with-the-positive-degree |
+            unpack positive_degree: Nat from the-degree-exists {
+              @the-degree-facts |
+                hasDegreeAPoly(p, positive_degree) and
+                lessThanNat(ZERO_NAT, positive_degree) and
+                (forall q, r: APoly;
+                   p = mulAPoly(q, r) ->
+                   (forall j, k: Nat;
+                      hasDegreeAPoly(q, j) ->
+                      hasDegreeAPoly(r, k) ->
+                      (not (lessThanNat(j, positive_degree) and lessThanNat(k, positive_degree)))))
+                [by hypothesis with-the-positive-degree]
+              @the-degree-and-positivity |
+                hasDegreeAPoly(p, positive_degree) and lessThanNat(ZERO_NAT, positive_degree)
+                [using tautology the-degree-facts]
+              @conclusion-the-degree-is-positive |
+                exists length: Nat; hasDegreeAPoly(p, length) and lessThanNat(ZERO_NAT, length)
+                [by witness(positive_degree) the-degree-and-positivity]
+            }
+          @conclusion-p-has-a-positive-degree |
+            exists n: Nat; hasDegreeAPoly(p, n) and lessThanNat(ZERO_NAT, n)
+            [by unpacked with-the-positive-degree]
+        }
+      @p-is-irreducible-implies-a-positive-degree |
+        isIrreduciblePolynomial(p) ->
+        (exists n: Nat; hasDegreeAPoly(p, n) and lessThanNat(ZERO_NAT, n))
+        [by discharge given-p-is-irreducible]
+    }
+  @conclusion |
+    forall p: APoly;
+      isIrreduciblePolynomial(p) ->
+      (exists n: Nat; hasDegreeAPoly(p, n) and lessThanNat(ZERO_NAT, n))
+    [by generalize generalize-p]
+qed
