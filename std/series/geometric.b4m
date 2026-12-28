@@ -1,0 +1,567 @@
+// std/series/geometric.b4m — THE GEOMETRIC SERIES AT A RATIO OF MAGNITUDE BELOW ONE.
+//
+// `std/real/sequence/series/geometric.b4m` sums `1 + r + r² + …` for a ratio in `[0, 1)`. Here the
+// ratio is any real whose magnitude is below one, a negative one included: the powers converge to
+// zero (`thePowersOfARatioBelowOneInMagnitudeConvergeToZero`) because their magnitudes are the
+// powers of the magnitude, and the series sums to `1/(1 - r)`
+// (`aGeometricSeriesOfRatioBelowOneInMagnitudeSumsToTheReciprocalOfTheGap`).
+//
+// `nonzero(1 - r)` is an explicit antecedent of the sum: the total writes `recip(1 - r)`, and the
+// guard of a reciprocal in a conclusion arrives through the antecedent. A caller discharges it from
+// `r < 1` with `theGapToOneIsPositive`, and `r < 1` from `|r| < 1`.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory power <<< "std/real/power.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory geometric <<< "std/real/sequence/series/geometric.b4m"
+theory vanishing_powers <<< "std/series/geometric/vanishing-powers.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort Seq = sequence.Seq
+sort Series = series.Series
+
+const ZERO = real.ZERO
+const ONE = real.ONE
+
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper neg = real.neg
+oper recip = real.recip
+oper abs = real.abs
+oper powerAtNatural = power.powerAtNatural
+oper at = sequence.at
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+
+pred lessThan = real.lessThan
+pred nonzero = real.nonzero
+pred convergesTo = limit.convergesTo
+pred sumsTo = series.sumsTo
+
+fact negZero = real.negZero
+fact mulOneLeft = real.mulOneLeft
+fact pointwiseNegationExists = sequence.pointwiseNegationExists
+fact aConstantSequenceExists = sequence.aConstantSequenceExists
+fact aSequenceIsItsEntries = sequence.aSequenceIsItsEntries
+fact aPointwiseNegationConvergesToTheNegation = limit.aPointwiseNegationConvergesToTheNegation
+fact aConstantSequenceConvergesToItsValue = limit.aConstantSequenceConvergesToItsValue
+fact aPointwiseSumConvergesToTheSum = limit.aPointwiseSumConvergesToTheSum
+fact twoConvergentSequencesHaveAConvergentProduct = limit.twoConvergentSequencesHaveAConvergentProduct
+fact thePartialSumSequenceExists = series.thePartialSumSequenceExists
+fact theMeaningOfSummableTo = series.theMeaningOfSummableTo
+fact aPartialSumIsTheScaledGap = geometric.aPartialSumIsTheScaledGap
+fact thePowersOfARatioBelowOneInMagnitudeConvergeToZero = vanishing_powers.thePowersOfARatioBelowOneInMagnitudeConvergeToZero
+
+// What this file proves:
+
+intheory aGeometricSeriesOfRatioBelowOneInMagnitudeSumsToTheReciprocalOfTheGap
+
+// The gaps `1 - at(powers, i)` of powers that tend to zero tend to one: the gap sequence is the
+// sum of the constant one and the negated powers.
+lemma theGapsOfVanishingPowersConvergeToOne:
+  forall powers, gaps: Seq;
+    (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+    convergesTo(powers, ZERO) ->
+    convergesTo(gaps, ONE)
+proof
+  @generalize-powers |
+    fix powers: Seq {
+      @generalize-gaps |
+        fix gaps: Seq {
+          @given-the-gap-entries |
+            assume forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i)) {
+              @given-the-powers-vanish |
+                assume convergesTo(powers, ZERO) {
+                  @gap-entries |
+                    forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))
+                    [by hypothesis given-the-gap-entries]
+                  @the-powers-vanish |
+                    convergesTo(powers, ZERO)
+                    [by hypothesis given-the-powers-vanish]
+                  @the-negated-powers-exists |
+                    exists negated_powers: Seq; forall i: Nat;
+                      at(negated_powers, i) = neg(at(powers, i))
+                    [using specialize pointwiseNegationExists(powers)]
+                  @with-the-negated-powers |
+                    unpack negated_powers: Seq from the-negated-powers-exists {
+                      @negated-entries |
+                        forall i: Nat; at(negated_powers, i) = neg(at(powers, i))
+                        [by hypothesis with-the-negated-powers]
+                      @the-negated-powers-converge-to-the-negation |
+                        convergesTo(negated_powers, neg(ZERO))
+                        [using specialize aPointwiseNegationConvergesToTheNegation(powers,
+                          negated_powers, ZERO) negated-entries the-powers-vanish]
+                      @the-negation-of-zero |
+                        neg(ZERO) = ZERO
+                        [by cite negZero]
+                      @the-negated-powers-vanish |
+                        convergesTo(negated_powers, ZERO)
+                        [by rewrite the-negation-of-zero
+                          the-negated-powers-converge-to-the-negation]
+                      @the-ones-exists |
+                        exists ones: Seq; forall i: Nat; at(ones, i) = ONE
+                        [using specialize aConstantSequenceExists(ONE)]
+                      @with-the-ones |
+                        unpack ones: Seq from the-ones-exists {
+                          @one-entries |
+                            forall i: Nat; at(ones, i) = ONE
+                            [by hypothesis with-the-ones]
+                          @the-ones-converge |
+                            convergesTo(ones, ONE)
+                            [using specialize aConstantSequenceConvergesToItsValue(ones, ONE)
+                              one-entries]
+                          @generalize-i |
+                            fix i: Nat {
+                              @the-gap-at-i |
+                                at(gaps, i) = sub(ONE, at(powers, i))
+                                [using specialize gap-entries(i)]
+                              @the-one-at-i |
+                                at(ones, i) = ONE
+                                [using specialize one-entries(i)]
+                              @the-negated-power-at-i |
+                                at(negated_powers, i) = neg(at(powers, i))
+                                [using specialize negated-entries(i)]
+                              @conclusion-the-gap-is-the-sum-at-i |
+                                at(gaps, i) = add(at(ones, i), at(negated_powers, i))
+                                [using linear_combination(real) the-gap-at-i the-one-at-i
+                                  the-negated-power-at-i]
+                            }
+                          @discharge-i |
+                            forall i: Nat; at(gaps, i) = add(at(ones, i), at(negated_powers, i))
+                            [by generalize generalize-i]
+                          @the-gaps-converge-to-the-sum |
+                            convergesTo(gaps, add(ONE, ZERO))
+                            [using specialize aPointwiseSumConvergesToTheSum(ones, negated_powers,
+                              gaps, ONE, ZERO) discharge-i the-ones-converge
+                              the-negated-powers-vanish]
+                          @one-plus-zero |
+                            add(ONE, ZERO) = ONE
+                            [using polynomial(real)]
+                          @conclusion-the-gaps-converge-to-one |
+                            convergesTo(gaps, ONE)
+                            [by rewrite one-plus-zero the-gaps-converge-to-the-sum]
+                        }
+                      @conclusion-the-gaps-converge-with-the-ones |
+                        convergesTo(gaps, ONE)
+                        [by unpacked with-the-ones]
+                    }
+                  @conclusion-the-gaps-converge |
+                    convergesTo(gaps, ONE)
+                    [by unpacked with-the-negated-powers]
+                }
+              @the-powers-vanish-implies-the-gaps-converge |
+                convergesTo(powers, ZERO) -> convergesTo(gaps, ONE)
+                [by discharge given-the-powers-vanish]
+            }
+          @the-gap-entries-implies-the-gaps-converge |
+            (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+            convergesTo(powers, ZERO) ->
+            convergesTo(gaps, ONE)
+            [by discharge given-the-gap-entries]
+        }
+      @discharge-gaps |
+        forall gaps: Seq;
+          (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+          convergesTo(powers, ZERO) ->
+          convergesTo(gaps, ONE)
+        [by generalize generalize-gaps]
+    }
+  @conclusion |
+    forall powers, gaps: Seq;
+      (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+      convergesTo(powers, ZERO) ->
+      convergesTo(gaps, ONE)
+    [by generalize generalize-powers]
+qed
+
+// A geometric series whose gaps `1 - at(powers, i)` converge to one sums to the product of one and
+// the reciprocal of the gap `1 - common_ratio`: the partial sums are the gaps scaled by that
+// reciprocal, a pointwise product of a convergent sequence with a constant one.
+lemma aSeriesWhoseGapsConvergeToOneSumsToTheScaledOne:
+  forall s: Series; forall powers, gaps: Seq; forall common_ratio: Real;
+    nonzero(sub(ONE, common_ratio)) ->
+    (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+    (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+    (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+    convergesTo(gaps, ONE) ->
+    sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+proof
+  @the-scaled-gap |
+    forall s: Series; forall common_ratio: Real;
+      (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+      nonzero(sub(ONE, common_ratio)) ->
+      (forall k: Nat;
+         sumUpTo(s, k) =
+           mul(sub(ONE, powerAtNatural(common_ratio, k)), recip(sub(ONE, common_ratio))))
+    [by cite aPartialSumIsTheScaledGap]
+  @summable-to-means |
+    forall s: Series; forall total: Real;
+      sumsTo(s, total) iff
+      (exists summed_partials: Seq;
+         (forall k: Nat; at(summed_partials, k) = sumUpTo(s, k)) and
+         convergesTo(summed_partials, total))
+    [by cite theMeaningOfSummableTo]
+  @generalize-s |
+    fix s: Series {
+      @generalize-powers |
+        fix powers: Seq {
+          @generalize-gaps |
+            fix gaps: Seq {
+              @generalize-common-ratio |
+                fix common_ratio: Real {
+                  @given-the-gap-is-nonzero |
+                    assume nonzero(sub(ONE, common_ratio)) {
+                      @given-the-terms |
+                        assume forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i) {
+                          @given-the-power-entries |
+                            assume forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i) {
+                              @given-the-gap-entries |
+                                assume forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i)) {
+                                  @given-the-gaps-converge |
+                                    assume convergesTo(gaps, ONE) {
+                                      @the-gap-is-nonzero |
+                                        nonzero(sub(ONE, common_ratio))
+                                        [by hypothesis given-the-gap-is-nonzero]
+                                      @the-terms |
+                                        forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)
+                                        [by hypothesis given-the-terms]
+                                      @power-entries |
+                                        forall i: Nat;
+                                          at(powers, i) = powerAtNatural(common_ratio, i)
+                                        [by hypothesis given-the-power-entries]
+                                      @gap-entries |
+                                        forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))
+                                        [by hypothesis given-the-gap-entries]
+                                      @the-gaps-converge |
+                                        convergesTo(gaps, ONE)
+                                        [by hypothesis given-the-gaps-converge]
+                                      @the-sums-are-scaled-gaps |
+                                        forall k: Nat;
+                                          sumUpTo(s, k) =
+                                            mul(sub(ONE, powerAtNatural(common_ratio, k)),
+                                              recip(sub(ONE, common_ratio)))
+                                        [using specialize the-scaled-gap(s, common_ratio) the-terms
+                                          the-gap-is-nonzero]
+                                      @the-constants-exists |
+                                        exists constants: Seq; forall i: Nat;
+                                          at(constants, i) = recip(sub(ONE, common_ratio))
+                                        [using specialize aConstantSequenceExists(
+                                          recip(sub(ONE, common_ratio)))]
+                                      @with-the-constants |
+                                        unpack constants: Seq from the-constants-exists {
+                                          @constant-entries |
+                                            forall i: Nat;
+                                              at(constants, i) = recip(sub(ONE, common_ratio))
+                                            [by hypothesis with-the-constants]
+                                          @the-constants-converge |
+                                            convergesTo(constants, recip(sub(ONE, common_ratio)))
+                                            [using specialize aConstantSequenceConvergesToItsValue(
+                                              constants, recip(sub(ONE, common_ratio))) constant-entries]
+                                          @the-products-exists |
+                                            exists products: Seq;
+                                              (forall i: Nat;
+                                                 at(products, i) = mul(at(gaps, i), at(constants, i))) and
+                                              convergesTo(products,
+                                                mul(ONE, recip(sub(ONE, common_ratio))))
+                                            [using specialize twoConvergentSequencesHaveAConvergentProduct(
+                                              gaps, constants, ONE, recip(sub(ONE, common_ratio)))
+                                              the-gaps-converge the-constants-converge]
+                                          @with-the-products |
+                                            unpack products: Seq from the-products-exists {
+                                              @the-product-facts |
+                                                (forall i: Nat;
+                                                   at(products, i) = mul(at(gaps, i), at(constants, i))) and
+                                                convergesTo(products,
+                                                  mul(ONE, recip(sub(ONE, common_ratio))))
+                                                [by hypothesis with-the-products]
+                                              @product-entries |
+                                                forall i: Nat;
+                                                  at(products, i) = mul(at(gaps, i), at(constants, i))
+                                                [by and_lhs the-product-facts]
+                                              @the-products-converge |
+                                                convergesTo(products,
+                                                  mul(ONE, recip(sub(ONE, common_ratio))))
+                                                [by and_rhs the-product-facts]
+                                              @the-partial-sums-exists |
+                                                exists partials: Seq; forall k: Nat;
+                                                  at(partials, k) = sumUpTo(s, k)
+                                                [using specialize thePartialSumSequenceExists(s)]
+                                              @with-the-partial-sums-partials |
+                                                unpack partials: Seq from the-partial-sums-exists {
+                                                  @partial-entries |
+                                                    forall k: Nat; at(partials, k) = sumUpTo(s, k)
+                                                    [by hypothesis with-the-partial-sums-partials]
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @the-partial-sum-at-i |
+                                                        at(partials, i) = sumUpTo(s, i)
+                                                        [using specialize partial-entries(i)]
+                                                      @the-scaled-gap-at-i |
+                                                        sumUpTo(s, i) =
+                                                          mul(sub(ONE, powerAtNatural(common_ratio, i)),
+                                                            recip(sub(ONE, common_ratio)))
+                                                        [using specialize the-sums-are-scaled-gaps(i)]
+                                                      @the-product-at-i |
+                                                        at(products, i) = mul(at(gaps, i), at(constants, i))
+                                                        [using specialize product-entries(i)]
+                                                      @the-gap-at-i |
+                                                        at(gaps, i) = sub(ONE, at(powers, i))
+                                                        [using specialize gap-entries(i)]
+                                                      @the-power-at-i |
+                                                        at(powers, i) = powerAtNatural(common_ratio, i)
+                                                        [using specialize power-entries(i)]
+                                                      @the-constant-at-i |
+                                                        at(constants, i) = recip(sub(ONE, common_ratio))
+                                                        [using specialize constant-entries(i)]
+                                                      @conclusion-the-partial-sum-is-the-product |
+                                                        at(partials, i) = at(products, i)
+                                                        [using simplify the-partial-sum-at-i the-scaled-gap-at-i
+                                                          the-product-at-i the-gap-at-i the-power-at-i
+                                                          the-constant-at-i]
+                                                    }
+                                                  @discharge-i |
+                                                    forall i: Nat; at(partials, i) = at(products, i)
+                                                    [by generalize generalize-i]
+                                                  @the-extensionality |
+                                                    (forall i: Nat; at(partials, i) = at(products, i)) iff
+                                                    partials = products
+                                                    [using specialize aSequenceIsItsEntries(partials, products)]
+                                                  @the-partial-sums-are-the-products |
+                                                    partials = products
+                                                    [using tautology the-extensionality discharge-i]
+                                                  @the-partial-sums-converge |
+                                                    convergesTo(partials,
+                                                      mul(ONE, recip(sub(ONE, common_ratio))))
+                                                    [by rewrite the-partial-sums-are-the-products
+                                                      the-products-converge]
+                                                  @the-witness-pair |
+                                                    (forall k: Nat; at(partials, k) = sumUpTo(s, k)) and
+                                                    convergesTo(partials,
+                                                      mul(ONE, recip(sub(ONE, common_ratio))))
+                                                    [by both partial-entries the-partial-sums-converge]
+                                                  @a-converging-sequence-of-partial-sums-exists |
+                                                    exists convergent_partials: Seq;
+                                                      (forall k: Nat;
+                                                         at(convergent_partials, k) = sumUpTo(s, k)) and
+                                                      convergesTo(convergent_partials,
+                                                        mul(ONE, recip(sub(ONE, common_ratio))))
+                                                    [by witness(partials) the-witness-pair]
+                                                  @the-series-sums-exactly-when-its-partial-sums-converge |
+                                                    sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio)))) iff
+                                                    (exists convergent_partials: Seq;
+                                                       (forall k: Nat;
+                                                          at(convergent_partials, k) = sumUpTo(s, k)) and
+                                                       convergesTo(convergent_partials,
+                                                         mul(ONE, recip(sub(ONE, common_ratio)))))
+                                                    [using specialize summable-to-means(s,
+                                                      mul(ONE, recip(sub(ONE, common_ratio))))]
+                                                  @conclusion-the-series-sums-to-the-scaled-one |
+                                                    sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                                    [using tautology
+                                                      the-series-sums-exactly-when-its-partial-sums-converge
+                                                      a-converging-sequence-of-partial-sums-exists]
+                                                }
+                                              @conclusion-the-series-sums-from-the-partial-sums |
+                                                sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                                [by unpacked with-the-partial-sums-partials]
+                                            }
+                                          @conclusion-the-series-sums-from-the-products |
+                                            sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                            [by unpacked with-the-products]
+                                        }
+                                      @conclusion-the-series-sums-from-the-constants |
+                                        sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                        [by unpacked with-the-constants]
+                                    }
+                                  @the-gaps-converge-implies-the-series-sums |
+                                    convergesTo(gaps, ONE) ->
+                                    sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                    [by discharge given-the-gaps-converge]
+                                }
+                              @the-gap-entries-implies-the-series-sums |
+                                (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+                                convergesTo(gaps, ONE) ->
+                                sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                [by discharge given-the-gap-entries]
+                            }
+                          @the-power-entries-implies-the-series-sums |
+                            (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+                            (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+                            convergesTo(gaps, ONE) ->
+                            sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                            [by discharge given-the-power-entries]
+                        }
+                      @the-terms-implies-the-series-sums |
+                        (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+                        (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+                        (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+                        convergesTo(gaps, ONE) ->
+                        sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                        [by discharge given-the-terms]
+                    }
+                  @the-gap-is-nonzero-implies-the-series-sums |
+                    nonzero(sub(ONE, common_ratio)) ->
+                    (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+                    (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+                    (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+                    convergesTo(gaps, ONE) ->
+                    sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                    [by discharge given-the-gap-is-nonzero]
+                }
+              @discharge-common-ratio |
+                forall common_ratio: Real;
+                  nonzero(sub(ONE, common_ratio)) ->
+                  (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+                  (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+                  (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+                  convergesTo(gaps, ONE) ->
+                  sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                [by generalize generalize-common-ratio]
+            }
+          @discharge-gaps |
+            forall gaps: Seq; forall common_ratio: Real;
+              nonzero(sub(ONE, common_ratio)) ->
+              (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+              (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+              (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+              convergesTo(gaps, ONE) ->
+              sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+            [by generalize generalize-gaps]
+        }
+      @discharge-powers |
+        forall powers, gaps: Seq; forall common_ratio: Real;
+          nonzero(sub(ONE, common_ratio)) ->
+          (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+          (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+          (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+          convergesTo(gaps, ONE) ->
+          sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+        [by generalize generalize-powers]
+    }
+  @conclusion |
+    forall s: Series; forall powers, gaps: Seq; forall common_ratio: Real;
+      nonzero(sub(ONE, common_ratio)) ->
+      (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+      (forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)) ->
+      (forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))) ->
+      convergesTo(gaps, ONE) ->
+      sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+    [by generalize generalize-s]
+qed
+
+// THE SUM: the powers vanish, so the gaps converge to one, so the partial sums are the gaps scaled
+// by the reciprocal of `1 - common_ratio`, which sum to that reciprocal.
+theorem aGeometricSeriesOfRatioBelowOneInMagnitudeSumsToTheReciprocalOfTheGap:
+  forall s: Series; forall common_ratio: Real;
+    nonzero(sub(ONE, common_ratio)) ->
+    lessThan(abs(common_ratio), ONE) ->
+    (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+    sumsTo(s, recip(sub(ONE, common_ratio)))
+proof
+  @generalize-s |
+    fix s: Series {
+      @generalize-common-ratio |
+        fix common_ratio: Real {
+          @given-the-gap-is-nonzero |
+            assume nonzero(sub(ONE, common_ratio)) {
+              @given-the-magnitude-is-below-one |
+                assume lessThan(abs(common_ratio), ONE) {
+                  @given-the-terms |
+                    assume forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i) {
+                      @the-gap-is-nonzero |
+                        nonzero(sub(ONE, common_ratio))
+                        [by hypothesis given-the-gap-is-nonzero]
+                      @the-magnitude-is-below-one |
+                        lessThan(abs(common_ratio), ONE)
+                        [by hypothesis given-the-magnitude-is-below-one]
+                      @the-terms |
+                        forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)
+                        [by hypothesis given-the-terms]
+                      @the-powers-exists |
+                        exists powers: Seq; forall i: Nat;
+                          at(powers, i) = powerAtNatural(common_ratio, i)
+                        [using instantiation sequence.aSequenceWithPrescribedEntriesExists(
+                          (fun i: Nat => powerAtNatural(common_ratio, i)))]
+                      @with-the-powers |
+                        unpack powers: Seq from the-powers-exists {
+                          @power-entries |
+                            forall i: Nat; at(powers, i) = powerAtNatural(common_ratio, i)
+                            [by hypothesis with-the-powers]
+                          @the-powers-vanish |
+                            convergesTo(powers, ZERO)
+                            [using specialize thePowersOfARatioBelowOneInMagnitudeConvergeToZero(
+                              powers, common_ratio) power-entries the-magnitude-is-below-one]
+                          @the-gaps-exists |
+                            exists gaps: Seq; forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))
+                            [using instantiation sequence.aSequenceWithPrescribedEntriesExists(
+                              (fun i: Nat => sub(ONE, at(powers, i))))]
+                          @with-the-gaps |
+                            unpack gaps: Seq from the-gaps-exists {
+                              @gap-entries |
+                                forall i: Nat; at(gaps, i) = sub(ONE, at(powers, i))
+                                [by hypothesis with-the-gaps]
+                              @the-gaps-converge |
+                                convergesTo(gaps, ONE)
+                                [using specialize theGapsOfVanishingPowersConvergeToOne(powers,
+                                  gaps) gap-entries the-powers-vanish]
+                              @the-series-sums-to-the-scaled-one |
+                                sumsTo(s, mul(ONE, recip(sub(ONE, common_ratio))))
+                                [using specialize aSeriesWhoseGapsConvergeToOneSumsToTheScaledOne(s,
+                                  powers, gaps, common_ratio) the-gap-is-nonzero the-terms
+                                  power-entries gap-entries the-gaps-converge]
+                              @one-times-the-reciprocal |
+                                mul(ONE, recip(sub(ONE, common_ratio))) =
+                                  recip(sub(ONE, common_ratio))
+                                [using specialize mulOneLeft(recip(sub(ONE, common_ratio)))]
+                              @conclusion-the-series-sums-to-the-reciprocal |
+                                sumsTo(s, recip(sub(ONE, common_ratio)))
+                                [by rewrite one-times-the-reciprocal
+                                  the-series-sums-to-the-scaled-one]
+                            }
+                          @conclusion-the-series-sums-from-the-gaps |
+                            sumsTo(s, recip(sub(ONE, common_ratio)))
+                            [by unpacked with-the-gaps]
+                        }
+                      @conclusion-the-series-sums-from-the-powers |
+                        sumsTo(s, recip(sub(ONE, common_ratio)))
+                        [by unpacked with-the-powers]
+                    }
+                  @the-terms-implies-the-series-sums |
+                    (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+                    sumsTo(s, recip(sub(ONE, common_ratio)))
+                    [by discharge given-the-terms]
+                }
+              @the-magnitude-is-below-one-implies-the-series-sums |
+                lessThan(abs(common_ratio), ONE) ->
+                (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+                sumsTo(s, recip(sub(ONE, common_ratio)))
+                [by discharge given-the-magnitude-is-below-one]
+            }
+          @the-gap-is-nonzero-implies-the-series-sums |
+            nonzero(sub(ONE, common_ratio)) ->
+            lessThan(abs(common_ratio), ONE) ->
+            (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+            sumsTo(s, recip(sub(ONE, common_ratio)))
+            [by discharge given-the-gap-is-nonzero]
+        }
+      @discharge-common-ratio |
+        forall common_ratio: Real;
+          nonzero(sub(ONE, common_ratio)) ->
+          lessThan(abs(common_ratio), ONE) ->
+          (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+          sumsTo(s, recip(sub(ONE, common_ratio)))
+        [by generalize generalize-common-ratio]
+    }
+  @conclusion |
+    forall s: Series; forall common_ratio: Real;
+      nonzero(sub(ONE, common_ratio)) ->
+      lessThan(abs(common_ratio), ONE) ->
+      (forall i: Nat; term(s, i) = powerAtNatural(common_ratio, i)) ->
+      sumsTo(s, recip(sub(ONE, common_ratio)))
+    [by generalize generalize-s]
+qed
