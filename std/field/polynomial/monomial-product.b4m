@@ -1,0 +1,811 @@
+// std/field/polynomial/monomial-product.b4m — the product of two monomials of F[x], and the
+// coefficients of a monomial times a polynomial below the monomial's index.
+//
+// The coefficient of `monomial(a, index) * q` at an index above `index` is a shifted coefficient of q
+// (`theMonomialShiftsEveryCoefficient` in `std/field/polynomial.b4m`); below `index` it is zero. This
+// file proves the second half by induction on the length of the convolution run, which is a run of
+// terms whose first factor is the monomial at indices below its own. With both halves the product of
+// two monomials is read off coefficient by coefficient: `a X^k * b X^l = a b X^(k + l)`.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ZERO_NAT = peano.ZERO
+
+oper coeff = field_poly.coeff
+oper mul = field_poly.mul
+oper monomial = field_poly.monomial
+oper convolution = field_poly.convolution
+oper mulField = field_poly.mulField
+oper addField = field_poly.addField
+oper addNat = peano.add
+oper succNat = peano.succ
+
+pred lessThanNat = peano.lessThan
+
+fact polyExtensionality = field_poly.polyExtensionality
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact monomialCoeffElsewhere = field_poly.monomialCoeffElsewhere
+fact mulPolyCoeff = field_poly.mulPolyCoeff
+fact convolutionZero = field_poly.convolutionZero
+fact convolutionSucc = field_poly.convolutionSucc
+fact theMonomialShiftsEveryCoefficient = field_poly.theMonomialShiftsEveryCoefficient
+fact mulZeroLeftField = field.mulZeroLeft
+fact mulZeroRightField = field.mulZeroRight
+fact addZeroLeftField = field.addZeroLeft
+fact inductionNat = peano.induction
+fact lessThanIsStrictNat = peano.lessThanIsStrict
+fact lessOrEqualIsGapExistentialNat = peano.lessOrEqualIsGapExistential
+fact trichotomyNat = peano.trichotomy
+fact notLessThanImpliesLessOrEqualNat = peano.notLessThanImpliesLessOrEqual
+fact theLeftSummandIsAtMostTheSumNat = peano.theLeftSummandIsAtMostTheSum
+fact lessOrEqualSplitNat = peano.lessOrEqualSplit
+fact lessThanTransitiveNat = peano.lessThanTransitive
+
+pred lessOrEqualNat = peano.lessOrEqual
+
+// What this file proves:
+
+intheory aMonomialProductVanishesBelowItsIndex
+intheory theProductOfMonomialsIsTheMonomialOfTheProduct
+
+// A left summand is below every bound that its sum is below.
+lemma aSummandBelowABoundIsBelowIt:
+  forall j: Nat; forall m: Nat; forall index: Nat;
+    lessThanNat(addNat(j, m), index) -> lessThanNat(j, index)
+proof
+  @generalize-j |
+    fix j: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-index |
+            fix index: Nat {
+              @given-the-sum-is-below |
+                assume lessThanNat(addNat(j, m), index) {
+                  @the-sum-is-below |
+                    lessThanNat(addNat(j, m), index)
+                    [by hypothesis given-the-sum-is-below]
+                  @the-summand-is-at-most-the-sum |
+                    lessOrEqualNat(j, addNat(j, m))
+                    [using specialize theLeftSummandIsAtMostTheSumNat(j, m)]
+                  @the-summand-is-below-or-equal |
+                    lessThanNat(j, addNat(j, m)) or j = addNat(j, m)
+                    [using specialize lessOrEqualSplitNat(j, addNat(j, m))
+                      the-summand-is-at-most-the-sum]
+                  @conclusion-a-summand-below-a-bound-is-below-it |
+                    lessThanNat(j, index)
+                    case the-summand-is-below-or-equal {
+                      @when-j-is-below-the-sum |
+                        assume lessThanNat(j, addNat(j, m)) {
+                          @j-is-below-the-sum |
+                            lessThanNat(j, addNat(j, m))
+                            [by hypothesis when-j-is-below-the-sum]
+                          @conclusion-j-is-below-through-the-sum |
+                            lessThanNat(j, index)
+                            [using specialize lessThanTransitiveNat(j, addNat(j, m), index)
+                              j-is-below-the-sum the-sum-is-below]
+                        }
+                      @when-j-equals-the-sum |
+                        assume j = addNat(j, m) {
+                          @j-equals-the-sum |
+                            j = addNat(j, m)
+                            [by hypothesis when-j-equals-the-sum]
+                          @conclusion-j-is-below-as-the-sum |
+                            lessThanNat(j, index)
+                            [by rewrite j-equals-the-sum the-sum-is-below]
+                        }
+                    }
+                }
+              @the-sum-is-below-implies-the-summand-is |
+                lessThanNat(addNat(j, m), index) -> lessThanNat(j, index)
+                [by discharge given-the-sum-is-below]
+            }
+          @discharge-index |
+            forall index: Nat; lessThanNat(addNat(j, m), index) -> lessThanNat(j, index)
+            [by generalize generalize-index]
+        }
+      @discharge-m |
+        forall m: Nat; forall index: Nat; lessThanNat(addNat(j, m), index) -> lessThanNat(j, index)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall j: Nat; forall m: Nat; forall index: Nat;
+      lessThanNat(addNat(j, m), index) -> lessThanNat(j, index)
+    [by generalize generalize-j]
+qed
+
+// A convolution run whose first-factor indices stay below the monomial's index vanishes, by induction on
+// the length of the run.
+lemma aRunBelowTheIndexVanishes:
+  forall a: Field; forall index: Nat; forall q: Poly; forall m: Nat; forall j: Nat;
+    lessThanNat(addNat(j, m), index) -> convolution(monomial(a, index), q, j, m) = ZERO_FIELD
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-index |
+        fix index: Nat {
+          @generalize-q |
+            fix q: Poly {
+              @base-case-proof |
+                fix base_start: Nat {
+                  @given-the-base-run-is-below |
+                    assume lessThanNat(addNat(base_start, ZERO_NAT), index) {
+                      @the-base-run-is-below |
+                        lessThanNat(addNat(base_start, ZERO_NAT), index)
+                        [by hypothesis given-the-base-run-is-below]
+                      @the-base-run-is-base-start |
+                        addNat(base_start, ZERO_NAT) = base_start
+                        [using arithmetic(peano)]
+                      @base-start-is-below-index |
+                        lessThanNat(base_start, index)
+                        [by rewrite the-base-run-is-base-start the-base-run-is-below]
+                      @base-start-differs-from-index |
+                        base_start != index
+                        [using specialize lessThanIsStrictNat(base_start, index)
+                          base-start-is-below-index]
+                      @the-monomial-vanishes |
+                        coeff(monomial(a, index), base_start) = ZERO_FIELD
+                        [using specialize monomialCoeffElsewhere(a, index, base_start)
+                          base-start-differs-from-index]
+                      @the-run-at-zero |
+                        convolution(monomial(a, index), q, base_start, ZERO_NAT) =
+                          mulField(coeff(monomial(a, index), base_start), coeff(q, ZERO_NAT))
+                        [using specialize convolutionZero(monomial(a, index), q, base_start)]
+                      @the-zero-product |
+                        mulField(ZERO_FIELD, coeff(q, ZERO_NAT)) = ZERO_FIELD
+                        [using specialize mulZeroLeftField(coeff(q, ZERO_NAT))]
+                      @conclusion-the-base-run-vanishes |
+                        convolution(monomial(a, index), q, base_start, ZERO_NAT) = ZERO_FIELD
+                        [using simplify the-run-at-zero the-monomial-vanishes the-zero-product]
+                    }
+                  @the-base-run-is-below-implies-it-vanishes |
+                    lessThanNat(addNat(base_start, ZERO_NAT), index) ->
+                    convolution(monomial(a, index), q, base_start, ZERO_NAT) = ZERO_FIELD
+                    [by discharge given-the-base-run-is-below]
+                }
+              @base-case |
+                forall j: Nat;
+                  lessThanNat(addNat(j, ZERO_NAT), index) ->
+                  convolution(monomial(a, index), q, j, ZERO_NAT) = ZERO_FIELD
+                [by generalize base-case-proof]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (forall j: Nat;
+                         lessThanNat(addNat(j, k), index) ->
+                         convolution(monomial(a, index), q, j, k) = ZERO_FIELD) {
+                      @inductive-hypothesis |
+                        forall j: Nat;
+                          lessThanNat(addNat(j, k), index) ->
+                          convolution(monomial(a, index), q, j, k) = ZERO_FIELD
+                        [by hypothesis given-inductive-hypothesis]
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-the-run-is-below |
+                            assume lessThanNat(addNat(j, succNat(k)), index) {
+                              @the-run-is-below |
+                                lessThanNat(addNat(j, succNat(k)), index)
+                                [by hypothesis given-the-run-is-below]
+                              @j-is-below-index |
+                                lessThanNat(j, index)
+                                [using specialize aSummandBelowABoundIsBelowIt(j, succNat(k), index)
+                                  the-run-is-below]
+                              @the-runs-are-equal |
+                                addNat(succNat(j), k) = addNat(j, succNat(k))
+                                [using arithmetic(peano)]
+                              @the-shorter-run-is-below |
+                                lessThanNat(addNat(succNat(j), k), index)
+                                [by rewrite the-runs-are-equal the-run-is-below]
+                              @j-differs-from-index |
+                                j != index
+                                [using specialize lessThanIsStrictNat(j, index) j-is-below-index]
+                              @the-monomial-vanishes |
+                                coeff(monomial(a, index), j) = ZERO_FIELD
+                                [using specialize monomialCoeffElsewhere(a, index, j)
+                                  j-differs-from-index]
+                              @the-run-at-the-successor |
+                                convolution(monomial(a, index), q, j, succNat(k)) =
+                                  addField(
+                                    mulField(coeff(monomial(a, index), j), coeff(q, succNat(k))),
+                                    convolution(monomial(a, index), q, succNat(j), k))
+                                [using specialize convolutionSucc(monomial(a, index), q, j, k)]
+                              @the-zero-product |
+                                mulField(ZERO_FIELD, coeff(q, succNat(k))) = ZERO_FIELD
+                                [using specialize mulZeroLeftField(coeff(q, succNat(k)))]
+                              @the-shorter-run-vanishes |
+                                convolution(monomial(a, index), q, succNat(j), k) = ZERO_FIELD
+                                [using specialize inductive-hypothesis(succNat(j))
+                                  the-shorter-run-is-below]
+                              @conclusion-the-run-vanishes |
+                                convolution(monomial(a, index), q, j, succNat(k)) = ZERO_FIELD
+                                [using simplify the-run-at-the-successor the-monomial-vanishes
+                                  the-zero-product the-shorter-run-vanishes addZeroLeftField]
+                            }
+                          @the-run-is-below-implies-it-vanishes |
+                            lessThanNat(addNat(j, succNat(k)), index) ->
+                            convolution(monomial(a, index), q, j, succNat(k)) = ZERO_FIELD
+                            [by discharge given-the-run-is-below]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          lessThanNat(addNat(j, succNat(k)), index) ->
+                          convolution(monomial(a, index), q, j, succNat(k)) = ZERO_FIELD
+                        [by generalize generalize-j]
+                    }
+                  @induction-step-at-k |
+                    (forall j: Nat;
+                       lessThanNat(addNat(j, k), index) ->
+                       convolution(monomial(a, index), q, j, k) = ZERO_FIELD) ->
+                    forall j: Nat;
+                      lessThanNat(addNat(j, succNat(k)), index) ->
+                      convolution(monomial(a, index), q, j, succNat(k)) = ZERO_FIELD
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (forall j: Nat;
+                     lessThanNat(addNat(j, k), index) ->
+                     convolution(monomial(a, index), q, j, k) = ZERO_FIELD) ->
+                  forall j: Nat;
+                    lessThanNat(addNat(j, succNat(k)), index) ->
+                    convolution(monomial(a, index), q, j, succNat(k)) = ZERO_FIELD
+                [by generalize induction-step]
+              @conclusion-for-every-length |
+                forall m: Nat; forall j: Nat;
+                  lessThanNat(addNat(j, m), index) ->
+                  convolution(monomial(a, index), q, j, m) = ZERO_FIELD
+                [using instantiation inductionNat(
+                  (fun k: Nat => forall j: Nat;
+                     lessThanNat(addNat(j, k), index) ->
+                     convolution(monomial(a, index), q, j, k) = ZERO_FIELD)) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-q |
+            forall q: Poly; forall m: Nat; forall j: Nat;
+              lessThanNat(addNat(j, m), index) ->
+              convolution(monomial(a, index), q, j, m) = ZERO_FIELD
+            [by generalize generalize-q]
+        }
+      @discharge-index |
+        forall index: Nat; forall q: Poly; forall m: Nat; forall j: Nat;
+          lessThanNat(addNat(j, m), index) -> convolution(monomial(a, index), q, j, m) = ZERO_FIELD
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall a: Field; forall index: Nat; forall q: Poly; forall m: Nat; forall j: Nat;
+      lessThanNat(addNat(j, m), index) -> convolution(monomial(a, index), q, j, m) = ZERO_FIELD
+    [by generalize generalize-a]
+qed
+
+// An index below the left summand is below the sum.
+lemma anIndexBelowASummandIsBelowTheSum:
+  forall i: Nat; forall j: Nat; forall m: Nat; lessThanNat(i, j) -> lessThanNat(i, addNat(j, m))
+proof
+  @generalize-i |
+    fix i: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-i-is-below |
+                assume lessThanNat(i, j) {
+                  @i-is-below |
+                    lessThanNat(i, j)
+                    [by hypothesis given-i-is-below]
+                  @the-summand-is-at-most-the-sum |
+                    lessOrEqualNat(j, addNat(j, m))
+                    [using specialize theLeftSummandIsAtMostTheSumNat(j, m)]
+                  @the-summand-is-below-or-equal |
+                    lessThanNat(j, addNat(j, m)) or j = addNat(j, m)
+                    [using specialize lessOrEqualSplitNat(j, addNat(j, m))
+                      the-summand-is-at-most-the-sum]
+                  @conclusion-an-index-below-a-summand-is-below-the-sum |
+                    lessThanNat(i, addNat(j, m))
+                    case the-summand-is-below-or-equal {
+                      @when-j-is-below-the-sum |
+                        assume lessThanNat(j, addNat(j, m)) {
+                          @j-is-below-the-sum |
+                            lessThanNat(j, addNat(j, m))
+                            [by hypothesis when-j-is-below-the-sum]
+                          @conclusion-i-is-below-through-j |
+                            lessThanNat(i, addNat(j, m))
+                            [using specialize lessThanTransitiveNat(i, j, addNat(j, m)) i-is-below
+                              j-is-below-the-sum]
+                        }
+                      @when-j-equals-the-sum |
+                        assume j = addNat(j, m) {
+                          @j-equals-the-sum |
+                            j = addNat(j, m)
+                            [by hypothesis when-j-equals-the-sum]
+                          @conclusion-i-is-below-as-j |
+                            lessThanNat(i, addNat(j, m))
+                            [by rewrite j-equals-the-sum i-is-below]
+                        }
+                    }
+                }
+              @i-is-below-implies-i-is-below-the-sum |
+                lessThanNat(i, j) -> lessThanNat(i, addNat(j, m))
+                [by discharge given-i-is-below]
+            }
+          @discharge-m |
+            forall m: Nat; lessThanNat(i, j) -> lessThanNat(i, addNat(j, m))
+            [by generalize generalize-m]
+        }
+      @discharge-j |
+        forall j: Nat; forall m: Nat; lessThanNat(i, j) -> lessThanNat(i, addNat(j, m))
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall i: Nat; forall j: Nat; forall m: Nat; lessThanNat(i, j) -> lessThanNat(i, addNat(j, m))
+    [by generalize generalize-i]
+qed
+
+// The product of a monomial and a polynomial has the coefficient zero below the monomial's index.
+theorem aMonomialProductVanishesBelowItsIndex:
+  forall a: Field; forall index: Nat; forall q: Poly; forall i: Nat;
+    lessThanNat(i, index) -> coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-index |
+        fix index: Nat {
+          @generalize-q |
+            fix q: Poly {
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-is-below |
+                    assume lessThanNat(i, index) {
+                      @i-is-below |
+                        lessThanNat(i, index)
+                        [by hypothesis given-i-is-below]
+                      @the-index-is-the-run |
+                        addNat(ZERO_NAT, i) = i
+                        [using arithmetic(peano)]
+                      @the-run-is-below |
+                        lessThanNat(addNat(ZERO_NAT, i), index)
+                        [by rewrite the-index-is-the-run i-is-below]
+                      @the-run-vanishes |
+                        convolution(monomial(a, index), q, ZERO_NAT, i) = ZERO_FIELD
+                        [using specialize aRunBelowTheIndexVanishes(a, index, q, i, ZERO_NAT)
+                          the-run-is-below]
+                      @the-coefficient-is-the-run |
+                        coeff(mul(monomial(a, index), q), i) =
+                          convolution(monomial(a, index), q, ZERO_NAT, i)
+                        [using specialize mulPolyCoeff(monomial(a, index), q, i)]
+                      @conclusion-a-monomial-product-vanishes-below-its-index |
+                        coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+                        [using chain the-coefficient-is-the-run the-run-vanishes]
+                    }
+                  @i-is-below-implies-the-product-vanishes |
+                    lessThanNat(i, index) -> coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+                    [by discharge given-i-is-below]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessThanNat(i, index) -> coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+                [by generalize generalize-i]
+            }
+          @discharge-q |
+            forall q: Poly; forall i: Nat;
+              lessThanNat(i, index) -> coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+            [by generalize generalize-q]
+        }
+      @discharge-index |
+        forall index: Nat; forall q: Poly; forall i: Nat;
+          lessThanNat(i, index) -> coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall a: Field; forall index: Nat; forall q: Poly; forall i: Nat;
+      lessThanNat(i, index) -> coeff(mul(monomial(a, index), q), i) = ZERO_FIELD
+    [by generalize generalize-a]
+qed
+
+// An index is below k or is k plus a gap.
+lemma anIndexIsBelowOrShifted:
+  forall i: Nat; forall k: Nat; lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+proof
+  @generalize-i |
+    fix i: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @i-is-below-or-not |
+            lessThanNat(i, k) or (not lessThanNat(i, k))
+            [using tautology]
+          @conclusion-an-index-is-below-or-shifted |
+            lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+            case i-is-below-or-not {
+              @when-i-is-below |
+                assume lessThanNat(i, k) {
+                  @i-is-below |
+                    lessThanNat(i, k)
+                    [by hypothesis when-i-is-below]
+                  @conclusion-i-is-below |
+                    lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+                    [using tautology i-is-below]
+                }
+              @when-i-is-not-below |
+                assume not lessThanNat(i, k) {
+                  @i-is-not-below |
+                    not lessThanNat(i, k)
+                    [by hypothesis when-i-is-not-below]
+                  @k-is-at-most-i |
+                    lessOrEqualNat(k, i)
+                    [using specialize notLessThanImpliesLessOrEqualNat(i, k) i-is-not-below]
+                  @the-gap-form |
+                    lessOrEqualNat(k, i) iff (exists gap: Nat; addNat(k, gap) = i)
+                    [using specialize lessOrEqualIsGapExistentialNat(k, i)]
+                  @a-gap-exists |
+                    exists n: Nat; addNat(k, n) = i
+                    [using tautology k-is-at-most-i the-gap-form]
+                  @conclusion-i-is-shifted |
+                    lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+                    [using tautology a-gap-exists]
+                }
+            }
+        }
+      @discharge-k |
+        forall k: Nat; lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall i: Nat; forall k: Nat; lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+    [by generalize generalize-i]
+qed
+
+// At the sum of the two indices the product of monomials has the product of the coefficients.
+lemma theMonomialProductHasTheProductCoefficientAtTheSumOfTheIndices:
+  forall a: Field; forall k: Nat; forall b: Field; forall l: Nat; forall i: Nat;
+    i = addNat(k, l) ->
+    coeff(mul(monomial(a, k), monomial(b, l)), i) = coeff(monomial(mulField(a, b), addNat(k, l)), i)
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-b |
+            fix b: Field {
+              @generalize-l |
+                fix l: Nat {
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-is-the-sum |
+                        assume i = addNat(k, l) {
+                          @i-is-the-sum |
+                            i = addNat(k, l)
+                            [by hypothesis given-i-is-the-sum]
+                          @the-shifted-coefficient |
+                            coeff(mul(monomial(a, k), monomial(b, l)), addNat(k, l)) =
+                              mulField(a, coeff(monomial(b, l), l))
+                            [using specialize theMonomialShiftsEveryCoefficient(monomial(b, l), a,
+                              k, l)]
+                          @the-second-coefficient |
+                            coeff(monomial(b, l), l) = b
+                            [using specialize monomialCoeffAtItsIndex(b, l)]
+                          @the-product-coefficient |
+                            coeff(monomial(mulField(a, b), addNat(k, l)), addNat(k, l)) =
+                              mulField(a, b)
+                            [using specialize monomialCoeffAtItsIndex(mulField(a, b), addNat(k, l))]
+                          @conclusion-the-monomial-product-has-the-product-coefficient-at-the-sum-of-the-indices |
+                            coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                              coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                            [using simplify i-is-the-sum the-shifted-coefficient
+                              the-second-coefficient the-product-coefficient]
+                        }
+                      @i-is-the-sum-implies-the-product-coefficient |
+                        i = addNat(k, l) ->
+                        coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                          coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                        [by discharge given-i-is-the-sum]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      i = addNat(k, l) ->
+                      coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                        coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                    [by generalize generalize-i]
+                }
+              @discharge-l |
+                forall l: Nat; forall i: Nat;
+                  i = addNat(k, l) ->
+                  coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                    coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                [by generalize generalize-l]
+            }
+          @discharge-b |
+            forall b: Field; forall l: Nat; forall i: Nat;
+              i = addNat(k, l) ->
+              coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                coeff(monomial(mulField(a, b), addNat(k, l)), i)
+            [by generalize generalize-b]
+        }
+      @discharge-k |
+        forall k: Nat; forall b: Field; forall l: Nat; forall i: Nat;
+          i = addNat(k, l) ->
+          coeff(mul(monomial(a, k), monomial(b, l)), i) =
+            coeff(monomial(mulField(a, b), addNat(k, l)), i)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Field; forall k: Nat; forall b: Field; forall l: Nat; forall i: Nat;
+      i = addNat(k, l) ->
+      coeff(mul(monomial(a, k), monomial(b, l)), i) =
+        coeff(monomial(mulField(a, b), addNat(k, l)), i)
+    [by generalize generalize-a]
+qed
+
+// At a shifted index other than the sum of the two indices both sides vanish.
+lemma aMonomialProductVanishesAwayFromTheSumOfTheIndices:
+  forall a: Field; forall k: Nat; forall b: Field; forall l: Nat; forall i: Nat; forall n: Nat;
+    addNat(k, n) = i ->
+    i != addNat(k, l) ->
+    coeff(mul(monomial(a, k), monomial(b, l)), i) = coeff(monomial(mulField(a, b), addNat(k, l)), i)
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-b |
+            fix b: Field {
+              @generalize-l |
+                fix l: Nat {
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-n |
+                        fix n: Nat {
+                          @given-the-gap |
+                            assume addNat(k, n) = i {
+                              @given-i-differs |
+                                assume i != addNat(k, l) {
+                                  @the-gap |
+                                    addNat(k, n) = i
+                                    [by hypothesis given-the-gap]
+                                  @i-differs |
+                                    i != addNat(k, l)
+                                    [by hypothesis given-i-differs]
+                                  @n-is-l-or-not |
+                                    n = l or n != l
+                                    [using tautology]
+                                  @the-shifted-coefficient |
+                                    coeff(mul(monomial(a, k), monomial(b, l)), addNat(k, n)) =
+                                      mulField(a, coeff(monomial(b, l), n))
+                                    [using specialize theMonomialShiftsEveryCoefficient(
+                                      monomial(b, l), a, k, n)]
+                                  @the-right-vanishes |
+                                    coeff(monomial(mulField(a, b), addNat(k, l)), i) = ZERO_FIELD
+                                    [using specialize monomialCoeffElsewhere(mulField(a, b),
+                                      addNat(k, l), i) i-differs]
+                                  @n-differs-from-l |
+                                    n != l
+                                    case n-is-l-or-not {
+                                      @when-n-is-l |
+                                        assume n = l {
+                                          @n-is-l |
+                                            n = l
+                                            [by hypothesis when-n-is-l]
+                                          @i-is-the-sum |
+                                            i = addNat(k, l)
+                                            [using chain the-gap n-is-l]
+                                          @conclusion-the-contradiction |
+                                            n != l
+                                            [using tautology i-is-the-sum i-differs]
+                                        }
+                                      @when-n-differs |
+                                        assume n != l {
+                                          @conclusion-n-differs |
+                                            n != l
+                                            [by hypothesis when-n-differs]
+                                        }
+                                    }
+                                  @the-second-vanishes |
+                                    coeff(monomial(b, l), n) = ZERO_FIELD
+                                    [using specialize monomialCoeffElsewhere(b, l, n)
+                                      n-differs-from-l]
+                                  @the-zero-product |
+                                    mulField(a, ZERO_FIELD) = ZERO_FIELD
+                                    [using specialize mulZeroRightField(a)]
+                                  @the-shifted-coefficient-at-i |
+                                    coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                      mulField(a, coeff(monomial(b, l), n))
+                                    [by rewrite the-gap the-shifted-coefficient]
+                                  @conclusion-a-monomial-product-vanishes-away-from-the-sum-of-the-indices |
+                                    coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                      coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                    [using simplify the-shifted-coefficient-at-i the-second-vanishes
+                                      the-zero-product the-right-vanishes]
+                                }
+                              @i-differs-implies-the-product-vanishes |
+                                i != addNat(k, l) ->
+                                coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                  coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                [by discharge given-i-differs]
+                            }
+                          @the-gap-implies-the-product-vanishes |
+                            addNat(k, n) = i ->
+                            i != addNat(k, l) ->
+                            coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                              coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                            [by discharge given-the-gap]
+                        }
+                      @discharge-n |
+                        forall n: Nat;
+                          addNat(k, n) = i ->
+                          i != addNat(k, l) ->
+                          coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                            coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                        [by generalize generalize-n]
+                    }
+                  @discharge-i |
+                    forall i: Nat; forall n: Nat;
+                      addNat(k, n) = i ->
+                      i != addNat(k, l) ->
+                      coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                        coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                    [by generalize generalize-i]
+                }
+              @discharge-l |
+                forall l: Nat; forall i: Nat; forall n: Nat;
+                  addNat(k, n) = i ->
+                  i != addNat(k, l) ->
+                  coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                    coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                [by generalize generalize-l]
+            }
+          @discharge-b |
+            forall b: Field; forall l: Nat; forall i: Nat; forall n: Nat;
+              addNat(k, n) = i ->
+              i != addNat(k, l) ->
+              coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                coeff(monomial(mulField(a, b), addNat(k, l)), i)
+            [by generalize generalize-b]
+        }
+      @discharge-k |
+        forall k: Nat; forall b: Field; forall l: Nat; forall i: Nat; forall n: Nat;
+          addNat(k, n) = i ->
+          i != addNat(k, l) ->
+          coeff(mul(monomial(a, k), monomial(b, l)), i) =
+            coeff(monomial(mulField(a, b), addNat(k, l)), i)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Field; forall k: Nat; forall b: Field; forall l: Nat; forall i: Nat; forall n: Nat;
+      addNat(k, n) = i ->
+      i != addNat(k, l) ->
+      coeff(mul(monomial(a, k), monomial(b, l)), i) =
+        coeff(monomial(mulField(a, b), addNat(k, l)), i)
+    [by generalize generalize-a]
+qed
+
+// Coefficient by coefficient: below k both vanish, at k plus a gap the shift gives the product of the
+// coefficients, and the only index that carries it is k + l.
+theorem theProductOfMonomialsIsTheMonomialOfTheProduct:
+  forall a: Field; forall k: Nat; forall b: Field; forall l: Nat;
+    mul(monomial(a, k), monomial(b, l)) = monomial(mulField(a, b), addNat(k, l))
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-b |
+            fix b: Field {
+              @generalize-l |
+                fix l: Nat {
+                  @generalize-i |
+                    fix i: Nat {
+                      @i-is-below-or-shifted |
+                        lessThanNat(i, k) or (exists n: Nat; addNat(k, n) = i)
+                        [using specialize anIndexIsBelowOrShifted(i, k)]
+                      @conclusion-the-coefficients-agree |
+                        coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                          coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                        case i-is-below-or-shifted {
+                          @when-i-is-below |
+                            assume lessThanNat(i, k) {
+                              @i-is-below |
+                                lessThanNat(i, k)
+                                [by hypothesis when-i-is-below]
+                              @the-left-vanishes |
+                                coeff(mul(monomial(a, k), monomial(b, l)), i) = ZERO_FIELD
+                                [using specialize aMonomialProductVanishesBelowItsIndex(a, k,
+                                  monomial(b, l), i) i-is-below]
+                              @i-is-below-the-sum |
+                                lessThanNat(i, addNat(k, l))
+                                [using specialize anIndexBelowASummandIsBelowTheSum(i, k, l)
+                                  i-is-below]
+                              @i-differs-from-the-sum |
+                                i != addNat(k, l)
+                                [using specialize lessThanIsStrictNat(i, addNat(k, l))
+                                  i-is-below-the-sum]
+                              @the-right-vanishes |
+                                coeff(monomial(mulField(a, b), addNat(k, l)), i) = ZERO_FIELD
+                                [using specialize monomialCoeffElsewhere(mulField(a, b),
+                                  addNat(k, l), i) i-differs-from-the-sum]
+                              @conclusion-the-vanishing-sides-agree |
+                                coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                  coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                [using chain the-left-vanishes the-right-vanishes]
+                            }
+                          @when-i-is-shifted |
+                            assume (exists n: Nat; addNat(k, n) = i) {
+                              @the-shift-exists |
+                                exists n: Nat; addNat(k, n) = i
+                                [by hypothesis when-i-is-shifted]
+                              @with-witness-gap |
+                                unpack gap: Nat from the-shift-exists {
+                                  @the-gap |
+                                    addNat(k, gap) = i
+                                    [by hypothesis with-witness-gap]
+                                  @i-is-the-sum-or-not |
+                                    i = addNat(k, l) or i != addNat(k, l)
+                                    [using tautology]
+                                  @conclusion-the-shifted-sides-agree |
+                                    coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                      coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                    case i-is-the-sum-or-not {
+                                      @when-i-is-the-sum |
+                                        assume i = addNat(k, l) {
+                                          @i-is-the-sum |
+                                            i = addNat(k, l)
+                                            [by hypothesis when-i-is-the-sum]
+                                          @conclusion-the-sum-index-agrees |
+                                            coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                              coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                            [using specialize theMonomialProductHasTheProductCoefficientAtTheSumOfTheIndices(
+                                              a, k, b, l, i) i-is-the-sum]
+                                        }
+                                      @when-i-differs-from-the-sum |
+                                        assume i != addNat(k, l) {
+                                          @i-differs-from-the-sum |
+                                            i != addNat(k, l)
+                                            [by hypothesis when-i-differs-from-the-sum]
+                                          @conclusion-the-other-index-agrees |
+                                            coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                              coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                            [using specialize aMonomialProductVanishesAwayFromTheSumOfTheIndices(
+                                              a, k, b, l, i, gap) the-gap i-differs-from-the-sum]
+                                        }
+                                    }
+                                }
+                              @conclusion-the-shifted-index-agrees |
+                                coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                                  coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                                [by unpacked with-witness-gap]
+                            }
+                        }
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      coeff(mul(monomial(a, k), monomial(b, l)), i) =
+                        coeff(monomial(mulField(a, b), addNat(k, l)), i)
+                    [by generalize generalize-i]
+                  @conclusion-the-product-of-monomials-is-the-monomial-of-the-product |
+                    mul(monomial(a, k), monomial(b, l)) = monomial(mulField(a, b), addNat(k, l))
+                    [using specialize polyExtensionality(mul(monomial(a, k), monomial(b, l)),
+                      monomial(mulField(a, b), addNat(k, l))) discharge-i]
+                }
+              @discharge-l |
+                forall l: Nat;
+                  mul(monomial(a, k), monomial(b, l)) = monomial(mulField(a, b), addNat(k, l))
+                [by generalize generalize-l]
+            }
+          @discharge-b |
+            forall b: Field; forall l: Nat;
+              mul(monomial(a, k), monomial(b, l)) = monomial(mulField(a, b), addNat(k, l))
+            [by generalize generalize-b]
+        }
+      @discharge-k |
+        forall k: Nat; forall b: Field; forall l: Nat;
+          mul(monomial(a, k), monomial(b, l)) = monomial(mulField(a, b), addNat(k, l))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Field; forall k: Nat; forall b: Field; forall l: Nat;
+      mul(monomial(a, k), monomial(b, l)) = monomial(mulField(a, b), addNat(k, l))
+    [by generalize generalize-a]
+qed
