@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 107 or higher** (106 is the highest number ever used); bump this line
+entry. **A new entry takes 110 or higher** (109 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -181,3 +181,17 @@ call site". The same model onto the singly refined `LengthTwoVecs` passes, and s
 pattern (two models of one template). A refinement inside another refinement, as a matrix-times-vector
 instance needs (`Vec where len = cols` inside a refined matrix sort), is what fails. The conjoined
 single refinement `Vec where hasLengthTwo and isAny` was not carried to a verdict.
+
+**107. A `chain` step over two equations that share an atom hangs.** In
+`coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)` with `i-is-zero : i = ZERO_NAT` and
+`the-constant-term : coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), ZERO_NAT) = coeff(p, ZERO_NAT)`,
+`[using chain i-is-zero the-constant-term]` runs at full CPU past two minutes with no verdict.
+`simplify` proves the same step.
+
+**108. `arithmetic` fails on naturals about opaque atoms.** A fact such as `m = n` from `m = a + n`
+and `n = b + m`, where `m` and `n` are applications like `degree(mapPoly(r))`, is reported false or
+hits the work limit, because nonnegativity is injected per variable only. Prove it with
+`aSummandIsAtMostTheSum` and `lessOrEqualAntisymmetric`.
+
+**109. `simplify` over two equations with the same left side reports "normal forms differ".**
+`degree(X) = m` and `degree(X) = add(…)` are not combined; a `rewrite` chain works.
