@@ -1,0 +1,205 @@
+// std/mat/determinant/product-rule.b4m — the determinant of a product of square matrices.
+
+// For square matrices of the same order, the determinant of the product is the product of the
+// determinants. The last hypothesis is the guard of the determinant of the product. The rule holds
+// for first factors whose rows are all unit rows (`theProductRuleHoldsWhenEveryRowIsAUnitRow`), and
+// each step of the induction below replaces one more row by an arbitrary row
+// (`theProductRuleGrowsByOneUnitRow`), until no row is required to be a unit row.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory product <<< "std/mat/determinant/product.b4m"
+theory product_base <<< "std/mat/determinant/product-base.b4m"
+theory value <<< "std/mat/determinant/value.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+
+pred lessThan = peano.lessThan
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper mul = mat.mul
+oper succ = peano.succ
+oper mulRing = ring.mulRing
+oper determinant = value.determinant
+
+const ZERO = peano.ZERO
+
+intheory theDeterminantOfAProductIsTheProductOfTheDeterminants
+
+fact induction = peano.induction
+fact lessThanSelf = peano.lessThanSelf
+fact succReflectsOrder = peano.succReflectsOrder
+fact lessThanSuccRight = peano.lessThanSuccRight
+fact theProductRuleGrowsByOneUnitRow = product.theProductRuleGrowsByOneUnitRow
+fact theProductRuleHoldsWhenEveryRowIsAUnitRow = product_base.theProductRuleHoldsWhenEveryRowIsAUnitRow
+
+// Induction on the row from which the rows are required to be unit rows, up to the order.
+lemma theProductRuleHoldsFromEachRowUpToTheOrder:
+  forall order: Nat; forall start: Nat;
+    lessThan(start, succ(order)) -> product.theProductRuleFrom(order, start)
+proof
+  @generalize-order |
+    fix order: Nat {
+      @base-case-proof |
+        assume lessThan(ZERO, succ(order)) {
+          @conclusion-the-rule-holds-from-the-first-row |
+            product.theProductRuleFrom(order, ZERO)
+            [using specialize theProductRuleHoldsWhenEveryRowIsAUnitRow(order)]
+        }
+      @base-case |
+        lessThan(ZERO, succ(order)) -> product.theProductRuleFrom(order, ZERO)
+        [by discharge base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume lessThan(k, succ(order)) -> product.theProductRuleFrom(order, k) {
+              @inductive-hypothesis |
+                lessThan(k, succ(order)) -> product.theProductRuleFrom(order, k)
+                [by hypothesis given-inductive-hypothesis]
+              @given-the-successor-is-small |
+                assume lessThan(succ(k), succ(order)) {
+                  @the-successor-is-small |
+                    lessThan(succ(k), succ(order))
+                    [by hypothesis given-the-successor-is-small]
+                  @the-row-is-below-the-order |
+                    lessThan(k, order)
+                    [using specialize succReflectsOrder(k, order) the-successor-is-small]
+                  @the-row-is-below-the-successor-of-the-order |
+                    lessThan(k, succ(order))
+                    [using specialize lessThanSuccRight(k, order) the-row-is-below-the-order]
+                  @the-rule-holds-from-the-row |
+                    product.theProductRuleFrom(order, k)
+                    [by modus_ponens inductive-hypothesis
+                      the-row-is-below-the-successor-of-the-order]
+                  @the-row-is-below-the-order-and-the-rule |
+                    lessThan(k, order) and product.theProductRuleFrom(order, k)
+                    [by both the-row-is-below-the-order the-rule-holds-from-the-row]
+                  @conclusion-the-rule-holds-from-the-next-row |
+                    product.theProductRuleFrom(order, succ(k))
+                    [using specialize theProductRuleGrowsByOneUnitRow(order, k)
+                      the-row-is-below-the-order-and-the-rule]
+                }
+              @the-successor-is-small-implies-the-rule-holds-from-the-next-row |
+                lessThan(succ(k), succ(order)) -> product.theProductRuleFrom(order, succ(k))
+                [by discharge given-the-successor-is-small]
+            }
+          @induction-step-at-k |
+            (lessThan(k, succ(order)) -> product.theProductRuleFrom(order, k)) ->
+            (lessThan(succ(k), succ(order)) -> product.theProductRuleFrom(order, succ(k)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (lessThan(k, succ(order)) -> product.theProductRuleFrom(order, k)) ->
+          (lessThan(succ(k), succ(order)) -> product.theProductRuleFrom(order, succ(k)))
+        [by generalize induction-step]
+      @conclusion-the-rule-holds-from-each-row |
+        forall start: Nat; lessThan(start, succ(order)) -> product.theProductRuleFrom(order, start)
+        [using instantiation induction(
+          (fun k: Nat => lessThan(k, succ(order)) -> product.theProductRuleFrom(order, k)))
+          base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall order: Nat; forall start: Nat;
+      lessThan(start, succ(order)) -> product.theProductRuleFrom(order, start)
+    [by generalize generalize-order]
+qed
+
+// The first factor has unit rows from the order on, as it has no rows from there, so the rule at the
+// order is the rule for every pair of square matrices.
+theorem theDeterminantOfAProductIsTheProductOfTheDeterminants:
+  forall first: Mat; forall second: Mat;
+    (((rows(first) = cols(first) and rows(second) = cols(second)) and
+      cols(first) = rows(second)) and
+     rows(mul(first, second)) = cols(mul(first, second))) ->
+    determinant(mul(first, second)) = mulRing(determinant(first), determinant(second))
+proof
+  @generalize-first |
+    fix first: Mat {
+      @generalize-second |
+        fix second: Mat {
+          @given-the-factors-are-square |
+            assume ((rows(first) = cols(first) and rows(second) = cols(second)) and
+               cols(first) = rows(second)) and
+              rows(mul(first, second)) = cols(mul(first, second)) {
+              @the-factors-are-square |
+                ((rows(first) = cols(first) and rows(second) = cols(second)) and
+                 cols(first) = rows(second)) and
+                rows(mul(first, second)) = cols(mul(first, second))
+                [by hypothesis given-the-factors-are-square]
+              @the-order-is-the-rows |
+                rows(first) = rows(first)
+                [by reflexivity]
+              @the-order-is-below-its-successor |
+                lessThan(rows(first), succ(rows(first)))
+                [using specialize lessThanSelf(rows(first))]
+              @the-rule-holds-at-the-order |
+                product.theProductRuleFrom(rows(first), rows(first))
+                [using specialize theProductRuleHoldsFromEachRowUpToTheOrder(rows(first),
+                  rows(first)) the-order-is-below-its-successor]
+              @generalize-row |
+                fix row: Nat {
+                  @given-the-row-is-required |
+                    assume lessThan(row, rows(first)) and (not lessThan(row, rows(first))) {
+                      @the-row-is-required |
+                        lessThan(row, rows(first)) and (not lessThan(row, rows(first)))
+                        [by hypothesis given-the-row-is-required]
+                      @the-row-is-a-row |
+                        lessThan(row, rows(first))
+                        [by and_lhs the-row-is-required]
+                      @the-row-is-not-a-row |
+                        not lessThan(row, rows(first))
+                        [by and_rhs the-row-is-required]
+                      @conclusion-the-row-has-a-position |
+                        exists position: Nat;
+                          (lessThan(position, cols(first)) and
+                           product.isTheUnitRow(first, row, position))
+                        [by ex_falso the-row-is-a-row the-row-is-not-a-row]
+                    }
+                  @the-row-is-required-implies-it-has-a-position |
+                    (lessThan(row, rows(first)) and (not lessThan(row, rows(first)))) ->
+                    exists position: Nat;
+                      (lessThan(position, cols(first)) and
+                       product.isTheUnitRow(first, row, position))
+                    [by discharge given-the-row-is-required]
+                }
+              @discharge-row |
+                product.hasUnitRowsFrom(first, rows(first))
+                [by generalize generalize-row]
+              @the-hypotheses |
+                (((((rows(first) = rows(first) and rows(first) = cols(first)) and
+                    rows(second) = cols(second)) and
+                   cols(first) = rows(second)) and
+                  rows(mul(first, second)) = cols(mul(first, second))) and
+                 product.hasUnitRowsFrom(first, rows(first)))
+                [using tautology the-factors-are-square the-order-is-the-rows discharge-row]
+              @conclusion-the-rule-holds |
+                determinant(mul(first, second)) = mulRing(determinant(first), determinant(second))
+                [using specialize the-rule-holds-at-the-order(first, second) the-hypotheses]
+            }
+          @the-factors-are-square-implies-the-rule |
+            (((rows(first) = cols(first) and rows(second) = cols(second)) and
+              cols(first) = rows(second)) and
+             rows(mul(first, second)) = cols(mul(first, second))) ->
+            determinant(mul(first, second)) = mulRing(determinant(first), determinant(second))
+            [by discharge given-the-factors-are-square]
+        }
+      @discharge-second |
+        forall second: Mat;
+          (((rows(first) = cols(first) and rows(second) = cols(second)) and
+            cols(first) = rows(second)) and
+           rows(mul(first, second)) = cols(mul(first, second))) ->
+          determinant(mul(first, second)) = mulRing(determinant(first), determinant(second))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall first: Mat; forall second: Mat;
+      (((rows(first) = cols(first) and rows(second) = cols(second)) and
+        cols(first) = rows(second)) and
+       rows(mul(first, second)) = cols(mul(first, second))) ->
+      determinant(mul(first, second)) = mulRing(determinant(first), determinant(second))
+    [by generalize generalize-first]
+qed
