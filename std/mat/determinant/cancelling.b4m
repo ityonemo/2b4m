@@ -1,0 +1,634 @@
+// std/mat/determinant/cancelling.b4m — a finite sum cancels when half of its set pairs with the
+// rest.
+
+// If a finite set A has a subset X that a map `pairing` carries one-to-one onto the rest of A, and
+// each value at a member of X added to the value at its partner is zero, then the sum over A is
+// zero: the sum over A is the sum over X plus the sum over the rest, and the sum over the rest is
+// the sum over X of the partners' values, which cancels the sum over X term by term.
+
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory sums <<< "std/set/monoid/ring/sums.b4m"
+theory monoid <<< "std/set/monoid.b4m"
+
+sort Nat = peano.Nat
+sort Fn = homogeneous.Fn
+sort RingMap = ring.RingMap
+sort Element = set.Element
+sort Set = set.Set
+
+const ZERO_RING = ring.ZERO_RING
+const EMPTY_SET = set.EMPTY_SET
+
+pred member = set.member
+pred lessOrEqual = peano.lessOrEqual
+
+oper union = set.union
+oper intersection = set.intersection
+oper difference = set.difference
+oper apply = homogeneous.apply
+oper addRing = ring.addRing
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+
+macro isFinite(A) = set.isFinite(A)
+macro hasSize(A, n) = set.hasSize(A, n)
+macro subset(A, B) = set.subset(A, B)
+macro bijectsOnto(f, A, B) = set.bijectsOnto(f, A, B)
+
+fact unionMember = set.unionMember
+fact intersectionMember = set.intersectionMember
+fact differenceMember = set.differenceMember
+fact emptySetMember = set.emptySetMember
+fact extensionality = set.extensionality
+fact subsetOfFiniteIsFinite = set.subsetOfFiniteIsFinite
+fact differenceIsASubset = set.differenceIsASubset
+fact theRingSumIsUnchangedByReindexing = sums.theRingSumIsUnchangedByReindexing
+fact theRingSumOfCombinedValuesCombinesTheSums = sums.theRingSumOfCombinedValuesCombinesTheSums
+fact aRingSumOfZeroValuesIsZero = sums.aRingSumOfZeroValuesIsZero
+
+intheory aSumCancelsWhenHalfItsSetPairsWithTheRest
+
+// A subset of a finite set is finite.
+lemma aSubsetOfAFiniteSetIsFinite:
+  forall A: Set; forall B: Set; isFinite(B) -> subset(A, B) -> isFinite(A)
+proof
+  @generalize-A |
+    fix A: Set {
+      @generalize-B |
+        fix B: Set {
+          @given-B-is-finite |
+            assume isFinite(B) {
+              @B-is-finite-exists |
+                isFinite(B)
+                [by hypothesis given-B-is-finite]
+              @with-size-n |
+                unpack n: Nat from B-is-finite-exists {
+                  @B-has-size-n |
+                    hasSize(B, n)
+                    [by hypothesis with-size-n]
+                  @given-A-is-inside-B |
+                    assume subset(A, B) {
+                      @A-is-inside-B |
+                        subset(A, B)
+                        [by hypothesis given-A-is-inside-B]
+                      @A-has-a-size-exists |
+                        exists size: Nat; hasSize(A, size) and lessOrEqual(size, n)
+                        [using specialize subsetOfFiniteIsFinite(n, B, A) B-has-size-n
+                          A-is-inside-B]
+                      @with-size-m |
+                        unpack m: Nat from A-has-a-size-exists {
+                          @the-size-facts |
+                            hasSize(A, m) and lessOrEqual(m, n)
+                            [by hypothesis with-size-m]
+                          @A-has-size-m |
+                            hasSize(A, m)
+                            [by and_lhs the-size-facts]
+                          @conclusion-A-is-finite |
+                            isFinite(A)
+                            [by witness(m) A-has-size-m]
+                        }
+                      @conclusion-A-is-finite-at-m |
+                        isFinite(A)
+                        [by unpacked with-size-m]
+                    }
+                  @A-is-inside-B-implies-A-is-finite |
+                    subset(A, B) -> isFinite(A)
+                    [by discharge given-A-is-inside-B]
+                }
+              @conclusion-A-is-finite-at-n |
+                subset(A, B) -> isFinite(A)
+                [by unpacked with-size-n]
+            }
+          @B-is-finite-implies-A-is-finite |
+            isFinite(B) -> subset(A, B) -> isFinite(A)
+            [by discharge given-B-is-finite]
+        }
+      @discharge-B |
+        forall B: Set; isFinite(B) -> subset(A, B) -> isFinite(A)
+        [by generalize generalize-B]
+    }
+  @conclusion |
+    forall A: Set; forall B: Set; isFinite(B) -> subset(A, B) -> isFinite(A)
+    [by generalize generalize-A]
+qed
+
+// A set is the union of a subset and the rest, and the two do not meet.
+lemma aSetIsTheDisjointUnionOfASubsetAndTheRest:
+  forall A: Set; forall X: Set;
+    subset(X, A) ->
+    (union(X, difference(A, X)) = A and intersection(X, difference(A, X)) = EMPTY_SET)
+proof
+  @generalize-A |
+    fix A: Set {
+      @generalize-X |
+        fix X: Set {
+          @given-X-is-inside-A |
+            assume subset(X, A) {
+              @X-is-inside-A |
+                subset(X, A)
+                [by hypothesis given-X-is-inside-A]
+              @generalize-union-member |
+                fix union_member: Element {
+                  @union-member-is-in-the-union-or-not |
+                    member(union_member, union(X, difference(A, X))) iff
+                    (member(union_member, X) or member(union_member, difference(A, X)))
+                    [using specialize unionMember(X, difference(A, X), union_member)]
+                  @union-member-is-in-the-rest-or-not |
+                    member(union_member, difference(A, X)) iff
+                    (member(union_member, A) and (not member(union_member, X)))
+                    [using specialize differenceMember(A, X, union_member)]
+                  @union-member-in-X-is-in-A |
+                    member(union_member, X) -> member(union_member, A)
+                    [by apply_at(union_member) X-is-inside-A]
+                  @conclusion-the-union-member-is-in-A |
+                    member(union_member, union(X, difference(A, X))) -> member(union_member, A)
+                    [using tautology union-member-is-in-the-union-or-not
+                      union-member-is-in-the-rest-or-not union-member-in-X-is-in-A]
+                }
+              @discharge-union-member |
+                forall union_member: Element;
+                  member(union_member, union(X, difference(A, X))) -> member(union_member, A)
+                [by generalize generalize-union-member]
+              @generalize-covered-member |
+                fix covered_member: Element {
+                  @covered-member-is-in-the-union-or-not-again |
+                    member(covered_member, union(X, difference(A, X))) iff
+                    (member(covered_member, X) or member(covered_member, difference(A, X)))
+                    [using specialize unionMember(X, difference(A, X), covered_member)]
+                  @covered-member-is-in-the-rest-or-not-again |
+                    member(covered_member, difference(A, X)) iff
+                    (member(covered_member, A) and (not member(covered_member, X)))
+                    [using specialize differenceMember(A, X, covered_member)]
+                  @conclusion-the-member-of-A-is-in-the-union |
+                    member(covered_member, A) -> member(covered_member, union(X, difference(A, X)))
+                    [using tautology covered-member-is-in-the-union-or-not-again
+                      covered-member-is-in-the-rest-or-not-again]
+                }
+              @discharge-covered-member |
+                forall covered_member: Element;
+                  member(covered_member, A) -> member(covered_member, union(X, difference(A, X)))
+                [by generalize generalize-covered-member]
+              @the-union-is-A |
+                union(X, difference(A, X)) = A
+                [using specialize extensionality(union(X, difference(A, X)), A)
+                  discharge-union-member discharge-covered-member]
+              @generalize-intersection-member |
+                fix intersection_member: Element {
+                  @intersection-member-is-in-the-intersection-or-not |
+                    member(intersection_member, intersection(X, difference(A, X))) iff
+                    (member(intersection_member, X) and
+                     member(intersection_member, difference(A, X)))
+                    [using specialize intersectionMember(X, difference(A, X), intersection_member)]
+                  @intersection-member-is-in-the-rest-or-not-once-more |
+                    member(intersection_member, difference(A, X)) iff
+                    (member(intersection_member, A) and (not member(intersection_member, X)))
+                    [using specialize differenceMember(A, X, intersection_member)]
+                  @intersection-member-is-not-empty |
+                    not member(intersection_member, EMPTY_SET)
+                    [using specialize emptySetMember(intersection_member)]
+                  @conclusion-the-intersection-member-is-empty |
+                    member(intersection_member, intersection(X, difference(A, X))) ->
+                    member(intersection_member, EMPTY_SET)
+                    [using tautology intersection-member-is-in-the-intersection-or-not
+                      intersection-member-is-in-the-rest-or-not-once-more
+                      intersection-member-is-not-empty]
+                }
+              @discharge-intersection-member |
+                forall intersection_member: Element;
+                  member(intersection_member, intersection(X, difference(A, X))) ->
+                  member(intersection_member, EMPTY_SET)
+                [by generalize generalize-intersection-member]
+              @generalize-empty-member |
+                fix empty_member: Element {
+                  @empty-member-is-not-empty-again |
+                    not member(empty_member, EMPTY_SET)
+                    [using specialize emptySetMember(empty_member)]
+                  @conclusion-the-empty-member-is-in-the-intersection |
+                    member(empty_member, EMPTY_SET) ->
+                    member(empty_member, intersection(X, difference(A, X)))
+                    [using tautology empty-member-is-not-empty-again]
+                }
+              @discharge-empty-member |
+                forall empty_member: Element;
+                  member(empty_member, EMPTY_SET) ->
+                  member(empty_member, intersection(X, difference(A, X)))
+                [by generalize generalize-empty-member]
+              @the-intersection-is-empty |
+                intersection(X, difference(A, X)) = EMPTY_SET
+                [using specialize extensionality(intersection(X, difference(A, X)), EMPTY_SET)
+                  discharge-intersection-member discharge-empty-member]
+              @conclusion-the-union-and-the-intersection |
+                union(X, difference(A, X)) = A and intersection(X, difference(A, X)) = EMPTY_SET
+                [by both the-union-is-A the-intersection-is-empty]
+            }
+          @X-is-inside-A-implies-the-union-and-the-intersection |
+            subset(X, A) ->
+            (union(X, difference(A, X)) = A and intersection(X, difference(A, X)) = EMPTY_SET)
+            [by discharge given-X-is-inside-A]
+        }
+      @discharge-X |
+        forall X: Set;
+          subset(X, A) ->
+          (union(X, difference(A, X)) = A and intersection(X, difference(A, X)) = EMPTY_SET)
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A: Set; forall X: Set;
+      subset(X, A) ->
+      (union(X, difference(A, X)) = A and intersection(X, difference(A, X)) = EMPTY_SET)
+    [by generalize generalize-A]
+qed
+
+// The sum over A is the sum over X plus the sum over the rest; reindexing along the pairing turns
+// the sum over the rest into a sum over X, and the two sums over X cancel termwise.
+theorem aSumCancelsWhenHalfItsSetPairsWithTheRest:
+  forall A: Set; forall X: Set; forall pairing: Fn; forall f: RingMap;
+    isFinite(A) ->
+    subset(X, A) ->
+    bijectsOnto(pairing, X, difference(A, X)) ->
+    (forall a: Element;
+       member(a, X) -> addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+    setSum(A, f) = ZERO_RING
+proof
+  @generalize-A |
+    fix A: Set {
+      @generalize-X |
+        fix X: Set {
+          @generalize-pairing |
+            fix pairing: Fn {
+              @generalize-f |
+                fix f: RingMap {
+                  @given-A-is-finite |
+                    assume isFinite(A) {
+                      @A-is-finite |
+                        isFinite(A)
+                        [by hypothesis given-A-is-finite]
+                      @given-X-is-inside-A |
+                        assume subset(X, A) {
+                          @X-is-inside-A |
+                            subset(X, A)
+                            [by hypothesis given-X-is-inside-A]
+                          @given-the-pairing-bijects |
+                            assume bijectsOnto(pairing, X, difference(A, X)) {
+                              @the-pairing-bijects |
+                                bijectsOnto(pairing, X, difference(A, X))
+                                [by hypothesis given-the-pairing-bijects]
+                              @given-the-pairs-cancel |
+                                assume forall a: Element;
+                                    member(a, X) ->
+                                    addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) =
+                                      ZERO_RING {
+                                  @the-pairs-cancel |
+                                    forall a: Element;
+                                      member(a, X) ->
+                                      addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) =
+                                        ZERO_RING
+                                    [by hypothesis given-the-pairs-cancel]
+                                  @the-subset-of-a-finite-set-is-finite |
+                                    forall B: Set; forall Y: Set;
+                                      isFinite(Y) -> subset(B, Y) -> isFinite(B)
+                                    [by cite aSubsetOfAFiniteSetIsFinite]
+                                  @the-subset-of-a-finite-set-is-finite-at-X-A |
+                                    isFinite(A) -> subset(X, A) -> isFinite(X)
+                                    [by apply_at(X, A) the-subset-of-a-finite-set-is-finite]
+                                  @X-is-finite |
+                                    isFinite(X)
+                                    [using tautology the-subset-of-a-finite-set-is-finite-at-X-A
+                                      A-is-finite X-is-inside-A]
+                                  @the-rest-is-inside-A |
+                                    subset(difference(A, X), A)
+                                    [using specialize differenceIsASubset(A, X)]
+                                  @the-subset-of-a-finite-set-is-finite-at-the-rest-A |
+                                    isFinite(A) ->
+                                    subset(difference(A, X), A) ->
+                                    isFinite(difference(A, X))
+                                    [by apply_at(difference(A, X), A)
+                                      the-subset-of-a-finite-set-is-finite]
+                                  @the-rest-is-finite |
+                                    isFinite(difference(A, X))
+                                    [using tautology
+                                      the-subset-of-a-finite-set-is-finite-at-the-rest-A A-is-finite
+                                      the-rest-is-inside-A]
+                                  @the-set-is-the-disjoint-union |
+                                    forall B: Set; forall Y: Set;
+                                      subset(Y, B) ->
+                                      (union(Y, difference(B, Y)) = B and
+                                       intersection(Y, difference(B, Y)) = EMPTY_SET)
+                                    [by cite aSetIsTheDisjointUnionOfASubsetAndTheRest]
+                                  @the-set-is-the-disjoint-union-at-A-X |
+                                    subset(X, A) ->
+                                    (union(X, difference(A, X)) = A and
+                                     intersection(X, difference(A, X)) = EMPTY_SET)
+                                    [by apply_at(A, X) the-set-is-the-disjoint-union]
+                                  @the-union-and-the-intersection |
+                                    union(X, difference(A, X)) = A and
+                                    intersection(X, difference(A, X)) = EMPTY_SET
+                                    [using tautology the-set-is-the-disjoint-union-at-A-X
+                                      X-is-inside-A]
+                                  @the-union-is-A |
+                                    union(X, difference(A, X)) = A
+                                    [by and_lhs the-union-and-the-intersection]
+                                  @the-intersection-is-empty |
+                                    intersection(X, difference(A, X)) = EMPTY_SET
+                                    [by and_rhs the-union-and-the-intersection]
+                                  @the-union-is-finite |
+                                    isFinite(union(X, difference(A, X)))
+                                    [by rewrite the-union-is-A A-is-finite]
+                                  @the-sum-over-a-disjoint-union |
+                                    forall B: Set; forall Y: Set; forall g: RingMap;
+                                      isFinite(B) ->
+                                      isFinite(Y) ->
+                                      intersection(B, Y) = EMPTY_SET ->
+                                      setSum(union(B, Y), g) = addRing(setSum(B, g), setSum(Y, g))
+                                    [using model(ring.RingMapHasSetSums) monoid.theSumOverADisjointUnionCombinesTheSums]
+                                  @the-sum-over-the-union-at-X |
+                                    isFinite(X) ->
+                                    isFinite(difference(A, X)) ->
+                                    intersection(X, difference(A, X)) = EMPTY_SET ->
+                                    setSum(union(X, difference(A, X)), f) =
+                                      addRing(setSum(X, f), setSum(difference(A, X), f))
+                                    [by apply_at(X, difference(A, X), f)
+                                      the-sum-over-a-disjoint-union]
+                                  @the-paired-map-exists |
+                                    exists listed_map: RingMap; forall x: Element;
+                                      valueAt(listed_map, x) = valueAt(f, apply(pairing, x))
+                                    [using model(ring.RingMapHasSetSums) monoid.aFamilyWithPrescribedValuesExists(
+                                        (fun x: Element => valueAt(f, apply(pairing, x))))]
+                                  @the-vanishing-map-exists |
+                                    exists zero_map: RingMap; forall x: Element;
+                                      valueAt(zero_map, x) = ZERO_RING
+                                    [using model(ring.RingMapHasSetSums) monoid.aFamilyWithPrescribedValuesExists(
+                                        (fun x: Element => ZERO_RING))]
+                                  @with-the-partners-paired-map |
+                                    unpack paired_map: RingMap from the-paired-map-exists {
+                                      @the-paired-values |
+                                        forall x: Element;
+                                          valueAt(paired_map, x) = valueAt(f, apply(pairing, x))
+                                        [by hypothesis with-the-partners-paired-map]
+                                      @with-the-zeros-vanishing-map |
+                                        unpack vanishing_map: RingMap from the-vanishing-map-exists {
+                                          @the-vanishing-values |
+                                            forall x: Element; valueAt(vanishing_map, x) = ZERO_RING
+                                            [by hypothesis with-the-zeros-vanishing-map]
+                                          @generalize-paired-point |
+                                            fix paired_point: Element {
+                                              @given-the-paired-point-is-in-X |
+                                                assume member(paired_point, X) {
+                                                  @the-paired-value-at-the-paired-point |
+                                                    valueAt(paired_map, paired_point) =
+                                                      valueAt(f, apply(pairing, paired_point))
+                                                    [by apply_at(paired_point) the-paired-values]
+                                                }
+                                              @the-paired-point-is-in-X-implies-the-paired-value |
+                                                member(paired_point, X) ->
+                                                valueAt(paired_map, paired_point) =
+                                                  valueAt(f, apply(pairing, paired_point))
+                                                [by discharge given-the-paired-point-is-in-X]
+                                            }
+                                          @discharge-paired-point |
+                                            forall paired_point: Element;
+                                              member(paired_point, X) ->
+                                              valueAt(paired_map, paired_point) =
+                                                valueAt(f, apply(pairing, paired_point))
+                                            [by generalize generalize-paired-point]
+                                          @generalize-vanishing-point |
+                                            fix vanishing_point: Element {
+                                              @given-the-vanishing-point-is-in-X |
+                                                assume member(vanishing_point, X) {
+                                                  @the-pair-cancels-at-the-vanishing-point |
+                                                    addRing(valueAt(f, vanishing_point),
+                                                      valueAt(f, apply(pairing, vanishing_point))) =
+                                                      ZERO_RING
+                                                    [by apply_at(vanishing_point) the-pairs-cancel]
+                                                  @the-vanishing-value-at-the-vanishing-point |
+                                                    valueAt(vanishing_map, vanishing_point) = ZERO_RING
+                                                    [by apply_at(vanishing_point) the-vanishing-values]
+                                                  @the-paired-value-at-the-vanishing-point |
+                                                    valueAt(paired_map, vanishing_point) =
+                                                      valueAt(f, apply(pairing, vanishing_point))
+                                                    [by apply_at(vanishing_point) the-paired-values]
+                                                  @the-zero-is-the-pair-sum-flipped |
+                                                    ZERO_RING =
+                                                      addRing(valueAt(f, vanishing_point),
+                                                        valueAt(f, apply(pairing, vanishing_point)))
+                                                    [by symmetry the-pair-cancels-at-the-vanishing-point]
+                                                  @the-vanishing-value-is-the-pair-sum |
+                                                    valueAt(vanishing_map, vanishing_point) =
+                                                      addRing(valueAt(f, vanishing_point),
+                                                        valueAt(f, apply(pairing, vanishing_point)))
+                                                    [by rewrite the-zero-is-the-pair-sum-flipped
+                                                      the-vanishing-value-at-the-vanishing-point]
+                                                  @conclusion-the-vanishing-value-is-the-sum |
+                                                    valueAt(vanishing_map, vanishing_point) =
+                                                      addRing(valueAt(f, vanishing_point),
+                                                        valueAt(paired_map, vanishing_point))
+                                                    [by rewrite the-paired-value-at-the-vanishing-point
+                                                      the-vanishing-value-is-the-pair-sum]
+                                                }
+                                              @the-vanishing-point-is-in-X-implies-the-sum |
+                                                member(vanishing_point, X) ->
+                                                valueAt(vanishing_map, vanishing_point) =
+                                                  addRing(valueAt(f, vanishing_point),
+                                                    valueAt(paired_map, vanishing_point))
+                                                [by discharge given-the-vanishing-point-is-in-X]
+                                            }
+                                          @discharge-vanishing-point |
+                                            forall vanishing_point: Element;
+                                              member(vanishing_point, X) ->
+                                              valueAt(vanishing_map, vanishing_point) =
+                                                addRing(valueAt(f, vanishing_point),
+                                                  valueAt(paired_map, vanishing_point))
+                                            [by generalize generalize-vanishing-point]
+                                          @generalize-zero-point |
+                                            fix zero_point: Element {
+                                              @given-the-zero-point-is-in-X |
+                                                assume member(zero_point, X) {
+                                                  @the-vanishing-value-at-the-zero-point |
+                                                    valueAt(vanishing_map, zero_point) = ZERO_RING
+                                                    [by apply_at(zero_point) the-vanishing-values]
+                                                }
+                                              @the-zero-point-is-in-X-implies-the-zero-value |
+                                                member(zero_point, X) ->
+                                                valueAt(vanishing_map, zero_point) = ZERO_RING
+                                                [by discharge given-the-zero-point-is-in-X]
+                                            }
+                                          @discharge-zero-point |
+                                            forall zero_point: Element;
+                                              member(zero_point, X) ->
+                                              valueAt(vanishing_map, zero_point) = ZERO_RING
+                                            [by generalize generalize-zero-point]
+                                          @the-reindexing-law |
+                                            forall B: Set; forall Y: Set; forall bijection: Fn;
+                                            forall g: RingMap; forall h: RingMap;
+                                              isFinite(B) ->
+                                              bijectsOnto(bijection, B, Y) ->
+                                              (forall b: Element;
+                                                 member(b, B) ->
+                                                 valueAt(g, b) = valueAt(h, apply(bijection, b))) ->
+                                              setSum(Y, h) = setSum(B, g)
+                                            [by cite theRingSumIsUnchangedByReindexing]
+                                          @the-reindexing-at-X |
+                                            isFinite(X) ->
+                                            bijectsOnto(pairing, X, difference(A, X)) ->
+                                            (forall b: Element;
+                                               member(b, X) ->
+                                               valueAt(paired_map, b) = valueAt(f, apply(pairing, b))) ->
+                                            setSum(difference(A, X), f) = setSum(X, paired_map)
+                                            [by apply_at(X, difference(A, X), pairing, paired_map, f)
+                                              the-reindexing-law]
+                                          @the-combining-law |
+                                            forall B: Set; forall g: RingMap; forall h: RingMap;
+                                            forall total: RingMap;
+                                              isFinite(B) ->
+                                              (forall b: Element;
+                                                 member(b, B) ->
+                                                 valueAt(total, b) =
+                                                   addRing(valueAt(g, b), valueAt(h, b))) ->
+                                              setSum(B, total) = addRing(setSum(B, g), setSum(B, h))
+                                            [by cite theRingSumOfCombinedValuesCombinesTheSums]
+                                          @the-combining-at-X |
+                                            isFinite(X) ->
+                                            (forall b: Element;
+                                               member(b, X) ->
+                                               valueAt(vanishing_map, b) =
+                                                 addRing(valueAt(f, b), valueAt(paired_map, b))) ->
+                                            setSum(X, vanishing_map) =
+                                              addRing(setSum(X, f), setSum(X, paired_map))
+                                            [by apply_at(X, f, paired_map, vanishing_map)
+                                              the-combining-law]
+                                          @the-reindexed-sum |
+                                            setSum(difference(A, X), f) = setSum(X, paired_map)
+                                            [using tautology the-reindexing-at-X X-is-finite
+                                              the-pairing-bijects discharge-paired-point]
+                                          @the-zero-law |
+                                            forall B: Set; forall g: RingMap;
+                                              isFinite(B) ->
+                                              (forall b: Element;
+                                                 member(b, B) -> valueAt(g, b) = ZERO_RING) ->
+                                              setSum(B, g) = ZERO_RING
+                                            [by cite aRingSumOfZeroValuesIsZero]
+                                          @the-zero-law-at-X |
+                                            isFinite(X) ->
+                                            (forall b: Element;
+                                               member(b, X) -> valueAt(vanishing_map, b) = ZERO_RING) ->
+                                            setSum(X, vanishing_map) = ZERO_RING
+                                            [by apply_at(X, vanishing_map) the-zero-law]
+                                          @the-sum-over-the-union |
+                                            setSum(union(X, difference(A, X)), f) =
+                                              addRing(setSum(X, f), setSum(difference(A, X), f))
+                                            [using tautology the-sum-over-the-union-at-X X-is-finite
+                                              the-rest-is-finite the-intersection-is-empty]
+                                          @the-sum-over-A-is-the-two-sums |
+                                            setSum(A, f) =
+                                              addRing(setSum(X, f), setSum(difference(A, X), f))
+                                            [by rewrite the-union-is-A the-sum-over-the-union]
+                                          @the-sum-over-X-is-the-vanishing-sum |
+                                            setSum(X, vanishing_map) =
+                                              addRing(setSum(X, f), setSum(X, paired_map))
+                                            [using tautology the-combining-at-X X-is-finite
+                                              discharge-vanishing-point]
+                                          @the-sum-over-A-is-the-sum-over-X-twice |
+                                            setSum(A, f) = addRing(setSum(X, f), setSum(X, paired_map))
+                                            [by rewrite the-reindexed-sum
+                                              the-sum-over-A-is-the-two-sums]
+                                          @the-vanishing-sum-is-zero |
+                                            setSum(X, vanishing_map) = ZERO_RING
+                                            [using tautology the-zero-law-at-X X-is-finite
+                                              discharge-zero-point]
+                                          @the-two-sums-over-X-are-zero |
+                                            addRing(setSum(X, f), setSum(X, paired_map)) = ZERO_RING
+                                            [by rewrite the-sum-over-X-is-the-vanishing-sum
+                                              the-vanishing-sum-is-zero]
+                                          @conclusion-the-sum-over-A-is-zero |
+                                            setSum(A, f) = ZERO_RING
+                                            [by rewrite the-two-sums-over-X-are-zero
+                                              the-sum-over-A-is-the-sum-over-X-twice]
+                                        }
+                                      @conclusion-the-sum-over-A-is-zero-at-the-zeros |
+                                        setSum(A, f) = ZERO_RING
+                                        [by unpacked with-the-zeros-vanishing-map]
+                                    }
+                                  @conclusion-the-sum-over-A-is-zero-at-the-partners |
+                                    setSum(A, f) = ZERO_RING
+                                    [by unpacked with-the-partners-paired-map]
+                                }
+                              @the-pairs-cancel-implies-the-sum-is-zero |
+                                (forall a: Element;
+                                   member(a, X) ->
+                                   addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) =
+                                     ZERO_RING) ->
+                                setSum(A, f) = ZERO_RING
+                                [by discharge given-the-pairs-cancel]
+                            }
+                          @the-pairing-bijects-implies-the-sum-is-zero |
+                            bijectsOnto(pairing, X, difference(A, X)) ->
+                            (forall a: Element;
+                               member(a, X) ->
+                               addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+                            setSum(A, f) = ZERO_RING
+                            [by discharge given-the-pairing-bijects]
+                        }
+                      @X-is-inside-A-implies-the-sum-is-zero |
+                        subset(X, A) ->
+                        bijectsOnto(pairing, X, difference(A, X)) ->
+                        (forall a: Element;
+                           member(a, X) ->
+                           addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+                        setSum(A, f) = ZERO_RING
+                        [by discharge given-X-is-inside-A]
+                    }
+                  @A-is-finite-implies-the-sum-is-zero |
+                    isFinite(A) ->
+                    subset(X, A) ->
+                    bijectsOnto(pairing, X, difference(A, X)) ->
+                    (forall a: Element;
+                       member(a, X) ->
+                       addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+                    setSum(A, f) = ZERO_RING
+                    [by discharge given-A-is-finite]
+                }
+              @discharge-f |
+                forall f: RingMap;
+                  isFinite(A) ->
+                  subset(X, A) ->
+                  bijectsOnto(pairing, X, difference(A, X)) ->
+                  (forall a: Element;
+                     member(a, X) ->
+                     addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+                  setSum(A, f) = ZERO_RING
+                [by generalize generalize-f]
+            }
+          @discharge-pairing |
+            forall pairing: Fn; forall f: RingMap;
+              isFinite(A) ->
+              subset(X, A) ->
+              bijectsOnto(pairing, X, difference(A, X)) ->
+              (forall a: Element;
+                 member(a, X) ->
+                 addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+              setSum(A, f) = ZERO_RING
+            [by generalize generalize-pairing]
+        }
+      @discharge-X |
+        forall X: Set; forall pairing: Fn; forall f: RingMap;
+          isFinite(A) ->
+          subset(X, A) ->
+          bijectsOnto(pairing, X, difference(A, X)) ->
+          (forall a: Element;
+             member(a, X) -> addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+          setSum(A, f) = ZERO_RING
+        [by generalize generalize-X]
+    }
+  @conclusion |
+    forall A: Set; forall X: Set; forall pairing: Fn; forall f: RingMap;
+      isFinite(A) ->
+      subset(X, A) ->
+      bijectsOnto(pairing, X, difference(A, X)) ->
+      (forall a: Element;
+         member(a, X) -> addRing(valueAt(f, a), valueAt(f, apply(pairing, a))) = ZERO_RING) ->
+      setSum(A, f) = ZERO_RING
+    [by generalize generalize-A]
+qed
