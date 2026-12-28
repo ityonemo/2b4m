@@ -1,0 +1,1143 @@
+// std/field/linear-system.b4m — a HOMOGENEOUS LINEAR SYSTEM over a field with more unknowns than
+// equations has a nontrivial solution.
+//
+// The scalars are the field of `std/field.b4m`. A ROW is a sequence of scalars read by index,
+// `entry(r, i)`, with the pointwise sum, negation and scaling; the rows are a vector space over
+// the field (`RowIsAVector`), so every theorem of the vector-space theory transfers to
+// them. A system of n equations in m unknowns is given by its m COLUMNS, rows whose entries from
+// the n-th on are zero: the i-th entry of the j-th column is the coefficient of the j-th unknown in
+// the i-th equation. The n unit rows span every such column, so more than n columns are
+// dependent, which is the solution: coefficients x_j, not all zero, whose combination of the
+// columns is the zero row (`aHomogeneousSystemWithMoreUnknownsHasANontrivialSolution`).
+//
+// WHAT THIS FILE ASSUMES. The rows are constrained by their entries: two rows with the same
+// entries are equal, and the sum, negation and scaling act on the entries. The coefficient and
+// column listings are the two listing sorts of `std/field/extension/degree.b4m` (a coefficient
+// sequence is its entries, a specification choosing one coefficient per index is realized, a
+// single row is a listing, two listings concatenate), and the unit rows, one listing whose i-th
+// row has entry 1 at i and 0 elsewhere, exist.
+//
+// WHAT THIS FILE PROVIDES. The vector-space laws of the rows, the combinations of a row listing
+// and the dimension theory over them, and the solution theorem above.
+
+theory field <<< "std/field.b4m"
+theory ring <<< "std/ring.b4m"
+theory module <<< "std/ring/module.b4m"
+theory vector <<< "std/field/vector.b4m"
+theory dimension <<< "std/field/vector/dimension.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper prevNat = peano.prev
+oper addNat = peano.add
+
+pred lessThanNat = peano.lessThan
+
+fact notLessThanZeroNat = peano.notLessThanZero
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact lessThanSuccSplitNat = peano.lessThanSuccSplit
+fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
+
+sort Field = field.Field
+
+const ZERO_FIELD = field.ZERO
+const ONE_FIELD = field.ONE
+
+oper addField = field.add
+oper mulField = field.mul
+oper negField = field.neg
+
+fact addFieldIsAssociative = field.addIsAssociative
+fact addFieldIsCommutative = field.addIsCommutative
+fact addFieldZeroLeft = field.addZeroLeft
+fact addFieldNegLeft = field.addNegLeft
+fact addFieldZeroRight = ring.addZeroRight
+fact mulFieldIsAssociative = field.mulIsAssociative
+fact mulFieldOneLeft = field.mulOneLeft
+fact mulFieldOneRight = ring.mulOneRight
+fact mulFieldZeroRight = ring.mulZeroRight
+fact mulFieldDistributesOverAddLeft = field.mulDistributesOverAddLeft
+fact mulFieldDistributesOverAddRight = field.mulDistributesOverAddRight
+
+// -- the rows ---------------------------------------------------------------------------------
+
+sort Row
+sort RowSeq
+sort ScalarSeq
+
+const ZERO: Row
+
+oper add(u: Row, v: Row) => Row
+oper neg(v: Row) => Row
+oper scale(a: Field, v: Row) => Row
+oper sub(u: Row, v: Row) => Row = add(u, neg(v))
+oper entry(v: Row, i: Nat) => Field
+oper atScalarSeq(coefficients: ScalarSeq, i: Nat) => Field
+oper atRowSeq(s: RowSeq, i: Nat) => Row
+
+// Two rows with the same entries are equal.
+axiom rowExtensionality: forall u, v: Row; (forall i: Nat; entry(u, i) = entry(v, i)) -> u = v
+
+axiom entryOfZero: forall i: Nat; entry(ZERO, i) = ZERO_FIELD
+
+axiom entryOfAdd:
+  forall u, v: Row; forall i: Nat; entry(add(u, v), i) = addField(entry(u, i), entry(v, i))
+
+axiom entryOfNeg: forall v: Row; forall i: Nat; entry(neg(v), i) = negField(entry(v, i))
+
+axiom entryOfScale:
+  forall a: Field; forall v: Row; forall i: Nat; entry(scale(a, v), i) = mulField(a, entry(v, i))
+
+// The combination of the first k entries of a listing of rows.
+// The index k is the last argument and the recursion runs on it, because the module theory's
+// `combination`, which `RowIsAVector` maps this onto arm for arm, is declared so. It is not a
+// Left/Right pair of laws of a symmetric operation.
+
+oper combination(coefficients: ScalarSeq, s: RowSeq, k: Nat) => Row:
+  combination(coefficients, s, ZERO_NAT) = ZERO;
+  combination(coefficients, s, k) =
+      add(combination(coefficients, s, prevNat(k)),
+        scale(atScalarSeq(coefficients, prevNat(k)), atRowSeq(s, prevNat(k))))
+    when k != ZERO_NAT.
+  termination(peano): _, {combinationIsGrounded, combinationGrounded}
+
+pred inSpan(v: Row, s: RowSeq, k: Nat) iff
+  exists coefficients: ScalarSeq; v = combination(coefficients, s, k)
+pred linearlyIndependent(s: RowSeq, k: Nat) iff
+  forall coefficients: ScalarSeq;
+    combination(coefficients, s, k) = ZERO ->
+    (forall i: Nat; lessThanNat(i, k) -> atScalarSeq(coefficients, i) = ZERO_FIELD)
+pred spans(s: RowSeq, k: Nat) iff forall v: Row; inSpan(v, s, k)
+pred isABasis(s: RowSeq, k: Nat) iff linearlyIndependent(s, k) and spans(s, k)
+
+// A listing is dependent at k when some combination of its first k entries vanishes with a
+// nonzero coefficient.
+
+pred linearlyDependent(s: RowSeq, k: Nat) iff
+  exists coefficients: ScalarSeq;
+    combination(coefficients, s, k) = ZERO and
+    (exists i: Nat; lessThanNat(i, k) and atScalarSeq(coefficients, i) != ZERO_FIELD)
+
+// The rows have dimension n when they have a basis of n rows.
+
+pred hasDimension(n: Nat) iff exists s: RowSeq; isABasis(s, n)
+
+// The unit rows: the i-th has entry 1 at i and entry 0 elsewhere.
+
+pred isTheUnitRows(unit_rows: RowSeq) iff
+  forall i, j: Nat;
+    (j = i -> entry(atRowSeq(unit_rows, i), j) = ONE_FIELD) and
+    (j != i -> entry(atRowSeq(unit_rows, i), j) = ZERO_FIELD)
+
+// -- building listings ------------------------------------------------------------------------
+
+// A coefficient sequence is its entries.
+axiom scalarSeqExtensionality:
+  forall coefficients, rival: ScalarSeq;
+    (forall i: Nat; atScalarSeq(coefficients, i) = atScalarSeq(rival, i)) -> coefficients = rival
+
+// A specification picking exactly one coefficient per index is realized by a sequence.
+axiom scalarSeqFromSpec(spec(Nat, Field)):
+  (forall i: Nat; exists a: Field; spec(i, a) and (forall a2: Field; spec(i, a2) -> a = a2)) ->
+  (exists coefficients: ScalarSeq; forall i: Nat; spec(i, atScalarSeq(coefficients, i)))
+
+// A one-entry listing.
+axiom rowSeqSingleton: forall v: Row; exists s: RowSeq; atRowSeq(s, ZERO_NAT) = v
+
+// The first j entries of s, then the first k entries of t.
+axiom rowSeqConcat:
+  forall s, t: RowSeq; forall j, k: Nat; exists joined: RowSeq;
+    (forall i: Nat; lessThanNat(i, j) -> atRowSeq(joined, i) = atRowSeq(s, i)) and
+    (forall i: Nat; lessThanNat(i, k) -> atRowSeq(joined, addNat(j, i)) = atRowSeq(t, i))
+
+// The unit rows exist.
+axiom unitRowsExist: exists unit_rows: RowSeq; isTheUnitRows(unit_rows)
+
+// What this file proves:
+
+intheory aHomogeneousSystemWithMoreUnknownsHasANontrivialSolution
+
+lemma combinationIsGrounded:
+  forall coefficients: ScalarSeq; forall s: RowSeq; forall k: Nat;
+    k != ZERO_NAT -> combinationGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      combinationGrounded(k) iff (combinationGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition combinationGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => combinationGrounded(index))) the-generated-clause]
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @generalize-s |
+        fix s: RowSeq {
+          @conclusion-grounded-at-every-k |
+            forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+            [using tautology grounded]
+        }
+      @discharge-s |
+        forall s: RowSeq; forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall s: RowSeq; forall k: Nat;
+      k != ZERO_NAT -> combinationGrounded(k)
+    [by generalize generalize-coefficients]
+qed
+
+// -- the rows are a vector space ----------------------------------------------------------------
+lemma addIsAssociative: forall u, v, w: Row; add(add(u, v), w) = add(u, add(v, w))
+proof
+  @generalize-u |
+    fix u: Row {
+      @generalize-v |
+        fix v: Row {
+          @generalize-w |
+            fix w: Row {
+              @every-entry-agrees |
+                forall i: Nat; entry(add(add(u, v), w), i) = entry(add(u, add(v, w)), i)
+                [using simplify_quantified entryOfAdd addFieldIsAssociative]
+              @conclusion-the-sums-agree |
+                add(add(u, v), w) = add(u, add(v, w))
+                [using specialize rowExtensionality(add(add(u, v), w), add(u, add(v, w)))
+                  every-entry-agrees]
+            }
+          @discharge-w |
+            forall w: Row; add(add(u, v), w) = add(u, add(v, w))
+            [by generalize generalize-w]
+        }
+      @discharge-v |
+        forall v, w: Row; add(add(u, v), w) = add(u, add(v, w))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v, w: Row; add(add(u, v), w) = add(u, add(v, w))
+    [by generalize generalize-u]
+qed
+
+lemma addZeroLeft: forall v: Row; add(ZERO, v) = v
+proof
+  @generalize-v |
+    fix v: Row {
+      @every-entry-agrees |
+        forall i: Nat; entry(add(ZERO, v), i) = entry(v, i)
+        [using simplify_quantified entryOfAdd entryOfZero addFieldZeroLeft]
+      @conclusion-the-sum-is-v |
+        add(ZERO, v) = v
+        [using specialize rowExtensionality(add(ZERO, v), v) every-entry-agrees]
+    }
+  @conclusion |
+    forall v: Row; add(ZERO, v) = v
+    [by generalize generalize-v]
+qed
+
+lemma addNegLeft: forall v: Row; add(neg(v), v) = ZERO
+proof
+  @generalize-v |
+    fix v: Row {
+      @every-entry-agrees |
+        forall i: Nat; entry(add(neg(v), v), i) = entry(ZERO, i)
+        [using simplify_quantified entryOfAdd entryOfNeg entryOfZero addFieldNegLeft]
+      @conclusion-the-sum-is-zero |
+        add(neg(v), v) = ZERO
+        [using specialize rowExtensionality(add(neg(v), v), ZERO) every-entry-agrees]
+    }
+  @conclusion |
+    forall v: Row; add(neg(v), v) = ZERO
+    [by generalize generalize-v]
+qed
+
+lemma addIsCommutative: forall u, v: Row; add(u, v) = add(v, u)
+proof
+  @generalize-u |
+    fix u: Row {
+      @generalize-v |
+        fix v: Row {
+          @generalize-i |
+            fix i: Nat {
+              @the-entry-of-the-first-sum |
+                entry(add(u, v), i) = addField(entry(u, i), entry(v, i))
+                [using specialize entryOfAdd(u, v, i)]
+              @the-entry-of-the-second-sum |
+                entry(add(v, u), i) = addField(entry(v, i), entry(u, i))
+                [using specialize entryOfAdd(v, u, i)]
+              @the-entries-swap |
+                addField(entry(u, i), entry(v, i)) = addField(entry(v, i), entry(u, i))
+                [using specialize addFieldIsCommutative(entry(u, i), entry(v, i))]
+              @the-second-entry-flipped |
+                addField(entry(v, i), entry(u, i)) = entry(add(v, u), i)
+                [by symmetry the-entry-of-the-second-sum]
+              @conclusion-the-entries-agree |
+                entry(add(u, v), i) = entry(add(v, u), i)
+                [using chain the-entry-of-the-first-sum the-entries-swap the-second-entry-flipped]
+            }
+          @discharge-i |
+            forall i: Nat; entry(add(u, v), i) = entry(add(v, u), i)
+            [by generalize generalize-i]
+          @conclusion-the-sums-agree |
+            add(u, v) = add(v, u)
+            [using specialize rowExtensionality(add(u, v), add(v, u)) discharge-i]
+        }
+      @discharge-v |
+        forall v: Row; add(u, v) = add(v, u)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Row; add(u, v) = add(v, u)
+    [by generalize generalize-u]
+qed
+
+lemma scaleByOne: forall v: Row; scale(ONE_FIELD, v) = v
+proof
+  @generalize-v |
+    fix v: Row {
+      @every-entry-agrees |
+        forall i: Nat; entry(scale(ONE_FIELD, v), i) = entry(v, i)
+        [using simplify_quantified entryOfScale mulFieldOneLeft]
+      @conclusion-the-scaling-is-v |
+        scale(ONE_FIELD, v) = v
+        [using specialize rowExtensionality(scale(ONE_FIELD, v), v) every-entry-agrees]
+    }
+  @conclusion |
+    forall v: Row; scale(ONE_FIELD, v) = v
+    [by generalize generalize-v]
+qed
+
+lemma scaleByAProduct:
+  forall a, b: Field; forall v: Row; scale(mulField(a, b), v) = scale(a, scale(b, v))
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-b |
+        fix b: Field {
+          @generalize-v |
+            fix v: Row {
+              @every-entry-agrees |
+                forall i: Nat; entry(scale(mulField(a, b), v), i) = entry(scale(a, scale(b, v)), i)
+                [using simplify_quantified entryOfScale mulFieldIsAssociative]
+              @conclusion-the-scalings-agree |
+                scale(mulField(a, b), v) = scale(a, scale(b, v))
+                [using specialize rowExtensionality(scale(mulField(a, b), v), scale(a, scale(b, v)))
+                  every-entry-agrees]
+            }
+          @discharge-v |
+            forall v: Row; scale(mulField(a, b), v) = scale(a, scale(b, v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: Field; forall v: Row; scale(mulField(a, b), v) = scale(a, scale(b, v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Field; forall v: Row; scale(mulField(a, b), v) = scale(a, scale(b, v))
+    [by generalize generalize-a]
+qed
+
+lemma scaleDistributesOverAdd:
+  forall a: Field; forall u, v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-u |
+        fix u: Row {
+          @generalize-v |
+            fix v: Row {
+              @every-entry-agrees |
+                forall i: Nat;
+                  entry(scale(a, add(u, v)), i) = entry(add(scale(a, u), scale(a, v)), i)
+                [using simplify_quantified entryOfScale entryOfAdd mulFieldDistributesOverAddLeft]
+              @conclusion-the-scalings-agree |
+                scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+                [using specialize rowExtensionality(scale(a, add(u, v)),
+                  add(scale(a, u), scale(a, v))) every-entry-agrees]
+            }
+          @discharge-v |
+            forall v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall a: Field; forall u, v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+    [by generalize generalize-a]
+qed
+
+lemma aSumOfScalarsDistributes:
+  forall a, b: Field; forall v: Row; scale(addField(a, b), v) = add(scale(a, v), scale(b, v))
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-b |
+        fix b: Field {
+          @generalize-v |
+            fix v: Row {
+              @every-entry-agrees |
+                forall i: Nat;
+                  entry(scale(addField(a, b), v), i) = entry(add(scale(a, v), scale(b, v)), i)
+                [using simplify_quantified entryOfScale entryOfAdd mulFieldDistributesOverAddRight]
+              @conclusion-the-scalings-agree |
+                scale(addField(a, b), v) = add(scale(a, v), scale(b, v))
+                [using specialize rowExtensionality(scale(addField(a, b), v),
+                  add(scale(a, v), scale(b, v))) every-entry-agrees]
+            }
+          @discharge-v |
+            forall v: Row; scale(addField(a, b), v) = add(scale(a, v), scale(b, v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: Field; forall v: Row; scale(addField(a, b), v) = add(scale(a, v), scale(b, v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Field; forall v: Row; scale(addField(a, b), v) = add(scale(a, v), scale(b, v))
+    [by generalize generalize-a]
+qed
+
+model RowIsAVector {
+  module.Module: Row
+  module.ZERO: ZERO
+  module.add: add
+  module.neg: neg
+  module.scale: scale
+  module.sub <- sub
+  module.ScalarSeq: ScalarSeq
+  module.ModuleSeq: RowSeq
+  module.atScalarSeq: atScalarSeq
+  module.atModuleSeq: atRowSeq
+  module.combination <- combination
+  module.inSpan <- inSpan
+  module.addIsAssociative <- addIsAssociative
+  module.addZeroLeft <- addZeroLeft
+  module.addNegLeft <- addNegLeft
+  module.addIsCommutative <- addIsCommutative
+  module.scaleByOne <- scaleByOne
+  module.scaleByAProduct <- scaleByAProduct
+  module.scaleDistributesOverAdd <- scaleDistributesOverAdd
+  module.aSumOfScalarsDistributes <- aSumOfScalarsDistributes
+  module.scalarSeqExtensionality <- scalarSeqExtensionality
+  module.scalarSeqFromSpec <- scalarSeqFromSpec
+  vector.linearlyIndependent <- linearlyIndependent
+  vector.spans <- spans
+  vector.isABasis <- isABasis
+  dimension.linearlyDependent <- linearlyDependent
+  dimension.hasDimension <- hasDimension
+  dimension.vectorSeqSingleton <- rowSeqSingleton
+  dimension.vectorSeqConcat <- rowSeqConcat
+}
+
+// More than m rows in the span of the first m entries of s are dependent.
+lemma moreRowsThanASpanHaveADependence:
+  forall s: RowSeq; forall m, n: Nat; forall t: RowSeq;
+    lessThanNat(m, n) ->
+    (forall j: Nat; lessThanNat(j, n) -> inSpan(atRowSeq(t, j), s, m)) ->
+    linearlyDependent(t, n)
+proof
+  @conclusion |
+    forall s: RowSeq; forall m, n: Nat; forall t: RowSeq;
+      lessThanNat(m, n) ->
+      (forall j: Nat; lessThanNat(j, n) -> inSpan(atRowSeq(t, j), s, m)) ->
+      linearlyDependent(t, n)
+    [using model(RowIsAVector) dimension.moreVectorsThanASpanHasAreLinearlyDependent]
+qed
+
+// The combination of no entries is zero.
+lemma combinationOfNothingIsZero:
+  forall coefficients: ScalarSeq; forall s: RowSeq; combination(coefficients, s, ZERO_NAT) = ZERO
+proof
+  @conclusion |
+    forall coefficients: ScalarSeq; forall s: RowSeq; combination(coefficients, s, ZERO_NAT) = ZERO
+    [using model(RowIsAVector) module.combinationOfNothingIsZero]
+qed
+
+// The combination of k + 1 entries adds the last scaled entry to the combination of k entries.
+lemma combinationAtASuccessor:
+  forall coefficients: ScalarSeq; forall s: RowSeq; forall k: Nat;
+    combination(coefficients, s, succNat(k)) =
+      add(combination(coefficients, s, k), scale(atScalarSeq(coefficients, k), atRowSeq(s, k)))
+proof
+  @conclusion |
+    forall coefficients: ScalarSeq; forall s: RowSeq; forall k: Nat;
+      combination(coefficients, s, succNat(k)) =
+        add(combination(coefficients, s, k), scale(atScalarSeq(coefficients, k), atRowSeq(s, k)))
+    [using model(RowIsAVector) module.combinationAtASuccessor]
+qed
+
+// A coefficient sequence with any prescribed entries exists.
+lemma coefficientsWithPrescribedEntriesExist(prescribed(Nat) => Field):
+  exists coefficients: ScalarSeq; forall i: Nat; atScalarSeq(coefficients, i) = prescribed(i)
+proof
+  @conclusion |
+    exists coefficients: ScalarSeq; forall i: Nat; atScalarSeq(coefficients, i) = prescribed(i)
+    [using model(RowIsAVector) module.coefficientsWithPrescribedEntriesExist(
+        (fun i: Nat => prescribed(i)))]
+qed
+
+// By induction on k. Adding the k-th unit row scaled by c_k changes only entry k: below k the
+// entries are the coefficients, and from k on they are zero.
+lemma theEntriesOfACombinationOfUnitRowsAreTheCoefficientsThenZero:
+  forall coefficients: ScalarSeq; forall unit_rows: RowSeq;
+    isTheUnitRows(unit_rows) ->
+    forall k: Nat; forall i: Nat;
+      (lessThanNat(i, k) ->
+       entry(combination(coefficients, unit_rows, k), i) = atScalarSeq(coefficients, i)) and
+      (lessThanNat(i, k) or entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+proof
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @generalize-unit-rows |
+        fix unit_rows: RowSeq {
+          @given-unit-rows |
+            assume isTheUnitRows(unit_rows) {
+              @the-unit-rows |
+                isTheUnitRows(unit_rows)
+                [by hypothesis given-unit-rows]
+              @unit-rows-definition |
+                isTheUnitRows(unit_rows) iff
+                (forall i, j: Nat;
+                   (j = i -> entry(atRowSeq(unit_rows, i), j) = ONE_FIELD) and
+                   (j != i -> entry(atRowSeq(unit_rows, i), j) = ZERO_FIELD))
+                [using specialize definition(isTheUnitRows)(unit_rows)]
+              @unit-rows-entries |
+                forall i, j: Nat;
+                  (j = i -> entry(atRowSeq(unit_rows, i), j) = ONE_FIELD) and
+                  (j != i -> entry(atRowSeq(unit_rows, i), j) = ZERO_FIELD)
+                [using tautology unit-rows-definition the-unit-rows]
+              @base-case-proof |
+                fix base_index: Nat {
+                  @nothing-is-below-zero |
+                    not lessThanNat(base_index, ZERO_NAT)
+                    [using specialize notLessThanZeroNat(base_index)]
+                  @the-empty-combination-is-zero |
+                    combination(coefficients, unit_rows, ZERO_NAT) = ZERO
+                    [using specialize combinationOfNothingIsZero(coefficients, unit_rows)]
+                  @the-empty-combination-has-zero-entries |
+                    entry(combination(coefficients, unit_rows, ZERO_NAT), base_index) = ZERO_FIELD
+                    [using simplify the-empty-combination-is-zero entryOfZero]
+                  @conclusion-the-base-entries |
+                    (lessThanNat(base_index, ZERO_NAT) ->
+                     entry(combination(coefficients, unit_rows, ZERO_NAT), base_index) =
+                       atScalarSeq(coefficients, base_index)) and
+                    (lessThanNat(base_index, ZERO_NAT) or
+                     entry(combination(coefficients, unit_rows, ZERO_NAT), base_index) = ZERO_FIELD)
+                    [using tautology nothing-is-below-zero the-empty-combination-has-zero-entries]
+                }
+              @base-case |
+                forall i: Nat;
+                  (lessThanNat(i, ZERO_NAT) ->
+                   entry(combination(coefficients, unit_rows, ZERO_NAT), i) =
+                     atScalarSeq(coefficients, i)) and
+                  (lessThanNat(i, ZERO_NAT) or
+                   entry(combination(coefficients, unit_rows, ZERO_NAT), i) = ZERO_FIELD)
+                [by generalize base-case-proof]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume forall i: Nat;
+                        (lessThanNat(i, k) ->
+                         entry(combination(coefficients, unit_rows, k), i) =
+                           atScalarSeq(coefficients, i)) and
+                        (lessThanNat(i, k) or
+                         entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD) {
+                      @inductive-hypothesis |
+                        forall i: Nat;
+                          (lessThanNat(i, k) ->
+                           entry(combination(coefficients, unit_rows, k), i) =
+                             atScalarSeq(coefficients, i)) and
+                          (lessThanNat(i, k) or
+                           entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+                        [by hypothesis given-inductive-hypothesis]
+                      @generalize-i |
+                        fix i: Nat {
+                          @the-combination-gains-a-term |
+                            combination(coefficients, unit_rows, succNat(k)) =
+                              add(combination(coefficients, unit_rows, k),
+                                scale(atScalarSeq(coefficients, k), atRowSeq(unit_rows, k)))
+                            [using specialize combinationAtASuccessor(coefficients, unit_rows, k)]
+                          @the-entry-gains-a-term |
+                            entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                              addField(entry(combination(coefficients, unit_rows, k), i),
+                                mulField(atScalarSeq(coefficients, k),
+                                  entry(atRowSeq(unit_rows, k), i)))
+                            [using simplify the-combination-gains-a-term entryOfAdd entryOfScale]
+                          @the-hypothesis-at-i |
+                            (lessThanNat(i, k) ->
+                             entry(combination(coefficients, unit_rows, k), i) =
+                               atScalarSeq(coefficients, i)) and
+                            (lessThanNat(i, k) or
+                             entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+                            [using specialize inductive-hypothesis(i)]
+                          @the-unit-entry-at-k-and-i |
+                            (i = k -> entry(atRowSeq(unit_rows, k), i) = ONE_FIELD) and
+                            (i != k -> entry(atRowSeq(unit_rows, k), i) = ZERO_FIELD)
+                            [using specialize unit-rows-entries(k, i)]
+                          @i-is-below-k-or-at-k-or-above |
+                            lessThanNat(i, k) or i = k or ((not lessThanNat(i, k)) and i != k)
+                            [using tautology]
+                          @conclusion-the-entries-at-the-successor-at-i |
+                            (lessThanNat(i, succNat(k)) ->
+                             entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                               atScalarSeq(coefficients, i)) and
+                            (lessThanNat(i, succNat(k)) or
+                             entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                               ZERO_FIELD)
+                            case i-is-below-k-or-at-k-or-above {
+                              @when-i-is-below-k |
+                                assume lessThanNat(i, k) {
+                                  @i-is-below-k |
+                                    lessThanNat(i, k)
+                                    [by hypothesis when-i-is-below-k]
+                                  @k-is-not-below-k |
+                                    not lessThanNat(k, k)
+                                    [using specialize lessThanIrreflexiveNat(k)]
+                                  @given-i-is-k |
+                                    assume i = k {
+                                      @i-is-k-here |
+                                        i = k
+                                        [by hypothesis given-i-is-k]
+                                      @conclusion-k-is-below-k |
+                                        lessThanNat(k, k)
+                                        [by rewrite i-is-k-here i-is-below-k]
+                                    }
+                                  @i-is-not-k |
+                                    i != k
+                                    [by contradiction given-i-is-k conclusion-k-is-below-k
+                                      k-is-not-below-k]
+                                  @i-is-below-the-successor |
+                                    lessThanNat(i, succNat(k))
+                                    [using specialize lessThanSuccRightNat(i, k) i-is-below-k]
+                                  @the-combination-entry-is-the-coefficient |
+                                    entry(combination(coefficients, unit_rows, k), i) =
+                                      atScalarSeq(coefficients, i)
+                                    [using tautology the-hypothesis-at-i i-is-below-k]
+                                  @the-unit-entry-is-zero |
+                                    entry(atRowSeq(unit_rows, k), i) = ZERO_FIELD
+                                    [using tautology the-unit-entry-at-k-and-i i-is-not-k]
+                                  @the-entry-is-the-coefficient |
+                                    entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                      atScalarSeq(coefficients, i)
+                                    [using simplify the-entry-gains-a-term
+                                      the-combination-entry-is-the-coefficient
+                                      the-unit-entry-is-zero mulFieldZeroRight addFieldZeroRight]
+                                  @conclusion-the-entries-below-the-successor |
+                                    (lessThanNat(i, succNat(k)) ->
+                                     entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                       atScalarSeq(coefficients, i)) and
+                                    (lessThanNat(i, succNat(k)) or
+                                     entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                       ZERO_FIELD)
+                                    [using tautology the-entry-is-the-coefficient
+                                      i-is-below-the-successor]
+                                }
+                              @when-i-is-k |
+                                assume i = k {
+                                  @i-is-k |
+                                    i = k
+                                    [by hypothesis when-i-is-k]
+                                  @k-is-not-below-k |
+                                    not lessThanNat(k, k)
+                                    [using specialize lessThanIrreflexiveNat(k)]
+                                  @i-is-not-below-k |
+                                    not lessThanNat(i, k)
+                                    [by rewrite i-is-k k-is-not-below-k]
+                                  @k-is-below-the-successor |
+                                    lessThanNat(k, succNat(k))
+                                    [using specialize lessThanSelfNat(k)]
+                                  @i-is-below-the-successor |
+                                    lessThanNat(i, succNat(k))
+                                    [by rewrite i-is-k k-is-below-the-successor]
+                                  @the-combination-entry-is-zero |
+                                    entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD
+                                    [using tautology the-hypothesis-at-i i-is-not-below-k]
+                                  @the-unit-entry-is-one |
+                                    entry(atRowSeq(unit_rows, k), i) = ONE_FIELD
+                                    [using tautology the-unit-entry-at-k-and-i i-is-k]
+                                  @the-entry-is-the-coefficient-at-k |
+                                    entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                      atScalarSeq(coefficients, k)
+                                    [using simplify the-entry-gains-a-term
+                                      the-combination-entry-is-zero the-unit-entry-is-one
+                                      mulFieldOneRight addFieldZeroLeft]
+                                  @the-coefficient-at-i-is-the-coefficient-at-k |
+                                    atScalarSeq(coefficients, i) = atScalarSeq(coefficients, k)
+                                    [using simplify i-is-k]
+                                  @the-coefficient-at-k-flipped |
+                                    atScalarSeq(coefficients, k) = atScalarSeq(coefficients, i)
+                                    [by symmetry the-coefficient-at-i-is-the-coefficient-at-k]
+                                  @the-entry-is-the-coefficient |
+                                    entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                      atScalarSeq(coefficients, i)
+                                    [using chain the-entry-is-the-coefficient-at-k
+                                      the-coefficient-at-k-flipped]
+                                  @conclusion-the-entries-at-the-successor |
+                                    (lessThanNat(i, succNat(k)) ->
+                                     entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                       atScalarSeq(coefficients, i)) and
+                                    (lessThanNat(i, succNat(k)) or
+                                     entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                       ZERO_FIELD)
+                                    [using tautology the-entry-is-the-coefficient
+                                      i-is-below-the-successor]
+                                }
+                              @when-i-is-above-k |
+                                assume ((not lessThanNat(i, k)) and i != k) {
+                                  @i-is-above-k |
+                                    (not lessThanNat(i, k)) and i != k
+                                    [by hypothesis when-i-is-above-k]
+                                  @i-is-not-below-k |
+                                    not lessThanNat(i, k)
+                                    [by and_lhs i-is-above-k]
+                                  @i-is-not-k |
+                                    i != k
+                                    [by and_rhs i-is-above-k]
+                                  @the-successor-splits |
+                                    lessThanNat(i, succNat(k)) -> (lessThanNat(i, k) or i = k)
+                                    [using specialize lessThanSuccSplitNat(i, k)]
+                                  @i-is-not-below-the-successor |
+                                    not lessThanNat(i, succNat(k))
+                                    [using tautology the-successor-splits i-is-not-below-k
+                                      i-is-not-k]
+                                  @the-combination-entry-is-zero |
+                                    entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD
+                                    [using tautology the-hypothesis-at-i i-is-not-below-k]
+                                  @the-unit-entry-is-zero |
+                                    entry(atRowSeq(unit_rows, k), i) = ZERO_FIELD
+                                    [using tautology the-unit-entry-at-k-and-i i-is-not-k]
+                                  @the-entry-is-zero |
+                                    entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                      ZERO_FIELD
+                                    [using simplify the-entry-gains-a-term
+                                      the-combination-entry-is-zero the-unit-entry-is-zero
+                                      mulFieldZeroRight addFieldZeroRight]
+                                  @conclusion-the-entries-above-the-successor |
+                                    (lessThanNat(i, succNat(k)) ->
+                                     entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                       atScalarSeq(coefficients, i)) and
+                                    (lessThanNat(i, succNat(k)) or
+                                     entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                                       ZERO_FIELD)
+                                    [using tautology the-entry-is-zero i-is-not-below-the-successor]
+                                }
+                            }
+                        }
+                      @discharge-i |
+                        forall i: Nat;
+                          (lessThanNat(i, succNat(k)) ->
+                           entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                             atScalarSeq(coefficients, i)) and
+                          (lessThanNat(i, succNat(k)) or
+                           entry(combination(coefficients, unit_rows, succNat(k)), i) = ZERO_FIELD)
+                        [by generalize generalize-i]
+                    }
+                  @induction-step-at-k |
+                    (forall i: Nat;
+                       (lessThanNat(i, k) ->
+                        entry(combination(coefficients, unit_rows, k), i) =
+                          atScalarSeq(coefficients, i)) and
+                       (lessThanNat(i, k) or
+                        entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)) ->
+                    (forall i: Nat;
+                       (lessThanNat(i, succNat(k)) ->
+                        entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                          atScalarSeq(coefficients, i)) and
+                       (lessThanNat(i, succNat(k)) or
+                        entry(combination(coefficients, unit_rows, succNat(k)), i) = ZERO_FIELD))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (forall i: Nat;
+                     (lessThanNat(i, k) ->
+                      entry(combination(coefficients, unit_rows, k), i) =
+                        atScalarSeq(coefficients, i)) and
+                     (lessThanNat(i, k) or
+                      entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)) ->
+                  (forall i: Nat;
+                     (lessThanNat(i, succNat(k)) ->
+                      entry(combination(coefficients, unit_rows, succNat(k)), i) =
+                        atScalarSeq(coefficients, i)) and
+                     (lessThanNat(i, succNat(k)) or
+                      entry(combination(coefficients, unit_rows, succNat(k)), i) = ZERO_FIELD))
+                [by generalize induction-step]
+              @conclusion-the-entries-at-every-length |
+                forall k: Nat; forall i: Nat;
+                  (lessThanNat(i, k) ->
+                   entry(combination(coefficients, unit_rows, k), i) =
+                     atScalarSeq(coefficients, i)) and
+                  (lessThanNat(i, k) or
+                   entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+                [using instantiation peano.induction(
+                  (fun k: Nat => forall i: Nat;
+                     (lessThanNat(i, k) ->
+                      entry(combination(coefficients, unit_rows, k), i) =
+                        atScalarSeq(coefficients, i)) and
+                     (lessThanNat(i, k) or
+                      entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD))) base-case
+                  induction-step-for-all-k]
+            }
+          @the-unit-rows-implies-the-entries |
+            isTheUnitRows(unit_rows) ->
+            forall k: Nat; forall i: Nat;
+              (lessThanNat(i, k) ->
+               entry(combination(coefficients, unit_rows, k), i) = atScalarSeq(coefficients, i)) and
+              (lessThanNat(i, k) or entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+            [by discharge given-unit-rows]
+        }
+      @discharge-unit-rows |
+        forall unit_rows: RowSeq;
+          isTheUnitRows(unit_rows) ->
+          forall k: Nat; forall i: Nat;
+            (lessThanNat(i, k) ->
+             entry(combination(coefficients, unit_rows, k), i) = atScalarSeq(coefficients, i)) and
+            (lessThanNat(i, k) or entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+        [by generalize generalize-unit-rows]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall unit_rows: RowSeq;
+      isTheUnitRows(unit_rows) ->
+      forall k: Nat; forall i: Nat;
+        (lessThanNat(i, k) ->
+         entry(combination(coefficients, unit_rows, k), i) = atScalarSeq(coefficients, i)) and
+        (lessThanNat(i, k) or entry(combination(coefficients, unit_rows, k), i) = ZERO_FIELD)
+    [by generalize generalize-coefficients]
+qed
+
+// The n unit rows span every column that vanishes from entry n on, so m > n columns are
+// dependent by the dimension theory; the dependence is a solution, and each entry of the zero
+// row is an equation.
+theorem aHomogeneousSystemWithMoreUnknownsHasANontrivialSolution:
+  forall columns: RowSeq; forall n, m: Nat;
+    lessThanNat(n, m) ->
+    (forall j: Nat;
+       lessThanNat(j, m) ->
+       forall i: Nat; (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)) ->
+    exists solution: ScalarSeq;
+      (exists j: Nat; lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+      (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+proof
+  @generalize-columns |
+    fix columns: RowSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-n-is-below-m |
+                assume lessThanNat(n, m) {
+                  @n-is-below-m |
+                    lessThanNat(n, m)
+                    [by hypothesis given-n-is-below-m]
+                  @given-the-columns-vanish-from-entry-n |
+                    assume forall j: Nat;
+                        lessThanNat(j, m) ->
+                        forall i: Nat;
+                          (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD) {
+                      @the-columns-vanish-from-entry-n |
+                        forall j: Nat;
+                          lessThanNat(j, m) ->
+                          forall i: Nat;
+                            (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)
+                        [by hypothesis given-the-columns-vanish-from-entry-n]
+                      @unit-rows-exists |
+                        exists unit_rows: RowSeq; isTheUnitRows(unit_rows)
+                        [by cite unitRowsExist]
+                      @with-witness-unit-rows |
+                        unpack unit_rows: RowSeq from unit-rows-exists {
+                          @the-unit-rows |
+                            isTheUnitRows(unit_rows)
+                            [by hypothesis with-witness-unit-rows]
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-j-is-below-m |
+                                assume lessThanNat(j, m) {
+                                  @j-is-below-m |
+                                    lessThanNat(j, m)
+                                    [by hypothesis given-j-is-below-m]
+                                  @the-column-vanishes-from-entry-n |
+                                    forall i: Nat;
+                                      (lessThanNat(i, n) or
+                                       entry(atRowSeq(columns, j), i) = ZERO_FIELD)
+                                    [using specialize the-columns-vanish-from-entry-n(j)
+                                      j-is-below-m]
+                                  @coefficients-exists |
+                                    exists coefficients: ScalarSeq; forall i: Nat;
+                                      atScalarSeq(coefficients, i) = entry(atRowSeq(columns, j), i)
+                                    [using instantiation coefficientsWithPrescribedEntriesExist(
+                                      (fun i: Nat => entry(atRowSeq(columns, j), i)))]
+                                  @with-witness-coefficients |
+                                    unpack coefficients: ScalarSeq from coefficients-exists {
+                                      @the-coefficients-are-the-entries |
+                                        forall i: Nat;
+                                          atScalarSeq(coefficients, i) =
+                                            entry(atRowSeq(columns, j), i)
+                                        [by hypothesis with-witness-coefficients]
+                                      @the-entries-of-the-unit-combination |
+                                        forall k: Nat; forall i: Nat;
+                                          (lessThanNat(i, k) ->
+                                           entry(combination(coefficients, unit_rows, k), i) =
+                                             atScalarSeq(coefficients, i)) and
+                                          (lessThanNat(i, k) or
+                                           entry(combination(coefficients, unit_rows, k), i) =
+                                             ZERO_FIELD)
+                                        [using specialize theEntriesOfACombinationOfUnitRowsAreTheCoefficientsThenZero(
+                                          coefficients, unit_rows) the-unit-rows]
+                                      @generalize-i |
+                                        fix i: Nat {
+                                          @the-entries-at-n-and-i |
+                                            (lessThanNat(i, n) ->
+                                             entry(combination(coefficients, unit_rows, n), i) =
+                                               atScalarSeq(coefficients, i)) and
+                                            (lessThanNat(i, n) or
+                                             entry(combination(coefficients, unit_rows, n), i) =
+                                               ZERO_FIELD)
+                                            [using specialize the-entries-of-the-unit-combination(n, i)]
+                                          @the-column-entry-at-i |
+                                            lessThanNat(i, n) or
+                                            entry(atRowSeq(columns, j), i) = ZERO_FIELD
+                                            [using specialize the-column-vanishes-from-entry-n(i)]
+                                          @the-coefficient-at-i |
+                                            atScalarSeq(coefficients, i) =
+                                              entry(atRowSeq(columns, j), i)
+                                            [using specialize the-coefficients-are-the-entries(i)]
+                                          @when-i-is-below-n |
+                                            assume lessThanNat(i, n) {
+                                              @i-is-below-n |
+                                                lessThanNat(i, n)
+                                                [by hypothesis when-i-is-below-n]
+                                              @the-combination-entry-is-the-coefficient |
+                                                entry(combination(coefficients, unit_rows, n), i) =
+                                                  atScalarSeq(coefficients, i)
+                                                [using tautology the-entries-at-n-and-i i-is-below-n]
+                                              @conclusion-the-entries-agree-below-n |
+                                                entry(combination(coefficients, unit_rows, n), i) =
+                                                  entry(atRowSeq(columns, j), i)
+                                                [by rewrite the-coefficient-at-i
+                                                  the-combination-entry-is-the-coefficient]
+                                            }
+                                          @when-i-is-not-below-n |
+                                            assume (not lessThanNat(i, n)) {
+                                              @i-is-not-below-n |
+                                                not lessThanNat(i, n)
+                                                [by hypothesis when-i-is-not-below-n]
+                                              @the-combination-entry-is-zero |
+                                                entry(combination(coefficients, unit_rows, n), i) =
+                                                  ZERO_FIELD
+                                                [using tautology the-entries-at-n-and-i i-is-not-below-n]
+                                              @the-column-entry-is-zero |
+                                                entry(atRowSeq(columns, j), i) = ZERO_FIELD
+                                                [using tautology the-column-entry-at-i i-is-not-below-n]
+                                              @conclusion-the-entries-agree-from-n-on |
+                                                entry(combination(coefficients, unit_rows, n), i) =
+                                                  entry(atRowSeq(columns, j), i)
+                                                [by rewrite the-column-entry-is-zero
+                                                  the-combination-entry-is-zero]
+                                            }
+                                          @i-is-below-n-or-not |
+                                            lessThanNat(i, n) or (not lessThanNat(i, n))
+                                            [using tautology]
+                                          @conclusion-the-entries-agree |
+                                            entry(combination(coefficients, unit_rows, n), i) =
+                                              entry(atRowSeq(columns, j), i)
+                                            [by common_conclusion i-is-below-n-or-not when-i-is-below-n
+                                              when-i-is-not-below-n]
+                                        }
+                                      @discharge-i |
+                                        forall i: Nat;
+                                          entry(combination(coefficients, unit_rows, n), i) =
+                                            entry(atRowSeq(columns, j), i)
+                                        [by generalize generalize-i]
+                                      @the-column-is-the-combination |
+                                        combination(coefficients, unit_rows, n) =
+                                          atRowSeq(columns, j)
+                                        [using specialize rowExtensionality(
+                                          combination(coefficients, unit_rows, n),
+                                          atRowSeq(columns, j)) discharge-i]
+                                      @the-column-is-the-combination-flipped |
+                                        atRowSeq(columns, j) =
+                                          combination(coefficients, unit_rows, n)
+                                        [by symmetry the-column-is-the-combination]
+                                      @the-column-is-a-combination |
+                                        exists coefficients_of_the_column: ScalarSeq;
+                                          atRowSeq(columns, j) =
+                                            combination(coefficients_of_the_column, unit_rows, n)
+                                        [by witness(coefficients)
+                                          the-column-is-the-combination-flipped]
+                                      @the-span-at-the-column |
+                                        inSpan(atRowSeq(columns, j), unit_rows, n) iff
+                                        (exists coefficients_of_the_column: ScalarSeq;
+                                           atRowSeq(columns, j) =
+                                             combination(coefficients_of_the_column, unit_rows, n))
+                                        [using specialize definition(inSpan)(atRowSeq(columns, j),
+                                          unit_rows, n)]
+                                      @conclusion-the-column-spans-with-these-coefficients |
+                                        inSpan(atRowSeq(columns, j), unit_rows, n)
+                                        [using tautology the-span-at-the-column
+                                          the-column-is-a-combination]
+                                    }
+                                  @conclusion-the-column-is-in-the-span |
+                                    inSpan(atRowSeq(columns, j), unit_rows, n)
+                                    [by unpacked with-witness-coefficients]
+                                }
+                              @j-is-below-m-implies-the-column-is-in-the-span |
+                                lessThanNat(j, m) -> inSpan(atRowSeq(columns, j), unit_rows, n)
+                                [by discharge given-j-is-below-m]
+                            }
+                          @discharge-j |
+                            forall j: Nat;
+                              lessThanNat(j, m) -> inSpan(atRowSeq(columns, j), unit_rows, n)
+                            [by generalize generalize-j]
+                          @the-columns-are-dependent |
+                            linearlyDependent(columns, m)
+                            [using specialize moreRowsThanASpanHaveADependence(unit_rows, n, m,
+                              columns) n-is-below-m discharge-j]
+                          @dependence-unfolds |
+                            linearlyDependent(columns, m) iff
+                            (exists dependence_coefficients: ScalarSeq;
+                               combination(dependence_coefficients, columns, m) = ZERO and
+                               (exists j: Nat;
+                                  lessThanNat(j, m) and
+                                  atScalarSeq(dependence_coefficients, j) != ZERO_FIELD))
+                            [using specialize definition(linearlyDependent)(columns, m)]
+                          @a-dependence-exists |
+                            exists dependence_coefficients: ScalarSeq;
+                              combination(dependence_coefficients, columns, m) = ZERO and
+                              (exists j: Nat;
+                                 lessThanNat(j, m) and
+                                 atScalarSeq(dependence_coefficients, j) != ZERO_FIELD)
+                            [using tautology dependence-unfolds the-columns-are-dependent]
+                          @with-witness-dependence-coefficients |
+                            unpack dependence_coefficients: ScalarSeq from a-dependence-exists {
+                              @the-dependence |
+                                combination(dependence_coefficients, columns, m) = ZERO and
+                                (exists j: Nat;
+                                   lessThanNat(j, m) and
+                                   atScalarSeq(dependence_coefficients, j) != ZERO_FIELD)
+                                [by hypothesis with-witness-dependence-coefficients]
+                              @the-combination-is-zero |
+                                combination(dependence_coefficients, columns, m) = ZERO
+                                [by and_lhs the-dependence]
+                              @a-coefficient-is-nonzero |
+                                exists j: Nat;
+                                  lessThanNat(j, m) and
+                                  atScalarSeq(dependence_coefficients, j) != ZERO_FIELD
+                                [by and_rhs the-dependence]
+                              @generalize-equation-index |
+                                fix equation_index: Nat {
+                                  @the-entry-of-the-zero-row |
+                                    entry(ZERO, equation_index) = ZERO_FIELD
+                                    [using specialize entryOfZero(equation_index)]
+                                  @the-entry-of-the-combination-is-the-entry-of-the-zero-row |
+                                    entry(combination(dependence_coefficients, columns, m),
+                                      equation_index) =
+                                      entry(ZERO, equation_index)
+                                    [using simplify the-combination-is-zero]
+                                  @conclusion-the-entry-of-the-combination-is-zero |
+                                    entry(combination(dependence_coefficients, columns, m),
+                                      equation_index) =
+                                      ZERO_FIELD
+                                    [using chain
+                                      the-entry-of-the-combination-is-the-entry-of-the-zero-row
+                                      the-entry-of-the-zero-row]
+                                }
+                              @discharge-equation-index |
+                                forall equation_index: Nat;
+                                  entry(combination(dependence_coefficients, columns, m),
+                                    equation_index) =
+                                    ZERO_FIELD
+                                [by generalize generalize-equation-index]
+                              @the-dependence-solves-the-system |
+                                (exists j: Nat;
+                                   lessThanNat(j, m) and
+                                   atScalarSeq(dependence_coefficients, j) != ZERO_FIELD) and
+                                (forall i: Nat;
+                                   entry(combination(dependence_coefficients, columns, m), i) =
+                                     ZERO_FIELD)
+                                [by both a-coefficient-is-nonzero discharge-equation-index]
+                              @conclusion-the-dependence-gives-a-solution |
+                                exists solution: ScalarSeq;
+                                  (exists j: Nat;
+                                     lessThanNat(j, m) and
+                                     atScalarSeq(solution, j) != ZERO_FIELD) and
+                                  (forall i: Nat;
+                                     entry(combination(solution, columns, m), i) = ZERO_FIELD)
+                                [by witness(dependence_coefficients)
+                                  the-dependence-solves-the-system]
+                            }
+                          @conclusion-a-solution-exists |
+                            exists solution: ScalarSeq;
+                              (exists j: Nat;
+                                 lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+                              (forall i: Nat;
+                                 entry(combination(solution, columns, m), i) = ZERO_FIELD)
+                            [by unpacked with-witness-dependence-coefficients]
+                        }
+                      @conclusion-a-solution-exists-for-the-columns |
+                        exists solution: ScalarSeq;
+                          (exists j: Nat;
+                             lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+                          (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+                        [by unpacked with-witness-unit-rows]
+                    }
+                  @the-columns-vanish-implies-a-solution |
+                    (forall j: Nat;
+                       lessThanNat(j, m) ->
+                       forall i: Nat;
+                         (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)) ->
+                    exists solution: ScalarSeq;
+                      (exists j: Nat;
+                         lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+                      (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+                    [by discharge given-the-columns-vanish-from-entry-n]
+                }
+              @n-is-below-m-implies-a-solution |
+                lessThanNat(n, m) ->
+                (forall j: Nat;
+                   lessThanNat(j, m) ->
+                   forall i: Nat;
+                     (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)) ->
+                exists solution: ScalarSeq;
+                  (exists j: Nat; lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+                  (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+                [by discharge given-n-is-below-m]
+            }
+          @discharge-m |
+            forall m: Nat;
+              lessThanNat(n, m) ->
+              (forall j: Nat;
+                 lessThanNat(j, m) ->
+                 forall i: Nat;
+                   (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)) ->
+              exists solution: ScalarSeq;
+                (exists j: Nat; lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+                (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n, m: Nat;
+          lessThanNat(n, m) ->
+          (forall j: Nat;
+             lessThanNat(j, m) ->
+             forall i: Nat; (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)) ->
+          exists solution: ScalarSeq;
+            (exists j: Nat; lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+            (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall columns: RowSeq; forall n, m: Nat;
+      lessThanNat(n, m) ->
+      (forall j: Nat;
+         lessThanNat(j, m) ->
+         forall i: Nat; (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_FIELD)) ->
+      exists solution: ScalarSeq;
+        (exists j: Nat; lessThanNat(j, m) and atScalarSeq(solution, j) != ZERO_FIELD) and
+        (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_FIELD)
+    [by generalize generalize-columns]
+qed
