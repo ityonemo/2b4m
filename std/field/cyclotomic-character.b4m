@@ -1,0 +1,588 @@
+// std/field/cyclotomic-character.b4m — how an automorphism of a field acts on the powers of a
+// root of unity: the exponent of the action, as a character.
+//
+// The field and its automorphisms are those of `std/field/automorphism.b4m`, on the points
+// `Element`. `power(a, k)` is the natural power in the field, a^0 = 1 and a^(k+1) = a^k · a, and the
+// monoid model `ElementIsAMonoidUnderMul` carries the power laws of `std/monoid/power.b4m` over to
+// it.
+//
+// An automorphism commutes with powers: f(a^k) = f(a)^k. A root of unity of order n is carried to
+// a root of unity of order n, since an automorphism is injective and f(1) = 1, so a primitive
+// root goes to a primitive root.
+//
+// THE EXPONENT OF THE ACTION. When f(root) = root^j and g(root) = root^k, the composite satisfies
+// (f g)(root) = root^(j·k): the exponents multiply under composition, and the identity has the
+// exponent one. This is the multiplicativity of the cyclotomic character at the level of
+// exponents; reading the exponent as a class modulo the order of the root, and the character as a
+// map into the units modulo that order, needs the powers of a primitive root to agree exactly when
+// their exponents are congruent, and that every n-th root of unity is a power of a primitive one,
+// which hold for a field that carries the roots of Xⁿ − 1 counted by degree; neither is stated
+// here.
+
+theory automorphism <<< "std/field/automorphism.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory commutative <<< "std/monoid/commutative.b4m"
+theory monoid_power <<< "std/monoid/power.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = automorphism.Element
+sort AutomorphismFns = automorphism.AutomorphismFns
+sort Fn = automorphism.Fn
+sort Nat = peano.Nat
+
+const ZERO = automorphism.ZERO
+const ONE = automorphism.ONE
+const IDENTITY_FN = automorphism.IDENTITY_FN
+const ZERO_NAT = peano.ZERO
+
+oper mul = automorphism.mul
+oper apply = automorphism.apply
+oper compose = automorphism.compose
+oper inverse = automorphism.inverse
+oper succNat = peano.succ
+oper prevNat = peano.prev
+oper mulNat = peano.mul
+
+pred invertible = automorphism.invertible
+pred isARingMap = automorphism.isARingMap
+pred lessThanNat = peano.lessThan
+
+fact mulIsAssociative = automorphism.mulIsAssociative
+fact mulOneLeft = automorphism.mulOneLeft
+fact mulOneRight = automorphism.mulOneRight
+fact mulIsCommutative = automorphism.mulIsCommutative
+fact composeApply = automorphism.composeApply
+fact identityApply = automorphism.identityApply
+fact inverseLeft = automorphism.inverseLeft
+fact anAutomorphismPreservesMultiplication = automorphism.anAutomorphismPreservesMultiplication
+fact anAutomorphismPreservesOne = automorphism.anAutomorphismPreservesOne
+fact zeroIsNotSuccNat = peano.zeroIsNotSucc
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+
+// -- the natural power ----------------------------------------------------------------------------
+
+// The power at a natural exponent, the new factor on the right.
+
+oper power(a: Element, k: Nat) => Element:
+  power(a, ZERO_NAT) = ONE;
+  power(a, k) = mul(power(a, prevNat(k)), a) when k != ZERO_NAT.
+  termination(peano): _, {powerIsGrounded, powerGrounded}
+
+// A primitive n-th root: n is positive, root^n = 1, and no smaller positive power is 1.
+
+macro isPrimitiveRoot(root, n) =
+  lessThanNat(ZERO_NAT, n) and
+  power(root, n) = ONE and
+  (forall m: Nat; lessThanNat(ZERO_NAT, m) -> lessThanNat(m, n) -> power(root, m) != ONE)
+
+// What this file proves:
+
+intheory anAutomorphismCarriesAPowerToThePower
+intheory anAutomorphismCarriesAnNthRootToAnNthRoot
+intheory aPowerOfARootIsThePowerOfItsPower
+intheory anAutomorphismCarriesAPrimitiveRootToAPrimitiveRoot
+intheory theIdentityHasTheExponentOne
+intheory theCompositeOfAutomorphismsMultipliesTheExponents
+
+lemma powerIsGrounded: forall a: Element; forall k: Nat; k != ZERO_NAT -> powerGrounded(k)
+proof
+  @power-is-grounded-below-the-predecessor |
+    forall k: Nat; powerGrounded(k) iff (powerGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition powerGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> powerGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => powerGrounded(index)))
+      power-is-grounded-below-the-predecessor]
+  @generalize-a |
+    fix a: Element {
+      @generalize-k |
+        fix k: Nat {
+          @conclusion-grounded-at-k |
+            k != ZERO_NAT -> powerGrounded(k)
+            [using specialize grounded(k)]
+        }
+      @discharge-k |
+        forall k: Nat; k != ZERO_NAT -> powerGrounded(k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Element; forall k: Nat; k != ZERO_NAT -> powerGrounded(k)
+    [by generalize generalize-a]
+qed
+
+lemma powerAtZero: forall a: Element; power(a, ZERO_NAT) = ONE
+proof
+  @conclusion |
+    forall a: Element; power(a, ZERO_NAT) = ONE
+    [by definition(0) power]
+qed
+
+lemma powerAtSucc: forall a: Element; forall k: Nat; power(a, succNat(k)) = mul(power(a, k), a)
+proof
+  @the-power-multiplies-by-the-base-when-nonzero |
+    forall a: Element; forall k: Nat; k != ZERO_NAT -> power(a, k) = mul(power(a, prevNat(k)), a)
+    [by definition(1) power]
+  @generalize-a |
+    fix a: Element {
+      @generalize-k |
+        fix k: Nat {
+          @zero-is-not-the-successor |
+            ZERO_NAT != succNat(k)
+            [using specialize zeroIsNotSuccNat(k)]
+          @successor-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using disequality_symmetry zero-is-not-the-successor]
+          @the-clause-at-the-successor |
+            power(a, succNat(k)) = mul(power(a, prevNat(succNat(k))), a)
+            [using specialize the-power-multiplies-by-the-base-when-nonzero(a, succNat(k))
+              successor-is-nonzero]
+          @the-predecessor-undoes-the-successor |
+            prevNat(succNat(k)) = k
+            [using specialize prevOfSuccIsIdentityNat(k)]
+          @conclusion-the-power-multiplies-by-the-base |
+            power(a, succNat(k)) = mul(power(a, k), a)
+            [by rewrite the-predecessor-undoes-the-successor the-clause-at-the-successor]
+        }
+      @discharge-k |
+        forall k: Nat; power(a, succNat(k)) = mul(power(a, k), a)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Element; forall k: Nat; power(a, succNat(k)) = mul(power(a, k), a)
+    [by generalize generalize-a]
+qed
+
+// The field's multiplication is a commutative monoid, and the power above is its power.
+model ElementIsAMonoidUnderMul {
+  monoid.Monoid: Element
+  monoid.E: ONE
+  monoid.op: mul
+  monoid.opIsAssociative <- mulIsAssociative
+  monoid.opIdentityLeft <- mulOneLeft
+  monoid.opIdentityRight <- mulOneRight
+  commutative.opIsCommutative <- mulIsCommutative
+  monoid_power.power: power
+  monoid_power.powerZero <- powerAtZero
+  monoid_power.powerSucc <- powerAtSucc
+}
+
+// -- an automorphism commutes with powers -----------------------------------------------------------
+
+// f(a^0) = f(1) = 1 = f(a)^0, and f(a^(k+1)) = f(a^k · a) = f(a^k) · f(a) = f(a)^k · f(a) by
+// induction on the exponent.
+theorem anAutomorphismCarriesAPowerToThePower:
+  forall f: AutomorphismFns; forall a: Element; forall k: Nat;
+    apply(f, power(a, k)) = power(apply(f, a), k)
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-preserves-products |
+        forall x, y: Element; apply(f, mul(x, y)) = mul(apply(f, x), apply(f, y))
+        [using specialize anAutomorphismPreservesMultiplication(f)]
+      @f-preserves-one |
+        apply(f, ONE) = ONE
+        [using specialize anAutomorphismPreservesOne(f)]
+      @generalize-a |
+        fix a: Element {
+          @base-case |
+            apply(f, power(a, ZERO_NAT)) = power(apply(f, a), ZERO_NAT)
+            [using simplify powerAtZero f-preserves-one]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume apply(f, power(a, k)) = power(apply(f, a), k) {
+                  @inductive-hypothesis |
+                    apply(f, power(a, k)) = power(apply(f, a), k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @unfolds |
+                    power(a, succNat(k)) = mul(power(a, k), a)
+                    [using specialize powerAtSucc(a, k)]
+                  @unfolds-at-the-image |
+                    power(apply(f, a), succNat(k)) = mul(power(apply(f, a), k), apply(f, a))
+                    [using specialize powerAtSucc(apply(f, a), k)]
+                  @the-image-of-the-product |
+                    apply(f, mul(power(a, k), a)) = mul(apply(f, power(a, k)), apply(f, a))
+                    [using specialize f-preserves-products(power(a, k), a)]
+                  @conclusion-at-successor |
+                    apply(f, power(a, succNat(k))) = power(apply(f, a), succNat(k))
+                    [using simplify unfolds unfolds-at-the-image the-image-of-the-product
+                      inductive-hypothesis]
+                }
+              @induction-step-at-k |
+                apply(f, power(a, k)) = power(apply(f, a), k) ->
+                apply(f, power(a, succNat(k))) = power(apply(f, a), succNat(k))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              apply(f, power(a, k)) = power(apply(f, a), k) ->
+              apply(f, power(a, succNat(k))) = power(apply(f, a), succNat(k))
+            [by generalize induction-step]
+          @conclusion-for-every-k |
+            forall k: Nat; apply(f, power(a, k)) = power(apply(f, a), k)
+            [using instantiation peano.induction(
+              (fun k: Nat => apply(f, power(a, k)) = power(apply(f, a), k))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-a |
+        forall a: Element; forall k: Nat; apply(f, power(a, k)) = power(apply(f, a), k)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a: Element; forall k: Nat;
+      apply(f, power(a, k)) = power(apply(f, a), k)
+    [by generalize generalize-f]
+qed
+
+// f(a)^n = f(a^n) = f(1) = 1.
+theorem anAutomorphismCarriesAnNthRootToAnNthRoot:
+  forall f: AutomorphismFns; forall a: Element; forall n: Nat;
+    power(a, n) = ONE -> power(apply(f, a), n) = ONE
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-preserves-one |
+        apply(f, ONE) = ONE
+        [using specialize anAutomorphismPreservesOne(f)]
+      @generalize-a |
+        fix a: Element {
+          @generalize-n |
+            fix n: Nat {
+              @given-a-is-an-nth-root |
+                assume power(a, n) = ONE {
+                  @a-is-an-nth-root |
+                    power(a, n) = ONE
+                    [by hypothesis given-a-is-an-nth-root]
+                  @f-carries-the-power |
+                    apply(f, power(a, n)) = power(apply(f, a), n)
+                    [using specialize anAutomorphismCarriesAPowerToThePower(f, a, n)]
+                  @the-image-of-the-power-is-one |
+                    apply(f, power(a, n)) = ONE
+                    [using simplify a-is-an-nth-root f-preserves-one]
+                  @conclusion-the-image-is-an-nth-root |
+                    power(apply(f, a), n) = ONE
+                    [by rewrite f-carries-the-power the-image-of-the-power-is-one]
+                }
+              @a-is-an-nth-root-implies-the-image-is |
+                power(a, n) = ONE -> power(apply(f, a), n) = ONE
+                [by discharge given-a-is-an-nth-root]
+            }
+          @discharge-n |
+            forall n: Nat; power(a, n) = ONE -> power(apply(f, a), n) = ONE
+            [by generalize generalize-n]
+        }
+      @discharge-a |
+        forall a: Element; forall n: Nat; power(a, n) = ONE -> power(apply(f, a), n) = ONE
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a: Element; forall n: Nat;
+      power(a, n) = ONE -> power(apply(f, a), n) = ONE
+    [by generalize generalize-f]
+qed
+
+// (a^j)^k = a^(j·k): the monoid law at the field.
+theorem aPowerOfARootIsThePowerOfItsPower:
+  forall a: Element; forall k, l: Nat; power(power(a, k), l) = power(a, mulNat(k, l))
+proof
+  @conclusion |
+    forall a: Element; forall k, l: Nat; power(power(a, k), l) = power(a, mulNat(k, l))
+    [using model(ElementIsAMonoidUnderMul) monoid_power.powerMul]
+qed
+
+// -- injectivity ------------------------------------------------------------------------------------
+
+// An automorphism is undone by its inverse, so equal images have equal sources.
+lemma anAutomorphismIsInjective:
+  forall f: AutomorphismFns; forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-invertible |
+        invertible(f)
+        [using tautology f-guards]
+      @the-inverse-undoes-f |
+        compose(inverse(f), f) = IDENTITY_FN
+        [using specialize inverseLeft(f) f-is-invertible]
+      @generalize-a |
+        fix a: Element {
+          @generalize-b |
+            fix b: Element {
+              @given-the-images-agree |
+                assume apply(f, a) = apply(f, b) {
+                  @the-images-agree |
+                    apply(f, a) = apply(f, b)
+                    [by hypothesis given-the-images-agree]
+                  @composite-at-a |
+                    apply(compose(inverse(f), f), a) = apply(inverse(f), apply(f, a))
+                    [using specialize composeApply(inverse(f), f, a)]
+                  @composite-at-b |
+                    apply(compose(inverse(f), f), b) = apply(inverse(f), apply(f, b))
+                    [using specialize composeApply(inverse(f), f, b)]
+                  @composite-at-a-is-a |
+                    apply(compose(inverse(f), f), a) = a
+                    [using simplify the-inverse-undoes-f identityApply]
+                  @composite-at-b-is-b |
+                    apply(compose(inverse(f), f), b) = b
+                    [using simplify the-inverse-undoes-f identityApply]
+                  @a-is-undone |
+                    apply(inverse(f), apply(f, a)) = a
+                    [by rewrite composite-at-a composite-at-a-is-a]
+                  @b-is-undone |
+                    apply(inverse(f), apply(f, b)) = b
+                    [by rewrite composite-at-b composite-at-b-is-b]
+                  @the-undone-images-agree |
+                    apply(inverse(f), apply(f, a)) = apply(inverse(f), apply(f, b))
+                    [using simplify the-images-agree]
+                  @left-source-is-the-undone-image |
+                    a = apply(inverse(f), apply(f, b))
+                    [by rewrite a-is-undone the-undone-images-agree]
+                  @conclusion-the-sources-agree |
+                    a = b
+                    [by rewrite b-is-undone left-source-is-the-undone-image]
+                }
+              @the-images-agree-implies-the-sources-agree |
+                apply(f, a) = apply(f, b) -> a = b
+                [by discharge given-the-images-agree]
+            }
+          @discharge-b |
+            forall b: Element; apply(f, a) = apply(f, b) -> a = b
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+    [by generalize generalize-f]
+qed
+
+// -- primitive roots --------------------------------------------------------------------------------
+
+// A primitive root goes to a root of unity of the same order: the image is an n-th root, and a
+// smaller positive power of the image equal to 1 would be f of a smaller power of the root equal
+// to f(1), so that power is 1 by injectivity.
+theorem anAutomorphismCarriesAPrimitiveRootToAPrimitiveRoot:
+  forall f: AutomorphismFns; forall a: Element; forall n: Nat;
+    isPrimitiveRoot(a, n) -> isPrimitiveRoot(apply(f, a), n)
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-preserves-one |
+        apply(f, ONE) = ONE
+        [using specialize anAutomorphismPreservesOne(f)]
+      @generalize-a |
+        fix a: Element {
+          @generalize-n |
+            fix n: Nat {
+              @given-a-is-primitive |
+                assume isPrimitiveRoot(a, n) {
+                  @a-is-primitive |
+                    isPrimitiveRoot(a, n)
+                    [by hypothesis given-a-is-primitive]
+                  @n-is-positive |
+                    lessThanNat(ZERO_NAT, n)
+                    [using tautology a-is-primitive]
+                  @a-is-an-nth-root |
+                    power(a, n) = ONE
+                    [using tautology a-is-primitive]
+                  @no-smaller-power-is-one |
+                    forall m: Nat;
+                      lessThanNat(ZERO_NAT, m) -> lessThanNat(m, n) -> power(a, m) != ONE
+                    [using tautology a-is-primitive]
+                  @the-image-is-an-nth-root |
+                    power(apply(f, a), n) = ONE
+                    [using specialize anAutomorphismCarriesAnNthRootToAnNthRoot(f, a, n)
+                      a-is-an-nth-root]
+                  @generalize-m |
+                    fix m: Nat {
+                      @given-m-is-positive |
+                        assume lessThanNat(ZERO_NAT, m) {
+                          @m-is-positive |
+                            lessThanNat(ZERO_NAT, m)
+                            [by hypothesis given-m-is-positive]
+                          @given-m-is-below-n |
+                            assume lessThanNat(m, n) {
+                              @m-is-below-n |
+                                lessThanNat(m, n)
+                                [by hypothesis given-m-is-below-n]
+                              @the-power-of-a-is-not-one |
+                                power(a, m) != ONE
+                                [using specialize no-smaller-power-is-one(m) m-is-positive
+                                  m-is-below-n]
+                              @given-the-image-power-is-one |
+                                assume power(apply(f, a), m) = ONE {
+                                  @the-image-power-is-one |
+                                    power(apply(f, a), m) = ONE
+                                    [by hypothesis given-the-image-power-is-one]
+                                  @f-carries-the-power |
+                                    apply(f, power(a, m)) = power(apply(f, a), m)
+                                    [using specialize anAutomorphismCarriesAPowerToThePower(f, a,
+                                      m)]
+                                  @the-images-agree |
+                                    apply(f, power(a, m)) = apply(f, ONE)
+                                    [using simplify f-carries-the-power the-image-power-is-one
+                                      f-preserves-one]
+                                  @conclusion-the-power-of-a-is-one |
+                                    power(a, m) = ONE
+                                    [using specialize anAutomorphismIsInjective(f, power(a, m), ONE)
+                                      the-images-agree]
+                                }
+                              @conclusion-the-image-power-is-not-one |
+                                power(apply(f, a), m) != ONE
+                                [by contradiction given-the-image-power-is-one
+                                  conclusion-the-power-of-a-is-one the-power-of-a-is-not-one]
+                            }
+                          @m-below-n-implies-the-image-power-is-not-one |
+                            lessThanNat(m, n) -> power(apply(f, a), m) != ONE
+                            [by discharge given-m-is-below-n]
+                        }
+                      @m-positive-implies-the-image-power-is-not-one |
+                        lessThanNat(ZERO_NAT, m) ->
+                        lessThanNat(m, n) ->
+                        power(apply(f, a), m) != ONE
+                        [by discharge given-m-is-positive]
+                    }
+                  @discharge-m |
+                    forall m: Nat;
+                      lessThanNat(ZERO_NAT, m) -> lessThanNat(m, n) -> power(apply(f, a), m) != ONE
+                    [by generalize generalize-m]
+                  @conclusion-the-image-is-primitive |
+                    isPrimitiveRoot(apply(f, a), n)
+                    [using tautology n-is-positive the-image-is-an-nth-root discharge-m]
+                }
+              @a-is-primitive-implies-the-image-is |
+                isPrimitiveRoot(a, n) -> isPrimitiveRoot(apply(f, a), n)
+                [by discharge given-a-is-primitive]
+            }
+          @discharge-n |
+            forall n: Nat; isPrimitiveRoot(a, n) -> isPrimitiveRoot(apply(f, a), n)
+            [by generalize generalize-n]
+        }
+      @discharge-a |
+        forall a: Element; forall n: Nat; isPrimitiveRoot(a, n) -> isPrimitiveRoot(apply(f, a), n)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a: Element; forall n: Nat;
+      isPrimitiveRoot(a, n) -> isPrimitiveRoot(apply(f, a), n)
+    [by generalize generalize-f]
+qed
+
+// -- the exponent of the action ---------------------------------------------------------------------
+
+// The identity sends a to a = a^1.
+theorem theIdentityHasTheExponentOne:
+  forall a: Element; apply(IDENTITY_FN, a) = power(a, succNat(ZERO_NAT))
+proof
+  @the-power-at-one |
+    forall a: Element; power(a, succNat(ZERO_NAT)) = a
+    [using model(ElementIsAMonoidUnderMul) monoid_power.powerOne]
+  @generalize-a |
+    fix a: Element {
+      @the-identity-fixes-a |
+        apply(IDENTITY_FN, a) = a
+        [using specialize identityApply(a)]
+      @a-is-its-first-power |
+        power(a, succNat(ZERO_NAT)) = a
+        [using specialize the-power-at-one(a)]
+      @conclusion-the-identity-has-the-exponent-one |
+        apply(IDENTITY_FN, a) = power(a, succNat(ZERO_NAT))
+        [by rewrite a-is-its-first-power the-identity-fixes-a]
+    }
+  @conclusion |
+    forall a: Element; apply(IDENTITY_FN, a) = power(a, succNat(ZERO_NAT))
+    [by generalize generalize-a]
+qed
+
+// (f g)(a) = f(g(a)) = f(a^k) = f(a)^k = (a^j)^k = a^(j·k).
+theorem theCompositeOfAutomorphismsMultipliesTheExponents:
+  forall f, g: AutomorphismFns; forall a: Element; forall k, l: Nat;
+    apply(f, a) = power(a, k) ->
+    apply(g, a) = power(a, l) ->
+    apply(compose(f, g), a) = power(a, mulNat(k, l))
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @generalize-g |
+        fix g: AutomorphismFns {
+          @generalize-a |
+            fix a: Element {
+              @generalize-k |
+                fix k: Nat {
+                  @generalize-l |
+                    fix l: Nat {
+                      @given-f-has-the-exponent-k |
+                        assume apply(f, a) = power(a, k) {
+                          @f-has-the-exponent-k |
+                            apply(f, a) = power(a, k)
+                            [by hypothesis given-f-has-the-exponent-k]
+                          @given-g-has-the-exponent-l |
+                            assume apply(g, a) = power(a, l) {
+                              @g-has-the-exponent-l |
+                                apply(g, a) = power(a, l)
+                                [by hypothesis given-g-has-the-exponent-l]
+                              @the-composite-applies-in-turn |
+                                apply(compose(f, g), a) = apply(f, apply(g, a))
+                                [using specialize composeApply(f, g, a)]
+                              @f-carries-the-power |
+                                apply(f, power(a, l)) = power(apply(f, a), l)
+                                [using specialize anAutomorphismCarriesAPowerToThePower(f, a, l)]
+                              @the-power-of-a-power |
+                                power(power(a, k), l) = power(a, mulNat(k, l))
+                                [using specialize aPowerOfARootIsThePowerOfItsPower(a, k, l)]
+                              @conclusion-the-composite-has-the-exponent-product |
+                                apply(compose(f, g), a) = power(a, mulNat(k, l))
+                                [using simplify the-composite-applies-in-turn g-has-the-exponent-l
+                                  f-carries-the-power f-has-the-exponent-k the-power-of-a-power]
+                            }
+                          @g-has-the-exponent-l-implies-the-product-exponent |
+                            apply(g, a) = power(a, l) ->
+                            apply(compose(f, g), a) = power(a, mulNat(k, l))
+                            [by discharge given-g-has-the-exponent-l]
+                        }
+                      @f-has-the-exponent-k-implies-the-product-exponent |
+                        apply(f, a) = power(a, k) ->
+                        apply(g, a) = power(a, l) ->
+                        apply(compose(f, g), a) = power(a, mulNat(k, l))
+                        [by discharge given-f-has-the-exponent-k]
+                    }
+                  @discharge-l |
+                    forall l: Nat;
+                      apply(f, a) = power(a, k) ->
+                      apply(g, a) = power(a, l) ->
+                      apply(compose(f, g), a) = power(a, mulNat(k, l))
+                    [by generalize generalize-l]
+                }
+              @discharge-k |
+                forall k, l: Nat;
+                  apply(f, a) = power(a, k) ->
+                  apply(g, a) = power(a, l) ->
+                  apply(compose(f, g), a) = power(a, mulNat(k, l))
+                [by generalize generalize-k]
+            }
+          @discharge-a |
+            forall a: Element; forall k, l: Nat;
+              apply(f, a) = power(a, k) ->
+              apply(g, a) = power(a, l) ->
+              apply(compose(f, g), a) = power(a, mulNat(k, l))
+            [by generalize generalize-a]
+        }
+      @discharge-g |
+        forall g: AutomorphismFns; forall a: Element; forall k, l: Nat;
+          apply(f, a) = power(a, k) ->
+          apply(g, a) = power(a, l) ->
+          apply(compose(f, g), a) = power(a, mulNat(k, l))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: AutomorphismFns; forall a: Element; forall k, l: Nat;
+      apply(f, a) = power(a, k) ->
+      apply(g, a) = power(a, l) ->
+      apply(compose(f, g), a) = power(a, mulNat(k, l))
+    [by generalize generalize-f]
+qed
