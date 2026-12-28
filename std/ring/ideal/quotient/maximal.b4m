@@ -1,0 +1,256 @@
+// std/ring/ideal/quotient/maximal.b4m — the quotient by a given maximal ideal is a field.
+//
+// `MAXIMAL` is a parameter ideal of this theory, with the classes modulo it and the construction
+// axioms of the quotient by an ideal (the same statements `std/ring/ideal/quotient.b4m` posits
+// at its own modulus). The theorem says that, when `MAXIMAL` is maximal, it is proper and every
+// nonzero class has an inverse. The theory is stated at a constant because a model fixes
+// constants: a consumer with a maximal ideal of its own models this file onto its ideal and its
+// classes. An ideal that an existence theorem produces is an existential variable, not a
+// constant; the field statement for such an ideal is made without the sort of classes, as
+// invertibility modulo the ideal, in `std/choice/ideal/maximal-quotient.b4m`.
+//
+// The statement is the forward half of the equivalence in `std/ring/ideal/quotient/field.b4m`,
+// proved here rather than transferred: a model of the quotient theory does not carry the lemmas
+// that theory's own model of the factor ring discharges its axioms with.
+
+theory commutative <<< "std/ring/commutative.b4m"
+theory ideal <<< "std/ring/ideal.b4m"
+theory ring <<< "std/ring.b4m"
+
+sort Ring = ideal.Ring
+sort Ideal = ideal.Ideal
+
+const ZERO = ideal.ZERO
+const ONE = ideal.ONE
+const TOP = ideal.TOP
+
+oper add = ideal.add
+oper neg = ideal.neg
+oper mul = ideal.mul
+
+pred inIdeal = ideal.inIdeal
+pred isMaximalIdeal = ideal.isMaximalIdeal
+pred idealOf = ideal.idealOf
+
+fact addZeroRight = ring.addZeroRight
+fact negZero = ring.negZero
+fact anElementOutsideAMaximalIdealIsInvertibleModuloIt = ideal.anElementOutsideAMaximalIdealIsInvertibleModuloIt
+
+// The ideal the quotient is taken by, and the classes modulo it.
+
+const MAXIMAL: Ideal
+
+pred inMaximal(a: Ring) iff inIdeal(a, MAXIMAL)
+
+sort Quot
+
+oper cls(a: Ring) => Quot
+
+const ZERO_QUOT: Quot
+const ONE_QUOT: Quot
+
+oper mulQuot(a: Quot, b: Quot) => Quot
+
+axiom clsSurjective:
+  forall quotient_class: Quot; exists representative: Ring; quotient_class = cls(representative)
+
+axiom clsCongruent: forall a, b: Ring; cls(a) = cls(b) iff inMaximal(add(a, neg(b)))
+
+axiom zeroQuotIsClsZero: ZERO_QUOT = cls(ZERO)
+
+axiom oneQuotIsClsOne: ONE_QUOT = cls(ONE)
+
+axiom mulQuotHom: forall a, b: Ring; mulQuot(cls(a), cls(b)) = cls(mul(a, b))
+
+// What this file proves:
+
+intheory theQuotientByAMaximalIdealIsAField
+
+// A class is zero exactly when its element lies in the ideal.
+lemma aClassIsZeroExactlyWhenItsElementLiesInTheIdeal:
+  forall a: Ring; cls(a) = ZERO_QUOT iff inIdeal(a, MAXIMAL)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @congruent-with-zero |
+        cls(a) = cls(ZERO) iff inMaximal(add(a, neg(ZERO)))
+        [using specialize clsCongruent(a, ZERO)]
+      @difference-is-a |
+        add(a, neg(ZERO)) = a
+        [using simplify negZero addZeroRight]
+      @membership-unfolds |
+        inMaximal(a) iff inIdeal(a, MAXIMAL)
+        [using specialize definition(inMaximal)(a)]
+      @congruent-with-zero-simplified |
+        cls(a) = cls(ZERO) iff inMaximal(a)
+        [by rewrite difference-is-a congruent-with-zero]
+      @zero-class-is-class-of-zero |
+        ZERO_QUOT = cls(ZERO)
+        [by cite zeroQuotIsClsZero]
+      @class-is-zero-iff-in-maximal |
+        cls(a) = ZERO_QUOT iff inMaximal(a)
+        [by rewrite zero-class-is-class-of-zero congruent-with-zero-simplified]
+      @conclusion-zero-class |
+        cls(a) = ZERO_QUOT iff inIdeal(a, MAXIMAL)
+        [using tautology class-is-zero-iff-in-maximal membership-unfolds]
+    }
+  @conclusion |
+    forall a: Ring; cls(a) = ZERO_QUOT iff inIdeal(a, MAXIMAL)
+    [by generalize generalize-a]
+qed
+
+// An element outside the modulus has a class that is inverted by the class of its cofactor.
+lemma aMaximalIdealInvertsEveryNonzeroClass:
+  isMaximalIdeal(MAXIMAL) ->
+  forall c: Quot; c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+proof
+  @given-maximal |
+    assume isMaximalIdeal(MAXIMAL) {
+      @maximal |
+        isMaximalIdeal(MAXIMAL)
+        [by hypothesis given-maximal]
+      @generalize-c |
+        fix c: Quot {
+          @given-c-nonzero |
+            assume c != ZERO_QUOT {
+              @c-nonzero |
+                c != ZERO_QUOT
+                [by hypothesis given-c-nonzero]
+              @representative-exists |
+                exists representative: Ring; c = cls(representative)
+                [using specialize clsSurjective(c)]
+              @with-representative-a |
+                unpack a: Ring from representative-exists {
+                  @c-is-the-class-of-a |
+                    c = cls(a)
+                    [by hypothesis with-representative-a]
+                  @class-of-a-nonzero |
+                    cls(a) != ZERO_QUOT
+                    [by rewrite c-is-the-class-of-a c-nonzero]
+                  @zero-class-iff-member |
+                    cls(a) = ZERO_QUOT iff inIdeal(a, MAXIMAL)
+                    [using specialize aClassIsZeroExactlyWhenItsElementLiesInTheIdeal(a)]
+                  @a-outside |
+                    not inIdeal(a, MAXIMAL)
+                    [using tautology zero-class-iff-member class-of-a-nonzero]
+                  @invertible-modulo-exists |
+                    exists some_inside_part, some_inverse_cofactor: Ring;
+                      inIdeal(some_inside_part, MAXIMAL) and
+                      ONE = add(some_inside_part, mul(a, some_inverse_cofactor))
+                    [using specialize anElementOutsideAMaximalIdealIsInvertibleModuloIt(MAXIMAL, a)
+                      maximal a-outside]
+                  @with-member-inside-part |
+                    unpack inside_part: Ring from invertible-modulo-exists {
+                      @cofactor-exists |
+                        exists some_inverse_cofactor: Ring;
+                          inIdeal(inside_part, MAXIMAL) and
+                          ONE = add(inside_part, mul(a, some_inverse_cofactor))
+                        [by hypothesis with-member-inside-part]
+                      @with-cofactor-inverse-cofactor |
+                        unpack inverse_cofactor: Ring from cofactor-exists {
+                          @inside-and-sum |
+                            inIdeal(inside_part, MAXIMAL) and
+                            ONE = add(inside_part, mul(a, inverse_cofactor))
+                            [by hypothesis with-cofactor-inverse-cofactor]
+                          @inside-part-in-the-modulus |
+                            inIdeal(inside_part, MAXIMAL)
+                            [using tautology inside-and-sum]
+                          @one-is-the-sum |
+                            ONE = add(inside_part, mul(a, inverse_cofactor))
+                            [using tautology inside-and-sum]
+                          @difference-is-the-inside-part |
+                            add(ONE, neg(mul(inverse_cofactor, a))) = inside_part
+                            [using linear_combination(commutative) one-is-the-sum]
+                          @difference-in-the-modulus |
+                            inIdeal(add(ONE, neg(mul(inverse_cofactor, a))), MAXIMAL)
+                            [by rewrite difference-is-the-inside-part inside-part-in-the-modulus]
+                          @difference-unfolds |
+                            inMaximal(add(ONE, neg(mul(inverse_cofactor, a)))) iff
+                            inIdeal(add(ONE, neg(mul(inverse_cofactor, a))), MAXIMAL)
+                            [using specialize definition(inMaximal)(
+                              add(ONE, neg(mul(inverse_cofactor, a))))]
+                          @congruent |
+                            cls(ONE) = cls(mul(inverse_cofactor, a)) iff
+                            inMaximal(add(ONE, neg(mul(inverse_cofactor, a))))
+                            [using specialize clsCongruent(ONE, mul(inverse_cofactor, a))]
+                          @classes-equal |
+                            cls(ONE) = cls(mul(inverse_cofactor, a))
+                            [using tautology congruent difference-unfolds difference-in-the-modulus]
+                          @product-of-classes |
+                            mulQuot(cls(inverse_cofactor), cls(a)) = cls(mul(inverse_cofactor, a))
+                            [using specialize mulQuotHom(inverse_cofactor, a)]
+                          @one-class |
+                            ONE_QUOT = cls(ONE)
+                            [by cite oneQuotIsClsOne]
+                          @inverse-class-times-c |
+                            mulQuot(cls(inverse_cofactor), c) = ONE_QUOT
+                            [using simplify c-is-the-class-of-a product-of-classes one-class
+                              classes-equal]
+                          @conclusion-the-inverse-exists |
+                            exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+                            [by witness(cls(inverse_cofactor)) inverse-class-times-c]
+                        }
+                      @conclusion-inverse-under-inside-part |
+                        exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+                        [by unpacked with-cofactor-inverse-cofactor]
+                    }
+                  @conclusion-inverse-under-representative |
+                    exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+                    [by unpacked with-member-inside-part]
+                }
+              @conclusion-inverse-of-c |
+                exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+                [by unpacked with-representative-a]
+            }
+          @nonzero-implies-invertible |
+            c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+            [by discharge given-c-nonzero]
+        }
+      @discharge-c |
+        forall c: Quot;
+          c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    isMaximalIdeal(MAXIMAL) ->
+    forall c: Quot;
+      c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+    [by discharge given-maximal]
+qed
+
+// A maximal ideal is proper, and the quotient by it has every nonzero class invertible.
+theorem theQuotientByAMaximalIdealIsAField:
+  isMaximalIdeal(MAXIMAL) ->
+  (MAXIMAL != TOP and
+   (forall c: Quot;
+      c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT))
+proof
+  @given-maximal |
+    assume isMaximalIdeal(MAXIMAL) {
+      @maximal |
+        isMaximalIdeal(MAXIMAL)
+        [by hypothesis given-maximal]
+      @maximal-unfolds |
+        isMaximalIdeal(MAXIMAL) iff
+        (MAXIMAL != TOP and (forall A: Ideal; idealOf(MAXIMAL, A) -> (A = MAXIMAL or A = TOP)))
+        [using specialize definition(isMaximalIdeal)(MAXIMAL)]
+      @proper |
+        MAXIMAL != TOP
+        [using tautology maximal-unfolds maximal]
+      @classes-invert |
+        forall c: Quot;
+          c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT
+        [using specialize aMaximalIdealInvertsEveryNonzeroClass maximal]
+      @conclusion-proper-and-invertible |
+        MAXIMAL != TOP and
+        (forall c: Quot;
+           c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT)
+        [by both proper classes-invert]
+    }
+  @conclusion |
+    isMaximalIdeal(MAXIMAL) ->
+    (MAXIMAL != TOP and
+     (forall c: Quot;
+        c != ZERO_QUOT -> exists inverse_class: Quot; mulQuot(inverse_class, c) = ONE_QUOT))
+    [by discharge given-maximal]
+qed
