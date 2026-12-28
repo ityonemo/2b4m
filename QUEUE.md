@@ -33,8 +33,8 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants |
-| 2 | measure and the Lebesgue integral; infinite Galois theory and profinite groups; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure and the Lebesgue integral (design first: `MEASURE.md`) |
+| 2 | infinite Galois theory and profinite groups; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
@@ -311,7 +311,7 @@ The survey in `ABSTRACT-INTEGRAL-PLAN.md` gives the statement counts per class.
 
 ## Then: std: measure and the Lebesgue integral
 
-Wave 2. Depends on: `std/choice.b4m` where choice is needed, unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
+Wave 1 (moved from wave 2; the design pass comes first and lands as `MEASURE.md`, which this entry then follows). Depends on: `std/choice.b4m` where choice is needed, unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
 
 Files: `std/measure.b4m` with `std/measure/{basic,measurable,lebesgue,integrable,convergence}.b4m`.
 
