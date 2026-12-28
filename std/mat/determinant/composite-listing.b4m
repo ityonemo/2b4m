@@ -1,0 +1,588 @@
+// std/mat/determinant/composite-listing.b4m — composing each entry of a listing of the permutations
+// of n letters with a fixed permutation of n letters gives a listing of them.
+
+// A listing `s` enumerates the permutations of n letters in its first m entries. Composing a fixed
+// permutation `tau` of n letters on the left of each entry gives a sequence with the same property:
+// a composite of permutations of n letters is one, composing with `tau` is injective because the
+// inverse of `tau` undoes it, and every permutation is `tau` composed with the entry listed for the
+// inverse of `tau` composed with it.
+
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory count <<< "std/permutation/count.b4m"
+theory inverse_listing <<< "std/mat/determinant/inverse-listing.b4m"
+theory permutation <<< "std/permutation.b4m"
+
+sort Nat = peano.Nat
+sort Fn = homogeneous.Fn
+sort Seq = sequence.Seq
+
+const IDENTITY_FN = homogeneous.IDENTITY_FN
+
+oper compose = homogeneous.compose
+oper inverse = homogeneous.inverse
+oper at = sequence.at
+oper segment = set.segment
+
+pred lessThan = peano.lessThan
+pred invertible = homogeneous.invertible
+
+macro permutes(f, A) = permutation.permutes(f, A)
+macro enumerates(s, n, m) = count.enumerates(s, n, m)
+macro permutesTheSegment(sigma, n) = count.permutesTheSegment(sigma, n)
+
+fact composeIsAssociative = homogeneous.composeIsAssociative
+fact composeIdentityLeft = homogeneous.composeIdentityLeft
+fact inverseLeft = homogeneous.inverseLeft
+fact inverseRight = homogeneous.inverseRight
+fact composingPermutationsOfTheSegment = count.composingPermutationsOfTheSegment
+fact theInverseOfAPermutationOfTheSegmentPermutesTheSegment = inverse_listing.theInverseOfAPermutationOfTheSegmentPermutesTheSegment
+fact mappedSequenceExists = sequence.mappedSequenceExists
+
+// What this file proves:
+
+intheory theCompositesOfAListingWithAPermutationAreListedBySomeSequence
+
+// An invertible map composed with its inverse on either side cancels.
+lemma anInvertibleMapCancelsAgainstItsInverse:
+  forall tau: Fn; forall x: Fn;
+    invertible(tau) ->
+    (compose(inverse(tau), compose(tau, x)) = x and compose(tau, compose(inverse(tau), x)) = x)
+proof
+  @generalize-tau |
+    fix tau: Fn {
+      @generalize-x |
+        fix x: Fn {
+          @given-tau-is-invertible |
+            assume invertible(tau) {
+              @tau-is-invertible |
+                invertible(tau)
+                [by hypothesis given-tau-is-invertible]
+              @the-inverse-undoes-tau |
+                compose(inverse(tau), tau) = IDENTITY_FN
+                [using specialize inverseLeft(tau) tau-is-invertible]
+              @tau-undoes-the-inverse |
+                compose(tau, inverse(tau)) = IDENTITY_FN
+                [using specialize inverseRight(tau) tau-is-invertible]
+              @associativity-on-the-left |
+                compose(compose(inverse(tau), tau), x) = compose(inverse(tau), compose(tau, x))
+                [using specialize composeIsAssociative(inverse(tau), tau, x)]
+              @associativity-on-the-right |
+                compose(compose(tau, inverse(tau)), x) = compose(tau, compose(inverse(tau), x))
+                [using specialize composeIsAssociative(tau, inverse(tau), x)]
+              @the-identity-is-on-the-left |
+                compose(IDENTITY_FN, x) = compose(inverse(tau), compose(tau, x))
+                [by rewrite the-inverse-undoes-tau associativity-on-the-left]
+              @the-identity-is-on-the-right |
+                compose(IDENTITY_FN, x) = compose(tau, compose(inverse(tau), x))
+                [by rewrite tau-undoes-the-inverse associativity-on-the-right]
+              @the-identity-law |
+                compose(IDENTITY_FN, x) = x
+                [using specialize composeIdentityLeft(x)]
+              @the-left-cancellation |
+                x = compose(inverse(tau), compose(tau, x))
+                [by rewrite the-identity-law the-identity-is-on-the-left]
+              @the-left-cancellation-flipped |
+                compose(inverse(tau), compose(tau, x)) = x
+                [by symmetry the-left-cancellation]
+              @the-right-cancellation |
+                x = compose(tau, compose(inverse(tau), x))
+                [by rewrite the-identity-law the-identity-is-on-the-right]
+              @the-right-cancellation-flipped |
+                compose(tau, compose(inverse(tau), x)) = x
+                [by symmetry the-right-cancellation]
+              @conclusion-both-cancel |
+                compose(inverse(tau), compose(tau, x)) = x and
+                compose(tau, compose(inverse(tau), x)) = x
+                [by both the-left-cancellation-flipped the-right-cancellation-flipped]
+            }
+          @tau-is-invertible-implies-both-cancel |
+            invertible(tau) ->
+            (compose(inverse(tau), compose(tau, x)) = x and
+             compose(tau, compose(inverse(tau), x)) = x)
+            [by discharge given-tau-is-invertible]
+        }
+      @discharge-x |
+        forall x: Fn;
+          invertible(tau) ->
+          (compose(inverse(tau), compose(tau, x)) = x and
+           compose(tau, compose(inverse(tau), x)) = x)
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall tau: Fn; forall x: Fn;
+      invertible(tau) ->
+      (compose(inverse(tau), compose(tau, x)) = x and compose(tau, compose(inverse(tau), x)) = x)
+    [by generalize generalize-tau]
+qed
+
+// The composites of the entries of a listing with a fixed permutation are a listing.
+lemma theCompositesOfAListingAreAListing:
+  forall s: Seq; forall t: Seq; forall tau: Fn; forall n: Nat; forall m: Nat;
+    (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+      permutesTheSegment(tau, n)) and
+     enumerates(s, n, m)) ->
+    enumerates(t, n, m)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-tau |
+            fix tau: Fn {
+              @generalize-n |
+                fix n: Nat {
+                  @generalize-m |
+                    fix m: Nat {
+                      @given-the-facts |
+                        assume (((forall j: Nat;
+                               lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                            permutesTheSegment(tau, n)) and
+                           enumerates(s, n, m)) {
+                          @the-facts |
+                            (((forall j: Nat;
+                                 lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                              permutesTheSegment(tau, n)) and
+                             enumerates(s, n, m))
+                            [by hypothesis given-the-facts]
+                          @the-entries-and-tau |
+                            (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                            permutesTheSegment(tau, n)
+                            [by and_lhs the-facts]
+                          @the-entries |
+                            forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))
+                            [by and_lhs the-entries-and-tau]
+                          @tau-permutes-the-segment |
+                            permutesTheSegment(tau, n)
+                            [by and_rhs the-entries-and-tau]
+                          @tau-parts |
+                            invertible(tau) and permutes(tau, segment(n))
+                            [by and_lhs tau-permutes-the-segment]
+                          @tau-is-invertible |
+                            invertible(tau)
+                            [by and_lhs tau-parts]
+                          @the-inverse-of-tau-permutes-the-segment |
+                            permutesTheSegment(inverse(tau), n)
+                            [using specialize theInverseOfAPermutationOfTheSegmentPermutesTheSegment(
+                              tau, n) tau-permutes-the-segment]
+                          @s-is-a-listing |
+                            enumerates(s, n, m)
+                            [by and_rhs the-facts]
+                          @the-first-two-parts |
+                            (forall j: Nat; lessThan(j, m) -> permutesTheSegment(at(s, j), n)) and
+                            (forall i: Nat; forall j: Nat;
+                               lessThan(i, m) -> lessThan(j, m) -> at(s, i) = at(s, j) -> i = j)
+                            [by and_lhs s-is-a-listing]
+                          @every-entry-permutes |
+                            forall j: Nat; lessThan(j, m) -> permutesTheSegment(at(s, j), n)
+                            [by and_lhs the-first-two-parts]
+                          @no-entry-repeats |
+                            forall i: Nat; forall j: Nat;
+                              lessThan(i, m) -> lessThan(j, m) -> at(s, i) = at(s, j) -> i = j
+                            [by and_rhs the-first-two-parts]
+                          @every-permutation-is-listed |
+                            forall sigma: Fn;
+                              permutesTheSegment(sigma, n) ->
+                              exists j: Nat; lessThan(j, m) and at(s, j) = sigma
+                            [by and_rhs s-is-a-listing]
+                          @the-cancellation-law |
+                            forall any_tau: Fn; forall any_x: Fn;
+                              invertible(any_tau) ->
+                              (compose(inverse(any_tau), compose(any_tau, any_x)) = any_x and
+                               compose(any_tau, compose(inverse(any_tau), any_x)) = any_x)
+                            [by cite anInvertibleMapCancelsAgainstItsInverse]
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-j-is-below-m |
+                                assume lessThan(j, m) {
+                                  @j-is-below-m |
+                                    lessThan(j, m)
+                                    [by hypothesis given-j-is-below-m]
+                                  @the-entry-of-s-permutes |
+                                    permutesTheSegment(at(s, j), n)
+                                    [using specialize every-entry-permutes(j) j-is-below-m]
+                                  @the-entry-of-t-is-the-composite |
+                                    at(t, j) = compose(tau, at(s, j))
+                                    [using specialize the-entries(j) j-is-below-m]
+                                  @the-composite-permutes-the-segment |
+                                    permutesTheSegment(compose(tau, at(s, j)), n)
+                                    [using specialize composingPermutationsOfTheSegment(at(s, j),
+                                      tau, n) the-entry-of-s-permutes tau-permutes-the-segment]
+                                  @conclusion-the-entry-of-t-permutes |
+                                    permutesTheSegment(at(t, j), n)
+                                    [by rewrite the-entry-of-t-is-the-composite
+                                      the-composite-permutes-the-segment]
+                                }
+                              @j-is-below-m-implies-the-entry-of-t-permutes |
+                                lessThan(j, m) -> permutesTheSegment(at(t, j), n)
+                                [by discharge given-j-is-below-m]
+                            }
+                          @discharge-j |
+                            forall j: Nat; lessThan(j, m) -> permutesTheSegment(at(t, j), n)
+                            [by generalize generalize-j]
+                          @generalize-first-i |
+                            fix first_i: Nat {
+                              @generalize-second-i |
+                                fix second_i: Nat {
+                                  @given-first-i-is-below-m |
+                                    assume lessThan(first_i, m) {
+                                      @given-second-i-is-below-m |
+                                        assume lessThan(second_i, m) {
+                                          @given-the-entries-agree |
+                                            assume at(t, first_i) = at(t, second_i) {
+                                              @first-i-is-below-m |
+                                                lessThan(first_i, m)
+                                                [by hypothesis given-first-i-is-below-m]
+                                              @second-i-is-below-m |
+                                                lessThan(second_i, m)
+                                                [by hypothesis given-second-i-is-below-m]
+                                              @the-entries-agree |
+                                                at(t, first_i) = at(t, second_i)
+                                                [by hypothesis given-the-entries-agree]
+                                              @the-first-entry-of-t-is-the-composite |
+                                                at(t, first_i) = compose(tau, at(s, first_i))
+                                                [using specialize the-entries(first_i) first-i-is-below-m]
+                                              @the-second-entry-of-t-is-the-composite |
+                                                at(t, second_i) = compose(tau, at(s, second_i))
+                                                [using specialize the-entries(second_i) second-i-is-below-m]
+                                              @the-composites-agree-first |
+                                                compose(tau, at(s, first_i)) = at(t, second_i)
+                                                [by rewrite the-first-entry-of-t-is-the-composite
+                                                  the-entries-agree]
+                                              @the-composites-agree |
+                                                compose(tau, at(s, first_i)) = compose(tau, at(s, second_i))
+                                                [by rewrite the-second-entry-of-t-is-the-composite
+                                                  the-composites-agree-first]
+                                              @the-cancellation-at-the-first-entry |
+                                                compose(inverse(tau), compose(tau, at(s, first_i))) =
+                                                  at(s, first_i) and
+                                                compose(tau, compose(inverse(tau), at(s, first_i))) =
+                                                  at(s, first_i)
+                                                [using specialize the-cancellation-law(tau, at(s, first_i))
+                                                  tau-is-invertible]
+                                              @the-cancellation-at-the-second-entry |
+                                                compose(inverse(tau), compose(tau, at(s, second_i))) =
+                                                  at(s, second_i) and
+                                                compose(tau, compose(inverse(tau), at(s, second_i))) =
+                                                  at(s, second_i)
+                                                [using specialize the-cancellation-law(tau, at(s, second_i))
+                                                  tau-is-invertible]
+                                              @the-first-cancellation |
+                                                compose(inverse(tau), compose(tau, at(s, first_i))) =
+                                                  at(s, first_i)
+                                                [by and_lhs the-cancellation-at-the-first-entry]
+                                              @the-second-cancellation |
+                                                compose(inverse(tau), compose(tau, at(s, second_i))) =
+                                                  at(s, second_i)
+                                                [by and_lhs the-cancellation-at-the-second-entry]
+                                              @the-first-cancellation-after-agreeing |
+                                                compose(inverse(tau), compose(tau, at(s, second_i))) =
+                                                  at(s, first_i)
+                                                [by rewrite the-composites-agree the-first-cancellation]
+                                              @the-entries-of-s-agree |
+                                                at(s, second_i) = at(s, first_i)
+                                                [by rewrite the-second-cancellation
+                                                  the-first-cancellation-after-agreeing]
+                                              @the-entries-of-s-agree-flipped |
+                                                at(s, first_i) = at(s, second_i)
+                                                [by symmetry the-entries-of-s-agree]
+                                              @conclusion-the-positions-agree |
+                                                first_i = second_i
+                                                [using specialize no-entry-repeats(first_i, second_i)
+                                                  first-i-is-below-m second-i-is-below-m
+                                                  the-entries-of-s-agree-flipped]
+                                            }
+                                          @the-entries-agree-implies-the-positions-agree |
+                                            at(t, first_i) = at(t, second_i) -> first_i = second_i
+                                            [by discharge given-the-entries-agree]
+                                        }
+                                      @second-i-is-below-m-implies-the-positions-agree |
+                                        lessThan(second_i, m) ->
+                                        at(t, first_i) = at(t, second_i) ->
+                                        first_i = second_i
+                                        [by discharge given-second-i-is-below-m]
+                                    }
+                                  @first-i-is-below-m-implies-the-positions-agree |
+                                    lessThan(first_i, m) ->
+                                    lessThan(second_i, m) ->
+                                    at(t, first_i) = at(t, second_i) ->
+                                    first_i = second_i
+                                    [by discharge given-first-i-is-below-m]
+                                }
+                              @discharge-second-i |
+                                forall second_i: Nat;
+                                  lessThan(first_i, m) ->
+                                  lessThan(second_i, m) ->
+                                  at(t, first_i) = at(t, second_i) ->
+                                  first_i = second_i
+                                [by generalize generalize-second-i]
+                            }
+                          @discharge-first-i |
+                            forall i: Nat; forall j: Nat;
+                              lessThan(i, m) -> lessThan(j, m) -> at(t, i) = at(t, j) -> i = j
+                            [by generalize generalize-first-i]
+                          @generalize-sigma |
+                            fix sigma: Fn {
+                              @given-sigma-permutes-the-segment |
+                                assume permutesTheSegment(sigma, n) {
+                                  @sigma-permutes-the-segment |
+                                    permutesTheSegment(sigma, n)
+                                    [by hypothesis given-sigma-permutes-the-segment]
+                                  @the-shifted-map-permutes-the-segment |
+                                    permutesTheSegment(compose(inverse(tau), sigma), n)
+                                    [using specialize composingPermutationsOfTheSegment(sigma,
+                                      inverse(tau), n) sigma-permutes-the-segment
+                                      the-inverse-of-tau-permutes-the-segment]
+                                  @the-shifted-map-is-listed-exists |
+                                    exists j: Nat;
+                                      lessThan(j, m) and at(s, j) = compose(inverse(tau), sigma)
+                                    [using specialize every-permutation-is-listed(
+                                      compose(inverse(tau), sigma))
+                                      the-shifted-map-permutes-the-segment]
+                                  @with-listed-position-listed-position |
+                                    unpack listed_position: Nat from the-shifted-map-is-listed-exists {
+                                      @the-listed-facts |
+                                        lessThan(listed_position, m) and
+                                        at(s, listed_position) = compose(inverse(tau), sigma)
+                                        [by hypothesis with-listed-position-listed-position]
+                                      @the-listed-position-is-below-m |
+                                        lessThan(listed_position, m)
+                                        [by and_lhs the-listed-facts]
+                                      @the-listed-entry |
+                                        at(s, listed_position) = compose(inverse(tau), sigma)
+                                        [by and_rhs the-listed-facts]
+                                      @the-entry-of-t-is-the-composite-at-the-listed-position |
+                                        at(t, listed_position) =
+                                          compose(tau, at(s, listed_position))
+                                        [using specialize the-entries(listed_position)
+                                          the-listed-position-is-below-m]
+                                      @the-entry-of-t-is-tau-after-the-shift |
+                                        at(t, listed_position) =
+                                          compose(tau, compose(inverse(tau), sigma))
+                                        [by rewrite the-listed-entry
+                                          the-entry-of-t-is-the-composite-at-the-listed-position]
+                                      @the-cancellation-at-sigma |
+                                        compose(inverse(tau), compose(tau, sigma)) = sigma and
+                                        compose(tau, compose(inverse(tau), sigma)) = sigma
+                                        [using specialize the-cancellation-law(tau, sigma)
+                                          tau-is-invertible]
+                                      @tau-after-the-shift-is-sigma |
+                                        compose(tau, compose(inverse(tau), sigma)) = sigma
+                                        [by and_rhs the-cancellation-at-sigma]
+                                      @the-entry-of-t-is-sigma |
+                                        at(t, listed_position) = sigma
+                                        [by rewrite tau-after-the-shift-is-sigma
+                                          the-entry-of-t-is-tau-after-the-shift]
+                                      @the-position-facts |
+                                        lessThan(listed_position, m) and
+                                        at(t, listed_position) = sigma
+                                        [by both the-listed-position-is-below-m
+                                          the-entry-of-t-is-sigma]
+                                      @conclusion-sigma-is-listed-by-the-composites |
+                                        exists j: Nat; lessThan(j, m) and at(t, j) = sigma
+                                        [by witness(listed_position) the-position-facts]
+                                    }
+                                  @conclusion-sigma-is-listed |
+                                    exists j: Nat; lessThan(j, m) and at(t, j) = sigma
+                                    [by unpacked with-listed-position-listed-position]
+                                }
+                              @sigma-permutes-the-segment-implies-sigma-is-listed-by-the-composites |
+                                permutesTheSegment(sigma, n) ->
+                                exists j: Nat; lessThan(j, m) and at(t, j) = sigma
+                                [by discharge given-sigma-permutes-the-segment]
+                            }
+                          @discharge-sigma |
+                            forall sigma: Fn;
+                              permutesTheSegment(sigma, n) ->
+                              exists j: Nat; lessThan(j, m) and at(t, j) = sigma
+                            [by generalize generalize-sigma]
+                          @the-first-two-composite-parts |
+                            (forall j: Nat; lessThan(j, m) -> permutesTheSegment(at(t, j), n)) and
+                            (forall i: Nat; forall j: Nat;
+                               lessThan(i, m) -> lessThan(j, m) -> at(t, i) = at(t, j) -> i = j)
+                            [by both discharge-j discharge-first-i]
+                          @conclusion-t-is-a-listing |
+                            enumerates(t, n, m)
+                            [by both the-first-two-composite-parts discharge-sigma]
+                        }
+                      @the-facts-implies-t-is-a-listing |
+                        (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                          permutesTheSegment(tau, n)) and
+                         enumerates(s, n, m)) ->
+                        enumerates(t, n, m)
+                        [by discharge given-the-facts]
+                    }
+                  @discharge-m |
+                    forall m: Nat;
+                      (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                        permutesTheSegment(tau, n)) and
+                       enumerates(s, n, m)) ->
+                      enumerates(t, n, m)
+                    [by generalize generalize-m]
+                }
+              @discharge-n |
+                forall n: Nat; forall m: Nat;
+                  (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                    permutesTheSegment(tau, n)) and
+                   enumerates(s, n, m)) ->
+                  enumerates(t, n, m)
+                [by generalize generalize-n]
+            }
+          @discharge-tau |
+            forall tau: Fn; forall n: Nat; forall m: Nat;
+              (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                permutesTheSegment(tau, n)) and
+               enumerates(s, n, m)) ->
+              enumerates(t, n, m)
+            [by generalize generalize-tau]
+        }
+      @discharge-t |
+        forall t: Seq; forall tau: Fn; forall n: Nat; forall m: Nat;
+          (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+            permutesTheSegment(tau, n)) and
+           enumerates(s, n, m)) ->
+          enumerates(t, n, m)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s: Seq; forall t: Seq; forall tau: Fn; forall n: Nat; forall m: Nat;
+      (((forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+        permutesTheSegment(tau, n)) and
+       enumerates(s, n, m)) ->
+      enumerates(t, n, m)
+    [by generalize generalize-s]
+qed
+
+// The composites of the entries of a listing with a fixed permutation are listed by some sequence.
+theorem theCompositesOfAListingWithAPermutationAreListedBySomeSequence:
+  forall s: Seq; forall tau: Fn; forall n: Nat; forall m: Nat;
+    permutesTheSegment(tau, n) ->
+    enumerates(s, n, m) ->
+    exists t: Seq;
+      (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and enumerates(t, n, m)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-tau |
+        fix tau: Fn {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-m |
+                fix m: Nat {
+                  @given-tau-permutes-the-segment |
+                    assume permutesTheSegment(tau, n) {
+                      @tau-permutes-the-segment |
+                        permutesTheSegment(tau, n)
+                        [by hypothesis given-tau-permutes-the-segment]
+                      @tau-parts |
+                        invertible(tau) and permutes(tau, segment(n))
+                        [by and_lhs tau-permutes-the-segment]
+                      @tau-is-invertible |
+                        invertible(tau)
+                        [by and_lhs tau-parts]
+                      @given-s-is-a-listing |
+                        assume enumerates(s, n, m) {
+                          @s-is-a-listing |
+                            enumerates(s, n, m)
+                            [by hypothesis given-s-is-a-listing]
+                          @the-composite-sequence-exists |
+                            exists any_composite_sequence: Seq; forall j: Nat;
+                              lessThan(j, m) ->
+                              at(any_composite_sequence, j) = compose(tau, at(s, j))
+                            [using specialize mappedSequenceExists(tau, s, m) tau-is-invertible]
+                          @with-composite-sequence-composite-sequence |
+                            unpack composite_sequence: Seq from the-composite-sequence-exists {
+                              @the-entries |
+                                forall j: Nat;
+                                  lessThan(j, m) ->
+                                  at(composite_sequence, j) = compose(tau, at(s, j))
+                                [by hypothesis with-composite-sequence-composite-sequence]
+                              @the-entries-and-tau |
+                                (forall j: Nat;
+                                   lessThan(j, m) ->
+                                   at(composite_sequence, j) = compose(tau, at(s, j))) and
+                                permutesTheSegment(tau, n)
+                                [by both the-entries tau-permutes-the-segment]
+                              @the-facts |
+                                ((forall j: Nat;
+                                    lessThan(j, m) ->
+                                    at(composite_sequence, j) = compose(tau, at(s, j))) and
+                                 permutesTheSegment(tau, n)) and
+                                enumerates(s, n, m)
+                                [by both the-entries-and-tau s-is-a-listing]
+                              @the-composites-are-a-listing |
+                                enumerates(composite_sequence, n, m)
+                                [using specialize theCompositesOfAListingAreAListing(s,
+                                  composite_sequence, tau, n, m) the-facts]
+                              @the-listing-facts |
+                                (forall j: Nat;
+                                   lessThan(j, m) ->
+                                   at(composite_sequence, j) = compose(tau, at(s, j))) and
+                                enumerates(composite_sequence, n, m)
+                                [by both the-entries the-composites-are-a-listing]
+                              @conclusion-the-composite-listing-exists |
+                                exists t: Seq;
+                                  (forall j: Nat;
+                                     lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                                  enumerates(t, n, m)
+                                [by witness(composite_sequence) the-listing-facts]
+                            }
+                          @conclusion-the-composite-listing |
+                            exists t: Seq;
+                              (forall j: Nat;
+                                 lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                              enumerates(t, n, m)
+                            [by unpacked with-composite-sequence-composite-sequence]
+                        }
+                      @s-is-a-listing-implies-the-composite-listing |
+                        enumerates(s, n, m) ->
+                        exists t: Seq;
+                          (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                          enumerates(t, n, m)
+                        [by discharge given-s-is-a-listing]
+                    }
+                  @tau-permutes-the-segment-implies-the-composite-listing |
+                    permutesTheSegment(tau, n) ->
+                    enumerates(s, n, m) ->
+                    exists t: Seq;
+                      (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                      enumerates(t, n, m)
+                    [by discharge given-tau-permutes-the-segment]
+                }
+              @discharge-m |
+                forall m: Nat;
+                  permutesTheSegment(tau, n) ->
+                  enumerates(s, n, m) ->
+                  exists t: Seq;
+                    (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                    enumerates(t, n, m)
+                [by generalize generalize-m]
+            }
+          @discharge-n |
+            forall n: Nat; forall m: Nat;
+              permutesTheSegment(tau, n) ->
+              enumerates(s, n, m) ->
+              exists t: Seq;
+                (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+                enumerates(t, n, m)
+            [by generalize generalize-n]
+        }
+      @discharge-tau |
+        forall tau: Fn; forall n: Nat; forall m: Nat;
+          permutesTheSegment(tau, n) ->
+          enumerates(s, n, m) ->
+          exists t: Seq;
+            (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and
+            enumerates(t, n, m)
+        [by generalize generalize-tau]
+    }
+  @conclusion |
+    forall s: Seq; forall tau: Fn; forall n: Nat; forall m: Nat;
+      permutesTheSegment(tau, n) ->
+      enumerates(s, n, m) ->
+      exists t: Seq;
+        (forall j: Nat; lessThan(j, m) -> at(t, j) = compose(tau, at(s, j))) and enumerates(t, n, m)
+    [by generalize generalize-s]
+qed
