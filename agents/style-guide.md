@@ -72,7 +72,7 @@ write and check that it reads.
 | implication at fixed `k` | `@induction-step-at-k` |
 | generalized step premise | `@induction-step-for-all-k` |
 | fix-block generalizing a statement binder | `@generalize-<var>` (NOT `@gen-a`) |
-| `generalize` closing such a block | `@discharge-<var>` (NOT `@close-a`, and NOT `@for-all-<var>` which just echoes the formula) |
+| `generalize` closing such a block | `@discharge-<var>` (NOT `@close-a`, and NOT `@for-all-<var>` which just echoes the formula; it keeps this label when it is also the last step of its enclosing block, where `@discharge-<var>` takes the place of `@conclusion-<what>`) |
 | `apply_at` specializing a lemma | `@specialized-<to-what>` / `@<fact>-at-<args>` |
 | assume-block (hypothesis intro) | `@given-<content>` (`@given-b-nonzero`) |
 | `discharge` export | `@<cond>-implies-<result>` |
