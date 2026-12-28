@@ -1,0 +1,410 @@
+// std/ring/module/length/has-length.b4m — the LENGTH of the module as a relation `hasLength(n)`,
+// and the length of a submodule and of the quotient by it.
+//
+// A module need not have a finite length: it has one exactly when some chain of covers runs from
+// the whole module down to the zero submodule. So length is a relation and not a function:
+// `hasLength(n)` says a chain of n covers runs from the whole module to the zero submodule, and no
+// value is named for a module without one. The number is unique, since any two chains between the
+// same two submodules have the same length (std/ring/module/length.b4m).
+//
+// A submodule A has length j when a chain of j covers runs from A down to the zero submodule, and
+// the quotient by A has length i when a chain of i covers runs from the whole module down to A.
+// A chain of the module splits at A into those two chains, and two such chains laid end to end
+// are a chain of the module, so the length of the module is the sum of the length of A and the
+// length of the quotient by A, and a module of finite length has submodules and quotients of
+// finite length. At FIXED_SUBMODULE the quotient's length is the length of a chain in the
+// quotient module's own lattice of submodules.
+
+theory length <<< "std/ring/module/length.b4m"
+theory submodule_lattice <<< "std/ring/module/submodule-lattice.b4m"
+theory correspondence_length <<< "std/ring/module/quotient/correspondence/length.b4m"
+
+sort Submodule = length.Submodule
+sort Nat = length.Nat
+
+const FIXED_SUBMODULE = submodule_lattice.FIXED_SUBMODULE
+const BOTTOM = submodule_lattice.BOTTOM
+const TOP = submodule_lattice.TOP
+const TOP_QUOTIENT = correspondence_length.TOP_QUOTIENT
+const BOTTOM_QUOTIENT = correspondence_length.BOTTOM_QUOTIENT
+
+oper addNat = length.addNat
+
+pred submoduleOf = submodule_lattice.submoduleOf
+pred hasLengthBetween = length.hasLengthBetween
+pred hasLengthBetweenQuotient = correspondence_length.hasLengthBetweenQuotient
+
+fact bottomIsLeast = submodule_lattice.bottomIsLeast
+fact topIsGreatest = submodule_lattice.topIsGreatest
+fact aChainSplitsAtAnIntermediateSubmodule = length.aChainSplitsAtAnIntermediateSubmodule
+fact chainsOfCoversJoinEndToEnd = length.chainsOfCoversJoinEndToEnd
+fact anyTwoChainsBetweenTwoSubmodulesHaveTheSameLength = length.anyTwoChainsBetweenTwoSubmodulesHaveTheSameLength
+fact theQuotientHasAChainOfLengthNExactlyWhenTheModuleHasOneDownToTheModulus = correspondence_length.theQuotientHasAChainOfLengthNExactlyWhenTheModuleHasOneDownToTheModulus
+
+// The module has length n: a chain of n covers runs from the whole module to the zero submodule.
+
+pred hasLength(n: Nat) iff hasLengthBetween(TOP, BOTTOM, n)
+
+// The submodule A has length n as a module.
+
+pred submoduleHasLength(A: Submodule, n: Nat) iff hasLengthBetween(A, BOTTOM, n)
+
+// The quotient by A has length n.
+
+pred quotientHasLength(A: Submodule, n: Nat) iff hasLengthBetween(TOP, A, n)
+pred hasFiniteLength() iff exists n: Nat; hasLength(n)
+
+intheory theLengthOfTheModuleIsUnique
+intheory aSubmoduleAndItsQuotientHaveLengthsThatAddToTheLength
+intheory theLengthsOfASubmoduleAndItsQuotientAddToALength
+intheory aModuleOfFiniteLengthHasSubmodulesAndQuotientsOfFiniteLength
+intheory theLengthOfTheQuotientByTheFixedSubmoduleIsTheLengthOfTheQuotientModule
+
+// Two chains from the whole module to the zero submodule have the same length.
+theorem theLengthOfTheModuleIsUnique: forall n, m: Nat; hasLength(n) -> hasLength(m) -> m = n
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @given-n-is-a-length |
+            assume hasLength(n) {
+              @given-m-is-a-length |
+                assume hasLength(m) {
+                  @n-is-a-length |
+                    hasLength(n)
+                    [by hypothesis given-n-is-a-length]
+                  @m-is-a-length |
+                    hasLength(m)
+                    [by hypothesis given-m-is-a-length]
+                  @n-unfolded |
+                    hasLength(n) iff hasLengthBetween(TOP, BOTTOM, n)
+                    [using specialize definition(hasLength)(n)]
+                  @m-unfolded |
+                    hasLength(m) iff hasLengthBetween(TOP, BOTTOM, m)
+                    [using specialize definition(hasLength)(m)]
+                  @n-chain |
+                    hasLengthBetween(TOP, BOTTOM, n)
+                    [using tautology n-unfolded n-is-a-length]
+                  @m-chain |
+                    hasLengthBetween(TOP, BOTTOM, m)
+                    [using tautology m-unfolded m-is-a-length]
+                  @conclusion-lengths-agree |
+                    m = n
+                    [using specialize anyTwoChainsBetweenTwoSubmodulesHaveTheSameLength(n, TOP,
+                      BOTTOM, m) n-chain m-chain]
+                }
+              @m-is-a-length-implies-lengths-agree |
+                hasLength(m) -> m = n
+                [by discharge given-m-is-a-length]
+            }
+          @n-is-a-length-implies-lengths-agree |
+            hasLength(n) -> hasLength(m) -> m = n
+            [by discharge given-n-is-a-length]
+        }
+      @discharge-m |
+        forall m: Nat; hasLength(n) -> hasLength(m) -> m = n
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m: Nat; hasLength(n) -> hasLength(m) -> m = n
+    [by generalize generalize-n]
+qed
+
+// A chain of the module splits at A, into a chain of the quotient by A and a chain of A.
+theorem aSubmoduleAndItsQuotientHaveLengthsThatAddToTheLength:
+  forall A: Submodule; forall n: Nat;
+    hasLength(n) ->
+    exists i: Nat; exists j: Nat;
+      (n = addNat(i, j) and quotientHasLength(A, i)) and submoduleHasLength(A, j)
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-is-a-length |
+            assume hasLength(n) {
+              @n-is-a-length |
+                hasLength(n)
+                [by hypothesis given-n-is-a-length]
+              @n-unfolded |
+                hasLength(n) iff hasLengthBetween(TOP, BOTTOM, n)
+                [using specialize definition(hasLength)(n)]
+              @n-chain |
+                hasLengthBetween(TOP, BOTTOM, n)
+                [using tautology n-unfolded n-is-a-length]
+              @zero-below-A |
+                submoduleOf(BOTTOM, A)
+                [using specialize bottomIsLeast(A)]
+              @A-below-whole |
+                submoduleOf(A, TOP)
+                [using specialize topIsGreatest(A)]
+              @chain-splits-exists |
+                exists i: Nat; exists j: Nat;
+                  (n = addNat(i, j) and hasLengthBetween(TOP, A, i)) and
+                  hasLengthBetween(A, BOTTOM, j)
+                [using specialize aChainSplitsAtAnIntermediateSubmodule(n, TOP, BOTTOM, A) n-chain
+                  zero-below-A A-below-whole]
+              @with-witness-quotient-length |
+                unpack quotient_length: Nat from chain-splits-exists {
+                  @second-chain-splits-exists-exists |
+                    exists j: Nat;
+                      (n = addNat(quotient_length, j) and
+                       hasLengthBetween(TOP, A, quotient_length)) and
+                      hasLengthBetween(A, BOTTOM, j)
+                    [by hypothesis with-witness-quotient-length]
+                  @with-witness-submodule-length |
+                    unpack submodule_length: Nat from second-chain-splits-exists-exists {
+                      @split-facts |
+                        (n = addNat(quotient_length, submodule_length) and
+                         hasLengthBetween(TOP, A, quotient_length)) and
+                        hasLengthBetween(A, BOTTOM, submodule_length)
+                        [by hypothesis with-witness-submodule-length]
+                      @quotient-length-unfolded |
+                        quotientHasLength(A, quotient_length) iff
+                        hasLengthBetween(TOP, A, quotient_length)
+                        [using specialize definition(quotientHasLength)(A, quotient_length)]
+                      @submodule-length-unfolded |
+                        submoduleHasLength(A, submodule_length) iff
+                        hasLengthBetween(A, BOTTOM, submodule_length)
+                        [using specialize definition(submoduleHasLength)(A, submodule_length)]
+                      @lengths-held |
+                        (n = addNat(quotient_length, submodule_length) and
+                         quotientHasLength(A, quotient_length)) and
+                        submoduleHasLength(A, submodule_length)
+                        [using tautology split-facts quotient-length-unfolded
+                          submodule-length-unfolded]
+                      @lengths-exist-for-j |
+                        exists j: Nat;
+                          (n = addNat(quotient_length, j) and
+                           quotientHasLength(A, quotient_length)) and
+                          submoduleHasLength(A, j)
+                        [by witness(submodule_length) lengths-held]
+                      @conclusion-lengths-exist |
+                        exists i: Nat; exists j: Nat;
+                          (n = addNat(i, j) and quotientHasLength(A, i)) and
+                          submoduleHasLength(A, j)
+                        [by witness(quotient_length) lengths-exist-for-j]
+                    }
+                  @conclusion-lengths-exist-for-quotient-length |
+                    exists i: Nat; exists j: Nat;
+                      (n = addNat(i, j) and quotientHasLength(A, i)) and submoduleHasLength(A, j)
+                    [by unpacked with-witness-submodule-length]
+                }
+              @conclusion-lengths-exist-for-n |
+                exists i: Nat; exists j: Nat;
+                  (n = addNat(i, j) and quotientHasLength(A, i)) and submoduleHasLength(A, j)
+                [by unpacked with-witness-quotient-length]
+            }
+          @n-is-a-length-implies-lengths-exist |
+            hasLength(n) ->
+            exists i: Nat; exists j: Nat;
+              (n = addNat(i, j) and quotientHasLength(A, i)) and submoduleHasLength(A, j)
+            [by discharge given-n-is-a-length]
+        }
+      @discharge-n |
+        forall n: Nat;
+          hasLength(n) ->
+          exists i: Nat; exists j: Nat;
+            (n = addNat(i, j) and quotientHasLength(A, i)) and submoduleHasLength(A, j)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall A: Submodule; forall n: Nat;
+      hasLength(n) ->
+      exists i: Nat; exists j: Nat;
+        (n = addNat(i, j) and quotientHasLength(A, i)) and submoduleHasLength(A, j)
+    [by generalize generalize-A]
+qed
+
+// Chains of the quotient by A and of A, laid end to end, are a chain of the module.
+theorem theLengthsOfASubmoduleAndItsQuotientAddToALength:
+  forall A: Submodule; forall i, j: Nat;
+    quotientHasLength(A, i) -> submoduleHasLength(A, j) -> hasLength(addNat(i, j))
+proof
+  @generalize-A |
+    fix A: Submodule {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-quotient-has-length |
+                assume quotientHasLength(A, i) {
+                  @given-submodule-has-length |
+                    assume submoduleHasLength(A, j) {
+                      @quotient-has-length |
+                        quotientHasLength(A, i)
+                        [by hypothesis given-quotient-has-length]
+                      @submodule-has-length |
+                        submoduleHasLength(A, j)
+                        [by hypothesis given-submodule-has-length]
+                      @quotient-length-unfolded |
+                        quotientHasLength(A, i) iff hasLengthBetween(TOP, A, i)
+                        [using specialize definition(quotientHasLength)(A, i)]
+                      @submodule-length-unfolded |
+                        submoduleHasLength(A, j) iff hasLengthBetween(A, BOTTOM, j)
+                        [using specialize definition(submoduleHasLength)(A, j)]
+                      @top-chain |
+                        hasLengthBetween(TOP, A, i)
+                        [using tautology quotient-length-unfolded quotient-has-length]
+                      @bottom-chain |
+                        hasLengthBetween(A, BOTTOM, j)
+                        [using tautology submodule-length-unfolded submodule-has-length]
+                      @chains-joined |
+                        hasLengthBetween(TOP, BOTTOM, addNat(i, j))
+                        [using specialize chainsOfCoversJoinEndToEnd(i, TOP, A, BOTTOM, j) top-chain
+                          bottom-chain]
+                      @module-length-unfolded |
+                        hasLength(addNat(i, j)) iff hasLengthBetween(TOP, BOTTOM, addNat(i, j))
+                        [using specialize definition(hasLength)(addNat(i, j))]
+                      @conclusion-module-has-length |
+                        hasLength(addNat(i, j))
+                        [using tautology module-length-unfolded chains-joined]
+                    }
+                  @submodule-has-length-implies-module-has-length |
+                    submoduleHasLength(A, j) -> hasLength(addNat(i, j))
+                    [by discharge given-submodule-has-length]
+                }
+              @quotient-has-length-implies-module-has-length |
+                quotientHasLength(A, i) -> submoduleHasLength(A, j) -> hasLength(addNat(i, j))
+                [by discharge given-quotient-has-length]
+            }
+          @discharge-j |
+            forall j: Nat;
+              quotientHasLength(A, i) -> submoduleHasLength(A, j) -> hasLength(addNat(i, j))
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          quotientHasLength(A, i) -> submoduleHasLength(A, j) -> hasLength(addNat(i, j))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall A: Submodule; forall i, j: Nat;
+      quotientHasLength(A, i) -> submoduleHasLength(A, j) -> hasLength(addNat(i, j))
+    [by generalize generalize-A]
+qed
+
+// A module of finite length has a submodule and a quotient of finite length at each submodule.
+theorem aModuleOfFiniteLengthHasSubmodulesAndQuotientsOfFiniteLength:
+  hasFiniteLength() ->
+  forall A: Submodule;
+    (exists i: Nat; quotientHasLength(A, i)) and (exists j: Nat; submoduleHasLength(A, j))
+proof
+  @given-finite-length |
+    assume hasFiniteLength() {
+      @finite-length-held |
+        hasFiniteLength()
+        [by hypothesis given-finite-length]
+      @finite-length-unfolded |
+        hasFiniteLength() iff (exists n: Nat; hasLength(n))
+        [by definition hasFiniteLength]
+      @a-length-exists |
+        exists n: Nat; hasLength(n)
+        [using tautology finite-length-unfolded finite-length-held]
+      @with-witness-module-length |
+        unpack module_length: Nat from a-length-exists {
+          @module-length-held |
+            hasLength(module_length)
+            [by hypothesis with-witness-module-length]
+          @generalize-A |
+            fix A: Submodule {
+              @lengths-split |
+                hasLength(module_length) ->
+                exists i: Nat; exists j: Nat;
+                  (module_length = addNat(i, j) and quotientHasLength(A, i)) and
+                  submoduleHasLength(A, j)
+                [using specialize aSubmoduleAndItsQuotientHaveLengthsThatAddToTheLength(A,
+                  module_length)]
+              @a-split-exists |
+                exists i: Nat; exists j: Nat;
+                  (module_length = addNat(i, j) and quotientHasLength(A, i)) and
+                  submoduleHasLength(A, j)
+                [using tautology lengths-split module-length-held]
+              @with-witness-quotient-length |
+                unpack quotient_length: Nat from a-split-exists {
+                  @second-split-exists |
+                    exists j: Nat;
+                      (module_length = addNat(quotient_length, j) and
+                       quotientHasLength(A, quotient_length)) and
+                      submoduleHasLength(A, j)
+                    [by hypothesis with-witness-quotient-length]
+                  @with-witness-submodule-length |
+                    unpack submodule_length: Nat from second-split-exists {
+                      @split-facts |
+                        (module_length = addNat(quotient_length, submodule_length) and
+                         quotientHasLength(A, quotient_length)) and
+                        submoduleHasLength(A, submodule_length)
+                        [by hypothesis with-witness-submodule-length]
+                      @quotient-has-length |
+                        quotientHasLength(A, quotient_length)
+                        [using tautology split-facts]
+                      @submodule-has-length |
+                        submoduleHasLength(A, submodule_length)
+                        [using tautology split-facts]
+                      @a-quotient-length-exists |
+                        exists i: Nat; quotientHasLength(A, i)
+                        [by witness(quotient_length) quotient-has-length]
+                      @a-submodule-length-exists |
+                        exists j: Nat; submoduleHasLength(A, j)
+                        [by witness(submodule_length) submodule-has-length]
+                      @conclusion-both-lengths-exist |
+                        (exists i: Nat; quotientHasLength(A, i)) and
+                        (exists j: Nat; submoduleHasLength(A, j))
+                        [by both a-quotient-length-exists a-submodule-length-exists]
+                    }
+                  @conclusion-both-lengths-exist-for-quotient |
+                    (exists i: Nat; quotientHasLength(A, i)) and
+                    (exists j: Nat; submoduleHasLength(A, j))
+                    [by unpacked with-witness-submodule-length]
+                }
+              @conclusion-both-lengths-exist-for-A |
+                (exists i: Nat; quotientHasLength(A, i)) and
+                (exists j: Nat; submoduleHasLength(A, j))
+                [by unpacked with-witness-quotient-length]
+            }
+          @discharge-A |
+            forall A: Submodule;
+              (exists i: Nat; quotientHasLength(A, i)) and (exists j: Nat; submoduleHasLength(A, j))
+            [by generalize generalize-A]
+        }
+      @conclusion-for-every-submodule-of-the-module |
+        forall A: Submodule;
+          (exists i: Nat; quotientHasLength(A, i)) and (exists j: Nat; submoduleHasLength(A, j))
+        [by unpacked with-witness-module-length]
+    }
+  @conclusion |
+    hasFiniteLength() ->
+    forall A: Submodule;
+      (exists i: Nat; quotientHasLength(A, i)) and (exists j: Nat; submoduleHasLength(A, j))
+    [by discharge given-finite-length]
+qed
+
+// The quotient by FIXED_SUBMODULE has length n exactly when a chain of n covers runs from the top of
+// the quotient module's own lattice of submodules to its bottom.
+theorem theLengthOfTheQuotientByTheFixedSubmoduleIsTheLengthOfTheQuotientModule:
+  forall n: Nat;
+    quotientHasLength(FIXED_SUBMODULE, n) iff
+    hasLengthBetweenQuotient(TOP_QUOTIENT, BOTTOM_QUOTIENT, n)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @length-unfolded |
+        quotientHasLength(FIXED_SUBMODULE, n) iff hasLengthBetween(TOP, FIXED_SUBMODULE, n)
+        [using specialize definition(quotientHasLength)(FIXED_SUBMODULE, n)]
+      @chains-agree |
+        hasLengthBetween(TOP, FIXED_SUBMODULE, n) iff
+        hasLengthBetweenQuotient(TOP_QUOTIENT, BOTTOM_QUOTIENT, n)
+        [using specialize theQuotientHasAChainOfLengthNExactlyWhenTheModuleHasOneDownToTheModulus(
+          n)]
+      @conclusion-lengths-agree |
+        quotientHasLength(FIXED_SUBMODULE, n) iff
+        hasLengthBetweenQuotient(TOP_QUOTIENT, BOTTOM_QUOTIENT, n)
+        [using tautology length-unfolded chains-agree]
+    }
+  @conclusion |
+    forall n: Nat;
+      quotientHasLength(FIXED_SUBMODULE, n) iff
+      hasLengthBetweenQuotient(TOP_QUOTIENT, BOTTOM_QUOTIENT, n)
+    [by generalize generalize-n]
+qed
