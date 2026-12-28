@@ -1,0 +1,1813 @@
+// std/field/automorphism/rows.b4m — the HOMOGENEOUS LINEAR SYSTEM of a listing of automorphisms:
+// more unknowns than equations has a nontrivial solution in the points of the field.
+//
+// The scalars are the field of points `Element` of `std/field/automorphism.b4m`. A ROW is a
+// sequence of points read by index, `entry(r, i)`, with the pointwise sum, negation and scaling:
+// the rows of `std/field/linear-system.b4m` at the field `Element` (`RowsHaveElementEntries`),
+// so its solution theorem transfers. The system of n equations in m unknowns that this file
+// solves has the unknowns y_j and the equations `y_0 σ_i(s_0) + … + y_{m-1} σ_i(s_{m-1}) = 0` for
+// the first n automorphisms σ_i of a listing and the first m points s_j of a listing of points.
+// The j-th COLUMN is the row whose i-th entry is σ_i(s_j) below n and zero from n on.
+//
+// WHAT THIS FILE ASSUMES. The rows are constrained by their entries: two rows with the same
+// entries are equal, a specification choosing one point per index is realized by a row, and the
+// sum, negation and scaling act on the entries. The coefficient sequences are those of
+// `std/field/automorphism/dedekind.b4m`, which are determined by their entries
+// (`elementSeqExtensionality`). The listings of rows are the listing sorts of
+// `std/field/linear-system.b4m`: a specification choosing one row per index is realized by a
+// listing (`rowSeqFromSpec`), a single row is a listing, two listings concatenate, and the unit
+// rows, one listing whose i-th row has entry 1 at i and 0 elsewhere, exist.
+//
+// WHAT THIS FILE PROVIDES. The sum `rowSum(y, listing, s, i, k)` of the first k terms
+// `y_j σ_i(s_j)`, and the solution theorem
+// `aSystemOfAutomorphismsWithMoreUnknownsThanEquationsHasANontrivialSolution`: with m > n there
+// are coefficients y, not all zero among the first m, whose `rowSum` vanishes for each of the first
+// n automorphisms.
+
+theory linear_system <<< "std/field/linear-system.b4m"
+theory automorphism <<< "std/field/automorphism.b4m"
+theory dedekind <<< "std/field/automorphism/dedekind.b4m"
+theory fixed_field <<< "std/field/automorphism/fixed-field.b4m"
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory field <<< "std/field.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper addNat = peano.add
+oper succNat = peano.succ
+oper prevNat = peano.prev
+
+pred lessThanNat = peano.lessThan
+
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact zeroIsNotSuccNat = peano.zeroIsNotSucc
+
+// -- the field of points ------------------------------------------------------------------------
+
+sort Element = automorphism.Element
+
+const ZERO_ELEMENT = automorphism.ZERO
+const ONE_ELEMENT = automorphism.ONE
+
+oper addElement = automorphism.add
+oper mulElement = automorphism.mul
+oper negElement = automorphism.neg
+oper recipElement = automorphism.recip
+oper apply = automorphism.apply
+
+pred nonzeroElement = automorphism.nonzero
+
+fact addElementIsAssociative = automorphism.addIsAssociative
+fact addElementZeroLeft = automorphism.addZeroLeft
+fact addElementNegLeft = automorphism.addNegLeft
+fact addElementIsCommutative = automorphism.addIsCommutative
+fact mulElementIsAssociative = automorphism.mulIsAssociative
+fact mulElementOneLeft = automorphism.mulOneLeft
+fact mulElementOneRight = automorphism.mulOneRight
+fact mulElementDistributesOverAddLeft = automorphism.mulDistributesOverAddLeft
+fact mulElementDistributesOverAddRight = automorphism.mulDistributesOverAddRight
+fact mulElementIsCommutative = automorphism.mulIsCommutative
+fact recipElementMulLeft = automorphism.recipMulLeft
+fact oneElementNotZero = automorphism.oneNotZero
+
+oper subElement = fixed_field.subElement
+
+// -- the listings of the automorphisms, of the points and of the coefficients ----
+
+sort ElementSeq = dedekind.ElementSeq
+sort AutomorphismSeq = dedekind.AutomorphismSeq
+sort VectorSeq = fixed_field.VectorSeq
+
+oper atElementSeq = dedekind.atElementSeq
+oper atAutomorphismSeq = dedekind.atAutomorphismSeq
+oper atVectorSeq = fixed_field.atVectorSeq
+
+// A coefficient sequence is its entries.
+axiom elementSeqExtensionality:
+  forall coefficients, rival: ElementSeq;
+    (forall i: Nat; atElementSeq(coefficients, i) = atElementSeq(rival, i)) -> coefficients = rival
+
+// -- the rows ---------------------------------------------------------------------------------
+
+sort Row
+sort RowSeq
+
+const ZERO: Row
+
+oper add(u: Row, v: Row) => Row
+oper neg(v: Row) => Row
+oper scale(a: Element, v: Row) => Row
+oper sub(u: Row, v: Row) => Row = add(u, neg(v))
+oper entry(v: Row, i: Nat) => Element
+oper atRowSeq(s: RowSeq, i: Nat) => Row
+
+// Two rows with the same entries are equal.
+axiom rowExtensionality: forall u, v: Row; (forall i: Nat; entry(u, i) = entry(v, i)) -> u = v
+
+// A specification picking exactly one point per index is realized by a row.
+axiom rowFromSpec(spec(Nat, Element)):
+  (forall i: Nat; exists a: Element;
+     spec(i, a) and (forall rival: Element; spec(i, rival) -> a = rival)) ->
+  (exists v: Row; forall i: Nat; spec(i, entry(v, i)))
+
+axiom entryOfZero: forall i: Nat; entry(ZERO, i) = ZERO_ELEMENT
+
+axiom entryOfAdd:
+  forall u, v: Row; forall i: Nat; entry(add(u, v), i) = addElement(entry(u, i), entry(v, i))
+
+axiom entryOfNeg: forall v: Row; forall i: Nat; entry(neg(v), i) = negElement(entry(v, i))
+
+axiom entryOfScale:
+  forall a: Element; forall v: Row; forall i: Nat;
+    entry(scale(a, v), i) = mulElement(a, entry(v, i))
+
+// A specification picking exactly one row per index is realized by a listing of rows.
+axiom rowSeqFromSpec(spec(Nat, Row)):
+  (forall i: Nat; exists a: Row; spec(i, a) and (forall rival: Row; spec(i, rival) -> a = rival)) ->
+  (exists s: RowSeq; forall i: Nat; spec(i, atRowSeq(s, i)))
+
+// A one-entry listing.
+axiom rowSeqSingleton: forall v: Row; exists s: RowSeq; atRowSeq(s, ZERO_NAT) = v
+
+// The first j entries of s, then the first k entries of t.
+axiom rowSeqConcat:
+  forall s, t: RowSeq; forall j, k: Nat; exists joined: RowSeq;
+    (forall i: Nat; lessThanNat(i, j) -> atRowSeq(joined, i) = atRowSeq(s, i)) and
+    (forall i: Nat; lessThanNat(i, k) -> atRowSeq(joined, addNat(j, i)) = atRowSeq(t, i))
+
+// The unit rows: the i-th has entry 1 at i and entry 0 elsewhere.
+
+pred isTheUnitRows(unit_rows: RowSeq) iff
+  forall i, j: Nat;
+    (j = i -> entry(atRowSeq(unit_rows, i), j) = ONE_ELEMENT) and
+    (j != i -> entry(atRowSeq(unit_rows, i), j) = ZERO_ELEMENT)
+
+// The unit rows exist.
+axiom unitRowsExist: exists unit_rows: RowSeq; isTheUnitRows(unit_rows)
+
+// -- the combinations of a listing of rows ------------------------------------------------------
+
+oper combination(coefficients: ElementSeq, s: RowSeq, k: Nat) => Row:
+  combination(coefficients, s, ZERO_NAT) = ZERO;
+  combination(coefficients, s, k) =
+      add(combination(coefficients, s, prevNat(k)),
+        scale(atElementSeq(coefficients, prevNat(k)), atRowSeq(s, prevNat(k))))
+    when k != ZERO_NAT.
+  termination(peano): _, {combinationIsGrounded, combinationGrounded}
+
+pred inSpan(v: Row, s: RowSeq, k: Nat) iff
+  exists coefficients: ElementSeq; v = combination(coefficients, s, k)
+pred linearlyIndependent(s: RowSeq, k: Nat) iff
+  forall coefficients: ElementSeq;
+    combination(coefficients, s, k) = ZERO ->
+    (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO_ELEMENT)
+pred spans(s: RowSeq, k: Nat) iff forall v: Row; inSpan(v, s, k)
+pred isABasis(s: RowSeq, k: Nat) iff linearlyIndependent(s, k) and spans(s, k)
+pred linearlyDependent(s: RowSeq, k: Nat) iff
+  exists coefficients: ElementSeq;
+    combination(coefficients, s, k) = ZERO and
+    (exists i: Nat; lessThanNat(i, k) and atElementSeq(coefficients, i) != ZERO_ELEMENT)
+pred hasDimension(n: Nat) iff exists s: RowSeq; isABasis(s, n)
+
+intheory aSystemOfAutomorphismsWithMoreUnknownsThanEquationsHasANontrivialSolution
+intheory rowSumOfNoTerms
+intheory rowSumAddsTheLastTerm
+
+lemma combinationIsGrounded:
+  forall coefficients: ElementSeq; forall s: RowSeq; forall k: Nat;
+    k != ZERO_NAT -> combinationGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      combinationGrounded(k) iff (combinationGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition combinationGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => combinationGrounded(index))) the-generated-clause]
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-s |
+        fix s: RowSeq {
+          @conclusion-grounded-at-every-k |
+            forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+            [using tautology grounded]
+        }
+      @discharge-s |
+        forall s: RowSeq; forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall s: RowSeq; forall k: Nat;
+      k != ZERO_NAT -> combinationGrounded(k)
+    [by generalize generalize-coefficients]
+qed
+
+// -- the rows are a vector space ---------------------------------------------------------------
+lemma addIsAssociative: forall u, v, w: Row; add(add(u, v), w) = add(u, add(v, w))
+proof
+  @generalize-u |
+    fix u: Row {
+      @generalize-v |
+        fix v: Row {
+          @generalize-w |
+            fix w: Row {
+              @every-entry-agrees |
+                forall i: Nat; entry(add(add(u, v), w), i) = entry(add(u, add(v, w)), i)
+                [using simplify_quantified entryOfAdd addElementIsAssociative]
+              @conclusion-the-sums-agree |
+                add(add(u, v), w) = add(u, add(v, w))
+                [using specialize rowExtensionality(add(add(u, v), w), add(u, add(v, w)))
+                  every-entry-agrees]
+            }
+          @discharge-w |
+            forall w: Row; add(add(u, v), w) = add(u, add(v, w))
+            [by generalize generalize-w]
+        }
+      @discharge-v |
+        forall v, w: Row; add(add(u, v), w) = add(u, add(v, w))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v, w: Row; add(add(u, v), w) = add(u, add(v, w))
+    [by generalize generalize-u]
+qed
+
+lemma addZeroLeft: forall v: Row; add(ZERO, v) = v
+proof
+  @generalize-v |
+    fix v: Row {
+      @every-entry-agrees |
+        forall i: Nat; entry(add(ZERO, v), i) = entry(v, i)
+        [using simplify_quantified entryOfAdd entryOfZero addElementZeroLeft]
+      @conclusion-the-sum-is-v |
+        add(ZERO, v) = v
+        [using specialize rowExtensionality(add(ZERO, v), v) every-entry-agrees]
+    }
+  @conclusion |
+    forall v: Row; add(ZERO, v) = v
+    [by generalize generalize-v]
+qed
+
+lemma addNegLeft: forall v: Row; add(neg(v), v) = ZERO
+proof
+  @generalize-v |
+    fix v: Row {
+      @every-entry-agrees |
+        forall i: Nat; entry(add(neg(v), v), i) = entry(ZERO, i)
+        [using simplify_quantified entryOfAdd entryOfNeg entryOfZero addElementNegLeft]
+      @conclusion-the-sum-is-zero |
+        add(neg(v), v) = ZERO
+        [using specialize rowExtensionality(add(neg(v), v), ZERO) every-entry-agrees]
+    }
+  @conclusion |
+    forall v: Row; add(neg(v), v) = ZERO
+    [by generalize generalize-v]
+qed
+
+lemma addIsCommutative: forall u, v: Row; add(u, v) = add(v, u)
+proof
+  @generalize-u |
+    fix u: Row {
+      @generalize-v |
+        fix v: Row {
+          @generalize-i |
+            fix i: Nat {
+              @the-entry-of-the-first-sum |
+                entry(add(u, v), i) = addElement(entry(u, i), entry(v, i))
+                [using specialize entryOfAdd(u, v, i)]
+              @the-entry-of-the-second-sum |
+                entry(add(v, u), i) = addElement(entry(v, i), entry(u, i))
+                [using specialize entryOfAdd(v, u, i)]
+              @the-entries-swap |
+                addElement(entry(u, i), entry(v, i)) = addElement(entry(v, i), entry(u, i))
+                [using specialize addElementIsCommutative(entry(u, i), entry(v, i))]
+              @the-second-entry-flipped |
+                addElement(entry(v, i), entry(u, i)) = entry(add(v, u), i)
+                [by symmetry the-entry-of-the-second-sum]
+              @conclusion-the-entries-agree |
+                entry(add(u, v), i) = entry(add(v, u), i)
+                [using chain the-entry-of-the-first-sum the-entries-swap the-second-entry-flipped]
+            }
+          @discharge-i |
+            forall i: Nat; entry(add(u, v), i) = entry(add(v, u), i)
+            [by generalize generalize-i]
+          @conclusion-the-sums-agree |
+            add(u, v) = add(v, u)
+            [using specialize rowExtensionality(add(u, v), add(v, u)) discharge-i]
+        }
+      @discharge-v |
+        forall v: Row; add(u, v) = add(v, u)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Row; add(u, v) = add(v, u)
+    [by generalize generalize-u]
+qed
+
+lemma scaleByOne: forall v: Row; scale(ONE_ELEMENT, v) = v
+proof
+  @generalize-v |
+    fix v: Row {
+      @every-entry-agrees |
+        forall i: Nat; entry(scale(ONE_ELEMENT, v), i) = entry(v, i)
+        [using simplify_quantified entryOfScale mulElementOneLeft]
+      @conclusion-the-scaling-is-v |
+        scale(ONE_ELEMENT, v) = v
+        [using specialize rowExtensionality(scale(ONE_ELEMENT, v), v) every-entry-agrees]
+    }
+  @conclusion |
+    forall v: Row; scale(ONE_ELEMENT, v) = v
+    [by generalize generalize-v]
+qed
+
+lemma scaleByAProduct:
+  forall a, b: Element; forall v: Row; scale(mulElement(a, b), v) = scale(a, scale(b, v))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @generalize-v |
+            fix v: Row {
+              @every-entry-agrees |
+                forall i: Nat;
+                  entry(scale(mulElement(a, b), v), i) = entry(scale(a, scale(b, v)), i)
+                [using simplify_quantified entryOfScale mulElementIsAssociative]
+              @conclusion-the-scalings-agree |
+                scale(mulElement(a, b), v) = scale(a, scale(b, v))
+                [using specialize rowExtensionality(scale(mulElement(a, b), v),
+                  scale(a, scale(b, v))) every-entry-agrees]
+            }
+          @discharge-v |
+            forall v: Row; scale(mulElement(a, b), v) = scale(a, scale(b, v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: Element; forall v: Row; scale(mulElement(a, b), v) = scale(a, scale(b, v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; forall v: Row; scale(mulElement(a, b), v) = scale(a, scale(b, v))
+    [by generalize generalize-a]
+qed
+
+lemma scaleDistributesOverAdd:
+  forall a: Element; forall u, v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-u |
+        fix u: Row {
+          @generalize-v |
+            fix v: Row {
+              @every-entry-agrees |
+                forall i: Nat;
+                  entry(scale(a, add(u, v)), i) = entry(add(scale(a, u), scale(a, v)), i)
+                [using simplify_quantified entryOfScale entryOfAdd mulElementDistributesOverAddLeft]
+              @conclusion-the-scalings-agree |
+                scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+                [using specialize rowExtensionality(scale(a, add(u, v)),
+                  add(scale(a, u), scale(a, v))) every-entry-agrees]
+            }
+          @discharge-v |
+            forall v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+            [by generalize generalize-v]
+        }
+      @discharge-u |
+        forall u, v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall a: Element; forall u, v: Row; scale(a, add(u, v)) = add(scale(a, u), scale(a, v))
+    [by generalize generalize-a]
+qed
+
+lemma aSumOfScalarsDistributes:
+  forall a, b: Element; forall v: Row; scale(addElement(a, b), v) = add(scale(a, v), scale(b, v))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @generalize-v |
+            fix v: Row {
+              @every-entry-agrees |
+                forall i: Nat;
+                  entry(scale(addElement(a, b), v), i) = entry(add(scale(a, v), scale(b, v)), i)
+                [using simplify_quantified entryOfScale entryOfAdd
+                  mulElementDistributesOverAddRight]
+              @conclusion-the-scalings-agree |
+                scale(addElement(a, b), v) = add(scale(a, v), scale(b, v))
+                [using specialize rowExtensionality(scale(addElement(a, b), v),
+                  add(scale(a, v), scale(b, v))) every-entry-agrees]
+            }
+          @discharge-v |
+            forall v: Row; scale(addElement(a, b), v) = add(scale(a, v), scale(b, v))
+            [by generalize generalize-v]
+        }
+      @discharge-b |
+        forall b: Element; forall v: Row; scale(addElement(a, b), v) = add(scale(a, v), scale(b, v))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; forall v: Row; scale(addElement(a, b), v) = add(scale(a, v), scale(b, v))
+    [by generalize generalize-a]
+qed
+
+// The rows with entries in the points are the rows of the linear-system theory at the field of
+// points.
+model RowsHaveElementEntries {
+  ring.Ring: Element
+  ring.ZERO: ZERO_ELEMENT
+  ring.ONE: ONE_ELEMENT
+  ring.add: addElement
+  ring.mul: mulElement
+  ring.neg: negElement
+  ring.addIsAssociative <- addElementIsAssociative
+  ring.addZeroLeft <- addElementZeroLeft
+  ring.addNegLeft <- addElementNegLeft
+  ring.addIsCommutative <- addElementIsCommutative
+  ring.mulIsAssociative <- mulElementIsAssociative
+  ring.mulOneLeft <- mulElementOneLeft
+  ring.mulOneRight <- mulElementOneRight
+  ring.mulDistributesOverAddLeft <- mulElementDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulElementDistributesOverAddRight
+  commutative.mulIsCommutative <- mulElementIsCommutative
+  field.recip: recipElement
+  ring.nonzero <- nonzeroElement
+  ring.sub <- subElement
+  field.recipMulLeft <- recipElementMulLeft
+  field.oneNotZero <- oneElementNotZero
+  linear_system.Row: Row
+  linear_system.RowSeq: RowSeq
+  linear_system.ScalarSeq: ElementSeq
+  linear_system.ZERO: ZERO
+  linear_system.add: add
+  linear_system.neg: neg
+  linear_system.scale: scale
+  linear_system.sub <- sub
+  linear_system.entry: entry
+  linear_system.atScalarSeq: atElementSeq
+  linear_system.atRowSeq: atRowSeq
+  linear_system.combination <- combination
+  linear_system.inSpan <- inSpan
+  linear_system.linearlyIndependent <- linearlyIndependent
+  linear_system.spans <- spans
+  linear_system.isABasis <- isABasis
+  linear_system.linearlyDependent <- linearlyDependent
+  linear_system.hasDimension <- hasDimension
+  linear_system.isTheUnitRows <- isTheUnitRows
+  linear_system.rowExtensionality <- rowExtensionality
+  linear_system.entryOfZero <- entryOfZero
+  linear_system.entryOfAdd <- entryOfAdd
+  linear_system.entryOfNeg <- entryOfNeg
+  linear_system.entryOfScale <- entryOfScale
+  linear_system.scalarSeqExtensionality <- elementSeqExtensionality
+  linear_system.scalarSeqFromSpec <- dedekind.elementSeqFromSpec
+  linear_system.rowSeqSingleton <- rowSeqSingleton
+  linear_system.rowSeqConcat <- rowSeqConcat
+  linear_system.unitRowsExist <- unitRowsExist
+  linear_system.RowIsAVector@module.addIsAssociative <- addIsAssociative
+  linear_system.RowIsAVector@module.addZeroLeft <- addZeroLeft
+  linear_system.RowIsAVector@module.addNegLeft <- addNegLeft
+  linear_system.RowIsAVector@module.addIsCommutative <- addIsCommutative
+  linear_system.RowIsAVector@module.scaleByOne <- scaleByOne
+  linear_system.RowIsAVector@module.scaleByAProduct <- scaleByAProduct
+  linear_system.RowIsAVector@module.scaleDistributesOverAdd <- scaleDistributesOverAdd
+  linear_system.RowIsAVector@module.aSumOfScalarsDistributes <- aSumOfScalarsDistributes
+}
+
+lemma aSystemOfRowsWithMoreUnknownsThanEquationsHasANontrivialSolution:
+  forall columns: RowSeq; forall n, m: Nat;
+    lessThanNat(n, m) ->
+    (forall j: Nat;
+       lessThanNat(j, m) ->
+       forall i: Nat; (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_ELEMENT)) ->
+    exists solution: ElementSeq;
+      (exists j: Nat; lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+      (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_ELEMENT)
+proof
+  @conclusion |
+    forall columns: RowSeq; forall n, m: Nat;
+      lessThanNat(n, m) ->
+      (forall j: Nat;
+         lessThanNat(j, m) ->
+         forall i: Nat; (lessThanNat(i, n) or entry(atRowSeq(columns, j), i) = ZERO_ELEMENT)) ->
+      exists solution: ElementSeq;
+        (exists j: Nat; lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+        (forall i: Nat; entry(combination(solution, columns, m), i) = ZERO_ELEMENT)
+    [using model(RowsHaveElementEntries) linear_system.aHomogeneousSystemWithMoreUnknownsHasANontrivialSolution]
+qed
+
+// -- the terms of the equation of one automorphism ------------------------------------------------
+
+// The sum of the first k terms y_j σ_i(s_j).
+
+oper rowSum(
+  coefficients: ElementSeq,
+  listing: AutomorphismSeq,
+  s: VectorSeq,
+  i: Nat,
+  k: Nat) => Element:
+  rowSum(coefficients, listing, s, i, ZERO_NAT) = ZERO_ELEMENT;
+  rowSum(coefficients, listing, s, i, k) =
+      addElement(rowSum(coefficients, listing, s, i, prevNat(k)),
+        mulElement(atElementSeq(coefficients, prevNat(k)),
+          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, prevNat(k)))))
+    when k != ZERO_NAT.
+  termination(peano): _, {rowSumIsGrounded, rowSumGrounded}
+
+lemma rowSumIsGrounded:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+  forall i, k: Nat; k != ZERO_NAT -> rowSumGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat; rowSumGrounded(k) iff (rowSumGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition rowSumGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> rowSumGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => rowSumGrounded(index)))
+      the-generated-clause]
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-listing |
+        fix listing: AutomorphismSeq {
+          @generalize-s |
+            fix s: VectorSeq {
+              @generalize-i |
+                fix i: Nat {
+                  @conclusion-grounded-at-every-k |
+                    forall k: Nat; k != ZERO_NAT -> rowSumGrounded(k)
+                    [using tautology grounded]
+                }
+              @discharge-i |
+                forall i, k: Nat; k != ZERO_NAT -> rowSumGrounded(k)
+                [by generalize generalize-i]
+            }
+          @discharge-s |
+            forall s: VectorSeq; forall i, k: Nat; k != ZERO_NAT -> rowSumGrounded(k)
+            [by generalize generalize-s]
+        }
+      @discharge-listing |
+        forall listing: AutomorphismSeq; forall s: VectorSeq; forall i, k: Nat;
+          k != ZERO_NAT -> rowSumGrounded(k)
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+    forall i, k: Nat; k != ZERO_NAT -> rowSumGrounded(k)
+    [by generalize generalize-coefficients]
+qed
+
+theorem rowSumOfNoTerms:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+  forall i: Nat; rowSum(coefficients, listing, s, i, ZERO_NAT) = ZERO_ELEMENT
+proof
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+    forall i: Nat; rowSum(coefficients, listing, s, i, ZERO_NAT) = ZERO_ELEMENT
+    [by definition(0) rowSum]
+qed
+
+theorem rowSumAddsTheLastTerm:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+  forall i, k: Nat;
+    rowSum(coefficients, listing, s, i, succNat(k)) =
+      addElement(rowSum(coefficients, listing, s, i, k),
+        mulElement(atElementSeq(coefficients, k),
+          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+proof
+  @the-sum-adds-its-last-term-when-nonzero |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+    forall i, k: Nat;
+      k != ZERO_NAT ->
+      rowSum(coefficients, listing, s, i, k) =
+        addElement(rowSum(coefficients, listing, s, i, prevNat(k)),
+          mulElement(atElementSeq(coefficients, prevNat(k)),
+            apply(atAutomorphismSeq(listing, i), atVectorSeq(s, prevNat(k)))))
+    [by definition(1) rowSum]
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-listing |
+        fix listing: AutomorphismSeq {
+          @generalize-s |
+            fix s: VectorSeq {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-k |
+                    fix k: Nat {
+                      @zero-is-not-the-successor |
+                        ZERO_NAT != succNat(k)
+                        [using specialize zeroIsNotSuccNat(k)]
+                      @successor-is-nonzero |
+                        succNat(k) != ZERO_NAT
+                        [using disequality_symmetry zero-is-not-the-successor]
+                      @the-clause-at-the-successor |
+                        rowSum(coefficients, listing, s, i, succNat(k)) =
+                          addElement(rowSum(coefficients, listing, s, i, prevNat(succNat(k))),
+                            mulElement(atElementSeq(coefficients, prevNat(succNat(k))),
+                              apply(atAutomorphismSeq(listing, i),
+                                atVectorSeq(s, prevNat(succNat(k))))))
+                        [using specialize the-sum-adds-its-last-term-when-nonzero(coefficients,
+                          listing, s, i, succNat(k)) successor-is-nonzero]
+                      @the-predecessor-undoes-the-successor |
+                        prevNat(succNat(k)) = k
+                        [using specialize prevOfSuccIsIdentityNat(k)]
+                      @conclusion-the-last-term-is-added |
+                        rowSum(coefficients, listing, s, i, succNat(k)) =
+                          addElement(rowSum(coefficients, listing, s, i, k),
+                            mulElement(atElementSeq(coefficients, k),
+                              apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+                        [by rewrite the-predecessor-undoes-the-successor
+                          the-clause-at-the-successor]
+                    }
+                  @discharge-k |
+                    forall k: Nat;
+                      rowSum(coefficients, listing, s, i, succNat(k)) =
+                        addElement(rowSum(coefficients, listing, s, i, k),
+                          mulElement(atElementSeq(coefficients, k),
+                            apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+                    [by generalize generalize-k]
+                }
+              @discharge-i |
+                forall i, k: Nat;
+                  rowSum(coefficients, listing, s, i, succNat(k)) =
+                    addElement(rowSum(coefficients, listing, s, i, k),
+                      mulElement(atElementSeq(coefficients, k),
+                        apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+                [by generalize generalize-i]
+            }
+          @discharge-s |
+            forall s: VectorSeq; forall i, k: Nat;
+              rowSum(coefficients, listing, s, i, succNat(k)) =
+                addElement(rowSum(coefficients, listing, s, i, k),
+                  mulElement(atElementSeq(coefficients, k),
+                    apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+            [by generalize generalize-s]
+        }
+      @discharge-listing |
+        forall listing: AutomorphismSeq; forall s: VectorSeq; forall i, k: Nat;
+          rowSum(coefficients, listing, s, i, succNat(k)) =
+            addElement(rowSum(coefficients, listing, s, i, k),
+              mulElement(atElementSeq(coefficients, k),
+                apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall s: VectorSeq;
+    forall i, k: Nat;
+      rowSum(coefficients, listing, s, i, succNat(k)) =
+        addElement(rowSum(coefficients, listing, s, i, k),
+          mulElement(atElementSeq(coefficients, k),
+            apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+    [by generalize generalize-coefficients]
+qed
+
+// -- the columns of the system ------------------------------------------------------------------
+
+// The i-th entry of the j-th column is the point a: σ_i(s_j) below n and zero from n on.
+
+pred isAColumnEntry(a: Element, listing: AutomorphismSeq, s: VectorSeq, n: Nat, j: Nat, i: Nat) iff
+  (lessThanNat(i, n) and a = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) or
+  ((not lessThanNat(i, n)) and a = ZERO_ELEMENT)
+pred isAColumn(column: Row, listing: AutomorphismSeq, s: VectorSeq, n: Nat, j: Nat) iff
+  forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i)
+
+lemma aColumnEntryIsDetermined:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j, i: Nat; exists a: Element;
+    isAColumnEntry(a, listing, s, n, j, i) and
+    (forall rival: Element; isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-i |
+                    fix i: Nat {
+                      @below-or-not |
+                        lessThanNat(i, n) or (not lessThanNat(i, n))
+                        [using tautology]
+                      @the-value-below |
+                        apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) =
+                          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))
+                        [by reflexivity]
+                      @the-value-above |
+                        ZERO_ELEMENT = ZERO_ELEMENT
+                        [by reflexivity]
+                      @the-entry-clause-at-the-value-below |
+                        isAColumnEntry(apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)),
+                          listing, s, n, j, i) iff
+                        ((lessThanNat(i, n) and
+                          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) =
+                            apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) or
+                         ((not lessThanNat(i, n)) and
+                          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) = ZERO_ELEMENT))
+                        [using specialize definition(isAColumnEntry)(
+                          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)), listing, s, n, j,
+                          i)]
+                      @the-entry-clause-at-the-value-above |
+                        isAColumnEntry(ZERO_ELEMENT, listing, s, n, j, i) iff
+                        ((lessThanNat(i, n) and
+                          ZERO_ELEMENT = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) or
+                         ((not lessThanNat(i, n)) and ZERO_ELEMENT = ZERO_ELEMENT))
+                        [using specialize definition(isAColumnEntry)(ZERO_ELEMENT, listing, s, n, j,
+                          i)]
+                      @conclusion-the-entry-is-determined |
+                        exists a: Element;
+                          isAColumnEntry(a, listing, s, n, j, i) and
+                          (forall rival: Element;
+                             isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+                        case below-or-not {
+                          @when-below |
+                            assume lessThanNat(i, n) {
+                              @i-is-below-n |
+                                lessThanNat(i, n)
+                                [by hypothesis when-below]
+                              @the-value-below-meets-the-specification |
+                                isAColumnEntry(
+                                  apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)), listing,
+                                  s, n, j, i)
+                                [using tautology the-entry-clause-at-the-value-below i-is-below-n
+                                  the-value-below]
+                              @generalize-rival |
+                                fix rival: Element {
+                                  @given-rival-meets-the-specification-below |
+                                    assume isAColumnEntry(rival, listing, s, n, j, i) {
+                                      @rival-meets-the-specification-below |
+                                        isAColumnEntry(rival, listing, s, n, j, i)
+                                        [by hypothesis given-rival-meets-the-specification-below]
+                                      @the-entry-clause-at-rival-below |
+                                        isAColumnEntry(rival, listing, s, n, j, i) iff
+                                        ((lessThanNat(i, n) and
+                                          rival =
+                                            apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) or
+                                         ((not lessThanNat(i, n)) and rival = ZERO_ELEMENT))
+                                        [using specialize definition(isAColumnEntry)(rival, listing,
+                                          s, n, j, i)]
+                                      @rival-is-the-value-below |
+                                        rival =
+                                          apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))
+                                        [using tautology the-entry-clause-at-rival-below
+                                          rival-meets-the-specification-below i-is-below-n]
+                                      @rival-is-the-value-below-flipped |
+                                        apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) =
+                                          rival
+                                        [by symmetry rival-is-the-value-below]
+                                    }
+                                  @meeting-the-specification-below-implies-the-value-below-is-rival |
+                                    isAColumnEntry(rival, listing, s, n, j, i) ->
+                                    apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) = rival
+                                    [by discharge given-rival-meets-the-specification-below]
+                                }
+                              @discharge-rival |
+                                forall rival: Element;
+                                  isAColumnEntry(rival, listing, s, n, j, i) ->
+                                  apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) = rival
+                                [by generalize generalize-rival]
+                              @the-value-below-is-the-determined-point |
+                                isAColumnEntry(
+                                  apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)), listing,
+                                  s, n, j, i) and
+                                (forall rival: Element;
+                                   isAColumnEntry(rival, listing, s, n, j, i) ->
+                                   apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)) = rival)
+                                [by both the-value-below-meets-the-specification discharge-rival]
+                              @conclusion-the-entry-is-determined-below |
+                                exists a: Element;
+                                  isAColumnEntry(a, listing, s, n, j, i) and
+                                  (forall rival: Element;
+                                     isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+                                [by witness(apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j)))
+                                  the-value-below-is-the-determined-point]
+                            }
+                          @when-above |
+                            assume (not lessThanNat(i, n)) {
+                              @i-is-not-below-n |
+                                not lessThanNat(i, n)
+                                [by hypothesis when-above]
+                              @the-value-above-meets-the-specification |
+                                isAColumnEntry(ZERO_ELEMENT, listing, s, n, j, i)
+                                [using tautology the-entry-clause-at-the-value-above
+                                  i-is-not-below-n the-value-above]
+                              @generalize-rival-at-zero |
+                                fix rival_at_zero: Element {
+                                  @given-rival-at-zero-meets-the-specification-above |
+                                    assume isAColumnEntry(rival_at_zero, listing, s, n, j, i) {
+                                      @rival-at-zero-meets-the-specification-above |
+                                        isAColumnEntry(rival_at_zero, listing, s, n, j, i)
+                                        [by hypothesis
+                                          given-rival-at-zero-meets-the-specification-above]
+                                      @the-entry-clause-at-rival-at-zero-above |
+                                        isAColumnEntry(rival_at_zero, listing, s, n, j, i) iff
+                                        ((lessThanNat(i, n) and
+                                          rival_at_zero =
+                                            apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) or
+                                         ((not lessThanNat(i, n)) and rival_at_zero = ZERO_ELEMENT))
+                                        [using specialize definition(isAColumnEntry)(rival_at_zero,
+                                          listing, s, n, j, i)]
+                                      @rival-at-zero-is-zero |
+                                        rival_at_zero = ZERO_ELEMENT
+                                        [using tautology the-entry-clause-at-rival-at-zero-above
+                                          rival-at-zero-meets-the-specification-above
+                                          i-is-not-below-n]
+                                      @rival-at-zero-is-zero-flipped |
+                                        ZERO_ELEMENT = rival_at_zero
+                                        [by symmetry rival-at-zero-is-zero]
+                                    }
+                                  @meeting-the-specification-above-implies-zero-is-rival-at-zero |
+                                    isAColumnEntry(rival_at_zero, listing, s, n, j, i) ->
+                                    ZERO_ELEMENT = rival_at_zero
+                                    [by discharge given-rival-at-zero-meets-the-specification-above]
+                                }
+                              @discharge-rival-at-zero |
+                                forall rival_at_zero: Element;
+                                  isAColumnEntry(rival_at_zero, listing, s, n, j, i) ->
+                                  ZERO_ELEMENT = rival_at_zero
+                                [by generalize generalize-rival-at-zero]
+                              @zero-is-the-determined-point |
+                                isAColumnEntry(ZERO_ELEMENT, listing, s, n, j, i) and
+                                (forall rival_at_zero: Element;
+                                   isAColumnEntry(rival_at_zero, listing, s, n, j, i) ->
+                                   ZERO_ELEMENT = rival_at_zero)
+                                [by both the-value-above-meets-the-specification
+                                  discharge-rival-at-zero]
+                              @conclusion-the-entry-is-determined-above |
+                                exists a: Element;
+                                  isAColumnEntry(a, listing, s, n, j, i) and
+                                  (forall rival_at_zero: Element;
+                                     isAColumnEntry(rival_at_zero, listing, s, n, j, i) ->
+                                     a = rival_at_zero)
+                                [by witness(ZERO_ELEMENT) zero-is-the-determined-point]
+                            }
+                        }
+                    }
+                  @discharge-i |
+                    forall i: Nat; exists a: Element;
+                      isAColumnEntry(a, listing, s, n, j, i) and
+                      (forall rival: Element;
+                         isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+                    [by generalize generalize-i]
+                }
+              @discharge-j |
+                forall j, i: Nat; exists a: Element;
+                  isAColumnEntry(a, listing, s, n, j, i) and
+                  (forall rival: Element; isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+                [by generalize generalize-j]
+            }
+          @discharge-n |
+            forall n, j, i: Nat; exists a: Element;
+              isAColumnEntry(a, listing, s, n, j, i) and
+              (forall rival: Element; isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n, j, i: Nat; exists a: Element;
+          isAColumnEntry(a, listing, s, n, j, i) and
+          (forall rival: Element; isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j, i: Nat; exists a: Element;
+      isAColumnEntry(a, listing, s, n, j, i) and
+      (forall rival: Element; isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+    [by generalize generalize-listing]
+qed
+
+lemma aColumnExists:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j: Nat; exists column: Row;
+    isAColumn(column, listing, s, n, j)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @every-entry-is-determined |
+                    forall i: Nat; exists a: Element;
+                      isAColumnEntry(a, listing, s, n, j, i) and
+                      (forall rival: Element;
+                         isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+                    [using specialize aColumnEntryIsDetermined(listing, s, n, j)]
+                  @the-realizing-column-exists |
+                    exists column: Row; forall i: Nat;
+                      isAColumnEntry(entry(column, i), listing, s, n, j, i)
+                    [using instantiation rowFromSpec(
+                      (fun i: Nat, a: Element => isAColumnEntry(a, listing, s, n, j, i)))
+                      every-entry-is-determined]
+                  @generalize-column |
+                    fix column: Row {
+                      @given-the-entries-are-those-of-a-column |
+                        assume (forall i: Nat;
+                             isAColumnEntry(entry(column, i), listing, s, n, j, i)) {
+                          @the-entries-are-those-of-a-column |
+                            forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i)
+                            [by hypothesis given-the-entries-are-those-of-a-column]
+                          @the-definition-at-the-column |
+                            isAColumn(column, listing, s, n, j) iff
+                            (forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i))
+                            [using specialize definition(isAColumn)(column, listing, s, n, j)]
+                          @conclusion-the-column-is-a-column |
+                            isAColumn(column, listing, s, n, j)
+                            [using tautology the-definition-at-the-column
+                              the-entries-are-those-of-a-column]
+                        }
+                      @the-entries-are-those-of-a-column-implies-the-column-is-a-column |
+                        (forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i)) ->
+                        isAColumn(column, listing, s, n, j)
+                        [by discharge given-the-entries-are-those-of-a-column]
+                    }
+                  @discharge-column |
+                    forall column: Row;
+                      (forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i)) ->
+                      isAColumn(column, listing, s, n, j)
+                    [by generalize generalize-column]
+                  @with-the-entries-realizing-column |
+                    unpack realizing_column: Row from the-realizing-column-exists {
+                      @the-entries-of-the-realizing-column |
+                        forall i: Nat;
+                          isAColumnEntry(entry(realizing_column, i), listing, s, n, j, i)
+                        [by hypothesis with-the-entries-realizing-column]
+                      @the-realizing-column-is-a-column |
+                        isAColumn(realizing_column, listing, s, n, j)
+                        [using specialize discharge-column(realizing_column)
+                          the-entries-of-the-realizing-column]
+                      @conclusion-the-realizing-column-gives-a-column |
+                        exists other_column: Row; isAColumn(other_column, listing, s, n, j)
+                        [by witness(realizing_column) the-realizing-column-is-a-column]
+                    }
+                  @conclusion-a-column-exists |
+                    exists column: Row; isAColumn(column, listing, s, n, j)
+                    [by unpacked with-the-entries-realizing-column]
+                }
+              @discharge-j |
+                forall j: Nat; exists column: Row; isAColumn(column, listing, s, n, j)
+                [by generalize generalize-j]
+            }
+          @discharge-n |
+            forall n, j: Nat; exists column: Row; isAColumn(column, listing, s, n, j)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n, j: Nat; exists column: Row;
+          isAColumn(column, listing, s, n, j)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j: Nat; exists column: Row;
+      isAColumn(column, listing, s, n, j)
+    [by generalize generalize-listing]
+qed
+
+lemma aColumnIsUnique:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j: Nat; forall column, other: Row;
+    isAColumn(column, listing, s, n, j) -> isAColumn(other, listing, s, n, j) -> column = other
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-column |
+                    fix column: Row {
+                      @generalize-other |
+                        fix other: Row {
+                          @given-column-is-a-column |
+                            assume isAColumn(column, listing, s, n, j) {
+                              @given-other-is-a-column |
+                                assume isAColumn(other, listing, s, n, j) {
+                                  @column-is-a-column |
+                                    isAColumn(column, listing, s, n, j)
+                                    [by hypothesis given-column-is-a-column]
+                                  @other-is-a-column |
+                                    isAColumn(other, listing, s, n, j)
+                                    [by hypothesis given-other-is-a-column]
+                                  @the-definition-at-column |
+                                    isAColumn(column, listing, s, n, j) iff
+                                    (forall i: Nat;
+                                       isAColumnEntry(entry(column, i), listing, s, n, j, i))
+                                    [using specialize definition(isAColumn)(column, listing, s, n,
+                                      j)]
+                                  @the-definition-at-other |
+                                    isAColumn(other, listing, s, n, j) iff
+                                    (forall i: Nat;
+                                       isAColumnEntry(entry(other, i), listing, s, n, j, i))
+                                    [using specialize definition(isAColumn)(other, listing, s, n,
+                                      j)]
+                                  @the-entries-of-column |
+                                    forall i: Nat;
+                                      isAColumnEntry(entry(column, i), listing, s, n, j, i)
+                                    [using tautology the-definition-at-column column-is-a-column]
+                                  @the-entries-of-other |
+                                    forall i: Nat;
+                                      isAColumnEntry(entry(other, i), listing, s, n, j, i)
+                                    [using tautology the-definition-at-other other-is-a-column]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @the-determined-point-exists |
+                                        exists a: Element;
+                                          isAColumnEntry(a, listing, s, n, j, i) and
+                                          (forall rival: Element;
+                                             isAColumnEntry(rival, listing, s, n, j, i) -> a = rival)
+                                        [using specialize aColumnEntryIsDetermined(listing, s, n, j,
+                                          i)]
+                                      @with-the-point-determined-value |
+                                        unpack determined_value: Element from the-determined-point-exists {
+                                          @the-determined-point-meets-the-specification |
+                                            isAColumnEntry(determined_value, listing, s, n, j, i) and
+                                            (forall rival: Element;
+                                               isAColumnEntry(rival, listing, s, n, j, i) ->
+                                               determined_value = rival)
+                                            [by hypothesis with-the-point-determined-value]
+                                          @the-determined-point-is-unique |
+                                            forall rival: Element;
+                                              isAColumnEntry(rival, listing, s, n, j, i) ->
+                                              determined_value = rival
+                                            [using tautology
+                                              the-determined-point-meets-the-specification]
+                                          @the-entry-of-column-meets-the-specification |
+                                            isAColumnEntry(entry(column, i), listing, s, n, j, i)
+                                            [using specialize the-entries-of-column(i)]
+                                          @the-entry-of-other-meets-the-specification |
+                                            isAColumnEntry(entry(other, i), listing, s, n, j, i)
+                                            [using specialize the-entries-of-other(i)]
+                                          @the-entry-of-column-is-the-point |
+                                            determined_value = entry(column, i)
+                                            [using specialize the-determined-point-is-unique(
+                                              entry(column, i))
+                                              the-entry-of-column-meets-the-specification]
+                                          @the-entry-of-other-is-the-point |
+                                            determined_value = entry(other, i)
+                                            [using specialize the-determined-point-is-unique(
+                                              entry(other, i)) the-entry-of-other-meets-the-specification]
+                                          @the-entry-of-column-flipped |
+                                            entry(column, i) = determined_value
+                                            [by symmetry the-entry-of-column-is-the-point]
+                                          @conclusion-the-entries-agree |
+                                            entry(column, i) = entry(other, i)
+                                            [using chain the-entry-of-column-flipped
+                                              the-entry-of-other-is-the-point]
+                                        }
+                                      @conclusion-the-entries-at-i-agree |
+                                        entry(column, i) = entry(other, i)
+                                        [by unpacked with-the-point-determined-value]
+                                    }
+                                  @discharge-i |
+                                    forall i: Nat; entry(column, i) = entry(other, i)
+                                    [by generalize generalize-i]
+                                  @conclusion-the-columns-are-equal |
+                                    column = other
+                                    [using specialize rowExtensionality(column, other) discharge-i]
+                                }
+                              @column-being-a-column-implies-the-columns-are-equal |
+                                isAColumn(other, listing, s, n, j) -> column = other
+                                [by discharge given-other-is-a-column]
+                            }
+                          @given-column-implies-other-implies-equal |
+                            isAColumn(column, listing, s, n, j) ->
+                            isAColumn(other, listing, s, n, j) ->
+                            column = other
+                            [by discharge given-column-is-a-column]
+                        }
+                      @discharge-other |
+                        forall other: Row;
+                          isAColumn(column, listing, s, n, j) ->
+                          isAColumn(other, listing, s, n, j) ->
+                          column = other
+                        [by generalize generalize-other]
+                    }
+                  @discharge-column |
+                    forall column, other: Row;
+                      isAColumn(column, listing, s, n, j) ->
+                      isAColumn(other, listing, s, n, j) ->
+                      column = other
+                    [by generalize generalize-column]
+                }
+              @discharge-j |
+                forall j: Nat; forall column, other: Row;
+                  isAColumn(column, listing, s, n, j) ->
+                  isAColumn(other, listing, s, n, j) ->
+                  column = other
+                [by generalize generalize-j]
+            }
+          @discharge-n |
+            forall n, j: Nat; forall column, other: Row;
+              isAColumn(column, listing, s, n, j) ->
+              isAColumn(other, listing, s, n, j) ->
+              column = other
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n, j: Nat; forall column, other: Row;
+          isAColumn(column, listing, s, n, j) ->
+          isAColumn(other, listing, s, n, j) ->
+          column = other
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j: Nat;
+    forall column, other: Row;
+      isAColumn(column, listing, s, n, j) -> isAColumn(other, listing, s, n, j) -> column = other
+    [by generalize generalize-listing]
+qed
+
+lemma aColumnReadsTheAutomorphisms:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j: Nat; forall column: Row;
+    isAColumn(column, listing, s, n, j) ->
+    forall i: Nat;
+      (lessThanNat(i, n) ->
+       entry(column, i) = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+      (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-column |
+                    fix column: Row {
+                      @given-column-is-a-column |
+                        assume isAColumn(column, listing, s, n, j) {
+                          @column-is-a-column |
+                            isAColumn(column, listing, s, n, j)
+                            [by hypothesis given-column-is-a-column]
+                          @the-definition-at-column |
+                            isAColumn(column, listing, s, n, j) iff
+                            (forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i))
+                            [using specialize definition(isAColumn)(column, listing, s, n, j)]
+                          @the-entries-of-column |
+                            forall i: Nat; isAColumnEntry(entry(column, i), listing, s, n, j, i)
+                            [using tautology the-definition-at-column column-is-a-column]
+                          @generalize-i |
+                            fix i: Nat {
+                              @the-entry-at-i |
+                                isAColumnEntry(entry(column, i), listing, s, n, j, i)
+                                [using specialize the-entries-of-column(i)]
+                              @the-definition-at-i |
+                                isAColumnEntry(entry(column, i), listing, s, n, j, i) iff
+                                ((lessThanNat(i, n) and
+                                  entry(column, i) =
+                                    apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) or
+                                 ((not lessThanNat(i, n)) and entry(column, i) = ZERO_ELEMENT))
+                                [using specialize definition(isAColumnEntry)(entry(column, i),
+                                  listing, s, n, j, i)]
+                              @conclusion-the-column-reads-the-automorphisms-at-i |
+                                (lessThanNat(i, n) ->
+                                 entry(column, i) =
+                                   apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                                (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+                                [using tautology the-entry-at-i the-definition-at-i]
+                            }
+                          @discharge-i |
+                            forall i: Nat;
+                              (lessThanNat(i, n) ->
+                               entry(column, i) =
+                                 apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                              (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+                            [by generalize generalize-i]
+                        }
+                      @a-column-implies-it-reads-the-automorphisms |
+                        isAColumn(column, listing, s, n, j) ->
+                        forall i: Nat;
+                          (lessThanNat(i, n) ->
+                           entry(column, i) =
+                             apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                          (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+                        [by discharge given-column-is-a-column]
+                    }
+                  @discharge-column |
+                    forall column: Row;
+                      isAColumn(column, listing, s, n, j) ->
+                      forall i: Nat;
+                        (lessThanNat(i, n) ->
+                         entry(column, i) =
+                           apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                        (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+                    [by generalize generalize-column]
+                }
+              @discharge-j |
+                forall j: Nat; forall column: Row;
+                  isAColumn(column, listing, s, n, j) ->
+                  forall i: Nat;
+                    (lessThanNat(i, n) ->
+                     entry(column, i) = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                    (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+                [by generalize generalize-j]
+            }
+          @discharge-n |
+            forall n, j: Nat; forall column: Row;
+              isAColumn(column, listing, s, n, j) ->
+              forall i: Nat;
+                (lessThanNat(i, n) ->
+                 entry(column, i) = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n, j: Nat; forall column: Row;
+          isAColumn(column, listing, s, n, j) ->
+          forall i: Nat;
+            (lessThanNat(i, n) ->
+             entry(column, i) = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+            (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, j: Nat; forall column: Row;
+      isAColumn(column, listing, s, n, j) ->
+      forall i: Nat;
+        (lessThanNat(i, n) ->
+         entry(column, i) = apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+        (lessThanNat(i, n) or entry(column, i) = ZERO_ELEMENT)
+    [by generalize generalize-listing]
+qed
+
+lemma theColumnsExist:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n: Nat; exists columns: RowSeq;
+  forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @a-column-exists |
+                    exists column: Row; isAColumn(column, listing, s, n, j)
+                    [using specialize aColumnExists(listing, s, n, j)]
+                  @with-the-column-the-column |
+                    unpack the_column: Row from a-column-exists {
+                      @the-column-is-a-column |
+                        isAColumn(the_column, listing, s, n, j)
+                        [by hypothesis with-the-column-the-column]
+                      @generalize-rival |
+                        fix rival: Row {
+                          @given-the-rival-is-a-column |
+                            assume isAColumn(rival, listing, s, n, j) {
+                              @the-rival-is-a-column |
+                                isAColumn(rival, listing, s, n, j)
+                                [by hypothesis given-the-rival-is-a-column]
+                              @conclusion-the-column-is-the-rival |
+                                the_column = rival
+                                [using specialize aColumnIsUnique(listing, s, n, j, the_column,
+                                  rival) the-column-is-a-column the-rival-is-a-column]
+                            }
+                          @a-column-implies-the-column-is-the-rival |
+                            isAColumn(rival, listing, s, n, j) -> the_column = rival
+                            [by discharge given-the-rival-is-a-column]
+                        }
+                      @discharge-rival |
+                        forall rival: Row; isAColumn(rival, listing, s, n, j) -> the_column = rival
+                        [by generalize generalize-rival]
+                      @the-column-is-the-determined-row |
+                        isAColumn(the_column, listing, s, n, j) and
+                        (forall rival: Row;
+                           isAColumn(rival, listing, s, n, j) -> the_column = rival)
+                        [by both the-column-is-a-column discharge-rival]
+                      @conclusion-one-column-is-determined |
+                        exists a: Row;
+                          isAColumn(a, listing, s, n, j) and
+                          (forall rival: Row; isAColumn(rival, listing, s, n, j) -> a = rival)
+                        [by witness(the_column) the-column-is-the-determined-row]
+                    }
+                  @conclusion-one-column-is-determined-at-j |
+                    exists a: Row;
+                      isAColumn(a, listing, s, n, j) and
+                      (forall rival: Row; isAColumn(rival, listing, s, n, j) -> a = rival)
+                    [by unpacked with-the-column-the-column]
+                }
+              @discharge-j |
+                forall j: Nat; exists a: Row;
+                  isAColumn(a, listing, s, n, j) and
+                  (forall rival: Row; isAColumn(rival, listing, s, n, j) -> a = rival)
+                [by generalize generalize-j]
+              @conclusion-the-columns-exist |
+                exists columns: RowSeq; forall j: Nat;
+                  isAColumn(atRowSeq(columns, j), listing, s, n, j)
+                [using instantiation rowSeqFromSpec(
+                  (fun j: Nat, a: Row => isAColumn(a, listing, s, n, j))) discharge-j]
+            }
+          @discharge-n |
+            forall n: Nat; exists columns: RowSeq; forall j: Nat;
+              isAColumn(atRowSeq(columns, j), listing, s, n, j)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n: Nat; exists columns: RowSeq; forall j: Nat;
+          isAColumn(atRowSeq(columns, j), listing, s, n, j)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n: Nat; exists columns: RowSeq;
+    forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)
+    [by generalize generalize-listing]
+qed
+
+lemma combinationOfNoRows:
+  forall coefficients: ElementSeq; forall s: RowSeq; combination(coefficients, s, ZERO_NAT) = ZERO
+proof
+  @conclusion |
+    forall coefficients: ElementSeq; forall s: RowSeq; combination(coefficients, s, ZERO_NAT) = ZERO
+    [by definition(0) combination]
+qed
+
+lemma combinationAddsTheLastRow:
+  forall coefficients: ElementSeq; forall s: RowSeq; forall k: Nat;
+    combination(coefficients, s, succNat(k)) =
+      add(combination(coefficients, s, k), scale(atElementSeq(coefficients, k), atRowSeq(s, k)))
+proof
+  @the-combination-adds-its-last-row-when-nonzero |
+    forall coefficients: ElementSeq; forall s: RowSeq; forall k: Nat;
+      k != ZERO_NAT ->
+      combination(coefficients, s, k) =
+        add(combination(coefficients, s, prevNat(k)),
+          scale(atElementSeq(coefficients, prevNat(k)), atRowSeq(s, prevNat(k))))
+    [by definition(1) combination]
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-s |
+        fix s: RowSeq {
+          @generalize-k |
+            fix k: Nat {
+              @zero-is-not-the-successor |
+                ZERO_NAT != succNat(k)
+                [using specialize zeroIsNotSuccNat(k)]
+              @successor-is-nonzero |
+                succNat(k) != ZERO_NAT
+                [using disequality_symmetry zero-is-not-the-successor]
+              @the-clause-at-the-successor |
+                combination(coefficients, s, succNat(k)) =
+                  add(combination(coefficients, s, prevNat(succNat(k))),
+                    scale(atElementSeq(coefficients, prevNat(succNat(k))),
+                      atRowSeq(s, prevNat(succNat(k)))))
+                [using specialize the-combination-adds-its-last-row-when-nonzero(coefficients, s,
+                  succNat(k)) successor-is-nonzero]
+              @the-predecessor-undoes-the-successor |
+                prevNat(succNat(k)) = k
+                [using specialize prevOfSuccIsIdentityNat(k)]
+              @conclusion-the-last-row-is-added |
+                combination(coefficients, s, succNat(k)) =
+                  add(combination(coefficients, s, k),
+                    scale(atElementSeq(coefficients, k), atRowSeq(s, k)))
+                [by rewrite the-predecessor-undoes-the-successor the-clause-at-the-successor]
+            }
+          @discharge-k |
+            forall k: Nat;
+              combination(coefficients, s, succNat(k)) =
+                add(combination(coefficients, s, k),
+                  scale(atElementSeq(coefficients, k), atRowSeq(s, k)))
+            [by generalize generalize-k]
+        }
+      @discharge-s |
+        forall s: RowSeq; forall k: Nat;
+          combination(coefficients, s, succNat(k)) =
+            add(combination(coefficients, s, k),
+              scale(atElementSeq(coefficients, k), atRowSeq(s, k)))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall s: RowSeq; forall k: Nat;
+      combination(coefficients, s, succNat(k)) =
+        add(combination(coefficients, s, k), scale(atElementSeq(coefficients, k), atRowSeq(s, k)))
+    [by generalize generalize-coefficients]
+qed
+
+// By induction on k: the i-th entry of the combination of the columns is the sum of the first k
+// terms of the i-th equation.
+lemma theEntriesOfACombinationOfColumnsAreSums:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n: Nat; forall columns: RowSeq;
+    (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) ->
+    forall coefficients: ElementSeq; forall i: Nat;
+      lessThanNat(i, n) ->
+      forall k: Nat;
+        entry(combination(coefficients, columns, k), i) = rowSum(coefficients, listing, s, i, k)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-columns |
+                fix columns: RowSeq {
+                  @given-the-columns-are-columns |
+                    assume (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) {
+                      @the-columns-are-columns |
+                        forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)
+                        [by hypothesis given-the-columns-are-columns]
+                      @generalize-coefficients |
+                        fix coefficients: ElementSeq {
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-is-below-n |
+                                assume lessThanNat(i, n) {
+                                  @i-is-below-n |
+                                    lessThanNat(i, n)
+                                    [by hypothesis given-i-is-below-n]
+                                  @base-case |
+                                    entry(combination(coefficients, columns, ZERO_NAT), i) =
+                                      rowSum(coefficients, listing, s, i, ZERO_NAT)
+                                    [using simplify combinationOfNoRows entryOfZero rowSumOfNoTerms]
+                                  @induction-step |
+                                    fix k: Nat {
+                                      @given-inductive-hypothesis |
+                                        assume (entry(combination(coefficients, columns, k), i) =
+                                             rowSum(coefficients, listing, s, i, k)) {
+                                          @inductive-hypothesis |
+                                            entry(combination(coefficients, columns, k), i) =
+                                              rowSum(coefficients, listing, s, i, k)
+                                            [by hypothesis given-inductive-hypothesis]
+                                          @the-column-at-k-is-a-column |
+                                            isAColumn(atRowSeq(columns, k), listing, s, n, k)
+                                            [using specialize the-columns-are-columns(k)]
+                                          @the-column-reads-the-automorphisms |
+                                            forall i2: Nat;
+                                              (lessThanNat(i2, n) ->
+                                               entry(atRowSeq(columns, k), i2) =
+                                                 apply(atAutomorphismSeq(listing, i2),
+                                                   atVectorSeq(s, k))) and
+                                              (lessThanNat(i2, n) or
+                                               entry(atRowSeq(columns, k), i2) = ZERO_ELEMENT)
+                                            [using specialize aColumnReadsTheAutomorphisms(listing, s,
+                                              n, k, atRowSeq(columns, k)) the-column-at-k-is-a-column]
+                                          @the-column-reads-the-automorphisms-at-i |
+                                            (lessThanNat(i, n) ->
+                                             entry(atRowSeq(columns, k), i) =
+                                               apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))) and
+                                            (lessThanNat(i, n) or
+                                             entry(atRowSeq(columns, k), i) = ZERO_ELEMENT)
+                                            [using specialize the-column-reads-the-automorphisms(i)]
+                                          @the-entry-of-the-column-at-k |
+                                            entry(atRowSeq(columns, k), i) =
+                                              apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))
+                                            [using tautology the-column-reads-the-automorphisms-at-i
+                                              i-is-below-n]
+                                          @the-combination-at-the-successor |
+                                            combination(coefficients, columns, succNat(k)) =
+                                              add(combination(coefficients, columns, k),
+                                                scale(atElementSeq(coefficients, k), atRowSeq(columns, k)))
+                                            [using specialize combinationAddsTheLastRow(coefficients,
+                                              columns, k)]
+                                          @the-sum-at-the-successor |
+                                            rowSum(coefficients, listing, s, i, succNat(k)) =
+                                              addElement(rowSum(coefficients, listing, s, i, k),
+                                                mulElement(atElementSeq(coefficients, k),
+                                                  apply(atAutomorphismSeq(listing, i), atVectorSeq(s, k))))
+                                            [using specialize rowSumAddsTheLastTerm(coefficients,
+                                              listing, s, i, k)]
+                                          @conclusion-the-entry-at-the-successor-is-the-sum |
+                                            entry(combination(coefficients, columns, succNat(k)), i) =
+                                              rowSum(coefficients, listing, s, i, succNat(k))
+                                            [using simplify the-combination-at-the-successor entryOfAdd
+                                              entryOfScale inductive-hypothesis
+                                              the-entry-of-the-column-at-k the-sum-at-the-successor]
+                                        }
+                                      @induction-step-at-k |
+                                        (entry(combination(coefficients, columns, k), i) =
+                                           rowSum(coefficients, listing, s, i, k)) ->
+                                        (entry(combination(coefficients, columns, succNat(k)), i) =
+                                           rowSum(coefficients, listing, s, i, succNat(k)))
+                                        [by discharge given-inductive-hypothesis]
+                                    }
+                                  @induction-step-for-all-k |
+                                    forall k: Nat;
+                                      (entry(combination(coefficients, columns, k), i) =
+                                         rowSum(coefficients, listing, s, i, k)) ->
+                                      (entry(combination(coefficients, columns, succNat(k)), i) =
+                                         rowSum(coefficients, listing, s, i, succNat(k)))
+                                    [by generalize induction-step]
+                                  @conclusion-for-every-k |
+                                    forall k: Nat;
+                                      entry(combination(coefficients, columns, k), i) =
+                                        rowSum(coefficients, listing, s, i, k)
+                                    [using instantiation peano.induction(
+                                      (fun k: Nat =>
+                                         entry(combination(coefficients, columns, k), i) =
+                                           rowSum(coefficients, listing, s, i, k))) base-case
+                                      induction-step-for-all-k]
+                                }
+                              @below-n-implies-the-entries-are-sums |
+                                lessThanNat(i, n) ->
+                                forall k: Nat;
+                                  entry(combination(coefficients, columns, k), i) =
+                                    rowSum(coefficients, listing, s, i, k)
+                                [by discharge given-i-is-below-n]
+                            }
+                          @discharge-i |
+                            forall i: Nat;
+                              lessThanNat(i, n) ->
+                              forall k: Nat;
+                                entry(combination(coefficients, columns, k), i) =
+                                  rowSum(coefficients, listing, s, i, k)
+                            [by generalize generalize-i]
+                        }
+                      @discharge-coefficients |
+                        forall coefficients: ElementSeq; forall i: Nat;
+                          lessThanNat(i, n) ->
+                          forall k: Nat;
+                            entry(combination(coefficients, columns, k), i) =
+                              rowSum(coefficients, listing, s, i, k)
+                        [by generalize generalize-coefficients]
+                    }
+                  @the-columns-being-columns-implies-the-entries-are-sums |
+                    (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) ->
+                    forall coefficients: ElementSeq; forall i: Nat;
+                      lessThanNat(i, n) ->
+                      forall k: Nat;
+                        entry(combination(coefficients, columns, k), i) =
+                          rowSum(coefficients, listing, s, i, k)
+                    [by discharge given-the-columns-are-columns]
+                }
+              @discharge-columns |
+                forall columns: RowSeq;
+                  (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) ->
+                  forall coefficients: ElementSeq; forall i: Nat;
+                    lessThanNat(i, n) ->
+                    forall k: Nat;
+                      entry(combination(coefficients, columns, k), i) =
+                        rowSum(coefficients, listing, s, i, k)
+                [by generalize generalize-columns]
+            }
+          @discharge-n |
+            forall n: Nat; forall columns: RowSeq;
+              (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) ->
+              forall coefficients: ElementSeq; forall i: Nat;
+                lessThanNat(i, n) ->
+                forall k: Nat;
+                  entry(combination(coefficients, columns, k), i) =
+                    rowSum(coefficients, listing, s, i, k)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n: Nat; forall columns: RowSeq;
+          (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) ->
+          forall coefficients: ElementSeq; forall i: Nat;
+            lessThanNat(i, n) ->
+            forall k: Nat;
+              entry(combination(coefficients, columns, k), i) =
+                rowSum(coefficients, listing, s, i, k)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n: Nat; forall columns: RowSeq;
+      (forall j: Nat; isAColumn(atRowSeq(columns, j), listing, s, n, j)) ->
+      forall coefficients: ElementSeq; forall i: Nat;
+        lessThanNat(i, n) ->
+        forall k: Nat;
+          entry(combination(coefficients, columns, k), i) = rowSum(coefficients, listing, s, i, k)
+    [by generalize generalize-listing]
+qed
+
+// The columns of the system exist and vanish from entry n on, so the linear-system theorem gives
+// a solution of the columns, and each entry of its combination is the sum of one equation.
+theorem aSystemOfAutomorphismsWithMoreUnknownsThanEquationsHasANontrivialSolution:
+  forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, m: Nat;
+    lessThanNat(n, m) ->
+    exists solution: ElementSeq;
+      (exists j: Nat; lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+      (forall i: Nat; lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-s |
+        fix s: VectorSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-m |
+                fix m: Nat {
+                  @given-n-is-below-m |
+                    assume lessThanNat(n, m) {
+                      @n-is-below-m |
+                        lessThanNat(n, m)
+                        [by hypothesis given-n-is-below-m]
+                      @the-columns-listing-exists |
+                        exists columns: RowSeq; forall j: Nat;
+                          isAColumn(atRowSeq(columns, j), listing, s, n, j)
+                        [using specialize theColumnsExist(listing, s, n)]
+                      @with-the-columns-system-columns |
+                        unpack system_columns: RowSeq from the-columns-listing-exists {
+                          @the-columns-are-columns |
+                            forall j: Nat; isAColumn(atRowSeq(system_columns, j), listing, s, n, j)
+                            [by hypothesis with-the-columns-system-columns]
+                          @generalize-j |
+                            fix j: Nat {
+                              @the-column-at-j-is-a-column |
+                                isAColumn(atRowSeq(system_columns, j), listing, s, n, j)
+                                [using specialize the-columns-are-columns(j)]
+                              @the-column-reads-the-automorphisms |
+                                forall i: Nat;
+                                  (lessThanNat(i, n) ->
+                                   entry(atRowSeq(system_columns, j), i) =
+                                     apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                                  (lessThanNat(i, n) or
+                                   entry(atRowSeq(system_columns, j), i) = ZERO_ELEMENT)
+                                [using specialize aColumnReadsTheAutomorphisms(listing, s, n, j,
+                                  atRowSeq(system_columns, j)) the-column-at-j-is-a-column]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @the-column-reads-the-automorphisms-at-i |
+                                    (lessThanNat(i, n) ->
+                                     entry(atRowSeq(system_columns, j), i) =
+                                       apply(atAutomorphismSeq(listing, i), atVectorSeq(s, j))) and
+                                    (lessThanNat(i, n) or
+                                     entry(atRowSeq(system_columns, j), i) = ZERO_ELEMENT)
+                                    [using specialize the-column-reads-the-automorphisms(i)]
+                                  @conclusion-the-column-at-j-vanishes-from-entry-n-at-i |
+                                    lessThanNat(i, n) or
+                                    entry(atRowSeq(system_columns, j), i) = ZERO_ELEMENT
+                                    [using tautology the-column-reads-the-automorphisms-at-i]
+                                }
+                              @discharge-i |
+                                forall i: Nat;
+                                  (lessThanNat(i, n) or
+                                   entry(atRowSeq(system_columns, j), i) = ZERO_ELEMENT)
+                                [by generalize generalize-i]
+                              @conclusion-the-column-at-j-vanishes-from-entry-n |
+                                lessThanNat(j, m) ->
+                                forall i: Nat;
+                                  (lessThanNat(i, n) or
+                                   entry(atRowSeq(system_columns, j), i) = ZERO_ELEMENT)
+                                [using tautology discharge-i]
+                            }
+                          @discharge-j |
+                            forall j: Nat;
+                              lessThanNat(j, m) ->
+                              forall i: Nat;
+                                (lessThanNat(i, n) or
+                                 entry(atRowSeq(system_columns, j), i) = ZERO_ELEMENT)
+                            [by generalize generalize-j]
+                          @a-solution-exists |
+                            exists solution: ElementSeq;
+                              (exists j: Nat;
+                                 lessThanNat(j, m) and
+                                 atElementSeq(solution, j) != ZERO_ELEMENT) and
+                              (forall i: Nat;
+                                 entry(combination(solution, system_columns, m), i) = ZERO_ELEMENT)
+                            [using specialize aSystemOfRowsWithMoreUnknownsThanEquationsHasANontrivialSolution(
+                              system_columns, n, m) n-is-below-m discharge-j]
+                          @with-the-solution-system-solution |
+                            unpack system_solution: ElementSeq from a-solution-exists {
+                              @the-solution-solves-the-system |
+                                (exists j: Nat;
+                                   lessThanNat(j, m) and
+                                   atElementSeq(system_solution, j) != ZERO_ELEMENT) and
+                                (forall i: Nat;
+                                   entry(combination(system_solution, system_columns, m), i) =
+                                     ZERO_ELEMENT)
+                                [by hypothesis with-the-solution-system-solution]
+                              @the-solution-is-nontrivial |
+                                exists j: Nat;
+                                  lessThanNat(j, m) and
+                                  atElementSeq(system_solution, j) != ZERO_ELEMENT
+                                [by and_lhs the-solution-solves-the-system]
+                              @the-combination-vanishes |
+                                forall i: Nat;
+                                  entry(combination(system_solution, system_columns, m), i) =
+                                    ZERO_ELEMENT
+                                [by and_rhs the-solution-solves-the-system]
+                              @the-entries-are-sums |
+                                forall coefficients: ElementSeq; forall i: Nat;
+                                  lessThanNat(i, n) ->
+                                  forall k: Nat;
+                                    entry(combination(coefficients, system_columns, k), i) =
+                                      rowSum(coefficients, listing, s, i, k)
+                                [using specialize theEntriesOfACombinationOfColumnsAreSums(listing,
+                                  s, n, system_columns) the-columns-are-columns]
+                              @generalize-equation |
+                                fix equation: Nat {
+                                  @given-equation-is-below-n |
+                                    assume lessThanNat(equation, n) {
+                                      @equation-is-below-n |
+                                        lessThanNat(equation, n)
+                                        [by hypothesis given-equation-is-below-n]
+                                      @the-entry-is-the-sum |
+                                        entry(combination(system_solution, system_columns, m),
+                                          equation) =
+                                          rowSum(system_solution, listing, s, equation, m)
+                                        [using specialize the-entries-are-sums(system_solution,
+                                          equation, m) equation-is-below-n]
+                                      @the-entry-vanishes |
+                                        entry(combination(system_solution, system_columns, m),
+                                          equation) =
+                                          ZERO_ELEMENT
+                                        [using specialize the-combination-vanishes(equation)]
+                                      @the-entry-is-the-sum-flipped |
+                                        rowSum(system_solution, listing, s, equation, m) =
+                                          entry(combination(system_solution, system_columns, m),
+                                            equation)
+                                        [by symmetry the-entry-is-the-sum]
+                                      @conclusion-the-sum-vanishes |
+                                        rowSum(system_solution, listing, s, equation, m) =
+                                          ZERO_ELEMENT
+                                        [using chain the-entry-is-the-sum-flipped
+                                          the-entry-vanishes]
+                                    }
+                                  @below-n-implies-the-sum-vanishes |
+                                    lessThanNat(equation, n) ->
+                                    rowSum(system_solution, listing, s, equation, m) = ZERO_ELEMENT
+                                    [by discharge given-equation-is-below-n]
+                                }
+                              @discharge-equation |
+                                forall equation: Nat;
+                                  lessThanNat(equation, n) ->
+                                  rowSum(system_solution, listing, s, equation, m) = ZERO_ELEMENT
+                                [by generalize generalize-equation]
+                              @the-solution-solves-the-sums |
+                                (exists j: Nat;
+                                   lessThanNat(j, m) and
+                                   atElementSeq(system_solution, j) != ZERO_ELEMENT) and
+                                (forall i: Nat;
+                                   lessThanNat(i, n) ->
+                                   rowSum(system_solution, listing, s, i, m) = ZERO_ELEMENT)
+                                [by both the-solution-is-nontrivial discharge-equation]
+                              @conclusion-a-solution-of-the-sums-exists |
+                                exists solution: ElementSeq;
+                                  (exists j: Nat;
+                                     lessThanNat(j, m) and
+                                     atElementSeq(solution, j) != ZERO_ELEMENT) and
+                                  (forall i: Nat;
+                                     lessThanNat(i, n) ->
+                                     rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+                                [by witness(system_solution) the-solution-solves-the-sums]
+                            }
+                          @conclusion-a-solution-of-the-sums-exists-at-the-columns |
+                            exists solution: ElementSeq;
+                              (exists j: Nat;
+                                 lessThanNat(j, m) and
+                                 atElementSeq(solution, j) != ZERO_ELEMENT) and
+                              (forall i: Nat;
+                                 lessThanNat(i, n) ->
+                                 rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+                            [by unpacked with-the-solution-system-solution]
+                        }
+                      @conclusion-a-solution-exists |
+                        exists solution: ElementSeq;
+                          (exists j: Nat;
+                             lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+                          (forall i: Nat;
+                             lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+                        [by unpacked with-the-columns-system-columns]
+                    }
+                  @below-implies-a-solution-exists |
+                    lessThanNat(n, m) ->
+                    exists solution: ElementSeq;
+                      (exists j: Nat;
+                         lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+                      (forall i: Nat;
+                         lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+                    [by discharge given-n-is-below-m]
+                }
+              @discharge-m |
+                forall m: Nat;
+                  lessThanNat(n, m) ->
+                  exists solution: ElementSeq;
+                    (exists j: Nat;
+                       lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+                    (forall i: Nat;
+                       lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+                [by generalize generalize-m]
+            }
+          @discharge-n |
+            forall n, m: Nat;
+              lessThanNat(n, m) ->
+              exists solution: ElementSeq;
+                (exists j: Nat; lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+                (forall i: Nat;
+                   lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+            [by generalize generalize-n]
+        }
+      @discharge-s |
+        forall s: VectorSeq; forall n, m: Nat;
+          lessThanNat(n, m) ->
+          exists solution: ElementSeq;
+            (exists j: Nat; lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+            (forall i: Nat; lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall s: VectorSeq; forall n, m: Nat;
+      lessThanNat(n, m) ->
+      exists solution: ElementSeq;
+        (exists j: Nat; lessThanNat(j, m) and atElementSeq(solution, j) != ZERO_ELEMENT) and
+        (forall i: Nat; lessThanNat(i, n) -> rowSum(solution, listing, s, i, m) = ZERO_ELEMENT)
+    [by generalize generalize-listing]
+qed
