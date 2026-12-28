@@ -1,0 +1,757 @@
+// std/field/polynomial/cyclotomic/order-split.b4m — the product of the linear factors X − root^j
+// at every exponent j up to p t is the cyclotomic product at the order, up to p t, times the
+// product over the exponents of the powers of root^p.
+//
+// Fix a number p greater than one such that every exponent below p and above zero is coprime to p,
+// and an order whose coprime exponents are exactly those coprime to p. The exponents 1, ..., p t
+// fall into t blocks of p. Inside a block, at the offsets 1, ..., p − 1 above a multiple of p,
+// the exponent is coprime to p and so to the order, and its linear factor lies in the cyclotomic
+// product; at the end of the block, the multiple p (block + 1), it shares the factor p with the
+// order, its cyclotomic factor is the unit, and its linear factor X − root^(p (block + 1)) is the
+// linear factor of the next power of root^p. So the invariant "the product over all exponents is
+// the cyclotomic product times the product over the powers of root^p" passes from a block to the
+// next.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field_power <<< "std/field/power.b4m"
+theory cyclotomic <<< "std/field/polynomial/cyclotomic.b4m"
+theory power_minus_one <<< "std/field/polynomial/cyclotomic/power-minus-one.b4m"
+theory gcd_block <<< "std/peano/divides/gcd-block.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Nat = peano.Nat
+
+const ONE_FIELD = field_poly.ONE_FIELD
+const ONE_NAT = peano.ONE
+const ZERO_NAT = peano.ZERO
+
+oper monomial = field_poly.monomial
+oper mul = field_poly.mul
+oper power = field_poly.power
+oper succNat = peano.succ
+oper addNat = peano.add
+oper mulNat = peano.mul
+oper gcdNat = peano.gcd
+oper cyclotomicProduct = cyclotomic.cyclotomicProduct
+oper cyclotomicFactor = cyclotomic.cyclotomicFactor
+
+macro linear(root) = field_poly.linear(root)
+
+pred lessThanNat = peano.lessThan
+
+fact mulIsAssociative = field_poly.mulIsAssociative
+fact mulLeftSwap = field_poly.mulLeftSwap
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor = cyclotomic.aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor
+fact aCyclotomicFactorAtACoprimeExponentIsLinear = cyclotomic.aCyclotomicFactorAtACoprimeExponentIsLinear
+fact aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit = cyclotomic.aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit
+fact theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor = power_minus_one.theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor
+fact powerAtNaturalMul = field_power.powerAtNaturalMul
+fact aNumberInsideABlockHasTheGcdOfItsOffset = gcd_block.aNumberInsideABlockHasTheGcdOfItsOffset
+fact aMultipleOfTheModulusHasTheModulusAsGcd = gcd_block.aMultipleOfTheModulusHasTheModulusAsGcd
+fact addSuccRightNat = peano.addSuccRight
+fact addZeroRightNat = peano.addZeroRight
+fact mulSuccRightNat = peano.mulSuccRight
+fact mulZeroRightNat = peano.mulZeroRight
+fact succNotZeroNat = peano.succNotZero
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanTransitiveNat = peano.lessThanTransitive
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact lessThanIsStrictNat = peano.lessThanIsStrict
+fact notLessThanZeroNat = peano.notLessThanZero
+fact inductionNat = peano.induction
+
+// The splitting of the product over every exponent at the bound k: the product over all
+// exponents up to k is the cyclotomic product at the order times the product over the first
+// `block` powers of root^p.
+
+macro isSplitAt(root, order, p, k, block) =
+  cyclotomicProduct(root, ONE_NAT, k) =
+    mul(cyclotomicProduct(root, order, k), cyclotomicProduct(power(root, p), ONE_NAT, block))
+
+// The two coprimality hypotheses on p and the order.
+
+macro hasTheCoprimes(p, order) =
+  (lessThanNat(ONE_NAT, p) and
+   (forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT) and
+   (forall j: Nat; gcdNat(j, order) = ONE_NAT iff gcdNat(j, p) = ONE_NAT))
+
+// What this file proves:
+
+intheory theProductOverTheBlocksIsTheCyclotomicProductTimesTheProductOverThePowers
+intheory aNumberAboveAnotherIsNonzero
+
+// Strategy: an exponent coprime to the order contributes the same linear factor to both products,
+// which commutes past the product over the powers of root^p by associativity.
+lemma aCoprimeExponentCarriesTheSplit:
+  forall root: Field; forall order: Nat; forall p: Nat; forall block: Nat; forall k: Nat;
+    gcdNat(succNat(k), order) = ONE_NAT ->
+    isSplitAt(root, order, p, k, block) ->
+    isSplitAt(root, order, p, succNat(k), block)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-order |
+        fix order: Nat {
+          @generalize-p |
+            fix p: Nat {
+              @generalize-block |
+                fix block: Nat {
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-the-exponent-is-coprime |
+                        assume gcdNat(succNat(k), order) = ONE_NAT {
+                          @the-exponent-is-coprime |
+                            gcdNat(succNat(k), order) = ONE_NAT
+                            [by hypothesis given-the-exponent-is-coprime]
+                          @given-the-split-holds |
+                            assume isSplitAt(root, order, p, k, block) {
+                              @the-split-holds |
+                                isSplitAt(root, order, p, k, block)
+                                [by hypothesis given-the-split-holds]
+                              @the-whole-product-grows |
+                                cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+                                  mul(linear(power(root, succNat(k))),
+                                    cyclotomicProduct(root, ONE_NAT, k))
+                                [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                                  root, k)]
+                              @the-cyclotomic-product-grows |
+                                cyclotomicProduct(root, order, succNat(k)) =
+                                  mul(cyclotomicFactor(root, order, succNat(k)),
+                                    cyclotomicProduct(root, order, k))
+                                [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                                  root, order, k)]
+                              @the-factor-is-linear |
+                                cyclotomicFactor(root, order, succNat(k)) =
+                                  linear(power(root, succNat(k)))
+                                [using specialize aCyclotomicFactorAtACoprimeExponentIsLinear(root,
+                                  order, succNat(k)) the-exponent-is-coprime]
+                              @the-regrouping |
+                                mul(
+                                  mul(linear(power(root, succNat(k))),
+                                    cyclotomicProduct(root, order, k)),
+                                  cyclotomicProduct(power(root, p), ONE_NAT, block)) =
+                                  mul(linear(power(root, succNat(k))),
+                                    mul(cyclotomicProduct(root, order, k),
+                                      cyclotomicProduct(power(root, p), ONE_NAT, block)))
+                                [using specialize mulIsAssociative(linear(power(root, succNat(k))),
+                                  cyclotomicProduct(root, order, k),
+                                  cyclotomicProduct(power(root, p), ONE_NAT, block))]
+                              @conclusion-the-split-holds-at-the-successor |
+                                isSplitAt(root, order, p, succNat(k), block)
+                                [using simplify the-whole-product-grows the-cyclotomic-product-grows
+                                  the-factor-is-linear the-split-holds the-regrouping]
+                            }
+                          @the-split-implies-the-split-at-the-successor |
+                            isSplitAt(root, order, p, k, block) ->
+                            isSplitAt(root, order, p, succNat(k), block)
+                            [by discharge given-the-split-holds]
+                        }
+                      @the-exponent-is-coprime-implies-the-split-passes |
+                        gcdNat(succNat(k), order) = ONE_NAT ->
+                        isSplitAt(root, order, p, k, block) ->
+                        isSplitAt(root, order, p, succNat(k), block)
+                        [by discharge given-the-exponent-is-coprime]
+                    }
+                  @discharge-k |
+                    forall k: Nat;
+                      gcdNat(succNat(k), order) = ONE_NAT ->
+                      isSplitAt(root, order, p, k, block) ->
+                      isSplitAt(root, order, p, succNat(k), block)
+                    [by generalize generalize-k]
+                }
+              @discharge-block |
+                forall block: Nat; forall k: Nat;
+                  gcdNat(succNat(k), order) = ONE_NAT ->
+                  isSplitAt(root, order, p, k, block) ->
+                  isSplitAt(root, order, p, succNat(k), block)
+                [by generalize generalize-block]
+            }
+          @discharge-p |
+            forall p: Nat; forall block: Nat; forall k: Nat;
+              gcdNat(succNat(k), order) = ONE_NAT ->
+              isSplitAt(root, order, p, k, block) ->
+              isSplitAt(root, order, p, succNat(k), block)
+            [by generalize generalize-p]
+        }
+      @discharge-order |
+        forall order: Nat; forall p: Nat; forall block: Nat; forall k: Nat;
+          gcdNat(succNat(k), order) = ONE_NAT ->
+          isSplitAt(root, order, p, k, block) ->
+          isSplitAt(root, order, p, succNat(k), block)
+        [by generalize generalize-order]
+    }
+  @conclusion |
+    forall root: Field; forall order: Nat; forall p: Nat; forall block: Nat; forall k: Nat;
+      gcdNat(succNat(k), order) = ONE_NAT ->
+      isSplitAt(root, order, p, k, block) ->
+      isSplitAt(root, order, p, succNat(k), block)
+    [by generalize generalize-root]
+qed
+
+// Strategy: at the end of a block the exponent shares a factor with the order, so the cyclotomic
+// factor is the unit and the new linear factor is the one of the next power of root^p.
+lemma theEndOfABlockCarriesTheSplit:
+  forall root: Field; forall order: Nat; forall p: Nat; forall block: Nat; forall k: Nat;
+    gcdNat(succNat(k), order) != ONE_NAT ->
+    mulNat(p, succNat(block)) = succNat(k) ->
+    isSplitAt(root, order, p, k, block) ->
+    isSplitAt(root, order, p, succNat(k), succNat(block))
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-order |
+        fix order: Nat {
+          @generalize-p |
+            fix p: Nat {
+              @generalize-block |
+                fix block: Nat {
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-the-exponent-shares-a-factor |
+                        assume gcdNat(succNat(k), order) != ONE_NAT {
+                          @the-exponent-shares-a-factor |
+                            gcdNat(succNat(k), order) != ONE_NAT
+                            [by hypothesis given-the-exponent-shares-a-factor]
+                          @given-the-block-ends-here |
+                            assume mulNat(p, succNat(block)) = succNat(k) {
+                              @the-block-ends-here |
+                                mulNat(p, succNat(block)) = succNat(k)
+                                [by hypothesis given-the-block-ends-here]
+                              @given-the-split-holds |
+                                assume isSplitAt(root, order, p, k, block) {
+                                  @the-split-holds |
+                                    isSplitAt(root, order, p, k, block)
+                                    [by hypothesis given-the-split-holds]
+                                  @the-whole-product-grows |
+                                    cyclotomicProduct(root, ONE_NAT, succNat(k)) =
+                                      mul(linear(power(root, succNat(k))),
+                                        cyclotomicProduct(root, ONE_NAT, k))
+                                    [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                                      root, k)]
+                                  @the-cyclotomic-product-grows |
+                                    cyclotomicProduct(root, order, succNat(k)) =
+                                      mul(cyclotomicFactor(root, order, succNat(k)),
+                                        cyclotomicProduct(root, order, k))
+                                    [using specialize aCyclotomicProductAtTheSuccessorMultipliesByTheNextFactor(
+                                      root, order, k)]
+                                  @the-factor-is-the-unit |
+                                    cyclotomicFactor(root, order, succNat(k)) =
+                                      monomial(ONE_FIELD, ZERO_NAT)
+                                    [using specialize aCyclotomicFactorAtAnExponentSharingAFactorIsTheUnit(
+                                      root, order, succNat(k)) the-exponent-shares-a-factor]
+                                  @the-unit-keeps-the-product |
+                                    mul(monomial(ONE_FIELD, ZERO_NAT),
+                                      cyclotomicProduct(root, order, k)) =
+                                      cyclotomicProduct(root, order, k)
+                                    [using specialize theOneMonomialIsTheIdentity(
+                                      cyclotomicProduct(root, order, k))]
+                                  @the-power-product-grows |
+                                    cyclotomicProduct(power(root, p), ONE_NAT, succNat(block)) =
+                                      mul(linear(power(power(root, p), succNat(block))),
+                                        cyclotomicProduct(power(root, p), ONE_NAT, block))
+                                    [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                                      power(root, p), block)]
+                                  @the-power-of-a-power |
+                                    power(power(root, p), succNat(block)) =
+                                      power(root, mulNat(p, succNat(block)))
+                                    [using specialize powerAtNaturalMul(root, p, succNat(block))]
+                                  @the-next-power-of-the-power |
+                                    power(power(root, p), succNat(block)) = power(root, succNat(k))
+                                    [using simplify the-power-of-a-power the-block-ends-here]
+                                  @the-factors-swap |
+                                    mul(linear(power(root, succNat(k))),
+                                      mul(cyclotomicProduct(root, order, k),
+                                        cyclotomicProduct(power(root, p), ONE_NAT, block))) =
+                                      mul(cyclotomicProduct(root, order, k),
+                                        mul(linear(power(root, succNat(k))),
+                                          cyclotomicProduct(power(root, p), ONE_NAT, block)))
+                                    [using specialize mulLeftSwap(linear(power(root, succNat(k))),
+                                      cyclotomicProduct(root, order, k),
+                                      cyclotomicProduct(power(root, p), ONE_NAT, block))]
+                                  @conclusion-the-split-holds-at-the-next-block |
+                                    isSplitAt(root, order, p, succNat(k), succNat(block))
+                                    [using simplify the-whole-product-grows
+                                      the-cyclotomic-product-grows the-factor-is-the-unit
+                                      the-unit-keeps-the-product the-power-product-grows
+                                      the-next-power-of-the-power the-split-holds the-factors-swap]
+                                }
+                              @the-split-implies-the-split-at-the-next-block |
+                                isSplitAt(root, order, p, k, block) ->
+                                isSplitAt(root, order, p, succNat(k), succNat(block))
+                                [by discharge given-the-split-holds]
+                            }
+                          @the-block-ends-here-implies-the-split-passes |
+                            mulNat(p, succNat(block)) = succNat(k) ->
+                            isSplitAt(root, order, p, k, block) ->
+                            isSplitAt(root, order, p, succNat(k), succNat(block))
+                            [by discharge given-the-block-ends-here]
+                        }
+                      @the-exponent-shares-a-factor-implies-the-split-passes |
+                        gcdNat(succNat(k), order) != ONE_NAT ->
+                        mulNat(p, succNat(block)) = succNat(k) ->
+                        isSplitAt(root, order, p, k, block) ->
+                        isSplitAt(root, order, p, succNat(k), succNat(block))
+                        [by discharge given-the-exponent-shares-a-factor]
+                    }
+                  @discharge-k |
+                    forall k: Nat;
+                      gcdNat(succNat(k), order) != ONE_NAT ->
+                      mulNat(p, succNat(block)) = succNat(k) ->
+                      isSplitAt(root, order, p, k, block) ->
+                      isSplitAt(root, order, p, succNat(k), succNat(block))
+                    [by generalize generalize-k]
+                }
+              @discharge-block |
+                forall block: Nat; forall k: Nat;
+                  gcdNat(succNat(k), order) != ONE_NAT ->
+                  mulNat(p, succNat(block)) = succNat(k) ->
+                  isSplitAt(root, order, p, k, block) ->
+                  isSplitAt(root, order, p, succNat(k), succNat(block))
+                [by generalize generalize-block]
+            }
+          @discharge-p |
+            forall p: Nat; forall block: Nat; forall k: Nat;
+              gcdNat(succNat(k), order) != ONE_NAT ->
+              mulNat(p, succNat(block)) = succNat(k) ->
+              isSplitAt(root, order, p, k, block) ->
+              isSplitAt(root, order, p, succNat(k), succNat(block))
+            [by generalize generalize-p]
+        }
+      @discharge-order |
+        forall order: Nat; forall p: Nat; forall block: Nat; forall k: Nat;
+          gcdNat(succNat(k), order) != ONE_NAT ->
+          mulNat(p, succNat(block)) = succNat(k) ->
+          isSplitAt(root, order, p, k, block) ->
+          isSplitAt(root, order, p, succNat(k), succNat(block))
+        [by generalize generalize-order]
+    }
+  @conclusion |
+    forall root: Field; forall order: Nat; forall p: Nat; forall block: Nat; forall k: Nat;
+      gcdNat(succNat(k), order) != ONE_NAT ->
+      mulNat(p, succNat(block)) = succNat(k) ->
+      isSplitAt(root, order, p, k, block) ->
+      isSplitAt(root, order, p, succNat(k), succNat(block))
+    [by generalize generalize-root]
+qed
+
+// Whatever is below p is not zero's strict upper bound: p is nonzero.
+theorem aNumberAboveAnotherIsNonzero:
+  forall p: Nat; forall offset: Nat; lessThanNat(offset, p) -> p != ZERO_NAT
+proof
+  @generalize-p |
+    fix p: Nat {
+      @generalize-offset |
+        fix offset: Nat {
+          @given-offset-below |
+            assume lessThanNat(offset, p) {
+              @offset-is-below |
+                lessThanNat(offset, p)
+                [by hypothesis given-offset-below]
+              @given-p-is-zero |
+                assume p = ZERO_NAT {
+                  @p-is-zero |
+                    p = ZERO_NAT
+                    [by hypothesis given-p-is-zero]
+                  @offset-is-below-zero |
+                    lessThanNat(offset, ZERO_NAT)
+                    [by rewrite p-is-zero offset-is-below]
+                  @conclusion-nothing-is-below-zero |
+                    not lessThanNat(offset, ZERO_NAT)
+                    [using specialize notLessThanZeroNat(offset)]
+                }
+              @conclusion-p-is-nonzero |
+                p != ZERO_NAT
+                [by contradiction given-p-is-zero offset-is-below-zero
+                  conclusion-nothing-is-below-zero]
+            }
+          @offset-is-below-implies-p-is-nonzero |
+            lessThanNat(offset, p) -> p != ZERO_NAT
+            [by discharge given-offset-below]
+        }
+      @discharge-offset |
+        forall offset: Nat; lessThanNat(offset, p) -> p != ZERO_NAT
+        [by generalize generalize-offset]
+    }
+  @conclusion |
+    forall p: Nat; forall offset: Nat; lessThanNat(offset, p) -> p != ZERO_NAT
+    [by generalize generalize-p]
+qed
+
+// Strategy: induction on the offset. An offset below p and above zero is coprime to p, so the
+// exponent is coprime to p and, by the second coprimality hypothesis, to the order.
+lemma aBlockCarriesTheSplitThroughItsOffsets:
+  forall root: Field; forall order: Nat; forall p: Nat; forall block: Nat;
+    hasTheCoprimes(p, order) ->
+    isSplitAt(root, order, p, mulNat(p, block), block) ->
+    forall k: Nat;
+      lessThanNat(k, p) -> isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+proof
+  @generalize-root |
+    fix root: Field {
+      @generalize-order |
+        fix order: Nat {
+          @generalize-p |
+            fix p: Nat {
+              @generalize-block |
+                fix block: Nat {
+                  @given-the-coprimes |
+                    assume hasTheCoprimes(p, order) {
+                      @the-coprimes |
+                        hasTheCoprimes(p, order)
+                        [by hypothesis given-the-coprimes]
+                      @the-offsets-are-coprime |
+                        forall j: Nat; j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT
+                        [using tautology the-coprimes]
+                      @the-order-shares-the-coprimes |
+                        forall j: Nat; gcdNat(j, order) = ONE_NAT iff gcdNat(j, p) = ONE_NAT
+                        [using tautology the-coprimes]
+                      @given-the-split-at-the-start |
+                        assume isSplitAt(root, order, p, mulNat(p, block), block) {
+                          @the-split-at-the-start |
+                            isSplitAt(root, order, p, mulNat(p, block), block)
+                            [by hypothesis given-the-split-at-the-start]
+                          // base case: the offset zero is the start of the block
+                          @base-case-proof |
+                            assume lessThanNat(ZERO_NAT, p) {
+                              @the-start-sum |
+                                addNat(mulNat(p, block), ZERO_NAT) = mulNat(p, block)
+                                [using specialize addZeroRightNat(mulNat(p, block))]
+                              @conclusion-the-split-at-offset-zero |
+                                isSplitAt(root, order, p, addNat(mulNat(p, block), ZERO_NAT), block)
+                                [using simplify the-start-sum the-split-at-the-start]
+                            }
+                          @base-case |
+                            lessThanNat(ZERO_NAT, p) ->
+                            isSplitAt(root, order, p, addNat(mulNat(p, block), ZERO_NAT), block)
+                            [by discharge base-case-proof]
+                          // inductive step: an offset below p and above zero adds a coprime exponent
+                          @induction-step |
+                            fix k: Nat {
+                              @given-inductive-hypothesis |
+                                assume (lessThanNat(k, p) ->
+                                   isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)) {
+                                  @inductive-hypothesis |
+                                    lessThanNat(k, p) ->
+                                    isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+                                    [by hypothesis given-inductive-hypothesis]
+                                  @given-the-next-offset-is-below |
+                                    assume lessThanNat(succNat(k), p) {
+                                      @the-next-offset-is-below |
+                                        lessThanNat(succNat(k), p)
+                                        [by hypothesis given-the-next-offset-is-below]
+                                      @the-offset-is-below-its-successor |
+                                        lessThanNat(k, succNat(k))
+                                        [using specialize lessThanSelfNat(k)]
+                                      @the-offset-is-below |
+                                        lessThanNat(k, p)
+                                        [using specialize lessThanTransitiveNat(k, succNat(k), p)
+                                          the-offset-is-below-its-successor the-next-offset-is-below]
+                                      @p-is-nonzero |
+                                        p != ZERO_NAT
+                                        [using specialize aNumberAboveAnotherIsNonzero(p,
+                                          succNat(k)) the-next-offset-is-below]
+                                      @the-previous-split |
+                                        isSplitAt(root, order, p, addNat(mulNat(p, block), k),
+                                          block)
+                                        [using tautology inductive-hypothesis the-offset-is-below]
+                                      @the-next-offset-is-nonzero |
+                                        succNat(k) != ZERO_NAT
+                                        [using specialize succNotZeroNat(k)]
+                                      @the-next-offset-is-coprime |
+                                        gcdNat(succNat(k), p) = ONE_NAT
+                                        [using specialize the-offsets-are-coprime(succNat(k))
+                                          the-next-offset-is-nonzero the-next-offset-is-below]
+                                      @the-gcd-in-the-block |
+                                        gcdNat(addNat(mulNat(p, block), succNat(k)), p) =
+                                          gcdNat(succNat(k), p)
+                                        [using specialize aNumberInsideABlockHasTheGcdOfItsOffset(p,
+                                          block, succNat(k)) p-is-nonzero the-next-offset-is-below]
+                                      @the-exponent-is-coprime-to-p |
+                                        gcdNat(addNat(mulNat(p, block), succNat(k)), p) = ONE_NAT
+                                        [using simplify the-gcd-in-the-block
+                                          the-next-offset-is-coprime]
+                                      @the-successor-moves-across |
+                                        addNat(mulNat(p, block), succNat(k)) =
+                                          succNat(addNat(mulNat(p, block), k))
+                                        [using specialize addSuccRightNat(mulNat(p, block), k)]
+                                      @the-exponent-is-coprime-to-p-at-the-successor |
+                                        gcdNat(succNat(addNat(mulNat(p, block), k)), p) = ONE_NAT
+                                        [by rewrite the-successor-moves-across
+                                          the-exponent-is-coprime-to-p]
+                                      @the-sharing-at-the-exponent |
+                                        gcdNat(succNat(addNat(mulNat(p, block), k)), order) =
+                                          ONE_NAT iff
+                                        gcdNat(succNat(addNat(mulNat(p, block), k)), p) = ONE_NAT
+                                        [using specialize the-order-shares-the-coprimes(
+                                          succNat(addNat(mulNat(p, block), k)))]
+                                      @the-exponent-is-coprime-to-the-order |
+                                        gcdNat(succNat(addNat(mulNat(p, block), k)), order) =
+                                          ONE_NAT
+                                        [using tautology the-sharing-at-the-exponent
+                                          the-exponent-is-coprime-to-p-at-the-successor]
+                                      @the-split-at-the-successor |
+                                        isSplitAt(root, order, p,
+                                          succNat(addNat(mulNat(p, block), k)), block)
+                                        [using specialize aCoprimeExponentCarriesTheSplit(root,
+                                          order, p, block, addNat(mulNat(p, block), k))
+                                          the-exponent-is-coprime-to-the-order the-previous-split]
+                                      @conclusion-the-split-at-the-next-offset |
+                                        isSplitAt(root, order, p,
+                                          addNat(mulNat(p, block), succNat(k)), block)
+                                        [using simplify the-successor-moves-across
+                                          the-split-at-the-successor]
+                                    }
+                                  @the-next-offset-is-below-implies-the-split |
+                                    lessThanNat(succNat(k), p) ->
+                                    isSplitAt(root, order, p, addNat(mulNat(p, block), succNat(k)),
+                                      block)
+                                    [by discharge given-the-next-offset-is-below]
+                                }
+                              @induction-step-at-k |
+                                (lessThanNat(k, p) ->
+                                 isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)) ->
+                                (lessThanNat(succNat(k), p) ->
+                                 isSplitAt(root, order, p, addNat(mulNat(p, block), succNat(k)),
+                                   block))
+                                [by discharge given-inductive-hypothesis]
+                            }
+                          @induction-step-for-all-k |
+                            forall k: Nat;
+                              (lessThanNat(k, p) ->
+                               isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)) ->
+                              (lessThanNat(succNat(k), p) ->
+                               isSplitAt(root, order, p, addNat(mulNat(p, block), succNat(k)),
+                                 block))
+                            [by generalize induction-step]
+                          @conclusion-the-split-at-every-offset |
+                            forall k: Nat;
+                              lessThanNat(k, p) ->
+                              isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+                            [using instantiation inductionNat(
+                              (fun k: Nat =>
+                                 lessThanNat(k, p) ->
+                                 isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)))
+                              base-case induction-step-for-all-k]
+                        }
+                      @the-split-at-the-start-implies-the-split-at-every-offset |
+                        isSplitAt(root, order, p, mulNat(p, block), block) ->
+                        forall k: Nat;
+                          lessThanNat(k, p) ->
+                          isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+                        [by discharge given-the-split-at-the-start]
+                    }
+                  @the-coprimes-implies-the-split-at-every-offset |
+                    hasTheCoprimes(p, order) ->
+                    isSplitAt(root, order, p, mulNat(p, block), block) ->
+                    forall k: Nat;
+                      lessThanNat(k, p) ->
+                      isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+                    [by discharge given-the-coprimes]
+                }
+              @discharge-block |
+                forall block: Nat;
+                  hasTheCoprimes(p, order) ->
+                  isSplitAt(root, order, p, mulNat(p, block), block) ->
+                  forall k: Nat;
+                    lessThanNat(k, p) ->
+                    isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+                [by generalize generalize-block]
+            }
+          @discharge-p |
+            forall p: Nat; forall block: Nat;
+              hasTheCoprimes(p, order) ->
+              isSplitAt(root, order, p, mulNat(p, block), block) ->
+              forall k: Nat;
+                lessThanNat(k, p) -> isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+            [by generalize generalize-p]
+        }
+      @discharge-order |
+        forall order: Nat; forall p: Nat; forall block: Nat;
+          hasTheCoprimes(p, order) ->
+          isSplitAt(root, order, p, mulNat(p, block), block) ->
+          forall k: Nat;
+            lessThanNat(k, p) -> isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+        [by generalize generalize-order]
+    }
+  @conclusion |
+    forall root: Field; forall order: Nat; forall p: Nat; forall block: Nat;
+      hasTheCoprimes(p, order) ->
+      isSplitAt(root, order, p, mulNat(p, block), block) ->
+      forall k: Nat;
+        lessThanNat(k, p) -> isSplitAt(root, order, p, addNat(mulNat(p, block), k), block)
+    [by generalize generalize-root]
+qed
+
+// Strategy: induction on the number of blocks. A block passes through its offsets 1, ..., p − 1
+// and ends at the multiple p (block + 1), where the exponent shares the factor p with the order.
+theorem theProductOverTheBlocksIsTheCyclotomicProductTimesTheProductOverThePowers:
+  forall root: Field; forall order: Nat; forall p: Nat;
+    hasTheCoprimes(p, order) -> forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+proof
+  @the-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-order |
+        fix order: Nat {
+          @generalize-p |
+            fix p: Nat {
+              @given-the-coprimes |
+                assume hasTheCoprimes(p, order) {
+                  @the-coprimes |
+                    hasTheCoprimes(p, order)
+                    [by hypothesis given-the-coprimes]
+                  @p-exceeds-one |
+                    lessThanNat(ONE_NAT, p)
+                    [using tautology the-coprimes]
+                  @the-order-shares-the-coprimes |
+                    forall j: Nat; gcdNat(j, order) = ONE_NAT iff gcdNat(j, p) = ONE_NAT
+                    [using tautology the-coprimes]
+                  @p-is-nonzero |
+                    p != ZERO_NAT
+                    [using specialize aNumberAboveAnotherIsNonzero(p, ONE_NAT) p-exceeds-one]
+                  @p-differs-from-one |
+                    ONE_NAT != p
+                    [using specialize lessThanIsStrictNat(ONE_NAT, p) p-exceeds-one]
+                  @p-is-a-successor-or-zero |
+                    p = ZERO_NAT or (exists predecessor: Nat; p = succNat(predecessor))
+                    [using specialize zeroOrSuccNat(p)]
+                  @predecessor-exists |
+                    exists predecessor: Nat; p = succNat(predecessor)
+                    [using tautology p-is-a-successor-or-zero p-is-nonzero]
+                  @with-predecessor-chosen-predecessor |
+                    unpack chosen_predecessor: Nat from predecessor-exists {
+                      @p-is-the-successor |
+                        p = succNat(chosen_predecessor)
+                        [by hypothesis with-predecessor-chosen-predecessor]
+                      @the-predecessor-is-below-its-successor |
+                        lessThanNat(chosen_predecessor, succNat(chosen_predecessor))
+                        [using specialize lessThanSelfNat(chosen_predecessor)]
+                      @the-predecessor-is-below-p |
+                        lessThanNat(chosen_predecessor, p)
+                        [by rewrite p-is-the-successor the-predecessor-is-below-its-successor]
+                      // base case: no blocks at all
+                      @base-case |
+                        isSplitAt(root, order, p, mulNat(p, ZERO_NAT), ZERO_NAT)
+                        [using simplify mulZeroRightNat the-product-at-zero
+                          theOneMonomialIsTheIdentity]
+                      // inductive step: one more block
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume isSplitAt(root, order, p, mulNat(p, k), k) {
+                              @inductive-hypothesis |
+                                isSplitAt(root, order, p, mulNat(p, k), k)
+                                [by hypothesis given-inductive-hypothesis]
+                              @the-split-at-the-last-offset |
+                                isSplitAt(root, order, p, addNat(mulNat(p, k), chosen_predecessor),
+                                  k)
+                                [using specialize aBlockCarriesTheSplitThroughItsOffsets(root,
+                                  order, p, k, chosen_predecessor) the-coprimes inductive-hypothesis
+                                  the-predecessor-is-below-p]
+                              @the-block-multiple |
+                                mulNat(p, succNat(k)) = addNat(mulNat(p, k), p)
+                                [using specialize mulSuccRightNat(p, k)]
+                              @the-successor-moves-across |
+                                addNat(mulNat(p, k), succNat(chosen_predecessor)) =
+                                  succNat(addNat(mulNat(p, k), chosen_predecessor))
+                                [using specialize addSuccRightNat(mulNat(p, k), chosen_predecessor)]
+                              @the-predecessor-moves-across |
+                                addNat(mulNat(p, k), p) =
+                                  succNat(addNat(mulNat(p, k), chosen_predecessor))
+                                [by rewrite p-is-the-successor the-successor-moves-across]
+                              @the-block-ends-at-the-successor |
+                                mulNat(p, succNat(k)) =
+                                  succNat(addNat(mulNat(p, k), chosen_predecessor))
+                                [using simplify the-block-multiple the-predecessor-moves-across]
+                              @the-gcd-at-the-block-end |
+                                gcdNat(mulNat(p, succNat(k)), p) = p
+                                [using specialize aMultipleOfTheModulusHasTheModulusAsGcd(p, k)
+                                  p-is-nonzero]
+                              @given-the-block-end-is-coprime |
+                                assume gcdNat(mulNat(p, succNat(k)), order) = ONE_NAT {
+                                  @the-block-end-is-coprime |
+                                    gcdNat(mulNat(p, succNat(k)), order) = ONE_NAT
+                                    [by hypothesis given-the-block-end-is-coprime]
+                                  @the-sharing-at-the-block-end |
+                                    gcdNat(mulNat(p, succNat(k)), order) = ONE_NAT iff
+                                    gcdNat(mulNat(p, succNat(k)), p) = ONE_NAT
+                                    [using specialize the-order-shares-the-coprimes(
+                                      mulNat(p, succNat(k)))]
+                                  @the-block-end-is-coprime-to-p |
+                                    gcdNat(mulNat(p, succNat(k)), p) = ONE_NAT
+                                    [using tautology the-sharing-at-the-block-end
+                                      the-block-end-is-coprime]
+                                  @p-is-one |
+                                    p = ONE_NAT
+                                    [by rewrite the-gcd-at-the-block-end
+                                      the-block-end-is-coprime-to-p]
+                                  @p-is-one-flipped |
+                                    ONE_NAT = p
+                                    [by symmetry p-is-one]
+                                }
+                              @the-block-end-shares-a-factor |
+                                gcdNat(mulNat(p, succNat(k)), order) != ONE_NAT
+                                [by contradiction given-the-block-end-is-coprime p-is-one-flipped
+                                  p-differs-from-one]
+                              @the-block-end-shares-a-factor-at-the-successor |
+                                gcdNat(succNat(addNat(mulNat(p, k), chosen_predecessor)), order) !=
+                                  ONE_NAT
+                                [by rewrite the-block-ends-at-the-successor
+                                  the-block-end-shares-a-factor]
+                              @the-split-at-the-block-end |
+                                isSplitAt(root, order, p,
+                                  succNat(addNat(mulNat(p, k), chosen_predecessor)), succNat(k))
+                                [using specialize theEndOfABlockCarriesTheSplit(root, order, p, k,
+                                  addNat(mulNat(p, k), chosen_predecessor))
+                                  the-block-end-shares-a-factor-at-the-successor
+                                  the-block-ends-at-the-successor the-split-at-the-last-offset]
+                              @conclusion-the-split-at-the-next-multiple |
+                                isSplitAt(root, order, p, mulNat(p, succNat(k)), succNat(k))
+                                [using simplify the-block-ends-at-the-successor
+                                  the-split-at-the-block-end]
+                            }
+                          @induction-step-at-k |
+                            isSplitAt(root, order, p, mulNat(p, k), k) ->
+                            isSplitAt(root, order, p, mulNat(p, succNat(k)), succNat(k))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          isSplitAt(root, order, p, mulNat(p, k), k) ->
+                          isSplitAt(root, order, p, mulNat(p, succNat(k)), succNat(k))
+                        [by generalize induction-step]
+                      @conclusion-the-split-at-every-block |
+                        forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+                        [using instantiation inductionNat(
+                          (fun k: Nat => isSplitAt(root, order, p, mulNat(p, k), k))) base-case
+                          induction-step-for-all-k]
+                    }
+                  @conclusion-the-split-holds |
+                    forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+                    [by unpacked with-predecessor-chosen-predecessor]
+                }
+              @the-coprimes-implies-the-split |
+                hasTheCoprimes(p, order) ->
+                forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+                [by discharge given-the-coprimes]
+            }
+          @discharge-p |
+            forall p: Nat;
+              hasTheCoprimes(p, order) -> forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+            [by generalize generalize-p]
+        }
+      @discharge-order |
+        forall order: Nat; forall p: Nat;
+          hasTheCoprimes(p, order) -> forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+        [by generalize generalize-order]
+    }
+  @conclusion |
+    forall root: Field; forall order: Nat; forall p: Nat;
+      hasTheCoprimes(p, order) -> forall k: Nat; isSplitAt(root, order, p, mulNat(p, k), k)
+    [by generalize generalize-root]
+qed

@@ -1,0 +1,801 @@
+// std/field/polynomial/cyclotomic/prime-power.b4m — the cyclotomic product at a prime-power order
+// is the composition of the cyclotomic product at the prime with a power of X.
+//
+// The factorization Φ_{p^k}(X) = Φ_p(X^(p^(k-1))) is stated over the roots, since the factors
+// X − root^j live in the polynomial ring of the field: for a primitive root `root` of order
+// p cofactor, the product of the linear factors X − root^j over the exponents j coprime to the
+// order is `composePower(cyclotomicProduct(root^cofactor, p, p), cofactor)`, the product of the
+// factors X − (root^cofactor)^j over j coprime to p, composed with X^cofactor. The order is
+// p cofactor with the cofactor a power of p; the hypothesis that holds that fact is that an
+// exponent is coprime to the order exactly when it is coprime to p, together with p exceeding one
+// and every exponent below p and above zero being coprime to p.
+//
+// The proof compares two factorizations of Xⁿ − 1 for the order n = p cofactor. Splitting the
+// exponents 1, ..., n by blocks of p (`order-split.b4m`) gives Xⁿ − 1 as the cyclotomic product
+// at n times X^cofactor − 1; composing the same splitting at the prime, X^p − 1 = Φ_p (X − 1),
+// with X^cofactor gives Xⁿ − 1 as the composition of the cyclotomic product at p times
+// X^cofactor − 1. The polynomial X^cofactor − 1 is nonzero, and a nonzero factor cancels in the
+// polynomial ring of a field.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field_power <<< "std/field/power.b4m"
+theory cyclotomic <<< "std/field/polynomial/cyclotomic.b4m"
+theory cyclotomic_power_minus_one <<< "std/field/polynomial/cyclotomic/power-minus-one.b4m"
+theory root_of_unity_power_minus_one <<< "std/field/root-of-unity/power-minus-one.b4m"
+theory order_split <<< "std/field/polynomial/cyclotomic/order-split.b4m"
+theory power_composition <<< "std/field/polynomial/power-composition.b4m"
+theory power_composition_linear <<< "std/field/polynomial/power-composition/linear.b4m"
+theory multiplication <<< "std/field/polynomial/power-composition/multiplication.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ONE_FIELD = field_poly.ONE_FIELD
+const ZERO_POLY = field_poly.ZERO
+const ONE_NAT = peano.ONE
+const ZERO_NAT = peano.ZERO
+
+oper monomial = field_poly.monomial
+oper add = field_poly.add
+oper neg = field_poly.neg
+oper mul = field_poly.mul
+oper power = field_poly.power
+oper composePower = power_composition.composePower
+oper cyclotomicProduct = cyclotomic.cyclotomicProduct
+oper mulNat = peano.mul
+oper addNat = peano.add
+oper gcdNat = peano.gcd
+oper succNat = peano.succ
+
+macro linear(root) = field_poly.linear(root)
+macro powerMinusOne(n) = cyclotomic_power_minus_one.powerMinusOne(n)
+macro hasTheCoprimes(p, order) = order_split.hasTheCoprimes(p, order)
+
+pred isAPrimitiveRoot = cyclotomic_power_minus_one.isAPrimitiveRoot
+pred lessThanNat = peano.lessThan
+
+fact thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot = cyclotomic_power_minus_one.thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot
+fact theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor = cyclotomic_power_minus_one.theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor
+fact thePowerMinusOneIsNonzero = root_of_unity_power_minus_one.thePowerMinusOneIsNonzero
+fact theProductOverTheBlocksIsTheCyclotomicProductTimesTheProductOverThePowers = order_split.theProductOverTheBlocksIsTheCyclotomicProductTimesTheProductOverThePowers
+fact aNumberAboveAnotherIsNonzero = order_split.aNumberAboveAnotherIsNonzero
+fact composePowerPreservesAddition = power_composition.composePowerPreservesAddition
+fact composePowerPreservesNegation = power_composition.composePowerPreservesNegation
+fact composePowerPreservesMonomials = power_composition.composePowerPreservesMonomials
+fact composePowerPreservesMultiplication = multiplication.composePowerPreservesMultiplication
+fact composePowerOfALinearFactorIsAPowerMinusTheRoot = power_composition_linear.composePowerOfALinearFactorIsAPowerMinusTheRoot
+fact powerAtNaturalMul = field_power.powerAtNaturalMul
+fact powerAtNaturalOne = field_power.powerAtNaturalOne
+fact mulDistributesOverAddRight = field_poly.mulDistributesOverAddRight
+fact mulNegLeft = field_poly.mulNegLeft
+fact addNegRight = field_poly.addNegRight
+fact addZeroLeft = field_poly.addZeroLeft
+fact aProductOfNonzerosIsNonzero = field_poly.aProductOfNonzerosIsNonzero
+fact aDifferenceRecoversItsMinuend = field_poly.aDifferenceRecoversItsMinuend
+fact mulIsCommutative = field_poly.mulIsCommutative
+fact theOneMonomialIsTheIdentity = field_poly.theOneMonomialIsTheIdentity
+fact mulZeroRightNat = peano.mulZeroRight
+fact mulSuccRightNat = peano.mulSuccRight
+fact addZeroLeftNat = peano.addZeroLeft
+fact mulIsCommutativeNat = peano.mulIsCommutative
+fact zeroOrSuccNat = peano.zeroOrSucc
+fact zeroOrPositiveNat = peano.zeroOrPositive
+fact lessThanIsStrictNat = peano.lessThanIsStrict
+fact multiplicationPreservesOrderNat = peano.multiplicationPreservesOrder
+
+// What this file proves:
+
+intheory theCyclotomicProductAtAPrimePowerOrderIsTheCompositionOfTheCyclotomicProductAtThePrime
+
+// A power of a primitive root of order p c at the exponent p is a primitive root of order c.
+lemma aPowerAtAFactorOfThePrimitiveOrderIsPrimitiveOfTheCofactor:
+  forall root: Field; forall p: Nat; forall cofactor: Nat;
+    isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+    p != ZERO_NAT ->
+    cofactor != ZERO_NAT ->
+    isAPrimitiveRoot(power(root, p), cofactor)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Field {
+      @generalize-p |
+        fix p: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @given-the-root-is-primitive |
+                assume isAPrimitiveRoot(root, mulNat(p, cofactor)) {
+                  @the-root-is-primitive |
+                    isAPrimitiveRoot(root, mulNat(p, cofactor))
+                    [by hypothesis given-the-root-is-primitive]
+                  @the-root-unfolds-here |
+                    isAPrimitiveRoot(root, mulNat(p, cofactor)) iff
+                    (mulNat(p, cofactor) != ZERO_NAT and
+                     power(root, mulNat(p, cofactor)) = ONE_FIELD and
+                     (forall k: Nat;
+                        k != ZERO_NAT ->
+                        lessThanNat(k, mulNat(p, cofactor)) ->
+                        power(root, k) != ONE_FIELD))
+                    [using specialize the-primitive-root-unfolds(root, mulNat(p, cofactor))]
+                  @the-power-at-the-order |
+                    power(root, mulNat(p, cofactor)) = ONE_FIELD
+                    [using tautology the-root-unfolds-here the-root-is-primitive]
+                  @no-earlier-power-is-one |
+                    forall k: Nat;
+                      k != ZERO_NAT ->
+                      lessThanNat(k, mulNat(p, cofactor)) ->
+                      power(root, k) != ONE_FIELD
+                    [using tautology the-root-unfolds-here the-root-is-primitive]
+                  @given-p-is-nonzero |
+                    assume p != ZERO_NAT {
+                      @p-is-nonzero |
+                        p != ZERO_NAT
+                        [by hypothesis given-p-is-nonzero]
+                      @p-is-a-successor-or-zero |
+                        p = ZERO_NAT or (exists predecessor: Nat; p = succNat(predecessor))
+                        [using specialize zeroOrSuccNat(p)]
+                      @predecessor-exists |
+                        exists predecessor: Nat; p = succNat(predecessor)
+                        [using tautology p-is-a-successor-or-zero p-is-nonzero]
+                      @given-the-cofactor-is-nonzero |
+                        assume cofactor != ZERO_NAT {
+                          @the-cofactor-is-nonzero |
+                            cofactor != ZERO_NAT
+                            [by hypothesis given-the-cofactor-is-nonzero]
+                          @with-predecessor-chosen-predecessor |
+                            unpack chosen_predecessor: Nat from predecessor-exists {
+                              @p-is-the-successor |
+                                p = succNat(chosen_predecessor)
+                                [by hypothesis with-predecessor-chosen-predecessor]
+                              @the-power-of-a-power-at-the-cofactor |
+                                power(power(root, p), cofactor) = power(root, mulNat(p, cofactor))
+                                [using specialize powerAtNaturalMul(root, p, cofactor)]
+                              @the-power-at-the-cofactor |
+                                power(power(root, p), cofactor) = ONE_FIELD
+                                [using simplify the-power-of-a-power-at-the-cofactor
+                                  the-power-at-the-order]
+                              @generalize-k |
+                                fix k: Nat {
+                                  @given-k-is-nonzero |
+                                    assume k != ZERO_NAT {
+                                      @k-is-nonzero |
+                                        k != ZERO_NAT
+                                        [by hypothesis given-k-is-nonzero]
+                                      @given-k-is-below-the-cofactor |
+                                        assume lessThanNat(k, cofactor) {
+                                          @k-is-below-the-cofactor |
+                                            lessThanNat(k, cofactor)
+                                            [by hypothesis given-k-is-below-the-cofactor]
+                                          @zero-or-positive-k |
+                                            k = ZERO_NAT or lessThanNat(ZERO_NAT, k)
+                                            [using specialize zeroOrPositiveNat(k)]
+                                          @k-is-positive |
+                                            lessThanNat(ZERO_NAT, k)
+                                            [using tautology zero-or-positive-k k-is-nonzero]
+                                          @the-product-below-the-order |
+                                            lessThanNat(mulNat(succNat(chosen_predecessor), k),
+                                              mulNat(succNat(chosen_predecessor), cofactor))
+                                            [using specialize multiplicationPreservesOrderNat(k,
+                                              cofactor, chosen_predecessor) k-is-below-the-cofactor]
+                                          @the-product-above-zero |
+                                            lessThanNat(mulNat(succNat(chosen_predecessor), ZERO_NAT),
+                                              mulNat(succNat(chosen_predecessor), k))
+                                            [using specialize multiplicationPreservesOrderNat(ZERO_NAT,
+                                              k, chosen_predecessor) k-is-positive]
+                                          @the-product-with-zero |
+                                            mulNat(succNat(chosen_predecessor), ZERO_NAT) = ZERO_NAT
+                                            [using specialize mulZeroRightNat(
+                                              succNat(chosen_predecessor))]
+                                          @the-product-is-positive-at-the-successor |
+                                            lessThanNat(ZERO_NAT,
+                                              mulNat(succNat(chosen_predecessor), k))
+                                            [by rewrite the-product-with-zero the-product-above-zero]
+                                          @the-product-is-positive |
+                                            lessThanNat(ZERO_NAT, mulNat(p, k))
+                                            [by rewrite p-is-the-successor
+                                              the-product-is-positive-at-the-successor]
+                                          @the-product-is-below-the-order |
+                                            lessThanNat(mulNat(p, k), mulNat(p, cofactor))
+                                            [by rewrite p-is-the-successor the-product-below-the-order]
+                                          @zero-differs-from-the-product |
+                                            ZERO_NAT != mulNat(p, k)
+                                            [using specialize lessThanIsStrictNat(ZERO_NAT,
+                                              mulNat(p, k)) the-product-is-positive]
+                                          @the-product-is-nonzero |
+                                            mulNat(p, k) != ZERO_NAT
+                                            [using disequality_symmetry zero-differs-from-the-product]
+                                          @the-power-at-the-product-is-not-one |
+                                            power(root, mulNat(p, k)) != ONE_FIELD
+                                            [using specialize no-earlier-power-is-one(mulNat(p, k))
+                                              the-product-is-nonzero the-product-is-below-the-order]
+                                          @the-power-of-a-power-at-k |
+                                            power(power(root, p), k) = power(root, mulNat(p, k))
+                                            [using specialize powerAtNaturalMul(root, p, k)]
+                                          @conclusion-the-power-at-k-is-not-one |
+                                            power(power(root, p), k) != ONE_FIELD
+                                            [by rewrite the-power-of-a-power-at-k
+                                              the-power-at-the-product-is-not-one]
+                                        }
+                                      @k-is-below-the-cofactor-implies-the-power-is-not-one |
+                                        lessThanNat(k, cofactor) ->
+                                        power(power(root, p), k) != ONE_FIELD
+                                        [by discharge given-k-is-below-the-cofactor]
+                                    }
+                                  @k-is-nonzero-implies-the-power-is-not-one |
+                                    k != ZERO_NAT ->
+                                    lessThanNat(k, cofactor) ->
+                                    power(power(root, p), k) != ONE_FIELD
+                                    [by discharge given-k-is-nonzero]
+                                }
+                              @discharge-k |
+                                forall k: Nat;
+                                  k != ZERO_NAT ->
+                                  lessThanNat(k, cofactor) ->
+                                  power(power(root, p), k) != ONE_FIELD
+                                [by generalize generalize-k]
+                              @the-power-root-unfolds-here |
+                                isAPrimitiveRoot(power(root, p), cofactor) iff
+                                (cofactor != ZERO_NAT and
+                                 power(power(root, p), cofactor) = ONE_FIELD and
+                                 (forall k: Nat;
+                                    k != ZERO_NAT ->
+                                    lessThanNat(k, cofactor) ->
+                                    power(power(root, p), k) != ONE_FIELD))
+                                [using specialize the-primitive-root-unfolds(power(root, p),
+                                  cofactor)]
+                              @conclusion-the-power-is-primitive |
+                                isAPrimitiveRoot(power(root, p), cofactor)
+                                [using tautology the-power-root-unfolds-here the-cofactor-is-nonzero
+                                  the-power-at-the-cofactor discharge-k]
+                            }
+                          @conclusion-the-power-is-primitive-given-the-cofactor |
+                            isAPrimitiveRoot(power(root, p), cofactor)
+                            [by unpacked with-predecessor-chosen-predecessor]
+                        }
+                      @the-cofactor-is-nonzero-implies-the-power-is-primitive |
+                        cofactor != ZERO_NAT -> isAPrimitiveRoot(power(root, p), cofactor)
+                        [by discharge given-the-cofactor-is-nonzero]
+                    }
+                  @p-is-nonzero-implies-the-power-is-primitive |
+                    p != ZERO_NAT ->
+                    cofactor != ZERO_NAT ->
+                    isAPrimitiveRoot(power(root, p), cofactor)
+                    [by discharge given-p-is-nonzero]
+                }
+              @the-root-is-primitive-implies-the-power-is-primitive |
+                isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+                p != ZERO_NAT ->
+                cofactor != ZERO_NAT ->
+                isAPrimitiveRoot(power(root, p), cofactor)
+                [by discharge given-the-root-is-primitive]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat;
+              isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+              p != ZERO_NAT ->
+              cofactor != ZERO_NAT ->
+              isAPrimitiveRoot(power(root, p), cofactor)
+            [by generalize generalize-cofactor]
+        }
+      @discharge-p |
+        forall p: Nat; forall cofactor: Nat;
+          isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+          p != ZERO_NAT ->
+          cofactor != ZERO_NAT ->
+          isAPrimitiveRoot(power(root, p), cofactor)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall root: Field; forall p: Nat; forall cofactor: Nat;
+      isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+      p != ZERO_NAT ->
+      cofactor != ZERO_NAT ->
+      isAPrimitiveRoot(power(root, p), cofactor)
+    [by generalize generalize-root]
+qed
+
+// Strategy: the difference of the two products is the difference of the cofactors times the
+// nonzero factor, so a zero difference of cofactors follows from the product of nonzeros being
+// nonzero.
+lemma aNonzeroFactorCancelsInAProduct:
+  forall left: Poly; forall right: Poly; forall factor: Poly;
+    factor != ZERO_POLY -> mul(left, factor) = mul(right, factor) -> left = right
+proof
+  @generalize-left |
+    fix left: Poly {
+      @generalize-right |
+        fix right: Poly {
+          @generalize-factor |
+            fix factor: Poly {
+              @given-the-factor-is-nonzero |
+                assume factor != ZERO_POLY {
+                  @the-factor-is-nonzero |
+                    factor != ZERO_POLY
+                    [by hypothesis given-the-factor-is-nonzero]
+                  @given-the-products-agree |
+                    assume mul(left, factor) = mul(right, factor) {
+                      @the-products-agree |
+                        mul(left, factor) = mul(right, factor)
+                        [by hypothesis given-the-products-agree]
+                      @the-difference-distributes |
+                        mul(add(left, neg(right)), factor) =
+                          add(mul(left, factor), mul(neg(right), factor))
+                        [using specialize mulDistributesOverAddRight(left, neg(right), factor)]
+                      @the-negation-moves-out |
+                        mul(neg(right), factor) = neg(mul(right, factor))
+                        [using specialize mulNegLeft(right, factor)]
+                      @the-cancelling-pair |
+                        add(mul(right, factor), neg(mul(right, factor))) = ZERO_POLY
+                        [using specialize addNegRight(mul(right, factor))]
+                      @the-difference-times-the-factor-vanishes |
+                        mul(add(left, neg(right)), factor) = ZERO_POLY
+                        [using simplify the-difference-distributes the-negation-moves-out
+                          the-products-agree the-cancelling-pair]
+                      @cases-on-the-difference |
+                        add(left, neg(right)) = ZERO_POLY or add(left, neg(right)) != ZERO_POLY
+                        [using tautology]
+                      @conclusion-the-cofactors-agree |
+                        left = right
+                        case cases-on-the-difference {
+                          @when-the-difference-is-zero |
+                            assume add(left, neg(right)) = ZERO_POLY {
+                              @the-difference-is-zero |
+                                add(left, neg(right)) = ZERO_POLY
+                                [by hypothesis when-the-difference-is-zero]
+                              @the-minuend-is-recovered |
+                                left = add(ZERO_POLY, right)
+                                [using specialize aDifferenceRecoversItsMinuend(left, right,
+                                  ZERO_POLY) the-difference-is-zero]
+                              @the-zero-sum |
+                                add(ZERO_POLY, right) = right
+                                [using specialize addZeroLeft(right)]
+                              @conclusion-agree-when-zero |
+                                left = right
+                                [using simplify the-minuend-is-recovered the-zero-sum]
+                            }
+                          @when-the-difference-is-nonzero |
+                            assume add(left, neg(right)) != ZERO_POLY {
+                              @the-difference-is-nonzero |
+                                add(left, neg(right)) != ZERO_POLY
+                                [by hypothesis when-the-difference-is-nonzero]
+                              @the-product-is-nonzero |
+                                mul(add(left, neg(right)), factor) != ZERO_POLY
+                                [using specialize aProductOfNonzerosIsNonzero(add(left, neg(right)),
+                                  factor) the-difference-is-nonzero the-factor-is-nonzero]
+                              @conclusion-agree-when-nonzero |
+                                left = right
+                                [by ex_falso the-difference-times-the-factor-vanishes
+                                  the-product-is-nonzero]
+                            }
+                        }
+                    }
+                  @the-products-agree-implies-the-cofactors-agree |
+                    mul(left, factor) = mul(right, factor) -> left = right
+                    [by discharge given-the-products-agree]
+                }
+              @the-factor-is-nonzero-implies-the-cofactors-agree |
+                factor != ZERO_POLY -> mul(left, factor) = mul(right, factor) -> left = right
+                [by discharge given-the-factor-is-nonzero]
+            }
+          @discharge-factor |
+            forall factor: Poly;
+              factor != ZERO_POLY -> mul(left, factor) = mul(right, factor) -> left = right
+            [by generalize generalize-factor]
+        }
+      @discharge-right |
+        forall right: Poly; forall factor: Poly;
+          factor != ZERO_POLY -> mul(left, factor) = mul(right, factor) -> left = right
+        [by generalize generalize-right]
+    }
+  @conclusion |
+    forall left: Poly; forall right: Poly; forall factor: Poly;
+      factor != ZERO_POLY -> mul(left, factor) = mul(right, factor) -> left = right
+    [by generalize generalize-left]
+qed
+
+// Strategy: the composition is additive, negative-preserving and sends a monomial to the monomial
+// at the product of the indices, which carries the constant monomial to itself.
+lemma theCompositionOfThePowerMinusOneIsThePowerMinusOneAtTheProduct:
+  forall p: Nat; forall exponent: Nat;
+    exponent != ZERO_NAT ->
+    composePower(powerMinusOne(p), exponent) = powerMinusOne(mulNat(p, exponent))
+proof
+  @generalize-p |
+    fix p: Nat {
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-the-exponent-is-nonzero |
+            assume exponent != ZERO_NAT {
+              @the-exponent-is-nonzero |
+                exponent != ZERO_NAT
+                [by hypothesis given-the-exponent-is-nonzero]
+              @the-sum-composes |
+                composePower(add(monomial(ONE_FIELD, p), neg(monomial(ONE_FIELD, ZERO_NAT))),
+                  exponent) =
+                  add(composePower(monomial(ONE_FIELD, p), exponent),
+                    composePower(neg(monomial(ONE_FIELD, ZERO_NAT)), exponent))
+                [using specialize composePowerPreservesAddition(monomial(ONE_FIELD, p),
+                  neg(monomial(ONE_FIELD, ZERO_NAT)), exponent) the-exponent-is-nonzero]
+              @the-negation-composes |
+                composePower(neg(monomial(ONE_FIELD, ZERO_NAT)), exponent) =
+                  neg(composePower(monomial(ONE_FIELD, ZERO_NAT), exponent))
+                [using specialize composePowerPreservesNegation(monomial(ONE_FIELD, ZERO_NAT),
+                  exponent) the-exponent-is-nonzero]
+              @the-top-monomial-composes |
+                composePower(monomial(ONE_FIELD, p), exponent) =
+                  monomial(ONE_FIELD, mulNat(exponent, p))
+                [using specialize composePowerPreservesMonomials(ONE_FIELD, p, exponent)
+                  the-exponent-is-nonzero]
+              @the-constant-monomial-composes |
+                composePower(monomial(ONE_FIELD, ZERO_NAT), exponent) =
+                  monomial(ONE_FIELD, mulNat(exponent, ZERO_NAT))
+                [using specialize composePowerPreservesMonomials(ONE_FIELD, ZERO_NAT, exponent)
+                  the-exponent-is-nonzero]
+              @the-index-with-zero |
+                mulNat(exponent, ZERO_NAT) = ZERO_NAT
+                [using specialize mulZeroRightNat(exponent)]
+              @the-indices-commute |
+                mulNat(exponent, p) = mulNat(p, exponent)
+                [using specialize mulIsCommutativeNat(exponent, p)]
+              @conclusion-the-composition-is-the-power-minus-one |
+                composePower(powerMinusOne(p), exponent) = powerMinusOne(mulNat(p, exponent))
+                [using simplify the-sum-composes the-negation-composes the-top-monomial-composes
+                  the-constant-monomial-composes the-index-with-zero the-indices-commute]
+            }
+          @the-exponent-is-nonzero-implies-the-composition-is-the-power-minus-one |
+            exponent != ZERO_NAT ->
+            composePower(powerMinusOne(p), exponent) = powerMinusOne(mulNat(p, exponent))
+            [by discharge given-the-exponent-is-nonzero]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          exponent != ZERO_NAT ->
+          composePower(powerMinusOne(p), exponent) = powerMinusOne(mulNat(p, exponent))
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall p: Nat; forall exponent: Nat;
+      exponent != ZERO_NAT ->
+      composePower(powerMinusOne(p), exponent) = powerMinusOne(mulNat(p, exponent))
+    [by generalize generalize-p]
+qed
+
+// Strategy: Xⁿ − 1 factors as the cyclotomic product at n times X^cofactor − 1 by the block
+// splitting of the exponents, and as the composition of the cyclotomic product at p times the same
+// X^cofactor − 1 by composing the splitting of X^p − 1; cancel the common nonzero factor.
+theorem theCyclotomicProductAtAPrimePowerOrderIsTheCompositionOfTheCyclotomicProductAtThePrime:
+  forall root: Field; forall p: Nat; forall cofactor: Nat;
+    hasTheCoprimes(p, mulNat(p, cofactor)) ->
+    cofactor != ZERO_NAT ->
+    isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+    cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+      composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Field; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE_FIELD and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE_FIELD))
+    [by definition isAPrimitiveRoot]
+  @the-product-at-zero |
+    forall root: Field; forall n: Nat;
+      cyclotomicProduct(root, n, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) cyclotomicProduct]
+  @generalize-root |
+    fix root: Field {
+      @generalize-p |
+        fix p: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @given-the-coprimes |
+                assume hasTheCoprimes(p, mulNat(p, cofactor)) {
+                  @the-coprimes |
+                    hasTheCoprimes(p, mulNat(p, cofactor))
+                    [by hypothesis given-the-coprimes]
+                  @given-the-cofactor-is-nonzero |
+                    assume cofactor != ZERO_NAT {
+                      @the-cofactor-is-nonzero |
+                        cofactor != ZERO_NAT
+                        [by hypothesis given-the-cofactor-is-nonzero]
+                      @given-the-root-is-primitive |
+                        assume isAPrimitiveRoot(root, mulNat(p, cofactor)) {
+                          @the-root-is-primitive |
+                            isAPrimitiveRoot(root, mulNat(p, cofactor))
+                            [by hypothesis given-the-root-is-primitive]
+                          @the-root-unfolds-here |
+                            isAPrimitiveRoot(root, mulNat(p, cofactor)) iff
+                            (mulNat(p, cofactor) != ZERO_NAT and
+                             power(root, mulNat(p, cofactor)) = ONE_FIELD and
+                             (forall k: Nat;
+                                k != ZERO_NAT ->
+                                lessThanNat(k, mulNat(p, cofactor)) ->
+                                power(root, k) != ONE_FIELD))
+                            [using specialize the-primitive-root-unfolds(root, mulNat(p, cofactor))]
+                          @the-power-at-the-order |
+                            power(root, mulNat(p, cofactor)) = ONE_FIELD
+                            [using tautology the-root-unfolds-here the-root-is-primitive]
+                          @p-exceeds-one |
+                            lessThanNat(ONE_NAT, p)
+                            [using tautology the-coprimes]
+                          @the-offsets-are-coprime |
+                            forall j: Nat;
+                              j != ZERO_NAT -> lessThanNat(j, p) -> gcdNat(j, p) = ONE_NAT
+                            [using tautology the-coprimes]
+                          @p-is-nonzero |
+                            p != ZERO_NAT
+                            [using specialize aNumberAboveAnotherIsNonzero(p, ONE_NAT)
+                              p-exceeds-one]
+                          @the-orders-commute |
+                            mulNat(cofactor, p) = mulNat(p, cofactor)
+                            [using specialize mulIsCommutativeNat(cofactor, p)]
+                          // the two roots of smaller order
+                          @the-power-at-p-is-primitive |
+                            isAPrimitiveRoot(power(root, p), cofactor)
+                            [using specialize aPowerAtAFactorOfThePrimitiveOrderIsPrimitiveOfTheCofactor(
+                              root, p, cofactor) the-root-is-primitive p-is-nonzero
+                              the-cofactor-is-nonzero]
+                          @the-root-is-primitive-at-the-commuted-order |
+                            isAPrimitiveRoot(root, mulNat(cofactor, p))
+                            [by rewrite the-orders-commute the-root-is-primitive]
+                          @the-power-at-the-cofactor-is-primitive |
+                            isAPrimitiveRoot(power(root, cofactor), p)
+                            [using specialize aPowerAtAFactorOfThePrimitiveOrderIsPrimitiveOfTheCofactor(
+                              root, cofactor, p) the-root-is-primitive-at-the-commuted-order
+                              the-cofactor-is-nonzero p-is-nonzero]
+                          // the first factorization: the exponents up to the order, in blocks
+                          @the-split-at-the-order |
+                            cyclotomicProduct(root, ONE_NAT, mulNat(p, cofactor)) =
+                              mul(cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)),
+                                cyclotomicProduct(power(root, p), ONE_NAT, cofactor))
+                            [using specialize theProductOverTheBlocksIsTheCyclotomicProductTimesTheProductOverThePowers(
+                              root, mulNat(p, cofactor), p, cofactor) the-coprimes]
+                          @the-power-minus-one-at-the-order |
+                            powerMinusOne(mulNat(p, cofactor)) =
+                              cyclotomicProduct(root, ONE_NAT, mulNat(p, cofactor))
+                            [using specialize thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot(
+                              root, mulNat(p, cofactor)) the-root-is-primitive]
+                          @the-power-minus-one-at-the-cofactor |
+                            powerMinusOne(cofactor) =
+                              cyclotomicProduct(power(root, p), ONE_NAT, cofactor)
+                            [using specialize thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot(
+                              power(root, p), cofactor) the-power-at-p-is-primitive]
+                          @the-order-factors |
+                            powerMinusOne(mulNat(p, cofactor)) =
+                              mul(cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)),
+                                powerMinusOne(cofactor))
+                            [using simplify the-power-minus-one-at-the-order
+                              the-power-minus-one-at-the-cofactor the-split-at-the-order]
+                          // the second factorization: the splitting at the prime, composed
+                          @generalize-j |
+                            fix j: Nat {
+                              @conclusion-an-exponent-shares-with-the-prime-what-it-shares-with-it |
+                                gcdNat(j, p) = ONE_NAT iff gcdNat(j, p) = ONE_NAT
+                                [using tautology]
+                            }
+                          @discharge-j |
+                            forall j: Nat; gcdNat(j, p) = ONE_NAT iff gcdNat(j, p) = ONE_NAT
+                            [by generalize generalize-j]
+                          @the-prime-coprimes |
+                            hasTheCoprimes(p, p)
+                            [using tautology p-exceeds-one the-offsets-are-coprime discharge-j]
+                          @the-split-at-the-prime |
+                            cyclotomicProduct(power(root, cofactor), ONE_NAT,
+                              mulNat(p, succNat(ZERO_NAT))) =
+                              mul(
+                                cyclotomicProduct(power(root, cofactor), p,
+                                  mulNat(p, succNat(ZERO_NAT))),
+                                cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT,
+                                  succNat(ZERO_NAT)))
+                            [using specialize theProductOverTheBlocksIsTheCyclotomicProductTimesTheProductOverThePowers(
+                              power(root, cofactor), p, p, succNat(ZERO_NAT)) the-prime-coprimes]
+                          @the-prime-times-one-step |
+                            mulNat(p, succNat(ZERO_NAT)) = addNat(mulNat(p, ZERO_NAT), p)
+                            [using specialize mulSuccRightNat(p, ZERO_NAT)]
+                          @the-prime-times-zero |
+                            mulNat(p, ZERO_NAT) = ZERO_NAT
+                            [using specialize mulZeroRightNat(p)]
+                          @the-zero-sum-with-the-prime |
+                            addNat(ZERO_NAT, p) = p
+                            [using specialize addZeroLeftNat(p)]
+                          @the-prime-times-one |
+                            mulNat(p, succNat(ZERO_NAT)) = p
+                            [using simplify the-prime-times-one-step the-prime-times-zero
+                              the-zero-sum-with-the-prime]
+                          @the-power-product-at-one |
+                            cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT,
+                              succNat(ZERO_NAT)) =
+                              mul(linear(power(power(power(root, cofactor), p), succNat(ZERO_NAT))),
+                                cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT,
+                                  ZERO_NAT))
+                            [using specialize theProductOverTheExponentsAtTheSuccessorMultipliesByTheLinearFactor(
+                              power(power(root, cofactor), p), ZERO_NAT)]
+                          @the-empty-product |
+                            cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT, ZERO_NAT) =
+                              monomial(ONE_FIELD, ZERO_NAT)
+                            [using specialize the-product-at-zero(power(power(root, cofactor), p),
+                              ONE_NAT)]
+                          @the-power-at-one |
+                            power(power(power(root, cofactor), p), succNat(ZERO_NAT)) =
+                              power(power(root, cofactor), p)
+                            [using specialize powerAtNaturalOne(power(power(root, cofactor), p))]
+                          @the-power-of-the-power |
+                            power(power(root, cofactor), p) = power(root, mulNat(cofactor, p))
+                            [using specialize powerAtNaturalMul(root, cofactor, p)]
+                          @the-power-of-the-power-is-one |
+                            power(power(root, cofactor), p) = ONE_FIELD
+                            [using simplify the-power-of-the-power the-orders-commute
+                              the-power-at-the-order]
+                          @the-linear-factor-commutes |
+                            mul(linear(power(power(root, cofactor), p)),
+                              monomial(ONE_FIELD, ZERO_NAT)) =
+                              mul(monomial(ONE_FIELD, ZERO_NAT),
+                                linear(power(power(root, cofactor), p)))
+                            [using specialize mulIsCommutative(
+                              linear(power(power(root, cofactor), p)),
+                              monomial(ONE_FIELD, ZERO_NAT))]
+                          @the-unit-keeps-the-linear-factor |
+                            mul(monomial(ONE_FIELD, ZERO_NAT),
+                              linear(power(power(root, cofactor), p))) =
+                              linear(power(power(root, cofactor), p))
+                            [using specialize theOneMonomialIsTheIdentity(
+                              linear(power(power(root, cofactor), p)))]
+                          @the-power-product-at-one-is-linear |
+                            cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT,
+                              succNat(ZERO_NAT)) =
+                              linear(power(power(root, cofactor), p))
+                            [using simplify the-power-product-at-one the-empty-product
+                              the-power-at-one the-linear-factor-commutes
+                              the-unit-keeps-the-linear-factor]
+                          @the-linear-factors-agree |
+                            linear(power(power(root, cofactor), p)) = linear(ONE_FIELD)
+                            [using simplify the-power-of-the-power-is-one]
+                          @the-power-minus-one-at-the-prime |
+                            powerMinusOne(p) = cyclotomicProduct(power(root, cofactor), ONE_NAT, p)
+                            [using specialize thePowerMinusOneIsTheProductOverThePowersOfAPrimitiveRoot(
+                              power(root, cofactor), p) the-power-at-the-cofactor-is-primitive]
+                          @the-split-at-the-prime-order |
+                            cyclotomicProduct(power(root, cofactor), ONE_NAT, p) =
+                              mul(cyclotomicProduct(power(root, cofactor), p, p),
+                                cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT,
+                                  succNat(ZERO_NAT)))
+                            [by rewrite the-prime-times-one the-split-at-the-prime]
+                          @the-power-minus-one-splits |
+                            powerMinusOne(p) =
+                              mul(cyclotomicProduct(power(root, cofactor), p, p),
+                                cyclotomicProduct(power(power(root, cofactor), p), ONE_NAT,
+                                  succNat(ZERO_NAT)))
+                            [by rewrite the-power-minus-one-at-the-prime
+                              the-split-at-the-prime-order]
+                          @the-power-minus-one-splits-at-the-linear-factor |
+                            powerMinusOne(p) =
+                              mul(cyclotomicProduct(power(root, cofactor), p, p),
+                                linear(power(power(root, cofactor), p)))
+                            [by rewrite the-power-product-at-one-is-linear
+                              the-power-minus-one-splits]
+                          @the-prime-factors |
+                            powerMinusOne(p) =
+                              mul(cyclotomicProduct(power(root, cofactor), p, p), linear(ONE_FIELD))
+                            [by rewrite the-linear-factors-agree
+                              the-power-minus-one-splits-at-the-linear-factor]
+                          @the-composition-of-the-power-minus-one |
+                            composePower(powerMinusOne(p), cofactor) =
+                              powerMinusOne(mulNat(p, cofactor))
+                            [using specialize theCompositionOfThePowerMinusOneIsThePowerMinusOneAtTheProduct(
+                              p, cofactor) the-cofactor-is-nonzero]
+                          @the-composition-of-the-prime-factors |
+                            composePower(
+                              mul(cyclotomicProduct(power(root, cofactor), p, p),
+                                linear(ONE_FIELD)), cofactor) =
+                              powerMinusOne(mulNat(p, cofactor))
+                            [by rewrite the-prime-factors the-composition-of-the-power-minus-one]
+                          @the-composition-is-multiplicative |
+                            composePower(
+                              mul(cyclotomicProduct(power(root, cofactor), p, p),
+                                linear(ONE_FIELD)), cofactor) =
+                              mul(
+                                composePower(cyclotomicProduct(power(root, cofactor), p, p),
+                                  cofactor), composePower(linear(ONE_FIELD), cofactor))
+                            [using specialize composePowerPreservesMultiplication(
+                              cyclotomicProduct(power(root, cofactor), p, p), linear(ONE_FIELD),
+                              cofactor) the-cofactor-is-nonzero]
+                          @the-composed-linear-factor |
+                            composePower(linear(ONE_FIELD), cofactor) = powerMinusOne(cofactor)
+                            [using specialize composePowerOfALinearFactorIsAPowerMinusTheRoot(
+                              ONE_FIELD, cofactor) the-cofactor-is-nonzero]
+                          @the-multiplied-composition |
+                            mul(
+                              composePower(cyclotomicProduct(power(root, cofactor), p, p),
+                                cofactor), composePower(linear(ONE_FIELD), cofactor)) =
+                              powerMinusOne(mulNat(p, cofactor))
+                            [by rewrite the-composition-is-multiplicative
+                              the-composition-of-the-prime-factors]
+                          @the-composed-factors-meet-the-order |
+                            mul(
+                              composePower(cyclotomicProduct(power(root, cofactor), p, p),
+                                cofactor), powerMinusOne(cofactor)) =
+                              powerMinusOne(mulNat(p, cofactor))
+                            [by rewrite the-composed-linear-factor the-multiplied-composition]
+                          @the-composed-factors-meet-the-order-flipped |
+                            powerMinusOne(mulNat(p, cofactor)) =
+                              mul(
+                                composePower(cyclotomicProduct(power(root, cofactor), p, p),
+                                  cofactor), powerMinusOne(cofactor))
+                            [by symmetry the-composed-factors-meet-the-order]
+                          // the cancellation
+                          @the-two-factorizations-meet |
+                            mul(cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)),
+                              powerMinusOne(cofactor)) =
+                              mul(
+                                composePower(cyclotomicProduct(power(root, cofactor), p, p),
+                                  cofactor), powerMinusOne(cofactor))
+                            [by rewrite the-order-factors
+                              the-composed-factors-meet-the-order-flipped]
+                          @the-difference-is-nonzero |
+                            powerMinusOne(cofactor) != ZERO_POLY
+                            [using specialize thePowerMinusOneIsNonzero(cofactor)
+                              the-cofactor-is-nonzero]
+                          @conclusion-the-cyclotomic-products-agree |
+                            cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+                              composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+                            [using specialize aNonzeroFactorCancelsInAProduct(
+                              cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)),
+                              composePower(cyclotomicProduct(power(root, cofactor), p, p),
+                                cofactor), powerMinusOne(cofactor)) the-difference-is-nonzero
+                              the-two-factorizations-meet]
+                        }
+                      @the-root-is-primitive-implies-the-products-agree |
+                        isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+                        cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+                          composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+                        [by discharge given-the-root-is-primitive]
+                    }
+                  @the-cofactor-is-nonzero-implies-the-products-agree |
+                    cofactor != ZERO_NAT ->
+                    isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+                    cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+                      composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+                    [by discharge given-the-cofactor-is-nonzero]
+                }
+              @the-coprimes-implies-the-products-agree |
+                hasTheCoprimes(p, mulNat(p, cofactor)) ->
+                cofactor != ZERO_NAT ->
+                isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+                cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+                  composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+                [by discharge given-the-coprimes]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat;
+              hasTheCoprimes(p, mulNat(p, cofactor)) ->
+              cofactor != ZERO_NAT ->
+              isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+              cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+                composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+            [by generalize generalize-cofactor]
+        }
+      @discharge-p |
+        forall p: Nat; forall cofactor: Nat;
+          hasTheCoprimes(p, mulNat(p, cofactor)) ->
+          cofactor != ZERO_NAT ->
+          isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+          cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+            composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall root: Field; forall p: Nat; forall cofactor: Nat;
+      hasTheCoprimes(p, mulNat(p, cofactor)) ->
+      cofactor != ZERO_NAT ->
+      isAPrimitiveRoot(root, mulNat(p, cofactor)) ->
+      cyclotomicProduct(root, mulNat(p, cofactor), mulNat(p, cofactor)) =
+        composePower(cyclotomicProduct(power(root, cofactor), p, p), cofactor)
+    [by generalize generalize-root]
+qed

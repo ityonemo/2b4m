@@ -1,0 +1,177 @@
+// std/peano/divides/gcd-block.b4m — the gcd of a number with a modulus, read inside the blocks of the
+// multiples of the modulus.
+//
+// Write a number as `add(mul(modulus, block), offset)` with the offset below the modulus. The
+// remainder of that number on division by the modulus is the offset, so by the Euclidean step
+// its gcd with the modulus is the gcd of the offset with the modulus. At the end of a block, the
+// multiple `mul(modulus, succ(block))` is divisible by the modulus, so its gcd with the modulus
+// is the modulus itself.
+
+theory peano <<< "std/peano.b4m"
+
+// The import is `peano_divides`: a bare `divides` names the divisibility predicate, not the module.
+
+theory peano_divides <<< "std/peano/divides.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper mul = peano.mul
+oper mod = peano.mod
+oper gcd = peano.gcd
+
+pred lessThan = peano.lessThan
+
+fact aDivisionDeterminesTheRemainder = peano.aDivisionDeterminesTheRemainder
+fact addZeroRight = peano.addZeroRight
+fact mulZeroRight = peano.mulZeroRight
+fact addZeroLeft = peano.addZeroLeft
+fact zeroOrPositive = peano.zeroOrPositive
+fact gcdStep = peano_divides.gcdStep
+fact gcdZero = peano_divides.gcdZero
+
+// What this file proves:
+
+intheory aNumberInsideABlockHasTheGcdOfItsOffset
+intheory aMultipleOfTheModulusHasTheModulusAsGcd
+
+// Strategy: the Euclidean step turns both sides into the gcd of the modulus with a remainder,
+// and the remainder of the offset and of the shifted offset are both the offset.
+theorem aNumberInsideABlockHasTheGcdOfItsOffset:
+  forall modulus: Nat; forall block: Nat; forall offset: Nat;
+    modulus != ZERO ->
+    lessThan(offset, modulus) ->
+    gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+proof
+  @generalize-modulus |
+    fix modulus: Nat {
+      @generalize-block |
+        fix block: Nat {
+          @generalize-offset |
+            fix offset: Nat {
+              @given-modulus-nonzero |
+                assume modulus != ZERO {
+                  @modulus-is-nonzero |
+                    modulus != ZERO
+                    [by hypothesis given-modulus-nonzero]
+                  @given-offset-below |
+                    assume lessThan(offset, modulus) {
+                      @offset-is-below |
+                        lessThan(offset, modulus)
+                        [by hypothesis given-offset-below]
+                      @the-shifted-sum |
+                        add(mul(modulus, block), offset) = add(mul(modulus, block), offset)
+                        [by reflexivity]
+                      @the-shifted-remainder |
+                        mod(add(mul(modulus, block), offset), modulus) = offset
+                        [using specialize aDivisionDeterminesTheRemainder(modulus, offset, block,
+                          add(mul(modulus, block), offset)) modulus-is-nonzero offset-is-below
+                          the-shifted-sum]
+                      @the-plain-remainder-sum |
+                        add(mul(modulus, ZERO), offset) = offset
+                        [using simplify mulZeroRight addZeroLeft]
+                      @the-plain-remainder |
+                        mod(offset, modulus) = offset
+                        [using specialize aDivisionDeterminesTheRemainder(modulus, offset, ZERO,
+                          offset) modulus-is-nonzero offset-is-below the-plain-remainder-sum]
+                      @the-shifted-step |
+                        gcd(add(mul(modulus, block), offset), modulus) =
+                          gcd(modulus, mod(add(mul(modulus, block), offset), modulus))
+                        [using specialize gcdStep(modulus, add(mul(modulus, block), offset))
+                          modulus-is-nonzero]
+                      @the-plain-step |
+                        gcd(offset, modulus) = gcd(modulus, mod(offset, modulus))
+                        [using specialize gcdStep(modulus, offset) modulus-is-nonzero]
+                      @conclusion-the-gcds-agree |
+                        gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+                        [using simplify the-shifted-step the-plain-step the-shifted-remainder
+                          the-plain-remainder]
+                    }
+                  @offset-is-below-implies-the-gcds-agree |
+                    lessThan(offset, modulus) ->
+                    gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+                    [by discharge given-offset-below]
+                }
+              @modulus-is-nonzero-implies-the-gcds-agree |
+                modulus != ZERO ->
+                lessThan(offset, modulus) ->
+                gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+                [by discharge given-modulus-nonzero]
+            }
+          @discharge-offset |
+            forall offset: Nat;
+              modulus != ZERO ->
+              lessThan(offset, modulus) ->
+              gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+            [by generalize generalize-offset]
+        }
+      @discharge-block |
+        forall block: Nat; forall offset: Nat;
+          modulus != ZERO ->
+          lessThan(offset, modulus) ->
+          gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+        [by generalize generalize-block]
+    }
+  @conclusion |
+    forall modulus: Nat; forall block: Nat; forall offset: Nat;
+      modulus != ZERO ->
+      lessThan(offset, modulus) ->
+      gcd(add(mul(modulus, block), offset), modulus) = gcd(offset, modulus)
+    [by generalize generalize-modulus]
+qed
+
+// Strategy: a multiple of the modulus has remainder zero, and the gcd with zero is the number.
+theorem aMultipleOfTheModulusHasTheModulusAsGcd:
+  forall modulus: Nat; forall block: Nat;
+    modulus != ZERO -> gcd(mul(modulus, succ(block)), modulus) = modulus
+proof
+  @generalize-modulus |
+    fix modulus: Nat {
+      @generalize-block |
+        fix block: Nat {
+          @given-modulus-nonzero |
+            assume modulus != ZERO {
+              @modulus-is-nonzero |
+                modulus != ZERO
+                [by hypothesis given-modulus-nonzero]
+              @zero-or-below-the-modulus |
+                modulus = ZERO or lessThan(ZERO, modulus)
+                [using specialize zeroOrPositive(modulus)]
+              @zero-is-below-the-modulus |
+                lessThan(ZERO, modulus)
+                [using tautology zero-or-below-the-modulus modulus-is-nonzero]
+              @the-multiple-sum |
+                add(mul(modulus, succ(block)), ZERO) = mul(modulus, succ(block))
+                [using specialize addZeroRight(mul(modulus, succ(block)))]
+              @the-remainder |
+                mod(mul(modulus, succ(block)), modulus) = ZERO
+                [using specialize aDivisionDeterminesTheRemainder(modulus, ZERO, succ(block),
+                  mul(modulus, succ(block))) modulus-is-nonzero zero-is-below-the-modulus
+                  the-multiple-sum]
+              @the-step |
+                gcd(mul(modulus, succ(block)), modulus) =
+                  gcd(modulus, mod(mul(modulus, succ(block)), modulus))
+                [using specialize gcdStep(modulus, mul(modulus, succ(block))) modulus-is-nonzero]
+              @the-gcd-with-zero |
+                gcd(modulus, ZERO) = modulus
+                [using specialize gcdZero(modulus)]
+              @conclusion-the-gcd-is-the-modulus |
+                gcd(mul(modulus, succ(block)), modulus) = modulus
+                [using simplify the-step the-remainder the-gcd-with-zero]
+            }
+          @modulus-is-nonzero-implies-the-gcd-is-the-modulus |
+            modulus != ZERO -> gcd(mul(modulus, succ(block)), modulus) = modulus
+            [by discharge given-modulus-nonzero]
+        }
+      @discharge-block |
+        forall block: Nat; modulus != ZERO -> gcd(mul(modulus, succ(block)), modulus) = modulus
+        [by generalize generalize-block]
+    }
+  @conclusion |
+    forall modulus: Nat; forall block: Nat;
+      modulus != ZERO -> gcd(mul(modulus, succ(block)), modulus) = modulus
+    [by generalize generalize-modulus]
+qed
