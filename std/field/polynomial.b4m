@@ -112,14 +112,14 @@ axiom zeroPolyCoeff: forall i: Nat; coeff(ZERO, i) = ZERO_FIELD
 
 // -- degree, as in std/ring/polynomial.b4m ------------------------------------------------
 //
-// Same shape and same reason: a bound for the general statements, a total function with a
-// guarded axiom for the arithmetic, junk at the zero polynomial.
+// Same shape and same reason: a bound for the general statements, and a function guarded on
+// the nonzero polynomial for the arithmetic; the zero polynomial has no degree.
 // The degree bound, exercised by the monomial's degree proof.
 
 pred hasDegreeAtMost(p: Poly, n: Nat) iff
   (forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_FIELD)
 
-oper degree(p: Poly) => Nat
+oper degree(p: Poly) => Nat requires p != ZERO
 
 axiom degreeIsALeadingIndex:
   forall p: Poly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_FIELD))
@@ -228,6 +228,7 @@ intheory theLinearPolynomialLeadsWithOne
 intheory theLinearPolynomialVanishesAboveOne
 intheory degreeIsUnique
 intheory evaluateAtAnyLargerBound
+intheory aNonzeroPolynomialVanishesExactlyAtItsZeros
 
 // F[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 axiom monomialOneIsTheUnitMonomial: monomialOne = monomial(ONE_FIELD, ZERO_NAT)
@@ -1001,6 +1002,17 @@ proof
                                                           mulField(coeff(dividend, peano.add(k, m)),
                                                             recipField(coeff(divisor, m))), k) the-coefficient-nonzero
                                                           the-monomial-nonzero]
+                                                      @the-subtrahend-nonzero |
+                                                        not (mul(
+                                                           monomial(
+                                                             mulField(coeff(dividend, peano.add(k, m)),
+                                                               recipField(coeff(divisor, m))), k), divisor) =
+                                                           ZERO)
+                                                        [using specialize aProductOfNonzerosIsNonzero(
+                                                          monomial(
+                                                            mulField(coeff(dividend, peano.add(k, m)),
+                                                              recipField(coeff(divisor, m))), k), divisor)
+                                                          the-monomial-nonzero divisor-nonzero]
                                                       @the-product-degree |
                                                         degree(
                                                           mul(
@@ -1035,17 +1047,6 @@ proof
                                                           succNat(n)
                                                         [using chain the-product-degree-in-k-and-m
                                                           the-top-is-a-successor]
-                                                      @the-subtrahend-nonzero |
-                                                        not (mul(
-                                                           monomial(
-                                                             mulField(coeff(dividend, peano.add(k, m)),
-                                                               recipField(coeff(divisor, m))), k), divisor) =
-                                                           ZERO)
-                                                        [using specialize aProductOfNonzerosIsNonzero(
-                                                          monomial(
-                                                            mulField(coeff(dividend, peano.add(k, m)),
-                                                              recipField(coeff(divisor, m))), k), divisor)
-                                                          the-monomial-nonzero divisor-nonzero]
                                                       @the-subtrahend-is-bounded-by-its-degree |
                                                         hasDegreeAtMost(
                                                           mul(
@@ -1785,59 +1786,75 @@ qed
 // case where `divisor`'s degree exceeds `dividend`'s and the degenerate `dividend = 0`.
 lemma aSmallPolynomialDividesTrivially:
   forall dividend, divisor: Poly;
-    (dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))) ->
+    (not (divisor = ZERO)) ->
+    ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor))) ->
     exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-dividend |
     fix dividend: Poly {
       @generalize-divisor |
         fix divisor: Poly {
-          @given-dividend-is-small |
-            assume dividend = ZERO or lessThanNat(degree(dividend), degree(divisor)) {
-              @dividend-is-small |
-                dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))
-                [by hypothesis given-dividend-is-small]
-              @the-trivial-division |
-                dividend = add(mul(divisor, ZERO), dividend)
-                [using specialize theTrivialDivision(dividend, divisor)]
-              @the-division-with-its-remainder-condition |
-                dividend = add(mul(divisor, ZERO), dividend) and
-                (dividend = ZERO or lessThanNat(degree(dividend), degree(divisor)))
-                [by both the-trivial-division dividend-is-small]
-              @the-remainder-witness |
-                exists remainder: Poly;
-                  dividend = add(mul(divisor, ZERO), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                [by witness(dividend) the-division-with-its-remainder-condition]
-              @conclusion-the-trivial-witnesses |
+          @given-divisor-nonzero |
+            assume not (divisor = ZERO) {
+              @divisor-nonzero |
+                not (divisor = ZERO)
+                [by hypothesis given-divisor-nonzero]
+              @given-dividend-is-small |
+                assume (not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor)) {
+                  @dividend-is-small |
+                    ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor)))
+                    [by hypothesis given-dividend-is-small]
+                  @the-trivial-division |
+                    dividend = add(mul(divisor, ZERO), dividend)
+                    [using specialize theTrivialDivision(dividend, divisor)]
+                  @the-division-with-its-remainder-condition |
+                    dividend = add(mul(divisor, ZERO), dividend) and
+                    ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor)))
+                    [by both the-trivial-division dividend-is-small]
+                  @the-remainder-witness |
+                    exists remainder: Poly;
+                      dividend = add(mul(divisor, ZERO), remainder) and
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+                    [by witness(dividend) the-division-with-its-remainder-condition]
+                  @conclusion-the-trivial-witnesses |
+                    exists quotient: Poly; exists remainder: Poly;
+                      dividend = add(mul(divisor, quotient), remainder) and
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+                    [by witness(ZERO) the-remainder-witness]
+                }
+              @small-implies-a-division |
+                ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor))) ->
                 exists quotient: Poly; exists remainder: Poly;
                   dividend = add(mul(divisor, quotient), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                [by witness(ZERO) the-remainder-witness]
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+                [by discharge given-dividend-is-small]
             }
-          @small-implies-a-division |
-            (dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))) ->
+          @nonzero-divisor-implies-a-division |
+            (not (divisor = ZERO)) ->
+            ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor))) ->
             exists quotient: Poly; exists remainder: Poly;
               dividend = add(mul(divisor, quotient), remainder) and
-              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-            [by discharge given-dividend-is-small]
+              ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+            [by discharge given-divisor-nonzero]
         }
       @discharge-divisor |
         forall divisor: Poly;
-          (dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))) ->
+          (not (divisor = ZERO)) ->
+          ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor))) ->
           exists quotient: Poly; exists remainder: Poly;
             dividend = add(mul(divisor, quotient), remainder) and
-            (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+            ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
         [by generalize generalize-divisor]
     }
   @conclusion |
     forall dividend, divisor: Poly;
-      (dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))) ->
+      (not (divisor = ZERO)) ->
+      ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor))) ->
       exists quotient: Poly; exists remainder: Poly;
         dividend = add(mul(divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
     [by generalize generalize-dividend]
 qed
 
@@ -1848,12 +1865,13 @@ qed
 // degree condition comes along for free.
 lemma extendingADivisionOfTheReduction:
   forall dividend, divisor, leading_term: Poly;
+    (not (divisor = ZERO)) ->
     (exists quotient: Poly; exists remainder: Poly;
        sub(dividend, mul(leading_term, divisor)) = add(mul(divisor, quotient), remainder) and
-       (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+       ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
     exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-dividend |
     fix dividend: Poly {
@@ -1861,121 +1879,149 @@ proof
         fix divisor: Poly {
           @generalize-leading-term |
             fix leading_term: Poly {
-              @given-the-reduction-divides |
-                assume exists quotient: Poly; exists remainder: Poly;
-                    sub(dividend, mul(leading_term, divisor)) =
-                      add(mul(divisor, quotient), remainder) and
-                    (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor))) {
-                  @the-reduction-divides |
-                    exists quotient: Poly; exists remainder: Poly;
-                      sub(dividend, mul(leading_term, divisor)) =
-                        add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                    [by hypothesis given-the-reduction-divides]
-                  @with-the-reduced-quotient |
-                    unpack reduced_quotient: Poly from the-reduction-divides {
-                      @the-reduced-remainder-exists |
-                        exists remainder: Poly;
+              @given-divisor-nonzero |
+                assume not (divisor = ZERO) {
+                  @divisor-nonzero |
+                    not (divisor = ZERO)
+                    [by hypothesis given-divisor-nonzero]
+                  @given-the-reduction-divides |
+                    assume exists quotient: Poly; exists remainder: Poly;
+                        sub(dividend, mul(leading_term, divisor)) =
+                          add(mul(divisor, quotient), remainder) and
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor))) {
+                      @the-reduction-division-exists |
+                        exists quotient: Poly; exists remainder: Poly;
                           sub(dividend, mul(leading_term, divisor)) =
-                            add(mul(divisor, reduced_quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                        [by hypothesis with-the-reduced-quotient]
-                      @with-the-reduced-remainder |
-                        unpack reduced_remainder: Poly from the-reduced-remainder-exists {
-                          @the-reduced-division-and-its-condition |
-                            sub(dividend, mul(leading_term, divisor)) =
-                              add(mul(divisor, reduced_quotient), reduced_remainder) and
-                            (reduced_remainder = ZERO or
-                             lessThanNat(degree(reduced_remainder), degree(divisor)))
-                            [by hypothesis with-the-reduced-remainder]
-                          @the-reduced-division |
-                            sub(dividend, mul(leading_term, divisor)) =
-                              add(mul(divisor, reduced_quotient), reduced_remainder)
-                            [by and_lhs the-reduced-division-and-its-condition]
-                          @the-remainder-condition |
-                            reduced_remainder = ZERO or
-                            lessThanNat(degree(reduced_remainder), degree(divisor))
-                            [by and_rhs the-reduced-division-and-its-condition]
-                          // extend the quotient by one term
-                          @the-extended-division |
-                            dividend =
-                              add(mul(divisor, add(reduced_quotient, leading_term)),
-                                reduced_remainder)
-                            [using specialize theQuotientExtendsByOneTerm(dividend, divisor,
-                              leading_term, reduced_quotient, reduced_remainder)
-                              the-reduced-division]
-                          @the-extended-division-and-its-condition |
-                            dividend =
-                              add(mul(divisor, add(reduced_quotient, leading_term)),
-                                reduced_remainder) and
-                            (reduced_remainder = ZERO or
-                             lessThanNat(degree(reduced_remainder), degree(divisor)))
-                            [by both the-extended-division the-remainder-condition]
-                          @the-extended-remainder-witness |
+                            add(mul(divisor, quotient), remainder) and
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
+                        [by hypothesis given-the-reduction-divides]
+                      @with-the-reduced-quotient |
+                        unpack reduced_quotient: Poly from the-reduction-division-exists {
+                          @the-reduced-remainder-exists |
                             exists remainder: Poly;
-                              dividend =
-                                add(mul(divisor, add(reduced_quotient, leading_term)),
-                                  remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                            [by witness(reduced_remainder) the-extended-division-and-its-condition]
-                          @conclusion-the-extended-witnesses |
+                              sub(dividend, mul(leading_term, divisor)) =
+                                add(mul(divisor, reduced_quotient), remainder) and
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
+                            [by hypothesis with-the-reduced-quotient]
+                          @with-the-reduced-remainder |
+                            unpack reduced_remainder: Poly from the-reduced-remainder-exists {
+                              @the-reduced-division-and-its-condition |
+                                sub(dividend, mul(leading_term, divisor)) =
+                                  add(mul(divisor, reduced_quotient), reduced_remainder) and
+                                ((not (reduced_remainder = ZERO)) ->
+                                 lessThanNat(degree(reduced_remainder), degree(divisor)))
+                                [by hypothesis with-the-reduced-remainder]
+                              @the-reduced-division |
+                                sub(dividend, mul(leading_term, divisor)) =
+                                  add(mul(divisor, reduced_quotient), reduced_remainder)
+                                [by and_lhs the-reduced-division-and-its-condition]
+                              @the-remainder-condition |
+                                ((not (reduced_remainder = ZERO)) ->
+                                 lessThanNat(degree(reduced_remainder), degree(divisor)))
+                                [by and_rhs the-reduced-division-and-its-condition]
+                              // extend the quotient by one term
+                              @the-extended-division |
+                                dividend =
+                                  add(mul(divisor, add(reduced_quotient, leading_term)),
+                                    reduced_remainder)
+                                [using specialize theQuotientExtendsByOneTerm(dividend, divisor,
+                                  leading_term, reduced_quotient, reduced_remainder)
+                                  the-reduced-division]
+                              @the-extended-division-and-its-condition |
+                                dividend =
+                                  add(mul(divisor, add(reduced_quotient, leading_term)),
+                                    reduced_remainder) and
+                                ((not (reduced_remainder = ZERO)) ->
+                                 lessThanNat(degree(reduced_remainder), degree(divisor)))
+                                [by both the-extended-division the-remainder-condition]
+                              @the-extended-remainder-witness |
+                                exists remainder: Poly;
+                                  dividend =
+                                    add(mul(divisor, add(reduced_quotient, leading_term)),
+                                      remainder) and
+                                  ((not (remainder = ZERO)) ->
+                                   lessThanNat(degree(remainder), degree(divisor)))
+                                [by witness(reduced_remainder)
+                                  the-extended-division-and-its-condition]
+                              @conclusion-the-extended-witnesses |
+                                exists quotient: Poly; exists remainder: Poly;
+                                  dividend = add(mul(divisor, quotient), remainder) and
+                                  ((not (remainder = ZERO)) ->
+                                   lessThanNat(degree(remainder), degree(divisor)))
+                                [by witness(add(reduced_quotient, leading_term))
+                                  the-extended-remainder-witness]
+                            }
+                          @conclusion-the-division-from-the-remainder |
                             exists quotient: Poly; exists remainder: Poly;
                               dividend = add(mul(divisor, quotient), remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                            [by witness(add(reduced_quotient, leading_term))
-                              the-extended-remainder-witness]
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
+                            [by unpacked with-the-reduced-remainder]
                         }
-                      @the-division-from-the-remainder |
+                      @conclusion-the-division-from-the-quotient |
                         exists quotient: Poly; exists remainder: Poly;
                           dividend = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                        [by unpacked with-the-reduced-remainder]
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
+                        [by unpacked with-the-reduced-quotient]
                     }
-                  @the-division-from-the-quotient |
+                  @the-reduction-dividing-implies-the-original |
+                    (exists quotient: Poly; exists remainder: Poly;
+                       sub(dividend, mul(leading_term, divisor)) =
+                         add(mul(divisor, quotient), remainder) and
+                       ((not (remainder = ZERO)) ->
+                        lessThanNat(degree(remainder), degree(divisor)))) ->
                     exists quotient: Poly; exists remainder: Poly;
                       dividend = add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                    [by unpacked with-the-reduced-quotient]
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+                    [by discharge given-the-reduction-divides]
                 }
-              @the-reduction-dividing-implies-the-original |
+              @nonzero-divisor-implies-the-original |
+                (not (divisor = ZERO)) ->
                 (exists quotient: Poly; exists remainder: Poly;
                    sub(dividend, mul(leading_term, divisor)) =
                      add(mul(divisor, quotient), remainder) and
-                   (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                   ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
                 exists quotient: Poly; exists remainder: Poly;
                   dividend = add(mul(divisor, quotient), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                [by discharge given-the-reduction-divides]
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+                [by discharge given-divisor-nonzero]
             }
           @discharge-leading-term |
             forall leading_term: Poly;
+              (not (divisor = ZERO)) ->
               (exists quotient: Poly; exists remainder: Poly;
                  sub(dividend, mul(leading_term, divisor)) =
                    add(mul(divisor, quotient), remainder) and
-                 (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                 ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
               exists quotient: Poly; exists remainder: Poly;
                 dividend = add(mul(divisor, quotient), remainder) and
-                (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by generalize generalize-leading-term]
         }
       @discharge-divisor |
         forall divisor, leading_term: Poly;
+          (not (divisor = ZERO)) ->
           (exists quotient: Poly; exists remainder: Poly;
              sub(dividend, mul(leading_term, divisor)) = add(mul(divisor, quotient), remainder) and
-             (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+             ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
           exists quotient: Poly; exists remainder: Poly;
             dividend = add(mul(divisor, quotient), remainder) and
-            (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+            ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
         [by generalize generalize-divisor]
     }
   @conclusion |
     forall dividend, divisor, leading_term: Poly;
+      (not (divisor = ZERO)) ->
       (exists quotient: Poly; exists remainder: Poly;
          sub(dividend, mul(leading_term, divisor)) = add(mul(divisor, quotient), remainder) and
-         (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+         ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
       exists quotient: Poly; exists remainder: Poly;
         dividend = add(mul(divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
     [by generalize generalize-dividend]
 qed
 
@@ -2107,10 +2153,10 @@ lemma theConstructionDividesGivenTheReduction:
        hasDegreeAtMost(reduced, n) ->
        exists quotient: Poly; exists remainder: Poly;
          reduced = add(mul(divisor, quotient), remainder) and
-         (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+         ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
     exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-dividend |
     fix dividend: Poly {
@@ -2137,7 +2183,7 @@ proof
                                                 hasDegreeAtMost(reduced, n) ->
                                                 exists quotient: Poly; exists remainder: Poly;
                                                   reduced = add(mul(divisor, quotient), remainder) and
-                                                  (remainder = ZERO or
+                                                  ((not (remainder = ZERO)) ->
                                                    lessThanNat(degree(remainder), degree(divisor))) {
                                               @dividend-nonzero |
                                                 not (dividend = ZERO)
@@ -2159,7 +2205,7 @@ proof
                                                   hasDegreeAtMost(reduced, n) ->
                                                   exists quotient: Poly; exists remainder: Poly;
                                                     reduced = add(mul(divisor, quotient), remainder) and
-                                                    (remainder = ZERO or
+                                                    ((not (remainder = ZERO)) ->
                                                      lessThanNat(degree(remainder), degree(divisor)))
                                                 [by hypothesis given-the-recursion]
                                               // the divisor's leading coefficient is nonzero
@@ -2236,7 +2282,7 @@ proof
                                                         mulField(coeff(dividend, peano.add(k, m)),
                                                           recipField(coeff(divisor, m))), k), divisor)) =
                                                     add(mul(divisor, quotient), remainder) and
-                                                  (remainder = ZERO or
+                                                  ((not (remainder = ZERO)) ->
                                                    lessThanNat(degree(remainder), degree(divisor)))
                                                 [using specialize the-recursion(
                                                   sub(dividend,
@@ -2248,24 +2294,25 @@ proof
                                               @conclusion-dividend-divides |
                                                 exists quotient: Poly; exists remainder: Poly;
                                                   dividend = add(mul(divisor, quotient), remainder) and
-                                                  (remainder = ZERO or
+                                                  ((not (remainder = ZERO)) ->
                                                    lessThanNat(degree(remainder), degree(divisor)))
                                                 [using specialize extendingADivisionOfTheReduction(dividend,
                                                   divisor,
                                                   monomial(
                                                     mulField(coeff(dividend, peano.add(k, m)),
-                                                      recipField(coeff(divisor, m))), k)) the-reduction-divides]
+                                                      recipField(coeff(divisor, m))), k)) divisor-nonzero
+                                                  the-reduction-divides]
                                             }
                                           @recursion-implies-division |
                                             (forall reduced: Poly;
                                                hasDegreeAtMost(reduced, n) ->
                                                exists quotient: Poly; exists remainder: Poly;
                                                  reduced = add(mul(divisor, quotient), remainder) and
-                                                 (remainder = ZERO or
+                                                 ((not (remainder = ZERO)) ->
                                                   lessThanNat(degree(remainder), degree(divisor)))) ->
                                             exists quotient: Poly; exists remainder: Poly;
                                               dividend = add(mul(divisor, quotient), remainder) and
-                                              (remainder = ZERO or
+                                              ((not (remainder = ZERO)) ->
                                                lessThanNat(degree(remainder), degree(divisor)))
                                             [by discharge given-the-recursion]
                                         }
@@ -2275,11 +2322,11 @@ proof
                                            hasDegreeAtMost(reduced, n) ->
                                            exists quotient: Poly; exists remainder: Poly;
                                              reduced = add(mul(divisor, quotient), remainder) and
-                                             (remainder = ZERO or
+                                             ((not (remainder = ZERO)) ->
                                               lessThanNat(degree(remainder), degree(divisor)))) ->
                                         exists quotient: Poly; exists remainder: Poly;
                                           dividend = add(mul(divisor, quotient), remainder) and
-                                          (remainder = ZERO or
+                                          ((not (remainder = ZERO)) ->
                                            lessThanNat(degree(remainder), degree(divisor)))
                                         [by discharge given-the-successor]
                                     }
@@ -2290,11 +2337,11 @@ proof
                                        hasDegreeAtMost(reduced, n) ->
                                        exists quotient: Poly; exists remainder: Poly;
                                          reduced = add(mul(divisor, quotient), remainder) and
-                                         (remainder = ZERO or
+                                         ((not (remainder = ZERO)) ->
                                           lessThanNat(degree(remainder), degree(divisor)))) ->
                                     exists quotient: Poly; exists remainder: Poly;
                                       dividend = add(mul(divisor, quotient), remainder) and
-                                      (remainder = ZERO or
+                                      ((not (remainder = ZERO)) ->
                                        lessThanNat(degree(remainder), degree(divisor)))
                                     [by discharge given-dividend-degree]
                                 }
@@ -2306,11 +2353,11 @@ proof
                                    hasDegreeAtMost(reduced, n) ->
                                    exists quotient: Poly; exists remainder: Poly;
                                      reduced = add(mul(divisor, quotient), remainder) and
-                                     (remainder = ZERO or
+                                     ((not (remainder = ZERO)) ->
                                       lessThanNat(degree(remainder), degree(divisor)))) ->
                                 exists quotient: Poly; exists remainder: Poly;
                                   dividend = add(mul(divisor, quotient), remainder) and
-                                  (remainder = ZERO or
+                                  ((not (remainder = ZERO)) ->
                                    lessThanNat(degree(remainder), degree(divisor)))
                                 [by discharge given-divisor-degree]
                             }
@@ -2323,11 +2370,12 @@ proof
                                hasDegreeAtMost(reduced, n) ->
                                exists quotient: Poly; exists remainder: Poly;
                                  reduced = add(mul(divisor, quotient), remainder) and
-                                 (remainder = ZERO or
+                                 ((not (remainder = ZERO)) ->
                                   lessThanNat(degree(remainder), degree(divisor)))) ->
                             exists quotient: Poly; exists remainder: Poly;
                               dividend = add(mul(divisor, quotient), remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
                             [by discharge given-divisor-nonzero]
                         }
                       @the-arm |
@@ -2340,11 +2388,12 @@ proof
                            hasDegreeAtMost(reduced, n) ->
                            exists quotient: Poly; exists remainder: Poly;
                              reduced = add(mul(divisor, quotient), remainder) and
-                             (remainder = ZERO or
+                             ((not (remainder = ZERO)) ->
                               lessThanNat(degree(remainder), degree(divisor)))) ->
                         exists quotient: Poly; exists remainder: Poly;
                           dividend = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
                         [by discharge given-dividend-nonzero]
                     }
                   @discharge-n |
@@ -2358,10 +2407,12 @@ proof
                          hasDegreeAtMost(reduced, n) ->
                          exists quotient: Poly; exists remainder: Poly;
                            reduced = add(mul(divisor, quotient), remainder) and
-                           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                           ((not (remainder = ZERO)) ->
+                            lessThanNat(degree(remainder), degree(divisor)))) ->
                       exists quotient: Poly; exists remainder: Poly;
                         dividend = add(mul(divisor, quotient), remainder) and
-                        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor)))
                     [by generalize generalize-n]
                 }
               @discharge-m |
@@ -2375,10 +2426,11 @@ proof
                      hasDegreeAtMost(reduced, n) ->
                      exists quotient: Poly; exists remainder: Poly;
                        reduced = add(mul(divisor, quotient), remainder) and
-                       (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                       ((not (remainder = ZERO)) ->
+                        lessThanNat(degree(remainder), degree(divisor)))) ->
                   exists quotient: Poly; exists remainder: Poly;
                     dividend = add(mul(divisor, quotient), remainder) and
-                    (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                    ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [by generalize generalize-m]
             }
           @discharge-k |
@@ -2392,10 +2444,10 @@ proof
                  hasDegreeAtMost(reduced, n) ->
                  exists quotient: Poly; exists remainder: Poly;
                    reduced = add(mul(divisor, quotient), remainder) and
-                   (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                   ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
               exists quotient: Poly; exists remainder: Poly;
                 dividend = add(mul(divisor, quotient), remainder) and
-                (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by generalize generalize-k]
         }
       @discharge-divisor |
@@ -2409,10 +2461,10 @@ proof
              hasDegreeAtMost(reduced, n) ->
              exists quotient: Poly; exists remainder: Poly;
                reduced = add(mul(divisor, quotient), remainder) and
-               (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+               ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
           exists quotient: Poly; exists remainder: Poly;
             dividend = add(mul(divisor, quotient), remainder) and
-            (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+            ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
         [by generalize generalize-divisor]
     }
   @conclusion |
@@ -2426,10 +2478,10 @@ proof
          hasDegreeAtMost(reduced, n) ->
          exists quotient: Poly; exists remainder: Poly;
            reduced = add(mul(divisor, quotient), remainder) and
-           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+           ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
       exists quotient: Poly; exists remainder: Poly;
         dividend = add(mul(divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
     [by generalize generalize-dividend]
 qed
 
@@ -2451,7 +2503,7 @@ lemma aConstantDividesAConstantExactly:
     degree(divisor) = ZERO_NAT ->
     exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-dividend |
     fix dividend: Poly {
@@ -2891,8 +2943,8 @@ proof
                                       recipField(coeff(divisor, ZERO_NAT))), ZERO_NAT)), ZERO)
                             [by rewrite the-product-commutes dividend-with-the-sum-flipped]
                           @the-remainder-is-zero |
-                            ZERO = ZERO or lessThanNat(degree(ZERO), degree(divisor))
-                            [by either_lhs the-zero-is-zero]
+                            ((not (ZERO = ZERO)) -> lessThanNat(degree(ZERO), degree(divisor)))
+                            [using tautology the-zero-is-zero]
                           @the-zero-is-zero |
                             ZERO = ZERO
                             [by reflexivity]
@@ -2903,7 +2955,7 @@ proof
                                   monomial(
                                     mulField(coeff(dividend, ZERO_NAT),
                                       recipField(coeff(divisor, ZERO_NAT))), ZERO_NAT)), ZERO) and
-                            (ZERO = ZERO or lessThanNat(degree(ZERO), degree(divisor)))
+                            ((not (ZERO = ZERO)) -> lessThanNat(degree(ZERO), degree(divisor)))
                             [by both the-division the-remainder-is-zero]
                           @the-remainder-witness |
                             exists remainder: Poly;
@@ -2914,12 +2966,14 @@ proof
                                       mulField(coeff(dividend, ZERO_NAT),
                                         recipField(coeff(divisor, ZERO_NAT))), ZERO_NAT)),
                                   remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
                             [by witness(ZERO) the-division-and-its-condition]
                           @conclusion-the-constant-division |
                             exists quotient: Poly; exists remainder: Poly;
                               dividend = add(mul(divisor, quotient), remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
                             [by witness(
                               monomial(
                                 mulField(coeff(dividend, ZERO_NAT),
@@ -2930,7 +2984,8 @@ proof
                         degree(divisor) = ZERO_NAT ->
                         exists quotient: Poly; exists remainder: Poly;
                           dividend = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
                         [by discharge given-divisor-constant]
                     }
                   @dividend-constant-implies-the-division |
@@ -2938,7 +2993,7 @@ proof
                     degree(divisor) = ZERO_NAT ->
                     exists quotient: Poly; exists remainder: Poly;
                       dividend = add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                     [by discharge given-dividend-constant]
                 }
               @divisor-nonzero-implies-the-division |
@@ -2947,7 +3002,7 @@ proof
                 degree(divisor) = ZERO_NAT ->
                 exists quotient: Poly; exists remainder: Poly;
                   dividend = add(mul(divisor, quotient), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [by discharge given-divisor-nonzero]
             }
           @the-constant-arm |
@@ -2957,7 +3012,7 @@ proof
             degree(divisor) = ZERO_NAT ->
             exists quotient: Poly; exists remainder: Poly;
               dividend = add(mul(divisor, quotient), remainder) and
-              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+              ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by discharge given-dividend-nonzero]
         }
       @discharge-divisor |
@@ -2968,7 +3023,7 @@ proof
           degree(divisor) = ZERO_NAT ->
           exists quotient: Poly; exists remainder: Poly;
             dividend = add(mul(divisor, quotient), remainder) and
-            (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+            ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
         [by generalize generalize-divisor]
     }
   @conclusion |
@@ -2979,7 +3034,7 @@ proof
       degree(divisor) = ZERO_NAT ->
       exists quotient: Poly; exists remainder: Poly;
         dividend = add(mul(divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
     [by generalize generalize-dividend]
 qed
 
@@ -3095,10 +3150,10 @@ lemma theRecursiveCaseDivides:
          hasDegreeAtMost(reduced, smaller_bound) ->
          exists quotient: Poly; exists remainder: Poly;
            reduced = add(mul(divisor, quotient), remainder) and
-           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+           ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
     exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-dividend |
     fix dividend: Poly {
@@ -3125,7 +3180,7 @@ proof
                                               hasDegreeAtMost(reduced, smaller_bound) ->
                                               exists quotient: Poly; exists remainder: Poly;
                                                 reduced = add(mul(divisor, quotient), remainder) and
-                                                (remainder = ZERO or
+                                                ((not (remainder = ZERO)) ->
                                                  lessThanNat(degree(remainder), degree(divisor))) {
                                           @dividend-nonzero |
                                             not (dividend = ZERO)
@@ -3149,7 +3204,7 @@ proof
                                                 hasDegreeAtMost(reduced, smaller_bound) ->
                                                 exists quotient: Poly; exists remainder: Poly;
                                                   reduced = add(mul(divisor, quotient), remainder) and
-                                                  (remainder = ZERO or
+                                                  ((not (remainder = ZERO)) ->
                                                    lessThanNat(degree(remainder), degree(divisor)))
                                             [by hypothesis given-recursion]
                                           @degree-bounded |
@@ -3204,14 +3259,14 @@ proof
                                                   hasDegreeAtMost(reduced, predecessor) ->
                                                   exists quotient: Poly; exists remainder: Poly;
                                                     reduced = add(mul(divisor, quotient), remainder) and
-                                                    (remainder = ZERO or
+                                                    ((not (remainder = ZERO)) ->
                                                      lessThanNat(degree(remainder), degree(divisor)))
                                                 [using specialize recursion(predecessor)
                                                   predecessor-below-bound]
                                               @the-construction-divides |
                                                 exists quotient: Poly; exists remainder: Poly;
                                                   dividend = add(mul(divisor, quotient), remainder) and
-                                                  (remainder = ZERO or
+                                                  ((not (remainder = ZERO)) ->
                                                    lessThanNat(degree(remainder), degree(divisor)))
                                                 [using specialize theConstructionDividesGivenTheReduction(
                                                   dividend, divisor, k, degree(divisor), predecessor)
@@ -3222,7 +3277,7 @@ proof
                                           @divides-from-the-gap |
                                             exists quotient: Poly; exists remainder: Poly;
                                               dividend = add(mul(divisor, quotient), remainder) and
-                                              (remainder = ZERO or
+                                              ((not (remainder = ZERO)) ->
                                                lessThanNat(degree(remainder), degree(divisor)))
                                             [by unpacked with-the-gap]
                                         }
@@ -3233,11 +3288,11 @@ proof
                                              hasDegreeAtMost(reduced, smaller_bound) ->
                                              exists quotient: Poly; exists remainder: Poly;
                                                reduced = add(mul(divisor, quotient), remainder) and
-                                               (remainder = ZERO or
+                                               ((not (remainder = ZERO)) ->
                                                 lessThanNat(degree(remainder), degree(divisor)))) ->
                                         exists quotient: Poly; exists remainder: Poly;
                                           dividend = add(mul(divisor, quotient), remainder) and
-                                          (remainder = ZERO or
+                                          ((not (remainder = ZERO)) ->
                                            lessThanNat(degree(remainder), degree(divisor)))
                                         [by discharge given-recursion]
                                     }
@@ -3249,11 +3304,11 @@ proof
                                          hasDegreeAtMost(reduced, smaller_bound) ->
                                          exists quotient: Poly; exists remainder: Poly;
                                            reduced = add(mul(divisor, quotient), remainder) and
-                                           (remainder = ZERO or
+                                           ((not (remainder = ZERO)) ->
                                             lessThanNat(degree(remainder), degree(divisor)))) ->
                                     exists quotient: Poly; exists remainder: Poly;
                                       dividend = add(mul(divisor, quotient), remainder) and
-                                      (remainder = ZERO or
+                                      ((not (remainder = ZERO)) ->
                                        lessThanNat(degree(remainder), degree(divisor)))
                                     [by discharge given-divisor-fits]
                                 }
@@ -3266,11 +3321,11 @@ proof
                                      hasDegreeAtMost(reduced, smaller_bound) ->
                                      exists quotient: Poly; exists remainder: Poly;
                                        reduced = add(mul(divisor, quotient), remainder) and
-                                       (remainder = ZERO or
+                                       ((not (remainder = ZERO)) ->
                                         lessThanNat(degree(remainder), degree(divisor)))) ->
                                 exists quotient: Poly; exists remainder: Poly;
                                   dividend = add(mul(divisor, quotient), remainder) and
-                                  (remainder = ZERO or
+                                  ((not (remainder = ZERO)) ->
                                    lessThanNat(degree(remainder), degree(divisor)))
                                 [by discharge given-dividend-degree]
                             }
@@ -3284,11 +3339,12 @@ proof
                                  hasDegreeAtMost(reduced, smaller_bound) ->
                                  exists quotient: Poly; exists remainder: Poly;
                                    reduced = add(mul(divisor, quotient), remainder) and
-                                   (remainder = ZERO or
+                                   ((not (remainder = ZERO)) ->
                                     lessThanNat(degree(remainder), degree(divisor)))) ->
                             exists quotient: Poly; exists remainder: Poly;
                               dividend = add(mul(divisor, quotient), remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
                             [by discharge given-dividend-bounded]
                         }
                       @d2 |
@@ -3302,11 +3358,12 @@ proof
                              hasDegreeAtMost(reduced, smaller_bound) ->
                              exists quotient: Poly; exists remainder: Poly;
                                reduced = add(mul(divisor, quotient), remainder) and
-                               (remainder = ZERO or
+                               ((not (remainder = ZERO)) ->
                                 lessThanNat(degree(remainder), degree(divisor)))) ->
                         exists quotient: Poly; exists remainder: Poly;
                           dividend = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
                         [by discharge given-divisor-nonzero]
                     }
                   @d1 |
@@ -3321,10 +3378,11 @@ proof
                          hasDegreeAtMost(reduced, smaller_bound) ->
                          exists quotient: Poly; exists remainder: Poly;
                            reduced = add(mul(divisor, quotient), remainder) and
-                           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                           ((not (remainder = ZERO)) ->
+                            lessThanNat(degree(remainder), degree(divisor)))) ->
                     exists quotient: Poly; exists remainder: Poly;
                       dividend = add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                     [by discharge given-dividend-nonzero]
                 }
               @gen-predecessor |
@@ -3340,10 +3398,11 @@ proof
                        hasDegreeAtMost(reduced, smaller_bound) ->
                        exists quotient: Poly; exists remainder: Poly;
                          reduced = add(mul(divisor, quotient), remainder) and
-                         (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                         ((not (remainder = ZERO)) ->
+                          lessThanNat(degree(remainder), degree(divisor)))) ->
                   exists quotient: Poly; exists remainder: Poly;
                     dividend = add(mul(divisor, quotient), remainder) and
-                    (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                    ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [by generalize generalize-predecessor]
             }
           @gen-bound |
@@ -3359,10 +3418,11 @@ proof
                    hasDegreeAtMost(reduced, smaller_bound) ->
                    exists quotient: Poly; exists remainder: Poly;
                      reduced = add(mul(divisor, quotient), remainder) and
-                     (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                     ((not (remainder = ZERO)) ->
+                      lessThanNat(degree(remainder), degree(divisor)))) ->
               exists quotient: Poly; exists remainder: Poly;
                 dividend = add(mul(divisor, quotient), remainder) and
-                (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by generalize generalize-bound]
         }
       @gen-divisor |
@@ -3378,10 +3438,11 @@ proof
                hasDegreeAtMost(reduced, smaller_bound) ->
                exists quotient: Poly; exists remainder: Poly;
                  reduced = add(mul(other_divisor, quotient), remainder) and
-                 (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))) ->
+                 ((not (remainder = ZERO)) ->
+                  lessThanNat(degree(remainder), degree(other_divisor)))) ->
           exists quotient: Poly; exists remainder: Poly;
             dividend = add(mul(other_divisor, quotient), remainder) and
-            (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))
+            ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))
         [by generalize generalize-divisor]
     }
   @conclusion |
@@ -3397,10 +3458,10 @@ proof
            hasDegreeAtMost(reduced, smaller_bound) ->
            exists quotient: Poly; exists remainder: Poly;
              reduced = add(mul(other_divisor, quotient), remainder) and
-             (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))) ->
+             ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))) ->
       exists quotient: Poly; exists remainder: Poly;
         other_dividend = add(mul(other_divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))
     [by generalize generalize-dividend]
 qed
 
@@ -3439,7 +3500,85 @@ macro evaluate(p, a) = evalUpTo(p, a, succNat(degree(p)))
 
 // `a` is a ZERO of `p` when `p` vanishes there.
 
-pred isZeroOf(a: Field, p: Poly) iff evaluate(p, a) = ZERO_FIELD
+pred isZeroOf(a: Field, p: Poly) iff ((not (p = ZERO)) -> evaluate(p, a) = ZERO_FIELD)
+
+// The zero polynomial vanishes everywhere, so being a zero is a statement about a nonzero
+// polynomial's evaluation: for a nonzero polynomial, `a` is a zero exactly when its evaluation
+// at `a` is zero.
+theorem aNonzeroPolynomialVanishesExactlyAtItsZeros:
+  forall a: Field; forall p: Poly;
+    (not (p = ZERO)) -> (isZeroOf(a, p) iff evaluate(p, a) = ZERO_FIELD)
+proof
+  @generalize-a |
+    fix a: Field {
+      @generalize-p |
+        fix p: Poly {
+          @what-being-a-zero-means |
+            isZeroOf(a, p) iff ((not (p = ZERO)) -> evaluate(p, a) = ZERO_FIELD)
+            [using specialize definition(isZeroOf)(a, p)]
+          @being-a-zero-implies-vanishing |
+            isZeroOf(a, p) -> ((not (p = ZERO)) -> evaluate(p, a) = ZERO_FIELD)
+            [by equiv_forward what-being-a-zero-means]
+          @vanishing-implies-being-a-zero |
+            ((not (p = ZERO)) -> evaluate(p, a) = ZERO_FIELD) -> isZeroOf(a, p)
+            [by equiv_converse what-being-a-zero-means]
+          @given-p-nonzero |
+            assume not (p = ZERO) {
+              @p-nonzero |
+                not (p = ZERO)
+                [by hypothesis given-p-nonzero]
+              @given-a-is-a-zero |
+                assume isZeroOf(a, p) {
+                  @a-is-a-zero |
+                    isZeroOf(a, p)
+                    [by hypothesis given-a-is-a-zero]
+                  @conclusion-the-evaluation-vanishes |
+                    evaluate(p, a) = ZERO_FIELD
+                    [using specialize being-a-zero-implies-vanishing a-is-a-zero p-nonzero]
+                }
+              @a-is-a-zero-implies-the-evaluation-vanishes |
+                isZeroOf(a, p) -> evaluate(p, a) = ZERO_FIELD
+                [by discharge given-a-is-a-zero]
+              @given-the-evaluation-vanishes |
+                assume evaluate(p, a) = ZERO_FIELD {
+                  @the-evaluation-vanishes |
+                    evaluate(p, a) = ZERO_FIELD
+                    [by hypothesis given-the-evaluation-vanishes]
+                  @given-p-is-nonzero-again |
+                    assume not (p = ZERO) {
+                      @conclusion-the-evaluation-vanishes-again |
+                        evaluate(p, a) = ZERO_FIELD
+                        [using tautology the-evaluation-vanishes]
+                    }
+                  @nonzero-implies-the-evaluation-vanishes |
+                    (not (p = ZERO)) -> evaluate(p, a) = ZERO_FIELD
+                    [by discharge given-p-is-nonzero-again]
+                  @conclusion-a-is-a-zero |
+                    isZeroOf(a, p)
+                    [by modus_ponens vanishing-implies-being-a-zero
+                      nonzero-implies-the-evaluation-vanishes]
+                }
+              @the-evaluation-vanishing-implies-a-zero |
+                evaluate(p, a) = ZERO_FIELD -> isZeroOf(a, p)
+                [by discharge given-the-evaluation-vanishes]
+              @conclusion-a-zero-is-where-the-evaluation-vanishes |
+                isZeroOf(a, p) iff evaluate(p, a) = ZERO_FIELD
+                [by make_equivalence a-is-a-zero-implies-the-evaluation-vanishes
+                  the-evaluation-vanishing-implies-a-zero]
+            }
+          @p-nonzero-implies-zeros-are-vanishing |
+            (not (p = ZERO)) -> (isZeroOf(a, p) iff evaluate(p, a) = ZERO_FIELD)
+            [by discharge given-p-nonzero]
+        }
+      @discharge-p |
+        forall p: Poly; (not (p = ZERO)) -> (isZeroOf(a, p) iff evaluate(p, a) = ZERO_FIELD)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall a: Field; forall p: Poly;
+      (not (p = ZERO)) -> (isZeroOf(a, p) iff evaluate(p, a) = ZERO_FIELD)
+    [by generalize generalize-a]
+qed
 
 // Evaluating the zero polynomial gives zero, at any bound: every term carries a zero
 // coefficient. Needed for the converse direction of the factor theorem.
@@ -3781,66 +3920,74 @@ proof
     [by generalize generalize-root]
 qed
 
-// A remainder from dividing by `x - root` is a CONSTANT: either it is zero, or its degree
-// is below 1, which for a ℕ degree means it IS zero. Either way the remainder is bounded by
-// index 0, so it equals its own constant coefficient.
+// A remainder from dividing by `x - root` is a CONSTANT: the zero remainder is bounded by every
+// index, and a nonzero one has degree below 1, which for a ℕ degree means degree 0. Either way
+// the remainder is bounded by index 0, so it equals its own constant coefficient.
 theorem aRemainderBelowDegreeOneIsConstant:
   forall r: Poly; forall root: Field;
-    (r = ZERO or lessThanNat(degree(r), degree(linear(root)))) -> hasDegreeAtMost(r, ZERO_NAT)
+    ((not (r = ZERO)) -> lessThanNat(degree(r), degree(linear(root)))) ->
+    hasDegreeAtMost(r, ZERO_NAT)
 proof
   @generalize-r |
     fix r: Poly {
       @generalize-root |
         fix root: Field {
+          @linear-nonzero |
+            not (linear(root) = ZERO)
+            [using specialize theLinearPolynomialIsNonzero(root)]
+          @the-divisor-degree |
+            degree(linear(root)) = succNat(ZERO_NAT)
+            [using specialize theLinearPolynomialHasDegreeOne(root)]
           @given-the-remainder-condition |
-            assume r = ZERO or lessThanNat(degree(r), degree(linear(root))) {
+            assume (not (r = ZERO)) -> lessThanNat(degree(r), degree(linear(root))) {
               @the-remainder-condition |
-                r = ZERO or lessThanNat(degree(r), degree(linear(root)))
+                (not (r = ZERO)) -> lessThanNat(degree(r), degree(linear(root)))
                 [by hypothesis given-the-remainder-condition]
-              @when-the-remainder-is-zero |
+              @r-zero-or-not |
+                r = ZERO or (not (r = ZERO))
+                [using tautology]
+              @when-r-is-zero-here |
                 assume r = ZERO {
-                  @the-remainder-is-zero |
+                  @r-is-zero-here |
                     r = ZERO
-                    [by hypothesis when-the-remainder-is-zero]
-                  // the zero polynomial is bounded by every index
-                  @generalize-index-zero-case |
+                    [by hypothesis when-r-is-zero-here]
+                  @generalize-i |
                     fix i: Nat {
-                      @given-above-zero-in-zero-case |
+                      @given-above-zero-inner |
                         assume lessThanNat(ZERO_NAT, i) {
-                          @the-zero-coefficient |
+                          @the-zero-coefficient-inner |
                             coeff(ZERO, i) = ZERO_FIELD
                             [using specialize zeroPolyCoeff(i)]
-                          @the-remainder-coefficient-vanishes |
-                            coeff(r, i) = ZERO_FIELD
-                            [by rewrite the-remainder-is-zero-flipped the-zero-coefficient]
-                          @the-remainder-is-zero-flipped |
+                          @r-is-zero-here-flipped |
                             ZERO = r
-                            [by symmetry the-remainder-is-zero]
+                            [by symmetry r-is-zero-here]
+                          @conclusion-the-coefficient-vanishes-inner |
+                            coeff(r, i) = ZERO_FIELD
+                            [by rewrite r-is-zero-here-flipped the-zero-coefficient-inner]
                         }
-                      @above-zero-implies-vanishing-in-zero-case |
+                      @above-implies-vanishing-inner |
                         lessThanNat(ZERO_NAT, i) -> coeff(r, i) = ZERO_FIELD
-                        [by discharge given-above-zero-in-zero-case]
+                        [by discharge given-above-zero-inner]
                     }
-                  @vanishes-above-zero-in-zero-case |
+                  @discharge-i |
                     forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(r, i) = ZERO_FIELD
-                    [by generalize generalize-index-zero-case]
-                  @what-bounding-means-in-zero-case |
+                    [by generalize generalize-i]
+                  @what-bounding-means-inner |
                     hasDegreeAtMost(r, ZERO_NAT) iff
                     (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(r, i) = ZERO_FIELD)
                     [using specialize definition(hasDegreeAtMost)(r, ZERO_NAT)]
-                  @bounded-when-zero |
+                  @conclusion-bounded-when-zero-inner |
                     hasDegreeAtMost(r, ZERO_NAT)
-                    [using tautology vanishes-above-zero-in-zero-case
-                      what-bounding-means-in-zero-case]
+                    [using tautology discharge-i what-bounding-means-inner]
                 }
-              @when-the-degree-is-below-one |
-                assume lessThanNat(degree(r), degree(linear(root))) {
+              @when-r-is-nonzero-here |
+                assume not (r = ZERO) {
+                  @r-is-nonzero-here |
+                    not (r = ZERO)
+                    [by hypothesis when-r-is-nonzero-here]
                   @the-degree-is-below |
                     lessThanNat(degree(r), degree(linear(root)))
-                    [by hypothesis when-the-degree-is-below-one]
-                  @the-divisor-degree |
-                    degree(linear(root)) = succNat(ZERO_NAT)
-                    [using specialize theLinearPolynomialHasDegreeOne(root)]
+                    [by modus_ponens the-remainder-condition r-is-nonzero-here]
                   @the-degree-is-below-one |
                     lessThanNat(degree(r), succNat(ZERO_NAT))
                     [by rewrite the-divisor-degree the-degree-is-below]
@@ -3859,78 +4006,32 @@ proof
                   @the-degree-is-zero |
                     degree(r) = ZERO_NAT
                     [using tautology the-degree-splits nothing-is-below-zero]
-                  // a nonzero r is bounded by its own degree; a zero one by anything
-                  @r-zero-or-not |
-                    r = ZERO or (not (r = ZERO))
-                    [using tautology]
-                  @when-r-is-zero-here |
-                    assume r = ZERO {
-                      @r-is-zero-here |
-                        r = ZERO
-                        [by hypothesis when-r-is-zero-here]
-                      @generalize-index-inner |
-                        fix i: Nat {
-                          @given-above-zero-inner |
-                            assume lessThanNat(ZERO_NAT, i) {
-                              @the-zero-coefficient-inner |
-                                coeff(ZERO, i) = ZERO_FIELD
-                                [using specialize zeroPolyCoeff(i)]
-                              @r-is-zero-flipped-inner |
-                                ZERO = r
-                                [by symmetry r-is-zero-here]
-                              @the-coefficient-vanishes-inner |
-                                coeff(r, i) = ZERO_FIELD
-                                [by rewrite r-is-zero-flipped-inner the-zero-coefficient-inner]
-                            }
-                          @above-implies-vanishing-inner |
-                            lessThanNat(ZERO_NAT, i) -> coeff(r, i) = ZERO_FIELD
-                            [by discharge given-above-zero-inner]
-                        }
-                      @vanishes-above-zero-inner |
-                        forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(r, i) = ZERO_FIELD
-                        [by generalize generalize-index-inner]
-                      @what-bounding-means-inner |
-                        hasDegreeAtMost(r, ZERO_NAT) iff
-                        (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(r, i) = ZERO_FIELD)
-                        [using specialize definition(hasDegreeAtMost)(r, ZERO_NAT)]
-                      @bounded-when-zero-inner |
-                        hasDegreeAtMost(r, ZERO_NAT)
-                        [using tautology vanishes-above-zero-inner what-bounding-means-inner]
-                    }
-                  @when-r-is-nonzero-here |
-                    assume not (r = ZERO) {
-                      @r-is-nonzero-here |
-                        not (r = ZERO)
-                        [by hypothesis when-r-is-nonzero-here]
-                      @bounded-by-its-degree |
-                        hasDegreeAtMost(r, degree(r))
-                        [using specialize degreeBoundsTheCoefficients(r) r-is-nonzero-here]
-                      @bounded-when-nonzero |
-                        hasDegreeAtMost(r, ZERO_NAT)
-                        [by rewrite the-degree-is-zero bounded-by-its-degree]
-                    }
-                  @bounded-when-below-one |
+                  @bounded-by-its-degree |
+                    hasDegreeAtMost(r, degree(r))
+                    [using specialize degreeBoundsTheCoefficients(r) r-is-nonzero-here]
+                  @conclusion-bounded-when-nonzero |
                     hasDegreeAtMost(r, ZERO_NAT)
-                    [by common_conclusion r-zero-or-not when-r-is-zero-here when-r-is-nonzero-here]
+                    [by rewrite the-degree-is-zero bounded-by-its-degree]
                 }
               @conclusion-the-remainder-is-constant |
                 hasDegreeAtMost(r, ZERO_NAT)
-                [by common_conclusion the-remainder-condition when-the-remainder-is-zero
-                  when-the-degree-is-below-one]
+                [by common_conclusion r-zero-or-not when-r-is-zero-here when-r-is-nonzero-here]
             }
           @the-condition-implies-constant |
-            (r = ZERO or lessThanNat(degree(r), degree(linear(root)))) ->
+            ((not (r = ZERO)) -> lessThanNat(degree(r), degree(linear(root)))) ->
             hasDegreeAtMost(r, ZERO_NAT)
             [by discharge given-the-remainder-condition]
         }
       @discharge-root |
         forall root: Field;
-          (r = ZERO or lessThanNat(degree(r), degree(linear(root)))) -> hasDegreeAtMost(r, ZERO_NAT)
+          ((not (r = ZERO)) -> lessThanNat(degree(r), degree(linear(root)))) ->
+          hasDegreeAtMost(r, ZERO_NAT)
         [by generalize generalize-root]
     }
   @conclusion |
     forall r: Poly; forall root: Field;
-      (r = ZERO or lessThanNat(degree(r), degree(linear(root)))) -> hasDegreeAtMost(r, ZERO_NAT)
+      ((not (r = ZERO)) -> lessThanNat(degree(r), degree(linear(root)))) ->
+      hasDegreeAtMost(r, ZERO_NAT)
     [by generalize generalize-r]
 qed
 
@@ -3983,6 +4084,9 @@ theorem theRootOfTheLinearPolynomial: forall root: Field; isZeroOf(root, linear(
 proof
   @generalize-root |
     fix root: Field {
+      @linear-nonzero |
+        not (linear(root) = ZERO)
+        [using specialize theLinearPolynomialIsNonzero(root)]
       @the-degree |
         degree(linear(root)) = succNat(ZERO_NAT)
         [using specialize theLinearPolynomialHasDegreeOne(root)]
@@ -4025,11 +4129,25 @@ proof
         succNat(ZERO_NAT) = degree(linear(root))
         [by symmetry the-degree]
       @what-being-a-zero-means |
-        isZeroOf(root, linear(root)) iff evaluate(linear(root), root) = ZERO_FIELD
+        isZeroOf(root, linear(root)) iff
+        ((not (linear(root) = ZERO)) -> evaluate(linear(root), root) = ZERO_FIELD)
         [using specialize definition(isZeroOf)(root, linear(root))]
+      @given-the-linear-is-nonzero |
+        assume not (linear(root) = ZERO) {
+          @conclusion-the-evaluation-vanishes |
+            evaluate(linear(root), root) = ZERO_FIELD
+            [using tautology the-evaluation-vanishes]
+        }
+      @the-linear-is-nonzero-implies-vanishing |
+        (not (linear(root) = ZERO)) -> evaluate(linear(root), root) = ZERO_FIELD
+        [by discharge given-the-linear-is-nonzero]
+      @vanishing-implies-a-root |
+        ((not (linear(root) = ZERO)) -> evaluate(linear(root), root) = ZERO_FIELD) ->
+        isZeroOf(root, linear(root))
+        [by equiv_converse what-being-a-zero-means]
       @conclusion-it-is-a-root |
         isZeroOf(root, linear(root))
-        [using tautology the-evaluation-vanishes what-being-a-zero-means]
+        [by modus_ponens vanishing-implies-a-root the-linear-is-nonzero-implies-vanishing]
     }
   @conclusion |
     forall root: Field; isZeroOf(root, linear(root))
@@ -4566,6 +4684,10 @@ proof
                 not (linear(root) = ZERO)
                 [using specialize theLinearPolynomialIsNonzero(root)]
               // the product's degree is 1 + deg q
+              @the-product-nonzero |
+                not (mul(linear(root), q) = ZERO)
+                [using specialize aProductOfNonzerosIsNonzero(linear(root), q) linear-nonzero
+                  q-nonzero]
               @the-product-degree |
                 degree(mul(linear(root), q)) = peano.add(degree(linear(root)), degree(q))
                 [using specialize degreeOfAProduct(linear(root), q) linear-nonzero q-nonzero]
@@ -4625,11 +4747,27 @@ proof
                 [by symmetry the-product-degree-is-a-successor]
               @what-being-a-zero-means |
                 isZeroOf(root, mul(linear(root), q)) iff
-                evaluate(mul(linear(root), q), root) = ZERO_FIELD
+                ((not (mul(linear(root), q) = ZERO)) ->
+                 evaluate(mul(linear(root), q), root) = ZERO_FIELD)
                 [using specialize definition(isZeroOf)(root, mul(linear(root), q))]
+              @given-the-product-is-nonzero |
+                assume not (mul(linear(root), q) = ZERO) {
+                  @conclusion-the-evaluation-of-the-product-vanishes |
+                    evaluate(mul(linear(root), q), root) = ZERO_FIELD
+                    [using tautology the-evaluation-vanishes]
+                }
+              @the-product-is-nonzero-implies-vanishing |
+                (not (mul(linear(root), q) = ZERO)) ->
+                evaluate(mul(linear(root), q), root) = ZERO_FIELD
+                [by discharge given-the-product-is-nonzero]
+              @vanishing-implies-a-zero |
+                ((not (mul(linear(root), q) = ZERO)) ->
+                 evaluate(mul(linear(root), q), root) = ZERO_FIELD) ->
+                isZeroOf(root, mul(linear(root), q))
+                [by equiv_converse what-being-a-zero-means]
               @conclusion-the-product-vanishes |
                 isZeroOf(root, mul(linear(root), q))
-                [using tautology the-evaluation-vanishes what-being-a-zero-means]
+                [by modus_ponens vanishing-implies-a-zero the-product-is-nonzero-implies-vanishing]
             }
           @nonzero-implies-vanishing |
             (not (q = ZERO)) -> isZeroOf(root, mul(linear(root), q))
@@ -5444,15 +5582,24 @@ proof
                                           q-nonzero]
                                       @what-product-vanishing-means |
                                         isZeroOf(root, mul(linear(root), q)) iff
-                                        evaluate(mul(linear(root), q), root) = ZERO_FIELD
+                                        ((not (mul(linear(root), q) = ZERO)) ->
+                                         evaluate(mul(linear(root), q), root) = ZERO_FIELD)
                                         [using specialize definition(isZeroOf)(root,
                                           mul(linear(root), q))]
+                                      @product-vanishing-implies-the-evaluation |
+                                        isZeroOf(root, mul(linear(root), q)) ->
+                                        ((not (mul(linear(root), q) = ZERO)) ->
+                                         evaluate(mul(linear(root), q), root) = ZERO_FIELD)
+                                        [by equiv_forward what-product-vanishing-means]
+                                      @product-evaluates-to-zero |
+                                        evaluate(mul(linear(root), q), root) = ZERO_FIELD
+                                        [using specialize product-vanishing-implies-the-evaluation
+                                          product-is-a-zero product-nonzero]
                                       @product-vanishes-at-its-own-bound |
                                         evalUpTo(mul(linear(root), q), root,
                                           succNat(degree(mul(linear(root), q)))) =
                                           ZERO_FIELD
-                                        [using tautology product-is-a-zero
-                                          what-product-vanishing-means]
+                                        [using tautology product-evaluates-to-zero]
                                       // (b) p lifted to that bound. p is bounded by it,
                                       // because both summands are.
                                       @product-bounded-by-its-degree |
@@ -5491,11 +5638,17 @@ proof
                                         [using specialize evaluateAtAnyLargerBound(p, root,
                                           degree(mul(linear(root), q))) p-nonzero p-degree-bounded]
                                       @what-p-vanishing-means |
-                                        isZeroOf(root, p) iff evaluate(p, root) = ZERO_FIELD
+                                        isZeroOf(root, p) iff
+                                        ((not (p = ZERO)) -> evaluate(p, root) = ZERO_FIELD)
                                         [using specialize definition(isZeroOf)(root, p)]
+                                      @p-vanishing-implies-the-evaluation |
+                                        isZeroOf(root, p) ->
+                                        ((not (p = ZERO)) -> evaluate(p, root) = ZERO_FIELD)
+                                        [by equiv_forward what-p-vanishing-means]
                                       @p-evaluates-to-zero |
                                         evaluate(p, root) = ZERO_FIELD
-                                        [using tautology p-vanishes what-p-vanishing-means]
+                                        [using specialize p-vanishing-implies-the-evaluation
+                                          p-vanishes p-nonzero]
                                       @p-vanishes-at-the-bound |
                                         evalUpTo(p, root, succNat(degree(mul(linear(root), q)))) =
                                           ZERO_FIELD
@@ -5862,10 +6015,10 @@ lemma theDispatchOnTheDegreeShape:
          hasDegreeAtMost(reduced, smaller_bound) ->
          exists quotient: Poly; exists remainder: Poly;
            reduced = add(mul(divisor, quotient), remainder) and
-           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+           ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
     exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-dividend |
     fix dividend: Poly {
@@ -5888,7 +6041,7 @@ proof
                                       hasDegreeAtMost(reduced, smaller_bound) ->
                                       exists quotient: Poly; exists remainder: Poly;
                                         reduced = add(mul(divisor, quotient), remainder) and
-                                        (remainder = ZERO or
+                                        ((not (remainder = ZERO)) ->
                                          lessThanNat(degree(remainder), degree(divisor))) {
                                   @dividend-nonzero |
                                     not (dividend = ZERO)
@@ -5909,7 +6062,7 @@ proof
                                         hasDegreeAtMost(reduced, smaller_bound) ->
                                         exists quotient: Poly; exists remainder: Poly;
                                           reduced = add(mul(divisor, quotient), remainder) and
-                                          (remainder = ZERO or
+                                          ((not (remainder = ZERO)) ->
                                            lessThanNat(degree(remainder), degree(divisor)))
                                     [by hypothesis given-recursion]
                                   @the-degree-shape |
@@ -5940,7 +6093,7 @@ proof
                                       @divides-when-constant |
                                         exists quotient: Poly; exists remainder: Poly;
                                           dividend = add(mul(divisor, quotient), remainder) and
-                                          (remainder = ZERO or
+                                          ((not (remainder = ZERO)) ->
                                            lessThanNat(degree(remainder), degree(divisor)))
                                         [using specialize aConstantDividesAConstantExactly(dividend,
                                           divisor) dividend-nonzero divisor-nonzero
@@ -5961,7 +6114,7 @@ proof
                                           @divides-by-recursion |
                                             exists quotient: Poly; exists remainder: Poly;
                                               dividend = add(mul(divisor, quotient), remainder) and
-                                              (remainder = ZERO or
+                                              ((not (remainder = ZERO)) ->
                                                lessThanNat(degree(remainder), degree(divisor)))
                                             [using specialize theRecursiveCaseDivides(dividend, divisor,
                                               bound, predecessor) dividend-nonzero divisor-nonzero
@@ -5971,14 +6124,14 @@ proof
                                       @divides-when-a-successor |
                                         exists quotient: Poly; exists remainder: Poly;
                                           dividend = add(mul(divisor, quotient), remainder) and
-                                          (remainder = ZERO or
+                                          ((not (remainder = ZERO)) ->
                                            lessThanNat(degree(remainder), degree(divisor)))
                                         [by unpacked with-the-predecessor]
                                     }
                                   @divides-either-shape |
                                     exists quotient: Poly; exists remainder: Poly;
                                       dividend = add(mul(divisor, quotient), remainder) and
-                                      (remainder = ZERO or
+                                      ((not (remainder = ZERO)) ->
                                        lessThanNat(degree(remainder), degree(divisor)))
                                     [by common_conclusion the-degree-shape when-the-degree-is-zero
                                       when-the-degree-is-a-successor]
@@ -5990,11 +6143,11 @@ proof
                                      hasDegreeAtMost(reduced, smaller_bound) ->
                                      exists quotient: Poly; exists remainder: Poly;
                                        reduced = add(mul(divisor, quotient), remainder) and
-                                       (remainder = ZERO or
+                                       ((not (remainder = ZERO)) ->
                                         lessThanNat(degree(remainder), degree(divisor)))) ->
                                 exists quotient: Poly; exists remainder: Poly;
                                   dividend = add(mul(divisor, quotient), remainder) and
-                                  (remainder = ZERO or
+                                  ((not (remainder = ZERO)) ->
                                    lessThanNat(degree(remainder), degree(divisor)))
                                 [by discharge given-recursion]
                             }
@@ -6006,11 +6159,12 @@ proof
                                  hasDegreeAtMost(reduced, smaller_bound) ->
                                  exists quotient: Poly; exists remainder: Poly;
                                    reduced = add(mul(divisor, quotient), remainder) and
-                                   (remainder = ZERO or
+                                   ((not (remainder = ZERO)) ->
                                     lessThanNat(degree(remainder), degree(divisor)))) ->
                             exists quotient: Poly; exists remainder: Poly;
                               dividend = add(mul(divisor, quotient), remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
                             [by discharge given-divisor-fits]
                         }
                       @e3 |
@@ -6022,11 +6176,12 @@ proof
                              hasDegreeAtMost(reduced, smaller_bound) ->
                              exists quotient: Poly; exists remainder: Poly;
                                reduced = add(mul(divisor, quotient), remainder) and
-                               (remainder = ZERO or
+                               ((not (remainder = ZERO)) ->
                                 lessThanNat(degree(remainder), degree(divisor)))) ->
                         exists quotient: Poly; exists remainder: Poly;
                           dividend = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
                         [by discharge given-dividend-bounded]
                     }
                   @e2 |
@@ -6039,10 +6194,11 @@ proof
                          hasDegreeAtMost(reduced, smaller_bound) ->
                          exists quotient: Poly; exists remainder: Poly;
                            reduced = add(mul(divisor, quotient), remainder) and
-                           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                           ((not (remainder = ZERO)) ->
+                            lessThanNat(degree(remainder), degree(divisor)))) ->
                     exists quotient: Poly; exists remainder: Poly;
                       dividend = add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                     [by discharge given-divisor-nonzero]
                 }
               @e1 |
@@ -6056,10 +6212,11 @@ proof
                      hasDegreeAtMost(reduced, smaller_bound) ->
                      exists quotient: Poly; exists remainder: Poly;
                        reduced = add(mul(divisor, quotient), remainder) and
-                       (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                       ((not (remainder = ZERO)) ->
+                        lessThanNat(degree(remainder), degree(divisor)))) ->
                 exists quotient: Poly; exists remainder: Poly;
                   dividend = add(mul(divisor, quotient), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [by discharge given-dividend-nonzero]
             }
           @gen-bound |
@@ -6074,10 +6231,11 @@ proof
                    hasDegreeAtMost(reduced, smaller_bound) ->
                    exists quotient: Poly; exists remainder: Poly;
                      reduced = add(mul(divisor, quotient), remainder) and
-                     (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                     ((not (remainder = ZERO)) ->
+                      lessThanNat(degree(remainder), degree(divisor)))) ->
               exists quotient: Poly; exists remainder: Poly;
                 dividend = add(mul(divisor, quotient), remainder) and
-                (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by generalize generalize-bound]
         }
       @gen-divisor |
@@ -6092,10 +6250,11 @@ proof
                hasDegreeAtMost(reduced, smaller_bound) ->
                exists quotient: Poly; exists remainder: Poly;
                  reduced = add(mul(other_divisor, quotient), remainder) and
-                 (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))) ->
+                 ((not (remainder = ZERO)) ->
+                  lessThanNat(degree(remainder), degree(other_divisor)))) ->
           exists quotient: Poly; exists remainder: Poly;
             dividend = add(mul(other_divisor, quotient), remainder) and
-            (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))
+            ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))
         [by generalize generalize-divisor]
     }
   @conclusion |
@@ -6110,10 +6269,10 @@ proof
            hasDegreeAtMost(reduced, smaller_bound) ->
            exists quotient: Poly; exists remainder: Poly;
              reduced = add(mul(other_divisor, quotient), remainder) and
-             (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))) ->
+             ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))) ->
       exists quotient: Poly; exists remainder: Poly;
         other_dividend = add(mul(other_divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))
     [by generalize generalize-dividend]
 qed
 
@@ -6128,12 +6287,12 @@ lemma theStepHolds:
          hasDegreeAtMost(reduced, smaller_bound) ->
          exists quotient: Poly; exists remainder: Poly;
            reduced = add(mul(divisor, quotient), remainder) and
-           (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+           ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
     forall dividend: Poly;
       hasDegreeAtMost(dividend, bound) ->
       exists quotient: Poly; exists remainder: Poly;
         dividend = add(mul(divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-divisor |
     fix divisor: Poly {
@@ -6148,7 +6307,8 @@ proof
                       hasDegreeAtMost(reduced, smaller_bound) ->
                       exists quotient: Poly; exists remainder: Poly;
                         reduced = add(mul(divisor, quotient), remainder) and
-                        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor))) {
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor))) {
                   @divisor-nonzero |
                     not (divisor = ZERO)
                     [by hypothesis given-divisor-nonzero]
@@ -6159,7 +6319,8 @@ proof
                         hasDegreeAtMost(reduced, smaller_bound) ->
                         exists quotient: Poly; exists remainder: Poly;
                           reduced = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
                     [by hypothesis given-recursion]
                   @generalize-dividend |
                     fix dividend: Poly {
@@ -6178,12 +6339,13 @@ proof
                                 dividend = ZERO
                                 [by hypothesis when-dividend-is-zero]
                               @dividend-is-small |
-                                dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))
-                                [by either_lhs dividend-is-zero]
+                                ((not (dividend = ZERO)) ->
+                                 lessThanNat(degree(dividend), degree(divisor)))
+                                [using tautology dividend-is-zero]
                               @divides-when-zero |
                                 exists quotient: Poly; exists remainder: Poly;
                                   dividend = add(mul(divisor, quotient), remainder) and
-                                  (remainder = ZERO or
+                                  ((not (remainder = ZERO)) ->
                                    lessThanNat(degree(remainder), degree(divisor)))
                                 [using specialize aSmallPolynomialDividesTrivially(dividend,
                                   divisor) dividend-is-small]
@@ -6235,20 +6397,24 @@ proof
                                   divisor-fits-if-not-above divisor-fits-if-lower]
                               @when-dividend-is-lower |
                                 assume lessThanNat(degree(dividend), degree(divisor)) {
-                                  @dividend-is-lower |
-                                    lessThanNat(degree(dividend), degree(divisor))
-                                    [by hypothesis when-dividend-is-lower]
-                                  @dividend-is-small-by-degree |
-                                    dividend = ZERO or
-                                    lessThanNat(degree(dividend), degree(divisor))
-                                    [by either_rhs dividend-is-lower]
+                                  @given-dividend-nonzero-and-lower |
+                                    assume not (dividend = ZERO) {
+                                      @conclusion-the-lower-dividend-degree |
+                                        lessThanNat(degree(dividend), degree(divisor))
+                                        [by hypothesis when-dividend-is-lower]
+                                    }
+                                  @dividend-nonzero-and-lower-implies-the-dividend-is-small-by-degree |
+                                    ((not (dividend = ZERO)) ->
+                                     lessThanNat(degree(dividend), degree(divisor)))
+                                    [by discharge given-dividend-nonzero-and-lower]
                                   @divides-when-lower |
                                     exists quotient: Poly; exists remainder: Poly;
                                       dividend = add(mul(divisor, quotient), remainder) and
-                                      (remainder = ZERO or
+                                      ((not (remainder = ZERO)) ->
                                        lessThanNat(degree(remainder), degree(divisor)))
                                     [using specialize aSmallPolynomialDividesTrivially(dividend,
-                                      divisor) dividend-is-small-by-degree]
+                                      divisor)
+                                      dividend-nonzero-and-lower-implies-the-dividend-is-small-by-degree]
                                 }
                               @when-divisor-fits |
                                 assume peano.lessOrEqual(degree(divisor), degree(dividend)) {
@@ -6258,7 +6424,7 @@ proof
                                   @divides-when-divisor-fits |
                                     exists quotient: Poly; exists remainder: Poly;
                                       dividend = add(mul(divisor, quotient), remainder) and
-                                      (remainder = ZERO or
+                                      ((not (remainder = ZERO)) ->
                                        lessThanNat(degree(remainder), degree(divisor)))
                                     [using specialize theDispatchOnTheDegreeShape(dividend, divisor,
                                       bound) dividend-is-nonzero divisor-nonzero dividend-bounded
@@ -6267,7 +6433,7 @@ proof
                               @divides-when-nonzero |
                                 exists quotient: Poly; exists remainder: Poly;
                                   dividend = add(mul(divisor, quotient), remainder) and
-                                  (remainder = ZERO or
+                                  ((not (remainder = ZERO)) ->
                                    lessThanNat(degree(remainder), degree(divisor)))
                                 [by common_conclusion the-degrees-compare when-dividend-is-lower
                                   when-divisor-fits]
@@ -6275,7 +6441,8 @@ proof
                           @divides-either-way |
                             exists quotient: Poly; exists remainder: Poly;
                               dividend = add(mul(divisor, quotient), remainder) and
-                              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                              ((not (remainder = ZERO)) ->
+                               lessThanNat(degree(remainder), degree(divisor)))
                             [by common_conclusion dividend-zero-or-not when-dividend-is-zero
                               when-dividend-is-nonzero]
                         }
@@ -6283,7 +6450,8 @@ proof
                         hasDegreeAtMost(dividend, bound) ->
                         exists quotient: Poly; exists remainder: Poly;
                           dividend = add(mul(divisor, quotient), remainder) and
-                          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
                         [by discharge given-dividend-bounded]
                     }
                   @all-bounded-divide |
@@ -6291,7 +6459,8 @@ proof
                       hasDegreeAtMost(other_dividend, bound) ->
                       exists quotient: Poly; exists remainder: Poly;
                         other_dividend = add(mul(divisor, quotient), remainder) and
-                        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor)))
                     [by generalize generalize-dividend]
                 }
               @recursion-implies-all |
@@ -6301,12 +6470,13 @@ proof
                      hasDegreeAtMost(reduced, smaller_bound) ->
                      exists quotient: Poly; exists remainder: Poly;
                        reduced = add(mul(divisor, quotient), remainder) and
-                       (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                       ((not (remainder = ZERO)) ->
+                        lessThanNat(degree(remainder), degree(divisor)))) ->
                 forall other_dividend: Poly;
                   hasDegreeAtMost(other_dividend, bound) ->
                   exists quotient: Poly; exists remainder: Poly;
                     other_dividend = add(mul(divisor, quotient), remainder) and
-                    (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                    ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [by discharge given-recursion]
             }
           @the-step-at-bound |
@@ -6317,12 +6487,12 @@ proof
                  hasDegreeAtMost(reduced, smaller_bound) ->
                  exists quotient: Poly; exists remainder: Poly;
                    reduced = add(mul(divisor, quotient), remainder) and
-                   (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                   ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
             forall other_dividend: Poly;
               hasDegreeAtMost(other_dividend, bound) ->
               exists quotient: Poly; exists remainder: Poly;
                 other_dividend = add(mul(divisor, quotient), remainder) and
-                (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by discharge given-divisor-nonzero]
         }
       @gen-bound |
@@ -6334,12 +6504,12 @@ proof
                hasDegreeAtMost(reduced, smaller_bound) ->
                exists quotient: Poly; exists remainder: Poly;
                  reduced = add(mul(divisor, quotient), remainder) and
-                 (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                 ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))) ->
           forall other_dividend: Poly;
             hasDegreeAtMost(other_dividend, degree_bound) ->
             exists quotient: Poly; exists remainder: Poly;
               other_dividend = add(mul(divisor, quotient), remainder) and
-              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+              ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
         [by generalize generalize-bound]
     }
   @conclusion |
@@ -6351,12 +6521,12 @@ proof
            hasDegreeAtMost(reduced, smaller_bound) ->
            exists quotient: Poly; exists remainder: Poly;
              reduced = add(mul(other_divisor, quotient), remainder) and
-             (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))) ->
+             ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))) ->
       forall other_dividend: Poly;
         hasDegreeAtMost(other_dividend, degree_bound) ->
         exists quotient: Poly; exists remainder: Poly;
           other_dividend = add(mul(other_divisor, quotient), remainder) and
-          (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))
+          ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))
     [by generalize generalize-divisor]
 qed
 
@@ -6367,7 +6537,7 @@ theorem divisionAlgorithmExists:
     (not (divisor = ZERO)) ->
     forall dividend: Poly; exists quotient: Poly; exists remainder: Poly;
       dividend = add(mul(divisor, quotient), remainder) and
-      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
 proof
   @generalize-divisor |
     fix divisor: Poly {
@@ -6385,12 +6555,13 @@ proof
                      hasDegreeAtMost(reduced, smaller_bound) ->
                      exists quotient: Poly; exists remainder: Poly;
                        reduced = add(mul(divisor, quotient), remainder) and
-                       (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                       ((not (remainder = ZERO)) ->
+                        lessThanNat(degree(remainder), degree(divisor)))) ->
                 forall other_dividend: Poly;
                   hasDegreeAtMost(other_dividend, bound) ->
                   exists quotient: Poly; exists remainder: Poly;
                     other_dividend = add(mul(divisor, quotient), remainder) and
-                    (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                    ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [using specialize theStepHolds(divisor, bound) divisor-nonzero]
             }
           @the-step |
@@ -6401,25 +6572,158 @@ proof
                    hasDegreeAtMost(reduced, smaller_bound) ->
                    exists quotient: Poly; exists remainder: Poly;
                      reduced = add(mul(divisor, quotient), remainder) and
-                     (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))) ->
+                     ((not (remainder = ZERO)) ->
+                      lessThanNat(degree(remainder), degree(divisor)))) ->
               forall other_dividend: Poly;
                 hasDegreeAtMost(other_dividend, bound) ->
                 exists quotient: Poly; exists remainder: Poly;
                   other_dividend = add(mul(divisor, quotient), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by generalize generalize-bound]
-          @every-bound-divides |
-            forall bound: Nat; forall other_dividend: Poly;
-              hasDegreeAtMost(other_dividend, bound) ->
-              exists quotient: Poly; exists remainder: Poly;
-                other_dividend = add(mul(divisor, quotient), remainder) and
-                (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+          // the predicate of the induction carries the divisor's guard, since a schema instance
+          // elaborates its predicate where the guard is not in scope
+          @generalize-k |
+            fix k: Nat {
+              @given-guarded-hypothesis |
+                assume forall smaller_bound: Nat;
+                    lessThanNat(smaller_bound, k) ->
+                    (not (divisor = ZERO)) ->
+                    forall other_dividend: Poly;
+                      hasDegreeAtMost(other_dividend, smaller_bound) ->
+                      exists quotient: Poly; exists remainder: Poly;
+                        other_dividend = add(mul(divisor, quotient), remainder) and
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor))) {
+                  @guarded-hypothesis |
+                    forall smaller_bound: Nat;
+                      lessThanNat(smaller_bound, k) ->
+                      (not (divisor = ZERO)) ->
+                      forall other_dividend: Poly;
+                        hasDegreeAtMost(other_dividend, smaller_bound) ->
+                        exists quotient: Poly; exists remainder: Poly;
+                          other_dividend = add(mul(divisor, quotient), remainder) and
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
+                    [by hypothesis given-guarded-hypothesis]
+                  @generalize-lower-bound |
+                    fix lower_bound: Nat {
+                      @given-lower-bound-is-below |
+                        assume lessThanNat(lower_bound, k) {
+                          @lower-bound-is-below |
+                            lessThanNat(lower_bound, k)
+                            [by hypothesis given-lower-bound-is-below]
+                          @conclusion-every-polynomial-divides-at-the-lower-bound |
+                            forall other_dividend: Poly;
+                              hasDegreeAtMost(other_dividend, lower_bound) ->
+                              exists quotient: Poly; exists remainder: Poly;
+                                other_dividend = add(mul(divisor, quotient), remainder) and
+                                ((not (remainder = ZERO)) ->
+                                 lessThanNat(degree(remainder), degree(divisor)))
+                            [using specialize guarded-hypothesis(lower_bound) lower-bound-is-below
+                              divisor-nonzero]
+                        }
+                      @below-implies-every-polynomial-divides |
+                        lessThanNat(lower_bound, k) ->
+                        forall other_dividend: Poly;
+                          hasDegreeAtMost(other_dividend, lower_bound) ->
+                          exists quotient: Poly; exists remainder: Poly;
+                            other_dividend = add(mul(divisor, quotient), remainder) and
+                            ((not (remainder = ZERO)) ->
+                             lessThanNat(degree(remainder), degree(divisor)))
+                        [by discharge given-lower-bound-is-below]
+                    }
+                  @discharge-lower-bound |
+                    forall lower_bound: Nat;
+                      lessThanNat(lower_bound, k) ->
+                      forall other_dividend: Poly;
+                        hasDegreeAtMost(other_dividend, lower_bound) ->
+                        exists quotient: Poly; exists remainder: Poly;
+                          other_dividend = add(mul(divisor, quotient), remainder) and
+                          ((not (remainder = ZERO)) ->
+                           lessThanNat(degree(remainder), degree(divisor)))
+                    [by generalize generalize-lower-bound]
+                  @every-polynomial-divides-at-the-step-bound |
+                    forall other_dividend: Poly;
+                      hasDegreeAtMost(other_dividend, k) ->
+                      exists quotient: Poly; exists remainder: Poly;
+                        other_dividend = add(mul(divisor, quotient), remainder) and
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor)))
+                    [using specialize the-step(k) discharge-lower-bound]
+                  @given-divisor-nonzero-at-the-step-bound |
+                    assume not (divisor = ZERO) {
+                      @conclusion-every-polynomial-divides-given-nonzero |
+                        forall other_dividend: Poly;
+                          hasDegreeAtMost(other_dividend, k) ->
+                          exists quotient: Poly; exists remainder: Poly;
+                            other_dividend = add(mul(divisor, quotient), remainder) and
+                            ((not (remainder = ZERO)) ->
+                             lessThanNat(degree(remainder), degree(divisor)))
+                        [using tautology every-polynomial-divides-at-the-step-bound]
+                    }
+                  @divisor-nonzero-implies-every-dividend-divides-at-the-step-bound |
+                    (not (divisor = ZERO)) ->
+                    forall other_dividend: Poly;
+                      hasDegreeAtMost(other_dividend, k) ->
+                      exists quotient: Poly; exists remainder: Poly;
+                        other_dividend = add(mul(divisor, quotient), remainder) and
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor)))
+                    [by discharge given-divisor-nonzero-at-the-step-bound]
+                }
+              @induction-step-at-k |
+                (forall smaller_bound: Nat;
+                   lessThanNat(smaller_bound, k) ->
+                   (not (divisor = ZERO)) ->
+                   forall other_dividend: Poly;
+                     hasDegreeAtMost(other_dividend, smaller_bound) ->
+                     exists quotient: Poly; exists remainder: Poly;
+                       other_dividend = add(mul(divisor, quotient), remainder) and
+                       ((not (remainder = ZERO)) ->
+                        lessThanNat(degree(remainder), degree(divisor)))) ->
+                (not (divisor = ZERO)) ->
+                forall other_dividend: Poly;
+                  hasDegreeAtMost(other_dividend, k) ->
+                  exists quotient: Poly; exists remainder: Poly;
+                    other_dividend = add(mul(divisor, quotient), remainder) and
+                    ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+                [by discharge given-guarded-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall smaller_bound: Nat;
+                 lessThanNat(smaller_bound, k) ->
+                 (not (divisor = ZERO)) ->
+                 forall other_dividend: Poly;
+                   hasDegreeAtMost(other_dividend, smaller_bound) ->
+                   exists quotient: Poly; exists remainder: Poly;
+                     other_dividend = add(mul(divisor, quotient), remainder) and
+                     ((not (remainder = ZERO)) ->
+                      lessThanNat(degree(remainder), degree(divisor)))) ->
+              (not (divisor = ZERO)) ->
+              forall other_dividend: Poly;
+                hasDegreeAtMost(other_dividend, k) ->
+                exists quotient: Poly; exists remainder: Poly;
+                  other_dividend = add(mul(divisor, quotient), remainder) and
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
+            [by generalize generalize-k]
+          @every-bound-divides-given-nonzero |
+            forall bound: Nat;
+              (not (divisor = ZERO)) ->
+              forall other_dividend: Poly;
+                hasDegreeAtMost(other_dividend, bound) ->
+                exists quotient: Poly; exists remainder: Poly;
+                  other_dividend = add(mul(divisor, quotient), remainder) and
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [using instantiation peano.strongInduction(
-              (fun k: Nat => forall other_dividend: Poly;
-                 hasDegreeAtMost(other_dividend, k) ->
-                 exists quotient: Poly; exists remainder: Poly;
-                   other_dividend = add(mul(divisor, quotient), remainder) and
-                   (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor))))) the-step]
+              (fun k: Nat =>
+                 (not (divisor = ZERO)) ->
+                 forall other_dividend: Poly;
+                   hasDegreeAtMost(other_dividend, k) ->
+                   exists quotient: Poly; exists remainder: Poly;
+                     other_dividend = add(mul(divisor, quotient), remainder) and
+                     ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))))
+              induction-step-for-all-k]
           // every polynomial is bounded by its own degree (or is zero), so every one divides
           @generalize-dividend |
             fix dividend: Poly {
@@ -6432,12 +6736,12 @@ proof
                     dividend = ZERO
                     [by hypothesis when-dividend-is-zero]
                   @dividend-is-small |
-                    dividend = ZERO or lessThanNat(degree(dividend), degree(divisor))
-                    [by either_lhs dividend-is-zero]
+                    ((not (dividend = ZERO)) -> lessThanNat(degree(dividend), degree(divisor)))
+                    [using tautology dividend-is-zero]
                   @divides-when-zero |
                     exists quotient: Poly; exists remainder: Poly;
                       dividend = add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                     [using specialize aSmallPolynomialDividesTrivially(dividend, divisor)
                       dividend-is-small]
                 }
@@ -6454,33 +6758,35 @@ proof
                       hasDegreeAtMost(other_dividend, degree(dividend)) ->
                       exists quotient: Poly; exists remainder: Poly;
                         other_dividend = add(mul(divisor, quotient), remainder) and
-                        (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
-                    [using specialize every-bound-divides(degree(dividend))]
+                        ((not (remainder = ZERO)) ->
+                         lessThanNat(degree(remainder), degree(divisor)))
+                    [using specialize every-bound-divides-given-nonzero(degree(dividend))
+                      divisor-nonzero]
                   @divides-when-nonzero |
                     exists quotient: Poly; exists remainder: Poly;
                       dividend = add(mul(divisor, quotient), remainder) and
-                      (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                      ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                     [using specialize the-bound-at-its-degree(dividend)
                       dividend-bounded-by-its-degree]
                 }
               @divides-either-way |
                 exists quotient: Poly; exists remainder: Poly;
                   dividend = add(mul(divisor, quotient), remainder) and
-                  (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+                  ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
                 [by common_conclusion dividend-zero-or-not when-dividend-is-zero
                   when-dividend-is-nonzero]
             }
           @all-divide |
             forall other_dividend: Poly; exists quotient: Poly; exists remainder: Poly;
               other_dividend = add(mul(divisor, quotient), remainder) and
-              (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+              ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
             [by generalize generalize-dividend]
         }
       @nonzero-implies-all-divide |
         (not (divisor = ZERO)) ->
         forall other_dividend: Poly; exists quotient: Poly; exists remainder: Poly;
           other_dividend = add(mul(divisor, quotient), remainder) and
-          (remainder = ZERO or lessThanNat(degree(remainder), degree(divisor)))
+          ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(divisor)))
         [by discharge given-divisor-nonzero]
     }
   @conclusion |
@@ -6488,7 +6794,7 @@ proof
       (not (other_divisor = ZERO)) ->
       forall other_dividend: Poly; exists quotient: Poly; exists remainder: Poly;
         other_dividend = add(mul(other_divisor, quotient), remainder) and
-        (remainder = ZERO or lessThanNat(degree(remainder), degree(other_divisor)))
+        ((not (remainder = ZERO)) -> lessThanNat(degree(remainder), degree(other_divisor)))
     [by generalize generalize-divisor]
 qed
 
@@ -6526,6 +6832,10 @@ proof
                     not (cofactor = ZERO)
                     [by hypothesis given-cofactor-nonzero]
                   // deg(divisor·cofactor) = deg divisor + deg cofactor, and a sum is never below its left summand.
+                  @the-multiple-nonzero |
+                    not (mul(divisor, cofactor) = ZERO)
+                    [using specialize aProductOfNonzerosIsNonzero(divisor, cofactor) divisor-nonzero
+                      cofactor-nonzero]
                   @the-product-degree |
                     degree(mul(divisor, cofactor)) = peano.add(degree(divisor), degree(cofactor))
                     [using specialize degreeOfAProduct(divisor, cofactor) divisor-nonzero
@@ -6622,7 +6932,8 @@ qed
 theorem aSmallDegreeMultipleIsTheZeroMultiple:
   forall divisor, cofactor: Poly;
     (not (divisor = ZERO)) ->
-    lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) ->
+    ((not (mul(divisor, cofactor) = ZERO)) ->
+     lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))) ->
     cofactor = ZERO
 proof
   @generalize-divisor |
@@ -6631,12 +6942,14 @@ proof
         fix cofactor: Poly {
           @given-divisor-nonzero |
             assume not (divisor = ZERO) {
+              @divisor-nonzero |
+                not (divisor = ZERO)
+                [by hypothesis given-divisor-nonzero]
               @given-the-multiple-is-small |
-                assume lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) {
-                  @divisor-nonzero |
-                    not (divisor = ZERO)
-                    [by hypothesis given-divisor-nonzero]
+                assume (not (mul(divisor, cofactor) = ZERO)) ->
+                  lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) {
                   @the-multiple-is-small |
+                    (not (mul(divisor, cofactor) = ZERO)) ->
                     lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))
                     [by hypothesis given-the-multiple-is-small]
                   // were the cofactor nonzero, divisor*cofactor would be a NONZERO multiple of divisor, whose degree is
@@ -6646,13 +6959,20 @@ proof
                       @cofactor-is-nonzero |
                         not (cofactor = ZERO)
                         [by hypothesis given-cofactor-is-nonzero]
+                      @the-multiple-is-nonzero |
+                        not (mul(divisor, cofactor) = ZERO)
+                        [using specialize aProductOfNonzerosIsNonzero(divisor, cofactor)
+                          divisor-nonzero cofactor-is-nonzero]
+                      @the-multiple-is-below |
+                        lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))
+                        [by modus_ponens the-multiple-is-small the-multiple-is-nonzero]
                       @the-multiple-is-not-small |
                         not lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))
                         [using specialize aNonzeroMultipleHasAtLeastTheDegree(divisor, cofactor)
                           divisor-nonzero cofactor-is-nonzero]
                       @contradiction |
                         cofactor = ZERO
-                        [by ex_falso the-multiple-is-small the-multiple-is-not-small]
+                        [by ex_falso the-multiple-is-below the-multiple-is-not-small]
                     }
                   @nonzero-is-absurd |
                     (not (cofactor = ZERO)) -> cofactor = ZERO
@@ -6662,26 +6982,31 @@ proof
                     [using tautology nonzero-is-absurd]
                 }
               @small-implies-zero |
-                lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) -> cofactor = ZERO
+                ((not (mul(divisor, cofactor) = ZERO)) ->
+                 lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))) ->
+                cofactor = ZERO
                 [by discharge given-the-multiple-is-small]
             }
           @divisor-nonzero-implies-zero |
             (not (divisor = ZERO)) ->
-            lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) ->
+            ((not (mul(divisor, cofactor) = ZERO)) ->
+             lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))) ->
             cofactor = ZERO
             [by discharge given-divisor-nonzero]
         }
       @discharge-cofactor |
         forall cofactor: Poly;
           (not (divisor = ZERO)) ->
-          lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) ->
+          ((not (mul(divisor, cofactor) = ZERO)) ->
+           lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))) ->
           cofactor = ZERO
         [by generalize generalize-cofactor]
     }
   @conclusion |
     forall divisor, cofactor: Poly;
       (not (divisor = ZERO)) ->
-      lessThanNat(degree(mul(divisor, cofactor)), degree(divisor)) ->
+      ((not (mul(divisor, cofactor) = ZERO)) ->
+       lessThanNat(degree(mul(divisor, cofactor)), degree(divisor))) ->
       cofactor = ZERO
     [by generalize generalize-divisor]
 qed
