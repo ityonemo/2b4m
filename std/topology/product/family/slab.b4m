@@ -1,0 +1,600 @@
+// std/topology/product/family/slab.b4m — the SLAB of an open set at an index: the cylinder whose
+// section at the index is the set and whose section elsewhere is the whole space.
+//
+// A set `A` open at `index` and the index in `INDICES` give the slab `slab(index, A)`, the set of
+// pairs `(position, a)` with `a` in `A` when `position` is `index` and no constraint otherwise. It is a
+// cylinder, since its section at the index is open and it is the whole space at every other
+// index, so it is the whole space at all but one index. A family lies in it exactly when its entry
+// at the index lies in `A`. These are the cylinders that constrain one coordinate, and the
+// cylinders of the product topology are the meets of finitely many of them.
+
+theory family <<< "std/topology/product/family.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = family.Element
+sort Set = family.Set
+sort Fn = family.Fn
+
+const EMPTY_SET = set.EMPTY_SET
+const WHOLE_SPACE = family.WHOLE_SPACE
+const INDICES = family.INDICES
+const ZERO = peano.ZERO
+
+oper union = set.union
+oper complement = set.complement
+oper singleton = set.singleton
+oper pair = family.pair
+oper apply = family.apply
+oper section = family.section
+oper productSet = family.productSet
+oper succ = peano.succ
+
+pred member = family.member
+pred isOpenAt = family.isOpenAt
+pred isCylinderBox = family.isCylinderBox
+pred isInBox = family.isInBox
+pred isFinite = family.isFinite
+pred hasSize = set.hasSize
+
+fact unionMember = set.unionMember
+fact singletonMember = set.singletonMember
+fact complementMember = set.complementMember
+fact emptySetMember = set.emptySetMember
+fact sameMembersMeansEqual = family.sameMembersMeansEqual
+fact everyPointIsInTheWholeSpace = family.everyPointIsInTheWholeSpace
+fact theSectionOfTheWholeSpaceIsOpen = family.theSectionOfTheWholeSpaceIsOpen
+fact theSectionOfTheWholeSpaceIsTheWholeSpace = family.theSectionOfTheWholeSpaceIsTheWholeSpace
+fact aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors = family.aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors
+fact emptySetHasSizeZero = set.emptySetHasSizeZero
+fact addingAnElementRaisesTheSize = set.addingAnElementRaisesTheSize
+
+// The SLAB of `A` at `index`: the pairs at `index` whose second part lies in `A`, and every pair
+// at any other index.
+
+macro slab(index, A) =
+  union(productSet(singleton(index), A), productSet(complement(singleton(index)), WHOLE_SPACE))
+
+intheory aSlabAtAnIndexIsACylinder
+
+// A pair lies in the slab exactly when its second part lies in `A` or its first is not `index`.
+lemma aPairIsInTheSlabExactlyWhenItIsAtAnotherIndexOrInTheSet:
+  forall index: Element; forall A: Set; forall position: Element; forall a: Element;
+    member(pair(position, a), slab(index, A)) iff (position = index -> member(a, A))
+proof
+  @generalize-index |
+    fix index: Element {
+      @generalize-A |
+        fix A: Set {
+          @generalize-position |
+            fix position: Element {
+              @generalize-a |
+                fix a: Element {
+                  @in-union |
+                    member(pair(position, a), slab(index, A)) iff
+                    (member(pair(position, a), productSet(singleton(index), A)) or
+                     member(pair(position, a),
+                       productSet(complement(singleton(index)), WHOLE_SPACE)))
+                    [using specialize unionMember(productSet(singleton(index), A),
+                      productSet(complement(singleton(index)), WHOLE_SPACE), pair(position, a))]
+                  @in-left |
+                    member(pair(position, a), productSet(singleton(index), A)) iff
+                    (member(position, singleton(index)) and member(a, A))
+                    [using specialize aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors(
+                      singleton(index), A, position, a)]
+                  @in-right |
+                    member(pair(position, a),
+                      productSet(complement(singleton(index)), WHOLE_SPACE)) iff
+                    (member(position, complement(singleton(index))) and member(a, WHOLE_SPACE))
+                    [using specialize aPairIsInTheProductSetExactlyWhenItsPartsAreInTheFactors(
+                      complement(singleton(index)), WHOLE_SPACE, position, a)]
+                  @position-in-singleton |
+                    member(position, singleton(index)) iff position = index
+                    [using specialize singletonMember(index, position)]
+                  @position-in-complement |
+                    member(position, complement(singleton(index))) iff
+                    (not member(position, singleton(index)))
+                    [using specialize complementMember(singleton(index), position)]
+                  @a-in-whole |
+                    member(a, WHOLE_SPACE)
+                    [using specialize everyPointIsInTheWholeSpace(a)]
+                  @conclusion-pair-in-slab |
+                    member(pair(position, a), slab(index, A)) iff (position = index -> member(a, A))
+                    [using tautology in-union in-left in-right position-in-singleton
+                      position-in-complement a-in-whole]
+                }
+              @discharge-a |
+                forall a: Element;
+                  member(pair(position, a), slab(index, A)) iff (position = index -> member(a, A))
+                [by generalize generalize-a]
+            }
+          @discharge-position |
+            forall position: Element; forall a: Element;
+              member(pair(position, a), slab(index, A)) iff (position = index -> member(a, A))
+            [by generalize generalize-position]
+        }
+      @discharge-A |
+        forall A: Set; forall position: Element; forall a: Element;
+          member(pair(position, a), slab(index, A)) iff (position = index -> member(a, A))
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall index: Element; forall A: Set; forall position: Element; forall a: Element;
+      member(pair(position, a), slab(index, A)) iff (position = index -> member(a, A))
+    [by generalize generalize-index]
+qed
+
+// The section of the slab at its own index is `A`.
+lemma theSectionOfTheSlabAtItsIndexIsTheSet:
+  forall index: Element; forall A: Set; forall position: Element;
+    position = index -> section(slab(index, A), position) = A
+proof
+  @section-members |
+    forall Box: Set; forall position: Element; forall a: Element;
+      member(a, section(Box, position)) iff member(pair(position, a), Box)
+    [by definition section]
+  @generalize-index |
+    fix index: Element {
+      @generalize-A |
+        fix A: Set {
+          @generalize-position |
+            fix position: Element {
+              @given-position-is-index |
+                assume position = index {
+                  @position-is-index |
+                    position = index
+                    [by hypothesis given-position-is-index]
+                  @generalize-a |
+                    fix a: Element {
+                      @in-section |
+                        member(a, section(slab(index, A), position)) iff
+                        member(pair(position, a), slab(index, A))
+                        [using specialize section-members(slab(index, A), position, a)]
+                      @in-slab |
+                        member(pair(position, a), slab(index, A)) iff
+                        (position = index -> member(a, A))
+                        [using specialize aPairIsInTheSlabExactlyWhenItIsAtAnotherIndexOrInTheSet(
+                          index, A, position, a)]
+                      @conclusion-same-at-a |
+                        member(a, section(slab(index, A), position)) iff member(a, A)
+                        [using tautology in-section in-slab position-is-index]
+                    }
+                  @discharge-a |
+                    forall a: Element; member(a, section(slab(index, A), position)) iff member(a, A)
+                    [by generalize generalize-a]
+                  @conclusion-section-is-the-set |
+                    section(slab(index, A), position) = A
+                    [using specialize sameMembersMeansEqual(section(slab(index, A), position), A)
+                      discharge-a]
+                }
+              @position-is-index-implies-section-is-the-set |
+                position = index -> section(slab(index, A), position) = A
+                [by discharge given-position-is-index]
+            }
+          @discharge-position |
+            forall position: Element; position = index -> section(slab(index, A), position) = A
+            [by generalize generalize-position]
+        }
+      @discharge-A |
+        forall A: Set; forall position: Element;
+          position = index -> section(slab(index, A), position) = A
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall index: Element; forall A: Set; forall position: Element;
+      position = index -> section(slab(index, A), position) = A
+    [by generalize generalize-index]
+qed
+
+// The section of the slab at any other index is the section of the whole space.
+lemma theSectionOfTheSlabAtAnotherIndexIsTheSectionOfTheWholeSpace:
+  forall index: Element; forall A: Set; forall position: Element;
+    (not (position = index)) -> section(slab(index, A), position) = section(WHOLE_SPACE, position)
+proof
+  @section-members |
+    forall Box: Set; forall position: Element; forall a: Element;
+      member(a, section(Box, position)) iff member(pair(position, a), Box)
+    [by definition section]
+  @generalize-index |
+    fix index: Element {
+      @generalize-A |
+        fix A: Set {
+          @generalize-position |
+            fix position: Element {
+              @given-position-is-not-index |
+                assume not (position = index) {
+                  @position-is-not-index |
+                    not (position = index)
+                    [by hypothesis given-position-is-not-index]
+                  @generalize-a |
+                    fix a: Element {
+                      @in-section |
+                        member(a, section(slab(index, A), position)) iff
+                        member(pair(position, a), slab(index, A))
+                        [using specialize section-members(slab(index, A), position, a)]
+                      @in-slab |
+                        member(pair(position, a), slab(index, A)) iff
+                        (position = index -> member(a, A))
+                        [using specialize aPairIsInTheSlabExactlyWhenItIsAtAnotherIndexOrInTheSet(
+                          index, A, position, a)]
+                      @in-whole-section |
+                        member(a, section(WHOLE_SPACE, position)) iff
+                        member(pair(position, a), WHOLE_SPACE)
+                        [using specialize section-members(WHOLE_SPACE, position, a)]
+                      @pair-in-whole |
+                        member(pair(position, a), WHOLE_SPACE)
+                        [using specialize everyPointIsInTheWholeSpace(pair(position, a))]
+                      @conclusion-same-at-a |
+                        member(a, section(slab(index, A), position)) iff
+                        member(a, section(WHOLE_SPACE, position))
+                        [using tautology in-section in-slab in-whole-section pair-in-whole
+                          position-is-not-index]
+                    }
+                  @discharge-a |
+                    forall a: Element;
+                      member(a, section(slab(index, A), position)) iff
+                      member(a, section(WHOLE_SPACE, position))
+                    [by generalize generalize-a]
+                  @conclusion-sections-agree |
+                    section(slab(index, A), position) = section(WHOLE_SPACE, position)
+                    [using specialize sameMembersMeansEqual(section(slab(index, A), position),
+                      section(WHOLE_SPACE, position)) discharge-a]
+                }
+              @position-is-not-index-implies-sections-agree |
+                (not (position = index)) ->
+                section(slab(index, A), position) = section(WHOLE_SPACE, position)
+                [by discharge given-position-is-not-index]
+            }
+          @discharge-position |
+            forall position: Element;
+              (not (position = index)) ->
+              section(slab(index, A), position) = section(WHOLE_SPACE, position)
+            [by generalize generalize-position]
+        }
+      @discharge-A |
+        forall A: Set; forall position: Element;
+          (not (position = index)) ->
+          section(slab(index, A), position) = section(WHOLE_SPACE, position)
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall index: Element; forall A: Set; forall position: Element;
+      (not (position = index)) -> section(slab(index, A), position) = section(WHOLE_SPACE, position)
+    [by generalize generalize-index]
+qed
+
+// A slab is a cylinder: its section at the index is open, and it is the whole space at every other
+// index, so at all but one.
+theorem aSlabAtAnIndexIsACylinder:
+  forall index: Element; forall A: Set;
+    member(index, INDICES) ->
+    isOpenAt(index, A) ->
+    exists Box: Set;
+      isCylinderBox(Box) and (forall g: Fn; isInBox(g, Box) iff member(apply(g, index), A))
+proof
+  @a-box-is-a-cylinder-exactly-when-its-sections-are-open-and-all-but-finitely-many-are-whole |
+    forall Box: Set;
+      isCylinderBox(Box) iff
+      ((forall position: Element;
+          member(position, INDICES) -> isOpenAt(position, section(Box, position))) and
+       (exists Exceptions: Set;
+          isFinite(Exceptions) and
+          (forall position: Element;
+             member(position, INDICES) ->
+             (not member(position, Exceptions)) ->
+             section(Box, position) = section(WHOLE_SPACE, position))))
+    [by definition isCylinderBox]
+  @a-family-is-in-a-box-exactly-when-each-of-its-pairs-is-in-it |
+    forall g: Fn; forall Box: Set;
+      isInBox(g, Box) iff
+      (forall position: Element;
+         member(position, INDICES) -> member(pair(position, apply(g, position)), Box))
+    [by definition isInBox]
+  @whole-sections-are-open |
+    forall position: Element;
+      member(position, INDICES) -> isOpenAt(position, section(WHOLE_SPACE, position))
+    [by cite theSectionOfTheWholeSpaceIsOpen]
+  @generalize-index |
+    fix index: Element {
+      @generalize-A |
+        fix A: Set {
+          @given-index-is-an-index |
+            assume member(index, INDICES) {
+              @index-is-an-index |
+                member(index, INDICES)
+                [by hypothesis given-index-is-an-index]
+              @given-A-is-open |
+                assume isOpenAt(index, A) {
+                  @A-is-open |
+                    isOpenAt(index, A)
+                    [by hypothesis given-A-is-open]
+                  @generalize-position |
+                    fix position: Element {
+                      @given-position-is-an-index |
+                        assume member(position, INDICES) {
+                          @position-is-an-index |
+                            member(position, INDICES)
+                            [by hypothesis given-position-is-an-index]
+                          @position-is-index-or-not |
+                            (position = index) or (not (position = index))
+                            [using tautology]
+                          @conclusion-section-is-open |
+                            isOpenAt(position, section(slab(index, A), position))
+                            case position-is-index-or-not {
+                              @when-position-is-index |
+                                assume position = index {
+                                  @position-is-index |
+                                    position = index
+                                    [by hypothesis when-position-is-index]
+                                  @section-is-A |
+                                    section(slab(index, A), position) = A
+                                    [using specialize theSectionOfTheSlabAtItsIndexIsTheSet(index,
+                                      A, position) position-is-index]
+                                  @A-is-open-at-position |
+                                    isOpenAt(position, A)
+                                    [by rewrite position-is-index A-is-open]
+                                  @conclusion-open-at-position |
+                                    isOpenAt(position, section(slab(index, A), position))
+                                    [by rewrite section-is-A A-is-open-at-position]
+                                }
+                              @when-position-is-not-index |
+                                assume not (position = index) {
+                                  @position-is-not-index |
+                                    not (position = index)
+                                    [by hypothesis when-position-is-not-index]
+                                  @sections-agree |
+                                    section(slab(index, A), position) =
+                                      section(WHOLE_SPACE, position)
+                                    [using specialize theSectionOfTheSlabAtAnotherIndexIsTheSectionOfTheWholeSpace(
+                                      index, A, position) position-is-not-index]
+                                  @whole-section-is-open |
+                                    isOpenAt(position, section(WHOLE_SPACE, position))
+                                    [using specialize whole-sections-are-open(position)
+                                      position-is-an-index]
+                                  @conclusion-open-at-other-position |
+                                    isOpenAt(position, section(slab(index, A), position))
+                                    [by rewrite sections-agree whole-section-is-open]
+                                }
+                            }
+                        }
+                      @position-is-an-index-implies-section-is-open |
+                        member(position, INDICES) ->
+                        isOpenAt(position, section(slab(index, A), position))
+                        [by discharge given-position-is-an-index]
+                    }
+                  @discharge-position |
+                    forall position: Element;
+                      member(position, INDICES) ->
+                      isOpenAt(position, section(slab(index, A), position))
+                    [by generalize generalize-position]
+                  @index-is-not-in-the-empty-set |
+                    not member(index, EMPTY_SET)
+                    [using specialize emptySetMember(index)]
+                  @empty-set-has-size-zero |
+                    hasSize(EMPTY_SET, ZERO)
+                    [by cite emptySetHasSizeZero]
+                  @exceptions-have-size-one |
+                    hasSize(union(EMPTY_SET, singleton(index)), succ(ZERO))
+                    [using specialize addingAnElementRaisesTheSize(EMPTY_SET, index, ZERO)
+                      empty-set-has-size-zero index-is-not-in-the-empty-set]
+                  @exceptions-are-finite |
+                    isFinite(union(EMPTY_SET, singleton(index)))
+                    [by witness(succ(ZERO)) exceptions-have-size-one]
+                  @generalize-outsider |
+                    fix outsider: Element {
+                      @given-other-is-an-index |
+                        assume member(outsider, INDICES) {
+                          @given-other-is-no-exception |
+                            assume not member(outsider, union(EMPTY_SET, singleton(index))) {
+                              @no-exception |
+                                not member(outsider, union(EMPTY_SET, singleton(index)))
+                                [by hypothesis given-other-is-no-exception]
+                              @in-exceptions |
+                                member(outsider, union(EMPTY_SET, singleton(index))) iff
+                                (member(outsider, EMPTY_SET) or member(outsider, singleton(index)))
+                                [using specialize unionMember(EMPTY_SET, singleton(index),
+                                  outsider)]
+                              @outsider-not-in-empty-set |
+                                not member(outsider, EMPTY_SET)
+                                [using specialize emptySetMember(outsider)]
+                              @outsider-in-singleton |
+                                member(outsider, singleton(index)) iff outsider = index
+                                [using specialize singletonMember(index, outsider)]
+                              @outsider-is-not-index |
+                                not (outsider = index)
+                                [using tautology no-exception in-exceptions
+                                  outsider-not-in-empty-set outsider-in-singleton]
+                              @conclusion-sections-agree |
+                                section(slab(index, A), outsider) = section(WHOLE_SPACE, outsider)
+                                [using specialize theSectionOfTheSlabAtAnotherIndexIsTheSectionOfTheWholeSpace(
+                                  index, A, outsider) outsider-is-not-index]
+                            }
+                          @no-exception-implies-sections-agree |
+                            (not member(outsider, union(EMPTY_SET, singleton(index)))) ->
+                            section(slab(index, A), outsider) = section(WHOLE_SPACE, outsider)
+                            [by discharge given-other-is-no-exception]
+                        }
+                      @other-is-an-index-implies-agreement |
+                        member(outsider, INDICES) ->
+                        (not member(outsider, union(EMPTY_SET, singleton(index)))) ->
+                        section(slab(index, A), outsider) = section(WHOLE_SPACE, outsider)
+                        [by discharge given-other-is-an-index]
+                    }
+                  @discharge-outsider |
+                    forall outsider: Element;
+                      member(outsider, INDICES) ->
+                      (not member(outsider, union(EMPTY_SET, singleton(index)))) ->
+                      section(slab(index, A), outsider) = section(WHOLE_SPACE, outsider)
+                    [by generalize generalize-outsider]
+                  @exceptions-are-finite-and-agree |
+                    isFinite(union(EMPTY_SET, singleton(index))) and
+                    (forall position: Element;
+                       member(position, INDICES) ->
+                       (not member(position, union(EMPTY_SET, singleton(index)))) ->
+                       section(slab(index, A), position) = section(WHOLE_SPACE, position))
+                    [using tautology exceptions-are-finite discharge-outsider]
+                  @exceptions-exist |
+                    exists Exceptions: Set;
+                      isFinite(Exceptions) and
+                      (forall position: Element;
+                         member(position, INDICES) ->
+                         (not member(position, Exceptions)) ->
+                         section(slab(index, A), position) = section(WHOLE_SPACE, position))
+                    [by witness(union(EMPTY_SET, singleton(index))) exceptions-are-finite-and-agree]
+                  @slab-cylinder-means |
+                    isCylinderBox(slab(index, A)) iff
+                    ((forall position: Element;
+                        member(position, INDICES) ->
+                        isOpenAt(position, section(slab(index, A), position))) and
+                     (exists Exceptions: Set;
+                        isFinite(Exceptions) and
+                        (forall position: Element;
+                           member(position, INDICES) ->
+                           (not member(position, Exceptions)) ->
+                           section(slab(index, A), position) = section(WHOLE_SPACE, position))))
+                    [using specialize a-box-is-a-cylinder-exactly-when-its-sections-are-open-and-all-but-finitely-many-are-whole(
+                      slab(index, A))]
+                  @slab-is-a-cylinder |
+                    isCylinderBox(slab(index, A))
+                    [using tautology slab-cylinder-means discharge-position exceptions-exist]
+                  @generalize-g |
+                    fix g: Fn {
+                      @given-family-in-slab |
+                        assume isInBox(g, slab(index, A)) {
+                          @family-in-slab |
+                            isInBox(g, slab(index, A))
+                            [by hypothesis given-family-in-slab]
+                          @family-in-slab-exactly-when-each-position-pair-is-in-it |
+                            isInBox(g, slab(index, A)) iff
+                            (forall position: Element;
+                               member(position, INDICES) ->
+                               member(pair(position, apply(g, position)), slab(index, A)))
+                            [using specialize a-family-is-in-a-box-exactly-when-each-of-its-pairs-is-in-it(
+                              g, slab(index, A))]
+                          @entries-in-slab |
+                            forall position: Element;
+                              member(position, INDICES) ->
+                              member(pair(position, apply(g, position)), slab(index, A))
+                            [using tautology family-in-slab-exactly-when-each-position-pair-is-in-it
+                              family-in-slab]
+                          @pair-at-index |
+                            member(pair(index, apply(g, index)), slab(index, A))
+                            [using specialize entries-in-slab(index) index-is-an-index]
+                          @pair-means |
+                            member(pair(index, apply(g, index)), slab(index, A)) iff
+                            (index = index -> member(apply(g, index), A))
+                            [using specialize aPairIsInTheSlabExactlyWhenItIsAtAnotherIndexOrInTheSet(
+                              index, A, index, apply(g, index))]
+                          @index-is-index |
+                            index = index
+                            [by reflexivity]
+                          @conclusion-entry-in-A |
+                            member(apply(g, index), A)
+                            [using tautology pair-at-index pair-means index-is-index]
+                        }
+                      @family-in-slab-implies-entry-in-A |
+                        isInBox(g, slab(index, A)) -> member(apply(g, index), A)
+                        [by discharge given-family-in-slab]
+                      @given-entry-in-A |
+                        assume member(apply(g, index), A) {
+                          @entry-in-A |
+                            member(apply(g, index), A)
+                            [by hypothesis given-entry-in-A]
+                          @generalize-slot |
+                            fix slot: Element {
+                              @given-slot-is-an-index |
+                                assume member(slot, INDICES) {
+                                  @given-slot-is-index |
+                                    assume slot = index {
+                                      @slot-is-index |
+                                        slot = index
+                                        [by hypothesis given-slot-is-index]
+                                      @conclusion-entry-in-A-at-slot |
+                                        member(apply(g, slot), A)
+                                        [by rewrite slot-is-index entry-in-A]
+                                    }
+                                  @slot-is-index-implies-entry-in-A |
+                                    slot = index -> member(apply(g, slot), A)
+                                    [by discharge given-slot-is-index]
+                                  @pair-means-at-slot |
+                                    member(pair(slot, apply(g, slot)), slab(index, A)) iff
+                                    (slot = index -> member(apply(g, slot), A))
+                                    [using specialize aPairIsInTheSlabExactlyWhenItIsAtAnotherIndexOrInTheSet(
+                                      index, A, slot, apply(g, slot))]
+                                  @conclusion-pair-in-slab |
+                                    member(pair(slot, apply(g, slot)), slab(index, A))
+                                    [using tautology pair-means-at-slot
+                                      slot-is-index-implies-entry-in-A]
+                                }
+                              @slot-is-an-index-implies-pair-in-slab |
+                                member(slot, INDICES) ->
+                                member(pair(slot, apply(g, slot)), slab(index, A))
+                                [by discharge given-slot-is-an-index]
+                            }
+                          @discharge-slot |
+                            forall slot: Element;
+                              member(slot, INDICES) ->
+                              member(pair(slot, apply(g, slot)), slab(index, A))
+                            [by generalize generalize-slot]
+                          @family-in-slab-means |
+                            isInBox(g, slab(index, A)) iff
+                            (forall position: Element;
+                               member(position, INDICES) ->
+                               member(pair(position, apply(g, position)), slab(index, A)))
+                            [using specialize a-family-is-in-a-box-exactly-when-each-of-its-pairs-is-in-it(
+                              g, slab(index, A))]
+                          @conclusion-family-in-slab |
+                            isInBox(g, slab(index, A))
+                            [using tautology family-in-slab-means discharge-slot]
+                        }
+                      @entry-in-A-implies-family-in-slab |
+                        member(apply(g, index), A) -> isInBox(g, slab(index, A))
+                        [by discharge given-entry-in-A]
+                      @conclusion-family-in-slab-exactly-when-entry-in-A |
+                        isInBox(g, slab(index, A)) iff member(apply(g, index), A)
+                        [using tautology family-in-slab-implies-entry-in-A
+                          entry-in-A-implies-family-in-slab]
+                    }
+                  @discharge-g |
+                    forall g: Fn; isInBox(g, slab(index, A)) iff member(apply(g, index), A)
+                    [by generalize generalize-g]
+                  @slab-is-a-cylinder-with-the-entries |
+                    isCylinderBox(slab(index, A)) and
+                    (forall g: Fn; isInBox(g, slab(index, A)) iff member(apply(g, index), A))
+                    [using tautology slab-is-a-cylinder discharge-g]
+                  @conclusion-slab-exists |
+                    exists Box: Set;
+                      isCylinderBox(Box) and
+                      (forall g: Fn; isInBox(g, Box) iff member(apply(g, index), A))
+                    [by witness(slab(index, A)) slab-is-a-cylinder-with-the-entries]
+                }
+              @A-is-open-implies-slab-exists |
+                isOpenAt(index, A) ->
+                exists Box: Set;
+                  isCylinderBox(Box) and
+                  (forall g: Fn; isInBox(g, Box) iff member(apply(g, index), A))
+                [by discharge given-A-is-open]
+            }
+          @index-is-an-index-implies-slab-exists |
+            member(index, INDICES) ->
+            isOpenAt(index, A) ->
+            exists Box: Set;
+              isCylinderBox(Box) and (forall g: Fn; isInBox(g, Box) iff member(apply(g, index), A))
+            [by discharge given-index-is-an-index]
+        }
+      @discharge-A |
+        forall A: Set;
+          member(index, INDICES) ->
+          isOpenAt(index, A) ->
+          exists Box: Set;
+            isCylinderBox(Box) and (forall g: Fn; isInBox(g, Box) iff member(apply(g, index), A))
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall index: Element; forall A: Set;
+      member(index, INDICES) ->
+      isOpenAt(index, A) ->
+      exists Box: Set;
+        isCylinderBox(Box) and (forall g: Fn; isInBox(g, Box) iff member(apply(g, index), A))
+    [by generalize generalize-index]
+qed
