@@ -1,0 +1,1720 @@
+// std/mat/polynomial/characteristic.b4m — THE CONSTANT EMBEDDING OF A MATRIX AND X·I − A.
+//
+// A matrix over the coefficient ring of `std/ring/polynomial.b4m` (the sort `Mat` of
+// `std/mat.b4m`, whose names here carry the suffix `Mat`) becomes a matrix of polynomials by
+// replacing each entry with the constant polynomial of it: `embed`. `VARIABLE` is the polynomial
+// x, `scale(VARIABLE, identity(order))` is x·I, and `characteristicMatrix(matrix)` is
+// x·I − A for a square matrix A: the sum of x·I and the scalar multiple of the embedding of A by
+// the constant minus one. The theorems read its shape and its entries, with no determinant:
+// `x − a` on the diagonal and `−a` off it.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory polynomial <<< "std/mat/polynomial.b4m" // the proofs cite its model
+theory mat <<< "std/mat.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Ring = ring_poly.Ring
+sort Poly = ring_poly.Poly
+sort Mat = mat.Mat
+sort PolyMat = polynomial.PolyMat
+
+const ZERO = peano.ZERO
+const ONE_RING = ring_poly.ONE_RING
+const ONE_POLY = ring_poly.ONE
+const ZERO_POLY = ring_poly.ZERO
+
+oper succ = peano.succ
+oper coeff = ring_poly.coeff
+oper monomial = ring_poly.monomial
+oper negRing = ring_poly.negRing
+oper addPoly = ring_poly.add
+oper mulPoly = ring_poly.mul
+oper negPoly = ring_poly.neg
+oper rowsMat = mat.rows
+oper colsMat = mat.cols
+oper entryMat = mat.entry
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper entry = polynomial.entry
+oper add = polynomial.add
+oper scale = polynomial.scale
+oper identity = polynomial.identity
+
+fact polyMatExtensionality = polynomial.polyMatExtensionality
+fact negationIsTheMinusOneScaling = ring_poly.negationIsTheMinusOneScaling
+fact mulPolyOneRight = ring_poly.mulOneRight
+fact mulPolyZeroRight = ring_poly.mulZeroRight
+fact addPolyZeroLeft = ring_poly.addZeroLeft
+
+// The constant polynomial of a coefficient.
+
+macro constant(a) = monomial(a, ZERO)
+
+// The polynomial x.
+
+const VARIABLE: Poly = monomial(ONE_RING, succ(ZERO))
+
+// What this file proves:
+
+intheory anEmbeddingHasTheShapeOfTheMatrix
+intheory anEmbeddingReadsTheConstantsOfTheEntries
+intheory theCharacteristicMatrixHasTheShapeOfTheMatrix
+intheory theCharacteristicMatrixSubtractsTheEntryFromTheVariableOnTheDiagonal
+intheory theCharacteristicMatrixNegatesTheEntryOffTheDiagonal
+intheory theVariableHasTheCoefficientOneAtTheFirstPower
+
+// The embedding of a matrix has its shape and, at every cell, the constant polynomial of the entry.
+
+oper embed(matrix: Mat) => PolyMat:
+  rows(embed(matrix)) = rowsMat(matrix) and
+    cols(embed(matrix)) = colsMat(matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(embed(matrix))) ->
+       peano.lessThan(j, cols(embed(matrix))) ->
+       peano.lessThan(i, rowsMat(matrix)) ->
+       peano.lessThan(j, colsMat(matrix)) ->
+       entry(embed(matrix), i, j) = constant(entryMat(matrix, i, j))).
+  existence: aConstantMatrixExists,
+  uniqueness: aConstantMatrixIsUnique
+
+lemma aConstantMatrixExists:
+  forall matrix: Mat; exists the_embedding: PolyMat;
+    rows(the_embedding) = rowsMat(matrix) and
+    cols(the_embedding) = colsMat(matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(the_embedding)) ->
+       peano.lessThan(j, cols(the_embedding)) ->
+       peano.lessThan(i, rowsMat(matrix)) ->
+       peano.lessThan(j, colsMat(matrix)) ->
+       entry(the_embedding, i, j) = constant(entryMat(matrix, i, j)))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-schema |
+        forall m, n: Nat;
+          (forall i, j: Nat;
+             peano.lessThan(i, m) ->
+             peano.lessThan(j, n) ->
+             exists a: Poly;
+               (peano.lessThan(i, rowsMat(matrix)) ->
+                peano.lessThan(j, colsMat(matrix)) ->
+                a = constant(entryMat(matrix, i, j))) and
+               (forall a2: Poly;
+                  (peano.lessThan(i, rowsMat(matrix)) ->
+                   peano.lessThan(j, colsMat(matrix)) ->
+                   a2 = constant(entryMat(matrix, i, j))) ->
+                  a = a2)) ->
+          exists the_matrix: PolyMat;
+            rows(the_matrix) = m and
+            cols(the_matrix) = n and
+            (forall i, j: Nat;
+               peano.lessThan(i, rows(the_matrix)) ->
+               peano.lessThan(j, cols(the_matrix)) ->
+               peano.lessThan(i, rowsMat(matrix)) ->
+               peano.lessThan(j, colsMat(matrix)) ->
+               entry(the_matrix, i, j) = constant(entryMat(matrix, i, j)))
+        [using instantiation polynomial.polyMatFromSpec(
+          (fun i, j: Nat, a: Poly =>
+             peano.lessThan(i, rowsMat(matrix)) ->
+             peano.lessThan(j, colsMat(matrix)) ->
+             a = constant(entryMat(matrix, i, j))))]
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-row-below |
+                assume peano.lessThan(i, rowsMat(matrix)) {
+                  @row-below |
+                    peano.lessThan(i, rowsMat(matrix))
+                    [by hypothesis given-row-below]
+                  @given-column-below |
+                    assume peano.lessThan(j, colsMat(matrix)) {
+                      @column-below |
+                        peano.lessThan(j, colsMat(matrix))
+                        [by hypothesis given-column-below]
+                      @both-below |
+                        peano.lessThan(i, rowsMat(matrix)) and peano.lessThan(j, colsMat(matrix))
+                        [by both row-below column-below]
+                      @the-value-is-itself |
+                        constant(entryMat(matrix, i, j)) = constant(entryMat(matrix, i, j))
+                        [by reflexivity]
+                      @the-value-meets-the-specification |
+                        peano.lessThan(i, rowsMat(matrix)) ->
+                        peano.lessThan(j, colsMat(matrix)) ->
+                        constant(entryMat(matrix, i, j)) = constant(entryMat(matrix, i, j))
+                        [using tautology the-value-is-itself]
+                      @generalize-other-value |
+                        fix other_value: Poly {
+                          @given-other-meets-the-specification |
+                            assume (peano.lessThan(i, rowsMat(matrix)) ->
+                               peano.lessThan(j, colsMat(matrix)) ->
+                               other_value = constant(entryMat(matrix, i, j))) {
+                              @other-meets-the-specification |
+                                peano.lessThan(i, rowsMat(matrix)) ->
+                                peano.lessThan(j, colsMat(matrix)) ->
+                                other_value = constant(entryMat(matrix, i, j))
+                                [by hypothesis given-other-meets-the-specification]
+                              @other-is-the-value |
+                                other_value = constant(entryMat(matrix, i, j))
+                                [using tautology other-meets-the-specification row-below
+                                  column-below]
+                              @other-is-the-value-flipped |
+                                constant(entryMat(matrix, i, j)) = other_value
+                                [by symmetry other-is-the-value]
+                            }
+                          @the-specification-implies-the-value-is-the-other |
+                            (peano.lessThan(i, rowsMat(matrix)) ->
+                             peano.lessThan(j, colsMat(matrix)) ->
+                             other_value = constant(entryMat(matrix, i, j))) ->
+                            constant(entryMat(matrix, i, j)) = other_value
+                            [by discharge given-other-meets-the-specification]
+                        }
+                      @discharge-other-value |
+                        forall other_value: Poly;
+                          (peano.lessThan(i, rowsMat(matrix)) ->
+                           peano.lessThan(j, colsMat(matrix)) ->
+                           other_value = constant(entryMat(matrix, i, j))) ->
+                          constant(entryMat(matrix, i, j)) = other_value
+                        [by generalize generalize-other-value]
+                      @the-value-meets-the-specification-uniquely |
+                        (peano.lessThan(i, rowsMat(matrix)) ->
+                         peano.lessThan(j, colsMat(matrix)) ->
+                         constant(entryMat(matrix, i, j)) = constant(entryMat(matrix, i, j))) and
+                        (forall other_value: Poly;
+                           (peano.lessThan(i, rowsMat(matrix)) ->
+                            peano.lessThan(j, colsMat(matrix)) ->
+                            other_value = constant(entryMat(matrix, i, j))) ->
+                           constant(entryMat(matrix, i, j)) = other_value)
+                        [by both the-value-meets-the-specification discharge-other-value]
+                      @conclusion-the-cell-has-one-value |
+                        exists a: Poly;
+                          (peano.lessThan(i, rowsMat(matrix)) ->
+                           peano.lessThan(j, colsMat(matrix)) ->
+                           a = constant(entryMat(matrix, i, j))) and
+                          (forall a2: Poly;
+                             (peano.lessThan(i, rowsMat(matrix)) ->
+                              peano.lessThan(j, colsMat(matrix)) ->
+                              a2 = constant(entryMat(matrix, i, j))) ->
+                             a = a2)
+                        [by witness(constant(entryMat(matrix, i, j)))
+                          the-value-meets-the-specification-uniquely]
+                    }
+                  @column-below-implies-the-cell-has-one-value |
+                    peano.lessThan(j, colsMat(matrix)) ->
+                    exists a: Poly;
+                      (peano.lessThan(i, rowsMat(matrix)) ->
+                       peano.lessThan(j, colsMat(matrix)) ->
+                       a = constant(entryMat(matrix, i, j))) and
+                      (forall a2: Poly;
+                         (peano.lessThan(i, rowsMat(matrix)) ->
+                          peano.lessThan(j, colsMat(matrix)) ->
+                          a2 = constant(entryMat(matrix, i, j))) ->
+                         a = a2)
+                    [by discharge given-column-below]
+                }
+              @row-below-implies-column-below-implies-the-cell-has-one-value |
+                peano.lessThan(i, rowsMat(matrix)) ->
+                peano.lessThan(j, colsMat(matrix)) ->
+                exists a: Poly;
+                  (peano.lessThan(i, rowsMat(matrix)) ->
+                   peano.lessThan(j, colsMat(matrix)) ->
+                   a = constant(entryMat(matrix, i, j))) and
+                  (forall a2: Poly;
+                     (peano.lessThan(i, rowsMat(matrix)) ->
+                      peano.lessThan(j, colsMat(matrix)) ->
+                      a2 = constant(entryMat(matrix, i, j))) ->
+                     a = a2)
+                [by discharge given-row-below]
+            }
+          @discharge-j |
+            forall j: Nat;
+              peano.lessThan(i, rowsMat(matrix)) ->
+              peano.lessThan(j, colsMat(matrix)) ->
+              exists a: Poly;
+                (peano.lessThan(i, rowsMat(matrix)) ->
+                 peano.lessThan(j, colsMat(matrix)) ->
+                 a = constant(entryMat(matrix, i, j))) and
+                (forall a2: Poly;
+                   (peano.lessThan(i, rowsMat(matrix)) ->
+                    peano.lessThan(j, colsMat(matrix)) ->
+                    a2 = constant(entryMat(matrix, i, j))) ->
+                   a = a2)
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          peano.lessThan(i, rowsMat(matrix)) ->
+          peano.lessThan(j, colsMat(matrix)) ->
+          exists a: Poly;
+            (peano.lessThan(i, rowsMat(matrix)) ->
+             peano.lessThan(j, colsMat(matrix)) ->
+             a = constant(entryMat(matrix, i, j))) and
+            (forall a2: Poly;
+               (peano.lessThan(i, rowsMat(matrix)) ->
+                peano.lessThan(j, colsMat(matrix)) ->
+                a2 = constant(entryMat(matrix, i, j))) ->
+               a = a2)
+        [by generalize generalize-i]
+      @conclusion-the-matrix-follows-the-specification |
+        exists the_matrix: PolyMat;
+          rows(the_matrix) = rowsMat(matrix) and
+          cols(the_matrix) = colsMat(matrix) and
+          (forall i, j: Nat;
+             peano.lessThan(i, rows(the_matrix)) ->
+             peano.lessThan(j, cols(the_matrix)) ->
+             peano.lessThan(i, rowsMat(matrix)) ->
+             peano.lessThan(j, colsMat(matrix)) ->
+             entry(the_matrix, i, j) = constant(entryMat(matrix, i, j)))
+        [using specialize the-schema(rowsMat(matrix), colsMat(matrix)) discharge-i]
+    }
+  @conclusion |
+    forall matrix: Mat; exists the_embedding: PolyMat;
+      rows(the_embedding) = rowsMat(matrix) and
+      cols(the_embedding) = colsMat(matrix) and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_embedding)) ->
+         peano.lessThan(j, cols(the_embedding)) ->
+         peano.lessThan(i, rowsMat(matrix)) ->
+         peano.lessThan(j, colsMat(matrix)) ->
+         entry(the_embedding, i, j) = constant(entryMat(matrix, i, j)))
+    [by generalize generalize-matrix]
+qed
+
+lemma aConstantMatrixIsUnique:
+  forall matrix: Mat; forall first_embedding, second_embedding: PolyMat;
+    (rows(first_embedding) = rowsMat(matrix) and
+     cols(first_embedding) = colsMat(matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_embedding)) ->
+        peano.lessThan(j, cols(first_embedding)) ->
+        peano.lessThan(i, rowsMat(matrix)) ->
+        peano.lessThan(j, colsMat(matrix)) ->
+        entry(first_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+    (rows(second_embedding) = rowsMat(matrix) and
+     cols(second_embedding) = colsMat(matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_embedding)) ->
+        peano.lessThan(j, cols(second_embedding)) ->
+        peano.lessThan(i, rowsMat(matrix)) ->
+        peano.lessThan(j, colsMat(matrix)) ->
+        entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+    first_embedding = second_embedding
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-first-embedding |
+        fix first_embedding: PolyMat {
+          @generalize-second-embedding |
+            fix second_embedding: PolyMat {
+              @given-first-embeds |
+                assume (rows(first_embedding) = rowsMat(matrix) and
+                   cols(first_embedding) = colsMat(matrix) and
+                   (forall i, j: Nat;
+                      peano.lessThan(i, rows(first_embedding)) ->
+                      peano.lessThan(j, cols(first_embedding)) ->
+                      peano.lessThan(i, rowsMat(matrix)) ->
+                      peano.lessThan(j, colsMat(matrix)) ->
+                      entry(first_embedding, i, j) = constant(entryMat(matrix, i, j)))) {
+                  @first-embeds |
+                    (rows(first_embedding) = rowsMat(matrix) and
+                     cols(first_embedding) = colsMat(matrix) and
+                     (forall i, j: Nat;
+                        peano.lessThan(i, rows(first_embedding)) ->
+                        peano.lessThan(j, cols(first_embedding)) ->
+                        peano.lessThan(i, rowsMat(matrix)) ->
+                        peano.lessThan(j, colsMat(matrix)) ->
+                        entry(first_embedding, i, j) = constant(entryMat(matrix, i, j))))
+                    [by hypothesis given-first-embeds]
+                  @first-rows |
+                    rows(first_embedding) = rowsMat(matrix)
+                    [using tautology first-embeds]
+                  @first-columns |
+                    cols(first_embedding) = colsMat(matrix)
+                    [using tautology first-embeds]
+                  @first-entries |
+                    forall i, j: Nat;
+                      peano.lessThan(i, rows(first_embedding)) ->
+                      peano.lessThan(j, cols(first_embedding)) ->
+                      peano.lessThan(i, rowsMat(matrix)) ->
+                      peano.lessThan(j, colsMat(matrix)) ->
+                      entry(first_embedding, i, j) = constant(entryMat(matrix, i, j))
+                    [using tautology first-embeds]
+                  @given-second-embeds |
+                    assume (rows(second_embedding) = rowsMat(matrix) and
+                       cols(second_embedding) = colsMat(matrix) and
+                       (forall i, j: Nat;
+                          peano.lessThan(i, rows(second_embedding)) ->
+                          peano.lessThan(j, cols(second_embedding)) ->
+                          peano.lessThan(i, rowsMat(matrix)) ->
+                          peano.lessThan(j, colsMat(matrix)) ->
+                          entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) {
+                      @second-embeds |
+                        (rows(second_embedding) = rowsMat(matrix) and
+                         cols(second_embedding) = colsMat(matrix) and
+                         (forall i, j: Nat;
+                            peano.lessThan(i, rows(second_embedding)) ->
+                            peano.lessThan(j, cols(second_embedding)) ->
+                            peano.lessThan(i, rowsMat(matrix)) ->
+                            peano.lessThan(j, colsMat(matrix)) ->
+                            entry(second_embedding, i, j) = constant(entryMat(matrix, i, j))))
+                        [by hypothesis given-second-embeds]
+                      @second-rows |
+                        rows(second_embedding) = rowsMat(matrix)
+                        [using tautology second-embeds]
+                      @second-columns |
+                        cols(second_embedding) = colsMat(matrix)
+                        [using tautology second-embeds]
+                      @second-entries |
+                        forall i, j: Nat;
+                          peano.lessThan(i, rows(second_embedding)) ->
+                          peano.lessThan(j, cols(second_embedding)) ->
+                          peano.lessThan(i, rowsMat(matrix)) ->
+                          peano.lessThan(j, colsMat(matrix)) ->
+                          entry(second_embedding, i, j) = constant(entryMat(matrix, i, j))
+                        [using tautology second-embeds]
+                      @the-rows-agree |
+                        rows(first_embedding) = rows(second_embedding)
+                        [using chain first-rows second-rows]
+                      @the-columns-agree |
+                        cols(first_embedding) = cols(second_embedding)
+                        [using chain first-columns second-columns]
+                      @generalize-i |
+                        fix i: Nat {
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-the-cell-is-in-the-first |
+                                assume (peano.lessThan(i, rows(first_embedding)) and
+                                   peano.lessThan(j, cols(first_embedding))) {
+                                  @the-cell-is-in-the-first |
+                                    peano.lessThan(i, rows(first_embedding)) and
+                                    peano.lessThan(j, cols(first_embedding))
+                                    [by hypothesis given-the-cell-is-in-the-first]
+                                  @the-row-is-in-the-first |
+                                    peano.lessThan(i, rows(first_embedding))
+                                    [using tautology the-cell-is-in-the-first]
+                                  @the-column-is-in-the-first |
+                                    peano.lessThan(j, cols(first_embedding))
+                                    [using tautology the-cell-is-in-the-first]
+                                  @given-the-cell-is-in-the-second |
+                                    assume (peano.lessThan(i, rows(second_embedding)) and
+                                       peano.lessThan(j, cols(second_embedding))) {
+                                      @the-cell-is-in-the-second |
+                                        peano.lessThan(i, rows(second_embedding)) and
+                                        peano.lessThan(j, cols(second_embedding))
+                                        [by hypothesis given-the-cell-is-in-the-second]
+                                      @the-row-is-in-the-second |
+                                        peano.lessThan(i, rows(second_embedding))
+                                        [using tautology the-cell-is-in-the-second]
+                                      @the-column-is-in-the-second |
+                                        peano.lessThan(j, cols(second_embedding))
+                                        [using tautology the-cell-is-in-the-second]
+                                      @the-row-is-below-the-matrix |
+                                        peano.lessThan(i, rowsMat(matrix))
+                                        [by rewrite first-rows the-row-is-in-the-first]
+                                      @the-column-is-below-the-matrix |
+                                        peano.lessThan(j, colsMat(matrix))
+                                        [by rewrite first-columns the-column-is-in-the-first]
+                                      @the-cell-is-in-the-matrix |
+                                        peano.lessThan(i, rowsMat(matrix)) and
+                                        peano.lessThan(j, colsMat(matrix))
+                                        [by both the-row-is-below-the-matrix
+                                          the-column-is-below-the-matrix]
+                                      @the-first-entry |
+                                        entry(first_embedding, i, j) =
+                                          constant(entryMat(matrix, i, j))
+                                        [using specialize first-entries(i, j)
+                                          the-row-is-in-the-first the-column-is-in-the-first
+                                          the-row-is-below-the-matrix the-column-is-below-the-matrix]
+                                      @the-second-entry |
+                                        entry(second_embedding, i, j) =
+                                          constant(entryMat(matrix, i, j))
+                                        [using specialize second-entries(i, j)
+                                          the-row-is-in-the-second the-column-is-in-the-second
+                                          the-row-is-below-the-matrix the-column-is-below-the-matrix]
+                                      @the-second-entry-flipped |
+                                        constant(entryMat(matrix, i, j)) =
+                                          entry(second_embedding, i, j)
+                                        [by symmetry the-second-entry]
+                                      @conclusion-the-entries-agree |
+                                        entry(first_embedding, i, j) = entry(second_embedding, i, j)
+                                        [using chain the-first-entry the-second-entry-flipped]
+                                    }
+                                  @the-second-cell-implies-the-entries-agree |
+                                    (peano.lessThan(i, rows(second_embedding)) and
+                                     peano.lessThan(j, cols(second_embedding))) ->
+                                    entry(first_embedding, i, j) = entry(second_embedding, i, j)
+                                    [by discharge given-the-cell-is-in-the-second]
+                                }
+                              @the-first-cell-implies-the-second-cell-implies-the-entries-agree |
+                                (peano.lessThan(i, rows(first_embedding)) and
+                                 peano.lessThan(j, cols(first_embedding))) ->
+                                (peano.lessThan(i, rows(second_embedding)) and
+                                 peano.lessThan(j, cols(second_embedding))) ->
+                                entry(first_embedding, i, j) = entry(second_embedding, i, j)
+                                [by discharge given-the-cell-is-in-the-first]
+                            }
+                          @discharge-j |
+                            forall j: Nat;
+                              (peano.lessThan(i, rows(first_embedding)) and
+                               peano.lessThan(j, cols(first_embedding))) ->
+                              (peano.lessThan(i, rows(second_embedding)) and
+                               peano.lessThan(j, cols(second_embedding))) ->
+                              entry(first_embedding, i, j) = entry(second_embedding, i, j)
+                            [by generalize generalize-j]
+                        }
+                      @discharge-i |
+                        forall i, j: Nat;
+                          (peano.lessThan(i, rows(first_embedding)) and
+                           peano.lessThan(j, cols(first_embedding))) ->
+                          (peano.lessThan(i, rows(second_embedding)) and
+                           peano.lessThan(j, cols(second_embedding))) ->
+                          entry(first_embedding, i, j) = entry(second_embedding, i, j)
+                        [by generalize generalize-i]
+                      @conclusion-the-embeddings-agree |
+                        first_embedding = second_embedding
+                        [using specialize polyMatExtensionality(first_embedding, second_embedding)
+                          the-rows-agree the-columns-agree discharge-i]
+                    }
+                  @the-second-embeds-implies-the-embeddings-agree |
+                    (rows(second_embedding) = rowsMat(matrix) and
+                     cols(second_embedding) = colsMat(matrix) and
+                     (forall i, j: Nat;
+                        peano.lessThan(i, rows(second_embedding)) ->
+                        peano.lessThan(j, cols(second_embedding)) ->
+                        peano.lessThan(i, rowsMat(matrix)) ->
+                        peano.lessThan(j, colsMat(matrix)) ->
+                        entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+                    first_embedding = second_embedding
+                    [by discharge given-second-embeds]
+                }
+              @the-first-embeds-implies-the-second-embeds-implies-the-embeddings-agree |
+                (rows(first_embedding) = rowsMat(matrix) and
+                 cols(first_embedding) = colsMat(matrix) and
+                 (forall i, j: Nat;
+                    peano.lessThan(i, rows(first_embedding)) ->
+                    peano.lessThan(j, cols(first_embedding)) ->
+                    peano.lessThan(i, rowsMat(matrix)) ->
+                    peano.lessThan(j, colsMat(matrix)) ->
+                    entry(first_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+                (rows(second_embedding) = rowsMat(matrix) and
+                 cols(second_embedding) = colsMat(matrix) and
+                 (forall i, j: Nat;
+                    peano.lessThan(i, rows(second_embedding)) ->
+                    peano.lessThan(j, cols(second_embedding)) ->
+                    peano.lessThan(i, rowsMat(matrix)) ->
+                    peano.lessThan(j, colsMat(matrix)) ->
+                    entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+                first_embedding = second_embedding
+                [by discharge given-first-embeds]
+            }
+          @discharge-second-embedding |
+            forall second_embedding: PolyMat;
+              (rows(first_embedding) = rowsMat(matrix) and
+               cols(first_embedding) = colsMat(matrix) and
+               (forall i, j: Nat;
+                  peano.lessThan(i, rows(first_embedding)) ->
+                  peano.lessThan(j, cols(first_embedding)) ->
+                  peano.lessThan(i, rowsMat(matrix)) ->
+                  peano.lessThan(j, colsMat(matrix)) ->
+                  entry(first_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+              (rows(second_embedding) = rowsMat(matrix) and
+               cols(second_embedding) = colsMat(matrix) and
+               (forall i, j: Nat;
+                  peano.lessThan(i, rows(second_embedding)) ->
+                  peano.lessThan(j, cols(second_embedding)) ->
+                  peano.lessThan(i, rowsMat(matrix)) ->
+                  peano.lessThan(j, colsMat(matrix)) ->
+                  entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+              first_embedding = second_embedding
+            [by generalize generalize-second-embedding]
+        }
+      @discharge-first-embedding |
+        forall first_embedding, second_embedding: PolyMat;
+          (rows(first_embedding) = rowsMat(matrix) and
+           cols(first_embedding) = colsMat(matrix) and
+           (forall i, j: Nat;
+              peano.lessThan(i, rows(first_embedding)) ->
+              peano.lessThan(j, cols(first_embedding)) ->
+              peano.lessThan(i, rowsMat(matrix)) ->
+              peano.lessThan(j, colsMat(matrix)) ->
+              entry(first_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+          (rows(second_embedding) = rowsMat(matrix) and
+           cols(second_embedding) = colsMat(matrix) and
+           (forall i, j: Nat;
+              peano.lessThan(i, rows(second_embedding)) ->
+              peano.lessThan(j, cols(second_embedding)) ->
+              peano.lessThan(i, rowsMat(matrix)) ->
+              peano.lessThan(j, colsMat(matrix)) ->
+              entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+          first_embedding = second_embedding
+        [by generalize generalize-first-embedding]
+    }
+  @conclusion |
+    forall matrix: Mat; forall first_embedding, second_embedding: PolyMat;
+      (rows(first_embedding) = rowsMat(matrix) and
+       cols(first_embedding) = colsMat(matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_embedding)) ->
+          peano.lessThan(j, cols(first_embedding)) ->
+          peano.lessThan(i, rowsMat(matrix)) ->
+          peano.lessThan(j, colsMat(matrix)) ->
+          entry(first_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+      (rows(second_embedding) = rowsMat(matrix) and
+       cols(second_embedding) = colsMat(matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_embedding)) ->
+          peano.lessThan(j, cols(second_embedding)) ->
+          peano.lessThan(i, rowsMat(matrix)) ->
+          peano.lessThan(j, colsMat(matrix)) ->
+          entry(second_embedding, i, j) = constant(entryMat(matrix, i, j)))) ->
+      first_embedding = second_embedding
+    [by generalize generalize-matrix]
+qed
+
+// The characteristic matrix of a square matrix: x·I minus the embedding of the matrix.
+
+macro variableIdentity(matrix) = scale(VARIABLE, identity(rowsMat(matrix)))
+macro minusEmbedding(matrix) = scale(constant(negRing(ONE_RING)), embed(matrix))
+
+oper characteristicMatrix(matrix: Mat) => PolyMat requires rowsMat(matrix) = colsMat(matrix):
+  characteristicMatrix(matrix) = add(variableIdentity(matrix), minusEmbedding(matrix))
+    when rowsMat(matrix) = colsMat(matrix).
+
+// The embedding has the shape of the matrix: the clause of its definition, read at the matrix.
+theorem anEmbeddingHasTheShapeOfTheMatrix:
+  forall matrix: Mat;
+    rows(embed(matrix)) = rowsMat(matrix) and cols(embed(matrix)) = colsMat(matrix)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-clause |
+        rows(embed(matrix)) = rowsMat(matrix) and
+        cols(embed(matrix)) = colsMat(matrix) and
+        (forall i, j: Nat;
+           peano.lessThan(i, rows(embed(matrix))) ->
+           peano.lessThan(j, cols(embed(matrix))) ->
+           peano.lessThan(i, rowsMat(matrix)) ->
+           peano.lessThan(j, colsMat(matrix)) ->
+           entry(embed(matrix), i, j) = constant(entryMat(matrix, i, j)))
+        [using specialize definition(embed)(matrix)]
+      @conclusion-the-shape |
+        rows(embed(matrix)) = rowsMat(matrix) and cols(embed(matrix)) = colsMat(matrix)
+        [using tautology the-clause]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rows(embed(matrix)) = rowsMat(matrix) and cols(embed(matrix)) = colsMat(matrix)
+    [by generalize generalize-matrix]
+qed
+
+// The embedding reads, at each cell inside both shapes, the constant polynomial of the entry.
+theorem anEmbeddingReadsTheConstantsOfTheEntries:
+  forall matrix: Mat; forall i, j: Nat;
+    peano.lessThan(i, rows(embed(matrix))) ->
+    peano.lessThan(j, cols(embed(matrix))) ->
+    peano.lessThan(i, rowsMat(matrix)) ->
+    peano.lessThan(j, colsMat(matrix)) ->
+    entry(embed(matrix), i, j) = constant(entryMat(matrix, i, j))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-clause |
+        rows(embed(matrix)) = rowsMat(matrix) and
+        cols(embed(matrix)) = colsMat(matrix) and
+        (forall i, j: Nat;
+           peano.lessThan(i, rows(embed(matrix))) ->
+           peano.lessThan(j, cols(embed(matrix))) ->
+           peano.lessThan(i, rowsMat(matrix)) ->
+           peano.lessThan(j, colsMat(matrix)) ->
+           entry(embed(matrix), i, j) = constant(entryMat(matrix, i, j)))
+        [using specialize definition(embed)(matrix)]
+      @conclusion-the-entries |
+        forall i, j: Nat;
+          peano.lessThan(i, rows(embed(matrix))) ->
+          peano.lessThan(j, cols(embed(matrix))) ->
+          peano.lessThan(i, rowsMat(matrix)) ->
+          peano.lessThan(j, colsMat(matrix)) ->
+          entry(embed(matrix), i, j) = constant(entryMat(matrix, i, j))
+        [using tautology the-clause]
+    }
+  @conclusion |
+    forall matrix: Mat; forall i, j: Nat;
+      peano.lessThan(i, rows(embed(matrix))) ->
+      peano.lessThan(j, cols(embed(matrix))) ->
+      peano.lessThan(i, rowsMat(matrix)) ->
+      peano.lessThan(j, colsMat(matrix)) ->
+      entry(embed(matrix), i, j) = constant(entryMat(matrix, i, j))
+    [by generalize generalize-matrix]
+qed
+
+// The characteristic matrix of a square matrix has the shape of the matrix.
+theorem theCharacteristicMatrixHasTheShapeOfTheMatrix:
+  forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    (rows(characteristicMatrix(matrix)) = rowsMat(matrix) and
+     cols(characteristicMatrix(matrix)) = colsMat(matrix))
+proof
+  @the-identity-is-square |
+    forall order: Nat; rows(identity(order)) = order and cols(identity(order)) = order
+    [using model(polynomial.PolyMatIsAMat) mat.anIdentityMatrixIsSquareOfItsOrder]
+  @a-scalar-multiple-keeps-the-shape |
+    forall multiplier: Poly; forall other_matrix: PolyMat;
+      rows(scale(multiplier, other_matrix)) = rows(other_matrix) and
+      cols(scale(multiplier, other_matrix)) = cols(other_matrix)
+    [using model(polynomial.PolyMatIsAMat) mat.aScalarMultipleHasTheShapeOfTheMatrix]
+  @a-sum-has-the-common-shape |
+    forall first_matrix, second_matrix: PolyMat;
+      (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+      (rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+       cols(add(first_matrix, second_matrix)) = cols(first_matrix))
+    [using model(polynomial.PolyMatIsAMat) mat.aSumOfMatricesHasTheCommonShape]
+  @the-definition-clause |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      characteristicMatrix(matrix) = add(variableIdentity(matrix), minusEmbedding(matrix))
+    [by definition characteristicMatrix]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume (rowsMat(matrix) = colsMat(matrix)) {
+          @the-matrix-is-square |
+            rowsMat(matrix) = colsMat(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-identity-shape |
+            rows(identity(rowsMat(matrix))) = rowsMat(matrix) and
+            cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+            [using specialize the-identity-is-square(rowsMat(matrix))]
+          @the-identity-rows |
+            rows(identity(rowsMat(matrix))) = rowsMat(matrix)
+            [using tautology the-identity-shape]
+          @the-identity-columns |
+            cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+            [using tautology the-identity-shape]
+          @the-variable-multiple-shape |
+            rows(variableIdentity(matrix)) = rows(identity(rowsMat(matrix))) and
+            cols(variableIdentity(matrix)) = cols(identity(rowsMat(matrix)))
+            [using specialize a-scalar-multiple-keeps-the-shape(VARIABLE,
+              identity(rowsMat(matrix)))]
+          @the-variable-multiple-rows |
+            rows(variableIdentity(matrix)) = rows(identity(rowsMat(matrix)))
+            [using tautology the-variable-multiple-shape]
+          @the-variable-multiple-columns |
+            cols(variableIdentity(matrix)) = cols(identity(rowsMat(matrix)))
+            [using tautology the-variable-multiple-shape]
+          @the-embedding-shape |
+            rows(embed(matrix)) = rowsMat(matrix) and cols(embed(matrix)) = colsMat(matrix)
+            [using specialize anEmbeddingHasTheShapeOfTheMatrix(matrix)]
+          @the-embedding-rows |
+            rows(embed(matrix)) = rowsMat(matrix)
+            [using tautology the-embedding-shape]
+          @the-embedding-columns |
+            cols(embed(matrix)) = colsMat(matrix)
+            [using tautology the-embedding-shape]
+          @the-embedding-multiple-shape |
+            rows(minusEmbedding(matrix)) = rows(embed(matrix)) and
+            cols(minusEmbedding(matrix)) = cols(embed(matrix))
+            [using specialize a-scalar-multiple-keeps-the-shape(constant(negRing(ONE_RING)),
+              embed(matrix))]
+          @the-embedding-multiple-rows |
+            rows(minusEmbedding(matrix)) = rows(embed(matrix))
+            [using tautology the-embedding-multiple-shape]
+          @the-embedding-multiple-columns |
+            cols(minusEmbedding(matrix)) = cols(embed(matrix))
+            [using tautology the-embedding-multiple-shape]
+          @the-embedding-rows-flipped |
+            rowsMat(matrix) = rows(embed(matrix))
+            [by symmetry the-embedding-rows]
+          @the-embedding-columns-flipped |
+            colsMat(matrix) = cols(embed(matrix))
+            [by symmetry the-embedding-columns]
+          @the-embedding-multiple-rows-flipped |
+            rows(embed(matrix)) = rows(minusEmbedding(matrix))
+            [by symmetry the-embedding-multiple-rows]
+          @the-embedding-multiple-columns-flipped |
+            cols(embed(matrix)) = cols(minusEmbedding(matrix))
+            [by symmetry the-embedding-multiple-columns]
+          @the-rows-agree |
+            rows(variableIdentity(matrix)) = rows(minusEmbedding(matrix))
+            [using chain the-variable-multiple-rows the-identity-rows the-embedding-rows-flipped
+              the-embedding-multiple-rows-flipped]
+          @the-columns-agree |
+            cols(variableIdentity(matrix)) = cols(minusEmbedding(matrix))
+            [using chain the-variable-multiple-columns the-identity-columns the-matrix-is-square
+              the-embedding-columns-flipped the-embedding-multiple-columns-flipped]
+          @the-shapes-agree |
+            rows(variableIdentity(matrix)) = rows(minusEmbedding(matrix)) and
+            cols(variableIdentity(matrix)) = cols(minusEmbedding(matrix))
+            [by both the-rows-agree the-columns-agree]
+          @the-definition-clause-at-matrix |
+            characteristicMatrix(matrix) = add(variableIdentity(matrix), minusEmbedding(matrix))
+            [by apply_at(matrix) the-definition-clause]
+          @a-sum-has-the-common-shape-at-variable-identity-minus-embedding |
+            (rows(variableIdentity(matrix)) = rows(minusEmbedding(matrix)) and
+             cols(variableIdentity(matrix)) = cols(minusEmbedding(matrix))) ->
+            (rows(add(variableIdentity(matrix), minusEmbedding(matrix))) =
+               rows(variableIdentity(matrix)) and
+             cols(add(variableIdentity(matrix), minusEmbedding(matrix))) =
+               cols(variableIdentity(matrix)))
+            [by apply_at(variableIdentity(matrix), minusEmbedding(matrix))
+              a-sum-has-the-common-shape]
+          @the-sum-shape |
+            rows(add(variableIdentity(matrix), minusEmbedding(matrix))) =
+              rows(variableIdentity(matrix)) and
+            cols(add(variableIdentity(matrix), minusEmbedding(matrix))) =
+              cols(variableIdentity(matrix))
+            [by modus_ponens a-sum-has-the-common-shape-at-variable-identity-minus-embedding
+              the-shapes-agree]
+          @the-shape-of-the-characteristic-matrix |
+            rows(characteristicMatrix(matrix)) = rows(variableIdentity(matrix)) and
+            cols(characteristicMatrix(matrix)) = cols(variableIdentity(matrix))
+            [by rewrite the-definition-clause-at-matrix the-sum-shape]
+          @the-characteristic-rows |
+            rows(characteristicMatrix(matrix)) = rows(variableIdentity(matrix))
+            [using tautology the-shape-of-the-characteristic-matrix]
+          @the-characteristic-columns |
+            cols(characteristicMatrix(matrix)) = cols(variableIdentity(matrix))
+            [using tautology the-shape-of-the-characteristic-matrix]
+          @the-characteristic-rows-are-the-identity-rows |
+            rows(characteristicMatrix(matrix)) = rows(identity(rowsMat(matrix)))
+            [by rewrite the-variable-multiple-rows the-characteristic-rows]
+          @the-characteristic-rows-are-the-rows |
+            rows(characteristicMatrix(matrix)) = rowsMat(matrix)
+            [by rewrite the-identity-rows the-characteristic-rows-are-the-identity-rows]
+          @the-characteristic-columns-are-the-identity-columns |
+            cols(characteristicMatrix(matrix)) = cols(identity(rowsMat(matrix)))
+            [by rewrite the-variable-multiple-columns the-characteristic-columns]
+          @the-characteristic-columns-are-the-order |
+            cols(characteristicMatrix(matrix)) = rowsMat(matrix)
+            [by rewrite the-identity-columns the-characteristic-columns-are-the-identity-columns]
+          @the-characteristic-columns-are-the-columns |
+            cols(characteristicMatrix(matrix)) = colsMat(matrix)
+            [by rewrite the-matrix-is-square the-characteristic-columns-are-the-order]
+          @conclusion-the-characteristic-shape |
+            rows(characteristicMatrix(matrix)) = rowsMat(matrix) and
+            cols(characteristicMatrix(matrix)) = colsMat(matrix)
+            [by both the-characteristic-rows-are-the-rows
+              the-characteristic-columns-are-the-columns]
+        }
+      @the-matrix-is-square-implies-the-characteristic-shape |
+        rowsMat(matrix) = colsMat(matrix) ->
+        (rows(characteristicMatrix(matrix)) = rowsMat(matrix) and
+         cols(characteristicMatrix(matrix)) = colsMat(matrix))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      (rows(characteristicMatrix(matrix)) = rowsMat(matrix) and
+       cols(characteristicMatrix(matrix)) = colsMat(matrix))
+    [by generalize generalize-matrix]
+qed
+
+// The two parts of the characteristic matrix of a square matrix have the order of the matrix.
+lemma theCharacteristicPartsHaveTheOrderOfTheMatrix:
+  forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    (rows(variableIdentity(matrix)) = rowsMat(matrix) and
+     cols(variableIdentity(matrix)) = rowsMat(matrix) and
+     rows(minusEmbedding(matrix)) = rowsMat(matrix) and
+     cols(minusEmbedding(matrix)) = rowsMat(matrix))
+proof
+  @the-identity-is-square |
+    forall order: Nat; rows(identity(order)) = order and cols(identity(order)) = order
+    [using model(polynomial.PolyMatIsAMat) mat.anIdentityMatrixIsSquareOfItsOrder]
+  @a-scalar-multiple-keeps-the-shape |
+    forall multiplier: Poly; forall other_matrix: PolyMat;
+      rows(scale(multiplier, other_matrix)) = rows(other_matrix) and
+      cols(scale(multiplier, other_matrix)) = cols(other_matrix)
+    [using model(polynomial.PolyMatIsAMat) mat.aScalarMultipleHasTheShapeOfTheMatrix]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume (rowsMat(matrix) = colsMat(matrix)) {
+          @the-matrix-is-square |
+            rowsMat(matrix) = colsMat(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-identity-shape |
+            rows(identity(rowsMat(matrix))) = rowsMat(matrix) and
+            cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+            [using specialize the-identity-is-square(rowsMat(matrix))]
+          @the-identity-rows |
+            rows(identity(rowsMat(matrix))) = rowsMat(matrix)
+            [using tautology the-identity-shape]
+          @the-identity-columns |
+            cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+            [using tautology the-identity-shape]
+          @the-variable-multiple-shape |
+            rows(variableIdentity(matrix)) = rows(identity(rowsMat(matrix))) and
+            cols(variableIdentity(matrix)) = cols(identity(rowsMat(matrix)))
+            [using specialize a-scalar-multiple-keeps-the-shape(VARIABLE,
+              identity(rowsMat(matrix)))]
+          @the-variable-multiple-rows |
+            rows(variableIdentity(matrix)) = rows(identity(rowsMat(matrix)))
+            [using tautology the-variable-multiple-shape]
+          @the-variable-multiple-columns |
+            cols(variableIdentity(matrix)) = cols(identity(rowsMat(matrix)))
+            [using tautology the-variable-multiple-shape]
+          @the-embedding-shape |
+            rows(embed(matrix)) = rowsMat(matrix) and cols(embed(matrix)) = colsMat(matrix)
+            [using specialize anEmbeddingHasTheShapeOfTheMatrix(matrix)]
+          @the-embedding-rows |
+            rows(embed(matrix)) = rowsMat(matrix)
+            [using tautology the-embedding-shape]
+          @the-embedding-columns |
+            cols(embed(matrix)) = colsMat(matrix)
+            [using tautology the-embedding-shape]
+          @the-embedding-multiple-shape |
+            rows(minusEmbedding(matrix)) = rows(embed(matrix)) and
+            cols(minusEmbedding(matrix)) = cols(embed(matrix))
+            [using specialize a-scalar-multiple-keeps-the-shape(constant(negRing(ONE_RING)),
+              embed(matrix))]
+          @the-embedding-multiple-rows |
+            rows(minusEmbedding(matrix)) = rows(embed(matrix))
+            [using tautology the-embedding-multiple-shape]
+          @the-embedding-multiple-columns |
+            cols(minusEmbedding(matrix)) = cols(embed(matrix))
+            [using tautology the-embedding-multiple-shape]
+          @the-variable-rows-are-the-order |
+            rows(variableIdentity(matrix)) = rowsMat(matrix)
+            [by rewrite the-identity-rows the-variable-multiple-rows]
+          @the-variable-columns-are-the-order |
+            cols(variableIdentity(matrix)) = rowsMat(matrix)
+            [by rewrite the-identity-columns the-variable-multiple-columns]
+          @the-multiple-rows-are-the-order |
+            rows(minusEmbedding(matrix)) = rowsMat(matrix)
+            [by rewrite the-embedding-rows the-embedding-multiple-rows]
+          @the-multiple-columns-are-the-columns |
+            cols(minusEmbedding(matrix)) = colsMat(matrix)
+            [by rewrite the-embedding-columns the-embedding-multiple-columns]
+          @the-multiple-columns-are-the-order |
+            cols(minusEmbedding(matrix)) = rowsMat(matrix)
+            [by rewrite the-matrix-is-square the-multiple-columns-are-the-columns]
+          @the-first-two-parts |
+            rows(variableIdentity(matrix)) = rowsMat(matrix) and
+            cols(variableIdentity(matrix)) = rowsMat(matrix)
+            [by both the-variable-rows-are-the-order the-variable-columns-are-the-order]
+          @the-last-two-parts |
+            rows(minusEmbedding(matrix)) = rowsMat(matrix) and
+            cols(minusEmbedding(matrix)) = rowsMat(matrix)
+            [by both the-multiple-rows-are-the-order the-multiple-columns-are-the-order]
+          @conclusion-the-parts-have-the-order |
+            rows(variableIdentity(matrix)) = rowsMat(matrix) and
+            cols(variableIdentity(matrix)) = rowsMat(matrix) and
+            rows(minusEmbedding(matrix)) = rowsMat(matrix) and
+            cols(minusEmbedding(matrix)) = rowsMat(matrix)
+            [using tautology the-first-two-parts the-last-two-parts]
+        }
+      @the-matrix-is-square-implies-the-parts-have-the-order |
+        rowsMat(matrix) = colsMat(matrix) ->
+        (rows(variableIdentity(matrix)) = rowsMat(matrix) and
+         cols(variableIdentity(matrix)) = rowsMat(matrix) and
+         rows(minusEmbedding(matrix)) = rowsMat(matrix) and
+         cols(minusEmbedding(matrix)) = rowsMat(matrix))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      (rows(variableIdentity(matrix)) = rowsMat(matrix) and
+       cols(variableIdentity(matrix)) = rowsMat(matrix) and
+       rows(minusEmbedding(matrix)) = rowsMat(matrix) and
+       cols(minusEmbedding(matrix)) = rowsMat(matrix))
+    [by generalize generalize-matrix]
+qed
+
+// The entry of the characteristic matrix at a cell is the sum of the variable times the entry of
+// the identity and the negation of the constant polynomial of the entry.
+lemma theCharacteristicEntryIsTheVariableMultipleMinusTheConstant:
+  forall matrix: Mat; forall i, j: Nat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    peano.lessThan(i, rows(characteristicMatrix(matrix))) ->
+    peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+    peano.lessThan(i, rowsMat(matrix)) ->
+    peano.lessThan(j, colsMat(matrix)) ->
+    peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+    peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+    entry(characteristicMatrix(matrix), i, j) =
+      addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+        negPoly(constant(entryMat(matrix, i, j))))
+proof
+  @a-scalar-multiple-multiplies-the-entries |
+    forall multiplier: Poly; forall other_matrix: PolyMat; forall first_row, first_column: Nat;
+      peano.lessThan(first_row, rows(scale(multiplier, other_matrix))) ->
+      peano.lessThan(first_column, cols(scale(multiplier, other_matrix))) ->
+      peano.lessThan(first_row, rows(other_matrix)) ->
+      peano.lessThan(first_column, cols(other_matrix)) ->
+      entry(scale(multiplier, other_matrix), first_row, first_column) =
+        mulPoly(multiplier, entry(other_matrix, first_row, first_column))
+    [using model(polynomial.PolyMatIsAMat) mat.aScalarMultipleMultipliesTheEntries]
+  @a-sum-adds-the-entries |
+    forall first_matrix, second_matrix: PolyMat;
+      (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+      forall first_row, first_column: Nat;
+        peano.lessThan(first_row, rows(add(first_matrix, second_matrix))) ->
+        peano.lessThan(first_column, cols(add(first_matrix, second_matrix))) ->
+        peano.lessThan(first_row, rows(first_matrix)) ->
+        peano.lessThan(first_column, cols(first_matrix)) ->
+        peano.lessThan(first_row, rows(second_matrix)) ->
+        peano.lessThan(first_column, cols(second_matrix)) ->
+        entry(add(first_matrix, second_matrix), first_row, first_column) =
+          addPoly(entry(first_matrix, first_row, first_column),
+            entry(second_matrix, first_row, first_column))
+    [using model(polynomial.PolyMatIsAMat) mat.aSumOfMatricesAddsTheEntries]
+  @the-definition-clause |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      characteristicMatrix(matrix) = add(variableIdentity(matrix), minusEmbedding(matrix))
+    [by definition characteristicMatrix]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-matrix-is-square |
+                assume (rowsMat(matrix) = colsMat(matrix)) {
+                  @the-matrix-is-square |
+                    rowsMat(matrix) = colsMat(matrix)
+                    [by hypothesis given-the-matrix-is-square]
+                  @given-the-row-is-in-the-characteristic-matrix |
+                    assume peano.lessThan(i, rows(characteristicMatrix(matrix))) {
+                      @the-row-is-in-the-characteristic-matrix |
+                        peano.lessThan(i, rows(characteristicMatrix(matrix)))
+                        [by hypothesis given-the-row-is-in-the-characteristic-matrix]
+                      @given-the-column-is-in-the-characteristic-matrix |
+                        assume peano.lessThan(j, cols(characteristicMatrix(matrix))) {
+                          @the-column-is-in-the-characteristic-matrix |
+                            peano.lessThan(j, cols(characteristicMatrix(matrix)))
+                            [by hypothesis given-the-column-is-in-the-characteristic-matrix]
+                          @given-the-row-is-below-the-order |
+                            assume peano.lessThan(i, rowsMat(matrix)) {
+                              @the-row-is-below-the-order |
+                                peano.lessThan(i, rowsMat(matrix))
+                                [by hypothesis given-the-row-is-below-the-order]
+                              @given-the-column-is-below-the-columns |
+                                assume peano.lessThan(j, colsMat(matrix)) {
+                                  @the-column-is-below-the-columns |
+                                    peano.lessThan(j, colsMat(matrix))
+                                    [by hypothesis given-the-column-is-below-the-columns]
+                                  @given-the-row-is-in-the-identity |
+                                    assume peano.lessThan(i, rows(identity(rowsMat(matrix)))) {
+                                      @the-row-is-in-the-identity |
+                                        peano.lessThan(i, rows(identity(rowsMat(matrix))))
+                                        [by hypothesis given-the-row-is-in-the-identity]
+                                      @given-the-column-is-in-the-identity |
+                                        assume peano.lessThan(j, cols(identity(rowsMat(matrix)))) {
+                                          @the-column-is-in-the-identity |
+                                            peano.lessThan(j, cols(identity(rowsMat(matrix))))
+                                            [by hypothesis given-the-column-is-in-the-identity]
+                                          @the-cell-is-in-the-characteristic-matrix |
+                                            peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                                            peano.lessThan(j, cols(characteristicMatrix(matrix)))
+                                            [by both the-row-is-in-the-characteristic-matrix
+                                              the-column-is-in-the-characteristic-matrix]
+                                          @the-cell-is-in-the-identity |
+                                            peano.lessThan(i, rows(identity(rowsMat(matrix)))) and
+                                            peano.lessThan(j, cols(identity(rowsMat(matrix))))
+                                            [by both the-row-is-in-the-identity
+                                              the-column-is-in-the-identity]
+                                          @the-cell-is-in-the-matrix |
+                                            peano.lessThan(i, rowsMat(matrix)) and
+                                            peano.lessThan(j, colsMat(matrix))
+                                            [by both the-row-is-below-the-order
+                                              the-column-is-below-the-columns]
+                                          @the-parts-have-the-order |
+                                            rows(variableIdentity(matrix)) = rowsMat(matrix) and
+                                            cols(variableIdentity(matrix)) = rowsMat(matrix) and
+                                            rows(minusEmbedding(matrix)) = rowsMat(matrix) and
+                                            cols(minusEmbedding(matrix)) = rowsMat(matrix)
+                                            [using specialize theCharacteristicPartsHaveTheOrderOfTheMatrix(
+                                              matrix) the-matrix-is-square]
+                                          @the-variable-rows |
+                                            rows(variableIdentity(matrix)) = rowsMat(matrix)
+                                            [using tautology the-parts-have-the-order]
+                                          @the-variable-columns |
+                                            cols(variableIdentity(matrix)) = rowsMat(matrix)
+                                            [using tautology the-parts-have-the-order]
+                                          @the-multiple-rows |
+                                            rows(minusEmbedding(matrix)) = rowsMat(matrix)
+                                            [using tautology the-parts-have-the-order]
+                                          @the-multiple-columns |
+                                            cols(minusEmbedding(matrix)) = rowsMat(matrix)
+                                            [using tautology the-parts-have-the-order]
+                                          @the-multiple-rows-flipped |
+                                            rowsMat(matrix) = rows(minusEmbedding(matrix))
+                                            [by symmetry the-multiple-rows]
+                                          @the-multiple-columns-flipped |
+                                            rowsMat(matrix) = cols(minusEmbedding(matrix))
+                                            [by symmetry the-multiple-columns]
+                                          @the-rows-agree |
+                                            rows(variableIdentity(matrix)) =
+                                              rows(minusEmbedding(matrix))
+                                            [using chain the-variable-rows the-multiple-rows-flipped]
+                                          @the-columns-agree |
+                                            cols(variableIdentity(matrix)) =
+                                              cols(minusEmbedding(matrix))
+                                            [using chain the-variable-columns
+                                              the-multiple-columns-flipped]
+                                          @the-shapes-agree |
+                                            rows(variableIdentity(matrix)) =
+                                              rows(minusEmbedding(matrix)) and
+                                            cols(variableIdentity(matrix)) =
+                                              cols(minusEmbedding(matrix))
+                                            [by both the-rows-agree the-columns-agree]
+                                          @the-definition-clause-at-matrix |
+                                            characteristicMatrix(matrix) =
+                                              add(variableIdentity(matrix), minusEmbedding(matrix))
+                                            [by apply_at(matrix) the-definition-clause]
+                                          @the-row-is-in-the-sum |
+                                            peano.lessThan(i,
+                                              rows(add(variableIdentity(matrix), minusEmbedding(matrix))))
+                                            [by rewrite the-definition-clause-at-matrix
+                                              the-row-is-in-the-characteristic-matrix]
+                                          @the-column-is-in-the-sum |
+                                            peano.lessThan(j,
+                                              cols(add(variableIdentity(matrix), minusEmbedding(matrix))))
+                                            [by rewrite the-definition-clause-at-matrix
+                                              the-column-is-in-the-characteristic-matrix]
+                                          @the-row-is-in-the-variable-multiple |
+                                            peano.lessThan(i, rows(variableIdentity(matrix)))
+                                            [by rewrite the-variable-rows the-row-is-below-the-order]
+                                          @the-column-is-below-the-order |
+                                            peano.lessThan(j, rowsMat(matrix))
+                                            [by rewrite the-matrix-is-square
+                                              the-column-is-below-the-columns]
+                                          @the-column-is-in-the-variable-multiple |
+                                            peano.lessThan(j, cols(variableIdentity(matrix)))
+                                            [by rewrite the-variable-columns
+                                              the-column-is-below-the-order]
+                                          @the-row-is-in-the-minus-embedding |
+                                            peano.lessThan(i, rows(minusEmbedding(matrix)))
+                                            [by rewrite the-multiple-rows the-row-is-below-the-order]
+                                          @the-column-is-in-the-minus-embedding |
+                                            peano.lessThan(j, cols(minusEmbedding(matrix)))
+                                            [by rewrite the-multiple-columns
+                                              the-column-is-below-the-order]
+                                          @the-cell-is-in-the-sum |
+                                            peano.lessThan(i,
+                                              rows(
+                                                add(variableIdentity(matrix), minusEmbedding(matrix)))) and
+                                            peano.lessThan(j,
+                                              cols(add(variableIdentity(matrix), minusEmbedding(matrix))))
+                                            [by both the-row-is-in-the-sum the-column-is-in-the-sum]
+                                          @the-cell-is-in-the-variable-multiple |
+                                            peano.lessThan(i, rows(variableIdentity(matrix))) and
+                                            peano.lessThan(j, cols(variableIdentity(matrix)))
+                                            [by both the-row-is-in-the-variable-multiple
+                                              the-column-is-in-the-variable-multiple]
+                                          @the-cell-is-in-the-minus-embedding |
+                                            peano.lessThan(i, rows(minusEmbedding(matrix))) and
+                                            peano.lessThan(j, cols(minusEmbedding(matrix)))
+                                            [by both the-row-is-in-the-minus-embedding
+                                              the-column-is-in-the-minus-embedding]
+                                          @a-sum-adds-the-entries-at-variable-identity-minus-embedding |
+                                            (rows(variableIdentity(matrix)) =
+                                               rows(minusEmbedding(matrix)) and
+                                             cols(variableIdentity(matrix)) =
+                                               cols(minusEmbedding(matrix))) ->
+                                            forall first_row, first_column: Nat;
+                                              peano.lessThan(first_row,
+                                                rows(
+                                                  add(variableIdentity(matrix), minusEmbedding(matrix)))) ->
+                                              peano.lessThan(first_column,
+                                                cols(
+                                                  add(variableIdentity(matrix), minusEmbedding(matrix)))) ->
+                                              peano.lessThan(first_row, rows(variableIdentity(matrix))) ->
+                                              peano.lessThan(first_column,
+                                                cols(variableIdentity(matrix))) ->
+                                              peano.lessThan(first_row, rows(minusEmbedding(matrix))) ->
+                                              peano.lessThan(first_column,
+                                                cols(minusEmbedding(matrix))) ->
+                                              entry(add(variableIdentity(matrix), minusEmbedding(matrix)),
+                                                first_row, first_column) =
+                                                addPoly(
+                                                  entry(variableIdentity(matrix), first_row, first_column),
+                                                  entry(minusEmbedding(matrix), first_row, first_column))
+                                            [by apply_at(variableIdentity(matrix),
+                                              minusEmbedding(matrix)) a-sum-adds-the-entries]
+                                          @the-sum-adds-the-entries |
+                                            forall first_row, first_column: Nat;
+                                              peano.lessThan(first_row,
+                                                rows(
+                                                  add(variableIdentity(matrix), minusEmbedding(matrix)))) ->
+                                              peano.lessThan(first_column,
+                                                cols(
+                                                  add(variableIdentity(matrix), minusEmbedding(matrix)))) ->
+                                              peano.lessThan(first_row, rows(variableIdentity(matrix))) ->
+                                              peano.lessThan(first_column,
+                                                cols(variableIdentity(matrix))) ->
+                                              peano.lessThan(first_row, rows(minusEmbedding(matrix))) ->
+                                              peano.lessThan(first_column,
+                                                cols(minusEmbedding(matrix))) ->
+                                              entry(add(variableIdentity(matrix), minusEmbedding(matrix)),
+                                                first_row, first_column) =
+                                                addPoly(
+                                                  entry(variableIdentity(matrix), first_row, first_column),
+                                                  entry(minusEmbedding(matrix), first_row, first_column))
+                                            [by modus_ponens
+                                              a-sum-adds-the-entries-at-variable-identity-minus-embedding
+                                              the-shapes-agree]
+                                          @the-sum-entry |
+                                            entry(add(variableIdentity(matrix), minusEmbedding(matrix)),
+                                              i, j) =
+                                              addPoly(entry(variableIdentity(matrix), i, j),
+                                                entry(minusEmbedding(matrix), i, j))
+                                            [using specialize the-sum-adds-the-entries(i, j)
+                                              the-row-is-in-the-sum the-column-is-in-the-sum
+                                              the-row-is-in-the-variable-multiple
+                                              the-column-is-in-the-variable-multiple
+                                              the-row-is-in-the-minus-embedding
+                                              the-column-is-in-the-minus-embedding]
+                                          @the-characteristic-entry-is-the-sum-entry |
+                                            entry(characteristicMatrix(matrix), i, j) =
+                                              addPoly(entry(variableIdentity(matrix), i, j),
+                                                entry(minusEmbedding(matrix), i, j))
+                                            [by rewrite the-definition-clause-at-matrix the-sum-entry]
+                                          @the-variable-multiple-entry |
+                                            entry(variableIdentity(matrix), i, j) =
+                                              mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j))
+                                            [using specialize a-scalar-multiple-multiplies-the-entries(
+                                              VARIABLE, identity(rowsMat(matrix)), i, j)
+                                              the-row-is-in-the-variable-multiple
+                                              the-column-is-in-the-variable-multiple
+                                              the-row-is-in-the-identity the-column-is-in-the-identity]
+                                          @the-embedding-shape |
+                                            rows(embed(matrix)) = rowsMat(matrix) and
+                                            cols(embed(matrix)) = colsMat(matrix)
+                                            [using specialize anEmbeddingHasTheShapeOfTheMatrix(matrix)]
+                                          @the-embedding-rows |
+                                            rows(embed(matrix)) = rowsMat(matrix)
+                                            [using tautology the-embedding-shape]
+                                          @the-embedding-columns |
+                                            cols(embed(matrix)) = colsMat(matrix)
+                                            [using tautology the-embedding-shape]
+                                          @the-row-is-in-the-embedding |
+                                            peano.lessThan(i, rows(embed(matrix)))
+                                            [by rewrite the-embedding-rows the-row-is-below-the-order]
+                                          @the-column-is-in-the-embedding |
+                                            peano.lessThan(j, cols(embed(matrix)))
+                                            [by rewrite the-embedding-columns
+                                              the-column-is-below-the-columns]
+                                          @the-cell-is-in-the-embedding |
+                                            peano.lessThan(i, rows(embed(matrix))) and
+                                            peano.lessThan(j, cols(embed(matrix)))
+                                            [by both the-row-is-in-the-embedding
+                                              the-column-is-in-the-embedding]
+                                          @the-embedding-entry |
+                                            entry(embed(matrix), i, j) =
+                                              constant(entryMat(matrix, i, j))
+                                            [using specialize anEmbeddingReadsTheConstantsOfTheEntries(
+                                              matrix, i, j) the-row-is-in-the-embedding
+                                              the-column-is-in-the-embedding the-row-is-below-the-order
+                                              the-column-is-below-the-columns]
+                                          @the-multiple-of-the-embedding-entry |
+                                            entry(minusEmbedding(matrix), i, j) =
+                                              mulPoly(constant(negRing(ONE_RING)),
+                                                entry(embed(matrix), i, j))
+                                            [using specialize a-scalar-multiple-multiplies-the-entries(
+                                              constant(negRing(ONE_RING)), embed(matrix), i, j)
+                                              the-row-is-in-the-minus-embedding
+                                              the-column-is-in-the-minus-embedding
+                                              the-row-is-in-the-embedding the-column-is-in-the-embedding]
+                                          @the-minus-embedding-entry |
+                                            entry(minusEmbedding(matrix), i, j) =
+                                              mulPoly(constant(negRing(ONE_RING)),
+                                                constant(entryMat(matrix, i, j)))
+                                            [by rewrite the-embedding-entry
+                                              the-multiple-of-the-embedding-entry]
+                                          @the-negation-is-the-minus-one-scaling |
+                                            negPoly(constant(entryMat(matrix, i, j))) =
+                                              mulPoly(constant(negRing(ONE_RING)),
+                                                constant(entryMat(matrix, i, j)))
+                                            [using specialize negationIsTheMinusOneScaling(
+                                              constant(entryMat(matrix, i, j)))]
+                                          @the-minus-embedding-entry-is-the-negation |
+                                            entry(minusEmbedding(matrix), i, j) =
+                                              negPoly(constant(entryMat(matrix, i, j)))
+                                            [by rewrite the-negation-is-the-minus-one-scaling
+                                              the-minus-embedding-entry]
+                                          @the-characteristic-entry-with-the-variable-multiple |
+                                            entry(characteristicMatrix(matrix), i, j) =
+                                              addPoly(
+                                                mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                                entry(minusEmbedding(matrix), i, j))
+                                            [by rewrite the-variable-multiple-entry
+                                              the-characteristic-entry-is-the-sum-entry]
+                                          @conclusion-the-characteristic-entry |
+                                            entry(characteristicMatrix(matrix), i, j) =
+                                              addPoly(
+                                                mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                                negPoly(constant(entryMat(matrix, i, j))))
+                                            [by rewrite the-minus-embedding-entry-is-the-negation
+                                              the-characteristic-entry-with-the-variable-multiple]
+                                        }
+                                      @the-column-is-in-the-identity-implies-the-characteristic-entry |
+                                        peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                                        entry(characteristicMatrix(matrix), i, j) =
+                                          addPoly(
+                                            mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                            negPoly(constant(entryMat(matrix, i, j))))
+                                        [by discharge given-the-column-is-in-the-identity]
+                                    }
+                                  @the-row-is-in-the-identity-implies-the-column-is-in-the-identity-implies-the-characteristic-entry |
+                                    peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                                    (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                                     entry(characteristicMatrix(matrix), i, j) =
+                                       addPoly(
+                                         mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                         negPoly(constant(entryMat(matrix, i, j)))))
+                                    [by discharge given-the-row-is-in-the-identity]
+                                }
+                              @the-column-is-below-the-columns-implies-the-rest |
+                                peano.lessThan(j, colsMat(matrix)) ->
+                                (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                                 (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                                  entry(characteristicMatrix(matrix), i, j) =
+                                    addPoly(
+                                      mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                      negPoly(constant(entryMat(matrix, i, j))))))
+                                [by discharge given-the-column-is-below-the-columns]
+                            }
+                          @the-row-is-below-the-order-implies-the-rest |
+                            peano.lessThan(i, rowsMat(matrix)) ->
+                            (peano.lessThan(j, colsMat(matrix)) ->
+                             (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                              (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                               entry(characteristicMatrix(matrix), i, j) =
+                                 addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                   negPoly(constant(entryMat(matrix, i, j)))))))
+                            [by discharge given-the-row-is-below-the-order]
+                        }
+                      @the-column-is-in-the-characteristic-matrix-implies-the-rest |
+                        peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+                        (peano.lessThan(i, rowsMat(matrix)) ->
+                         (peano.lessThan(j, colsMat(matrix)) ->
+                          (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                           (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                            entry(characteristicMatrix(matrix), i, j) =
+                              addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                                negPoly(constant(entryMat(matrix, i, j))))))))
+                        [by discharge given-the-column-is-in-the-characteristic-matrix]
+                    }
+                  @the-row-is-in-the-characteristic-matrix-implies-the-rest |
+                    peano.lessThan(i, rows(characteristicMatrix(matrix))) ->
+                    (peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+                     (peano.lessThan(i, rowsMat(matrix)) ->
+                      (peano.lessThan(j, colsMat(matrix)) ->
+                       (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                        (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                         entry(characteristicMatrix(matrix), i, j) =
+                           addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                             negPoly(constant(entryMat(matrix, i, j)))))))))
+                    [by discharge given-the-row-is-in-the-characteristic-matrix]
+                }
+              @the-matrix-is-square-implies-the-characteristic-entry |
+                (rowsMat(matrix) = colsMat(matrix)) ->
+                (peano.lessThan(i, rows(characteristicMatrix(matrix))) ->
+                 (peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+                  (peano.lessThan(i, rowsMat(matrix)) ->
+                   (peano.lessThan(j, colsMat(matrix)) ->
+                    (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                     (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                      entry(characteristicMatrix(matrix), i, j) =
+                        addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                          negPoly(constant(entryMat(matrix, i, j))))))))))
+                [by discharge given-the-matrix-is-square]
+            }
+          @discharge-j |
+            forall j: Nat;
+              (rowsMat(matrix) = colsMat(matrix)) ->
+              (peano.lessThan(i, rows(characteristicMatrix(matrix))) ->
+               (peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+                (peano.lessThan(i, rowsMat(matrix)) ->
+                 (peano.lessThan(j, colsMat(matrix)) ->
+                  (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+                   (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                        negPoly(constant(entryMat(matrix, i, j))))))))))
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          (rowsMat(matrix) = colsMat(matrix)) ->
+          (peano.lessThan(i, rows(characteristicMatrix(matrix))) ->
+           (peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+            (peano.lessThan(i, rowsMat(matrix)) ->
+             (peano.lessThan(j, colsMat(matrix)) ->
+              (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+               (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+                entry(characteristicMatrix(matrix), i, j) =
+                  addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                    negPoly(constant(entryMat(matrix, i, j))))))))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: Mat; forall i, j: Nat;
+      (rowsMat(matrix) = colsMat(matrix)) ->
+      (peano.lessThan(i, rows(characteristicMatrix(matrix))) ->
+       (peano.lessThan(j, cols(characteristicMatrix(matrix))) ->
+        (peano.lessThan(i, rowsMat(matrix)) ->
+         (peano.lessThan(j, colsMat(matrix)) ->
+          (peano.lessThan(i, rows(identity(rowsMat(matrix)))) ->
+           (peano.lessThan(j, cols(identity(rowsMat(matrix)))) ->
+            entry(characteristicMatrix(matrix), i, j) =
+              addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                negPoly(constant(entryMat(matrix, i, j))))))))))
+    [by generalize generalize-matrix]
+qed
+
+// On the diagonal, the characteristic matrix reads the variable minus the entry.
+theorem theCharacteristicMatrixSubtractsTheEntryFromTheVariableOnTheDiagonal:
+  forall matrix: Mat; forall i, j: Nat;
+    (rowsMat(matrix) = colsMat(matrix) and
+     peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+     peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+     peano.lessThan(i, rowsMat(matrix)) and
+     peano.lessThan(j, colsMat(matrix)) and
+     i = j) ->
+    entry(characteristicMatrix(matrix), i, j) =
+      addPoly(VARIABLE, negPoly(constant(entryMat(matrix, i, j))))
+proof
+  @the-identity-is-square |
+    forall order: Nat; rows(identity(order)) = order and cols(identity(order)) = order
+    [using model(polynomial.PolyMatIsAMat) mat.anIdentityMatrixIsSquareOfItsOrder]
+  @the-identity-entries |
+    forall order: Nat; forall first_row, first_column: Nat;
+      peano.lessThan(first_row, rows(identity(order))) ->
+      peano.lessThan(first_column, cols(identity(order))) ->
+      first_row = first_column ->
+      entry(identity(order), first_row, first_column) = ONE_POLY
+    [using model(polynomial.PolyMatIsAMat) mat.theDiagonalEntriesOfTheIdentityAreOne]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-hypotheses |
+                assume (rowsMat(matrix) = colsMat(matrix) and
+                   peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                   peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+                   peano.lessThan(i, rowsMat(matrix)) and
+                   peano.lessThan(j, colsMat(matrix)) and
+                   i = j) {
+                  @the-hypotheses |
+                    (rowsMat(matrix) = colsMat(matrix) and
+                     peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                     peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+                     peano.lessThan(i, rowsMat(matrix)) and
+                     peano.lessThan(j, colsMat(matrix)) and
+                     i = j)
+                    [by hypothesis given-the-hypotheses]
+                  @the-matrix-is-square |
+                    rowsMat(matrix) = colsMat(matrix)
+                    [using tautology the-hypotheses]
+                  @the-row-is-in-the-characteristic-matrix |
+                    peano.lessThan(i, rows(characteristicMatrix(matrix)))
+                    [using tautology the-hypotheses]
+                  @the-column-is-in-the-characteristic-matrix |
+                    peano.lessThan(j, cols(characteristicMatrix(matrix)))
+                    [using tautology the-hypotheses]
+                  @the-row-is-below-the-order |
+                    peano.lessThan(i, rowsMat(matrix))
+                    [using tautology the-hypotheses]
+                  @the-column-is-below-the-columns |
+                    peano.lessThan(j, colsMat(matrix))
+                    [using tautology the-hypotheses]
+                  @the-cell-hypothesis |
+                    i = j
+                    [using tautology the-hypotheses]
+                  @the-identity-shape |
+                    rows(identity(rowsMat(matrix))) = rowsMat(matrix) and
+                    cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+                    [using specialize the-identity-is-square(rowsMat(matrix))]
+                  @the-identity-rows |
+                    rows(identity(rowsMat(matrix))) = rowsMat(matrix)
+                    [using tautology the-identity-shape]
+                  @the-identity-columns |
+                    cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+                    [using tautology the-identity-shape]
+                  @the-column-is-below-the-order |
+                    peano.lessThan(j, rowsMat(matrix))
+                    [by rewrite the-matrix-is-square the-column-is-below-the-columns]
+                  @the-row-is-in-the-identity |
+                    peano.lessThan(i, rows(identity(rowsMat(matrix))))
+                    [by rewrite the-identity-rows the-row-is-below-the-order]
+                  @the-column-is-in-the-identity |
+                    peano.lessThan(j, cols(identity(rowsMat(matrix))))
+                    [by rewrite the-identity-columns the-column-is-below-the-order]
+                  @the-cell-is-in-the-characteristic-matrix |
+                    peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                    peano.lessThan(j, cols(characteristicMatrix(matrix)))
+                    [by both the-row-is-in-the-characteristic-matrix
+                      the-column-is-in-the-characteristic-matrix]
+                  @the-cell-is-in-the-identity |
+                    peano.lessThan(i, rows(identity(rowsMat(matrix)))) and
+                    peano.lessThan(j, cols(identity(rowsMat(matrix))))
+                    [by both the-row-is-in-the-identity the-column-is-in-the-identity]
+                  @the-cell-is-in-the-matrix |
+                    peano.lessThan(i, rowsMat(matrix)) and peano.lessThan(j, colsMat(matrix))
+                    [by both the-row-is-below-the-order the-column-is-below-the-columns]
+                  @the-entry-is-the-sum |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                        negPoly(constant(entryMat(matrix, i, j))))
+                    [using specialize theCharacteristicEntryIsTheVariableMultipleMinusTheConstant(
+                      matrix, i, j) the-matrix-is-square the-row-is-in-the-characteristic-matrix
+                      the-column-is-in-the-characteristic-matrix the-row-is-below-the-order
+                      the-column-is-below-the-columns the-row-is-in-the-identity
+                      the-column-is-in-the-identity]
+                  @the-identity-entry |
+                    entry(identity(rowsMat(matrix)), i, j) = ONE_POLY
+                    [using specialize the-identity-entries(rowsMat(matrix), i, j)
+                      the-row-is-in-the-identity the-column-is-in-the-identity the-cell-hypothesis]
+                  @the-multiple-by-one |
+                    mulPoly(VARIABLE, ONE_POLY) = VARIABLE
+                    [using specialize mulPolyOneRight(VARIABLE)]
+                  @the-variable-multiple |
+                    mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)) = VARIABLE
+                    [by rewrite the-identity-entry the-multiple-by-one]
+                  @conclusion-the-diagonal-entry |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(VARIABLE, negPoly(constant(entryMat(matrix, i, j))))
+                    [by rewrite the-variable-multiple the-entry-is-the-sum]
+                }
+              @the-hypotheses-implies-the-entry |
+                (rowsMat(matrix) = colsMat(matrix) and
+                 peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                 peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+                 peano.lessThan(i, rowsMat(matrix)) and
+                 peano.lessThan(j, colsMat(matrix)) and
+                 i = j) ->
+                entry(characteristicMatrix(matrix), i, j) =
+                  addPoly(VARIABLE, negPoly(constant(entryMat(matrix, i, j))))
+                [by discharge given-the-hypotheses]
+            }
+          @discharge-j |
+            forall j: Nat;
+              (rowsMat(matrix) = colsMat(matrix) and
+               peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+               peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+               peano.lessThan(i, rowsMat(matrix)) and
+               peano.lessThan(j, colsMat(matrix)) and
+               i = j) ->
+              entry(characteristicMatrix(matrix), i, j) =
+                addPoly(VARIABLE, negPoly(constant(entryMat(matrix, i, j))))
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          (rowsMat(matrix) = colsMat(matrix) and
+           peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+           peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+           peano.lessThan(i, rowsMat(matrix)) and
+           peano.lessThan(j, colsMat(matrix)) and
+           i = j) ->
+          entry(characteristicMatrix(matrix), i, j) =
+            addPoly(VARIABLE, negPoly(constant(entryMat(matrix, i, j))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: Mat; forall i, j: Nat;
+      (rowsMat(matrix) = colsMat(matrix) and
+       peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+       peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+       peano.lessThan(i, rowsMat(matrix)) and
+       peano.lessThan(j, colsMat(matrix)) and
+       i = j) ->
+      entry(characteristicMatrix(matrix), i, j) =
+        addPoly(VARIABLE, negPoly(constant(entryMat(matrix, i, j))))
+    [by generalize generalize-matrix]
+qed
+
+// Off the diagonal, the characteristic matrix reads the negation of the entry.
+theorem theCharacteristicMatrixNegatesTheEntryOffTheDiagonal:
+  forall matrix: Mat; forall i, j: Nat;
+    (rowsMat(matrix) = colsMat(matrix) and
+     peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+     peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+     peano.lessThan(i, rowsMat(matrix)) and
+     peano.lessThan(j, colsMat(matrix)) and
+     i != j) ->
+    entry(characteristicMatrix(matrix), i, j) = negPoly(constant(entryMat(matrix, i, j)))
+proof
+  @the-identity-is-square |
+    forall order: Nat; rows(identity(order)) = order and cols(identity(order)) = order
+    [using model(polynomial.PolyMatIsAMat) mat.anIdentityMatrixIsSquareOfItsOrder]
+  @the-identity-entries |
+    forall order: Nat; forall first_row, first_column: Nat;
+      peano.lessThan(first_row, rows(identity(order))) ->
+      peano.lessThan(first_column, cols(identity(order))) ->
+      first_row != first_column ->
+      entry(identity(order), first_row, first_column) = ZERO_POLY
+    [using model(polynomial.PolyMatIsAMat) mat.theOffDiagonalEntriesOfTheIdentityAreZero]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-hypotheses |
+                assume (rowsMat(matrix) = colsMat(matrix) and
+                   peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                   peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+                   peano.lessThan(i, rowsMat(matrix)) and
+                   peano.lessThan(j, colsMat(matrix)) and
+                   i != j) {
+                  @the-hypotheses |
+                    (rowsMat(matrix) = colsMat(matrix) and
+                     peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                     peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+                     peano.lessThan(i, rowsMat(matrix)) and
+                     peano.lessThan(j, colsMat(matrix)) and
+                     i != j)
+                    [by hypothesis given-the-hypotheses]
+                  @the-matrix-is-square |
+                    rowsMat(matrix) = colsMat(matrix)
+                    [using tautology the-hypotheses]
+                  @the-row-is-in-the-characteristic-matrix |
+                    peano.lessThan(i, rows(characteristicMatrix(matrix)))
+                    [using tautology the-hypotheses]
+                  @the-column-is-in-the-characteristic-matrix |
+                    peano.lessThan(j, cols(characteristicMatrix(matrix)))
+                    [using tautology the-hypotheses]
+                  @the-row-is-below-the-order |
+                    peano.lessThan(i, rowsMat(matrix))
+                    [using tautology the-hypotheses]
+                  @the-column-is-below-the-columns |
+                    peano.lessThan(j, colsMat(matrix))
+                    [using tautology the-hypotheses]
+                  @the-cell-hypothesis |
+                    i != j
+                    [using tautology the-hypotheses]
+                  @the-identity-shape |
+                    rows(identity(rowsMat(matrix))) = rowsMat(matrix) and
+                    cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+                    [using specialize the-identity-is-square(rowsMat(matrix))]
+                  @the-identity-rows |
+                    rows(identity(rowsMat(matrix))) = rowsMat(matrix)
+                    [using tautology the-identity-shape]
+                  @the-identity-columns |
+                    cols(identity(rowsMat(matrix))) = rowsMat(matrix)
+                    [using tautology the-identity-shape]
+                  @the-column-is-below-the-order |
+                    peano.lessThan(j, rowsMat(matrix))
+                    [by rewrite the-matrix-is-square the-column-is-below-the-columns]
+                  @the-row-is-in-the-identity |
+                    peano.lessThan(i, rows(identity(rowsMat(matrix))))
+                    [by rewrite the-identity-rows the-row-is-below-the-order]
+                  @the-column-is-in-the-identity |
+                    peano.lessThan(j, cols(identity(rowsMat(matrix))))
+                    [by rewrite the-identity-columns the-column-is-below-the-order]
+                  @the-cell-is-in-the-characteristic-matrix |
+                    peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                    peano.lessThan(j, cols(characteristicMatrix(matrix)))
+                    [by both the-row-is-in-the-characteristic-matrix
+                      the-column-is-in-the-characteristic-matrix]
+                  @the-cell-is-in-the-identity |
+                    peano.lessThan(i, rows(identity(rowsMat(matrix)))) and
+                    peano.lessThan(j, cols(identity(rowsMat(matrix))))
+                    [by both the-row-is-in-the-identity the-column-is-in-the-identity]
+                  @the-cell-is-in-the-matrix |
+                    peano.lessThan(i, rowsMat(matrix)) and peano.lessThan(j, colsMat(matrix))
+                    [by both the-row-is-below-the-order the-column-is-below-the-columns]
+                  @the-entry-is-the-sum |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)),
+                        negPoly(constant(entryMat(matrix, i, j))))
+                    [using specialize theCharacteristicEntryIsTheVariableMultipleMinusTheConstant(
+                      matrix, i, j) the-matrix-is-square the-row-is-in-the-characteristic-matrix
+                      the-column-is-in-the-characteristic-matrix the-row-is-below-the-order
+                      the-column-is-below-the-columns the-row-is-in-the-identity
+                      the-column-is-in-the-identity]
+                  @the-identity-entry |
+                    entry(identity(rowsMat(matrix)), i, j) = ZERO_POLY
+                    [using specialize the-identity-entries(rowsMat(matrix), i, j)
+                      the-row-is-in-the-identity the-column-is-in-the-identity the-cell-hypothesis]
+                  @the-multiple-by-zero |
+                    mulPoly(VARIABLE, ZERO_POLY) = ZERO_POLY
+                    [using specialize mulPolyZeroRight(VARIABLE)]
+                  @the-variable-multiple |
+                    mulPoly(VARIABLE, entry(identity(rowsMat(matrix)), i, j)) = ZERO_POLY
+                    [by rewrite the-identity-entry the-multiple-by-zero]
+                  @the-entry-is-the-sum-with-zero |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(ZERO_POLY, negPoly(constant(entryMat(matrix, i, j))))
+                    [by rewrite the-variable-multiple the-entry-is-the-sum]
+                  @the-zero-sum |
+                    addPoly(ZERO_POLY, negPoly(constant(entryMat(matrix, i, j)))) =
+                      negPoly(constant(entryMat(matrix, i, j)))
+                    [using specialize addPolyZeroLeft(negPoly(constant(entryMat(matrix, i, j))))]
+                  @conclusion-the-off-diagonal-entry |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      negPoly(constant(entryMat(matrix, i, j)))
+                    [by rewrite the-zero-sum the-entry-is-the-sum-with-zero]
+                }
+              @the-hypotheses-implies-the-entry |
+                (rowsMat(matrix) = colsMat(matrix) and
+                 peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+                 peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+                 peano.lessThan(i, rowsMat(matrix)) and
+                 peano.lessThan(j, colsMat(matrix)) and
+                 i != j) ->
+                entry(characteristicMatrix(matrix), i, j) =
+                  negPoly(constant(entryMat(matrix, i, j)))
+                [by discharge given-the-hypotheses]
+            }
+          @discharge-j |
+            forall j: Nat;
+              (rowsMat(matrix) = colsMat(matrix) and
+               peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+               peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+               peano.lessThan(i, rowsMat(matrix)) and
+               peano.lessThan(j, colsMat(matrix)) and
+               i != j) ->
+              entry(characteristicMatrix(matrix), i, j) = negPoly(constant(entryMat(matrix, i, j)))
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          (rowsMat(matrix) = colsMat(matrix) and
+           peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+           peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+           peano.lessThan(i, rowsMat(matrix)) and
+           peano.lessThan(j, colsMat(matrix)) and
+           i != j) ->
+          entry(characteristicMatrix(matrix), i, j) = negPoly(constant(entryMat(matrix, i, j)))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: Mat; forall i, j: Nat;
+      (rowsMat(matrix) = colsMat(matrix) and
+       peano.lessThan(i, rows(characteristicMatrix(matrix))) and
+       peano.lessThan(j, cols(characteristicMatrix(matrix))) and
+       peano.lessThan(i, rowsMat(matrix)) and
+       peano.lessThan(j, colsMat(matrix)) and
+       i != j) ->
+      entry(characteristicMatrix(matrix), i, j) = negPoly(constant(entryMat(matrix, i, j)))
+    [by generalize generalize-matrix]
+qed
+
+theorem theVariableHasTheCoefficientOneAtTheFirstPower: coeff(VARIABLE, succ(ZERO)) = ONE_RING
+proof
+  @the-variable |
+    VARIABLE = monomial(ONE_RING, succ(ZERO))
+    [by definition VARIABLE]
+  @the-monomial-reads-its-coefficient |
+    forall a: Ring; forall k: Nat; coeff(monomial(a, k), k) = a
+    [using theory(ring_poly) definition(0) monomial]
+  @the-coefficient-at-the-first-power |
+    coeff(monomial(ONE_RING, succ(ZERO)), succ(ZERO)) = ONE_RING
+    [using specialize the-monomial-reads-its-coefficient(ONE_RING, succ(ZERO))]
+  @conclusion |
+    coeff(VARIABLE, succ(ZERO)) = ONE_RING
+    [by rewrite the-variable the-coefficient-at-the-first-power]
+qed

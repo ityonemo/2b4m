@@ -34,8 +34,14 @@ theory ring <<< "std/ring.b4m"
 theory commutative <<< "std/ring/commutative.b4m"
 theory ring_power <<< "std/ring/power.b4m"
 theory peano <<< "std/peano.b4m"
-theory monomial <<< "std/ring/polynomial/monomial.b4m"
+theory polynomial_monomial <<< "std/ring/polynomial/monomial.b4m"
 theory leading <<< "std/ring/polynomial/leading.b4m"
+theory set <<< "std/set.b4m"
+theory element <<< "std/element.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory set_monoid <<< "std/set/monoid.b4m" // the models of the families key on its names
+theory monoid <<< "std/monoid.b4m" // the models of the families key on its names
+theory monoid_commutative <<< "std/monoid/commutative.b4m" // the models of the families key on its names
 
 // -- the coefficient ring R ---------------------------------------------------------------
 
@@ -196,6 +202,7 @@ oper mul(p: Poly, q: Poly) => Poly:
 // (`requires n != ZERO_NAT`), and the arm's own condition discharges it.
 
 oper power = ring_power.power
+oper monomial = polynomial_monomial.monomial
 
 fact powerZero = ring_power.powerZero
 fact powerSucc = ring_power.powerSucc
@@ -209,8 +216,68 @@ oper evalUpTo(p: Poly, a: Ring, k: Nat) => Ring:
     when k != ZERO_NAT.
   termination(peano): _, {evalUpToIsGrounded, evalUpToGrounded}
 
+// -- families of polynomials and their finite sums ----------------------------------------
+//
+// A `PolyFamily` is a polynomial at each element of the universe, read by `valueAt`;
+// `polyFamilyExtensionality` makes a family determined by its values, and `polyFamilyFromSpec` realizes a family from a specification that gives each element one
+// polynomial, and `polyFamilyFromSpecOnDomain` one prescribed on a domain, as a consequence. `listingSum` adds the
+// first `n` values along a listing, `setSum(A, f)` is the sum of `f` over a finite set `A`
+// through listings, and `listingProduct` and `setProduct` are their products. The family with
+// its sums and with its products are models of the monoid theory (`PolyFamilyHasListingSums`,
+// `PolyFamilyHasListingProducts`), so the finite-sum theory of `std/set/monoid.b4m` holds for
+// them.
+
+sort Set = set.Set
+sort Element = element.Element
+sort Fn = homogeneous.Fn
+
+oper apply = homogeneous.apply
+oper numeralNat = set.numeral
+
+pred isListing = set_monoid.isListing
+pred isFinite = set.isFinite
+
+fact aDescentByOneIsGroundedNat = peano.aDescentByOneIsGrounded
+
+sort PolyFamily
+
+oper valueAt(f: PolyFamily, x: Element) => Poly
+
+// Two families whose values agree at every element are equal.
+axiom polyFamilyExtensionality:
+  forall first_family, second_family: PolyFamily;
+    (forall x: Element; valueAt(first_family, x) = valueAt(second_family, x)) ->
+    first_family = second_family
+
+// A specification that gives each element exactly one polynomial is followed by a family.
+axiom polyFamilyFromSpec(spec(Element, Poly)):
+  (forall x: Element; exists value: Poly;
+     spec(x, value) and (forall value2: Poly; spec(x, value2) -> value = value2)) ->
+  (exists f: PolyFamily; forall x: Element; spec(x, valueAt(f, x)))
+
+// `listingSum(n, f, h)` adds the first `n` values of `f` along the listing `h`.
+
+oper listingSum(n: Nat, f: PolyFamily, h: Fn) => Poly:
+  listingSum(ZERO_NAT, f, h) = ZERO;
+  listingSum(n, f, h) =
+      add(listingSum(prevNat(n), f, h), valueAt(f, apply(h, numeralNat(prevNat(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: PolyFamily) => Poly requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: aPolyFamilySumExistsWhereTheSetIsFinite,
+  uniqueness: aPolyFamilySetHasAtMostOneSum
+
 // What this file proves:
 
+intheory polyFamilyFromSpecOnDomain
 intheory addIsCommutative
 intheory addIsAssociative
 intheory addZeroLeft
@@ -9022,10 +9089,12 @@ qed
 
 // -- monomials (std/ring/polynomial/monomial.b4m) ------------------------------
 
-fact aMonomialRunAtItsIndexIsOneTerm = monomial.aMonomialRunAtItsIndexIsOneTerm
-fact aMonomialShiftsEveryCoefficient = monomial.aMonomialShiftsEveryCoefficient
-fact aNonzeroMonomialHasItsIndexAsDegree = monomial.aNonzeroMonomialHasItsIndexAsDegree
-fact aNonzeroMonomialIsNonzero = monomial.aNonzeroMonomialIsNonzero
+fact aMonomialRunAtItsIndexIsOneTerm = polynomial_monomial.aMonomialRunAtItsIndexIsOneTerm
+fact aMonomialShiftsEveryCoefficient = polynomial_monomial.aMonomialShiftsEveryCoefficient
+fact aNonzeroMonomialHasItsIndexAsDegree = polynomial_monomial.aNonzeroMonomialHasItsIndexAsDegree
+fact aNonzeroMonomialIsNonzero = polynomial_monomial.aNonzeroMonomialIsNonzero
+fact theProductOfConstantMonomialsIsTheMonomialOfTheProduct = polynomial_monomial.theProductOfConstantMonomialsIsTheMonomialOfTheProduct
+fact negationIsTheMinusOneScaling = polynomial_monomial.negationIsTheMinusOneScaling
 
 // -- leading terms of a product (std/ring/polynomial/leading.b4m) --------------
 
@@ -9172,4 +9241,408 @@ proof
   @conclusion |
     forall p: Poly; mul(p, ONE) = p
     [by generalize generalize-p]
+qed
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: PolyFamily; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumGrounded(n)
+    [using instantiation aDescentByOneIsGroundedNat((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: PolyFamily {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: PolyFamily; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: PolyFamily; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma aPolyFamilySumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: PolyFamily;
+    isFinite(A) -> isFinite(A) -> exists sum_value: Poly; hasSetSum(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: PolyFamily;
+      isFinite(A) -> isFinite(A) -> exists sum_value: Poly; hasSetSum(A, f, sum_value)
+    [using model(PolyFamilyHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aPolyFamilySetHasAtMostOneSum:
+  forall A: Set; forall f: PolyFamily; forall first_value: Poly; forall second_value: Poly;
+    hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: PolyFamily; forall first_value: Poly; forall second_value: Poly;
+      hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+    [using model(PolyFamilyHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model PolyFamilyHasListingSums {
+  monoid.Monoid: Poly
+  monoid.E: ZERO
+  monoid.op: add
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  monoid_commutative.opIsCommutative <- addIsCommutative
+  set_monoid.Family: PolyFamily
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- polyFamilyFromSpec
+}
+
+// `listingProduct(n, f, h)` multiplies the first `n` values of `f` along the listing `h`.
+
+oper listingProduct(n: Nat, f: PolyFamily, h: Fn) => Poly:
+  listingProduct(ZERO_NAT, f, h) = ONE;
+  listingProduct(n, f, h) =
+      mul(listingProduct(prevNat(n), f, h), valueAt(f, apply(h, numeralNat(prevNat(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingProductIsGrounded, listingProductGrounded}
+
+macro hasSetProduct(A, f, product_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingProduct(length, f, listing) = product_value
+
+// `setProduct(A, f)` is the product of `f` over the finite set `A`.
+
+oper setProduct(A: Set, f: PolyFamily) => Poly requires isFinite(A):
+  hasSetProduct(A, f, setProduct(A, f)) when isFinite(A).
+  existence: aPolyFamilyProductExistsWhereTheSetIsFinite,
+  uniqueness: aPolyFamilySetHasAtMostOneProduct
+
+lemma listingProductIsGrounded:
+  forall n: Nat; forall f: PolyFamily; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingProductGrounded(n) iff (listingProductGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition listingProductGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingProductGrounded(n)
+    [using instantiation aDescentByOneIsGroundedNat((fun n: Nat => listingProductGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: PolyFamily {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingProductGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: PolyFamily; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: PolyFamily; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma aPolyFamilyProductExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: PolyFamily;
+    isFinite(A) -> isFinite(A) -> exists product_value: Poly; hasSetProduct(A, f, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: PolyFamily;
+      isFinite(A) -> isFinite(A) -> exists product_value: Poly; hasSetProduct(A, f, product_value)
+    [using model(PolyFamilyHasListingProducts) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aPolyFamilySetHasAtMostOneProduct:
+  forall A: Set; forall f: PolyFamily; forall first_value: Poly; forall second_value: Poly;
+    hasSetProduct(A, f, first_value) ->
+    hasSetProduct(A, f, second_value) ->
+    first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: PolyFamily; forall first_value: Poly; forall second_value: Poly;
+      hasSetProduct(A, f, first_value) ->
+      hasSetProduct(A, f, second_value) ->
+      first_value = second_value
+    [using model(PolyFamilyHasListingProducts) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model PolyFamilyHasListingProducts {
+  monoid.Monoid: Poly
+  monoid.E: ONE
+  monoid.op: mul
+  monoid.opIsAssociative <- mulIsAssociative
+  monoid.opIdentityLeft <- mulOneLeft
+  monoid.opIdentityRight <- mulOneRight
+  monoid_commutative.opIsCommutative <- mulIsCommutative
+  set_monoid.Family: PolyFamily
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.familyFromSpec <- polyFamilyFromSpec
+}
+
+// A specification with exactly one polynomial at each member of a domain is followed on the
+// domain by a family: the specification that also gives the zero polynomial off the domain is
+// followed by a family.
+theorem polyFamilyFromSpecOnDomain(domain(Element), spec(Element, Poly)):
+  (forall a: Element;
+     domain(a) ->
+     exists value: Poly;
+       spec(a, value) and
+       (forall other_value: Poly; spec(a, other_value) -> value = other_value)) ->
+  (exists f: PolyFamily; forall a: Element; domain(a) -> spec(a, valueAt(f, a)))
+proof
+  @the-schema-instance |
+    (forall x: Element; exists value: Poly;
+       ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO)) and
+       (forall value2: Poly;
+          ((domain(x) -> spec(x, value2)) and ((not domain(x)) -> value2 = ZERO)) ->
+          value = value2)) ->
+    (exists f: PolyFamily; forall x: Element;
+       ((domain(x) -> spec(x, valueAt(f, x))) and ((not domain(x)) -> valueAt(f, x) = ZERO)))
+    [using instantiation polyFamilyFromSpec(
+      (fun x: Element, value: Poly =>
+         ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO))))]
+  @given-the-specification |
+    assume (forall a: Element;
+         domain(a) ->
+         exists value: Poly;
+           spec(a, value) and
+           (forall other_value: Poly; spec(a, other_value) -> value = other_value)) {
+      @the-specification |
+        forall a: Element;
+          domain(a) ->
+          exists value: Poly;
+            spec(a, value) and
+            (forall other_value: Poly; spec(a, other_value) -> value = other_value)
+        [by hypothesis given-the-specification]
+      @generalize-x |
+        fix x: Element {
+          @the-cases |
+            domain(x) or (not domain(x))
+            [using tautology]
+          @when-in-the-domain |
+            assume domain(x) {
+              @x-is-in-the-domain |
+                domain(x)
+                [by hypothesis when-in-the-domain]
+              @the-value-exists |
+                exists value: Poly;
+                  spec(x, value) and
+                  (forall other_value: Poly; spec(x, other_value) -> value = other_value)
+                [using specialize the-specification(x) x-is-in-the-domain]
+              @with-the-chosen-value |
+                unpack chosen_value: Poly from the-value-exists {
+                  @the-value-is-the-only-one |
+                    spec(x, chosen_value) and
+                    (forall other_value: Poly; spec(x, other_value) -> chosen_value = other_value)
+                    [by hypothesis with-the-chosen-value]
+                  @the-value-meets-the-specification |
+                    spec(x, chosen_value)
+                    [by and_lhs the-value-is-the-only-one]
+                  @the-value-is-unique |
+                    forall other_value: Poly; spec(x, other_value) -> chosen_value = other_value
+                    [by and_rhs the-value-is-the-only-one]
+                  @the-value-meets-the-extended-specification |
+                    ((domain(x) -> spec(x, chosen_value)) and
+                     ((not domain(x)) -> chosen_value = ZERO))
+                    [using tautology the-value-meets-the-specification x-is-in-the-domain]
+                  @generalize-other-value-here |
+                    fix other_value_here: Poly {
+                      @given-other-value-here-meets-the-extended-specification |
+                        assume ((domain(x) -> spec(x, other_value_here)) and
+                           ((not domain(x)) -> other_value_here = ZERO)) {
+                          @other-value-here-meets-the-extended-specification |
+                            ((domain(x) -> spec(x, other_value_here)) and
+                             ((not domain(x)) -> other_value_here = ZERO))
+                            [by hypothesis given-other-value-here-meets-the-extended-specification]
+                          @other-value-here-meets-the-specification |
+                            spec(x, other_value_here)
+                            [using tautology other-value-here-meets-the-extended-specification
+                              x-is-in-the-domain]
+                          @conclusion-the-value-is-other-value-here |
+                            chosen_value = other_value_here
+                            [using specialize the-value-is-unique(other_value_here)
+                              other-value-here-meets-the-specification]
+                        }
+                      @other-value-here-meets-the-extended-specification-implies-the-value-is-other-value-here |
+                        ((domain(x) -> spec(x, other_value_here)) and
+                         ((not domain(x)) -> other_value_here = ZERO)) ->
+                        chosen_value = other_value_here
+                        [by discharge given-other-value-here-meets-the-extended-specification]
+                    }
+                  @discharge-other-value-here |
+                    forall other_value_here: Poly;
+                      ((domain(x) -> spec(x, other_value_here)) and
+                       ((not domain(x)) -> other_value_here = ZERO)) ->
+                      chosen_value = other_value_here
+                    [by generalize generalize-other-value-here]
+                  @the-value-is-the-only-extended-one |
+                    ((domain(x) -> spec(x, chosen_value)) and
+                     ((not domain(x)) -> chosen_value = ZERO)) and
+                    (forall other_value_here: Poly;
+                       ((domain(x) -> spec(x, other_value_here)) and
+                        ((not domain(x)) -> other_value_here = ZERO)) ->
+                       chosen_value = other_value_here)
+                    [by both the-value-meets-the-extended-specification discharge-other-value-here]
+                  @conclusion-the-cell-has-one-value-in-the-domain |
+                    exists value: Poly;
+                      ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO)) and
+                      (forall other_value_here: Poly;
+                         ((domain(x) -> spec(x, other_value_here)) and
+                          ((not domain(x)) -> other_value_here = ZERO)) ->
+                         value = other_value_here)
+                    [by witness(chosen_value) the-value-is-the-only-extended-one]
+                }
+              @conclusion-in-the-domain |
+                exists value: Poly;
+                  ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO)) and
+                  (forall other_value_here: Poly;
+                     ((domain(x) -> spec(x, other_value_here)) and
+                      ((not domain(x)) -> other_value_here = ZERO)) ->
+                     value = other_value_here)
+                [by unpacked with-the-chosen-value]
+            }
+          @when-out-of-the-domain |
+            assume (not domain(x)) {
+              @x-is-out-of-the-domain |
+                not domain(x)
+                [by hypothesis when-out-of-the-domain]
+              @zero-is-zero |
+                ZERO = ZERO
+                [by reflexivity]
+              @zero-meets-the-extended-specification |
+                ((domain(x) -> spec(x, ZERO)) and ((not domain(x)) -> ZERO = ZERO))
+                [using tautology x-is-out-of-the-domain zero-is-zero]
+              @generalize-rival-value |
+                fix rival_value: Poly {
+                  @given-rival-value-meets-the-extended-specification |
+                    assume ((domain(x) -> spec(x, rival_value)) and
+                       ((not domain(x)) -> rival_value = ZERO)) {
+                      @rival-value-meets-the-extended-specification |
+                        ((domain(x) -> spec(x, rival_value)) and
+                         ((not domain(x)) -> rival_value = ZERO))
+                        [by hypothesis given-rival-value-meets-the-extended-specification]
+                      @rival-value-is-zero |
+                        rival_value = ZERO
+                        [using tautology rival-value-meets-the-extended-specification
+                          x-is-out-of-the-domain]
+                      @rival-value-is-zero-flipped |
+                        ZERO = rival_value
+                        [by symmetry rival-value-is-zero]
+                    }
+                  @rival-value-meets-the-extended-specification-implies-rival-value-is-zero-flipped |
+                    ((domain(x) -> spec(x, rival_value)) and
+                     ((not domain(x)) -> rival_value = ZERO)) ->
+                    ZERO = rival_value
+                    [by discharge given-rival-value-meets-the-extended-specification]
+                }
+              @discharge-rival-value |
+                forall rival_value: Poly;
+                  ((domain(x) -> spec(x, rival_value)) and
+                   ((not domain(x)) -> rival_value = ZERO)) ->
+                  ZERO = rival_value
+                [by generalize generalize-rival-value]
+              @zero-is-the-only-extended-one |
+                ((domain(x) -> spec(x, ZERO)) and ((not domain(x)) -> ZERO = ZERO)) and
+                (forall rival_value: Poly;
+                   ((domain(x) -> spec(x, rival_value)) and
+                    ((not domain(x)) -> rival_value = ZERO)) ->
+                   ZERO = rival_value)
+                [by both zero-meets-the-extended-specification discharge-rival-value]
+              @conclusion-out-of-the-domain |
+                exists value: Poly;
+                  ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO)) and
+                  (forall rival_value: Poly;
+                     ((domain(x) -> spec(x, rival_value)) and
+                      ((not domain(x)) -> rival_value = ZERO)) ->
+                     value = rival_value)
+                [by witness(ZERO) zero-is-the-only-extended-one]
+            }
+          @conclusion-the-cell-has-one-value |
+            exists value: Poly;
+              ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO)) and
+              (forall value2: Poly;
+                 ((domain(x) -> spec(x, value2)) and ((not domain(x)) -> value2 = ZERO)) ->
+                 value = value2)
+            [by common_conclusion the-cases when-in-the-domain when-out-of-the-domain]
+        }
+      @discharge-x |
+        forall x: Element; exists value: Poly;
+          ((domain(x) -> spec(x, value)) and ((not domain(x)) -> value = ZERO)) and
+          (forall value2: Poly;
+             ((domain(x) -> spec(x, value2)) and ((not domain(x)) -> value2 = ZERO)) ->
+             value = value2)
+        [by generalize generalize-x]
+      @the-family-exists |
+        exists f: PolyFamily; forall x: Element;
+          ((domain(x) -> spec(x, valueAt(f, x))) and ((not domain(x)) -> valueAt(f, x) = ZERO))
+        [by modus_ponens the-schema-instance discharge-x]
+      @with-the-prescribed-family |
+        unpack prescribed_family: PolyFamily from the-family-exists {
+          @the-family-follows |
+            forall x: Element;
+              ((domain(x) -> spec(x, valueAt(prescribed_family, x))) and
+               ((not domain(x)) -> valueAt(prescribed_family, x) = ZERO))
+            [by hypothesis with-the-prescribed-family]
+          @generalize-a |
+            fix a: Element {
+              @given-a-is-in-the-domain |
+                assume domain(a) {
+                  @a-is-in-the-domain |
+                    domain(a)
+                    [by hypothesis given-a-is-in-the-domain]
+                  @the-family-at-a |
+                    ((domain(a) -> spec(a, valueAt(prescribed_family, a))) and
+                     ((not domain(a)) -> valueAt(prescribed_family, a) = ZERO))
+                    [using specialize the-family-follows(a)]
+                  @conclusion-a-meets-the-specification |
+                    spec(a, valueAt(prescribed_family, a))
+                    [using tautology the-family-at-a a-is-in-the-domain]
+                }
+              @a-is-in-the-domain-implies-a-meets-the-specification |
+                domain(a) -> spec(a, valueAt(prescribed_family, a))
+                [by discharge given-a-is-in-the-domain]
+            }
+          @discharge-a |
+            forall a: Element; domain(a) -> spec(a, valueAt(prescribed_family, a))
+            [by generalize generalize-a]
+          @conclusion-the-family-follows |
+            exists f: PolyFamily; forall a: Element; domain(a) -> spec(a, valueAt(f, a))
+            [by witness(prescribed_family) discharge-a]
+        }
+      @conclusion-the-prescribed-family |
+        exists f: PolyFamily; forall a: Element; domain(a) -> spec(a, valueAt(f, a))
+        [by unpacked with-the-prescribed-family]
+    }
+  @conclusion |
+    (forall a: Element;
+       domain(a) ->
+       exists value: Poly;
+         spec(a, value) and
+         (forall other_value: Poly; spec(a, other_value) -> value = other_value)) ->
+    (exists f: PolyFamily; forall a: Element; domain(a) -> spec(a, valueAt(f, a)))
+    [by discharge given-the-specification]
 qed

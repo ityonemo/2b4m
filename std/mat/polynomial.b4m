@@ -1,0 +1,559 @@
+// std/mat/polynomial.b4m — MATRICES WHOSE ENTRIES ARE POLYNOMIALS: the rectangular arrays of the
+// polynomials of `std/ring/polynomial.b4m`, at every shape at once.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+//
+// `PolyMat` is a sort of its own, with `rows`, `cols` and the guarded `entry`, and the two builder
+// axioms of `std/mat.b4m` stated at it: a matrix is determined by its shape and its entries
+// (`polyMatExtensionality`), and a rule that gives each cell of a shape exactly one polynomial is
+// followed by a matrix of that shape (`polyMatFromSpec`). The sum, scalar multiple, transpose, zero
+// matrix and identity matrix are definitions whose existence and uniqueness are the transferred
+// lemmas of `std/mat.b4m`, read through `PolyMatHasTheMatrices`, a model that maps the sort, its
+// shape and entries, the polynomial ring and its families, and leaves the definitions unmapped.
+// `PolyMatIsAMat` adds the definitions, so every theorem of `std/mat.b4m` holds for polynomial
+// matrices. The polynomials are those over the coefficient ring of `std/ring/polynomial.b4m`.
+
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+theory mat <<< "std/mat.b4m"
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model of the matrices keys on its names
+theory partial <<< "std/set/monoid/ring/partial.b4m" // the model of the matrices keys on its names
+
+sort Poly = ring_poly.Poly
+sort Nat = peano.Nat
+sort PolyFamily = ring_poly.PolyFamily
+
+const ZERO_POLY = ring_poly.ZERO
+const ONE_POLY = ring_poly.ONE
+
+oper addPoly = ring_poly.add
+oper mulPoly = ring_poly.mul
+oper negPoly = ring_poly.neg
+oper valueAt = ring_poly.valueAt
+oper listingSum = ring_poly.listingSum
+oper setSum = ring_poly.setSum
+oper listingProduct = ring_poly.listingProduct
+oper setProduct = ring_poly.setProduct
+
+fact addPolyIsAssociative = ring_poly.addIsAssociative
+fact addPolyIsCommutative = ring_poly.addIsCommutative
+fact addPolyZeroLeft = ring_poly.addZeroLeft
+fact addPolyZeroRight = ring_poly.addZeroRight
+fact addPolyNegLeft = ring_poly.addNegLeft
+fact mulPolyIsAssociative = ring_poly.mulIsAssociative
+fact mulPolyIsCommutative = ring_poly.mulIsCommutative
+fact mulPolyOneLeft = ring_poly.mulOneLeft
+fact mulPolyOneRight = ring_poly.mulOneRight
+fact mulPolyDistributesOverAddLeft = ring_poly.mulDistributesOverAddLeft
+fact mulPolyDistributesOverAddRight = ring_poly.mulDistributesOverAddRight
+
+sort PolyMat
+
+oper rows(matrix: PolyMat) => Nat
+oper cols(matrix: PolyMat) => Nat
+oper entry(matrix: PolyMat, i: Nat, j: Nat) => Poly
+  requires peano.lessThan(i, rows(matrix)) and peano.lessThan(j, cols(matrix))
+
+axiom polyMatExtensionality:
+  forall first_matrix, second_matrix: PolyMat;
+    rows(first_matrix) = rows(second_matrix) ->
+    cols(first_matrix) = cols(second_matrix) ->
+    (forall i, j: Nat;
+       (peano.lessThan(i, rows(first_matrix)) and peano.lessThan(j, cols(first_matrix))) ->
+       (peano.lessThan(i, rows(second_matrix)) and peano.lessThan(j, cols(second_matrix))) ->
+       entry(first_matrix, i, j) = entry(second_matrix, i, j)) ->
+    first_matrix = second_matrix
+
+axiom polyMatFromSpec(spec(Nat, Nat, Poly)):
+  forall m, n: Nat;
+    (forall i, j: Nat;
+       peano.lessThan(i, m) ->
+       peano.lessThan(j, n) ->
+       exists a: Poly; spec(i, j, a) and (forall a2: Poly; spec(i, j, a2) -> a = a2)) ->
+    exists the_matrix: PolyMat;
+      rows(the_matrix) = m and
+      cols(the_matrix) = n and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_matrix)) ->
+         peano.lessThan(j, cols(the_matrix)) ->
+         spec(i, j, entry(the_matrix, i, j)))
+
+model PolyMatHasTheMatrices {
+  ring.Ring: Poly
+  ring.ZERO: ZERO_POLY
+  ring.ONE: ONE_POLY
+  ring.add: addPoly
+  ring.mul: mulPoly
+  ring.neg: negPoly
+  ring.addIsAssociative <- addPolyIsAssociative
+  ring.addIsCommutative <- addPolyIsCommutative
+  ring.addZeroLeft <- addPolyZeroLeft
+  ring.addNegLeft <- addPolyNegLeft
+  ring.mulIsAssociative <- mulPolyIsAssociative
+  ring.mulOneLeft <- mulPolyOneLeft
+  ring.mulOneRight <- mulPolyOneRight
+  ring.mulDistributesOverAddLeft <- mulPolyDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulPolyDistributesOverAddRight
+  commutative.mulIsCommutative <- mulPolyIsCommutative
+  monoid_ring.RingMap: PolyFamily
+  monoid_ring.valueAt: valueAt
+  monoid_ring.listingSum <- listingSum
+  monoid_ring.setSum <- setSum
+  monoid_ring.ringMapFromSpec <- ring_poly.polyFamilyFromSpec
+  monoid_ring.listingProduct <- listingProduct
+  monoid_ring.setProduct <- setProduct
+  partial.aRingMapOnADomainExists <- ring_poly.polyFamilyFromSpecOnDomain
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addPolyZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addPolyZeroRight
+  mat.Mat: PolyMat
+  mat.rows: rows
+  mat.cols: cols
+  mat.entry: entry
+  mat.matExtensionality <- polyMatExtensionality
+  mat.matFromSpec <- polyMatFromSpec
+}
+
+lemma aSumExists:
+  forall first_matrix, second_matrix: PolyMat;
+    (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+    exists the_sum: PolyMat;
+      rows(the_sum) = rows(first_matrix) and
+      cols(the_sum) = cols(first_matrix) and
+      rows(the_sum) = rows(second_matrix) and
+      cols(the_sum) = cols(second_matrix) and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_sum)) ->
+         peano.lessThan(j, cols(the_sum)) ->
+         peano.lessThan(i, rows(first_matrix)) ->
+         peano.lessThan(j, cols(first_matrix)) ->
+         peano.lessThan(i, rows(second_matrix)) ->
+         peano.lessThan(j, cols(second_matrix)) ->
+         entry(the_sum, i, j) = addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+proof
+  @conclusion |
+    forall first_matrix, second_matrix: PolyMat;
+      (rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix)) ->
+      exists the_sum: PolyMat;
+        rows(the_sum) = rows(first_matrix) and
+        cols(the_sum) = cols(first_matrix) and
+        rows(the_sum) = rows(second_matrix) and
+        cols(the_sum) = cols(second_matrix) and
+        (forall i, j: Nat;
+           peano.lessThan(i, rows(the_sum)) ->
+           peano.lessThan(j, cols(the_sum)) ->
+           peano.lessThan(i, rows(first_matrix)) ->
+           peano.lessThan(j, cols(first_matrix)) ->
+           peano.lessThan(i, rows(second_matrix)) ->
+           peano.lessThan(j, cols(second_matrix)) ->
+           entry(the_sum, i, j) = addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j)))
+    [using model(PolyMatHasTheMatrices) mat.aSumExists]
+qed
+
+lemma aSumIsUnique:
+  forall first_matrix, second_matrix, first_sum, second_sum: PolyMat;
+    (rows(first_sum) = rows(first_matrix) and
+     cols(first_sum) = cols(first_matrix) and
+     rows(first_sum) = rows(second_matrix) and
+     cols(first_sum) = cols(second_matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_sum)) ->
+        peano.lessThan(j, cols(first_sum)) ->
+        peano.lessThan(i, rows(first_matrix)) ->
+        peano.lessThan(j, cols(first_matrix)) ->
+        peano.lessThan(i, rows(second_matrix)) ->
+        peano.lessThan(j, cols(second_matrix)) ->
+        entry(first_sum, i, j) = addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+    (rows(second_sum) = rows(first_matrix) and
+     cols(second_sum) = cols(first_matrix) and
+     rows(second_sum) = rows(second_matrix) and
+     cols(second_sum) = cols(second_matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_sum)) ->
+        peano.lessThan(j, cols(second_sum)) ->
+        peano.lessThan(i, rows(first_matrix)) ->
+        peano.lessThan(j, cols(first_matrix)) ->
+        peano.lessThan(i, rows(second_matrix)) ->
+        peano.lessThan(j, cols(second_matrix)) ->
+        entry(second_sum, i, j) =
+          addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+    first_sum = second_sum
+proof
+  @conclusion |
+    forall first_matrix, second_matrix, first_sum, second_sum: PolyMat;
+      (rows(first_sum) = rows(first_matrix) and
+       cols(first_sum) = cols(first_matrix) and
+       rows(first_sum) = rows(second_matrix) and
+       cols(first_sum) = cols(second_matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_sum)) ->
+          peano.lessThan(j, cols(first_sum)) ->
+          peano.lessThan(i, rows(first_matrix)) ->
+          peano.lessThan(j, cols(first_matrix)) ->
+          peano.lessThan(i, rows(second_matrix)) ->
+          peano.lessThan(j, cols(second_matrix)) ->
+          entry(first_sum, i, j) =
+            addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+      (rows(second_sum) = rows(first_matrix) and
+       cols(second_sum) = cols(first_matrix) and
+       rows(second_sum) = rows(second_matrix) and
+       cols(second_sum) = cols(second_matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_sum)) ->
+          peano.lessThan(j, cols(second_sum)) ->
+          peano.lessThan(i, rows(first_matrix)) ->
+          peano.lessThan(j, cols(first_matrix)) ->
+          peano.lessThan(i, rows(second_matrix)) ->
+          peano.lessThan(j, cols(second_matrix)) ->
+          entry(second_sum, i, j) =
+            addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j)))) ->
+      first_sum = second_sum
+    [using model(PolyMatHasTheMatrices) mat.aSumIsUnique]
+qed
+
+lemma aScalarMultipleExists:
+  forall multiplier: Poly; forall matrix: PolyMat; exists the_multiple: PolyMat;
+    rows(the_multiple) = rows(matrix) and
+    cols(the_multiple) = cols(matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(the_multiple)) ->
+       peano.lessThan(j, cols(the_multiple)) ->
+       peano.lessThan(i, rows(matrix)) ->
+       peano.lessThan(j, cols(matrix)) ->
+       entry(the_multiple, i, j) = mulPoly(multiplier, entry(matrix, i, j)))
+proof
+  @conclusion |
+    forall multiplier: Poly; forall matrix: PolyMat; exists the_multiple: PolyMat;
+      rows(the_multiple) = rows(matrix) and
+      cols(the_multiple) = cols(matrix) and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_multiple)) ->
+         peano.lessThan(j, cols(the_multiple)) ->
+         peano.lessThan(i, rows(matrix)) ->
+         peano.lessThan(j, cols(matrix)) ->
+         entry(the_multiple, i, j) = mulPoly(multiplier, entry(matrix, i, j)))
+    [using model(PolyMatHasTheMatrices) mat.aScalarMultipleExists]
+qed
+
+lemma aScalarMultipleIsUnique:
+  forall multiplier: Poly; forall matrix, first_multiple, second_multiple: PolyMat;
+    (rows(first_multiple) = rows(matrix) and
+     cols(first_multiple) = cols(matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_multiple)) ->
+        peano.lessThan(j, cols(first_multiple)) ->
+        peano.lessThan(i, rows(matrix)) ->
+        peano.lessThan(j, cols(matrix)) ->
+        entry(first_multiple, i, j) = mulPoly(multiplier, entry(matrix, i, j)))) ->
+    (rows(second_multiple) = rows(matrix) and
+     cols(second_multiple) = cols(matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_multiple)) ->
+        peano.lessThan(j, cols(second_multiple)) ->
+        peano.lessThan(i, rows(matrix)) ->
+        peano.lessThan(j, cols(matrix)) ->
+        entry(second_multiple, i, j) = mulPoly(multiplier, entry(matrix, i, j)))) ->
+    first_multiple = second_multiple
+proof
+  @conclusion |
+    forall multiplier: Poly; forall matrix, first_multiple, second_multiple: PolyMat;
+      (rows(first_multiple) = rows(matrix) and
+       cols(first_multiple) = cols(matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_multiple)) ->
+          peano.lessThan(j, cols(first_multiple)) ->
+          peano.lessThan(i, rows(matrix)) ->
+          peano.lessThan(j, cols(matrix)) ->
+          entry(first_multiple, i, j) = mulPoly(multiplier, entry(matrix, i, j)))) ->
+      (rows(second_multiple) = rows(matrix) and
+       cols(second_multiple) = cols(matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_multiple)) ->
+          peano.lessThan(j, cols(second_multiple)) ->
+          peano.lessThan(i, rows(matrix)) ->
+          peano.lessThan(j, cols(matrix)) ->
+          entry(second_multiple, i, j) = mulPoly(multiplier, entry(matrix, i, j)))) ->
+      first_multiple = second_multiple
+    [using model(PolyMatHasTheMatrices) mat.aScalarMultipleIsUnique]
+qed
+
+lemma aTransposeExists:
+  forall matrix: PolyMat; exists the_transpose: PolyMat;
+    rows(the_transpose) = cols(matrix) and
+    cols(the_transpose) = rows(matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(the_transpose)) ->
+       peano.lessThan(j, cols(the_transpose)) ->
+       peano.lessThan(i, cols(matrix)) ->
+       peano.lessThan(j, rows(matrix)) ->
+       entry(the_transpose, i, j) = entry(matrix, j, i))
+proof
+  @conclusion |
+    forall matrix: PolyMat; exists the_transpose: PolyMat;
+      rows(the_transpose) = cols(matrix) and
+      cols(the_transpose) = rows(matrix) and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_transpose)) ->
+         peano.lessThan(j, cols(the_transpose)) ->
+         peano.lessThan(i, cols(matrix)) ->
+         peano.lessThan(j, rows(matrix)) ->
+         entry(the_transpose, i, j) = entry(matrix, j, i))
+    [using model(PolyMatHasTheMatrices) mat.aTransposeExists]
+qed
+
+lemma aTransposeIsUnique:
+  forall matrix, first_transpose, second_transpose: PolyMat;
+    (rows(first_transpose) = cols(matrix) and
+     cols(first_transpose) = rows(matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_transpose)) ->
+        peano.lessThan(j, cols(first_transpose)) ->
+        peano.lessThan(i, cols(matrix)) ->
+        peano.lessThan(j, rows(matrix)) ->
+        entry(first_transpose, i, j) = entry(matrix, j, i))) ->
+    (rows(second_transpose) = cols(matrix) and
+     cols(second_transpose) = rows(matrix) and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_transpose)) ->
+        peano.lessThan(j, cols(second_transpose)) ->
+        peano.lessThan(i, cols(matrix)) ->
+        peano.lessThan(j, rows(matrix)) ->
+        entry(second_transpose, i, j) = entry(matrix, j, i))) ->
+    first_transpose = second_transpose
+proof
+  @conclusion |
+    forall matrix, first_transpose, second_transpose: PolyMat;
+      (rows(first_transpose) = cols(matrix) and
+       cols(first_transpose) = rows(matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_transpose)) ->
+          peano.lessThan(j, cols(first_transpose)) ->
+          peano.lessThan(i, cols(matrix)) ->
+          peano.lessThan(j, rows(matrix)) ->
+          entry(first_transpose, i, j) = entry(matrix, j, i))) ->
+      (rows(second_transpose) = cols(matrix) and
+       cols(second_transpose) = rows(matrix) and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_transpose)) ->
+          peano.lessThan(j, cols(second_transpose)) ->
+          peano.lessThan(i, cols(matrix)) ->
+          peano.lessThan(j, rows(matrix)) ->
+          entry(second_transpose, i, j) = entry(matrix, j, i))) ->
+      first_transpose = second_transpose
+    [using model(PolyMatHasTheMatrices) mat.aTransposeIsUnique]
+qed
+
+lemma aZeroMatrixExists:
+  forall row_count, column_count: Nat; exists the_zero: PolyMat;
+    rows(the_zero) = row_count and
+    cols(the_zero) = column_count and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(the_zero)) ->
+       peano.lessThan(j, cols(the_zero)) ->
+       entry(the_zero, i, j) = ZERO_POLY)
+proof
+  @conclusion |
+    forall row_count, column_count: Nat; exists the_zero: PolyMat;
+      rows(the_zero) = row_count and
+      cols(the_zero) = column_count and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_zero)) ->
+         peano.lessThan(j, cols(the_zero)) ->
+         entry(the_zero, i, j) = ZERO_POLY)
+    [using model(PolyMatHasTheMatrices) mat.aZeroMatrixExists]
+qed
+
+lemma aZeroMatrixIsUnique:
+  forall row_count, column_count: Nat; forall first_zero, second_zero: PolyMat;
+    (rows(first_zero) = row_count and
+     cols(first_zero) = column_count and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_zero)) ->
+        peano.lessThan(j, cols(first_zero)) ->
+        entry(first_zero, i, j) = ZERO_POLY)) ->
+    (rows(second_zero) = row_count and
+     cols(second_zero) = column_count and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_zero)) ->
+        peano.lessThan(j, cols(second_zero)) ->
+        entry(second_zero, i, j) = ZERO_POLY)) ->
+    first_zero = second_zero
+proof
+  @conclusion |
+    forall row_count, column_count: Nat; forall first_zero, second_zero: PolyMat;
+      (rows(first_zero) = row_count and
+       cols(first_zero) = column_count and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_zero)) ->
+          peano.lessThan(j, cols(first_zero)) ->
+          entry(first_zero, i, j) = ZERO_POLY)) ->
+      (rows(second_zero) = row_count and
+       cols(second_zero) = column_count and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_zero)) ->
+          peano.lessThan(j, cols(second_zero)) ->
+          entry(second_zero, i, j) = ZERO_POLY)) ->
+      first_zero = second_zero
+    [using model(PolyMatHasTheMatrices) mat.aZeroMatrixIsUnique]
+qed
+
+lemma anIdentityMatrixExists:
+  forall order: Nat; exists the_identity: PolyMat;
+    rows(the_identity) = order and
+    cols(the_identity) = order and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(the_identity)) ->
+       peano.lessThan(j, cols(the_identity)) ->
+       ((i = j -> entry(the_identity, i, j) = ONE_POLY) and
+        (i != j -> entry(the_identity, i, j) = ZERO_POLY)))
+proof
+  @conclusion |
+    forall order: Nat; exists the_identity: PolyMat;
+      rows(the_identity) = order and
+      cols(the_identity) = order and
+      (forall i, j: Nat;
+         peano.lessThan(i, rows(the_identity)) ->
+         peano.lessThan(j, cols(the_identity)) ->
+         ((i = j -> entry(the_identity, i, j) = ONE_POLY) and
+          (i != j -> entry(the_identity, i, j) = ZERO_POLY)))
+    [using model(PolyMatHasTheMatrices) mat.anIdentityMatrixExists]
+qed
+
+lemma anIdentityMatrixIsUnique:
+  forall order: Nat; forall first_identity, second_identity: PolyMat;
+    (rows(first_identity) = order and
+     cols(first_identity) = order and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(first_identity)) ->
+        peano.lessThan(j, cols(first_identity)) ->
+        ((i = j -> entry(first_identity, i, j) = ONE_POLY) and
+         (i != j -> entry(first_identity, i, j) = ZERO_POLY)))) ->
+    (rows(second_identity) = order and
+     cols(second_identity) = order and
+     (forall i, j: Nat;
+        peano.lessThan(i, rows(second_identity)) ->
+        peano.lessThan(j, cols(second_identity)) ->
+        ((i = j -> entry(second_identity, i, j) = ONE_POLY) and
+         (i != j -> entry(second_identity, i, j) = ZERO_POLY)))) ->
+    first_identity = second_identity
+proof
+  @conclusion |
+    forall order: Nat; forall first_identity, second_identity: PolyMat;
+      (rows(first_identity) = order and
+       cols(first_identity) = order and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(first_identity)) ->
+          peano.lessThan(j, cols(first_identity)) ->
+          ((i = j -> entry(first_identity, i, j) = ONE_POLY) and
+           (i != j -> entry(first_identity, i, j) = ZERO_POLY)))) ->
+      (rows(second_identity) = order and
+       cols(second_identity) = order and
+       (forall i, j: Nat;
+          peano.lessThan(i, rows(second_identity)) ->
+          peano.lessThan(j, cols(second_identity)) ->
+          ((i = j -> entry(second_identity, i, j) = ONE_POLY) and
+           (i != j -> entry(second_identity, i, j) = ZERO_POLY)))) ->
+      first_identity = second_identity
+    [using model(PolyMatHasTheMatrices) mat.anIdentityMatrixIsUnique]
+qed
+
+oper add(first_matrix: PolyMat, second_matrix: PolyMat) => PolyMat
+  requires rows(first_matrix) = rows(second_matrix) and cols(first_matrix) = cols(second_matrix):
+  rows(add(first_matrix, second_matrix)) = rows(first_matrix) and
+    cols(add(first_matrix, second_matrix)) = cols(first_matrix) and
+    rows(add(first_matrix, second_matrix)) = rows(second_matrix) and
+    cols(add(first_matrix, second_matrix)) = cols(second_matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(add(first_matrix, second_matrix))) ->
+       peano.lessThan(j, cols(add(first_matrix, second_matrix))) ->
+       peano.lessThan(i, rows(first_matrix)) ->
+       peano.lessThan(j, cols(first_matrix)) ->
+       peano.lessThan(i, rows(second_matrix)) ->
+       peano.lessThan(j, cols(second_matrix)) ->
+       entry(add(first_matrix, second_matrix), i, j) =
+         addPoly(entry(first_matrix, i, j), entry(second_matrix, i, j))).
+  existence: aSumExists,
+  uniqueness: aSumIsUnique
+oper scale(multiplier: Poly, matrix: PolyMat) => PolyMat:
+  rows(scale(multiplier, matrix)) = rows(matrix) and
+    cols(scale(multiplier, matrix)) = cols(matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(scale(multiplier, matrix))) ->
+       peano.lessThan(j, cols(scale(multiplier, matrix))) ->
+       peano.lessThan(i, rows(matrix)) ->
+       peano.lessThan(j, cols(matrix)) ->
+       entry(scale(multiplier, matrix), i, j) = mulPoly(multiplier, entry(matrix, i, j))).
+  existence: aScalarMultipleExists,
+  uniqueness: aScalarMultipleIsUnique
+oper transpose(matrix: PolyMat) => PolyMat:
+  rows(transpose(matrix)) = cols(matrix) and
+    cols(transpose(matrix)) = rows(matrix) and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(transpose(matrix))) ->
+       peano.lessThan(j, cols(transpose(matrix))) ->
+       peano.lessThan(i, cols(matrix)) ->
+       peano.lessThan(j, rows(matrix)) ->
+       entry(transpose(matrix), i, j) = entry(matrix, j, i)).
+  existence: aTransposeExists,
+  uniqueness: aTransposeIsUnique
+oper zero(row_count: Nat, column_count: Nat) => PolyMat:
+  rows(zero(row_count, column_count)) = row_count and
+    cols(zero(row_count, column_count)) = column_count and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(zero(row_count, column_count))) ->
+       peano.lessThan(j, cols(zero(row_count, column_count))) ->
+       entry(zero(row_count, column_count), i, j) = ZERO_POLY).
+  existence: aZeroMatrixExists,
+  uniqueness: aZeroMatrixIsUnique
+oper identity(order: Nat) => PolyMat:
+  rows(identity(order)) = order and
+    cols(identity(order)) = order and
+    (forall i, j: Nat;
+       peano.lessThan(i, rows(identity(order))) ->
+       peano.lessThan(j, cols(identity(order))) ->
+       ((i = j -> entry(identity(order), i, j) = ONE_POLY) and
+        (i != j -> entry(identity(order), i, j) = ZERO_POLY))).
+  existence: anIdentityMatrixExists,
+  uniqueness: anIdentityMatrixIsUnique
+
+model PolyMatIsAMat {
+  ring.Ring: Poly
+  ring.ZERO: ZERO_POLY
+  ring.ONE: ONE_POLY
+  ring.add: addPoly
+  ring.mul: mulPoly
+  ring.neg: negPoly
+  ring.addIsAssociative <- addPolyIsAssociative
+  ring.addIsCommutative <- addPolyIsCommutative
+  ring.addZeroLeft <- addPolyZeroLeft
+  ring.addNegLeft <- addPolyNegLeft
+  ring.mulIsAssociative <- mulPolyIsAssociative
+  ring.mulOneLeft <- mulPolyOneLeft
+  ring.mulOneRight <- mulPolyOneRight
+  ring.mulDistributesOverAddLeft <- mulPolyDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulPolyDistributesOverAddRight
+  commutative.mulIsCommutative <- mulPolyIsCommutative
+  monoid_ring.RingMap: PolyFamily
+  monoid_ring.valueAt: valueAt
+  monoid_ring.listingSum <- listingSum
+  monoid_ring.setSum <- setSum
+  monoid_ring.ringMapFromSpec <- ring_poly.polyFamilyFromSpec
+  monoid_ring.listingProduct <- listingProduct
+  monoid_ring.setProduct <- setProduct
+  partial.aRingMapOnADomainExists <- ring_poly.polyFamilyFromSpecOnDomain
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addPolyZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addPolyZeroRight
+  mat.Mat: PolyMat
+  mat.rows: rows
+  mat.cols: cols
+  mat.entry: entry
+  mat.matExtensionality <- polyMatExtensionality
+  mat.matFromSpec <- polyMatFromSpec
+  mat.add <- add
+  mat.scale <- scale
+  mat.transpose <- transpose
+  mat.zero <- zero
+  mat.identity <- identity
+}
