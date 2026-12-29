@@ -10,7 +10,7 @@ removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry. **A new entry takes 110 or higher** (109 is the highest number ever used); bump this line
+entry. **A new entry takes 120 or higher** (119 is the highest number ever used); bump this line
 when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
@@ -195,3 +195,49 @@ hits the work limit, because nonnegativity is injected per variable only. Prove 
 
 **109. `simplify` over two equations with the same left side reports "normal forms differ".**
 `degree(X) = m` and `degree(X) = add(…)` are not combined; a `rewrite` chain works.
+
+**110. A `model` onto an unguarded `oper` fails strictly where `--fast` passes.** The mapped
+oper's guard has nothing to discharge, and the strict check reports an unproved obligation that
+the fast mode admits. Workaround: model onto a local guarded oper. Found in the polynomial
+matrix and the simple-extension work.
+
+**111. `arithmetic` strict certification has gaps.** `arithmetic(peano)` fails on goals with
+`exists` and on `lessThan(0, succ 0)`, `lessOrEqual(k, k)` and `lessOrEqual(succ k, i) ->
+lessOrEqual(k, i)` unless the matching peano facts are aliased under their bare names;
+`arithmetic(real)` cannot certify steps that mix a sign with a sum. Workaround: explicit
+`specialize` steps over the peano and real facts.
+
+**112. A macro cannot be aliased when it carries its own expansion, cannot be forwarded through a
+root, and cannot be redeclared.** `pred X = ns.X` aliases a forwarding macro, but a macro
+declared with a body (`sub`, the block and row macros of `std/mat`) has no alias form, and the
+review rejects a local copy as a duplicate. A file that restates theorems over such a macro
+keeps a full-body copy per file (`agreesOffTheRow` has three) or imports the source theory
+directly with a comment. A way to alias or forward a bodied macro would remove the copies.
+
+**113. A restated theorem schema must be instantiated by an exercise.** A schema theorem cited
+through a model, `[using model(M) source.theorem(<predicate argument>)]`, is only checked at an
+instance, so the library sweep reports "uninstantiated schema" until an exercise instantiates it.
+
+**114. `simplify` and `tautology` quirks.** `simplify` orients equations, so a chain needs
+`by rewrite`; a `simplify` with `mulIsCommutative` as a general law loops; over
+`rows(A) = rows(B)` fact sets it normalises argument positions. `tautology` treats a `forall`
+as one atom, so a conjunction of two `forall` statements cannot be split by it.
+
+**115. `[using model(APolyIsAFieldPoly) field_poly.mulOneLeft]` fails with a step/instantiate
+mismatch.** It reproduces with only the division model; the polynomial files prove the law
+directly instead.
+
+**116. A model of a model-carrying file fails in `std/group/factor.b4m:408`.**
+
+**117. An `entry`-typed `oper` result as an argument of a `VecN` statement needs `apply_at`**
+to reach the entry's value, where a plain `specialize` conclusion does not.
+
+**118. `agents/suffix-check.pl` lumps `real.mul` and `extended_nonnegative.mul` into one family
+inside `std/measure` files.** A file aliasing the extended name bare must qualify the real one
+(`real.mul(..)`).
+
+**119. The conventions review is nondeterministic, and one rule conflicts with itself.** The
+quick pass in a worktree passes text that the strong pass on main rejects, and each run can
+surface a different finding on unchanged text. The style guide says a re-fixed variable takes a
+role name and never a digit suffix, while a review finding asks to index it (`a`, then `a2`) and
+then demands the label spell the exact name. One of the two should win.
