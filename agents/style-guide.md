@@ -291,6 +291,8 @@ A forwarded predicate or macro is an ALIAS, never a macro redeclaration: write
 source's transparency, names the one symbol rather than a copy of it, and lets a model map or a
 citation reach the original. A symbol forwarded as an operation is `oper name = file.name`.
 
+Exception: a `model` maps exactly the spellings its block writes, so a file whose model keys on names must import the theory that DECLARES them, even when that theory is a sub-theory of another domain or a sibling in its own. That file imports it directly, and a comment beside the import says the model needs it. The same holds for a file that cites such a model with `[using model(...) ...]`. Every other import crosses through the domain root.
+
 ### One name per notion
 
 A second spelling of an existing symbol takes that symbol's name: a `≤` predicate is
