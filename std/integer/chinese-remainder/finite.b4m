@@ -1,0 +1,929 @@
+// std/integer/chinese-remainder/finite.b4m — the Chinese remainder theorem for finitely many
+// pairwise coprime integer moduli.
+
+// By induction on the number k of moduli. A product of the first k moduli is nonzero and coprime to
+// any further modulus that is coprime to each of them, and the two-modulus theorem applied to that
+// product and the next modulus extends a solution for the first k congruences to one for k + 1.
+// The moduli are the entries of an integer sequence, the targets those of another; the entries
+// before k are nonzero and pairwise coprime.
+
+theory integer <<< "std/integer.b4m"
+theory product <<< "std/integer/product.b4m"
+theory chinese_remainder <<< "std/integer/chinese-remainder.b4m"
+theory coprime <<< "std/integer/chinese-remainder/coprime.b4m"
+
+sort Int = integer.Int
+sort Seq = product.Seq
+
+const ZERO = integer.ZERO
+const ONE = integer.ONE
+
+oper succ = integer.succ
+oper add = integer.add
+oper mul = integer.mul
+oper sub = integer.sub
+oper gcd = integer.gcd
+oper at = product.at
+oper productUpTo = product.productUpTo
+
+pred nonneg = integer.nonneg
+pred lessThan = integer.lessThan
+
+macro divides(d, n) = integer.divides(d, n)
+
+fact productUpToZero = product.productUpToZero
+fact productUpToSucc = product.productUpToSucc
+fact nonnegInduction = integer.nonnegInduction
+fact nonnegZero = integer.nonnegZero
+fact lessThanSelf = integer.lessThanSelf
+fact lessThanSuccRight = integer.lessThanSuccRight
+fact lessThanSuccSplit = integer.lessThanSuccSplit
+fact nonnegNotLessThanZero = integer.nonnegNotLessThanZero
+
+// The entries of s before k are nonzero and coprime to n.
+
+macro entriesAreNonzeroAndCoprimeTo(s, n, k) =
+  forall position: Int;
+    nonneg(position) ->
+    lessThan(position, k) ->
+    (at(s, position) != ZERO and gcd(at(s, position), n) = ONE)
+
+// The product of the entries of s before k is nonzero and coprime to n.
+
+macro theProductIsNonzeroAndCoprimeTo(s, n, k) =
+  productUpTo(s, k) != ZERO and gcd(productUpTo(s, k), n) = ONE
+
+// The moduli before k are nonzero.
+
+macro nonzeroBefore(moduli, k) =
+  forall position: Int; nonneg(position) -> lessThan(position, k) -> at(moduli, position) != ZERO
+
+// The moduli before k are pairwise coprime.
+
+macro coprimeBefore(moduli, k) =
+  forall position: Int; forall later_position: Int;
+    nonneg(position) ->
+    nonneg(later_position) ->
+    lessThan(position, later_position) ->
+    lessThan(later_position, k) ->
+    gcd(at(moduli, position), at(moduli, later_position)) = ONE
+
+// The integer x solves the congruences before k.
+
+macro solvesBefore(moduli, targets, x, k) =
+  forall position: Int;
+    nonneg(position) ->
+    lessThan(position, k) ->
+    divides(at(moduli, position), sub(x, at(targets, position)))
+
+// Some integer solves the congruences before k.
+
+macro aSolutionBefore(moduli, targets, k) =
+  exists solution: Int; solvesBefore(moduli, targets, solution, k)
+
+// What this file proves:
+
+intheory aProductOfEntriesCoprimeToANonzeroIntegerIsNonzeroAndCoprimeToIt
+intheory congruencesModuloFinitelyManyCoprimeIntegersHaveACommonSolution
+
+// Induction on k. The empty product is one, which is coprime to n through the combination
+// 1 · 1 + n · 0; a longer product is the previous one times an entry, and both factors are nonzero
+// and coprime to n.
+theorem aProductOfEntriesCoprimeToANonzeroIntegerIsNonzeroAndCoprimeToIt:
+  forall s: Seq; forall n: Int;
+    n != ZERO ->
+    forall bound: Int;
+      nonneg(bound) ->
+      entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+      theProductIsNonzeroAndCoprimeTo(s, n, bound)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-n |
+        fix n: Int {
+          @given-n-nonzero |
+            assume n != ZERO {
+              @n-nonzero |
+                n != ZERO
+                [by hypothesis given-n-nonzero]
+              @base-case-proof |
+                assume nonneg(ZERO) {
+                  @given-no-entries |
+                    assume entriesAreNonzeroAndCoprimeTo(s, n, ZERO) {
+                      @empty-product |
+                        productUpTo(s, ZERO) = ONE
+                        [using specialize productUpToZero(s)]
+                      @zero-less-than-one |
+                        lessThan(ZERO, ONE)
+                        [using theory(integer) zeroLessThanOne]
+                      @given-one-is-zero |
+                        assume ONE = ZERO {
+                          @one-is-zero |
+                            ONE = ZERO
+                            [by hypothesis given-one-is-zero]
+                          @zero-is-less-than-zero |
+                            lessThan(ZERO, ZERO)
+                            [by rewrite one-is-zero zero-less-than-one]
+                          @conclusion-zero-is-not-less-than-zero |
+                            not lessThan(ZERO, ZERO)
+                            [using specialize integer.lessThanIrreflexive(ZERO)]
+                        }
+                      @one-is-not-zero |
+                        ONE != ZERO
+                        [by contradiction given-one-is-zero zero-is-less-than-zero
+                          conclusion-zero-is-not-less-than-zero]
+                      @empty-product-is-nonzero |
+                        productUpTo(s, ZERO) != ZERO
+                        [by rewrite empty-product one-is-not-zero]
+                      @combination-of-one |
+                        add(mul(ONE, ONE), mul(n, ZERO)) = ONE
+                        [using polynomial(integer)]
+                      @one-is-coprime-to-n |
+                        gcd(ONE, n) = ONE
+                        [using specialize coprime.aCombinationEqualToOneMakesTheGcdOne(ONE, n, ONE,
+                          ZERO) n-nonzero combination-of-one]
+                      @empty-product-is-coprime-to-n |
+                        gcd(productUpTo(s, ZERO), n) = ONE
+                        [by rewrite empty-product one-is-coprime-to-n]
+                      @conclusion-the-empty-product-is-nonzero-and-coprime |
+                        theProductIsNonzeroAndCoprimeTo(s, n, ZERO)
+                        [by both empty-product-is-nonzero empty-product-is-coprime-to-n]
+                    }
+                  @no-entries-implies-the-empty-product-is-nonzero-and-coprime |
+                    entriesAreNonzeroAndCoprimeTo(s, n, ZERO) ->
+                    theProductIsNonzeroAndCoprimeTo(s, n, ZERO)
+                    [by discharge given-no-entries]
+                }
+              @base-case |
+                nonneg(ZERO) ->
+                entriesAreNonzeroAndCoprimeTo(s, n, ZERO) ->
+                theProductIsNonzeroAndCoprimeTo(s, n, ZERO)
+                [by discharge base-case-proof]
+              @induction-step |
+                fix k: Int {
+                  @given-k-nonneg |
+                    assume nonneg(k) {
+                      @k-nonneg |
+                        nonneg(k)
+                        [by hypothesis given-k-nonneg]
+                      @given-inductive-hypothesis |
+                        assume nonneg(k) ->
+                          (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                           theProductIsNonzeroAndCoprimeTo(s, n, k)) {
+                          @inductive-hypothesis |
+                            nonneg(k) ->
+                            (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                             theProductIsNonzeroAndCoprimeTo(s, n, k))
+                            [by hypothesis given-inductive-hypothesis]
+                          @inductive-hypothesis-at-nonneg-k |
+                            entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                            theProductIsNonzeroAndCoprimeTo(s, n, k)
+                            [by modus_ponens inductive-hypothesis k-nonneg]
+                          @given-succ-k-nonneg |
+                            assume nonneg(succ(k)) {
+                              @given-entries-below-succ-k |
+                                assume entriesAreNonzeroAndCoprimeTo(s, n, succ(k)) {
+                                  @entries-below-succ-k |
+                                    entriesAreNonzeroAndCoprimeTo(s, n, succ(k))
+                                    [by hypothesis given-entries-below-succ-k]
+                                  @generalize-position |
+                                    fix position: Int {
+                                      @given-position-nonneg |
+                                        assume nonneg(position) {
+                                          @position-nonneg |
+                                            nonneg(position)
+                                            [by hypothesis given-position-nonneg]
+                                          @given-position-below-k |
+                                            assume lessThan(position, k) {
+                                              @position-below-k |
+                                                lessThan(position, k)
+                                                [by hypothesis given-position-below-k]
+                                              @position-below-succ-k |
+                                                lessThan(position, succ(k))
+                                                [using specialize lessThanSuccRight(position, k)
+                                                  position-below-k]
+                                              @conclusion-the-entry-is-nonzero-and-coprime |
+                                                at(s, position) != ZERO and gcd(at(s, position), n) = ONE
+                                                [using specialize entries-below-succ-k(position)
+                                                  position-nonneg position-below-succ-k]
+                                            }
+                                          @position-below-k-implies-the-entry-is-nonzero |
+                                            lessThan(position, k) ->
+                                            (at(s, position) != ZERO and gcd(at(s, position), n) = ONE)
+                                            [by discharge given-position-below-k]
+                                        }
+                                      @position-nonneg-implies-the-entry-is-nonzero |
+                                        nonneg(position) ->
+                                        lessThan(position, k) ->
+                                        (at(s, position) != ZERO and gcd(at(s, position), n) = ONE)
+                                        [by discharge given-position-nonneg]
+                                    }
+                                  @discharge-position |
+                                    entriesAreNonzeroAndCoprimeTo(s, n, k)
+                                    [by generalize generalize-position]
+                                  @the-product-below-k |
+                                    theProductIsNonzeroAndCoprimeTo(s, n, k)
+                                    [by modus_ponens inductive-hypothesis-at-nonneg-k
+                                      discharge-position]
+                                  @k-is-below-succ-k |
+                                    lessThan(k, succ(k))
+                                    [using specialize lessThanSelf(k)]
+                                  @the-entry-at-k |
+                                    at(s, k) != ZERO and gcd(at(s, k), n) = ONE
+                                    [using specialize entries-below-succ-k(k) k-nonneg
+                                      k-is-below-succ-k]
+                                  @the-entry-at-k-is-nonzero |
+                                    at(s, k) != ZERO
+                                    [by and_lhs the-entry-at-k]
+                                  @the-entry-at-k-is-coprime |
+                                    gcd(at(s, k), n) = ONE
+                                    [by and_rhs the-entry-at-k]
+                                  @the-product-below-k-is-nonzero |
+                                    productUpTo(s, k) != ZERO
+                                    [by and_lhs the-product-below-k]
+                                  @the-product-below-k-is-coprime |
+                                    gcd(productUpTo(s, k), n) = ONE
+                                    [by and_rhs the-product-below-k]
+                                  @product-at-succ-k |
+                                    productUpTo(s, succ(k)) = mul(productUpTo(s, k), at(s, k))
+                                    [using specialize productUpToSucc(s, k) k-nonneg]
+                                  @the-times-is-nonzero |
+                                    mul(productUpTo(s, k), at(s, k)) != ZERO
+                                    [using specialize coprime.aProductOfNonzeroIntegersIsNonzero(
+                                      productUpTo(s, k), at(s, k)) the-product-below-k-is-nonzero
+                                      the-entry-at-k-is-nonzero]
+                                  @the-times-is-coprime |
+                                    gcd(mul(productUpTo(s, k), at(s, k)), n) = ONE
+                                    [using specialize coprime.aProductOfIntegersCoprimeToANonzeroIntegerIsCoprimeToIt(
+                                      productUpTo(s, k), at(s, k), n) the-product-below-k-is-nonzero
+                                      the-entry-at-k-is-nonzero n-nonzero
+                                      the-product-below-k-is-coprime the-entry-at-k-is-coprime]
+                                  @product-at-succ-k-is-nonzero |
+                                    productUpTo(s, succ(k)) != ZERO
+                                    [by rewrite product-at-succ-k the-times-is-nonzero]
+                                  @product-at-succ-k-is-coprime |
+                                    gcd(productUpTo(s, succ(k)), n) = ONE
+                                    [by rewrite product-at-succ-k the-times-is-coprime]
+                                  @conclusion-the-product-at-succ-k |
+                                    theProductIsNonzeroAndCoprimeTo(s, n, succ(k))
+                                    [by both product-at-succ-k-is-nonzero
+                                      product-at-succ-k-is-coprime]
+                                }
+                              @entries-below-succ-k-implies-the-product-at-succ-k |
+                                entriesAreNonzeroAndCoprimeTo(s, n, succ(k)) ->
+                                theProductIsNonzeroAndCoprimeTo(s, n, succ(k))
+                                [by discharge given-entries-below-succ-k]
+                            }
+                          @succ-k-nonneg-implies-the-product |
+                            nonneg(succ(k)) ->
+                            (entriesAreNonzeroAndCoprimeTo(s, n, succ(k)) ->
+                             theProductIsNonzeroAndCoprimeTo(s, n, succ(k)))
+                            [by discharge given-succ-k-nonneg]
+                        }
+                      @predicate-at-k-implies-predicate-at-succ-k |
+                        (nonneg(k) ->
+                         (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                          theProductIsNonzeroAndCoprimeTo(s, n, k))) ->
+                        (nonneg(succ(k)) ->
+                         (entriesAreNonzeroAndCoprimeTo(s, n, succ(k)) ->
+                          theProductIsNonzeroAndCoprimeTo(s, n, succ(k))))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-at-k |
+                    nonneg(k) ->
+                    (nonneg(k) ->
+                     (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                      theProductIsNonzeroAndCoprimeTo(s, n, k))) ->
+                    (nonneg(succ(k)) ->
+                     (entriesAreNonzeroAndCoprimeTo(s, n, succ(k)) ->
+                      theProductIsNonzeroAndCoprimeTo(s, n, succ(k))))
+                    [by discharge given-k-nonneg]
+                }
+              @induction-step-for-all-k |
+                forall k: Int;
+                  nonneg(k) ->
+                  (nonneg(k) ->
+                   (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                    theProductIsNonzeroAndCoprimeTo(s, n, k))) ->
+                  (nonneg(succ(k)) ->
+                   (entriesAreNonzeroAndCoprimeTo(s, n, succ(k)) ->
+                    theProductIsNonzeroAndCoprimeTo(s, n, succ(k))))
+                [by generalize induction-step]
+              @predicate-holds-on-nonnegative-integers |
+                forall k: Int;
+                  nonneg(k) ->
+                  (nonneg(k) ->
+                   (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                    theProductIsNonzeroAndCoprimeTo(s, n, k)))
+                [using instantiation nonnegInduction(
+                  (fun k: Int =>
+                     nonneg(k) ->
+                     (entriesAreNonzeroAndCoprimeTo(s, n, k) ->
+                      theProductIsNonzeroAndCoprimeTo(s, n, k)))) base-case
+                  induction-step-for-all-k]
+              @generalize-bound |
+                fix bound: Int {
+                  @given-bound-nonneg |
+                    assume nonneg(bound) {
+                      @bound-nonneg |
+                        nonneg(bound)
+                        [by hypothesis given-bound-nonneg]
+                      @conclusion-the-bound-has-the-product |
+                        entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+                        theProductIsNonzeroAndCoprimeTo(s, n, bound)
+                        [using specialize predicate-holds-on-nonnegative-integers(bound)
+                          bound-nonneg bound-nonneg]
+                    }
+                  @bound-nonneg-implies-the-product |
+                    nonneg(bound) ->
+                    entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+                    theProductIsNonzeroAndCoprimeTo(s, n, bound)
+                    [by discharge given-bound-nonneg]
+                }
+              @discharge-bound |
+                forall bound: Int;
+                  nonneg(bound) ->
+                  entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+                  theProductIsNonzeroAndCoprimeTo(s, n, bound)
+                [by generalize generalize-bound]
+            }
+          @n-nonzero-implies-the-product |
+            n != ZERO ->
+            forall bound: Int;
+              nonneg(bound) ->
+              entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+              theProductIsNonzeroAndCoprimeTo(s, n, bound)
+            [by discharge given-n-nonzero]
+        }
+      @discharge-n |
+        forall n: Int;
+          n != ZERO ->
+          forall bound: Int;
+            nonneg(bound) ->
+            entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+            theProductIsNonzeroAndCoprimeTo(s, n, bound)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Seq; forall n: Int;
+      n != ZERO ->
+      forall bound: Int;
+        nonneg(bound) ->
+        entriesAreNonzeroAndCoprimeTo(s, n, bound) ->
+        theProductIsNonzeroAndCoprimeTo(s, n, bound)
+    [by generalize generalize-s]
+qed
+
+// Induction on k. For k + 1 moduli, the product of the first k is nonzero and coprime to the last
+// modulus, so the two-modulus theorem gives a solution next_solution modulo that product and the
+// last modulus at the earlier solution and the last target; every earlier modulus divides the
+// product, so next_solution agrees with the earlier solution, and so with the target, modulo each.
+theorem congruencesModuloFinitelyManyCoprimeIntegersHaveACommonSolution:
+  forall moduli: Seq; forall targets: Seq; forall bound: Int;
+    nonneg(bound) ->
+    nonzeroBefore(moduli, bound) ->
+    coprimeBefore(moduli, bound) ->
+    aSolutionBefore(moduli, targets, bound)
+proof
+  @generalize-moduli |
+    fix moduli: Seq {
+      @generalize-targets |
+        fix targets: Seq {
+          @base-case-proof |
+            assume nonneg(ZERO) {
+              @given-no-nonzero-moduli |
+                assume nonzeroBefore(moduli, ZERO) {
+                  @given-no-coprime-moduli |
+                    assume coprimeBefore(moduli, ZERO) {
+                      @generalize-vacuous-position |
+                        fix vacuous_position: Int {
+                          @given-vacuous-position-nonneg |
+                            assume nonneg(vacuous_position) {
+                              @vacuous-position-nonneg |
+                                nonneg(vacuous_position)
+                                [by hypothesis given-vacuous-position-nonneg]
+                              @given-position-below-zero |
+                                assume lessThan(vacuous_position, ZERO) {
+                                  @position-below-zero |
+                                    lessThan(vacuous_position, ZERO)
+                                    [by hypothesis given-position-below-zero]
+                                  @position-is-not-below-zero |
+                                    not lessThan(vacuous_position, ZERO)
+                                    [using specialize nonnegNotLessThanZero(vacuous_position)
+                                      vacuous-position-nonneg]
+                                  @conclusion-zero-solves-the-position |
+                                    divides(at(moduli, vacuous_position),
+                                      sub(ZERO, at(targets, vacuous_position)))
+                                    [by ex_falso position-below-zero position-is-not-below-zero]
+                                }
+                              @position-below-zero-implies-zero-solves |
+                                lessThan(vacuous_position, ZERO) ->
+                                divides(at(moduli, vacuous_position),
+                                  sub(ZERO, at(targets, vacuous_position)))
+                                [by discharge given-position-below-zero]
+                            }
+                          @vacuous-position-nonneg-implies-zero-solves |
+                            nonneg(vacuous_position) ->
+                            lessThan(vacuous_position, ZERO) ->
+                            divides(at(moduli, vacuous_position),
+                              sub(ZERO, at(targets, vacuous_position)))
+                            [by discharge given-vacuous-position-nonneg]
+                        }
+                      @discharge-vacuous-position |
+                        solvesBefore(moduli, targets, ZERO, ZERO)
+                        [by generalize generalize-vacuous-position]
+                      @conclusion-a-solution-for-no-moduli |
+                        aSolutionBefore(moduli, targets, ZERO)
+                        [by witness(ZERO) discharge-vacuous-position]
+                    }
+                  @no-coprime-moduli-implies-a-solution |
+                    coprimeBefore(moduli, ZERO) -> aSolutionBefore(moduli, targets, ZERO)
+                    [by discharge given-no-coprime-moduli]
+                }
+              @no-nonzero-moduli-implies-a-solution |
+                nonzeroBefore(moduli, ZERO) ->
+                coprimeBefore(moduli, ZERO) ->
+                aSolutionBefore(moduli, targets, ZERO)
+                [by discharge given-no-nonzero-moduli]
+            }
+          @base-case |
+            nonneg(ZERO) ->
+            nonzeroBefore(moduli, ZERO) ->
+            coprimeBefore(moduli, ZERO) ->
+            aSolutionBefore(moduli, targets, ZERO)
+            [by discharge base-case-proof]
+          @induction-step |
+            fix k: Int {
+              @given-k-nonneg |
+                assume nonneg(k) {
+                  @k-nonneg |
+                    nonneg(k)
+                    [by hypothesis given-k-nonneg]
+                  @given-inductive-hypothesis |
+                    assume nonneg(k) ->
+                      (nonzeroBefore(moduli, k) ->
+                       coprimeBefore(moduli, k) ->
+                       aSolutionBefore(moduli, targets, k)) {
+                      @inductive-hypothesis |
+                        nonneg(k) ->
+                        (nonzeroBefore(moduli, k) ->
+                         coprimeBefore(moduli, k) ->
+                         aSolutionBefore(moduli, targets, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @inductive-hypothesis-at-nonneg-k |
+                        nonzeroBefore(moduli, k) ->
+                        coprimeBefore(moduli, k) ->
+                        aSolutionBefore(moduli, targets, k)
+                        [by modus_ponens inductive-hypothesis k-nonneg]
+                      @given-succ-k-nonneg |
+                        assume nonneg(succ(k)) {
+                          @given-nonzero-below-succ-k |
+                            assume nonzeroBefore(moduli, succ(k)) {
+                              @nonzero-below-succ-k |
+                                nonzeroBefore(moduli, succ(k))
+                                [by hypothesis given-nonzero-below-succ-k]
+                              @given-coprime-below-succ-k |
+                                assume coprimeBefore(moduli, succ(k)) {
+                                  @coprime-below-succ-k |
+                                    coprimeBefore(moduli, succ(k))
+                                    [by hypothesis given-coprime-below-succ-k]
+                                  @k-is-below-succ-k |
+                                    lessThan(k, succ(k))
+                                    [using specialize lessThanSelf(k)]
+                                  @generalize-nonzero-position |
+                                    fix nonzero_position: Int {
+                                      @given-nonzero-position-nonneg |
+                                        assume nonneg(nonzero_position) {
+                                          @nonzero-position-nonneg |
+                                            nonneg(nonzero_position)
+                                            [by hypothesis given-nonzero-position-nonneg]
+                                          @given-nonzero-position-below-k |
+                                            assume lessThan(nonzero_position, k) {
+                                              @nonzero-position-below-k |
+                                                lessThan(nonzero_position, k)
+                                                [by hypothesis given-nonzero-position-below-k]
+                                              @nonzero-position-below-succ-k |
+                                                lessThan(nonzero_position, succ(k))
+                                                [using specialize lessThanSuccRight(nonzero_position, k)
+                                                  nonzero-position-below-k]
+                                              @conclusion-the-modulus-is-nonzero |
+                                                at(moduli, nonzero_position) != ZERO
+                                                [using specialize nonzero-below-succ-k(nonzero_position)
+                                                  nonzero-position-nonneg nonzero-position-below-succ-k]
+                                            }
+                                          @nonzero-position-below-k-implies-nonzero |
+                                            lessThan(nonzero_position, k) ->
+                                            at(moduli, nonzero_position) != ZERO
+                                            [by discharge given-nonzero-position-below-k]
+                                        }
+                                      @nonzero-position-nonneg-implies-nonzero |
+                                        nonneg(nonzero_position) ->
+                                        lessThan(nonzero_position, k) ->
+                                        at(moduli, nonzero_position) != ZERO
+                                        [by discharge given-nonzero-position-nonneg]
+                                    }
+                                  @discharge-nonzero-position |
+                                    nonzeroBefore(moduli, k)
+                                    [by generalize generalize-nonzero-position]
+                                  @generalize-coprime-position |
+                                    fix coprime_position: Int {
+                                      @generalize-later-position |
+                                        fix later_position: Int {
+                                          @given-coprime-position-nonneg |
+                                            assume nonneg(coprime_position) {
+                                              @coprime-position-nonneg |
+                                                nonneg(coprime_position)
+                                                [by hypothesis given-coprime-position-nonneg]
+                                              @given-coprime-later-position-nonneg |
+                                                assume nonneg(later_position) {
+                                                  @coprime-later-position-nonneg |
+                                                    nonneg(later_position)
+                                                    [by hypothesis given-coprime-later-position-nonneg]
+                                                  @given-coprime-position-below-later |
+                                                    assume lessThan(coprime_position, later_position) {
+                                                      @coprime-position-below-later |
+                                                        lessThan(coprime_position, later_position)
+                                                        [by hypothesis given-coprime-position-below-later]
+                                                      @given-later-position-below-k |
+                                                        assume lessThan(later_position, k) {
+                                                          @later-position-below-k |
+                                                            lessThan(later_position, k)
+                                                            [by hypothesis given-later-position-below-k]
+                                                          @later-position-below-succ-k |
+                                                            lessThan(later_position, succ(k))
+                                                            [using specialize lessThanSuccRight(later_position, k)
+                                                              later-position-below-k]
+                                                          @conclusion-the-moduli-are-coprime |
+                                                            gcd(at(moduli, coprime_position),
+                                                              at(moduli, later_position)) =
+                                                              ONE
+                                                            [using specialize coprime-below-succ-k(coprime_position,
+                                                              later_position) coprime-position-nonneg
+                                                              coprime-later-position-nonneg coprime-position-below-later
+                                                              later-position-below-succ-k]
+                                                        }
+                                                      @later-position-below-k-implies-coprime |
+                                                        lessThan(later_position, k) ->
+                                                        gcd(at(moduli, coprime_position),
+                                                          at(moduli, later_position)) =
+                                                          ONE
+                                                        [by discharge given-later-position-below-k]
+                                                    }
+                                                  @coprime-position-below-later-implies-coprime |
+                                                    lessThan(coprime_position, later_position) ->
+                                                    lessThan(later_position, k) ->
+                                                    gcd(at(moduli, coprime_position),
+                                                      at(moduli, later_position)) =
+                                                      ONE
+                                                    [by discharge given-coprime-position-below-later]
+                                                }
+                                              @coprime-later-position-nonneg-implies-coprime |
+                                                nonneg(later_position) ->
+                                                lessThan(coprime_position, later_position) ->
+                                                lessThan(later_position, k) ->
+                                                gcd(at(moduli, coprime_position),
+                                                  at(moduli, later_position)) =
+                                                  ONE
+                                                [by discharge given-coprime-later-position-nonneg]
+                                            }
+                                          @coprime-position-nonneg-implies-coprime |
+                                            nonneg(coprime_position) ->
+                                            nonneg(later_position) ->
+                                            lessThan(coprime_position, later_position) ->
+                                            lessThan(later_position, k) ->
+                                            gcd(at(moduli, coprime_position),
+                                              at(moduli, later_position)) =
+                                              ONE
+                                            [by discharge given-coprime-position-nonneg]
+                                        }
+                                      @discharge-later-position |
+                                        forall later_position: Int;
+                                          nonneg(coprime_position) ->
+                                          nonneg(later_position) ->
+                                          lessThan(coprime_position, later_position) ->
+                                          lessThan(later_position, k) ->
+                                          gcd(at(moduli, coprime_position),
+                                            at(moduli, later_position)) =
+                                            ONE
+                                        [by generalize generalize-later-position]
+                                    }
+                                  @discharge-coprime-position |
+                                    coprimeBefore(moduli, k)
+                                    [by generalize generalize-coprime-position]
+                                  @solution-below-k-exists |
+                                    aSolutionBefore(moduli, targets, k)
+                                    [using tautology inductive-hypothesis-at-nonneg-k
+                                      discharge-nonzero-position discharge-coprime-position]
+                                  @the-last-modulus-is-nonzero |
+                                    at(moduli, k) != ZERO
+                                    [using specialize nonzero-below-succ-k(k) k-nonneg
+                                      k-is-below-succ-k]
+                                  @generalize-earlier-position |
+                                    fix earlier_position: Int {
+                                      @given-earlier-position-nonneg |
+                                        assume nonneg(earlier_position) {
+                                          @earlier-position-nonneg |
+                                            nonneg(earlier_position)
+                                            [by hypothesis given-earlier-position-nonneg]
+                                          @given-earlier-position-below-k |
+                                            assume lessThan(earlier_position, k) {
+                                              @earlier-position-below-k |
+                                                lessThan(earlier_position, k)
+                                                [by hypothesis given-earlier-position-below-k]
+                                              @the-earlier-modulus-is-nonzero |
+                                                at(moduli, earlier_position) != ZERO
+                                                [using specialize discharge-nonzero-position(
+                                                  earlier_position) earlier-position-nonneg
+                                                  earlier-position-below-k]
+                                              @the-earlier-modulus-is-coprime |
+                                                gcd(at(moduli, earlier_position), at(moduli, k)) = ONE
+                                                [using specialize coprime-below-succ-k(earlier_position, k)
+                                                  earlier-position-nonneg k-nonneg earlier-position-below-k
+                                                  k-is-below-succ-k]
+                                              @conclusion-the-earlier-modulus-is-usable |
+                                                at(moduli, earlier_position) != ZERO and
+                                                gcd(at(moduli, earlier_position), at(moduli, k)) = ONE
+                                                [by both the-earlier-modulus-is-nonzero
+                                                  the-earlier-modulus-is-coprime]
+                                            }
+                                          @earlier-position-below-k-implies-usable |
+                                            lessThan(earlier_position, k) ->
+                                            (at(moduli, earlier_position) != ZERO and
+                                             gcd(at(moduli, earlier_position), at(moduli, k)) = ONE)
+                                            [by discharge given-earlier-position-below-k]
+                                        }
+                                      @earlier-position-nonneg-implies-usable |
+                                        nonneg(earlier_position) ->
+                                        lessThan(earlier_position, k) ->
+                                        (at(moduli, earlier_position) != ZERO and
+                                         gcd(at(moduli, earlier_position), at(moduli, k)) = ONE)
+                                        [by discharge given-earlier-position-nonneg]
+                                    }
+                                  @discharge-earlier-position |
+                                    entriesAreNonzeroAndCoprimeTo(moduli, at(moduli, k), k)
+                                    [by generalize generalize-earlier-position]
+                                  @the-product-is-usable |
+                                    theProductIsNonzeroAndCoprimeTo(moduli, at(moduli, k), k)
+                                    [using specialize aProductOfEntriesCoprimeToANonzeroIntegerIsNonzeroAndCoprimeToIt(
+                                      moduli, at(moduli, k), k) the-last-modulus-is-nonzero k-nonneg
+                                      discharge-earlier-position]
+                                  @the-product-is-nonzero |
+                                    productUpTo(moduli, k) != ZERO
+                                    [by and_lhs the-product-is-usable]
+                                  @the-product-is-coprime |
+                                    gcd(productUpTo(moduli, k), at(moduli, k)) = ONE
+                                    [by and_rhs the-product-is-usable]
+                                  @with-witness-earlier-solution |
+                                    unpack earlier_solution: Int from solution-below-k-exists {
+                                      @earlier-solution-solves |
+                                        solvesBefore(moduli, targets, earlier_solution, k)
+                                        [by hypothesis with-witness-earlier-solution]
+                                      @two-moduli-solutions-exist |
+                                        forall a, b: Int; exists solution: Int;
+                                          divides(productUpTo(moduli, k), sub(solution, a)) and
+                                          divides(at(moduli, k), sub(solution, b))
+                                        [using specialize chinese_remainder.congruencesModuloCoprimeIntegersHaveACommonSolution(
+                                          productUpTo(moduli, k), at(moduli, k))
+                                          the-product-is-nonzero the-last-modulus-is-nonzero
+                                          the-product-is-coprime]
+                                      @next-solution-exists |
+                                        exists joint_solution: Int;
+                                          divides(productUpTo(moduli, k),
+                                            sub(joint_solution, earlier_solution)) and
+                                          divides(at(moduli, k), sub(joint_solution, at(targets, k)))
+                                        [using specialize two-moduli-solutions-exist(
+                                          earlier_solution, at(targets, k))]
+                                      @with-witness-next-solution |
+                                        unpack next_solution: Int from next-solution-exists {
+                                          @next-solution-solves-both |
+                                            divides(productUpTo(moduli, k),
+                                              sub(next_solution, earlier_solution)) and
+                                            divides(at(moduli, k), sub(next_solution, at(targets, k)))
+                                            [by hypothesis with-witness-next-solution]
+                                          @next-solution-solves-the-product |
+                                            divides(productUpTo(moduli, k),
+                                              sub(next_solution, earlier_solution))
+                                            [by and_lhs next-solution-solves-both]
+                                          @next-solution-solves-the-last |
+                                            divides(at(moduli, k), sub(next_solution, at(targets, k)))
+                                            [by and_rhs next-solution-solves-both]
+                                          @every-modulus-divides-the-product |
+                                            forall position: Int;
+                                              nonneg(position) ->
+                                              lessThan(position, k) ->
+                                              divides(at(moduli, position), productUpTo(moduli, k))
+                                            [using specialize product.everyEntryDividesProduct(moduli,
+                                              k) k-nonneg]
+                                          @generalize-solved-position |
+                                            fix solved_position: Int {
+                                              @given-solved-position-nonneg |
+                                                assume nonneg(solved_position) {
+                                                  @solved-position-nonneg |
+                                                    nonneg(solved_position)
+                                                    [by hypothesis given-solved-position-nonneg]
+                                                  @given-solved-position-below-succ-k |
+                                                    assume lessThan(solved_position, succ(k)) {
+                                                      @solved-position-below-succ-k |
+                                                        lessThan(solved_position, succ(k))
+                                                        [by hypothesis given-solved-position-below-succ-k]
+                                                      @position-below-k-or-at-k |
+                                                        lessThan(solved_position, k) or solved_position = k
+                                                        [using specialize lessThanSuccSplit(solved_position, k)
+                                                          solved-position-nonneg k-nonneg
+                                                          solved-position-below-succ-k]
+                                                      @conclusion-next-solution-solves-the-position |
+                                                        divides(at(moduli, solved_position),
+                                                          sub(next_solution, at(targets, solved_position)))
+                                                        case position-below-k-or-at-k {
+                                                          @when-position-is-below-k |
+                                                            assume lessThan(solved_position, k) {
+                                                              @position-is-below-k |
+                                                                lessThan(solved_position, k)
+                                                                [by hypothesis when-position-is-below-k]
+                                                              @modulus-divides-the-product |
+                                                                divides(at(moduli, solved_position), productUpTo(moduli, k))
+                                                                [using specialize every-modulus-divides-the-product(
+                                                                  solved_position) solved-position-nonneg position-is-below-k]
+                                                              @modulus-divides-the-step |
+                                                                divides(at(moduli, solved_position),
+                                                                  sub(next_solution, earlier_solution))
+                                                                [using specialize integer.dividesTransitive(
+                                                                  at(moduli, solved_position), productUpTo(moduli, k),
+                                                                  sub(next_solution, earlier_solution))
+                                                                  modulus-divides-the-product
+                                                                  next-solution-solves-the-product]
+                                                              @modulus-divides-the-earlier-error |
+                                                                divides(at(moduli, solved_position),
+                                                                  sub(earlier_solution, at(targets, solved_position)))
+                                                                [using specialize earlier-solution-solves(solved_position)
+                                                                  solved-position-nonneg position-is-below-k]
+                                                              @modulus-divides-the-sum |
+                                                                divides(at(moduli, solved_position),
+                                                                  add(sub(next_solution, earlier_solution),
+                                                                    sub(earlier_solution, at(targets, solved_position))))
+                                                                [using specialize integer.dividesAdd(
+                                                                  at(moduli, solved_position),
+                                                                  sub(next_solution, earlier_solution),
+                                                                  sub(earlier_solution, at(targets, solved_position)))
+                                                                  modulus-divides-the-step modulus-divides-the-earlier-error]
+                                                              @the-sum-is-the-error |
+                                                                add(sub(next_solution, earlier_solution),
+                                                                  sub(earlier_solution, at(targets, solved_position))) =
+                                                                  sub(next_solution, at(targets, solved_position))
+                                                                [using polynomial(integer)]
+                                                              @conclusion-modulus-divides-the-error |
+                                                                divides(at(moduli, solved_position),
+                                                                  sub(next_solution, at(targets, solved_position)))
+                                                                [by rewrite the-sum-is-the-error modulus-divides-the-sum]
+                                                            }
+                                                          @when-position-is-k |
+                                                            assume solved_position = k {
+                                                              @position-is-k |
+                                                                solved_position = k
+                                                                [by hypothesis when-position-is-k]
+                                                              @conclusion-last-modulus-divides-the-error |
+                                                                divides(at(moduli, solved_position),
+                                                                  sub(next_solution, at(targets, solved_position)))
+                                                                [by rewrite position-is-k next-solution-solves-the-last]
+                                                            }
+                                                        }
+                                                    }
+                                                  @position-below-succ-k-implies-solves |
+                                                    lessThan(solved_position, succ(k)) ->
+                                                    divides(at(moduli, solved_position),
+                                                      sub(next_solution, at(targets, solved_position)))
+                                                    [by discharge given-solved-position-below-succ-k]
+                                                }
+                                              @solved-position-nonneg-implies-solves |
+                                                nonneg(solved_position) ->
+                                                lessThan(solved_position, succ(k)) ->
+                                                divides(at(moduli, solved_position),
+                                                  sub(next_solution, at(targets, solved_position)))
+                                                [by discharge given-solved-position-nonneg]
+                                            }
+                                          @discharge-solved-position |
+                                            solvesBefore(moduli, targets, next_solution, succ(k))
+                                            [by generalize generalize-solved-position]
+                                          @conclusion-a-solution-below-succ-k-from-next |
+                                            aSolutionBefore(moduli, targets, succ(k))
+                                            [by witness(next_solution) discharge-solved-position]
+                                        }
+                                      @conclusion-a-solution-below-succ-k-from-earlier |
+                                        aSolutionBefore(moduli, targets, succ(k))
+                                        [by unpacked with-witness-next-solution]
+                                    }
+                                  @conclusion-a-solution-below-succ-k |
+                                    aSolutionBefore(moduli, targets, succ(k))
+                                    [by unpacked with-witness-earlier-solution]
+                                }
+                              @coprime-below-succ-k-implies-a-solution |
+                                coprimeBefore(moduli, succ(k)) ->
+                                aSolutionBefore(moduli, targets, succ(k))
+                                [by discharge given-coprime-below-succ-k]
+                            }
+                          @nonzero-below-succ-k-implies-a-solution |
+                            nonzeroBefore(moduli, succ(k)) ->
+                            coprimeBefore(moduli, succ(k)) ->
+                            aSolutionBefore(moduli, targets, succ(k))
+                            [by discharge given-nonzero-below-succ-k]
+                        }
+                      @succ-k-nonneg-implies-a-solution |
+                        nonneg(succ(k)) ->
+                        (nonzeroBefore(moduli, succ(k)) ->
+                         coprimeBefore(moduli, succ(k)) ->
+                         aSolutionBefore(moduli, targets, succ(k)))
+                        [by discharge given-succ-k-nonneg]
+                    }
+                  @predicate-at-k-implies-predicate-at-succ-k |
+                    (nonneg(k) ->
+                     (nonzeroBefore(moduli, k) ->
+                      coprimeBefore(moduli, k) ->
+                      aSolutionBefore(moduli, targets, k))) ->
+                    (nonneg(succ(k)) ->
+                     (nonzeroBefore(moduli, succ(k)) ->
+                      coprimeBefore(moduli, succ(k)) ->
+                      aSolutionBefore(moduli, targets, succ(k))))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-at-k |
+                nonneg(k) ->
+                (nonneg(k) ->
+                 (nonzeroBefore(moduli, k) ->
+                  coprimeBefore(moduli, k) ->
+                  aSolutionBefore(moduli, targets, k))) ->
+                (nonneg(succ(k)) ->
+                 (nonzeroBefore(moduli, succ(k)) ->
+                  coprimeBefore(moduli, succ(k)) ->
+                  aSolutionBefore(moduli, targets, succ(k))))
+                [by discharge given-k-nonneg]
+            }
+          @induction-step-for-all-k |
+            forall k: Int;
+              nonneg(k) ->
+              (nonneg(k) ->
+               (nonzeroBefore(moduli, k) ->
+                coprimeBefore(moduli, k) ->
+                aSolutionBefore(moduli, targets, k))) ->
+              (nonneg(succ(k)) ->
+               (nonzeroBefore(moduli, succ(k)) ->
+                coprimeBefore(moduli, succ(k)) ->
+                aSolutionBefore(moduli, targets, succ(k))))
+            [by generalize induction-step]
+          @predicate-holds-on-nonnegative-integers |
+            forall k: Int;
+              nonneg(k) ->
+              (nonneg(k) ->
+               (nonzeroBefore(moduli, k) ->
+                coprimeBefore(moduli, k) ->
+                aSolutionBefore(moduli, targets, k)))
+            [using instantiation nonnegInduction(
+              (fun k: Int =>
+                 nonneg(k) ->
+                 (nonzeroBefore(moduli, k) ->
+                  coprimeBefore(moduli, k) ->
+                  aSolutionBefore(moduli, targets, k)))) base-case induction-step-for-all-k]
+          @generalize-bound |
+            fix bound: Int {
+              @given-bound-nonneg |
+                assume nonneg(bound) {
+                  @bound-nonneg |
+                    nonneg(bound)
+                    [by hypothesis given-bound-nonneg]
+                  @conclusion-the-bound-has-a-solution |
+                    nonzeroBefore(moduli, bound) ->
+                    coprimeBefore(moduli, bound) ->
+                    aSolutionBefore(moduli, targets, bound)
+                    [using specialize predicate-holds-on-nonnegative-integers(bound) bound-nonneg
+                      bound-nonneg]
+                }
+              @bound-nonneg-implies-a-solution |
+                nonneg(bound) ->
+                nonzeroBefore(moduli, bound) ->
+                coprimeBefore(moduli, bound) ->
+                aSolutionBefore(moduli, targets, bound)
+                [by discharge given-bound-nonneg]
+            }
+          @discharge-bound |
+            forall bound: Int;
+              nonneg(bound) ->
+              nonzeroBefore(moduli, bound) ->
+              coprimeBefore(moduli, bound) ->
+              aSolutionBefore(moduli, targets, bound)
+            [by generalize generalize-bound]
+        }
+      @discharge-targets |
+        forall targets: Seq; forall bound: Int;
+          nonneg(bound) ->
+          nonzeroBefore(moduli, bound) ->
+          coprimeBefore(moduli, bound) ->
+          aSolutionBefore(moduli, targets, bound)
+        [by generalize generalize-targets]
+    }
+  @conclusion |
+    forall moduli: Seq; forall targets: Seq; forall bound: Int;
+      nonneg(bound) ->
+      nonzeroBefore(moduli, bound) ->
+      coprimeBefore(moduli, bound) ->
+      aSolutionBefore(moduli, targets, bound)
+    [by generalize generalize-moduli]
+qed
