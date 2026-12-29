@@ -1,0 +1,1266 @@
+// std/measure/function.b4m — MEASURABLE FUNCTIONS with values in [0, ∞].
+//
+// An `ExtendedMap` is a function from the points of the universe to `ExtendedNonnegativeReal`:
+// a value at each `Element`, read by `valueAt`; two maps with the same values are equal, and a
+// specification picking exactly one value at each point is realized by a map.
+//
+// A value `a` EXCEEDS a real `threshold` when it is `INFINITY` or has a real part above `threshold`; for a
+// nonnegative `threshold` that is `a` not at most `embed(threshold)`, and every value exceeds a negative real.
+// The LEVEL SET `levelSet(f, threshold)` of a map at a real `threshold` is the set of the points where `f` takes
+// a value above `threshold`, and its complement is the sublevel set `sublevelSet(f, threshold)`. A map is
+// MEASURABLE when each level set is a measurable set of the ambient σ-algebra (`isMeasurable`
+// of `std/measure/sigma-algebra.b4m`): no topology on [0, ∞] is needed, and a level set at a
+// negative real is the whole space, so the nonnegative reals suffice.
+
+theory set <<< "std/set.b4m"
+theory sequence <<< "std/set/sequence.b4m"
+theory real <<< "std/real.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+theory topology <<< "std/topology.b4m"
+theory measure <<< "std/measure.b4m"
+
+sort Element = measure.Element
+sort Set = measure.Set
+sort Real = real.Real
+sort ExtendedNonnegativeReal = extended_nonnegative.ExtendedNonnegativeReal
+sort ExtendedMap
+
+const ZERO = real.ZERO
+const INFINITY = extended_nonnegative.INFINITY
+const WHOLE_SPACE = measure.WHOLE_SPACE
+const EMPTY_SET = measure.EMPTY_SET
+
+oper embed = extended_nonnegative.embed
+oper complement = measure.complement
+
+pred member = set.member
+pred lessOrEqual = extended_nonnegative.lessOrEqual
+pred hasRealPart = extended_nonnegative.hasRealPart
+pred lessThan = real.lessThan
+pred isMeasurable = measure.isMeasurable
+
+fact setsWithTheSameSpecificationAreEqual = sequence.setsWithTheSameSpecificationAreEqual
+fact setFromPredicate = set.setFromPredicate
+fact sameMembersMeansEqual = topology.sameMembersMeansEqual
+fact complementMember = set.complementMember
+fact emptySetMember = set.emptySetMember
+fact aValueWithARealPartIsFinite = extended_nonnegative.aValueWithARealPartIsFinite
+fact aValueHasAtMostOneRealPart = extended_nonnegative.aValueHasAtMostOneRealPart
+fact aRealPartIsNonnegative = extended_nonnegative.aRealPartIsNonnegative
+fact anEmbeddingHasItsRealPart = extended_nonnegative.anEmbeddingHasItsRealPart
+fact aFiniteValueIsNotInfinity = extended_nonnegative.aFiniteValueIsNotInfinity
+fact everyValueIsInfiniteOrHasARealPart = extended_nonnegative.everyValueIsInfiniteOrHasARealPart
+fact realPartsGiveTheOrder = extended_nonnegative.realPartsGiveTheOrder
+fact lessOrEqualIsNotGreater = real.lessOrEqualIsNotGreater
+fact lessThanThenLessOrEqual = real.lessThanThenLessOrEqual
+fact lessThanTrichotomy = real.lessThanTrichotomy
+fact lessThanIrreflexive = real.lessThanIrreflexive
+fact aSetIsMeasurableWhenItsComplementIs = measure.aSetIsMeasurableWhenItsComplementIs
+fact aComplementOfAMeasurableSetIsMeasurable = measure.aComplementOfAMeasurableSetIsMeasurable
+fact theWholeSpaceIsMeasurable = measure.theWholeSpaceIsMeasurable
+fact theEmptySetIsMeasurable = measure.theEmptySetIsMeasurable
+
+// What this file proves:
+
+intheory aValueExceedsANonnegativeRealExactlyWhenItIsNotAtMostItsEmbedding
+intheory everyValueExceedsANegativeReal
+intheory theLevelSetAtANegativeRealIsTheWholeSpace
+intheory aMapIsMeasurableExactlyWhenItsLevelSetsAtNonnegativeRealsAre
+intheory aMapIsMeasurableExactlyWhenItsSublevelSetsAre
+intheory aSetContainingEveryPointIsMeasurable
+intheory aSetContainingNoPointIsMeasurable
+intheory aValueExceedsARealExactlyWhenItsRealPartIsAboveIt
+intheory aMapIsMeasurableExactlyWhenEachSetOfThePointsAboveARealIs
+
+oper valueAt(f: ExtendedMap, x: Element) => ExtendedNonnegativeReal
+
+// A map is its values.
+axiom extendedMapExtensionality:
+  forall f: ExtendedMap; forall g: ExtendedMap;
+    (forall x: Element; valueAt(f, x) = valueAt(g, x)) -> f = g
+
+// A specification picking exactly one value at each point is realized by a map.
+axiom extendedMapFromSpec(spec(Element, ExtendedNonnegativeReal)):
+  (forall x: Element; exists value: ExtendedNonnegativeReal;
+     spec(x, value) and
+     (forall other_value: ExtendedNonnegativeReal; spec(x, other_value) -> value = other_value)) ->
+  (exists f: ExtendedMap; forall x: Element; spec(x, valueAt(f, x)))
+
+// `a` EXCEEDS the real `threshold`: `a` is `INFINITY`, or has a real part above `threshold`.
+
+pred exceeds(a: ExtendedNonnegativeReal, threshold: Real) iff
+  a = INFINITY or (exists y: Real; hasRealPart(a, y) and lessThan(threshold, y))
+
+// The level set of `f` at `threshold`: the points where `f` takes a value above `threshold`.
+
+oper levelSet(f: ExtendedMap, threshold: Real) => Set:
+  forall x: Element; member(x, levelSet(f, threshold)) iff exceeds(valueAt(f, x), threshold).
+  existence: aLevelSetExists,
+  uniqueness: aLevelSetIsDetermined
+
+// The sublevel set of `f` at `threshold`: the points where `f` is not above `threshold`.
+
+oper sublevelSet(f: ExtendedMap, threshold: Real) => Set = complement(levelSet(f, threshold))
+
+// `f` is MEASURABLE: every level set is a measurable set.
+
+pred isMeasurableFunction(f: ExtendedMap) iff
+  (forall threshold: Real; isMeasurable(levelSet(f, threshold)))
+
+lemma aLevelSetExists:
+  forall f: ExtendedMap; forall threshold: Real; exists A: Set; forall x: Element;
+    member(x, A) iff exceeds(valueAt(f, x), threshold)
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-threshold |
+        fix threshold: Real {
+          @conclusion-the-level-set-exists |
+            exists A: Set; forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)
+            [using instantiation setFromPredicate(
+              (fun x: Element => exceeds(valueAt(f, x), threshold)))]
+        }
+      @discharge-threshold |
+        forall threshold: Real; exists A: Set; forall x: Element;
+          member(x, A) iff exceeds(valueAt(f, x), threshold)
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall threshold: Real; exists A: Set; forall x: Element;
+      member(x, A) iff exceeds(valueAt(f, x), threshold)
+    [by generalize generalize-f]
+qed
+
+lemma aLevelSetIsDetermined:
+  forall f: ExtendedMap; forall threshold: Real; forall A, B: Set;
+    (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+    (forall x: Element; member(x, B) iff exceeds(valueAt(f, x), threshold)) ->
+    A = B
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-threshold |
+        fix threshold: Real {
+          @conclusion-the-level-sets-agree |
+            forall A, B: Set;
+              (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+              (forall x: Element; member(x, B) iff exceeds(valueAt(f, x), threshold)) ->
+              A = B
+            [using instantiation setsWithTheSameSpecificationAreEqual(
+              (fun x: Element => exceeds(valueAt(f, x), threshold)))]
+        }
+      @discharge-threshold |
+        forall threshold: Real; forall A, B: Set;
+          (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+          (forall x: Element; member(x, B) iff exceeds(valueAt(f, x), threshold)) ->
+          A = B
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall threshold: Real; forall A, B: Set;
+      (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+      (forall x: Element; member(x, B) iff exceeds(valueAt(f, x), threshold)) ->
+      A = B
+    [by generalize generalize-f]
+qed
+
+// A value at most the embedding of a nonnegative real has a real part, which is at most the real.
+//
+// Strategy: the order is `INFINITY` above, which an embedding is not, or a comparison of real
+// parts, and the embedding's only real part is the real.
+lemma aValueAtMostAnEmbeddingHasARealPartAtMostIt:
+  forall a: ExtendedNonnegativeReal; forall threshold: Real;
+    (lessThan(ZERO, threshold) or ZERO = threshold) ->
+    lessOrEqual(a, embed(threshold)) ->
+    exists x: Real; hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+proof
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-threshold |
+        fix threshold: Real {
+          @given-threshold-is-nonnegative |
+            assume (lessThan(ZERO, threshold) or ZERO = threshold) {
+              @threshold-is-nonnegative |
+                (lessThan(ZERO, threshold) or ZERO = threshold)
+                [by hypothesis given-threshold-is-nonnegative]
+              @embedding-is-the-embedding |
+                embed(threshold) = embed(threshold)
+                [by reflexivity]
+              @embedding-has-real-part-threshold |
+                hasRealPart(embed(threshold), threshold)
+                [using specialize anEmbeddingHasItsRealPart(embed(threshold), threshold)
+                  threshold-is-nonnegative embedding-is-the-embedding]
+              @embedding-is-finite |
+                embed(threshold) != INFINITY
+                [using specialize aFiniteValueIsNotInfinity(threshold) threshold-is-nonnegative]
+              @at-most-means |
+                lessOrEqual(a, embed(threshold)) iff
+                (embed(threshold) = INFINITY or
+                 (exists x: Real; exists y: Real;
+                    hasRealPart(a, x) and
+                    hasRealPart(embed(threshold), y) and
+                    (lessThan(x, y) or x = y)))
+                [using specialize definition(lessOrEqual)(a, embed(threshold))]
+              @given-at-most |
+                assume lessOrEqual(a, embed(threshold)) {
+                  @at-most |
+                    lessOrEqual(a, embed(threshold))
+                    [by hypothesis given-at-most]
+                  @infinite-or-bounded |
+                    embed(threshold) = INFINITY or
+                    (exists x: Real; exists y: Real;
+                       hasRealPart(a, x) and
+                       hasRealPart(embed(threshold), y) and
+                       (lessThan(x, y) or x = y))
+                    [using tautology at-most-means at-most]
+                  @conclusion-a-real-part-at-most-threshold-exists |
+                    exists x: Real; hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+                    case infinite-or-bounded {
+                      @when-infinite |
+                        assume embed(threshold) = INFINITY {
+                          @is-infinite |
+                            embed(threshold) = INFINITY
+                            [by hypothesis when-infinite]
+                          @conclusion-a-real-part-at-most-threshold-exists-from-contradiction |
+                            exists x: Real;
+                              hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+                            [using tautology is-infinite embedding-is-finite]
+                        }
+                      @when-bounded |
+                        assume exists x: Real; exists y: Real;
+                            hasRealPart(a, x) and
+                            hasRealPart(embed(threshold), y) and
+                            (lessThan(x, y) or x = y) {
+                          @a-pair-of-real-parts-exists |
+                            exists x: Real; exists y: Real;
+                              hasRealPart(a, x) and
+                              hasRealPart(embed(threshold), y) and
+                              (lessThan(x, y) or x = y)
+                            [by hypothesis when-bounded]
+                          @with-real-part-of-a-first-part |
+                            unpack first_part: Real from a-pair-of-real-parts-exists {
+                              @a-second-real-part-exists |
+                                exists y: Real;
+                                  hasRealPart(a, first_part) and
+                                  hasRealPart(embed(threshold), y) and
+                                  (lessThan(first_part, y) or first_part = y)
+                                [by hypothesis with-real-part-of-a-first-part]
+                              @with-real-part-of-the-embedding-second-part |
+                                unpack second_part: Real from a-second-real-part-exists {
+                                  @bounded-facts |
+                                    hasRealPart(a, first_part) and
+                                    hasRealPart(embed(threshold), second_part) and
+                                    (lessThan(first_part, second_part) or first_part = second_part)
+                                    [by hypothesis with-real-part-of-the-embedding-second-part]
+                                  @first-part-is-a-real-part |
+                                    hasRealPart(a, first_part)
+                                    [using tautology bounded-facts]
+                                  @second-part-is-a-real-part |
+                                    hasRealPart(embed(threshold), second_part)
+                                    [using tautology bounded-facts]
+                                  @first-part-is-at-most-second-part |
+                                    (lessThan(first_part, second_part) or first_part = second_part)
+                                    [using tautology bounded-facts]
+                                  @second-part-is-threshold |
+                                    second_part = threshold
+                                    [using specialize aValueHasAtMostOneRealPart(embed(threshold),
+                                      second_part, threshold) second-part-is-a-real-part
+                                      embedding-has-real-part-threshold]
+                                  @first-part-is-at-most-threshold |
+                                    (lessThan(first_part, threshold) or first_part = threshold)
+                                    [by rewrite second-part-is-threshold
+                                      first-part-is-at-most-second-part]
+                                  @the-real-part-and-its-bound |
+                                    hasRealPart(a, first_part) and
+                                    (lessThan(first_part, threshold) or first_part = threshold)
+                                    [by both first-part-is-a-real-part
+                                      first-part-is-at-most-threshold]
+                                  @conclusion-a-real-part-at-most-threshold-exists-from-second |
+                                    exists x: Real;
+                                      hasRealPart(a, x) and
+                                      (lessThan(x, threshold) or x = threshold)
+                                    [by witness(first_part) the-real-part-and-its-bound]
+                                }
+                              @conclusion-a-real-part-at-most-threshold-exists-from-first |
+                                exists x: Real;
+                                  hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+                                [by unpacked with-real-part-of-the-embedding-second-part]
+                            }
+                          @conclusion-a-real-part-at-most-threshold-exists-from-parts |
+                            exists x: Real;
+                              hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+                            [by unpacked with-real-part-of-a-first-part]
+                        }
+                    }
+                }
+              @at-most-implies-a-real-part-at-most-threshold-exists |
+                lessOrEqual(a, embed(threshold)) ->
+                exists x: Real; hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+                [by discharge given-at-most]
+            }
+          @threshold-is-nonnegative-implies-at-most-implies-a-real-part-exists |
+            (lessThan(ZERO, threshold) or ZERO = threshold) ->
+            lessOrEqual(a, embed(threshold)) ->
+            exists x: Real; hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+            [by discharge given-threshold-is-nonnegative]
+        }
+      @discharge-threshold |
+        forall threshold: Real;
+          (lessThan(ZERO, threshold) or ZERO = threshold) ->
+          lessOrEqual(a, embed(threshold)) ->
+          exists x: Real; hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall threshold: Real;
+      (lessThan(ZERO, threshold) or ZERO = threshold) ->
+      lessOrEqual(a, embed(threshold)) ->
+      exists x: Real; hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+    [by generalize generalize-a]
+qed
+
+// A value exceeds a nonnegative real exactly when it is not at most the embedding of the real.
+//
+// Strategy: a value at most the embedding has a real part at most the real, which contradicts a
+// real part above it; and a value that is not at most the embedding is `INFINITY` or has a
+// real part that cannot be at most the real.
+theorem aValueExceedsANonnegativeRealExactlyWhenItIsNotAtMostItsEmbedding:
+  forall a: ExtendedNonnegativeReal; forall threshold: Real;
+    (lessThan(ZERO, threshold) or ZERO = threshold) ->
+    (exceeds(a, threshold) iff (not lessOrEqual(a, embed(threshold))))
+proof
+  @threshold-is-not-below-itself |
+    forall threshold: Real; not lessThan(threshold, threshold)
+    [by cite lessThanIrreflexive]
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-threshold |
+        fix threshold: Real {
+          @given-threshold-is-nonnegative |
+            assume (lessThan(ZERO, threshold) or ZERO = threshold) {
+              @threshold-is-nonnegative |
+                (lessThan(ZERO, threshold) or ZERO = threshold)
+                [by hypothesis given-threshold-is-nonnegative]
+              @embedding-is-the-embedding |
+                embed(threshold) = embed(threshold)
+                [by reflexivity]
+              @embedding-has-real-part-threshold |
+                hasRealPart(embed(threshold), threshold)
+                [using specialize anEmbeddingHasItsRealPart(embed(threshold), threshold)
+                  threshold-is-nonnegative embedding-is-the-embedding]
+              @exceeds-means |
+                exceeds(a, threshold) iff
+                (a = INFINITY or (exists y: Real; hasRealPart(a, y) and lessThan(threshold, y)))
+                [using specialize definition(exceeds)(a, threshold)]
+              @given-exceeds |
+                assume exceeds(a, threshold) {
+                  @exceeds-holds |
+                    exceeds(a, threshold)
+                    [by hypothesis given-exceeds]
+                  @infinite-or-above |
+                    a = INFINITY or (exists y: Real; hasRealPart(a, y) and lessThan(threshold, y))
+                    [using tautology exceeds-means exceeds-holds]
+                  @given-at-most |
+                    assume lessOrEqual(a, embed(threshold)) {
+                      @at-most |
+                        lessOrEqual(a, embed(threshold))
+                        [by hypothesis given-at-most]
+                      @a-real-part-at-most-threshold-exists |
+                        exists x: Real;
+                          hasRealPart(a, x) and (lessThan(x, threshold) or x = threshold)
+                        [using specialize aValueAtMostAnEmbeddingHasARealPartAtMostIt(a, threshold)
+                          threshold-is-nonnegative at-most]
+                      @with-real-part-at-most-threshold-part |
+                        unpack part: Real from a-real-part-at-most-threshold-exists {
+                          @part-facts |
+                            hasRealPart(a, part) and (lessThan(part, threshold) or part = threshold)
+                            [by hypothesis with-real-part-at-most-threshold-part]
+                          @part-is-a-real-part |
+                            hasRealPart(a, part)
+                            [using tautology part-facts]
+                          @part-is-at-most-threshold |
+                            (lessThan(part, threshold) or part = threshold)
+                            [using tautology part-facts]
+                          @a-is-finite |
+                            a != INFINITY
+                            [using specialize aValueWithARealPartIsFinite(a, part)
+                              part-is-a-real-part]
+                          @conclusion-threshold-is-below-threshold-from-part |
+                            lessThan(threshold, threshold)
+                            case infinite-or-above {
+                              @when-infinite |
+                                assume a = INFINITY {
+                                  @is-infinite |
+                                    a = INFINITY
+                                    [by hypothesis when-infinite]
+                                  @conclusion-threshold-is-below-threshold-from-infinity |
+                                    lessThan(threshold, threshold)
+                                    [using tautology is-infinite a-is-finite]
+                                }
+                              @when-above |
+                                assume exists y: Real;
+                                    hasRealPart(a, y) and lessThan(threshold, y) {
+                                  @a-real-part-above-threshold-exists |
+                                    exists y: Real; hasRealPart(a, y) and lessThan(threshold, y)
+                                    [by hypothesis when-above]
+                                  @with-real-part-above-threshold-above-part |
+                                    unpack above_part: Real from a-real-part-above-threshold-exists {
+                                      @above-facts |
+                                        hasRealPart(a, above_part) and
+                                        lessThan(threshold, above_part)
+                                        [by hypothesis with-real-part-above-threshold-above-part]
+                                      @above-part-is-a-real-part |
+                                        hasRealPart(a, above_part)
+                                        [using tautology above-facts]
+                                      @threshold-is-below-above-part |
+                                        lessThan(threshold, above_part)
+                                        [using tautology above-facts]
+                                      @above-part-is-part |
+                                        above_part = part
+                                        [using specialize aValueHasAtMostOneRealPart(a, above_part,
+                                          part) above-part-is-a-real-part part-is-a-real-part]
+                                      @threshold-is-below-part |
+                                        lessThan(threshold, part)
+                                        [by rewrite above-part-is-part
+                                          threshold-is-below-above-part]
+                                      @conclusion-threshold-is-below-threshold-from-above |
+                                        lessThan(threshold, threshold)
+                                        [using specialize lessThanThenLessOrEqual(threshold, part,
+                                          threshold) threshold-is-below-part
+                                          part-is-at-most-threshold]
+                                    }
+                                  @conclusion-threshold-is-below-threshold-from-a-real-part |
+                                    lessThan(threshold, threshold)
+                                    [by unpacked with-real-part-above-threshold-above-part]
+                                }
+                            }
+                        }
+                      @threshold-is-below-threshold |
+                        lessThan(threshold, threshold)
+                        [by unpacked with-real-part-at-most-threshold-part]
+                      @conclusion-threshold-is-not-below-threshold |
+                        not lessThan(threshold, threshold)
+                        [using specialize threshold-is-not-below-itself(threshold)]
+                    }
+                  @conclusion-a-is-not-at-most-the-embedding |
+                    not lessOrEqual(a, embed(threshold))
+                    [by contradiction given-at-most threshold-is-below-threshold
+                      conclusion-threshold-is-not-below-threshold]
+                }
+              @exceeds-implies-not-at-most |
+                exceeds(a, threshold) -> (not lessOrEqual(a, embed(threshold)))
+                [by discharge given-exceeds]
+              @given-not-at-most |
+                assume not lessOrEqual(a, embed(threshold)) {
+                  @not-at-most |
+                    not lessOrEqual(a, embed(threshold))
+                    [by hypothesis given-not-at-most]
+                  @infinite-or-finite |
+                    a = INFINITY or (exists x: Real; hasRealPart(a, x))
+                    [using specialize everyValueIsInfiniteOrHasARealPart(a)]
+                  @conclusion-a-exceeds-threshold |
+                    exceeds(a, threshold)
+                    case infinite-or-finite {
+                      @when-infinite |
+                        assume a = INFINITY {
+                          @is-infinite |
+                            a = INFINITY
+                            [by hypothesis when-infinite]
+                          @conclusion-a-exceeds-threshold-from-infinity |
+                            exceeds(a, threshold)
+                            [using tautology exceeds-means is-infinite]
+                        }
+                      @when-finite |
+                        assume exists x: Real; hasRealPart(a, x) {
+                          @a-real-part-exists |
+                            exists x: Real; hasRealPart(a, x)
+                            [by hypothesis when-finite]
+                          @with-real-part-finite-part |
+                            unpack finite_part: Real from a-real-part-exists {
+                              @finite-part-is-a-real-part |
+                                hasRealPart(a, finite_part)
+                                [by hypothesis with-real-part-finite-part]
+                              @not-above-means-at-most |
+                                (lessThan(finite_part, threshold) or finite_part = threshold) iff
+                                (not lessThan(threshold, finite_part))
+                                [using specialize lessOrEqualIsNotGreater(finite_part, threshold)]
+                              @at-most-threshold-gives-at-most-the-embedding |
+                                (lessThan(finite_part, threshold) or finite_part = threshold) ->
+                                lessOrEqual(a, embed(threshold))
+                                [using specialize realPartsGiveTheOrder(a, embed(threshold),
+                                  finite_part, threshold) finite-part-is-a-real-part
+                                  embedding-has-real-part-threshold]
+                              @threshold-is-below-finite-part |
+                                lessThan(threshold, finite_part)
+                                [using tautology not-above-means-at-most
+                                  at-most-threshold-gives-at-most-the-embedding not-at-most]
+                              @a-real-part-above-threshold |
+                                hasRealPart(a, finite_part) and lessThan(threshold, finite_part)
+                                [by both finite-part-is-a-real-part threshold-is-below-finite-part]
+                              @a-real-part-above-threshold-exists |
+                                exists y: Real; hasRealPart(a, y) and lessThan(threshold, y)
+                                [by witness(finite_part) a-real-part-above-threshold]
+                              @conclusion-a-exceeds-threshold-from-the-part |
+                                exceeds(a, threshold)
+                                [using tautology exceeds-means a-real-part-above-threshold-exists]
+                            }
+                          @conclusion-a-exceeds-threshold-from-finite |
+                            exceeds(a, threshold)
+                            [by unpacked with-real-part-finite-part]
+                        }
+                    }
+                }
+              @not-at-most-implies-exceeds |
+                (not lessOrEqual(a, embed(threshold))) -> exceeds(a, threshold)
+                [by discharge given-not-at-most]
+              @conclusion-for-threshold |
+                exceeds(a, threshold) iff (not lessOrEqual(a, embed(threshold)))
+                [by make_equivalence exceeds-implies-not-at-most not-at-most-implies-exceeds]
+            }
+          @threshold-is-nonnegative-implies-the-comparison |
+            (lessThan(ZERO, threshold) or ZERO = threshold) ->
+            (exceeds(a, threshold) iff (not lessOrEqual(a, embed(threshold))))
+            [by discharge given-threshold-is-nonnegative]
+        }
+      @discharge-threshold |
+        forall threshold: Real;
+          (lessThan(ZERO, threshold) or ZERO = threshold) ->
+          (exceeds(a, threshold) iff (not lessOrEqual(a, embed(threshold))))
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall threshold: Real;
+      (lessThan(ZERO, threshold) or ZERO = threshold) ->
+      (exceeds(a, threshold) iff (not lessOrEqual(a, embed(threshold))))
+    [by generalize generalize-a]
+qed
+
+// Every value exceeds a negative real.
+//
+// Strategy: `INFINITY` does, and a real part is nonnegative, so above the negative real.
+theorem everyValueExceedsANegativeReal:
+  forall a: ExtendedNonnegativeReal; forall threshold: Real;
+    lessThan(threshold, ZERO) -> exceeds(a, threshold)
+proof
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-threshold |
+        fix threshold: Real {
+          @given-threshold-is-negative |
+            assume lessThan(threshold, ZERO) {
+              @threshold-is-negative |
+                lessThan(threshold, ZERO)
+                [by hypothesis given-threshold-is-negative]
+              @exceeds-means |
+                exceeds(a, threshold) iff
+                (a = INFINITY or (exists y: Real; hasRealPart(a, y) and lessThan(threshold, y)))
+                [using specialize definition(exceeds)(a, threshold)]
+              @infinite-or-finite |
+                a = INFINITY or (exists x: Real; hasRealPart(a, x))
+                [using specialize everyValueIsInfiniteOrHasARealPart(a)]
+              @conclusion-a-exceeds-threshold |
+                exceeds(a, threshold)
+                case infinite-or-finite {
+                  @when-infinite |
+                    assume a = INFINITY {
+                      @is-infinite |
+                        a = INFINITY
+                        [by hypothesis when-infinite]
+                      @conclusion-a-exceeds-threshold-from-infinity |
+                        exceeds(a, threshold)
+                        [using tautology exceeds-means is-infinite]
+                    }
+                  @when-finite |
+                    assume exists x: Real; hasRealPart(a, x) {
+                      @a-real-part-exists |
+                        exists x: Real; hasRealPart(a, x)
+                        [by hypothesis when-finite]
+                      @with-real-part-finite-part |
+                        unpack finite_part: Real from a-real-part-exists {
+                          @finite-part-is-a-real-part |
+                            hasRealPart(a, finite_part)
+                            [by hypothesis with-real-part-finite-part]
+                          @finite-part-is-nonnegative |
+                            (lessThan(ZERO, finite_part) or ZERO = finite_part)
+                            [using specialize aRealPartIsNonnegative(a, finite_part)
+                              finite-part-is-a-real-part]
+                          @threshold-is-below-finite-part |
+                            lessThan(threshold, finite_part)
+                            [using specialize lessThanThenLessOrEqual(threshold, ZERO, finite_part)
+                              threshold-is-negative finite-part-is-nonnegative]
+                          @a-real-part-above-threshold |
+                            hasRealPart(a, finite_part) and lessThan(threshold, finite_part)
+                            [by both finite-part-is-a-real-part threshold-is-below-finite-part]
+                          @a-real-part-above-threshold-exists |
+                            exists y: Real; hasRealPart(a, y) and lessThan(threshold, y)
+                            [by witness(finite_part) a-real-part-above-threshold]
+                          @conclusion-a-exceeds-threshold-from-the-part |
+                            exceeds(a, threshold)
+                            [using tautology exceeds-means a-real-part-above-threshold-exists]
+                        }
+                      @conclusion-a-exceeds-threshold-from-finite |
+                        exceeds(a, threshold)
+                        [by unpacked with-real-part-finite-part]
+                    }
+                }
+            }
+          @threshold-is-negative-implies-a-exceeds-threshold |
+            lessThan(threshold, ZERO) -> exceeds(a, threshold)
+            [by discharge given-threshold-is-negative]
+        }
+      @discharge-threshold |
+        forall threshold: Real; lessThan(threshold, ZERO) -> exceeds(a, threshold)
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall threshold: Real;
+      lessThan(threshold, ZERO) -> exceeds(a, threshold)
+    [by generalize generalize-a]
+qed
+
+// Every point lies in the whole space.
+lemma everyPointIsInTheWholeSpace: forall x: Element; member(x, WHOLE_SPACE)
+proof
+  @the-whole-space-is-a-complement |
+    WHOLE_SPACE = complement(EMPTY_SET)
+    [by definition WHOLE_SPACE]
+  @generalize-x |
+    fix x: Element {
+      @x-is-in-the-complement-iff-not-in-the-empty-set |
+        member(x, complement(EMPTY_SET)) iff (not member(x, EMPTY_SET))
+        [using specialize complementMember(EMPTY_SET, x)]
+      @x-is-not-in-the-empty-set |
+        not member(x, EMPTY_SET)
+        [using specialize emptySetMember(x)]
+      @x-is-in-the-complement |
+        member(x, complement(EMPTY_SET))
+        [using tautology x-is-in-the-complement-iff-not-in-the-empty-set x-is-not-in-the-empty-set]
+      @conclusion-x-is-in-the-whole-space |
+        member(x, WHOLE_SPACE)
+        [by rewrite the-whole-space-is-a-complement x-is-in-the-complement]
+    }
+  @conclusion |
+    forall x: Element; member(x, WHOLE_SPACE)
+    [by generalize generalize-x]
+qed
+
+// The level set at a negative real is the whole space.
+theorem theLevelSetAtANegativeRealIsTheWholeSpace:
+  forall f: ExtendedMap; forall threshold: Real;
+    lessThan(threshold, ZERO) -> levelSet(f, threshold) = WHOLE_SPACE
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-threshold |
+        fix threshold: Real {
+          @given-threshold-is-negative |
+            assume lessThan(threshold, ZERO) {
+              @threshold-is-negative |
+                lessThan(threshold, ZERO)
+                [by hypothesis given-threshold-is-negative]
+              @generalize-x |
+                fix x: Element {
+                  @x-is-in-the-level-set-iff-exceeds |
+                    member(x, levelSet(f, threshold)) iff exceeds(valueAt(f, x), threshold)
+                    [using specialize definition(levelSet)(f, threshold, x)]
+                  @the-value-exceeds-threshold |
+                    exceeds(valueAt(f, x), threshold)
+                    [using specialize everyValueExceedsANegativeReal(valueAt(f, x), threshold)
+                      threshold-is-negative]
+                  @x-is-in-the-whole-space |
+                    member(x, WHOLE_SPACE)
+                    [using specialize everyPointIsInTheWholeSpace(x)]
+                  @conclusion-x-is-in-the-level-set-iff-in-the-whole-space |
+                    member(x, levelSet(f, threshold)) iff member(x, WHOLE_SPACE)
+                    [using tautology x-is-in-the-level-set-iff-exceeds the-value-exceeds-threshold
+                      x-is-in-the-whole-space]
+                }
+              @discharge-x |
+                forall x: Element; member(x, levelSet(f, threshold)) iff member(x, WHOLE_SPACE)
+                [by generalize generalize-x]
+              @conclusion-the-level-set-is-the-whole-space |
+                levelSet(f, threshold) = WHOLE_SPACE
+                [using specialize sameMembersMeansEqual(levelSet(f, threshold), WHOLE_SPACE)
+                  discharge-x]
+            }
+          @threshold-is-negative-implies-the-level-set-is-the-whole-space |
+            lessThan(threshold, ZERO) -> levelSet(f, threshold) = WHOLE_SPACE
+            [by discharge given-threshold-is-negative]
+        }
+      @discharge-threshold |
+        forall threshold: Real; lessThan(threshold, ZERO) -> levelSet(f, threshold) = WHOLE_SPACE
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall threshold: Real;
+      lessThan(threshold, ZERO) -> levelSet(f, threshold) = WHOLE_SPACE
+    [by generalize generalize-f]
+qed
+
+// A map is measurable exactly when its level sets at nonnegative reals are measurable.
+//
+// Strategy: a level set at a negative real is the whole space, which is measurable.
+theorem aMapIsMeasurableExactlyWhenItsLevelSetsAtNonnegativeRealsAre:
+  forall f: ExtendedMap;
+    isMeasurableFunction(f) iff
+    (forall threshold: Real;
+       (lessThan(ZERO, threshold) or ZERO = threshold) -> isMeasurable(levelSet(f, threshold)))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @measurable-means |
+        isMeasurableFunction(f) iff (forall threshold: Real; isMeasurable(levelSet(f, threshold)))
+        [using specialize definition(isMeasurableFunction)(f)]
+      @given-measurable |
+        assume isMeasurableFunction(f) {
+          @measurable |
+            isMeasurableFunction(f)
+            [by hypothesis given-measurable]
+          @every-level-set-is-measurable |
+            forall threshold: Real; isMeasurable(levelSet(f, threshold))
+            [using tautology measurable-means measurable]
+          @generalize-threshold |
+            fix threshold: Real {
+              @given-threshold-is-nonnegative |
+                assume (lessThan(ZERO, threshold) or ZERO = threshold) {
+                  @conclusion-the-level-set-at-threshold-is-measurable |
+                    isMeasurable(levelSet(f, threshold))
+                    [using specialize every-level-set-is-measurable(threshold)]
+                }
+              @threshold-is-nonnegative-implies-the-level-set-is-measurable |
+                (lessThan(ZERO, threshold) or ZERO = threshold) ->
+                isMeasurable(levelSet(f, threshold))
+                [by discharge given-threshold-is-nonnegative]
+            }
+          @discharge-threshold |
+            forall threshold: Real;
+              (lessThan(ZERO, threshold) or ZERO = threshold) ->
+              isMeasurable(levelSet(f, threshold))
+            [by generalize generalize-threshold]
+        }
+      @measurable-implies-the-nonnegative-level-sets-are-measurable |
+        isMeasurableFunction(f) ->
+        (forall threshold: Real;
+           (lessThan(ZERO, threshold) or ZERO = threshold) -> isMeasurable(levelSet(f, threshold)))
+        [by discharge given-measurable]
+      @given-nonnegative-level-sets-are-measurable |
+        assume forall threshold: Real;
+            (lessThan(ZERO, threshold) or ZERO = threshold) ->
+            isMeasurable(levelSet(f, threshold)) {
+          @nonnegative-level-sets-are-measurable |
+            forall threshold: Real;
+              (lessThan(ZERO, threshold) or ZERO = threshold) ->
+              isMeasurable(levelSet(f, threshold))
+            [by hypothesis given-nonnegative-level-sets-are-measurable]
+          @generalize-level |
+            fix level: Real {
+              @level-is-below-equal-or-above-zero |
+                (lessThan(ZERO, level) or ZERO = level) or lessThan(level, ZERO)
+                [using specialize lessThanTrichotomy(ZERO, level)]
+              @conclusion-the-level-set-at-level-is-measurable-again |
+                isMeasurable(levelSet(f, level))
+                case level-is-below-equal-or-above-zero {
+                  @when-level-is-above-zero |
+                    assume lessThan(ZERO, level) {
+                      @level-is-positive |
+                        lessThan(ZERO, level)
+                        [by hypothesis when-level-is-above-zero]
+                      @level-is-nonnegative-from-positive |
+                        (lessThan(ZERO, level) or ZERO = level)
+                        [using tautology level-is-positive]
+                      @conclusion-the-level-set-at-a-positive-level-is-measurable |
+                        isMeasurable(levelSet(f, level))
+                        [using specialize nonnegative-level-sets-are-measurable(level)
+                          level-is-nonnegative-from-positive]
+                    }
+                  @when-level-is-zero |
+                    assume ZERO = level {
+                      @level-is-zero |
+                        ZERO = level
+                        [by hypothesis when-level-is-zero]
+                      @level-is-nonnegative-from-zero |
+                        (lessThan(ZERO, level) or ZERO = level)
+                        [using tautology level-is-zero]
+                      @conclusion-the-level-set-at-zero-is-measurable |
+                        isMeasurable(levelSet(f, level))
+                        [using specialize nonnegative-level-sets-are-measurable(level)
+                          level-is-nonnegative-from-zero]
+                    }
+                  @when-level-is-negative |
+                    assume lessThan(level, ZERO) {
+                      @level-is-negative |
+                        lessThan(level, ZERO)
+                        [by hypothesis when-level-is-negative]
+                      @the-level-set-is-the-whole-space |
+                        levelSet(f, level) = WHOLE_SPACE
+                        [using specialize theLevelSetAtANegativeRealIsTheWholeSpace(f, level)
+                          level-is-negative]
+                      @the-whole-space-is-measurable |
+                        isMeasurable(WHOLE_SPACE)
+                        [by cite theWholeSpaceIsMeasurable]
+                      @conclusion-the-level-set-at-a-negative-level-is-measurable |
+                        isMeasurable(levelSet(f, level))
+                        [by rewrite the-level-set-is-the-whole-space the-whole-space-is-measurable]
+                    }
+                }
+            }
+          @discharge-level |
+            forall level: Real; isMeasurable(levelSet(f, level))
+            [by generalize generalize-level]
+          @conclusion-every-level-set-is-measurable |
+            isMeasurableFunction(f)
+            [using tautology measurable-means discharge-level]
+        }
+      @nonnegative-level-sets-are-measurable-implies-measurable |
+        (forall threshold: Real;
+           (lessThan(ZERO, threshold) or ZERO = threshold) ->
+           isMeasurable(levelSet(f, threshold))) ->
+        isMeasurableFunction(f)
+        [by discharge given-nonnegative-level-sets-are-measurable]
+      @conclusion-for-f |
+        isMeasurableFunction(f) iff
+        (forall threshold: Real;
+           (lessThan(ZERO, threshold) or ZERO = threshold) -> isMeasurable(levelSet(f, threshold)))
+        [by make_equivalence measurable-implies-the-nonnegative-level-sets-are-measurable
+          nonnegative-level-sets-are-measurable-implies-measurable]
+    }
+  @conclusion |
+    forall f: ExtendedMap;
+      isMeasurableFunction(f) iff
+      (forall threshold: Real;
+         (lessThan(ZERO, threshold) or ZERO = threshold) -> isMeasurable(levelSet(f, threshold)))
+    [by generalize generalize-f]
+qed
+
+// A map is measurable exactly when its sublevel sets are measurable.
+//
+// Strategy: a sublevel set is the complement of a level set, and a set is measurable exactly
+// when its complement is.
+theorem aMapIsMeasurableExactlyWhenItsSublevelSetsAre:
+  forall f: ExtendedMap;
+    isMeasurableFunction(f) iff (forall threshold: Real; isMeasurable(sublevelSet(f, threshold)))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @measurable-means |
+        isMeasurableFunction(f) iff (forall threshold: Real; isMeasurable(levelSet(f, threshold)))
+        [using specialize definition(isMeasurableFunction)(f)]
+      @sublevel-means |
+        forall threshold: Real; sublevelSet(f, threshold) = complement(levelSet(f, threshold))
+        [using specialize definition(sublevelSet)(f)]
+      @given-measurable |
+        assume isMeasurableFunction(f) {
+          @measurable |
+            isMeasurableFunction(f)
+            [by hypothesis given-measurable]
+          @every-level-set-is-measurable |
+            forall threshold: Real; isMeasurable(levelSet(f, threshold))
+            [using tautology measurable-means measurable]
+          @generalize-threshold |
+            fix threshold: Real {
+              @the-level-set-at-threshold-is-measurable |
+                isMeasurable(levelSet(f, threshold))
+                [using specialize every-level-set-is-measurable(threshold)]
+              @the-complement-is-measurable |
+                isMeasurable(complement(levelSet(f, threshold)))
+                [using specialize aComplementOfAMeasurableSetIsMeasurable(levelSet(f, threshold))
+                  the-level-set-at-threshold-is-measurable]
+              @sublevel-set-at-threshold-is-the-complement |
+                sublevelSet(f, threshold) = complement(levelSet(f, threshold))
+                [using specialize sublevel-means(threshold)]
+              @conclusion-the-sublevel-set-at-threshold-is-measurable |
+                isMeasurable(sublevelSet(f, threshold))
+                [by rewrite sublevel-set-at-threshold-is-the-complement
+                  the-complement-is-measurable]
+            }
+          @discharge-threshold |
+            forall threshold: Real; isMeasurable(sublevelSet(f, threshold))
+            [by generalize generalize-threshold]
+        }
+      @measurable-implies-the-sublevel-sets-are-measurable |
+        isMeasurableFunction(f) -> (forall threshold: Real; isMeasurable(sublevelSet(f, threshold)))
+        [by discharge given-measurable]
+      @given-sublevel-sets-are-measurable |
+        assume forall threshold: Real; isMeasurable(sublevelSet(f, threshold)) {
+          @sublevel-sets-are-measurable |
+            forall threshold: Real; isMeasurable(sublevelSet(f, threshold))
+            [by hypothesis given-sublevel-sets-are-measurable]
+          @generalize-level |
+            fix level: Real {
+              @the-sublevel-set-at-level-is-measurable |
+                isMeasurable(sublevelSet(f, level))
+                [using specialize sublevel-sets-are-measurable(level)]
+              @sublevel-set-at-level-is-the-complement-again |
+                sublevelSet(f, level) = complement(levelSet(f, level))
+                [using specialize sublevel-means(level)]
+              @the-complement-is-measurable-again |
+                isMeasurable(complement(levelSet(f, level)))
+                [by rewrite sublevel-set-at-level-is-the-complement-again
+                  the-sublevel-set-at-level-is-measurable]
+              @conclusion-the-level-set-at-level-is-measurable-again |
+                isMeasurable(levelSet(f, level))
+                [using specialize aSetIsMeasurableWhenItsComplementIs(levelSet(f, level))
+                  the-complement-is-measurable-again]
+            }
+          @discharge-level |
+            forall level: Real; isMeasurable(levelSet(f, level))
+            [by generalize generalize-level]
+          @conclusion-every-level-set-is-measurable |
+            isMeasurableFunction(f)
+            [using tautology measurable-means discharge-level]
+        }
+      @sublevel-sets-are-measurable-implies-measurable |
+        (forall threshold: Real; isMeasurable(sublevelSet(f, threshold))) -> isMeasurableFunction(f)
+        [by discharge given-sublevel-sets-are-measurable]
+      @conclusion-for-f |
+        isMeasurableFunction(f) iff
+        (forall threshold: Real; isMeasurable(sublevelSet(f, threshold)))
+        [by make_equivalence measurable-implies-the-sublevel-sets-are-measurable
+          sublevel-sets-are-measurable-implies-measurable]
+    }
+  @conclusion |
+    forall f: ExtendedMap;
+      isMeasurableFunction(f) iff (forall threshold: Real; isMeasurable(sublevelSet(f, threshold)))
+    [by generalize generalize-f]
+qed
+
+// A map is measurable exactly when every set whose members are the points above a real is.
+//
+// Strategy: such a set has the members of the level set, so it is the level set.
+theorem aMapIsMeasurableExactlyWhenEachSetOfThePointsAboveARealIs:
+  forall f: ExtendedMap;
+    isMeasurableFunction(f) iff
+    (forall threshold: Real; forall A: Set;
+       (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) -> isMeasurable(A))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @measurable-means |
+        isMeasurableFunction(f) iff (forall threshold: Real; isMeasurable(levelSet(f, threshold)))
+        [using specialize definition(isMeasurableFunction)(f)]
+      @given-measurable |
+        assume isMeasurableFunction(f) {
+          @measurable |
+            isMeasurableFunction(f)
+            [by hypothesis given-measurable]
+          @every-level-set-is-measurable |
+            forall threshold: Real; isMeasurable(levelSet(f, threshold))
+            [using tautology measurable-means measurable]
+          @generalize-threshold |
+            fix threshold: Real {
+              @generalize-A |
+                fix A: Set {
+                  @given-A-is-the-points-above-threshold |
+                    assume forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold) {
+                      @A-is-the-points-above-threshold |
+                        forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)
+                        [by hypothesis given-A-is-the-points-above-threshold]
+                      @the-level-set-is-measurable |
+                        isMeasurable(levelSet(f, threshold))
+                        [using specialize every-level-set-is-measurable(threshold)]
+                      @generalize-x |
+                        fix x: Element {
+                          @x-is-in-the-level-set-iff-exceeds |
+                            member(x, levelSet(f, threshold)) iff exceeds(valueAt(f, x), threshold)
+                            [using specialize definition(levelSet)(f, threshold, x)]
+                          @x-is-in-A-iff-exceeds |
+                            member(x, A) iff exceeds(valueAt(f, x), threshold)
+                            [using specialize A-is-the-points-above-threshold(x)]
+                          @conclusion-x-is-in-A-iff-in-the-level-set |
+                            member(x, A) iff member(x, levelSet(f, threshold))
+                            [using tautology x-is-in-the-level-set-iff-exceeds
+                              x-is-in-A-iff-exceeds]
+                        }
+                      @discharge-x |
+                        forall x: Element; member(x, A) iff member(x, levelSet(f, threshold))
+                        [by generalize generalize-x]
+                      @A-is-the-level-set |
+                        A = levelSet(f, threshold)
+                        [using specialize sameMembersMeansEqual(A, levelSet(f, threshold))
+                          discharge-x]
+                      @conclusion-A-is-measurable |
+                        isMeasurable(A)
+                        [by rewrite A-is-the-level-set the-level-set-is-measurable]
+                    }
+                  @A-is-the-points-above-threshold-implies-A-is-measurable |
+                    (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+                    isMeasurable(A)
+                    [by discharge given-A-is-the-points-above-threshold]
+                }
+              @discharge-A |
+                forall A: Set;
+                  (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+                  isMeasurable(A)
+                [by generalize generalize-A]
+            }
+          @discharge-threshold |
+            forall threshold: Real; forall A: Set;
+              (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+              isMeasurable(A)
+            [by generalize generalize-threshold]
+        }
+      @measurable-implies-each-set-of-the-points-above-a-real-is-measurable |
+        isMeasurableFunction(f) ->
+        (forall threshold: Real; forall A: Set;
+           (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+           isMeasurable(A))
+        [by discharge given-measurable]
+      @given-each-set-is-measurable |
+        assume forall threshold: Real; forall A: Set;
+            (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+            isMeasurable(A) {
+          @each-set-is-measurable |
+            forall threshold: Real; forall A: Set;
+              (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+              isMeasurable(A)
+            [by hypothesis given-each-set-is-measurable]
+          @generalize-level |
+            fix level: Real {
+              @the-level-set-has-the-points-above-level |
+                forall x: Element; member(x, levelSet(f, level)) iff exceeds(valueAt(f, x), level)
+                [using specialize definition(levelSet)(f, level)]
+              @conclusion-the-level-set-is-measurable |
+                isMeasurable(levelSet(f, level))
+                [using specialize each-set-is-measurable(level, levelSet(f, level))
+                  the-level-set-has-the-points-above-level]
+            }
+          @discharge-level |
+            forall level: Real; isMeasurable(levelSet(f, level))
+            [by generalize generalize-level]
+          @conclusion-every-level-set-is-measurable |
+            isMeasurableFunction(f)
+            [using tautology measurable-means discharge-level]
+        }
+      @each-set-is-measurable-implies-measurable |
+        (forall threshold: Real; forall A: Set;
+           (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+           isMeasurable(A)) ->
+        isMeasurableFunction(f)
+        [by discharge given-each-set-is-measurable]
+      @conclusion-for-f |
+        isMeasurableFunction(f) iff
+        (forall threshold: Real; forall A: Set;
+           (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) ->
+           isMeasurable(A))
+        [by make_equivalence measurable-implies-each-set-of-the-points-above-a-real-is-measurable
+          each-set-is-measurable-implies-measurable]
+    }
+  @conclusion |
+    forall f: ExtendedMap;
+      isMeasurableFunction(f) iff
+      (forall threshold: Real; forall A: Set;
+         (forall x: Element; member(x, A) iff exceeds(valueAt(f, x), threshold)) -> isMeasurable(A))
+    [by generalize generalize-f]
+qed
+
+// A value with a real part exceeds a real exactly when the real part is above it.
+//
+// Strategy: a value with a real part is not `INFINITY`, and a value has one real part.
+theorem aValueExceedsARealExactlyWhenItsRealPartIsAboveIt:
+  forall a: ExtendedNonnegativeReal; forall y: Real; forall threshold: Real;
+    hasRealPart(a, y) -> (exceeds(a, threshold) iff lessThan(threshold, y))
+proof
+  @generalize-a |
+    fix a: ExtendedNonnegativeReal {
+      @generalize-y |
+        fix y: Real {
+          @generalize-threshold |
+            fix threshold: Real {
+              @given-y-is-a-real-part |
+                assume hasRealPart(a, y) {
+                  @y-is-a-real-part |
+                    hasRealPart(a, y)
+                    [by hypothesis given-y-is-a-real-part]
+                  @a-is-finite |
+                    a != INFINITY
+                    [using specialize aValueWithARealPartIsFinite(a, y) y-is-a-real-part]
+                  @exceeds-means |
+                    exceeds(a, threshold) iff
+                    (a = INFINITY or (exists z: Real; hasRealPart(a, z) and lessThan(threshold, z)))
+                    [using specialize definition(exceeds)(a, threshold)]
+                  @given-exceeds |
+                    assume exceeds(a, threshold) {
+                      @exceeds-holds |
+                        exceeds(a, threshold)
+                        [by hypothesis given-exceeds]
+                      @infinite-or-above |
+                        a = INFINITY or
+                        (exists z: Real; hasRealPart(a, z) and lessThan(threshold, z))
+                        [using tautology exceeds-means exceeds-holds]
+                      @conclusion-threshold-is-below-y |
+                        lessThan(threshold, y)
+                        case infinite-or-above {
+                          @when-infinite |
+                            assume a = INFINITY {
+                              @is-infinite |
+                                a = INFINITY
+                                [by hypothesis when-infinite]
+                              @conclusion-threshold-is-below-y-from-infinity |
+                                lessThan(threshold, y)
+                                [using tautology is-infinite a-is-finite]
+                            }
+                          @when-above |
+                            assume exists z: Real; hasRealPart(a, z) and lessThan(threshold, z) {
+                              @a-real-part-above-threshold-exists |
+                                exists z: Real; hasRealPart(a, z) and lessThan(threshold, z)
+                                [by hypothesis when-above]
+                              @with-real-part-above-threshold-above-part |
+                                unpack above_part: Real from a-real-part-above-threshold-exists {
+                                  @above-facts |
+                                    hasRealPart(a, above_part) and lessThan(threshold, above_part)
+                                    [by hypothesis with-real-part-above-threshold-above-part]
+                                  @above-part-is-a-real-part |
+                                    hasRealPart(a, above_part)
+                                    [using tautology above-facts]
+                                  @threshold-is-below-above-part |
+                                    lessThan(threshold, above_part)
+                                    [using tautology above-facts]
+                                  @above-part-is-y |
+                                    above_part = y
+                                    [using specialize aValueHasAtMostOneRealPart(a, above_part, y)
+                                      above-part-is-a-real-part y-is-a-real-part]
+                                  @conclusion-threshold-is-below-y-from-above |
+                                    lessThan(threshold, y)
+                                    [by rewrite above-part-is-y threshold-is-below-above-part]
+                                }
+                              @conclusion-threshold-is-below-y-from-a-real-part |
+                                lessThan(threshold, y)
+                                [by unpacked with-real-part-above-threshold-above-part]
+                            }
+                        }
+                    }
+                  @exceeds-implies-threshold-is-below-y |
+                    exceeds(a, threshold) -> lessThan(threshold, y)
+                    [by discharge given-exceeds]
+                  @given-threshold-is-below-y |
+                    assume lessThan(threshold, y) {
+                      @threshold-is-below-y |
+                        lessThan(threshold, y)
+                        [by hypothesis given-threshold-is-below-y]
+                      @a-real-part-above-threshold |
+                        hasRealPart(a, y) and lessThan(threshold, y)
+                        [by both y-is-a-real-part threshold-is-below-y]
+                      @a-real-part-above-threshold-exists-again |
+                        exists z: Real; hasRealPart(a, z) and lessThan(threshold, z)
+                        [by witness(y) a-real-part-above-threshold]
+                      @conclusion-a-exceeds-threshold |
+                        exceeds(a, threshold)
+                        [using tautology exceeds-means a-real-part-above-threshold-exists-again]
+                    }
+                  @threshold-is-below-y-implies-exceeds |
+                    lessThan(threshold, y) -> exceeds(a, threshold)
+                    [by discharge given-threshold-is-below-y]
+                  @conclusion-for-threshold |
+                    exceeds(a, threshold) iff lessThan(threshold, y)
+                    [by make_equivalence exceeds-implies-threshold-is-below-y
+                      threshold-is-below-y-implies-exceeds]
+                }
+              @y-is-a-real-part-implies-the-comparison |
+                hasRealPart(a, y) -> (exceeds(a, threshold) iff lessThan(threshold, y))
+                [by discharge given-y-is-a-real-part]
+            }
+          @discharge-threshold |
+            forall threshold: Real;
+              hasRealPart(a, y) -> (exceeds(a, threshold) iff lessThan(threshold, y))
+            [by generalize generalize-threshold]
+        }
+      @discharge-y |
+        forall y: Real; forall threshold: Real;
+          hasRealPart(a, y) -> (exceeds(a, threshold) iff lessThan(threshold, y))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall a: ExtendedNonnegativeReal; forall y: Real; forall threshold: Real;
+      hasRealPart(a, y) -> (exceeds(a, threshold) iff lessThan(threshold, y))
+    [by generalize generalize-a]
+qed
+
+// A set containing every point is the whole space, so it is measurable.
+theorem aSetContainingEveryPointIsMeasurable:
+  forall A: Set; (forall x: Element; member(x, A)) -> isMeasurable(A)
+proof
+  @generalize-A |
+    fix A: Set {
+      @given-A-contains-every-point |
+        assume forall x: Element; member(x, A) {
+          @A-contains-every-point |
+            forall x: Element; member(x, A)
+            [by hypothesis given-A-contains-every-point]
+          @generalize-x |
+            fix x: Element {
+              @x-is-in-A |
+                member(x, A)
+                [using specialize A-contains-every-point(x)]
+              @x-is-in-the-whole-space |
+                member(x, WHOLE_SPACE)
+                [using specialize everyPointIsInTheWholeSpace(x)]
+              @conclusion-x-is-in-A-iff-in-the-whole-space |
+                member(x, A) iff member(x, WHOLE_SPACE)
+                [using tautology x-is-in-A x-is-in-the-whole-space]
+            }
+          @discharge-x |
+            forall x: Element; member(x, A) iff member(x, WHOLE_SPACE)
+            [by generalize generalize-x]
+          @A-is-the-whole-space |
+            A = WHOLE_SPACE
+            [using specialize sameMembersMeansEqual(A, WHOLE_SPACE) discharge-x]
+          @the-whole-space-is-measurable |
+            isMeasurable(WHOLE_SPACE)
+            [by cite theWholeSpaceIsMeasurable]
+          @conclusion-A-is-measurable |
+            isMeasurable(A)
+            [by rewrite A-is-the-whole-space the-whole-space-is-measurable]
+        }
+      @A-contains-every-point-implies-A-is-measurable |
+        (forall x: Element; member(x, A)) -> isMeasurable(A)
+        [by discharge given-A-contains-every-point]
+    }
+  @conclusion |
+    forall A: Set; (forall x: Element; member(x, A)) -> isMeasurable(A)
+    [by generalize generalize-A]
+qed
+
+// A set containing no point is the empty set, so it is measurable.
+theorem aSetContainingNoPointIsMeasurable:
+  forall A: Set; (forall x: Element; not member(x, A)) -> isMeasurable(A)
+proof
+  @generalize-A |
+    fix A: Set {
+      @given-A-contains-no-point |
+        assume forall x: Element; not member(x, A) {
+          @A-contains-no-point |
+            forall x: Element; not member(x, A)
+            [by hypothesis given-A-contains-no-point]
+          @generalize-x |
+            fix x: Element {
+              @x-is-not-in-A |
+                not member(x, A)
+                [using specialize A-contains-no-point(x)]
+              @x-is-not-in-the-empty-set |
+                not member(x, EMPTY_SET)
+                [using specialize emptySetMember(x)]
+              @conclusion-x-is-in-A-iff-in-the-empty-set |
+                member(x, A) iff member(x, EMPTY_SET)
+                [using tautology x-is-not-in-A x-is-not-in-the-empty-set]
+            }
+          @discharge-x |
+            forall x: Element; member(x, A) iff member(x, EMPTY_SET)
+            [by generalize generalize-x]
+          @A-is-the-empty-set |
+            A = EMPTY_SET
+            [using specialize sameMembersMeansEqual(A, EMPTY_SET) discharge-x]
+          @the-empty-set-is-measurable |
+            isMeasurable(EMPTY_SET)
+            [by cite theEmptySetIsMeasurable]
+          @conclusion-A-is-measurable |
+            isMeasurable(A)
+            [by rewrite A-is-the-empty-set the-empty-set-is-measurable]
+        }
+      @A-contains-no-point-implies-A-is-measurable |
+        (forall x: Element; not member(x, A)) -> isMeasurable(A)
+        [by discharge given-A-contains-no-point]
+    }
+  @conclusion |
+    forall A: Set; (forall x: Element; not member(x, A)) -> isMeasurable(A)
+    [by generalize generalize-A]
+qed

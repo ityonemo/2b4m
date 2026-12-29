@@ -1,0 +1,1689 @@
+// std/measure/function/supremum.b4m — the SUPREMUM of a sequence of measurable maps.
+//
+// An `ExtendedMapSeq` is a sequence of `ExtendedMap`s of `std/measure/function.b4m`: a map at
+// each index, read by `mapAt`; two sequences with the same entries are equal, and a
+// specification picking exactly one map at each index is realized by a sequence.
+//
+// `isSupremumOfMaps(g, s)` says `g` is the pointwise supremum of `s`: at each point `g` bounds
+// the values of the entries from above and lies at most at every other bound. Every sequence of
+// maps has a pointwise supremum, unique as a map, and the supremum of measurable maps is
+// measurable: a point is above a real for `g` exactly when it is for some entry, so the set of
+// points above the real is the union of the entries' sets.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+theory supremum <<< "std/real/extended-nonnegative/supremum.b4m"
+theory sequence <<< "std/set/sequence.b4m"
+theory function <<< "std/measure/function.b4m"
+theory measure <<< "std/measure.b4m"
+
+sort Nat = peano.Nat
+sort Element = function.Element
+sort Set = function.Set
+sort SetSeq = measure.SetSeq
+sort Real = function.Real
+sort ExtendedNonnegativeReal = function.ExtendedNonnegativeReal
+sort ExtendedMap = function.ExtendedMap
+sort ExtendedMapSeq
+
+const ZERO_NAT = peano.ZERO
+const ZERO_REAL = real.ZERO
+
+oper setAt = measure.setAt
+oper unionOfSeq = measure.unionOfSeq
+oper valueAt = function.valueAt
+oper levelSet = function.levelSet
+oper embedExtendedNonnegativeReal = function.embed
+
+pred member = function.member
+pred exceeds = function.exceeds
+pred isMeasurable = function.isMeasurable
+pred isMeasurableFunction = function.isMeasurableFunction
+pred lessThanReal = function.lessThan
+pred lessOrEqualExtendedNonnegativeReal = function.lessOrEqual
+pred lessOrEqualReal = real.lessOrEqual
+
+fact extendedMapFromSpec = function.extendedMapFromSpec
+fact extendedMapExtensionality = function.extendedMapExtensionality
+fact sameMembersMeansEqual = function.sameMembersMeansEqual
+fact aValueExceedsANonnegativeRealExactlyWhenItIsNotAtMostItsEmbedding = function.aValueExceedsANonnegativeRealExactlyWhenItIsNotAtMostItsEmbedding
+fact everyValueExceedsANegativeReal = function.everyValueExceedsANegativeReal
+fact aMapIsMeasurableExactlyWhenEachSetOfThePointsAboveARealIs = function.aMapIsMeasurableExactlyWhenEachSetOfThePointsAboveARealIs
+fact lessOrEqualIsTransitiveExtendedNonnegativeReal = extended_nonnegative.lessOrEqualIsTransitive
+fact lessOrEqualIsNotGreaterReal = real.lessOrEqualIsNotGreater
+fact aNonemptySetHasASupremum = supremum.aNonemptySetHasASupremum
+fact theSupremumIsUnique = supremum.theSupremumIsUnique
+fact unionOfSeqMember = sequence.unionOfSeqMember
+fact aSetSeqWithPrescribedEntriesExists = sequence.aSetSeqWithPrescribedEntriesExists
+fact aCountableUnionOfMeasurableSetsIsMeasurable = measure.aCountableUnionOfMeasurableSetsIsMeasurable
+
+// What this file proves:
+
+intheory aSequenceOfMapsHasASupremum
+intheory aSequenceOfMapsHasAtMostOneSupremum
+intheory theSupremumOfMeasurableMapsIsMeasurable
+intheory aSequenceOfMapsWithPrescribedEntriesExists
+
+oper mapAt(s: ExtendedMapSeq, n: Nat) => ExtendedMap
+
+// A sequence of maps is its entries.
+axiom extendedMapSeqExtensionality:
+  forall s: ExtendedMapSeq; forall t: ExtendedMapSeq;
+    (forall n: Nat; mapAt(s, n) = mapAt(t, n)) -> s = t
+
+// A specification picking exactly one map at each index is realized by a sequence.
+axiom extendedMapSeqFromSpec(spec(Nat, ExtendedMap)):
+  (forall n: Nat; exists entry: ExtendedMap;
+     spec(n, entry) and
+     (forall other_entry: ExtendedMap; spec(n, other_entry) -> entry = other_entry)) ->
+  (exists s: ExtendedMapSeq; forall n: Nat; spec(n, mapAt(s, n)))
+
+// `g` is the pointwise supremum of the sequence `s`: at each point it bounds the entries'
+// values from above and lies at most at every other bound.
+
+pred isSupremumOfMaps(g: ExtendedMap, s: ExtendedMapSeq) iff
+  (forall x: Element;
+     (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), valueAt(g, x))) and
+     (forall bound: ExtendedNonnegativeReal;
+        (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+        lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound)))
+
+// A supremum of maps is above a real at a point exactly when some entry is.
+//
+// Strategy: below zero every value is above the real; from zero on, being above the real is not
+// being at most its embedding, which the least-upper-bound property decides.
+lemma aSupremumExceedsARealExactlyWhenSomeEntryDoes:
+  forall s: ExtendedMapSeq; forall g: ExtendedMap;
+    isSupremumOfMaps(g, s) ->
+    forall x: Element; forall threshold: Real;
+      (exceeds(valueAt(g, x), threshold) iff
+       (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+proof
+  @generalize-s |
+    fix s: ExtendedMapSeq {
+      @generalize-g |
+        fix g: ExtendedMap {
+          @given-g-is-a-supremum |
+            assume isSupremumOfMaps(g, s) {
+              @g-is-a-supremum |
+                isSupremumOfMaps(g, s)
+                [by hypothesis given-g-is-a-supremum]
+              @supremum-means |
+                isSupremumOfMaps(g, s) iff
+                (forall x: Element;
+                   (forall n: Nat;
+                      lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                        valueAt(g, x))) and
+                   (forall bound: ExtendedNonnegativeReal;
+                      (forall n: Nat;
+                         lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound)))
+                [using specialize definition(isSupremumOfMaps)(g, s)]
+              @supremum-at-every-point |
+                forall x: Element;
+                  (forall n: Nat;
+                     lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), valueAt(g, x))) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall n: Nat;
+                        lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))
+                [using tautology supremum-means g-is-a-supremum]
+              @generalize-x |
+                fix x: Element {
+                  @supremum-at-x |
+                    (forall n: Nat;
+                       lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                         valueAt(g, x))) and
+                    (forall bound: ExtendedNonnegativeReal;
+                       (forall n: Nat;
+                          lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                       lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))
+                    [using specialize supremum-at-every-point(x)]
+                  @entries-are-bounded |
+                    forall n: Nat;
+                      lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), valueAt(g, x))
+                    [using tautology supremum-at-x]
+                  @g-is-least |
+                    forall bound: ExtendedNonnegativeReal;
+                      (forall n: Nat;
+                         lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound)
+                    [using tautology supremum-at-x]
+                  @generalize-threshold |
+                    fix threshold: Real {
+                      @below-zero-or-not |
+                        lessThanReal(threshold, ZERO_REAL) or
+                        (not lessThanReal(threshold, ZERO_REAL))
+                        [using tautology]
+                      @conclusion-g-exceeds-threshold-iff-some-entry-does |
+                        exceeds(valueAt(g, x), threshold) iff
+                        (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold))
+                        case below-zero-or-not {
+                          @when-below-zero |
+                            assume lessThanReal(threshold, ZERO_REAL) {
+                              @threshold-is-below-zero |
+                                lessThanReal(threshold, ZERO_REAL)
+                                [by hypothesis when-below-zero]
+                              @g-exceeds-threshold |
+                                exceeds(valueAt(g, x), threshold)
+                                [using specialize everyValueExceedsANegativeReal(valueAt(g, x),
+                                  threshold) threshold-is-below-zero]
+                              @first-entry-exceeds-threshold |
+                                exceeds(valueAt(mapAt(s, ZERO_NAT), x), threshold)
+                                [using specialize everyValueExceedsANegativeReal(
+                                  valueAt(mapAt(s, ZERO_NAT), x), threshold)
+                                  threshold-is-below-zero]
+                              @some-entry-exceeds-threshold |
+                                exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)
+                                [by witness(ZERO_NAT) first-entry-exceeds-threshold]
+                              @conclusion-the-comparison-below-zero |
+                                exceeds(valueAt(g, x), threshold) iff
+                                (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold))
+                                [using tautology g-exceeds-threshold some-entry-exceeds-threshold]
+                            }
+                          @when-not-below-zero |
+                            assume not lessThanReal(threshold, ZERO_REAL) {
+                              @threshold-is-not-below-zero |
+                                not lessThanReal(threshold, ZERO_REAL)
+                                [by hypothesis when-not-below-zero]
+                              @not-below-zero-means-nonnegative |
+                                lessOrEqualReal(ZERO_REAL, threshold) iff
+                                (not lessThanReal(threshold, ZERO_REAL))
+                                [using specialize lessOrEqualIsNotGreaterReal(ZERO_REAL, threshold)]
+                              @threshold-is-nonnegative |
+                                lessOrEqualReal(ZERO_REAL, threshold)
+                                [using tautology not-below-zero-means-nonnegative
+                                  threshold-is-not-below-zero]
+                              @g-bridge |
+                                exceeds(valueAt(g, x), threshold) iff
+                                (not lessOrEqualExtendedNonnegativeReal(valueAt(g, x),
+                                   embedExtendedNonnegativeReal(threshold)))
+                                [using specialize aValueExceedsANonnegativeRealExactlyWhenItIsNotAtMostItsEmbedding(
+                                  valueAt(g, x), threshold) threshold-is-nonnegative]
+                              @generalize-n |
+                                fix n: Nat {
+                                  @conclusion-the-entry-bridge |
+                                    exceeds(valueAt(mapAt(s, n), x), threshold) iff
+                                    (not lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                       embedExtendedNonnegativeReal(threshold)))
+                                    [using specialize aValueExceedsANonnegativeRealExactlyWhenItIsNotAtMostItsEmbedding(
+                                      valueAt(mapAt(s, n), x), threshold) threshold-is-nonnegative]
+                                }
+                              @discharge-n |
+                                forall n: Nat;
+                                  exceeds(valueAt(mapAt(s, n), x), threshold) iff
+                                  (not lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                     embedExtendedNonnegativeReal(threshold)))
+                                [by generalize generalize-n]
+                              @given-g-exceeds-threshold |
+                                assume exceeds(valueAt(g, x), threshold) {
+                                  @g-exceeds-threshold-again |
+                                    exceeds(valueAt(g, x), threshold)
+                                    [by hypothesis given-g-exceeds-threshold]
+                                  @given-no-entry-exceeds |
+                                    assume not (exists n: Nat;
+                                         exceeds(valueAt(mapAt(s, n), x), threshold)) {
+                                      @no-entry-exceeds |
+                                        not (exists n: Nat;
+                                           exceeds(valueAt(mapAt(s, n), x), threshold))
+                                        [by hypothesis given-no-entry-exceeds]
+                                      @every-entry-fails |
+                                        forall n: Nat;
+                                          not exceeds(valueAt(mapAt(s, n), x), threshold)
+                                        [using quantifier_negation no-entry-exceeds]
+                                      @generalize-entry-index |
+                                        fix entry_index: Nat {
+                                          @this-entry-fails |
+                                            not exceeds(valueAt(mapAt(s, entry_index), x), threshold)
+                                            [using specialize every-entry-fails(entry_index)]
+                                          @this-entry-bridge |
+                                            exceeds(valueAt(mapAt(s, entry_index), x), threshold) iff
+                                            (not lessOrEqualExtendedNonnegativeReal(
+                                               valueAt(mapAt(s, entry_index), x),
+                                               embedExtendedNonnegativeReal(threshold)))
+                                            [using specialize discharge-n(entry_index)]
+                                          @conclusion-this-entry-is-at-most-the-embedding |
+                                            lessOrEqualExtendedNonnegativeReal(
+                                              valueAt(mapAt(s, entry_index), x),
+                                              embedExtendedNonnegativeReal(threshold))
+                                            [using tautology this-entry-fails this-entry-bridge]
+                                        }
+                                      @discharge-entry-index |
+                                        forall n: Nat;
+                                          lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                            embedExtendedNonnegativeReal(threshold))
+                                        [by generalize generalize-entry-index]
+                                      @g-is-at-most-the-embedding |
+                                        lessOrEqualExtendedNonnegativeReal(valueAt(g, x),
+                                          embedExtendedNonnegativeReal(threshold))
+                                        [using specialize g-is-least(
+                                          embedExtendedNonnegativeReal(threshold))
+                                          discharge-entry-index]
+                                      @conclusion-g-does-not-exceed-threshold |
+                                        not exceeds(valueAt(g, x), threshold)
+                                        [using tautology g-bridge g-is-at-most-the-embedding]
+                                    }
+                                  @not-no-entry-exceeds |
+                                    not (not (exists n: Nat;
+                                        exceeds(valueAt(mapAt(s, n), x), threshold)))
+                                    [by contradiction given-no-entry-exceeds
+                                      g-exceeds-threshold-again
+                                      conclusion-g-does-not-exceed-threshold]
+                                  @conclusion-some-entry-exceeds-threshold |
+                                    exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)
+                                    [by double_negation not-no-entry-exceeds]
+                                }
+                              @g-exceeds-implies-some-entry-does |
+                                exceeds(valueAt(g, x), threshold) ->
+                                (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold))
+                                [by discharge given-g-exceeds-threshold]
+                              @given-some-entry-exceeds |
+                                assume exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold) {
+                                  @an-exceeding-entry-exists |
+                                    exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)
+                                    [by hypothesis given-some-entry-exceeds]
+                                  @with-witness-exceeding-index |
+                                    unpack exceeding_index: Nat from an-exceeding-entry-exists {
+                                      @entry-exceeds-threshold |
+                                        exceeds(valueAt(mapAt(s, exceeding_index), x), threshold)
+                                        [by hypothesis with-witness-exceeding-index]
+                                      @exceeding-entry-bridge |
+                                        exceeds(valueAt(mapAt(s, exceeding_index), x),
+                                          threshold) iff
+                                        (not lessOrEqualExtendedNonnegativeReal(
+                                           valueAt(mapAt(s, exceeding_index), x),
+                                           embedExtendedNonnegativeReal(threshold)))
+                                        [using specialize discharge-n(exceeding_index)]
+                                      @exceeding-entry-is-not-at-most-the-embedding |
+                                        not lessOrEqualExtendedNonnegativeReal(
+                                          valueAt(mapAt(s, exceeding_index), x),
+                                          embedExtendedNonnegativeReal(threshold))
+                                        [using tautology entry-exceeds-threshold
+                                          exceeding-entry-bridge]
+                                      @exceeding-entry-is-at-most-g |
+                                        lessOrEqualExtendedNonnegativeReal(
+                                          valueAt(mapAt(s, exceeding_index), x), valueAt(g, x))
+                                        [using specialize entries-are-bounded(exceeding_index)]
+                                      @given-g-is-at-most-the-embedding |
+                                        assume lessOrEqualExtendedNonnegativeReal(valueAt(g, x),
+                                            embedExtendedNonnegativeReal(threshold)) {
+                                          @g-is-at-most-the-embedding-again |
+                                            lessOrEqualExtendedNonnegativeReal(valueAt(g, x),
+                                              embedExtendedNonnegativeReal(threshold))
+                                            [by hypothesis given-g-is-at-most-the-embedding]
+                                          @conclusion-exceeding-entry-is-at-most-the-embedding |
+                                            lessOrEqualExtendedNonnegativeReal(
+                                              valueAt(mapAt(s, exceeding_index), x),
+                                              embedExtendedNonnegativeReal(threshold))
+                                            [using specialize lessOrEqualIsTransitiveExtendedNonnegativeReal(
+                                              valueAt(mapAt(s, exceeding_index), x), valueAt(g, x),
+                                              embedExtendedNonnegativeReal(threshold))
+                                              exceeding-entry-is-at-most-g
+                                              g-is-at-most-the-embedding-again]
+                                        }
+                                      @conclusion-g-is-not-at-most-the-embedding-given-entry |
+                                        not lessOrEqualExtendedNonnegativeReal(valueAt(g, x),
+                                          embedExtendedNonnegativeReal(threshold))
+                                        [by contradiction given-g-is-at-most-the-embedding
+                                          conclusion-exceeding-entry-is-at-most-the-embedding
+                                          exceeding-entry-is-not-at-most-the-embedding]
+                                    }
+                                  @g-is-not-at-most-the-embedding |
+                                    not lessOrEqualExtendedNonnegativeReal(valueAt(g, x),
+                                      embedExtendedNonnegativeReal(threshold))
+                                    [by unpacked with-witness-exceeding-index]
+                                  @conclusion-g-exceeds-threshold |
+                                    exceeds(valueAt(g, x), threshold)
+                                    [using tautology g-bridge g-is-not-at-most-the-embedding]
+                                }
+                              @some-entry-exceeds-implies-g-does |
+                                (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)) ->
+                                exceeds(valueAt(g, x), threshold)
+                                [by discharge given-some-entry-exceeds]
+                              @conclusion-the-comparison-from-zero |
+                                exceeds(valueAt(g, x), threshold) iff
+                                (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold))
+                                [by make_equivalence g-exceeds-implies-some-entry-does
+                                  some-entry-exceeds-implies-g-does]
+                            }
+                        }
+                    }
+                  @discharge-threshold |
+                    forall threshold: Real;
+                      (exceeds(valueAt(g, x), threshold) iff
+                       (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+                    [by generalize generalize-threshold]
+                }
+              @discharge-x |
+                forall x: Element; forall threshold: Real;
+                  (exceeds(valueAt(g, x), threshold) iff
+                   (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+                [by generalize generalize-x]
+            }
+          @g-is-a-supremum-implies-the-comparison |
+            isSupremumOfMaps(g, s) ->
+            forall x: Element; forall threshold: Real;
+              (exceeds(valueAt(g, x), threshold) iff
+               (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+            [by discharge given-g-is-a-supremum]
+        }
+      @discharge-g |
+        forall g: ExtendedMap;
+          isSupremumOfMaps(g, s) ->
+          forall x: Element; forall threshold: Real;
+            (exceeds(valueAt(g, x), threshold) iff
+             (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall s: ExtendedMapSeq; forall g: ExtendedMap;
+      isSupremumOfMaps(g, s) ->
+      forall x: Element; forall threshold: Real;
+        (exceeds(valueAt(g, x), threshold) iff
+         (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+    [by generalize generalize-s]
+qed
+
+// An existence over one property is an existence over an equivalent property.
+lemma anExistenceTransfersAcrossEquivalentProperties(first_property(Nat), second_property(Nat)):
+  (forall n: Nat; first_property(n) iff second_property(n)) ->
+  ((exists n: Nat; first_property(n)) iff (exists n: Nat; second_property(n)))
+proof
+  @given-the-properties-agree |
+    assume forall n: Nat; first_property(n) iff second_property(n) {
+      @the-properties-agree |
+        forall n: Nat; first_property(n) iff second_property(n)
+        [by hypothesis given-the-properties-agree]
+      @given-the-first-holds |
+        assume exists n: Nat; first_property(n) {
+          @a-first-index-exists |
+            exists n: Nat; first_property(n)
+            [by hypothesis given-the-first-holds]
+          @with-witness-first-index |
+            unpack first_index: Nat from a-first-index-exists {
+              @first-at-first-index |
+                first_property(first_index)
+                [by hypothesis with-witness-first-index]
+              @agree-at-first-index |
+                first_property(first_index) iff second_property(first_index)
+                [using specialize the-properties-agree(first_index)]
+              @second-at-first-index |
+                second_property(first_index)
+                [using tautology first-at-first-index agree-at-first-index]
+              @conclusion-the-second-holds-at-the-index |
+                exists n: Nat; second_property(n)
+                [by witness(first_index) second-at-first-index]
+            }
+          @conclusion-the-second-holds |
+            exists n: Nat; second_property(n)
+            [by unpacked with-witness-first-index]
+        }
+      @the-first-holds-implies-the-second-holds |
+        (exists n: Nat; first_property(n)) -> (exists n: Nat; second_property(n))
+        [by discharge given-the-first-holds]
+      @given-the-second-holds |
+        assume exists n: Nat; second_property(n) {
+          @a-second-index-exists |
+            exists n: Nat; second_property(n)
+            [by hypothesis given-the-second-holds]
+          @with-witness-second-index |
+            unpack second_index: Nat from a-second-index-exists {
+              @second-at-second-index |
+                second_property(second_index)
+                [by hypothesis with-witness-second-index]
+              @agree-at-second-index |
+                first_property(second_index) iff second_property(second_index)
+                [using specialize the-properties-agree(second_index)]
+              @first-at-second-index |
+                first_property(second_index)
+                [using tautology second-at-second-index agree-at-second-index]
+              @conclusion-the-first-holds-at-the-index |
+                exists n: Nat; first_property(n)
+                [by witness(second_index) first-at-second-index]
+            }
+          @conclusion-the-first-holds |
+            exists n: Nat; first_property(n)
+            [by unpacked with-witness-second-index]
+        }
+      @the-second-holds-implies-the-first-holds |
+        (exists n: Nat; second_property(n)) -> (exists n: Nat; first_property(n))
+        [by discharge given-the-second-holds]
+      @conclusion-the-existences-agree |
+        (exists n: Nat; first_property(n)) iff (exists n: Nat; second_property(n))
+        [by make_equivalence the-first-holds-implies-the-second-holds
+          the-second-holds-implies-the-first-holds]
+    }
+  @conclusion |
+    (forall n: Nat; first_property(n) iff second_property(n)) ->
+    ((exists n: Nat; first_property(n)) iff (exists n: Nat; second_property(n)))
+    [by discharge given-the-properties-agree]
+qed
+
+// The supremum of measurable maps is measurable.
+//
+// Strategy: the points above a real for the supremum are the points above it for some entry, so
+// they form the union of the entries' level sets at that real.
+theorem theSupremumOfMeasurableMapsIsMeasurable:
+  forall s: ExtendedMapSeq; forall g: ExtendedMap;
+    (forall n: Nat; isMeasurableFunction(mapAt(s, n))) ->
+    isSupremumOfMaps(g, s) ->
+    isMeasurableFunction(g)
+proof
+  @generalize-s |
+    fix s: ExtendedMapSeq {
+      @generalize-g |
+        fix g: ExtendedMap {
+          @given-every-entry-is-measurable |
+            assume forall n: Nat; isMeasurableFunction(mapAt(s, n)) {
+              @every-entry-is-measurable |
+                forall n: Nat; isMeasurableFunction(mapAt(s, n))
+                [by hypothesis given-every-entry-is-measurable]
+              @given-g-is-a-supremum |
+                assume isSupremumOfMaps(g, s) {
+                  @g-is-a-supremum |
+                    isSupremumOfMaps(g, s)
+                    [by hypothesis given-g-is-a-supremum]
+                  @the-comparison-at-every-point |
+                    forall x: Element; forall threshold: Real;
+                      (exceeds(valueAt(g, x), threshold) iff
+                       (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold)))
+                    [using specialize aSupremumExceedsARealExactlyWhenSomeEntryDoes(s, g)
+                      g-is-a-supremum]
+                  @measurable-means |
+                    isMeasurableFunction(g) iff
+                    (forall threshold: Real; forall B: Set;
+                       (forall x: Element; member(x, B) iff exceeds(valueAt(g, x), threshold)) ->
+                       isMeasurable(B))
+                    [using specialize aMapIsMeasurableExactlyWhenEachSetOfThePointsAboveARealIs(g)]
+                  @each-set-is-measurable-implies-measurable |
+                    (forall threshold: Real; forall B: Set;
+                       (forall x: Element; member(x, B) iff exceeds(valueAt(g, x), threshold)) ->
+                       isMeasurable(B)) ->
+                    isMeasurableFunction(g)
+                    [by equiv_converse measurable-means]
+                  @generalize-threshold |
+                    fix threshold: Real {
+                      @generalize-B |
+                        fix B: Set {
+                          @given-B-is-the-points-above-threshold |
+                            assume forall x: Element;
+                                member(x, B) iff exceeds(valueAt(g, x), threshold) {
+                              @B-is-the-points-above-threshold |
+                                forall x: Element;
+                                  member(x, B) iff exceeds(valueAt(g, x), threshold)
+                                [by hypothesis given-B-is-the-points-above-threshold]
+                              @generalize-entry-index |
+                                fix entry_index: Nat {
+                                  @entry-is-measurable-means |
+                                    isMeasurableFunction(mapAt(s, entry_index)) iff
+                                    (forall level: Real;
+                                       isMeasurable(levelSet(mapAt(s, entry_index), level)))
+                                    [using specialize definition(isMeasurableFunction)(
+                                      mapAt(s, entry_index))]
+                                  @entry-is-measurable |
+                                    isMeasurableFunction(mapAt(s, entry_index))
+                                    [using specialize every-entry-is-measurable(entry_index)]
+                                  @every-level-set-of-the-entry-is-measurable |
+                                    forall level: Real;
+                                      isMeasurable(levelSet(mapAt(s, entry_index), level))
+                                    [using tautology entry-is-measurable-means entry-is-measurable]
+                                  @conclusion-the-entry-level-set-is-measurable |
+                                    isMeasurable(levelSet(mapAt(s, entry_index), threshold))
+                                    [using specialize every-level-set-of-the-entry-is-measurable(
+                                      threshold)]
+                                }
+                              @discharge-entry-index |
+                                forall n: Nat; isMeasurable(levelSet(mapAt(s, n), threshold))
+                                [by generalize generalize-entry-index]
+                              @the-level-sets-form-a-sequence-exists |
+                                exists level_sets: SetSeq; forall n: Nat;
+                                  setAt(level_sets, n) = levelSet(mapAt(s, n), threshold)
+                                [using instantiation aSetSeqWithPrescribedEntriesExists(
+                                  (fun n: Nat => levelSet(mapAt(s, n), threshold)))]
+                              @with-witness-chosen-sets |
+                                unpack chosen_sets: SetSeq from the-level-sets-form-a-sequence-exists {
+                                  @level-sets-are-the-entries |
+                                    forall n: Nat;
+                                      setAt(chosen_sets, n) = levelSet(mapAt(s, n), threshold)
+                                    [by hypothesis with-witness-chosen-sets]
+                                  @generalize-set-index |
+                                    fix set_index: Nat {
+                                      @the-set-is-the-level-set |
+                                        setAt(chosen_sets, set_index) =
+                                          levelSet(mapAt(s, set_index), threshold)
+                                        [using specialize level-sets-are-the-entries(set_index)]
+                                      @the-level-set-is-measurable |
+                                        isMeasurable(levelSet(mapAt(s, set_index), threshold))
+                                        [using specialize discharge-entry-index(set_index)]
+                                      @conclusion-the-set-is-measurable |
+                                        isMeasurable(setAt(chosen_sets, set_index))
+                                        [by rewrite the-set-is-the-level-set
+                                          the-level-set-is-measurable]
+                                    }
+                                  @discharge-set-index |
+                                    forall n: Nat; isMeasurable(setAt(chosen_sets, n))
+                                    [by generalize generalize-set-index]
+                                  @the-union-is-measurable |
+                                    isMeasurable(unionOfSeq(chosen_sets))
+                                    [using specialize aCountableUnionOfMeasurableSetsIsMeasurable(
+                                      chosen_sets) discharge-set-index]
+                                  @generalize-x |
+                                    fix x: Element {
+                                      @x-is-in-B-iff-g-exceeds |
+                                        member(x, B) iff exceeds(valueAt(g, x), threshold)
+                                        [using specialize B-is-the-points-above-threshold(x)]
+                                      @g-exceeds-iff-some-entry-does |
+                                        exceeds(valueAt(g, x), threshold) iff
+                                        (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold))
+                                        [using specialize the-comparison-at-every-point(x,
+                                          threshold)]
+                                      @generalize-n |
+                                        fix n: Nat {
+                                          @n-set-is-the-level-set |
+                                            setAt(chosen_sets, n) = levelSet(mapAt(s, n), threshold)
+                                            [using specialize level-sets-are-the-entries(n)]
+                                          @x-is-in-the-level-set-iff-exceeds |
+                                            member(x, levelSet(mapAt(s, n), threshold)) iff
+                                            exceeds(valueAt(mapAt(s, n), x), threshold)
+                                            [using specialize definition(levelSet)(mapAt(s, n),
+                                              threshold, x)]
+                                          @conclusion-x-is-in-the-entry-iff-the-entry-exceeds |
+                                            member(x, setAt(chosen_sets, n)) iff
+                                            exceeds(valueAt(mapAt(s, n), x), threshold)
+                                            [by rewrite n-set-is-the-level-set
+                                              x-is-in-the-level-set-iff-exceeds]
+                                        }
+                                      @discharge-n |
+                                        forall n: Nat;
+                                          member(x, setAt(chosen_sets, n)) iff
+                                          exceeds(valueAt(mapAt(s, n), x), threshold)
+                                        [by generalize generalize-n]
+                                      @some-entry-contains-x-iff-some-entry-exceeds |
+                                        (exists n: Nat; member(x, setAt(chosen_sets, n))) iff
+                                        (exists n: Nat; exceeds(valueAt(mapAt(s, n), x), threshold))
+                                        [using instantiation anExistenceTransfersAcrossEquivalentProperties(
+                                          (fun n: Nat => member(x, setAt(chosen_sets, n))),
+                                          (fun n: Nat => exceeds(valueAt(mapAt(s, n), x), threshold)))
+                                          discharge-n]
+                                      @x-is-in-the-union-iff-in-some-entry |
+                                        member(x, unionOfSeq(chosen_sets)) iff
+                                        (exists n: Nat; member(x, setAt(chosen_sets, n)))
+                                        [using specialize unionOfSeqMember(chosen_sets, x)]
+                                      @conclusion-x-is-in-B-iff-in-the-union |
+                                        member(x, B) iff member(x, unionOfSeq(chosen_sets))
+                                        [using tautology x-is-in-B-iff-g-exceeds
+                                          g-exceeds-iff-some-entry-does
+                                          some-entry-contains-x-iff-some-entry-exceeds
+                                          x-is-in-the-union-iff-in-some-entry]
+                                    }
+                                  @discharge-x |
+                                    forall x: Element;
+                                      member(x, B) iff member(x, unionOfSeq(chosen_sets))
+                                    [by generalize generalize-x]
+                                  @B-is-the-union |
+                                    B = unionOfSeq(chosen_sets)
+                                    [using specialize sameMembersMeansEqual(B,
+                                      unionOfSeq(chosen_sets)) discharge-x]
+                                  @conclusion-B-is-measurable-from-the-level-sets |
+                                    isMeasurable(B)
+                                    [by rewrite B-is-the-union the-union-is-measurable]
+                                }
+                              @conclusion-B-is-measurable |
+                                isMeasurable(B)
+                                [by unpacked with-witness-chosen-sets]
+                            }
+                          @B-is-the-points-above-threshold-implies-B-is-measurable |
+                            (forall x: Element;
+                               member(x, B) iff exceeds(valueAt(g, x), threshold)) ->
+                            isMeasurable(B)
+                            [by discharge given-B-is-the-points-above-threshold]
+                        }
+                      @discharge-B |
+                        forall B: Set;
+                          (forall x: Element; member(x, B) iff exceeds(valueAt(g, x), threshold)) ->
+                          isMeasurable(B)
+                        [by generalize generalize-B]
+                    }
+                  @discharge-threshold |
+                    forall threshold: Real; forall B: Set;
+                      (forall x: Element; member(x, B) iff exceeds(valueAt(g, x), threshold)) ->
+                      isMeasurable(B)
+                    [by generalize generalize-threshold]
+                  @conclusion-g-is-measurable |
+                    isMeasurableFunction(g)
+                    [using specialize each-set-is-measurable-implies-measurable discharge-threshold]
+                }
+              @g-is-a-supremum-implies-g-is-measurable |
+                isSupremumOfMaps(g, s) -> isMeasurableFunction(g)
+                [by discharge given-g-is-a-supremum]
+            }
+          @every-entry-is-measurable-implies-the-supremum-is-measurable |
+            (forall n: Nat; isMeasurableFunction(mapAt(s, n))) ->
+            isSupremumOfMaps(g, s) ->
+            isMeasurableFunction(g)
+            [by discharge given-every-entry-is-measurable]
+        }
+      @discharge-g |
+        forall g: ExtendedMap;
+          (forall n: Nat; isMeasurableFunction(mapAt(s, n))) ->
+          isSupremumOfMaps(g, s) ->
+          isMeasurableFunction(g)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall s: ExtendedMapSeq; forall g: ExtendedMap;
+      (forall n: Nat; isMeasurableFunction(mapAt(s, n))) ->
+      isSupremumOfMaps(g, s) ->
+      isMeasurableFunction(g)
+    [by generalize generalize-s]
+qed
+
+// A bound of the entries' values at a point bounds the set of those values, and conversely.
+lemma aBoundOfTheEntriesIsABoundOfTheirValues:
+  forall s: ExtendedMapSeq; forall x: Element; forall bound: ExtendedNonnegativeReal;
+    (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) iff
+    (forall value: ExtendedNonnegativeReal;
+       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+       lessOrEqualExtendedNonnegativeReal(value, bound))
+proof
+  @generalize-s |
+    fix s: ExtendedMapSeq {
+      @generalize-x |
+        fix x: Element {
+          @generalize-bound |
+            fix bound: ExtendedNonnegativeReal {
+              @given-the-entries-are-bounded |
+                assume forall n: Nat;
+                    lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound) {
+                  @the-entries-are-bounded |
+                    forall n: Nat;
+                      lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)
+                    [by hypothesis given-the-entries-are-bounded]
+                  @generalize-value |
+                    fix value: ExtendedNonnegativeReal {
+                      @given-value-is-an-entry-value |
+                        assume exists n: Nat; value = valueAt(mapAt(s, n), x) {
+                          @an-entry-index-exists |
+                            exists n: Nat; value = valueAt(mapAt(s, n), x)
+                            [by hypothesis given-value-is-an-entry-value]
+                          @with-witness-value-index |
+                            unpack value_index: Nat from an-entry-index-exists {
+                              @value-is-the-entry-value |
+                                value = valueAt(mapAt(s, value_index), x)
+                                [by hypothesis with-witness-value-index]
+                              @the-entry-is-bounded |
+                                lessOrEqualExtendedNonnegativeReal(
+                                  valueAt(mapAt(s, value_index), x), bound)
+                                [using specialize the-entries-are-bounded(value_index)]
+                              @conclusion-value-is-bounded-by-index |
+                                lessOrEqualExtendedNonnegativeReal(value, bound)
+                                [by rewrite value-is-the-entry-value the-entry-is-bounded]
+                            }
+                          @conclusion-value-is-bounded |
+                            lessOrEqualExtendedNonnegativeReal(value, bound)
+                            [by unpacked with-witness-value-index]
+                        }
+                      @value-is-an-entry-value-implies-value-is-bounded |
+                        (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                        lessOrEqualExtendedNonnegativeReal(value, bound)
+                        [by discharge given-value-is-an-entry-value]
+                    }
+                  @discharge-value |
+                    forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, bound)
+                    [by generalize generalize-value]
+                }
+              @the-entries-are-bounded-implies-the-values-are-bounded |
+                (forall n: Nat;
+                   lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                (forall value: ExtendedNonnegativeReal;
+                   (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(value, bound))
+                [by discharge given-the-entries-are-bounded]
+              @given-the-values-are-bounded |
+                assume forall value: ExtendedNonnegativeReal;
+                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(value, bound) {
+                  @the-values-are-bounded |
+                    forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, bound)
+                    [by hypothesis given-the-values-are-bounded]
+                  @generalize-n |
+                    fix n: Nat {
+                      @entry-is-the-entry |
+                        valueAt(mapAt(s, n), x) = valueAt(mapAt(s, n), x)
+                        [by reflexivity]
+                      @entry-is-an-entry-value |
+                        exists m: Nat; valueAt(mapAt(s, n), x) = valueAt(mapAt(s, m), x)
+                        [by witness(n) entry-is-the-entry]
+                      @conclusion-the-entry-is-bounded |
+                        lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)
+                        [using specialize the-values-are-bounded(valueAt(mapAt(s, n), x))
+                          entry-is-an-entry-value]
+                    }
+                  @discharge-n |
+                    forall n: Nat;
+                      lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)
+                    [by generalize generalize-n]
+                }
+              @the-values-are-bounded-implies-the-entries-are-bounded |
+                (forall value: ExtendedNonnegativeReal;
+                   (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound))
+                [by discharge given-the-values-are-bounded]
+              @conclusion-the-bounds-agree |
+                (forall n: Nat;
+                   lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) iff
+                (forall value: ExtendedNonnegativeReal;
+                   (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(value, bound))
+                [by make_equivalence the-entries-are-bounded-implies-the-values-are-bounded
+                  the-values-are-bounded-implies-the-entries-are-bounded]
+            }
+          @discharge-bound |
+            forall bound: ExtendedNonnegativeReal;
+              (forall n: Nat;
+                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) iff
+              (forall value: ExtendedNonnegativeReal;
+                 (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                 lessOrEqualExtendedNonnegativeReal(value, bound))
+            [by generalize generalize-bound]
+        }
+      @discharge-x |
+        forall x: Element; forall bound: ExtendedNonnegativeReal;
+          (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) iff
+          (forall value: ExtendedNonnegativeReal;
+             (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+             lessOrEqualExtendedNonnegativeReal(value, bound))
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall s: ExtendedMapSeq; forall x: Element; forall bound: ExtendedNonnegativeReal;
+      (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) iff
+      (forall value: ExtendedNonnegativeReal;
+         (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+         lessOrEqualExtendedNonnegativeReal(value, bound))
+    [by generalize generalize-s]
+qed
+
+// The least upper bound of the entries' values at a point, spelled over the entries or over the
+// set of their values.
+lemma aSupremumOfTheEntriesIsASupremumOfTheirValues:
+  forall s: ExtendedMapSeq; forall x: Element; forall top: ExtendedNonnegativeReal;
+    (((forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+      (forall bound: ExtendedNonnegativeReal;
+         (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+         lessOrEqualExtendedNonnegativeReal(top, bound))) iff
+     ((forall value: ExtendedNonnegativeReal;
+         (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+         lessOrEqualExtendedNonnegativeReal(value, top)) and
+      (forall bound: ExtendedNonnegativeReal;
+         (forall value: ExtendedNonnegativeReal;
+            (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+            lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+         lessOrEqualExtendedNonnegativeReal(top, bound))))
+proof
+  @generalize-s |
+    fix s: ExtendedMapSeq {
+      @generalize-x |
+        fix x: Element {
+          @the-bounds-agree-at-every-bound |
+            forall bound: ExtendedNonnegativeReal;
+              (forall n: Nat;
+                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) iff
+              (forall value: ExtendedNonnegativeReal;
+                 (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                 lessOrEqualExtendedNonnegativeReal(value, bound))
+            [using specialize aBoundOfTheEntriesIsABoundOfTheirValues(s, x)]
+          @generalize-top |
+            fix top: ExtendedNonnegativeReal {
+              @the-bounds-agree-at-top |
+                (forall n: Nat;
+                   lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) iff
+                (forall value: ExtendedNonnegativeReal;
+                   (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(value, top))
+                [using specialize the-bounds-agree-at-every-bound(top)]
+              @given-top-is-the-supremum-of-the-entries |
+                assume (forall n: Nat;
+                     lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall n: Nat;
+                        lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(top, bound)) {
+                  @top-is-the-supremum-of-the-entries |
+                    (forall n: Nat;
+                       lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                    (forall bound: ExtendedNonnegativeReal;
+                       (forall n: Nat;
+                          lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                       lessOrEqualExtendedNonnegativeReal(top, bound))
+                    [by hypothesis given-top-is-the-supremum-of-the-entries]
+                  @the-entries-are-bounded-by-top |
+                    forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)
+                    [using tautology top-is-the-supremum-of-the-entries]
+                  @top-is-least-over-the-entries |
+                    forall bound: ExtendedNonnegativeReal;
+                      (forall n: Nat;
+                         lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(top, bound)
+                    [using tautology top-is-the-supremum-of-the-entries]
+                  @the-values-are-bounded-by-top |
+                    forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, top)
+                    [using tautology the-bounds-agree-at-top the-entries-are-bounded-by-top]
+                  @generalize-bound |
+                    fix bound: ExtendedNonnegativeReal {
+                      @given-the-values-are-bounded-by-bound |
+                        assume forall value: ExtendedNonnegativeReal;
+                            (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                            lessOrEqualExtendedNonnegativeReal(value, bound) {
+                          @the-values-are-bounded-by-bound |
+                            forall value: ExtendedNonnegativeReal;
+                              (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                              lessOrEqualExtendedNonnegativeReal(value, bound)
+                            [by hypothesis given-the-values-are-bounded-by-bound]
+                          @the-bounds-agree-at-bound |
+                            (forall n: Nat;
+                               lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                 bound)) iff
+                            (forall value: ExtendedNonnegativeReal;
+                               (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                               lessOrEqualExtendedNonnegativeReal(value, bound))
+                            [using specialize the-bounds-agree-at-every-bound(bound)]
+                          @the-entries-are-bounded-by-bound |
+                            forall n: Nat;
+                              lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)
+                            [using tautology the-bounds-agree-at-bound
+                              the-values-are-bounded-by-bound]
+                          @conclusion-top-is-at-most-bound |
+                            lessOrEqualExtendedNonnegativeReal(top, bound)
+                            [using specialize top-is-least-over-the-entries(bound)
+                              the-entries-are-bounded-by-bound]
+                        }
+                      @the-values-are-bounded-implies-top-is-at-most-bound |
+                        (forall value: ExtendedNonnegativeReal;
+                           (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                           lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                        lessOrEqualExtendedNonnegativeReal(top, bound)
+                        [by discharge given-the-values-are-bounded-by-bound]
+                    }
+                  @discharge-bound |
+                    forall bound: ExtendedNonnegativeReal;
+                      (forall value: ExtendedNonnegativeReal;
+                         (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                         lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(top, bound)
+                    [by generalize generalize-bound]
+                  @conclusion-top-is-the-supremum-of-the-values |
+                    (forall value: ExtendedNonnegativeReal;
+                       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                       lessOrEqualExtendedNonnegativeReal(value, top)) and
+                    (forall bound: ExtendedNonnegativeReal;
+                       (forall value: ExtendedNonnegativeReal;
+                          (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                          lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                       lessOrEqualExtendedNonnegativeReal(top, bound))
+                    [by both the-values-are-bounded-by-top discharge-bound]
+                }
+              @the-entries-supremum-implies-the-values-supremum |
+                ((forall n: Nat;
+                    lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                 (forall bound: ExtendedNonnegativeReal;
+                    (forall n: Nat;
+                       lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                    lessOrEqualExtendedNonnegativeReal(top, bound))) ->
+                ((forall value: ExtendedNonnegativeReal;
+                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(value, top)) and
+                 (forall bound: ExtendedNonnegativeReal;
+                    (forall value: ExtendedNonnegativeReal;
+                       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                       lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                    lessOrEqualExtendedNonnegativeReal(top, bound)))
+                [by discharge given-top-is-the-supremum-of-the-entries]
+              @given-top-is-the-supremum-of-the-values |
+                assume (forall value: ExtendedNonnegativeReal;
+                     (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                     lessOrEqualExtendedNonnegativeReal(value, top)) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall value: ExtendedNonnegativeReal;
+                        (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                        lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(top, bound)) {
+                  @top-is-the-supremum-of-the-values |
+                    (forall value: ExtendedNonnegativeReal;
+                       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                       lessOrEqualExtendedNonnegativeReal(value, top)) and
+                    (forall bound: ExtendedNonnegativeReal;
+                       (forall value: ExtendedNonnegativeReal;
+                          (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                          lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                       lessOrEqualExtendedNonnegativeReal(top, bound))
+                    [by hypothesis given-top-is-the-supremum-of-the-values]
+                  @the-values-are-bounded-by-top-again |
+                    forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, top)
+                    [using tautology top-is-the-supremum-of-the-values]
+                  @top-is-least-over-the-values-again |
+                    forall bound: ExtendedNonnegativeReal;
+                      (forall value: ExtendedNonnegativeReal;
+                         (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                         lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(top, bound)
+                    [using tautology top-is-the-supremum-of-the-values]
+                  @the-entries-are-bounded-by-top-again |
+                    forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)
+                    [using tautology the-bounds-agree-at-top the-values-are-bounded-by-top-again]
+                  @generalize-lower-bound |
+                    fix lower_bound: ExtendedNonnegativeReal {
+                      @given-the-entries-are-bounded-by-lower-bound |
+                        assume forall n: Nat;
+                            lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                              lower_bound) {
+                          @the-entries-are-bounded-by-lower-bound |
+                            forall n: Nat;
+                              lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                lower_bound)
+                            [by hypothesis given-the-entries-are-bounded-by-lower-bound]
+                          @the-bounds-agree-at-lower-bound |
+                            (forall n: Nat;
+                               lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                 lower_bound)) iff
+                            (forall value: ExtendedNonnegativeReal;
+                               (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                               lessOrEqualExtendedNonnegativeReal(value, lower_bound))
+                            [using specialize the-bounds-agree-at-every-bound(lower_bound)]
+                          @the-values-are-bounded-by-lower-bound |
+                            forall value: ExtendedNonnegativeReal;
+                              (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                              lessOrEqualExtendedNonnegativeReal(value, lower_bound)
+                            [using tautology the-bounds-agree-at-lower-bound
+                              the-entries-are-bounded-by-lower-bound]
+                          @conclusion-top-is-at-most-lower-bound |
+                            lessOrEqualExtendedNonnegativeReal(top, lower_bound)
+                            [using specialize top-is-least-over-the-values-again(lower_bound)
+                              the-values-are-bounded-by-lower-bound]
+                        }
+                      @the-entries-are-bounded-implies-top-is-at-most-lower-bound |
+                        (forall n: Nat;
+                           lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                             lower_bound)) ->
+                        lessOrEqualExtendedNonnegativeReal(top, lower_bound)
+                        [by discharge given-the-entries-are-bounded-by-lower-bound]
+                    }
+                  @discharge-lower-bound |
+                    forall bound: ExtendedNonnegativeReal;
+                      (forall n: Nat;
+                         lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(top, bound)
+                    [by generalize generalize-lower-bound]
+                  @conclusion-top-is-the-supremum-of-the-entries |
+                    (forall n: Nat;
+                       lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                    (forall bound: ExtendedNonnegativeReal;
+                       (forall n: Nat;
+                          lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                       lessOrEqualExtendedNonnegativeReal(top, bound))
+                    [by both the-entries-are-bounded-by-top-again discharge-lower-bound]
+                }
+              @the-values-supremum-implies-the-entries-supremum |
+                ((forall value: ExtendedNonnegativeReal;
+                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(value, top)) and
+                 (forall bound: ExtendedNonnegativeReal;
+                    (forall value: ExtendedNonnegativeReal;
+                       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                       lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                    lessOrEqualExtendedNonnegativeReal(top, bound))) ->
+                ((forall n: Nat;
+                    lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                 (forall bound: ExtendedNonnegativeReal;
+                    (forall n: Nat;
+                       lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                    lessOrEqualExtendedNonnegativeReal(top, bound)))
+                [by discharge given-top-is-the-supremum-of-the-values]
+              @conclusion-the-suprema-agree |
+                (((forall n: Nat;
+                     lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall n: Nat;
+                        lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(top, bound))) iff
+                 ((forall value: ExtendedNonnegativeReal;
+                     (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                     lessOrEqualExtendedNonnegativeReal(value, top)) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall value: ExtendedNonnegativeReal;
+                        (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                        lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(top, bound))))
+                [by make_equivalence the-entries-supremum-implies-the-values-supremum
+                  the-values-supremum-implies-the-entries-supremum]
+            }
+          @discharge-top |
+            forall top: ExtendedNonnegativeReal;
+              (((forall n: Nat;
+                   lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+                (forall bound: ExtendedNonnegativeReal;
+                   (forall n: Nat;
+                      lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                   lessOrEqualExtendedNonnegativeReal(top, bound))) iff
+               ((forall value: ExtendedNonnegativeReal;
+                   (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(value, top)) and
+                (forall bound: ExtendedNonnegativeReal;
+                   (forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                   lessOrEqualExtendedNonnegativeReal(top, bound))))
+            [by generalize generalize-top]
+        }
+      @discharge-x |
+        forall x: Element; forall top: ExtendedNonnegativeReal;
+          (((forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+            (forall bound: ExtendedNonnegativeReal;
+               (forall n: Nat;
+                  lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+               lessOrEqualExtendedNonnegativeReal(top, bound))) iff
+           ((forall value: ExtendedNonnegativeReal;
+               (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+               lessOrEqualExtendedNonnegativeReal(value, top)) and
+            (forall bound: ExtendedNonnegativeReal;
+               (forall value: ExtendedNonnegativeReal;
+                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                  lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+               lessOrEqualExtendedNonnegativeReal(top, bound))))
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall s: ExtendedMapSeq; forall x: Element; forall top: ExtendedNonnegativeReal;
+      (((forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), top)) and
+        (forall bound: ExtendedNonnegativeReal;
+           (forall n: Nat; lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+           lessOrEqualExtendedNonnegativeReal(top, bound))) iff
+       ((forall value: ExtendedNonnegativeReal;
+           (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+           lessOrEqualExtendedNonnegativeReal(value, top)) and
+        (forall bound: ExtendedNonnegativeReal;
+           (forall value: ExtendedNonnegativeReal;
+              (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+              lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+           lessOrEqualExtendedNonnegativeReal(top, bound))))
+    [by generalize generalize-s]
+qed
+
+// Any term in `n` prescribes a sequence of maps.
+//
+// Strategy: the specification `entry = entryAt(n)` picks exactly one map at each index.
+theorem aSequenceOfMapsWithPrescribedEntriesExists(entryAt(Nat) => ExtendedMap):
+  exists s: ExtendedMapSeq; forall n: Nat; mapAt(s, n) = entryAt(n)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @the-entry-is-itself |
+        entryAt(n) = entryAt(n)
+        [by reflexivity]
+      @generalize-other-entry |
+        fix other_entry: ExtendedMap {
+          @given-other-entry-matches |
+            assume other_entry = entryAt(n) {
+              @other-entry-matches |
+                other_entry = entryAt(n)
+                [by hypothesis given-other-entry-matches]
+              @other-entry-matches-flipped |
+                entryAt(n) = other_entry
+                [by symmetry other-entry-matches]
+            }
+          @other-entry-matches-implies-the-entry-is-other-entry |
+            other_entry = entryAt(n) -> entryAt(n) = other_entry
+            [by discharge given-other-entry-matches]
+        }
+      @discharge-other-entry |
+        forall other_entry: ExtendedMap; other_entry = entryAt(n) -> entryAt(n) = other_entry
+        [by generalize generalize-other-entry]
+      @the-entry-is-the-only-match |
+        entryAt(n) = entryAt(n) and
+        (forall other_entry: ExtendedMap; other_entry = entryAt(n) -> entryAt(n) = other_entry)
+        [by both the-entry-is-itself discharge-other-entry]
+      @conclusion-a-single-entry-exists |
+        exists entry: ExtendedMap;
+          entry = entryAt(n) and
+          (forall other_entry: ExtendedMap; other_entry = entryAt(n) -> entry = other_entry)
+        [by witness(entryAt(n)) the-entry-is-the-only-match]
+    }
+  @discharge-n |
+    forall n: Nat; exists entry: ExtendedMap;
+      entry = entryAt(n) and
+      (forall other_entry: ExtendedMap; other_entry = entryAt(n) -> entry = other_entry)
+    [by generalize generalize-n]
+  @conclusion |
+    exists s: ExtendedMapSeq; forall n: Nat; mapAt(s, n) = entryAt(n)
+    [using instantiation extendedMapSeqFromSpec(
+      (fun n: Nat, other_entry: ExtendedMap => other_entry = entryAt(n))) discharge-n]
+qed
+
+// Two pointwise suprema of one sequence of maps are equal.
+//
+// Strategy: at each point both are the least upper bound of the same set of values.
+theorem aSequenceOfMapsHasAtMostOneSupremum:
+  forall s: ExtendedMapSeq; forall g: ExtendedMap; forall h: ExtendedMap;
+    isSupremumOfMaps(g, s) -> isSupremumOfMaps(h, s) -> g = h
+proof
+  @generalize-s |
+    fix s: ExtendedMapSeq {
+      @generalize-g |
+        fix g: ExtendedMap {
+          @generalize-h |
+            fix h: ExtendedMap {
+              @given-g-is-a-supremum |
+                assume isSupremumOfMaps(g, s) {
+                  @g-is-a-supremum |
+                    isSupremumOfMaps(g, s)
+                    [by hypothesis given-g-is-a-supremum]
+                  @given-h-is-a-supremum |
+                    assume isSupremumOfMaps(h, s) {
+                      @h-is-a-supremum |
+                        isSupremumOfMaps(h, s)
+                        [by hypothesis given-h-is-a-supremum]
+                      @g-means |
+                        isSupremumOfMaps(g, s) iff
+                        (forall x: Element;
+                           (forall n: Nat;
+                              lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                valueAt(g, x))) and
+                           (forall bound: ExtendedNonnegativeReal;
+                              (forall n: Nat;
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                   bound)) ->
+                              lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound)))
+                        [using specialize definition(isSupremumOfMaps)(g, s)]
+                      @h-means |
+                        isSupremumOfMaps(h, s) iff
+                        (forall x: Element;
+                           (forall n: Nat;
+                              lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                valueAt(h, x))) and
+                           (forall bound: ExtendedNonnegativeReal;
+                              (forall n: Nat;
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                   bound)) ->
+                              lessOrEqualExtendedNonnegativeReal(valueAt(h, x), bound)))
+                        [using specialize definition(isSupremumOfMaps)(h, s)]
+                      @g-at-every-point |
+                        forall x: Element;
+                          (forall n: Nat;
+                             lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                               valueAt(g, x))) and
+                          (forall bound: ExtendedNonnegativeReal;
+                             (forall n: Nat;
+                                lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                  bound)) ->
+                             lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))
+                        [using tautology g-means g-is-a-supremum]
+                      @h-at-every-point |
+                        forall x: Element;
+                          (forall n: Nat;
+                             lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                               valueAt(h, x))) and
+                          (forall bound: ExtendedNonnegativeReal;
+                             (forall n: Nat;
+                                lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                  bound)) ->
+                             lessOrEqualExtendedNonnegativeReal(valueAt(h, x), bound))
+                        [using tautology h-means h-is-a-supremum]
+                      @generalize-x |
+                        fix x: Element {
+                          @the-values-are-the-same-set |
+                            forall top: ExtendedNonnegativeReal;
+                            forall other_top: ExtendedNonnegativeReal;
+                              ((forall value: ExtendedNonnegativeReal;
+                                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                  lessOrEqualExtendedNonnegativeReal(value, top)) and
+                               (forall bound: ExtendedNonnegativeReal;
+                                  (forall value: ExtendedNonnegativeReal;
+                                     (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                     lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                                  lessOrEqualExtendedNonnegativeReal(top, bound))) ->
+                              ((forall value: ExtendedNonnegativeReal;
+                                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                  lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+                               (forall bound: ExtendedNonnegativeReal;
+                                  (forall value: ExtendedNonnegativeReal;
+                                     (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                     lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                                  lessOrEqualExtendedNonnegativeReal(other_top, bound))) ->
+                              top = other_top
+                            [using instantiation theSupremumIsUnique(
+                              (fun value: ExtendedNonnegativeReal => exists n: Nat;
+                                 value = valueAt(mapAt(s, n), x)))]
+                          @g-agrees |
+                            (((forall n: Nat;
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                   valueAt(g, x))) and
+                              (forall bound: ExtendedNonnegativeReal;
+                                 (forall n: Nat;
+                                    lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                      bound)) ->
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))) iff
+                             ((forall value: ExtendedNonnegativeReal;
+                                 (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                 lessOrEqualExtendedNonnegativeReal(value, valueAt(g, x))) and
+                              (forall bound: ExtendedNonnegativeReal;
+                                 (forall value: ExtendedNonnegativeReal;
+                                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                    lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))))
+                            [using specialize aSupremumOfTheEntriesIsASupremumOfTheirValues(s, x,
+                              valueAt(g, x))]
+                          @h-agrees |
+                            (((forall n: Nat;
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                   valueAt(h, x))) and
+                              (forall bound: ExtendedNonnegativeReal;
+                                 (forall n: Nat;
+                                    lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                      bound)) ->
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(h, x), bound))) iff
+                             ((forall value: ExtendedNonnegativeReal;
+                                 (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                 lessOrEqualExtendedNonnegativeReal(value, valueAt(h, x))) and
+                              (forall bound: ExtendedNonnegativeReal;
+                                 (forall value: ExtendedNonnegativeReal;
+                                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                    lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                                 lessOrEqualExtendedNonnegativeReal(valueAt(h, x), bound))))
+                            [using specialize aSupremumOfTheEntriesIsASupremumOfTheirValues(s, x,
+                              valueAt(h, x))]
+                          @g-at-x |
+                            (forall n: Nat;
+                               lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                 valueAt(g, x))) and
+                            (forall bound: ExtendedNonnegativeReal;
+                               (forall n: Nat;
+                                  lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                    bound)) ->
+                               lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))
+                            [using specialize g-at-every-point(x)]
+                          @h-at-x |
+                            (forall n: Nat;
+                               lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                 valueAt(h, x))) and
+                            (forall bound: ExtendedNonnegativeReal;
+                               (forall n: Nat;
+                                  lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                                    bound)) ->
+                               lessOrEqualExtendedNonnegativeReal(valueAt(h, x), bound))
+                            [using specialize h-at-every-point(x)]
+                          @g-over-the-values |
+                            (forall value: ExtendedNonnegativeReal;
+                               (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                               lessOrEqualExtendedNonnegativeReal(value, valueAt(g, x))) and
+                            (forall bound: ExtendedNonnegativeReal;
+                               (forall value: ExtendedNonnegativeReal;
+                                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                  lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                               lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))
+                            [using tautology g-agrees g-at-x]
+                          @h-over-the-values |
+                            (forall value: ExtendedNonnegativeReal;
+                               (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                               lessOrEqualExtendedNonnegativeReal(value, valueAt(h, x))) and
+                            (forall bound: ExtendedNonnegativeReal;
+                               (forall value: ExtendedNonnegativeReal;
+                                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                                  lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                               lessOrEqualExtendedNonnegativeReal(valueAt(h, x), bound))
+                            [using tautology h-agrees h-at-x]
+                          @conclusion-the-values-agree |
+                            valueAt(g, x) = valueAt(h, x)
+                            [using specialize the-values-are-the-same-set(valueAt(g, x),
+                              valueAt(h, x)) g-over-the-values h-over-the-values]
+                        }
+                      @discharge-x |
+                        forall x: Element; valueAt(g, x) = valueAt(h, x)
+                        [by generalize generalize-x]
+                      @conclusion-the-maps-agree |
+                        g = h
+                        [using specialize extendedMapExtensionality(g, h) discharge-x]
+                    }
+                  @h-is-a-supremum-implies-g-equals-h |
+                    isSupremumOfMaps(h, s) -> g = h
+                    [by discharge given-h-is-a-supremum]
+                }
+              @g-is-a-supremum-implies-h-is-a-supremum-implies-g-equals-h |
+                isSupremumOfMaps(g, s) -> isSupremumOfMaps(h, s) -> g = h
+                [by discharge given-g-is-a-supremum]
+            }
+          @discharge-h |
+            forall h: ExtendedMap; isSupremumOfMaps(g, s) -> isSupremumOfMaps(h, s) -> g = h
+            [by generalize generalize-h]
+        }
+      @discharge-g |
+        forall g: ExtendedMap; forall h: ExtendedMap;
+          isSupremumOfMaps(g, s) -> isSupremumOfMaps(h, s) -> g = h
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall s: ExtendedMapSeq; forall g: ExtendedMap; forall h: ExtendedMap;
+      isSupremumOfMaps(g, s) -> isSupremumOfMaps(h, s) -> g = h
+    [by generalize generalize-s]
+qed
+
+// Every sequence of maps has a pointwise supremum.
+//
+// Strategy: at each point the set of the entries' values is nonempty, so it has a unique least
+// upper bound, and the map taking that value at each point is the supremum.
+theorem aSequenceOfMapsHasASupremum:
+  forall s: ExtendedMapSeq; exists g: ExtendedMap; isSupremumOfMaps(g, s)
+proof
+  @generalize-s |
+    fix s: ExtendedMapSeq {
+      @generalize-x |
+        fix x: Element {
+          @first-entry-is-itself |
+            valueAt(mapAt(s, ZERO_NAT), x) = valueAt(mapAt(s, ZERO_NAT), x)
+            [by reflexivity]
+          @first-value-is-an-entry-value |
+            exists n: Nat; valueAt(mapAt(s, ZERO_NAT), x) = valueAt(mapAt(s, n), x)
+            [by witness(ZERO_NAT) first-entry-is-itself]
+          @an-entry-value-exists |
+            exists value: ExtendedNonnegativeReal; exists n: Nat; value = valueAt(mapAt(s, n), x)
+            [by witness(valueAt(mapAt(s, ZERO_NAT), x)) first-value-is-an-entry-value]
+          @a-supremum-of-the-values-exists |
+            exists top: ExtendedNonnegativeReal;
+              (forall value: ExtendedNonnegativeReal;
+                 (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                 lessOrEqualExtendedNonnegativeReal(value, top)) and
+              (forall bound: ExtendedNonnegativeReal;
+                 (forall value: ExtendedNonnegativeReal;
+                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                 lessOrEqualExtendedNonnegativeReal(top, bound))
+            [using instantiation aNonemptySetHasASupremum(
+              (fun value: ExtendedNonnegativeReal => exists n: Nat;
+                 value = valueAt(mapAt(s, n), x))) an-entry-value-exists]
+          @the-supremum-is-unique |
+            forall top: ExtendedNonnegativeReal; forall other_top: ExtendedNonnegativeReal;
+              ((forall value: ExtendedNonnegativeReal;
+                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                  lessOrEqualExtendedNonnegativeReal(value, top)) and
+               (forall bound: ExtendedNonnegativeReal;
+                  (forall value: ExtendedNonnegativeReal;
+                     (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                     lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                  lessOrEqualExtendedNonnegativeReal(top, bound))) ->
+              ((forall value: ExtendedNonnegativeReal;
+                  (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                  lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+               (forall bound: ExtendedNonnegativeReal;
+                  (forall value: ExtendedNonnegativeReal;
+                     (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                     lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                  lessOrEqualExtendedNonnegativeReal(other_top, bound))) ->
+              top = other_top
+            [using instantiation theSupremumIsUnique(
+              (fun value: ExtendedNonnegativeReal => exists n: Nat;
+                 value = valueAt(mapAt(s, n), x)))]
+          @with-witness-supremum-value |
+            unpack supremum_value: ExtendedNonnegativeReal from a-supremum-of-the-values-exists {
+              @supremum-value-is-a-supremum |
+                (forall value: ExtendedNonnegativeReal;
+                   (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(value, supremum_value)) and
+                (forall bound: ExtendedNonnegativeReal;
+                   (forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                   lessOrEqualExtendedNonnegativeReal(supremum_value, bound))
+                [by hypothesis with-witness-supremum-value]
+              @generalize-other-top |
+                fix other_top: ExtendedNonnegativeReal {
+                  @given-other-top-is-a-supremum |
+                    assume (forall value: ExtendedNonnegativeReal;
+                         (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                         lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+                      (forall bound: ExtendedNonnegativeReal;
+                         (forall value: ExtendedNonnegativeReal;
+                            (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                            lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                         lessOrEqualExtendedNonnegativeReal(other_top, bound)) {
+                      @other-top-is-a-supremum |
+                        (forall value: ExtendedNonnegativeReal;
+                           (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                           lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+                        (forall bound: ExtendedNonnegativeReal;
+                           (forall value: ExtendedNonnegativeReal;
+                              (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                              lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                           lessOrEqualExtendedNonnegativeReal(other_top, bound))
+                        [by hypothesis given-other-top-is-a-supremum]
+                      @conclusion-top-is-other-top |
+                        supremum_value = other_top
+                        [using specialize the-supremum-is-unique(supremum_value, other_top)
+                          supremum-value-is-a-supremum other-top-is-a-supremum]
+                    }
+                  @other-top-is-a-supremum-implies-top-is-other-top |
+                    ((forall value: ExtendedNonnegativeReal;
+                        (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                        lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+                     (forall bound: ExtendedNonnegativeReal;
+                        (forall value: ExtendedNonnegativeReal;
+                           (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                           lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                        lessOrEqualExtendedNonnegativeReal(other_top, bound))) ->
+                    supremum_value = other_top
+                    [by discharge given-other-top-is-a-supremum]
+                }
+              @discharge-other-top |
+                forall other_top: ExtendedNonnegativeReal;
+                  ((forall value: ExtendedNonnegativeReal;
+                      (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+                   (forall bound: ExtendedNonnegativeReal;
+                      (forall value: ExtendedNonnegativeReal;
+                         (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                         lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(other_top, bound))) ->
+                  supremum_value = other_top
+                [by generalize generalize-other-top]
+              @supremum-value-is-the-only-supremum |
+                ((forall value: ExtendedNonnegativeReal;
+                    (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(value, supremum_value)) and
+                 (forall bound: ExtendedNonnegativeReal;
+                    (forall value: ExtendedNonnegativeReal;
+                       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                       lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                    lessOrEqualExtendedNonnegativeReal(supremum_value, bound))) and
+                (forall other_top: ExtendedNonnegativeReal;
+                   ((forall value: ExtendedNonnegativeReal;
+                       (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                       lessOrEqualExtendedNonnegativeReal(value, other_top)) and
+                    (forall bound: ExtendedNonnegativeReal;
+                       (forall value: ExtendedNonnegativeReal;
+                          (exists n: Nat; value = valueAt(mapAt(s, n), x)) ->
+                          lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                       lessOrEqualExtendedNonnegativeReal(other_top, bound))) ->
+                   supremum_value = other_top)
+                [by both supremum-value-is-a-supremum discharge-other-top]
+              @conclusion-a-single-supremum-exists-from-top |
+                exists value: ExtendedNonnegativeReal;
+                  ((forall other: ExtendedNonnegativeReal;
+                      (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                      lessOrEqualExtendedNonnegativeReal(other, value)) and
+                   (forall bound: ExtendedNonnegativeReal;
+                      (forall other: ExtendedNonnegativeReal;
+                         (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                         lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                      lessOrEqualExtendedNonnegativeReal(value, bound))) and
+                  (forall other_value: ExtendedNonnegativeReal;
+                     ((forall other: ExtendedNonnegativeReal;
+                         (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                         lessOrEqualExtendedNonnegativeReal(other, other_value)) and
+                      (forall bound: ExtendedNonnegativeReal;
+                         (forall other: ExtendedNonnegativeReal;
+                            (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                            lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                         lessOrEqualExtendedNonnegativeReal(other_value, bound))) ->
+                     value = other_value)
+                [by witness(supremum_value) supremum-value-is-the-only-supremum]
+            }
+          @conclusion-a-single-supremum-exists |
+            exists value: ExtendedNonnegativeReal;
+              ((forall other: ExtendedNonnegativeReal;
+                  (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                  lessOrEqualExtendedNonnegativeReal(other, value)) and
+               (forall bound: ExtendedNonnegativeReal;
+                  (forall other: ExtendedNonnegativeReal;
+                     (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                     lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                  lessOrEqualExtendedNonnegativeReal(value, bound))) and
+              (forall other_value: ExtendedNonnegativeReal;
+                 ((forall other: ExtendedNonnegativeReal;
+                     (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                     lessOrEqualExtendedNonnegativeReal(other, other_value)) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall other: ExtendedNonnegativeReal;
+                        (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                        lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(other_value, bound))) ->
+                 value = other_value)
+            [by unpacked with-witness-supremum-value]
+        }
+      @discharge-x |
+        forall x: Element; exists value: ExtendedNonnegativeReal;
+          ((forall other: ExtendedNonnegativeReal;
+              (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+              lessOrEqualExtendedNonnegativeReal(other, value)) and
+           (forall bound: ExtendedNonnegativeReal;
+              (forall other: ExtendedNonnegativeReal;
+                 (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                 lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+              lessOrEqualExtendedNonnegativeReal(value, bound))) and
+          (forall other_value: ExtendedNonnegativeReal;
+             ((forall other: ExtendedNonnegativeReal;
+                 (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                 lessOrEqualExtendedNonnegativeReal(other, other_value)) and
+              (forall bound: ExtendedNonnegativeReal;
+                 (forall other: ExtendedNonnegativeReal;
+                    (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                 lessOrEqualExtendedNonnegativeReal(other_value, bound))) ->
+             value = other_value)
+        [by generalize generalize-x]
+      @the-supremum-map-exists |
+        exists g: ExtendedMap; forall x: Element;
+          (forall other: ExtendedNonnegativeReal;
+             (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+             lessOrEqualExtendedNonnegativeReal(other, valueAt(g, x))) and
+          (forall bound: ExtendedNonnegativeReal;
+             (forall other: ExtendedNonnegativeReal;
+                (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+             lessOrEqualExtendedNonnegativeReal(valueAt(g, x), bound))
+        [using instantiation extendedMapFromSpec(
+          (fun x: Element, value: ExtendedNonnegativeReal =>
+             (forall other: ExtendedNonnegativeReal;
+                (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                lessOrEqualExtendedNonnegativeReal(other, value)) and
+             (forall bound: ExtendedNonnegativeReal;
+                (forall other: ExtendedNonnegativeReal;
+                   (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                   lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                lessOrEqualExtendedNonnegativeReal(value, bound)))) discharge-x]
+      @with-witness-supremum-map |
+        unpack supremum_map: ExtendedMap from the-supremum-map-exists {
+          @supremum-map-is-the-supremum-of-the-values |
+            forall x: Element;
+              (forall other: ExtendedNonnegativeReal;
+                 (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                 lessOrEqualExtendedNonnegativeReal(other, valueAt(supremum_map, x))) and
+              (forall bound: ExtendedNonnegativeReal;
+                 (forall other: ExtendedNonnegativeReal;
+                    (exists n: Nat; other = valueAt(mapAt(s, n), x)) ->
+                    lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                 lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, x), bound))
+            [by hypothesis with-witness-supremum-map]
+          @generalize-point |
+            fix point: Element {
+              @supremum-map-at-the-point |
+                (forall other: ExtendedNonnegativeReal;
+                   (exists n: Nat; other = valueAt(mapAt(s, n), point)) ->
+                   lessOrEqualExtendedNonnegativeReal(other, valueAt(supremum_map, point))) and
+                (forall bound: ExtendedNonnegativeReal;
+                   (forall other: ExtendedNonnegativeReal;
+                      (exists n: Nat; other = valueAt(mapAt(s, n), point)) ->
+                      lessOrEqualExtendedNonnegativeReal(other, bound)) ->
+                   lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, point), bound))
+                [using specialize supremum-map-is-the-supremum-of-the-values(point)]
+              @the-two-spellings-agree |
+                (((forall n: Nat;
+                     lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), point),
+                       valueAt(supremum_map, point))) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall n: Nat;
+                        lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), point), bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, point), bound))) iff
+                 ((forall value: ExtendedNonnegativeReal;
+                     (exists n: Nat; value = valueAt(mapAt(s, n), point)) ->
+                     lessOrEqualExtendedNonnegativeReal(value, valueAt(supremum_map, point))) and
+                  (forall bound: ExtendedNonnegativeReal;
+                     (forall value: ExtendedNonnegativeReal;
+                        (exists n: Nat; value = valueAt(mapAt(s, n), point)) ->
+                        lessOrEqualExtendedNonnegativeReal(value, bound)) ->
+                     lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, point), bound))))
+                [using specialize aSupremumOfTheEntriesIsASupremumOfTheirValues(s, point,
+                  valueAt(supremum_map, point))]
+              @conclusion-supremum-map-is-the-supremum-of-the-entries-at-the-point |
+                (forall n: Nat;
+                   lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), point),
+                     valueAt(supremum_map, point))) and
+                (forall bound: ExtendedNonnegativeReal;
+                   (forall n: Nat;
+                      lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), point), bound)) ->
+                   lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, point), bound))
+                [using tautology the-two-spellings-agree supremum-map-at-the-point]
+            }
+          @discharge-point |
+            forall x: Element;
+              (forall n: Nat;
+                 lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                   valueAt(supremum_map, x))) and
+              (forall bound: ExtendedNonnegativeReal;
+                 (forall n: Nat;
+                    lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                 lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, x), bound))
+            [by generalize generalize-point]
+          @supremum-map-is-a-supremum-means |
+            isSupremumOfMaps(supremum_map, s) iff
+            (forall x: Element;
+               (forall n: Nat;
+                  lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x),
+                    valueAt(supremum_map, x))) and
+               (forall bound: ExtendedNonnegativeReal;
+                  (forall n: Nat;
+                     lessOrEqualExtendedNonnegativeReal(valueAt(mapAt(s, n), x), bound)) ->
+                  lessOrEqualExtendedNonnegativeReal(valueAt(supremum_map, x), bound)))
+            [using specialize definition(isSupremumOfMaps)(supremum_map, s)]
+          @supremum-map-is-a-supremum |
+            isSupremumOfMaps(supremum_map, s)
+            [using tautology supremum-map-is-a-supremum-means discharge-point]
+          @conclusion-a-supremum-exists-from-supremum-map |
+            exists h: ExtendedMap; isSupremumOfMaps(h, s)
+            [by witness(supremum_map) supremum-map-is-a-supremum]
+        }
+      @conclusion-a-supremum-exists |
+        exists g: ExtendedMap; isSupremumOfMaps(g, s)
+        [by unpacked with-witness-supremum-map]
+    }
+  @conclusion |
+    forall s: ExtendedMapSeq; exists g: ExtendedMap; isSupremumOfMaps(g, s)
+    [by generalize generalize-s]
+qed
