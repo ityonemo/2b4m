@@ -1,0 +1,1640 @@
+// std/mat/determinant/block-triangular.b4m — the determinant of a matrix whose last rows are the
+// identity below a leading block.
+
+// A square matrix of order n+k whose first n rows and columns hold a square matrix and whose last k
+// rows read zero in the first n columns and the identity in the last k columns has the determinant
+// of the leading square matrix. The entries of the first n rows past the first n columns are
+// arbitrary. One more row of the identity is a unit last row, so the determinant is that of the
+// leading minor of order one less, which has the same shape with one row of the identity fewer.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory value <<< "std/mat/determinant/value.b4m"
+theory determinant_minor <<< "std/mat/determinant/minor.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+
+const ZERO_RING = ring.ZERO_RING
+const ONE_RING = ring.ONE_RING
+const ZERO_NAT = peano.ZERO
+
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+pred hasTheUnitLastRow = determinant_minor.hasTheUnitLastRow
+pred isTheLeadingMinor = determinant_minor.isTheLeadingMinor
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper addNat = peano.add
+oper succNat = peano.succ
+oper determinant = value.determinant
+
+fact inductionNat = peano.induction
+fact lessThanSelfNat = peano.lessThanSelf
+fact theLeftSummandIsAtMostTheSumNat = peano.theLeftSummandIsAtMostTheSum
+fact lessOrEqualIsNotGreaterNat = peano.lessOrEqualIsNotGreater
+fact matFromSpec = mat.matFromSpec
+fact matExtensionality = mat.matExtensionality
+fact aMatrixWithTheUnitLastRowHasTheDeterminantOfItsLeadingMinor = determinant_minor.aMatrixWithTheUnitLastRowHasTheDeterminantOfItsLeadingMinor
+
+// What this file proves:
+
+// A matrix of order `rows(leading) + count` that reads the matrix `leading` in its first rows and
+// columns, zero below it to the left, and the identity of order `count` below it to the right.
+
+macro hasTheIdentityBelow(matrix, leading, count) =
+  (rows(matrix) = addNat(rows(leading), count) and
+   (cols(matrix) = addNat(rows(leading), count) and
+    ((forall i, j: Nat;
+        lessThanNat(i, rows(matrix)) ->
+        lessThanNat(j, cols(matrix)) ->
+        lessThanNat(i, rows(leading)) ->
+        lessThanNat(j, cols(leading)) ->
+        entry(matrix, i, j) = entry(leading, i, j)) and
+     ((forall i, j: Nat;
+         lessThanNat(i, rows(matrix)) ->
+         lessThanNat(j, cols(matrix)) ->
+         (not lessThanNat(i, rows(leading))) ->
+         lessThanNat(j, rows(leading)) ->
+         entry(matrix, i, j) = ZERO_RING) and
+      (forall i, j: Nat;
+         lessThanNat(i, rows(matrix)) ->
+         lessThanNat(j, cols(matrix)) ->
+         (not lessThanNat(i, rows(leading))) ->
+         (not lessThanNat(j, rows(leading))) ->
+         ((i = j -> entry(matrix, i, j) = ONE_RING) and
+          (i != j -> entry(matrix, i, j) = ZERO_RING)))))))
+
+intheory aMatrixWithTheIdentityBelowHasTheDeterminantOfItsLeadingBlock
+
+// A bound below a sum of two numbers is a bound below the sum with the second number one more.
+lemma aBoundOfAnOrderIsABoundOfTheNextOrder:
+  forall position: Nat; forall m: Nat; forall k: Nat; forall order: Nat; forall next_order: Nat;
+    lessThanNat(position, order) ->
+    order = addNat(m, k) ->
+    next_order = addNat(m, succNat(k)) ->
+    lessThanNat(position, next_order)
+proof
+  @generalize-position |
+    fix position: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @generalize-order |
+                fix order: Nat {
+                  @generalize-next-order |
+                    fix next_order: Nat {
+                      @given-the-bound |
+                        assume lessThanNat(position, order) {
+                          @the-bound |
+                            lessThanNat(position, order)
+                            [by hypothesis given-the-bound]
+                          @given-the-order-is-the-sum |
+                            assume order = addNat(m, k) {
+                              @the-order-is-the-sum |
+                                order = addNat(m, k)
+                                [by hypothesis given-the-order-is-the-sum]
+                              @given-the-next-order-is-the-sum |
+                                assume next_order = addNat(m, succNat(k)) {
+                                  @the-next-order-is-the-sum |
+                                    next_order = addNat(m, succNat(k))
+                                    [by hypothesis given-the-next-order-is-the-sum]
+                                  @the-bound-is-below-the-sum |
+                                    lessThanNat(position, addNat(m, k))
+                                    [by rewrite the-order-is-the-sum the-bound]
+                                  @the-bound-is-below-the-next-sum |
+                                    lessThanNat(position, addNat(m, succNat(k)))
+                                    [using arithmetic(peano) the-bound-is-below-the-sum]
+                                  @conclusion-the-bound-is-below-the-next-order |
+                                    lessThanNat(position, next_order)
+                                    [by rewrite the-next-order-is-the-sum
+                                      the-bound-is-below-the-next-sum]
+                                }
+                              @the-next-order-is-the-sum-implies-the-bound-is-below-the-next-order |
+                                next_order = addNat(m, succNat(k)) ->
+                                lessThanNat(position, next_order)
+                                [by discharge given-the-next-order-is-the-sum]
+                            }
+                          @the-order-is-the-sum-implies-the-bound-is-below-the-next-order |
+                            order = addNat(m, k) ->
+                            next_order = addNat(m, succNat(k)) ->
+                            lessThanNat(position, next_order)
+                            [by discharge given-the-order-is-the-sum]
+                        }
+                      @the-bound-implies-the-bound-is-below-the-next-order |
+                        lessThanNat(position, order) ->
+                        order = addNat(m, k) ->
+                        next_order = addNat(m, succNat(k)) ->
+                        lessThanNat(position, next_order)
+                        [by discharge given-the-bound]
+                    }
+                  @discharge-next-order |
+                    forall next_order: Nat;
+                      lessThanNat(position, order) ->
+                      order = addNat(m, k) ->
+                      next_order = addNat(m, succNat(k)) ->
+                      lessThanNat(position, next_order)
+                    [by generalize generalize-next-order]
+                }
+              @discharge-order |
+                forall order: Nat; forall next_order: Nat;
+                  lessThanNat(position, order) ->
+                  order = addNat(m, k) ->
+                  next_order = addNat(m, succNat(k)) ->
+                  lessThanNat(position, next_order)
+                [by generalize generalize-order]
+            }
+          @discharge-k |
+            forall k: Nat; forall order: Nat; forall next_order: Nat;
+              lessThanNat(position, order) ->
+              order = addNat(m, k) ->
+              next_order = addNat(m, succNat(k)) ->
+              lessThanNat(position, next_order)
+            [by generalize generalize-k]
+        }
+      @discharge-m |
+        forall m: Nat; forall k: Nat; forall order: Nat; forall next_order: Nat;
+          lessThanNat(position, order) ->
+          order = addNat(m, k) ->
+          next_order = addNat(m, succNat(k)) ->
+          lessThanNat(position, next_order)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall position: Nat; forall m: Nat; forall k: Nat; forall order: Nat; forall next_order: Nat;
+      lessThanNat(position, order) ->
+      order = addNat(m, k) ->
+      next_order = addNat(m, succNat(k)) ->
+      lessThanNat(position, next_order)
+    [by generalize generalize-position]
+qed
+
+// A leading minor of a matrix exists when the order is at most the rows and the columns: the rule
+// that reads the matrix's entry gives each cell one value.
+lemma aLeadingMinorExists:
+  forall matrix: Mat; forall n: Nat;
+    ((forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+     (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))) ->
+    exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-n |
+        fix n: Nat {
+          @the-schema |
+            forall m, k: Nat;
+              (forall i, j: Nat;
+                 lessThanNat(i, m) ->
+                 lessThanNat(j, k) ->
+                 exists a: Scalar;
+                   (lessThanNat(i, rows(matrix)) ->
+                    lessThanNat(j, cols(matrix)) ->
+                    a = entry(matrix, i, j)) and
+                   (forall a2: Scalar;
+                      (lessThanNat(i, rows(matrix)) ->
+                       lessThanNat(j, cols(matrix)) ->
+                       a2 = entry(matrix, i, j)) ->
+                      a = a2)) ->
+              exists the_matrix: Mat;
+                rows(the_matrix) = m and
+                cols(the_matrix) = k and
+                (forall i, j: Nat;
+                   lessThanNat(i, rows(the_matrix)) ->
+                   lessThanNat(j, cols(the_matrix)) ->
+                   lessThanNat(i, rows(matrix)) ->
+                   lessThanNat(j, cols(matrix)) ->
+                   entry(the_matrix, i, j) = entry(matrix, i, j))
+            [using instantiation matFromSpec(
+              (fun i, j: Nat, a: Scalar =>
+                 lessThanNat(i, rows(matrix)) ->
+                 lessThanNat(j, cols(matrix)) ->
+                 a = entry(matrix, i, j)))]
+          @given-the-order-is-small |
+            assume ((forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+               (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))) {
+              @the-order-is-small |
+                (forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+                (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))
+                [by hypothesis given-the-order-is-small]
+              @the-order-is-below-the-rows |
+                forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))
+                [by and_lhs the-order-is-small]
+              @the-order-is-below-the-columns |
+                forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix))
+                [by and_rhs the-order-is-small]
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-the-row-is-below-the-order |
+                        assume lessThanNat(i, n) {
+                          @the-row-is-below-the-order |
+                            lessThanNat(i, n)
+                            [by hypothesis given-the-row-is-below-the-order]
+                          @given-the-column-is-below-the-order |
+                            assume lessThanNat(j, n) {
+                              @the-column-is-below-the-order |
+                                lessThanNat(j, n)
+                                [by hypothesis given-the-column-is-below-the-order]
+                              @the-row-is-below-the-rows |
+                                lessThanNat(i, rows(matrix))
+                                [using specialize the-order-is-below-the-rows(i)
+                                  the-row-is-below-the-order]
+                              @the-column-is-below-the-columns |
+                                lessThanNat(j, cols(matrix))
+                                [using specialize the-order-is-below-the-columns(j)
+                                  the-column-is-below-the-order]
+                              @the-cell-is-in-the-matrix |
+                                lessThanNat(i, rows(matrix)) and lessThanNat(j, cols(matrix))
+                                [by both the-row-is-below-the-rows the-column-is-below-the-columns]
+                              @the-value-is-itself |
+                                entry(matrix, i, j) = entry(matrix, i, j)
+                                [by reflexivity]
+                              @the-value-meets-the-specification |
+                                lessThanNat(i, rows(matrix)) ->
+                                lessThanNat(j, cols(matrix)) ->
+                                entry(matrix, i, j) = entry(matrix, i, j)
+                                [using tautology the-value-is-itself]
+                              @generalize-other-value |
+                                fix other_value: Scalar {
+                                  @given-the-other-meets-the-specification |
+                                    assume (lessThanNat(i, rows(matrix)) ->
+                                       lessThanNat(j, cols(matrix)) ->
+                                       other_value = entry(matrix, i, j)) {
+                                      @the-other-meets-the-specification |
+                                        lessThanNat(i, rows(matrix)) ->
+                                        lessThanNat(j, cols(matrix)) ->
+                                        other_value = entry(matrix, i, j)
+                                        [by hypothesis given-the-other-meets-the-specification]
+                                      @the-other-is-the-entry |
+                                        other_value = entry(matrix, i, j)
+                                        [using tautology the-other-meets-the-specification
+                                          the-row-is-below-the-rows the-column-is-below-the-columns]
+                                      @the-other-is-the-entry-flipped |
+                                        entry(matrix, i, j) = other_value
+                                        [by symmetry the-other-is-the-entry]
+                                    }
+                                  @the-other-meets-the-specification-implies-the-entry-is-the-other |
+                                    (lessThanNat(i, rows(matrix)) ->
+                                     lessThanNat(j, cols(matrix)) ->
+                                     other_value = entry(matrix, i, j)) ->
+                                    entry(matrix, i, j) = other_value
+                                    [by discharge given-the-other-meets-the-specification]
+                                }
+                              @discharge-other-value |
+                                forall other_value: Scalar;
+                                  (lessThanNat(i, rows(matrix)) ->
+                                   lessThanNat(j, cols(matrix)) ->
+                                   other_value = entry(matrix, i, j)) ->
+                                  entry(matrix, i, j) = other_value
+                                [by generalize generalize-other-value]
+                              @the-entry-has-the-specification |
+                                (lessThanNat(i, rows(matrix)) ->
+                                 lessThanNat(j, cols(matrix)) ->
+                                 entry(matrix, i, j) = entry(matrix, i, j)) and
+                                (forall other_value: Scalar;
+                                   (lessThanNat(i, rows(matrix)) ->
+                                    lessThanNat(j, cols(matrix)) ->
+                                    other_value = entry(matrix, i, j)) ->
+                                   entry(matrix, i, j) = other_value)
+                                [by both the-value-meets-the-specification discharge-other-value]
+                              @conclusion-the-cell-has-one-value |
+                                exists a: Scalar;
+                                  (lessThanNat(i, rows(matrix)) ->
+                                   lessThanNat(j, cols(matrix)) ->
+                                   a = entry(matrix, i, j)) and
+                                  (forall a2: Scalar;
+                                     (lessThanNat(i, rows(matrix)) ->
+                                      lessThanNat(j, cols(matrix)) ->
+                                      a2 = entry(matrix, i, j)) ->
+                                     a = a2)
+                                [by witness(entry(matrix, i, j)) the-entry-has-the-specification]
+                            }
+                          @the-column-is-below-the-order-implies-the-cell-has-one-value |
+                            lessThanNat(j, n) ->
+                            exists a: Scalar;
+                              (lessThanNat(i, rows(matrix)) ->
+                               lessThanNat(j, cols(matrix)) ->
+                               a = entry(matrix, i, j)) and
+                              (forall a2: Scalar;
+                                 (lessThanNat(i, rows(matrix)) ->
+                                  lessThanNat(j, cols(matrix)) ->
+                                  a2 = entry(matrix, i, j)) ->
+                                 a = a2)
+                            [by discharge given-the-column-is-below-the-order]
+                        }
+                      @the-row-is-below-the-order-implies-the-cells-have-one-value |
+                        lessThanNat(i, n) ->
+                        lessThanNat(j, n) ->
+                        exists a: Scalar;
+                          (lessThanNat(i, rows(matrix)) ->
+                           lessThanNat(j, cols(matrix)) ->
+                           a = entry(matrix, i, j)) and
+                          (forall a2: Scalar;
+                             (lessThanNat(i, rows(matrix)) ->
+                              lessThanNat(j, cols(matrix)) ->
+                              a2 = entry(matrix, i, j)) ->
+                             a = a2)
+                        [by discharge given-the-row-is-below-the-order]
+                    }
+                  @discharge-j |
+                    forall j: Nat;
+                      lessThanNat(i, n) ->
+                      lessThanNat(j, n) ->
+                      exists a: Scalar;
+                        (lessThanNat(i, rows(matrix)) ->
+                         lessThanNat(j, cols(matrix)) ->
+                         a = entry(matrix, i, j)) and
+                        (forall a2: Scalar;
+                           (lessThanNat(i, rows(matrix)) ->
+                            lessThanNat(j, cols(matrix)) ->
+                            a2 = entry(matrix, i, j)) ->
+                           a = a2)
+                    [by generalize generalize-j]
+                }
+              @discharge-i |
+                forall i, j: Nat;
+                  lessThanNat(i, n) ->
+                  lessThanNat(j, n) ->
+                  exists a: Scalar;
+                    (lessThanNat(i, rows(matrix)) ->
+                     lessThanNat(j, cols(matrix)) ->
+                     a = entry(matrix, i, j)) and
+                    (forall a2: Scalar;
+                       (lessThanNat(i, rows(matrix)) ->
+                        lessThanNat(j, cols(matrix)) ->
+                        a2 = entry(matrix, i, j)) ->
+                       a = a2)
+                [by generalize generalize-i]
+              @the-raw-minor-exists |
+                exists raw_minor: Mat;
+                  rows(raw_minor) = n and
+                  cols(raw_minor) = n and
+                  (forall i, j: Nat;
+                     lessThanNat(i, rows(raw_minor)) ->
+                     lessThanNat(j, cols(raw_minor)) ->
+                     lessThanNat(i, rows(matrix)) ->
+                     lessThanNat(j, cols(matrix)) ->
+                     entry(raw_minor, i, j) = entry(matrix, i, j))
+                [using specialize the-schema(n, n) discharge-i]
+              @with-raw-minor-candidate-minor |
+                unpack candidate_minor: Mat from the-raw-minor-exists {
+                  @the-candidate-reads-the-matrix |
+                    rows(candidate_minor) = n and
+                    cols(candidate_minor) = n and
+                    (forall i, j: Nat;
+                       lessThanNat(i, rows(candidate_minor)) ->
+                       lessThanNat(j, cols(candidate_minor)) ->
+                       lessThanNat(i, rows(matrix)) ->
+                       lessThanNat(j, cols(matrix)) ->
+                       entry(candidate_minor, i, j) = entry(matrix, i, j))
+                    [by hypothesis with-raw-minor-candidate-minor]
+                  @the-candidate-is-the-leading-minor |
+                    isTheLeadingMinor(candidate_minor, matrix, n)
+                    [using tautology the-candidate-reads-the-matrix]
+                  @conclusion-a-leading-minor-exists |
+                    exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+                    [by witness(candidate_minor) the-candidate-is-the-leading-minor]
+                }
+              @conclusion-the-minor-exists |
+                exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+                [by unpacked with-raw-minor-candidate-minor]
+            }
+          @the-order-is-small-implies-the-minor-exists |
+            ((forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+             (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))) ->
+            exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+            [by discharge given-the-order-is-small]
+        }
+      @discharge-n |
+        forall n: Nat;
+          ((forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+           (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))) ->
+          exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall matrix: Mat; forall n: Nat;
+      ((forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+       (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))) ->
+      exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+    [by generalize generalize-matrix]
+qed
+
+// The last row of a matrix with the identity below its leading block, of order one more than the
+// leading block and the rows between, is the unit row at the last column.
+lemma theLastRowOfTheIdentityBelowIsAUnitRow:
+  forall matrix: Mat; forall leading: Mat; forall k: Nat;
+    hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+    hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-leading |
+        fix leading: Mat {
+          @generalize-k |
+            fix k: Nat {
+              @given-the-identity-is-below |
+                assume hasTheIdentityBelow(matrix, leading, succNat(k)) {
+                  @the-identity-is-below |
+                    hasTheIdentityBelow(matrix, leading, succNat(k))
+                    [by hypothesis given-the-identity-is-below]
+                  @the-rows-are |
+                    rows(matrix) = addNat(rows(leading), succNat(k))
+                    [using tautology the-identity-is-below]
+                  @the-columns-are |
+                    cols(matrix) = addNat(rows(leading), succNat(k))
+                    [using tautology the-identity-is-below]
+                  @the-lower-left |
+                    forall i, j: Nat;
+                      lessThanNat(i, rows(matrix)) ->
+                      lessThanNat(j, cols(matrix)) ->
+                      (not lessThanNat(i, rows(leading))) ->
+                      lessThanNat(j, rows(leading)) ->
+                      entry(matrix, i, j) = ZERO_RING
+                    [using tautology the-identity-is-below]
+                  @the-lower-right |
+                    forall i, j: Nat;
+                      lessThanNat(i, rows(matrix)) ->
+                      lessThanNat(j, cols(matrix)) ->
+                      (not lessThanNat(i, rows(leading))) ->
+                      (not lessThanNat(j, rows(leading))) ->
+                      ((i = j -> entry(matrix, i, j) = ONE_RING) and
+                       (i != j -> entry(matrix, i, j) = ZERO_RING))
+                    [using tautology the-identity-is-below]
+                  @the-rows-are-one-more |
+                    rows(matrix) = succNat(addNat(rows(leading), k))
+                    [using arithmetic(peano) the-rows-are]
+                  @the-columns-are-one-more |
+                    cols(matrix) = succNat(addNat(rows(leading), k))
+                    [using arithmetic(peano) the-columns-are]
+                  @the-last-row-is-below-its-successor |
+                    lessThanNat(addNat(rows(leading), k), succNat(addNat(rows(leading), k)))
+                    [using specialize lessThanSelfNat(addNat(rows(leading), k))]
+                  @the-last-row-is-a-row |
+                    lessThanNat(addNat(rows(leading), k), rows(matrix))
+                    [by rewrite the-rows-are-one-more the-last-row-is-below-its-successor]
+                  @the-leading-rows-are-at-most-the-last-row |
+                    lessOrEqualNat(rows(leading), addNat(rows(leading), k))
+                    [using specialize theLeftSummandIsAtMostTheSumNat(rows(leading), k)]
+                  @at-most-means-not-greater |
+                    lessOrEqualNat(rows(leading), addNat(rows(leading), k)) iff
+                    (not lessThanNat(addNat(rows(leading), k), rows(leading)))
+                    [using specialize lessOrEqualIsNotGreaterNat(rows(leading),
+                      addNat(rows(leading), k))]
+                  @the-last-row-is-not-above-the-leading-rows |
+                    not lessThanNat(addNat(rows(leading), k), rows(leading))
+                    [using tautology at-most-means-not-greater
+                      the-leading-rows-are-at-most-the-last-row]
+                  @generalize-last-column |
+                    fix last_column: Nat {
+                      @given-the-last-row-is-a-row |
+                        assume lessThanNat(addNat(rows(leading), k), rows(matrix)) {
+                          @given-the-column-is-a-column |
+                            assume lessThanNat(last_column, cols(matrix)) {
+                              @the-column-is-a-column |
+                                lessThanNat(last_column, cols(matrix))
+                                [by hypothesis given-the-column-is-a-column]
+                              @the-last-cell-is-a-cell |
+                                lessThanNat(addNat(rows(leading), k), rows(matrix)) and
+                                lessThanNat(last_column, cols(matrix))
+                                [by both the-last-row-is-a-row the-column-is-a-column]
+                              @given-the-column-is-the-last |
+                                assume last_column = addNat(rows(leading), k) {
+                                  @the-column-is-the-last |
+                                    last_column = addNat(rows(leading), k)
+                                    [by hypothesis given-the-column-is-the-last]
+                                  @the-column-is-the-last-flipped |
+                                    addNat(rows(leading), k) = last_column
+                                    [by symmetry the-column-is-the-last]
+                                  @the-column-is-not-above-the-leading-rows |
+                                    not lessThanNat(last_column, rows(leading))
+                                    [by rewrite the-column-is-the-last-flipped
+                                      the-last-row-is-not-above-the-leading-rows]
+                                  @the-lower-right-at-the-last-row |
+                                    ((addNat(rows(leading), k) = last_column ->
+                                      entry(matrix, addNat(rows(leading), k), last_column) =
+                                        ONE_RING) and
+                                     (addNat(rows(leading), k) != last_column ->
+                                      entry(matrix, addNat(rows(leading), k), last_column) =
+                                        ZERO_RING))
+                                    [using specialize the-lower-right(addNat(rows(leading), k),
+                                      last_column) the-last-row-is-a-row the-column-is-a-column
+                                      the-last-row-is-not-above-the-leading-rows
+                                      the-column-is-not-above-the-leading-rows]
+                                  @conclusion-the-last-entry-is-one |
+                                    entry(matrix, addNat(rows(leading), k), last_column) = ONE_RING
+                                    [using tautology the-lower-right-at-the-last-row
+                                      the-column-is-the-last-flipped]
+                                }
+                              @the-column-is-the-last-implies-the-last-entry-is-one |
+                                last_column = addNat(rows(leading), k) ->
+                                entry(matrix, addNat(rows(leading), k), last_column) = ONE_RING
+                                [by discharge given-the-column-is-the-last]
+                              @given-the-column-is-not-the-last |
+                                assume last_column != addNat(rows(leading), k) {
+                                  @the-column-is-not-the-last |
+                                    last_column != addNat(rows(leading), k)
+                                    [by hypothesis given-the-column-is-not-the-last]
+                                  @the-last-is-not-the-column |
+                                    addNat(rows(leading), k) != last_column
+                                    [using disequality_symmetry the-column-is-not-the-last]
+                                  @the-column-is-below-or-not |
+                                    lessThanNat(last_column, rows(leading)) or
+                                    (not lessThanNat(last_column, rows(leading)))
+                                    [using tautology]
+                                  @when-the-column-is-below |
+                                    assume lessThanNat(last_column, rows(leading)) {
+                                      @the-column-is-below |
+                                        lessThanNat(last_column, rows(leading))
+                                        [by hypothesis when-the-column-is-below]
+                                      @conclusion-the-entry-is-zero-below |
+                                        entry(matrix, addNat(rows(leading), k), last_column) =
+                                          ZERO_RING
+                                        [using specialize the-lower-left(addNat(rows(leading), k),
+                                          last_column) the-last-row-is-a-row the-column-is-a-column
+                                          the-last-row-is-not-above-the-leading-rows
+                                          the-column-is-below]
+                                    }
+                                  @when-the-column-is-not-below |
+                                    assume not lessThanNat(last_column, rows(leading)) {
+                                      @the-column-is-not-below |
+                                        not lessThanNat(last_column, rows(leading))
+                                        [by hypothesis when-the-column-is-not-below]
+                                      @the-lower-right-off-the-diagonal |
+                                        ((addNat(rows(leading), k) = last_column ->
+                                          entry(matrix, addNat(rows(leading), k), last_column) =
+                                            ONE_RING) and
+                                         (addNat(rows(leading), k) != last_column ->
+                                          entry(matrix, addNat(rows(leading), k), last_column) =
+                                            ZERO_RING))
+                                        [using specialize the-lower-right(addNat(rows(leading), k),
+                                          last_column) the-last-row-is-a-row the-column-is-a-column
+                                          the-last-row-is-not-above-the-leading-rows
+                                          the-column-is-not-below]
+                                      @conclusion-the-entry-is-zero-off-the-diagonal |
+                                        entry(matrix, addNat(rows(leading), k), last_column) =
+                                          ZERO_RING
+                                        [using tautology the-lower-right-off-the-diagonal
+                                          the-last-is-not-the-column]
+                                    }
+                                  @conclusion-the-last-entry-is-zero |
+                                    entry(matrix, addNat(rows(leading), k), last_column) = ZERO_RING
+                                    [by common_conclusion the-column-is-below-or-not
+                                      when-the-column-is-below when-the-column-is-not-below]
+                                }
+                              @the-column-is-not-the-last-implies-the-last-entry-is-zero |
+                                last_column != addNat(rows(leading), k) ->
+                                entry(matrix, addNat(rows(leading), k), last_column) = ZERO_RING
+                                [by discharge given-the-column-is-not-the-last]
+                              @conclusion-the-last-row-reads |
+                                (last_column = addNat(rows(leading), k) ->
+                                 entry(matrix, addNat(rows(leading), k), last_column) =
+                                   ONE_RING) and
+                                (last_column != addNat(rows(leading), k) ->
+                                 entry(matrix, addNat(rows(leading), k), last_column) = ZERO_RING)
+                                [by both the-column-is-the-last-implies-the-last-entry-is-one
+                                  the-column-is-not-the-last-implies-the-last-entry-is-zero]
+                            }
+                          @the-column-is-a-column-implies-the-last-row-reads |
+                            lessThanNat(last_column, cols(matrix)) ->
+                            ((last_column = addNat(rows(leading), k) ->
+                              entry(matrix, addNat(rows(leading), k), last_column) = ONE_RING) and
+                             (last_column != addNat(rows(leading), k) ->
+                              entry(matrix, addNat(rows(leading), k), last_column) = ZERO_RING))
+                            [by discharge given-the-column-is-a-column]
+                        }
+                      @the-last-row-is-a-row-implies-the-last-row-reads |
+                        lessThanNat(addNat(rows(leading), k), rows(matrix)) ->
+                        lessThanNat(last_column, cols(matrix)) ->
+                        ((last_column = addNat(rows(leading), k) ->
+                          entry(matrix, addNat(rows(leading), k), last_column) = ONE_RING) and
+                         (last_column != addNat(rows(leading), k) ->
+                          entry(matrix, addNat(rows(leading), k), last_column) = ZERO_RING))
+                        [by discharge given-the-last-row-is-a-row]
+                    }
+                  @discharge-last-column |
+                    forall last_column: Nat;
+                      lessThanNat(addNat(rows(leading), k), rows(matrix)) ->
+                      lessThanNat(last_column, cols(matrix)) ->
+                      ((last_column = addNat(rows(leading), k) ->
+                        entry(matrix, addNat(rows(leading), k), last_column) = ONE_RING) and
+                       (last_column != addNat(rows(leading), k) ->
+                        entry(matrix, addNat(rows(leading), k), last_column) = ZERO_RING))
+                    [by generalize generalize-last-column]
+                  @generalize-one-column |
+                    fix one_column: Nat {
+                      @given-the-one-row-is-a-row |
+                        assume lessThanNat(addNat(rows(leading), k), rows(matrix)) {
+                          @the-one-row |
+                            lessThanNat(addNat(rows(leading), k), rows(matrix))
+                            [by hypothesis given-the-one-row-is-a-row]
+                          @given-the-one-column-is-a-column |
+                            assume lessThanNat(one_column, cols(matrix)) {
+                              @the-one-column |
+                                lessThanNat(one_column, cols(matrix))
+                                [by hypothesis given-the-one-column-is-a-column]
+                              @the-one-cell |
+                                lessThanNat(addNat(rows(leading), k), rows(matrix)) and
+                                lessThanNat(one_column, cols(matrix))
+                                [by both the-one-row the-one-column]
+                              @given-the-one-condition |
+                                assume one_column = addNat(rows(leading), k) {
+                                  @the-one-condition |
+                                    one_column = addNat(rows(leading), k)
+                                    [by hypothesis given-the-one-condition]
+                                  @the-one-row-reads |
+                                    ((one_column = addNat(rows(leading), k) ->
+                                      entry(matrix, addNat(rows(leading), k), one_column) =
+                                        ONE_RING) and
+                                     (one_column != addNat(rows(leading), k) ->
+                                      entry(matrix, addNat(rows(leading), k), one_column) =
+                                        ZERO_RING))
+                                    [using specialize discharge-last-column(one_column) the-one-row
+                                      the-one-column]
+                                  @conclusion-the-one-entry |
+                                    entry(matrix, addNat(rows(leading), k), one_column) = ONE_RING
+                                    [using tautology the-one-row-reads the-one-condition]
+                                }
+                              @the-one-condition-implies-the-one-entry |
+                                one_column = addNat(rows(leading), k) ->
+                                entry(matrix, addNat(rows(leading), k), one_column) = ONE_RING
+                                [by discharge given-the-one-condition]
+                            }
+                          @the-one-column-implies-the-one-entry |
+                            lessThanNat(one_column, cols(matrix)) ->
+                            one_column = addNat(rows(leading), k) ->
+                            entry(matrix, addNat(rows(leading), k), one_column) = ONE_RING
+                            [by discharge given-the-one-column-is-a-column]
+                        }
+                      @the-one-row-is-a-row-implies-the-one-entry |
+                        lessThanNat(addNat(rows(leading), k), rows(matrix)) ->
+                        lessThanNat(one_column, cols(matrix)) ->
+                        one_column = addNat(rows(leading), k) ->
+                        entry(matrix, addNat(rows(leading), k), one_column) = ONE_RING
+                        [by discharge given-the-one-row-is-a-row]
+                    }
+                  @discharge-one-column |
+                    forall one_column: Nat;
+                      lessThanNat(addNat(rows(leading), k), rows(matrix)) ->
+                      lessThanNat(one_column, cols(matrix)) ->
+                      one_column = addNat(rows(leading), k) ->
+                      entry(matrix, addNat(rows(leading), k), one_column) = ONE_RING
+                    [by generalize generalize-one-column]
+                  @generalize-zero-column |
+                    fix zero_column: Nat {
+                      @given-the-zero-row-is-a-row |
+                        assume lessThanNat(addNat(rows(leading), k), rows(matrix)) {
+                          @the-zero-row |
+                            lessThanNat(addNat(rows(leading), k), rows(matrix))
+                            [by hypothesis given-the-zero-row-is-a-row]
+                          @given-the-zero-column-is-a-column |
+                            assume lessThanNat(zero_column, cols(matrix)) {
+                              @the-zero-column |
+                                lessThanNat(zero_column, cols(matrix))
+                                [by hypothesis given-the-zero-column-is-a-column]
+                              @the-zero-cell |
+                                lessThanNat(addNat(rows(leading), k), rows(matrix)) and
+                                lessThanNat(zero_column, cols(matrix))
+                                [by both the-zero-row the-zero-column]
+                              @given-the-zero-condition |
+                                assume zero_column != addNat(rows(leading), k) {
+                                  @the-zero-condition |
+                                    zero_column != addNat(rows(leading), k)
+                                    [by hypothesis given-the-zero-condition]
+                                  @the-zero-row-reads |
+                                    ((zero_column = addNat(rows(leading), k) ->
+                                      entry(matrix, addNat(rows(leading), k), zero_column) =
+                                        ONE_RING) and
+                                     (zero_column != addNat(rows(leading), k) ->
+                                      entry(matrix, addNat(rows(leading), k), zero_column) =
+                                        ZERO_RING))
+                                    [using specialize discharge-last-column(zero_column)
+                                      the-zero-row the-zero-column]
+                                  @conclusion-the-zero-entry |
+                                    entry(matrix, addNat(rows(leading), k), zero_column) = ZERO_RING
+                                    [using tautology the-zero-row-reads the-zero-condition]
+                                }
+                              @the-zero-condition-implies-the-zero-entry |
+                                zero_column != addNat(rows(leading), k) ->
+                                entry(matrix, addNat(rows(leading), k), zero_column) = ZERO_RING
+                                [by discharge given-the-zero-condition]
+                            }
+                          @the-zero-column-implies-the-zero-entry |
+                            lessThanNat(zero_column, cols(matrix)) ->
+                            zero_column != addNat(rows(leading), k) ->
+                            entry(matrix, addNat(rows(leading), k), zero_column) = ZERO_RING
+                            [by discharge given-the-zero-column-is-a-column]
+                        }
+                      @the-zero-row-is-a-row-implies-the-zero-entry |
+                        lessThanNat(addNat(rows(leading), k), rows(matrix)) ->
+                        lessThanNat(zero_column, cols(matrix)) ->
+                        zero_column != addNat(rows(leading), k) ->
+                        entry(matrix, addNat(rows(leading), k), zero_column) = ZERO_RING
+                        [by discharge given-the-zero-row-is-a-row]
+                    }
+                  @discharge-zero-column |
+                    forall zero_column: Nat;
+                      lessThanNat(addNat(rows(leading), k), rows(matrix)) ->
+                      lessThanNat(zero_column, cols(matrix)) ->
+                      zero_column != addNat(rows(leading), k) ->
+                      entry(matrix, addNat(rows(leading), k), zero_column) = ZERO_RING
+                    [by generalize generalize-zero-column]
+                  @conclusion-the-last-row-is-a-unit-row |
+                    hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+                    [using tautology the-rows-are-one-more the-columns-are-one-more
+                      discharge-one-column discharge-zero-column]
+                }
+              @the-identity-is-below-implies-the-last-row-is-a-unit-row |
+                hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+                hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+                [by discharge given-the-identity-is-below]
+            }
+          @discharge-k |
+            forall k: Nat;
+              hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+              hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+            [by generalize generalize-k]
+        }
+      @discharge-leading |
+        forall leading: Mat; forall k: Nat;
+          hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+          hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+        [by generalize generalize-leading]
+    }
+  @conclusion |
+    forall matrix: Mat; forall leading: Mat; forall k: Nat;
+      hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+      hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+    [by generalize generalize-matrix]
+qed
+
+// The leading minor of such a matrix, of the order of the leading block and the rows between, has
+// the identity below the leading block with one row fewer.
+lemma theLeadingMinorOfTheIdentityBelowHasOneRowFewer:
+  forall matrix: Mat; forall leading: Mat; forall minor: Mat; forall k: Nat;
+    (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+     isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+    hasTheIdentityBelow(minor, leading, k)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-leading |
+        fix leading: Mat {
+          @generalize-minor |
+            fix minor: Mat {
+              @generalize-k |
+                fix k: Nat {
+                  @given-the-shapes |
+                    assume (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+                       isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) {
+                      @the-shapes |
+                        hasTheIdentityBelow(matrix, leading, succNat(k)) and
+                        isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))
+                        [by hypothesis given-the-shapes]
+                      @the-matrix-rows-are |
+                        rows(matrix) = addNat(rows(leading), succNat(k))
+                        [using tautology the-shapes]
+                      @the-matrix-columns-are |
+                        cols(matrix) = addNat(rows(leading), succNat(k))
+                        [using tautology the-shapes]
+                      @the-matrix-top-left |
+                        forall i, j: Nat;
+                          lessThanNat(i, rows(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          lessThanNat(i, rows(leading)) ->
+                          lessThanNat(j, cols(leading)) ->
+                          entry(matrix, i, j) = entry(leading, i, j)
+                        [using tautology the-shapes]
+                      @the-matrix-lower-left |
+                        forall i, j: Nat;
+                          lessThanNat(i, rows(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          (not lessThanNat(i, rows(leading))) ->
+                          lessThanNat(j, rows(leading)) ->
+                          entry(matrix, i, j) = ZERO_RING
+                        [using tautology the-shapes]
+                      @the-matrix-lower-right |
+                        forall i, j: Nat;
+                          lessThanNat(i, rows(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          (not lessThanNat(i, rows(leading))) ->
+                          (not lessThanNat(j, rows(leading))) ->
+                          ((i = j -> entry(matrix, i, j) = ONE_RING) and
+                           (i != j -> entry(matrix, i, j) = ZERO_RING))
+                        [using tautology the-shapes]
+                      @the-minor-rows-are |
+                        rows(minor) = addNat(rows(leading), k)
+                        [using tautology the-shapes]
+                      @the-minor-columns-are |
+                        cols(minor) = addNat(rows(leading), k)
+                        [using tautology the-shapes]
+                      @the-minor-reads-the-matrix |
+                        forall i, j: Nat;
+                          lessThanNat(i, rows(minor)) ->
+                          lessThanNat(j, cols(minor)) ->
+                          lessThanNat(i, rows(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          entry(minor, i, j) = entry(matrix, i, j)
+                        [using tautology the-shapes]
+                      @generalize-i |
+                        fix i: Nat {
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-the-top-left-row-is-in-the-minor |
+                                assume lessThanNat(i, rows(minor)) {
+                                  @the-top-left-row-is-in-the-minor |
+                                    lessThanNat(i, rows(minor))
+                                    [by hypothesis given-the-top-left-row-is-in-the-minor]
+                                  @given-the-top-left-column-is-in-the-minor |
+                                    assume lessThanNat(j, cols(minor)) {
+                                      @the-top-left-column-is-in-the-minor |
+                                        lessThanNat(j, cols(minor))
+                                        [by hypothesis given-the-top-left-column-is-in-the-minor]
+                                      @the-top-left-cell-is-in-the-minor |
+                                        lessThanNat(i, rows(minor)) and lessThanNat(j, cols(minor))
+                                        [by both the-top-left-row-is-in-the-minor
+                                          the-top-left-column-is-in-the-minor]
+                                      @the-top-left-row-is-in-the-matrix |
+                                        lessThanNat(i, rows(matrix))
+                                        [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(i,
+                                          rows(leading), k, rows(minor), rows(matrix))
+                                          the-top-left-row-is-in-the-minor the-minor-rows-are
+                                          the-matrix-rows-are]
+                                      @the-top-left-column-is-in-the-matrix |
+                                        lessThanNat(j, cols(matrix))
+                                        [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(j,
+                                          rows(leading), k, cols(minor), cols(matrix))
+                                          the-top-left-column-is-in-the-minor the-minor-columns-are
+                                          the-matrix-columns-are]
+                                      @the-top-left-cell-is-in-the-matrix |
+                                        lessThanNat(i, rows(matrix)) and
+                                        lessThanNat(j, cols(matrix))
+                                        [by both the-top-left-row-is-in-the-matrix
+                                          the-top-left-column-is-in-the-matrix]
+                                      @the-top-left-minor-entry-is-the-matrix-entry |
+                                        entry(minor, i, j) = entry(matrix, i, j)
+                                        [using specialize the-minor-reads-the-matrix(i, j)
+                                          the-top-left-row-is-in-the-minor
+                                          the-top-left-column-is-in-the-minor
+                                          the-top-left-row-is-in-the-matrix
+                                          the-top-left-column-is-in-the-matrix]
+                                      @given-the-top-left-first-condition |
+                                        assume lessThanNat(i, rows(leading)) {
+                                          @the-top-left-first-condition |
+                                            lessThanNat(i, rows(leading))
+                                            [by hypothesis given-the-top-left-first-condition]
+                                          @given-the-top-left-second-condition |
+                                            assume lessThanNat(j, cols(leading)) {
+                                              @the-top-left-second-condition |
+                                                lessThanNat(j, cols(leading))
+                                                [by hypothesis given-the-top-left-second-condition]
+                                              @the-top-left-conditions |
+                                                lessThanNat(i, rows(leading)) and
+                                                lessThanNat(j, cols(leading))
+                                                [by both the-top-left-first-condition
+                                                  the-top-left-second-condition]
+                                              @the-top-left-matrix-value |
+                                                entry(matrix, i, j) = entry(leading, i, j)
+                                                [using specialize the-matrix-top-left(i, j)
+                                                  the-top-left-row-is-in-the-matrix
+                                                  the-top-left-column-is-in-the-matrix
+                                                  the-top-left-first-condition the-top-left-second-condition]
+                                              @conclusion-the-top-left-minor-value |
+                                                entry(minor, i, j) = entry(leading, i, j)
+                                                [by rewrite the-top-left-minor-entry-is-the-matrix-entry
+                                                  the-top-left-matrix-value]
+                                            }
+                                          @the-top-left-second-condition-implies-the-minor-value |
+                                            lessThanNat(j, cols(leading)) ->
+                                            entry(minor, i, j) = entry(leading, i, j)
+                                            [by discharge given-the-top-left-second-condition]
+                                        }
+                                      @the-top-left-first-condition-implies-the-minor-value |
+                                        lessThanNat(i, rows(leading)) ->
+                                        lessThanNat(j, cols(leading)) ->
+                                        entry(minor, i, j) = entry(leading, i, j)
+                                        [by discharge given-the-top-left-first-condition]
+                                    }
+                                  @the-top-left-column-is-in-the-minor-implies-the-minor-value |
+                                    lessThanNat(j, cols(minor)) ->
+                                    lessThanNat(i, rows(leading)) ->
+                                    lessThanNat(j, cols(leading)) ->
+                                    entry(minor, i, j) = entry(leading, i, j)
+                                    [by discharge given-the-top-left-column-is-in-the-minor]
+                                }
+                              @the-top-left-row-is-in-the-minor-implies-the-minor-value |
+                                lessThanNat(i, rows(minor)) ->
+                                lessThanNat(j, cols(minor)) ->
+                                lessThanNat(i, rows(leading)) ->
+                                lessThanNat(j, cols(leading)) ->
+                                entry(minor, i, j) = entry(leading, i, j)
+                                [by discharge given-the-top-left-row-is-in-the-minor]
+                            }
+                          @discharge-j |
+                            forall j: Nat;
+                              lessThanNat(i, rows(minor)) ->
+                              lessThanNat(j, cols(minor)) ->
+                              lessThanNat(i, rows(leading)) ->
+                              lessThanNat(j, cols(leading)) ->
+                              entry(minor, i, j) = entry(leading, i, j)
+                            [by generalize generalize-j]
+                        }
+                      @discharge-i |
+                        forall i, j: Nat;
+                          lessThanNat(i, rows(minor)) ->
+                          lessThanNat(j, cols(minor)) ->
+                          lessThanNat(i, rows(leading)) ->
+                          lessThanNat(j, cols(leading)) ->
+                          entry(minor, i, j) = entry(leading, i, j)
+                        [by generalize generalize-i]
+                      @generalize-below-row |
+                        fix below_row: Nat {
+                          @generalize-left-column |
+                            fix left_column: Nat {
+                              @given-the-lower-left-row-is-in-the-minor |
+                                assume lessThanNat(below_row, rows(minor)) {
+                                  @the-lower-left-row-is-in-the-minor |
+                                    lessThanNat(below_row, rows(minor))
+                                    [by hypothesis given-the-lower-left-row-is-in-the-minor]
+                                  @given-the-lower-left-column-is-in-the-minor |
+                                    assume lessThanNat(left_column, cols(minor)) {
+                                      @the-lower-left-column-is-in-the-minor |
+                                        lessThanNat(left_column, cols(minor))
+                                        [by hypothesis given-the-lower-left-column-is-in-the-minor]
+                                      @the-lower-left-cell-is-in-the-minor |
+                                        lessThanNat(below_row, rows(minor)) and
+                                        lessThanNat(left_column, cols(minor))
+                                        [by both the-lower-left-row-is-in-the-minor
+                                          the-lower-left-column-is-in-the-minor]
+                                      @the-lower-left-row-is-in-the-matrix |
+                                        lessThanNat(below_row, rows(matrix))
+                                        [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(
+                                          below_row, rows(leading), k, rows(minor), rows(matrix))
+                                          the-lower-left-row-is-in-the-minor the-minor-rows-are
+                                          the-matrix-rows-are]
+                                      @the-lower-left-column-is-in-the-matrix |
+                                        lessThanNat(left_column, cols(matrix))
+                                        [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(
+                                          left_column, rows(leading), k, cols(minor), cols(matrix))
+                                          the-lower-left-column-is-in-the-minor the-minor-columns-are
+                                          the-matrix-columns-are]
+                                      @the-lower-left-cell-is-in-the-matrix |
+                                        lessThanNat(below_row, rows(matrix)) and
+                                        lessThanNat(left_column, cols(matrix))
+                                        [by both the-lower-left-row-is-in-the-matrix
+                                          the-lower-left-column-is-in-the-matrix]
+                                      @the-lower-left-minor-entry-is-the-matrix-entry |
+                                        entry(minor, below_row, left_column) =
+                                          entry(matrix, below_row, left_column)
+                                        [using specialize the-minor-reads-the-matrix(below_row,
+                                          left_column) the-lower-left-row-is-in-the-minor
+                                          the-lower-left-column-is-in-the-minor
+                                          the-lower-left-row-is-in-the-matrix
+                                          the-lower-left-column-is-in-the-matrix]
+                                      @given-the-lower-left-first-condition |
+                                        assume (not lessThanNat(below_row, rows(leading))) {
+                                          @the-lower-left-first-condition |
+                                            (not lessThanNat(below_row, rows(leading)))
+                                            [by hypothesis given-the-lower-left-first-condition]
+                                          @given-the-lower-left-second-condition |
+                                            assume lessThanNat(left_column, rows(leading)) {
+                                              @the-lower-left-second-condition |
+                                                lessThanNat(left_column, rows(leading))
+                                                [by hypothesis given-the-lower-left-second-condition]
+                                              @the-lower-left-matrix-value |
+                                                entry(matrix, below_row, left_column) = ZERO_RING
+                                                [using specialize the-matrix-lower-left(below_row,
+                                                  left_column) the-lower-left-row-is-in-the-matrix
+                                                  the-lower-left-column-is-in-the-matrix
+                                                  the-lower-left-first-condition
+                                                  the-lower-left-second-condition]
+                                              @conclusion-the-lower-left-minor-value |
+                                                entry(minor, below_row, left_column) = ZERO_RING
+                                                [by rewrite the-lower-left-minor-entry-is-the-matrix-entry
+                                                  the-lower-left-matrix-value]
+                                            }
+                                          @the-lower-left-second-condition-implies-the-minor-value |
+                                            lessThanNat(left_column, rows(leading)) ->
+                                            entry(minor, below_row, left_column) = ZERO_RING
+                                            [by discharge given-the-lower-left-second-condition]
+                                        }
+                                      @the-lower-left-first-condition-implies-the-minor-value |
+                                        (not lessThanNat(below_row, rows(leading))) ->
+                                        lessThanNat(left_column, rows(leading)) ->
+                                        entry(minor, below_row, left_column) = ZERO_RING
+                                        [by discharge given-the-lower-left-first-condition]
+                                    }
+                                  @the-lower-left-column-is-in-the-minor-implies-the-minor-value |
+                                    lessThanNat(left_column, cols(minor)) ->
+                                    (not lessThanNat(below_row, rows(leading))) ->
+                                    lessThanNat(left_column, rows(leading)) ->
+                                    entry(minor, below_row, left_column) = ZERO_RING
+                                    [by discharge given-the-lower-left-column-is-in-the-minor]
+                                }
+                              @the-lower-left-row-is-in-the-minor-implies-the-minor-value |
+                                lessThanNat(below_row, rows(minor)) ->
+                                lessThanNat(left_column, cols(minor)) ->
+                                (not lessThanNat(below_row, rows(leading))) ->
+                                lessThanNat(left_column, rows(leading)) ->
+                                entry(minor, below_row, left_column) = ZERO_RING
+                                [by discharge given-the-lower-left-row-is-in-the-minor]
+                            }
+                          @discharge-left-column |
+                            forall left_column: Nat;
+                              lessThanNat(below_row, rows(minor)) ->
+                              lessThanNat(left_column, cols(minor)) ->
+                              (not lessThanNat(below_row, rows(leading))) ->
+                              lessThanNat(left_column, rows(leading)) ->
+                              entry(minor, below_row, left_column) = ZERO_RING
+                            [by generalize generalize-left-column]
+                        }
+                      @discharge-below-row |
+                        forall below_row, left_column: Nat;
+                          lessThanNat(below_row, rows(minor)) ->
+                          lessThanNat(left_column, cols(minor)) ->
+                          (not lessThanNat(below_row, rows(leading))) ->
+                          lessThanNat(left_column, rows(leading)) ->
+                          entry(minor, below_row, left_column) = ZERO_RING
+                        [by generalize generalize-below-row]
+                      @generalize-identity-row |
+                        fix identity_row: Nat {
+                          @generalize-identity-column |
+                            fix identity_column: Nat {
+                              @given-the-lower-right-row-is-in-the-minor |
+                                assume lessThanNat(identity_row, rows(minor)) {
+                                  @the-lower-right-row-is-in-the-minor |
+                                    lessThanNat(identity_row, rows(minor))
+                                    [by hypothesis given-the-lower-right-row-is-in-the-minor]
+                                  @given-the-lower-right-column-is-in-the-minor |
+                                    assume lessThanNat(identity_column, cols(minor)) {
+                                      @the-lower-right-column-is-in-the-minor |
+                                        lessThanNat(identity_column, cols(minor))
+                                        [by hypothesis given-the-lower-right-column-is-in-the-minor]
+                                      @the-lower-right-cell-is-in-the-minor |
+                                        lessThanNat(identity_row, rows(minor)) and
+                                        lessThanNat(identity_column, cols(minor))
+                                        [by both the-lower-right-row-is-in-the-minor
+                                          the-lower-right-column-is-in-the-minor]
+                                      @the-lower-right-row-is-in-the-matrix |
+                                        lessThanNat(identity_row, rows(matrix))
+                                        [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(
+                                          identity_row, rows(leading), k, rows(minor), rows(matrix))
+                                          the-lower-right-row-is-in-the-minor the-minor-rows-are
+                                          the-matrix-rows-are]
+                                      @the-lower-right-column-is-in-the-matrix |
+                                        lessThanNat(identity_column, cols(matrix))
+                                        [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(
+                                          identity_column, rows(leading), k, cols(minor),
+                                          cols(matrix)) the-lower-right-column-is-in-the-minor
+                                          the-minor-columns-are the-matrix-columns-are]
+                                      @the-lower-right-cell-is-in-the-matrix |
+                                        lessThanNat(identity_row, rows(matrix)) and
+                                        lessThanNat(identity_column, cols(matrix))
+                                        [by both the-lower-right-row-is-in-the-matrix
+                                          the-lower-right-column-is-in-the-matrix]
+                                      @the-lower-right-minor-entry-is-the-matrix-entry |
+                                        entry(minor, identity_row, identity_column) =
+                                          entry(matrix, identity_row, identity_column)
+                                        [using specialize the-minor-reads-the-matrix(identity_row,
+                                          identity_column) the-lower-right-row-is-in-the-minor
+                                          the-lower-right-column-is-in-the-minor
+                                          the-lower-right-row-is-in-the-matrix
+                                          the-lower-right-column-is-in-the-matrix]
+                                      @given-the-lower-right-first-condition |
+                                        assume (not lessThanNat(identity_row, rows(leading))) {
+                                          @the-lower-right-first-condition |
+                                            (not lessThanNat(identity_row, rows(leading)))
+                                            [by hypothesis given-the-lower-right-first-condition]
+                                          @given-the-lower-right-second-condition |
+                                            assume (not lessThanNat(identity_column, rows(leading))) {
+                                              @the-lower-right-second-condition |
+                                                (not lessThanNat(identity_column, rows(leading)))
+                                                [by hypothesis given-the-lower-right-second-condition]
+                                              @the-lower-right-matrix-value |
+                                                ((identity_row = identity_column ->
+                                                  entry(matrix, identity_row, identity_column) = ONE_RING) and
+                                                 (identity_row != identity_column ->
+                                                  entry(matrix, identity_row, identity_column) = ZERO_RING))
+                                                [using specialize the-matrix-lower-right(identity_row,
+                                                  identity_column) the-lower-right-row-is-in-the-matrix
+                                                  the-lower-right-column-is-in-the-matrix
+                                                  the-lower-right-first-condition
+                                                  the-lower-right-second-condition]
+                                              @conclusion-the-lower-right-minor-value |
+                                                ((identity_row = identity_column ->
+                                                  entry(minor, identity_row, identity_column) = ONE_RING) and
+                                                 (identity_row != identity_column ->
+                                                  entry(minor, identity_row, identity_column) = ZERO_RING))
+                                                [by rewrite the-lower-right-minor-entry-is-the-matrix-entry
+                                                  the-lower-right-matrix-value]
+                                            }
+                                          @the-lower-right-second-condition-implies-the-minor-value |
+                                            (not lessThanNat(identity_column, rows(leading))) ->
+                                            ((identity_row = identity_column ->
+                                              entry(minor, identity_row, identity_column) = ONE_RING) and
+                                             (identity_row != identity_column ->
+                                              entry(minor, identity_row, identity_column) = ZERO_RING))
+                                            [by discharge given-the-lower-right-second-condition]
+                                        }
+                                      @the-lower-right-first-condition-implies-the-minor-value |
+                                        (not lessThanNat(identity_row, rows(leading))) ->
+                                        (not lessThanNat(identity_column, rows(leading))) ->
+                                        ((identity_row = identity_column ->
+                                          entry(minor, identity_row, identity_column) = ONE_RING) and
+                                         (identity_row != identity_column ->
+                                          entry(minor, identity_row, identity_column) = ZERO_RING))
+                                        [by discharge given-the-lower-right-first-condition]
+                                    }
+                                  @the-lower-right-column-is-in-the-minor-implies-the-minor-value |
+                                    lessThanNat(identity_column, cols(minor)) ->
+                                    (not lessThanNat(identity_row, rows(leading))) ->
+                                    (not lessThanNat(identity_column, rows(leading))) ->
+                                    ((identity_row = identity_column ->
+                                      entry(minor, identity_row, identity_column) = ONE_RING) and
+                                     (identity_row != identity_column ->
+                                      entry(minor, identity_row, identity_column) = ZERO_RING))
+                                    [by discharge given-the-lower-right-column-is-in-the-minor]
+                                }
+                              @the-lower-right-row-is-in-the-minor-implies-the-minor-value |
+                                lessThanNat(identity_row, rows(minor)) ->
+                                lessThanNat(identity_column, cols(minor)) ->
+                                (not lessThanNat(identity_row, rows(leading))) ->
+                                (not lessThanNat(identity_column, rows(leading))) ->
+                                ((identity_row = identity_column ->
+                                  entry(minor, identity_row, identity_column) = ONE_RING) and
+                                 (identity_row != identity_column ->
+                                  entry(minor, identity_row, identity_column) = ZERO_RING))
+                                [by discharge given-the-lower-right-row-is-in-the-minor]
+                            }
+                          @discharge-identity-column |
+                            forall identity_column: Nat;
+                              lessThanNat(identity_row, rows(minor)) ->
+                              lessThanNat(identity_column, cols(minor)) ->
+                              (not lessThanNat(identity_row, rows(leading))) ->
+                              (not lessThanNat(identity_column, rows(leading))) ->
+                              ((identity_row = identity_column ->
+                                entry(minor, identity_row, identity_column) = ONE_RING) and
+                               (identity_row != identity_column ->
+                                entry(minor, identity_row, identity_column) = ZERO_RING))
+                            [by generalize generalize-identity-column]
+                        }
+                      @discharge-identity-row |
+                        forall identity_row, identity_column: Nat;
+                          lessThanNat(identity_row, rows(minor)) ->
+                          lessThanNat(identity_column, cols(minor)) ->
+                          (not lessThanNat(identity_row, rows(leading))) ->
+                          (not lessThanNat(identity_column, rows(leading))) ->
+                          ((identity_row = identity_column ->
+                            entry(minor, identity_row, identity_column) = ONE_RING) and
+                           (identity_row != identity_column ->
+                            entry(minor, identity_row, identity_column) = ZERO_RING))
+                        [by generalize generalize-identity-row]
+                      @conclusion-the-minor-has-the-identity-below |
+                        hasTheIdentityBelow(minor, leading, k)
+                        [using tautology the-minor-rows-are the-minor-columns-are discharge-i
+                          discharge-below-row discharge-identity-row]
+                    }
+                  @the-shapes-implies-the-minor-has-the-identity-below |
+                    (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+                     isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+                    hasTheIdentityBelow(minor, leading, k)
+                    [by discharge given-the-shapes]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+                   isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+                  hasTheIdentityBelow(minor, leading, k)
+                [by generalize generalize-k]
+            }
+          @discharge-minor |
+            forall minor: Mat; forall k: Nat;
+              (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+               isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+              hasTheIdentityBelow(minor, leading, k)
+            [by generalize generalize-minor]
+        }
+      @discharge-leading |
+        forall leading: Mat; forall minor: Mat; forall k: Nat;
+          (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+           isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+          hasTheIdentityBelow(minor, leading, k)
+        [by generalize generalize-leading]
+    }
+  @conclusion |
+    forall matrix: Mat; forall leading: Mat; forall minor: Mat; forall k: Nat;
+      (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+       isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+      hasTheIdentityBelow(minor, leading, k)
+    [by generalize generalize-matrix]
+qed
+
+// Induction on the number of identity rows: with none the matrix is the leading block, and one more
+// row is a unit last row whose leading minor has one row fewer.
+theorem aMatrixWithTheIdentityBelowHasTheDeterminantOfItsLeadingBlock:
+  forall leading: Mat;
+    rows(leading) = cols(leading) ->
+    forall count: Nat; forall matrix: Mat;
+      (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, count)) ->
+      determinant(matrix) = determinant(leading)
+proof
+  @the-last-row-fact |
+    forall matrix: Mat; forall leading: Mat; forall k: Nat;
+      hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+      hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+    [by cite theLastRowOfTheIdentityBelowIsAUnitRow]
+  @the-minor-fact |
+    forall matrix: Mat; forall n: Nat;
+      ((forall i: Nat; lessThanNat(i, n) -> lessThanNat(i, rows(matrix))) and
+       (forall j: Nat; lessThanNat(j, n) -> lessThanNat(j, cols(matrix)))) ->
+      exists minor: Mat; isTheLeadingMinor(minor, matrix, n)
+    [by cite aLeadingMinorExists]
+  @the-minor-has-one-row-fewer-fact |
+    forall matrix: Mat; forall leading: Mat; forall minor: Mat; forall k: Nat;
+      (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+       isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))) ->
+      hasTheIdentityBelow(minor, leading, k)
+    [by cite theLeadingMinorOfTheIdentityBelowHasOneRowFewer]
+  @the-minor-theorem |
+    forall matrix: Mat; forall minor: Mat; forall n: Nat;
+      ((rows(matrix) = cols(matrix) and rows(minor) = cols(minor)) and
+       (hasTheUnitLastRow(matrix, n) and isTheLeadingMinor(minor, matrix, n))) ->
+      determinant(matrix) = determinant(minor)
+    [by cite aMatrixWithTheUnitLastRowHasTheDeterminantOfItsLeadingMinor]
+  @generalize-leading |
+    fix leading: Mat {
+      @given-the-leading-block-is-square |
+        assume rows(leading) = cols(leading) {
+          @the-leading-block-is-square |
+            rows(leading) = cols(leading)
+            [by hypothesis given-the-leading-block-is-square]
+          @base-case-proof |
+            fix bare_matrix: Mat {
+              @given-the-matrix-is-square-with-no-identity |
+                assume (rows(bare_matrix) = cols(bare_matrix) and
+                   hasTheIdentityBelow(bare_matrix, leading, ZERO_NAT)) {
+                  @the-matrix-is-square-with-no-identity |
+                    rows(bare_matrix) = cols(bare_matrix) and
+                    hasTheIdentityBelow(bare_matrix, leading, ZERO_NAT)
+                    [by hypothesis given-the-matrix-is-square-with-no-identity]
+                  @the-matrix-rows-are |
+                    rows(bare_matrix) = addNat(rows(leading), ZERO_NAT)
+                    [using tautology the-matrix-is-square-with-no-identity]
+                  @the-matrix-columns-are |
+                    cols(bare_matrix) = addNat(rows(leading), ZERO_NAT)
+                    [using tautology the-matrix-is-square-with-no-identity]
+                  @the-matrix-top-left |
+                    forall i, j: Nat;
+                      lessThanNat(i, rows(bare_matrix)) ->
+                      lessThanNat(j, cols(bare_matrix)) ->
+                      lessThanNat(i, rows(leading)) ->
+                      lessThanNat(j, cols(leading)) ->
+                      entry(bare_matrix, i, j) = entry(leading, i, j)
+                    [using tautology the-matrix-is-square-with-no-identity]
+                  @the-rows-agree |
+                    rows(bare_matrix) = rows(leading)
+                    [using arithmetic(peano) the-matrix-rows-are]
+                  @the-columns-agree |
+                    cols(bare_matrix) = cols(leading)
+                    [using arithmetic(peano) the-matrix-columns-are the-leading-block-is-square]
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-the-cell-is-in-the-matrix |
+                            assume lessThanNat(i, rows(bare_matrix)) and
+                              lessThanNat(j, cols(bare_matrix)) {
+                              @the-cell-is-in-the-matrix |
+                                lessThanNat(i, rows(bare_matrix)) and
+                                lessThanNat(j, cols(bare_matrix))
+                                [by hypothesis given-the-cell-is-in-the-matrix]
+                              @given-the-cell-is-in-the-leading-block |
+                                assume lessThanNat(i, rows(leading)) and
+                                  lessThanNat(j, cols(leading)) {
+                                  @the-cell-is-in-the-leading-block |
+                                    lessThanNat(i, rows(leading)) and lessThanNat(j, cols(leading))
+                                    [by hypothesis given-the-cell-is-in-the-leading-block]
+                                  @the-row-is-in-the-matrix |
+                                    lessThanNat(i, rows(bare_matrix))
+                                    [using tautology the-cell-is-in-the-matrix]
+                                  @the-column-is-in-the-matrix |
+                                    lessThanNat(j, cols(bare_matrix))
+                                    [using tautology the-cell-is-in-the-matrix]
+                                  @the-row-is-in-the-leading-block |
+                                    lessThanNat(i, rows(leading))
+                                    [using tautology the-cell-is-in-the-leading-block]
+                                  @the-column-is-in-the-leading-block |
+                                    lessThanNat(j, cols(leading))
+                                    [using tautology the-cell-is-in-the-leading-block]
+                                  @conclusion-the-entries-agree |
+                                    entry(bare_matrix, i, j) = entry(leading, i, j)
+                                    [using specialize the-matrix-top-left(i, j)
+                                      the-row-is-in-the-matrix the-column-is-in-the-matrix
+                                      the-row-is-in-the-leading-block
+                                      the-column-is-in-the-leading-block]
+                                }
+                              @the-cell-is-in-the-leading-block-implies-the-entries-agree |
+                                (lessThanNat(i, rows(leading)) and lessThanNat(j, cols(leading))) ->
+                                entry(bare_matrix, i, j) = entry(leading, i, j)
+                                [by discharge given-the-cell-is-in-the-leading-block]
+                            }
+                          @the-cell-is-in-the-matrix-implies-the-entries-agree |
+                            (lessThanNat(i, rows(bare_matrix)) and
+                             lessThanNat(j, cols(bare_matrix))) ->
+                            (lessThanNat(i, rows(leading)) and lessThanNat(j, cols(leading))) ->
+                            entry(bare_matrix, i, j) = entry(leading, i, j)
+                            [by discharge given-the-cell-is-in-the-matrix]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          (lessThanNat(i, rows(bare_matrix)) and
+                           lessThanNat(j, cols(bare_matrix))) ->
+                          (lessThanNat(i, rows(leading)) and lessThanNat(j, cols(leading))) ->
+                          entry(bare_matrix, i, j) = entry(leading, i, j)
+                        [by generalize generalize-j]
+                    }
+                  @discharge-i |
+                    forall i, j: Nat;
+                      (lessThanNat(i, rows(bare_matrix)) and lessThanNat(j, cols(bare_matrix))) ->
+                      (lessThanNat(i, rows(leading)) and lessThanNat(j, cols(leading))) ->
+                      entry(bare_matrix, i, j) = entry(leading, i, j)
+                    [by generalize generalize-i]
+                  @the-matrix-is-the-leading-block |
+                    bare_matrix = leading
+                    [using specialize matExtensionality(bare_matrix, leading) the-rows-agree
+                      the-columns-agree discharge-i]
+                  @conclusion-the-determinants-agree |
+                    determinant(bare_matrix) = determinant(leading)
+                    [using simplify the-matrix-is-the-leading-block]
+                }
+              @the-matrix-is-square-with-no-identity-implies-the-determinants-agree |
+                (rows(bare_matrix) = cols(bare_matrix) and
+                 hasTheIdentityBelow(bare_matrix, leading, ZERO_NAT)) ->
+                determinant(bare_matrix) = determinant(leading)
+                [by discharge given-the-matrix-is-square-with-no-identity]
+            }
+          @base-case |
+            forall bare_matrix: Mat;
+              (rows(bare_matrix) = cols(bare_matrix) and
+               hasTheIdentityBelow(bare_matrix, leading, ZERO_NAT)) ->
+              determinant(bare_matrix) = determinant(leading)
+            [by generalize base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall matrix: Mat;
+                     (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, k)) ->
+                     determinant(matrix) = determinant(leading)) {
+                  @inductive-hypothesis |
+                    forall matrix: Mat;
+                      (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, k)) ->
+                      determinant(matrix) = determinant(leading)
+                    [by hypothesis given-inductive-hypothesis]
+                  @generalize-matrix |
+                    fix matrix: Mat {
+                      @given-the-matrix-is-square-with-one-more-row |
+                        assume (rows(matrix) = cols(matrix) and
+                           hasTheIdentityBelow(matrix, leading, succNat(k))) {
+                          @the-matrix-is-square-with-one-more-row |
+                            rows(matrix) = cols(matrix) and
+                            hasTheIdentityBelow(matrix, leading, succNat(k))
+                            [by hypothesis given-the-matrix-is-square-with-one-more-row]
+                          @the-matrix-is-square |
+                            rows(matrix) = cols(matrix)
+                            [by and_lhs the-matrix-is-square-with-one-more-row]
+                          @the-identity-is-below |
+                            hasTheIdentityBelow(matrix, leading, succNat(k))
+                            [by and_rhs the-matrix-is-square-with-one-more-row]
+                          @the-matrix-rows-are |
+                            rows(matrix) = addNat(rows(leading), succNat(k))
+                            [using tautology the-identity-is-below]
+                          @the-matrix-columns-are |
+                            cols(matrix) = addNat(rows(leading), succNat(k))
+                            [using tautology the-identity-is-below]
+                          @the-last-row-fact-at-the-matrix |
+                            hasTheIdentityBelow(matrix, leading, succNat(k)) ->
+                            hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+                            [by apply_at(matrix, leading, k) the-last-row-fact]
+                          @the-last-row-is-a-unit-row |
+                            hasTheUnitLastRow(matrix, addNat(rows(leading), k))
+                            [by modus_ponens the-last-row-fact-at-the-matrix the-identity-is-below]
+                          @the-order-is-the-sum |
+                            addNat(rows(leading), k) = addNat(rows(leading), k)
+                            [by reflexivity]
+                          @generalize-row-below-the-order |
+                            fix row_below_the_order: Nat {
+                              @given-the-row-is-below-the-order |
+                                assume lessThanNat(row_below_the_order, addNat(rows(leading), k)) {
+                                  @the-row-is-below-the-order |
+                                    lessThanNat(row_below_the_order, addNat(rows(leading), k))
+                                    [by hypothesis given-the-row-is-below-the-order]
+                                  @conclusion-the-row-is-in-the-matrix |
+                                    lessThanNat(row_below_the_order, rows(matrix))
+                                    [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(
+                                      row_below_the_order, rows(leading), k,
+                                      addNat(rows(leading), k), rows(matrix))
+                                      the-row-is-below-the-order the-order-is-the-sum
+                                      the-matrix-rows-are]
+                                }
+                              @the-row-is-below-the-order-implies-the-row-is-in-the-matrix |
+                                lessThanNat(row_below_the_order, addNat(rows(leading), k)) ->
+                                lessThanNat(row_below_the_order, rows(matrix))
+                                [by discharge given-the-row-is-below-the-order]
+                            }
+                          @discharge-row-below-the-order |
+                            forall row_below_the_order: Nat;
+                              lessThanNat(row_below_the_order, addNat(rows(leading), k)) ->
+                              lessThanNat(row_below_the_order, rows(matrix))
+                            [by generalize generalize-row-below-the-order]
+                          @generalize-column-below-the-order |
+                            fix column_below_the_order: Nat {
+                              @given-the-column-is-below-the-order |
+                                assume lessThanNat(column_below_the_order,
+                                    addNat(rows(leading), k)) {
+                                  @the-column-is-below-the-order |
+                                    lessThanNat(column_below_the_order, addNat(rows(leading), k))
+                                    [by hypothesis given-the-column-is-below-the-order]
+                                  @conclusion-the-column-is-in-the-matrix |
+                                    lessThanNat(column_below_the_order, cols(matrix))
+                                    [using specialize aBoundOfAnOrderIsABoundOfTheNextOrder(
+                                      column_below_the_order, rows(leading), k,
+                                      addNat(rows(leading), k), cols(matrix))
+                                      the-column-is-below-the-order the-order-is-the-sum
+                                      the-matrix-columns-are]
+                                }
+                              @the-column-is-below-the-order-implies-the-column-is-in-the-matrix |
+                                lessThanNat(column_below_the_order, addNat(rows(leading), k)) ->
+                                lessThanNat(column_below_the_order, cols(matrix))
+                                [by discharge given-the-column-is-below-the-order]
+                            }
+                          @discharge-column-below-the-order |
+                            forall column_below_the_order: Nat;
+                              lessThanNat(column_below_the_order, addNat(rows(leading), k)) ->
+                              lessThanNat(column_below_the_order, cols(matrix))
+                            [by generalize generalize-column-below-the-order]
+                          @the-order-is-small |
+                            (forall i: Nat;
+                               lessThanNat(i, addNat(rows(leading), k)) ->
+                               lessThanNat(i, rows(matrix))) and
+                            (forall j: Nat;
+                               lessThanNat(j, addNat(rows(leading), k)) ->
+                               lessThanNat(j, cols(matrix)))
+                            [by both discharge-row-below-the-order discharge-column-below-the-order]
+                          @the-minor-fact-at-the-order |
+                            ((forall i: Nat;
+                                lessThanNat(i, addNat(rows(leading), k)) ->
+                                lessThanNat(i, rows(matrix))) and
+                             (forall j: Nat;
+                                lessThanNat(j, addNat(rows(leading), k)) ->
+                                lessThanNat(j, cols(matrix)))) ->
+                            exists minor: Mat;
+                              isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))
+                            [by apply_at(matrix, addNat(rows(leading), k)) the-minor-fact]
+                          @the-minor-exists |
+                            exists minor: Mat;
+                              isTheLeadingMinor(minor, matrix, addNat(rows(leading), k))
+                            [by modus_ponens the-minor-fact-at-the-order the-order-is-small]
+                          @with-minor-candidate-minor |
+                            unpack candidate_minor: Mat from the-minor-exists {
+                              @the-candidate-is-the-leading-minor |
+                                isTheLeadingMinor(candidate_minor, matrix, addNat(rows(leading), k))
+                                [by hypothesis with-minor-candidate-minor]
+                              @the-candidate-rows-are |
+                                rows(candidate_minor) = addNat(rows(leading), k)
+                                [using tautology the-candidate-is-the-leading-minor]
+                              @the-candidate-columns-are |
+                                cols(candidate_minor) = addNat(rows(leading), k)
+                                [using tautology the-candidate-is-the-leading-minor]
+                              @the-candidate-is-square |
+                                rows(candidate_minor) = cols(candidate_minor)
+                                [by rewrite the-candidate-columns-are the-candidate-rows-are]
+                              @the-shapes-of-the-candidate |
+                                hasTheIdentityBelow(matrix, leading, succNat(k)) and
+                                isTheLeadingMinor(candidate_minor, matrix, addNat(rows(leading), k))
+                                [by both the-identity-is-below the-candidate-is-the-leading-minor]
+                              @the-minor-has-one-row-fewer-at-the-candidate |
+                                (hasTheIdentityBelow(matrix, leading, succNat(k)) and
+                                 isTheLeadingMinor(candidate_minor, matrix,
+                                   addNat(rows(leading), k))) ->
+                                hasTheIdentityBelow(candidate_minor, leading, k)
+                                [by apply_at(matrix, leading, candidate_minor, k)
+                                  the-minor-has-one-row-fewer-fact]
+                              @the-candidate-has-the-identity-below |
+                                hasTheIdentityBelow(candidate_minor, leading, k)
+                                [by modus_ponens the-minor-has-one-row-fewer-at-the-candidate
+                                  the-shapes-of-the-candidate]
+                              @the-candidate-is-square-with-the-identity-below |
+                                rows(candidate_minor) = cols(candidate_minor) and
+                                hasTheIdentityBelow(candidate_minor, leading, k)
+                                [by both the-candidate-is-square
+                                  the-candidate-has-the-identity-below]
+                              @the-inductive-hypothesis-at-the-candidate |
+                                (rows(candidate_minor) = cols(candidate_minor) and
+                                 hasTheIdentityBelow(candidate_minor, leading, k)) ->
+                                determinant(candidate_minor) = determinant(leading)
+                                [by apply_at(candidate_minor) inductive-hypothesis]
+                              @the-candidate-has-the-determinant-of-the-leading-block |
+                                determinant(candidate_minor) = determinant(leading)
+                                [by modus_ponens the-inductive-hypothesis-at-the-candidate
+                                  the-candidate-is-square-with-the-identity-below]
+                              @the-squares |
+                                rows(matrix) = cols(matrix) and
+                                rows(candidate_minor) = cols(candidate_minor)
+                                [by both the-matrix-is-square the-candidate-is-square]
+                              @the-minor-shapes |
+                                hasTheUnitLastRow(matrix, addNat(rows(leading), k)) and
+                                isTheLeadingMinor(candidate_minor, matrix, addNat(rows(leading), k))
+                                [by both the-last-row-is-a-unit-row
+                                  the-candidate-is-the-leading-minor]
+                              @the-minor-hypotheses |
+                                (rows(matrix) = cols(matrix) and
+                                 rows(candidate_minor) = cols(candidate_minor)) and
+                                (hasTheUnitLastRow(matrix, addNat(rows(leading), k)) and
+                                 isTheLeadingMinor(candidate_minor, matrix,
+                                   addNat(rows(leading), k)))
+                                [by both the-squares the-minor-shapes]
+                              @the-minor-theorem-at-the-candidate |
+                                ((rows(matrix) = cols(matrix) and
+                                  rows(candidate_minor) = cols(candidate_minor)) and
+                                 (hasTheUnitLastRow(matrix, addNat(rows(leading), k)) and
+                                  isTheLeadingMinor(candidate_minor, matrix,
+                                    addNat(rows(leading), k)))) ->
+                                determinant(matrix) = determinant(candidate_minor)
+                                [by apply_at(matrix, candidate_minor, addNat(rows(leading), k))
+                                  the-minor-theorem]
+                              @the-matrix-has-the-determinant-of-the-candidate |
+                                determinant(matrix) = determinant(candidate_minor)
+                                [by modus_ponens the-minor-theorem-at-the-candidate
+                                  the-minor-hypotheses]
+                              @conclusion-the-matrix-has-the-determinant-of-the-leading-block |
+                                determinant(matrix) = determinant(leading)
+                                [by rewrite the-candidate-has-the-determinant-of-the-leading-block
+                                  the-matrix-has-the-determinant-of-the-candidate]
+                            }
+                          @conclusion-the-matrix-has-the-leading-block-determinant |
+                            determinant(matrix) = determinant(leading)
+                            [by unpacked with-minor-candidate-minor]
+                        }
+                      @the-matrix-is-square-with-one-more-row-implies-the-determinant-of-the-leading-block |
+                        (rows(matrix) = cols(matrix) and
+                         hasTheIdentityBelow(matrix, leading, succNat(k))) ->
+                        determinant(matrix) = determinant(leading)
+                        [by discharge given-the-matrix-is-square-with-one-more-row]
+                    }
+                  @discharge-matrix |
+                    forall matrix: Mat;
+                      (rows(matrix) = cols(matrix) and
+                       hasTheIdentityBelow(matrix, leading, succNat(k))) ->
+                      determinant(matrix) = determinant(leading)
+                    [by generalize generalize-matrix]
+                }
+              @induction-step-at-k |
+                (forall matrix: Mat;
+                   (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, k)) ->
+                   determinant(matrix) = determinant(leading)) ->
+                (forall matrix: Mat;
+                   (rows(matrix) = cols(matrix) and
+                    hasTheIdentityBelow(matrix, leading, succNat(k))) ->
+                   determinant(matrix) = determinant(leading))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall matrix: Mat;
+                 (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, k)) ->
+                 determinant(matrix) = determinant(leading)) ->
+              (forall matrix: Mat;
+                 (rows(matrix) = cols(matrix) and
+                  hasTheIdentityBelow(matrix, leading, succNat(k))) ->
+                 determinant(matrix) = determinant(leading))
+            [by generalize induction-step]
+          @conclusion-the-rule-for-every-count |
+            forall count: Nat; forall matrix: Mat;
+              (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, count)) ->
+              determinant(matrix) = determinant(leading)
+            [using instantiation inductionNat(
+              (fun k: Nat => forall matrix: Mat;
+                 (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, k)) ->
+                 determinant(matrix) = determinant(leading))) base-case induction-step-for-all-k]
+        }
+      @the-leading-block-is-square-implies-the-rule |
+        rows(leading) = cols(leading) ->
+        forall count: Nat; forall matrix: Mat;
+          (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, count)) ->
+          determinant(matrix) = determinant(leading)
+        [by discharge given-the-leading-block-is-square]
+    }
+  @conclusion |
+    forall leading: Mat;
+      rows(leading) = cols(leading) ->
+      forall count: Nat; forall matrix: Mat;
+        (rows(matrix) = cols(matrix) and hasTheIdentityBelow(matrix, leading, count)) ->
+        determinant(matrix) = determinant(leading)
+    [by generalize generalize-leading]
+qed
