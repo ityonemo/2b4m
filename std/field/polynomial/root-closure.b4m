@@ -1,0 +1,999 @@
+// std/field/polynomial/root-closure.b4m — which polynomials of F[x] have a given element as a
+// root, and how that closes under products and remainders.
+//
+// `isZeroOf(a, p)` is vacuous at the zero polynomial, since `evaluate` is guarded by a nonzero
+// polynomial. The partial sum `evalUpTo(p, a, succ(n))` at a bound n of the degree is unguarded,
+// and it says the same thing: a polynomial has the root exactly when some bounded partial sum
+// vanishes. Past the bound the partial sums do not change, so a vanishing sum stays vanishing.
+//
+// A multiple of a polynomial with the root has the root, on either side. A product of two nonzero
+// polynomials with the root has it through one of the factors, since a field has no zero divisors.
+// In a division with remainder by a polynomial with the root, the remainder has the root exactly
+// when the dividend does: the three partial sums are taken at one bound above the three degrees.
+
+theory field_poly <<< "std/field/polynomial.b4m"
+theory field <<< "std/field.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = field_poly.Field
+sort Poly = field_poly.Poly
+sort Nat = peano.Nat
+
+const ZERO_FIELD = field_poly.ZERO_FIELD
+const ZERO_NAT = peano.ZERO
+const ZERO_POLY = field_poly.ZERO
+
+oper coeff = field_poly.coeff
+oper add = field_poly.add
+oper mul = field_poly.mul
+oper addField = field_poly.addField
+oper mulField = field_poly.mulField
+oper evalUpTo = field_poly.evalUpTo
+oper degree = field_poly.degree
+oper succNat = peano.succ
+oper addNat = peano.add
+
+pred hasDegreeAtMost = field_poly.hasDegreeAtMost
+pred isZeroOf = field_poly.isZeroOf
+pred lessOrEqualNat = peano.lessOrEqual
+
+macro evaluate(p, a) = field_poly.evaluate(p, a)
+
+fact zeroPolyCoeff = field_poly.zeroPolyCoeff
+fact degreeBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
+fact degreeAtMostWeakens = field_poly.degreeAtMostWeakens
+fact aBoundedPolynomialHasABoundedDegree = field_poly.aBoundedPolynomialHasABoundedDegree
+fact evaluateAtAnyLargerBound = field_poly.evaluateAtAnyLargerBound
+fact evaluationPreservesAddition = field_poly.evaluationPreservesAddition
+fact evaluationStabilizesPastTheBound = field_poly.evaluationStabilizesPastTheBound
+fact aConstantEvaluatesToItsCoefficient = field_poly.aConstantEvaluatesToItsCoefficient
+fact aProductOfNonzerosIsNonzero = field_poly.aProductOfNonzerosIsNonzero
+fact mulZeroLeft = field_poly.mulZeroLeft
+fact mulZeroRight = field_poly.mulZeroRight
+fact mulIsCommutative = field_poly.mulIsCommutative
+fact aNonzeroPolynomialVanishesExactlyAtItsZeros = field_poly.aNonzeroPolynomialVanishesExactlyAtItsZeros
+fact theValueOfAProductIsTheProductOfTheValues = field_poly.theValueOfAProductIsTheProductOfTheValues
+fact everyPolynomialHasADegreeBound = field_poly.everyPolynomialHasADegreeBound
+fact noZeroDivisors = field.noZeroDivisors
+fact addZeroLeftField = field.addZeroLeft
+fact mulZeroLeftField = field.mulZeroLeft
+
+// What this file proves:
+
+intheory aMultipleOfAPolynomialWithARootHasTheRoot
+intheory aMultipleByAPolynomialWithARootHasTheRoot
+intheory aRootOfAProductOfNonzerosIsARootOfAFactor
+intheory aRemainderOfADivisionByAPolynomialWithARootHasTheRoot
+
+// A polynomial with a root has a bound of its degree at which the partial sum vanishes.
+lemma aPolynomialWithARootHasAVanishingBoundedPartialSum:
+  forall p: Poly; forall point: Field;
+    isZeroOf(point, p) ->
+    exists n: Nat; hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: Field {
+          @given-p-has-the-root |
+            assume isZeroOf(point, p) {
+              @p-has-the-root |
+                isZeroOf(point, p)
+                [by hypothesis given-p-has-the-root]
+              @p-is-zero-or-not |
+                p = ZERO_POLY or p != ZERO_POLY
+                [using tautology]
+              @conclusion-a-vanishing-bounded-partial-sum-exists |
+                exists n: Nat; hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+                case p-is-zero-or-not {
+                  @when-p-is-zero |
+                    assume p = ZERO_POLY {
+                      @p-is-zero |
+                        p = ZERO_POLY
+                        [by hypothesis when-p-is-zero]
+                      @the-zero-bound-unfolded |
+                        hasDegreeAtMost(p, ZERO_NAT) iff
+                        (forall i: Nat; peano.lessThan(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD)
+                        [using specialize definition(hasDegreeAtMost)(p, ZERO_NAT)]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-above-zero |
+                            assume peano.lessThan(ZERO_NAT, i) {
+                              @the-zero-coefficient |
+                                coeff(ZERO_POLY, i) = ZERO_FIELD
+                                [using specialize zeroPolyCoeff(i)]
+                              @conclusion-the-coefficient-vanishes |
+                                coeff(p, i) = ZERO_FIELD
+                                [by rewrite p-is-zero the-zero-coefficient]
+                            }
+                          @i-above-zero-implies-the-coefficient-vanishes |
+                            peano.lessThan(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD
+                            [by discharge given-i-above-zero]
+                        }
+                      @discharge-i |
+                        forall i: Nat; peano.lessThan(ZERO_NAT, i) -> coeff(p, i) = ZERO_FIELD
+                        [by generalize generalize-i]
+                      @the-zero-bound |
+                        hasDegreeAtMost(p, ZERO_NAT)
+                        [using tautology discharge-i the-zero-bound-unfolded]
+                      @the-one-term-sum |
+                        evalUpTo(p, point, succNat(ZERO_NAT)) = coeff(p, ZERO_NAT)
+                        [using specialize aConstantEvaluatesToItsCoefficient(p, point)]
+                      @the-zero-constant |
+                        coeff(p, ZERO_NAT) = ZERO_FIELD
+                        [by rewrite p-is-zero the-zero-constant-of-zero]
+                      @the-zero-constant-of-zero |
+                        coeff(ZERO_POLY, ZERO_NAT) = ZERO_FIELD
+                        [using specialize zeroPolyCoeff(ZERO_NAT)]
+                      @the-partial-sum-vanishes |
+                        evalUpTo(p, point, succNat(ZERO_NAT)) = ZERO_FIELD
+                        [using chain the-one-term-sum the-zero-constant]
+                      @the-bound-and-the-partial-sum |
+                        hasDegreeAtMost(p, ZERO_NAT) and
+                        evalUpTo(p, point, succNat(ZERO_NAT)) = ZERO_FIELD
+                        [by both the-zero-bound the-partial-sum-vanishes]
+                      @conclusion-the-zero-has-a-vanishing-partial-sum |
+                        exists n: Nat;
+                          hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+                        [by witness(ZERO_NAT) the-bound-and-the-partial-sum]
+                    }
+                  @when-p-is-nonzero |
+                    assume p != ZERO_POLY {
+                      @p-is-nonzero |
+                        p != ZERO_POLY
+                        [by hypothesis when-p-is-nonzero]
+                      @the-degree-bound |
+                        hasDegreeAtMost(p, degree(p))
+                        [using specialize degreeBoundsTheCoefficients(p) p-is-nonzero]
+                      @the-root-unfolded |
+                        isZeroOf(point, p) iff
+                        ((not (p = ZERO_POLY)) -> evaluate(p, point) = ZERO_FIELD)
+                        [using specialize definition(isZeroOf)(point, p)]
+                      @the-value-vanishes |
+                        evaluate(p, point) = ZERO_FIELD
+                        [using tautology the-root-unfolded p-has-the-root p-is-nonzero]
+                      @the-bound-and-the-partial-sum |
+                        hasDegreeAtMost(p, degree(p)) and
+                        evalUpTo(p, point, succNat(degree(p))) = ZERO_FIELD
+                        [by both the-degree-bound the-value-vanishes]
+                      @conclusion-the-degree-has-a-vanishing-partial-sum |
+                        exists n: Nat;
+                          hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+                        [by witness(degree(p)) the-bound-and-the-partial-sum]
+                    }
+                }
+            }
+          @p-has-the-root-implies-a-vanishing-partial-sum |
+            isZeroOf(point, p) ->
+            exists n: Nat; hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+            [by discharge given-p-has-the-root]
+        }
+      @discharge-point |
+        forall point: Field;
+          isZeroOf(point, p) ->
+          exists n: Nat; hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: Field;
+      isZeroOf(point, p) ->
+      exists n: Nat; hasDegreeAtMost(p, n) and evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+    [by generalize generalize-p]
+qed
+
+// A bounded polynomial whose partial sum at its bound vanishes has the root.
+lemma aVanishingBoundedPartialSumGivesARoot:
+  forall p: Poly; forall point: Field; forall n: Nat;
+    hasDegreeAtMost(p, n) -> evalUpTo(p, point, succNat(n)) = ZERO_FIELD -> isZeroOf(point, p)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: Field {
+          @generalize-n |
+            fix n: Nat {
+              @given-p-is-bounded |
+                assume hasDegreeAtMost(p, n) {
+                  @given-the-partial-sum-vanishes |
+                    assume evalUpTo(p, point, succNat(n)) = ZERO_FIELD {
+                      @p-is-bounded |
+                        hasDegreeAtMost(p, n)
+                        [by hypothesis given-p-is-bounded]
+                      @the-partial-sum-vanishes |
+                        evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+                        [by hypothesis given-the-partial-sum-vanishes]
+                      @given-p-nonzero |
+                        assume not (p = ZERO_POLY) {
+                          @p-nonzero |
+                            not (p = ZERO_POLY)
+                            [by hypothesis given-p-nonzero]
+                          @the-degree-is-at-most-the-bound |
+                            lessOrEqualNat(degree(p), n)
+                            [using specialize aBoundedPolynomialHasABoundedDegree(p, n) p-nonzero
+                              p-is-bounded]
+                          @the-value-is-the-partial-sum |
+                            evalUpTo(p, point, succNat(n)) = evaluate(p, point)
+                            [using specialize evaluateAtAnyLargerBound(p, point, n) p-nonzero
+                              the-degree-is-at-most-the-bound]
+                          @conclusion-the-value-vanishes |
+                            evaluate(p, point) = ZERO_FIELD
+                            [by rewrite the-value-is-the-partial-sum the-partial-sum-vanishes]
+                        }
+                      @p-nonzero-implies-the-value-vanishes |
+                        (not (p = ZERO_POLY)) -> evaluate(p, point) = ZERO_FIELD
+                        [by discharge given-p-nonzero]
+                      @the-root-unfolded |
+                        isZeroOf(point, p) iff
+                        ((not (p = ZERO_POLY)) -> evaluate(p, point) = ZERO_FIELD)
+                        [using specialize definition(isZeroOf)(point, p)]
+                      @conclusion-p-has-the-root |
+                        isZeroOf(point, p)
+                        [using tautology the-root-unfolded p-nonzero-implies-the-value-vanishes]
+                    }
+                  @the-partial-sum-vanishes-implies-the-root |
+                    evalUpTo(p, point, succNat(n)) = ZERO_FIELD -> isZeroOf(point, p)
+                    [by discharge given-the-partial-sum-vanishes]
+                }
+              @p-bounded-implies-the-root |
+                hasDegreeAtMost(p, n) ->
+                evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+                isZeroOf(point, p)
+                [by discharge given-p-is-bounded]
+            }
+          @discharge-n |
+            forall n: Nat;
+              hasDegreeAtMost(p, n) ->
+              evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+              isZeroOf(point, p)
+            [by generalize generalize-n]
+        }
+      @discharge-point |
+        forall point: Field; forall n: Nat;
+          hasDegreeAtMost(p, n) -> evalUpTo(p, point, succNat(n)) = ZERO_FIELD -> isZeroOf(point, p)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: Field; forall n: Nat;
+      hasDegreeAtMost(p, n) -> evalUpTo(p, point, succNat(n)) = ZERO_FIELD -> isZeroOf(point, p)
+    [by generalize generalize-p]
+qed
+
+// A bounded partial sum that vanishes at the bound vanishes at every higher bound.
+lemma aVanishingPartialSumStaysVanishingAboveTheBound:
+  forall p: Poly; forall point: Field; forall n, extra: Nat;
+    hasDegreeAtMost(p, n) ->
+    evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+    evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-point |
+        fix point: Field {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-extra |
+                fix extra: Nat {
+                  @given-p-is-bounded |
+                    assume hasDegreeAtMost(p, n) {
+                      @given-the-partial-sum-vanishes |
+                        assume evalUpTo(p, point, succNat(n)) = ZERO_FIELD {
+                          @p-is-bounded |
+                            hasDegreeAtMost(p, n)
+                            [by hypothesis given-p-is-bounded]
+                          @the-partial-sum-vanishes |
+                            evalUpTo(p, point, succNat(n)) = ZERO_FIELD
+                            [by hypothesis given-the-partial-sum-vanishes]
+                          @the-partial-sum-is-stable |
+                            evalUpTo(p, point, addNat(succNat(n), extra)) =
+                              evalUpTo(p, point, succNat(n))
+                            [using specialize evaluationStabilizesPastTheBound(p, point, n, extra)
+                              p-is-bounded]
+                          @the-bounds-agree |
+                            addNat(succNat(n), extra) = succNat(addNat(n, extra))
+                            [using arithmetic(peano)]
+                          @the-partial-sum-at-the-higher-bound |
+                            evalUpTo(p, point, succNat(addNat(n, extra))) =
+                              evalUpTo(p, point, succNat(n))
+                            [by rewrite the-bounds-agree the-partial-sum-is-stable]
+                          @conclusion-the-higher-partial-sum-vanishes |
+                            evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+                            [using chain the-partial-sum-at-the-higher-bound
+                              the-partial-sum-vanishes]
+                        }
+                      @the-partial-sum-vanishes-implies-the-higher-one |
+                        evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+                        evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+                        [by discharge given-the-partial-sum-vanishes]
+                    }
+                  @p-bounded-implies-the-higher-one |
+                    hasDegreeAtMost(p, n) ->
+                    evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+                    evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+                    [by discharge given-p-is-bounded]
+                }
+              @discharge-extra |
+                forall extra: Nat;
+                  hasDegreeAtMost(p, n) ->
+                  evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+                  evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+                [by generalize generalize-extra]
+            }
+          @discharge-n |
+            forall n, extra: Nat;
+              hasDegreeAtMost(p, n) ->
+              evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+              evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+            [by generalize generalize-n]
+        }
+      @discharge-point |
+        forall point: Field; forall n, extra: Nat;
+          hasDegreeAtMost(p, n) ->
+          evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+          evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall p: Poly; forall point: Field; forall n, extra: Nat;
+      hasDegreeAtMost(p, n) ->
+      evalUpTo(p, point, succNat(n)) = ZERO_FIELD ->
+      evalUpTo(p, point, succNat(addNat(n, extra))) = ZERO_FIELD
+    [by generalize generalize-p]
+qed
+
+// Every element is a root of the zero polynomial, since a root is vacuous there.
+lemma aZeroPolynomialHasEveryRoot: forall point: Field; isZeroOf(point, ZERO_POLY)
+proof
+  @generalize-point |
+    fix point: Field {
+      @the-root-unfolded |
+        isZeroOf(point, ZERO_POLY) iff
+        ((not (ZERO_POLY = ZERO_POLY)) -> evaluate(ZERO_POLY, point) = ZERO_FIELD)
+        [using specialize definition(isZeroOf)(point, ZERO_POLY)]
+      @zero-is-zero |
+        ZERO_POLY = ZERO_POLY
+        [by reflexivity]
+      @given-zero-is-nonzero |
+        assume not (ZERO_POLY = ZERO_POLY) {
+          @zero-is-nonzero |
+            not (ZERO_POLY = ZERO_POLY)
+            [by hypothesis given-zero-is-nonzero]
+          @conclusion-the-value-vanishes |
+            evaluate(ZERO_POLY, point) = ZERO_FIELD
+            [by ex_falso zero-is-zero zero-is-nonzero]
+        }
+      @zero-nonzero-implies-the-value-vanishes |
+        (not (ZERO_POLY = ZERO_POLY)) -> evaluate(ZERO_POLY, point) = ZERO_FIELD
+        [by discharge given-zero-is-nonzero]
+      @conclusion-zero-has-the-root |
+        isZeroOf(point, ZERO_POLY)
+        [using tautology the-root-unfolded zero-nonzero-implies-the-value-vanishes]
+    }
+  @conclusion |
+    forall point: Field; isZeroOf(point, ZERO_POLY)
+    [by generalize generalize-point]
+qed
+
+// A multiple of a polynomial with a root has the root.
+theorem aMultipleOfAPolynomialWithARootHasTheRoot:
+  forall p, q: Poly; forall point: Field; isZeroOf(point, p) -> isZeroOf(point, mul(p, q))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: Field {
+              @given-p-has-the-root |
+                assume isZeroOf(point, p) {
+                  @p-has-the-root |
+                    isZeroOf(point, p)
+                    [by hypothesis given-p-has-the-root]
+                  @p-is-zero-or-not |
+                    p = ZERO_POLY or p != ZERO_POLY
+                    [using tautology]
+                  @conclusion-the-multiple-has-the-root |
+                    isZeroOf(point, mul(p, q))
+                    case p-is-zero-or-not {
+                      @when-p-is-zero |
+                        assume p = ZERO_POLY {
+                          @p-is-zero |
+                            p = ZERO_POLY
+                            [by hypothesis when-p-is-zero]
+                          @the-multiple-is-zero |
+                            mul(ZERO_POLY, q) = ZERO_POLY
+                            [using specialize mulZeroLeft(q)]
+                          @the-multiple-is-the-zero-polynomial |
+                            mul(p, q) = ZERO_POLY
+                            [by rewrite p-is-zero the-multiple-is-zero]
+                          @zero-has-the-root |
+                            isZeroOf(point, ZERO_POLY)
+                            [using specialize aZeroPolynomialHasEveryRoot(point)]
+                          @conclusion-the-zero-multiple-has-the-root |
+                            isZeroOf(point, mul(p, q))
+                            [by rewrite the-multiple-is-the-zero-polynomial zero-has-the-root]
+                        }
+                      @when-p-is-nonzero |
+                        assume p != ZERO_POLY {
+                          @p-is-nonzero |
+                            p != ZERO_POLY
+                            [by hypothesis when-p-is-nonzero]
+                          @q-is-zero-or-not |
+                            q = ZERO_POLY or q != ZERO_POLY
+                            [using tautology]
+                          @conclusion-the-nonzero-multiple-has-the-root |
+                            isZeroOf(point, mul(p, q))
+                            case q-is-zero-or-not {
+                              @when-q-is-zero |
+                                assume q = ZERO_POLY {
+                                  @q-is-zero |
+                                    q = ZERO_POLY
+                                    [by hypothesis when-q-is-zero]
+                                  @the-multiple-is-zero |
+                                    mul(p, ZERO_POLY) = ZERO_POLY
+                                    [using specialize mulZeroRight(p)]
+                                  @the-multiple-is-the-zero-polynomial |
+                                    mul(p, q) = ZERO_POLY
+                                    [by rewrite q-is-zero the-multiple-is-zero]
+                                  @zero-has-the-root |
+                                    isZeroOf(point, ZERO_POLY)
+                                    [using specialize aZeroPolynomialHasEveryRoot(point)]
+                                  @conclusion-the-multiple-by-zero-has-the-root |
+                                    isZeroOf(point, mul(p, q))
+                                    [by rewrite the-multiple-is-the-zero-polynomial
+                                      zero-has-the-root]
+                                }
+                              @when-q-is-nonzero |
+                                assume q != ZERO_POLY {
+                                  @q-is-nonzero |
+                                    q != ZERO_POLY
+                                    [by hypothesis when-q-is-nonzero]
+                                  @the-multiple-is-nonzero |
+                                    not (mul(p, q) = ZERO_POLY)
+                                    [using specialize aProductOfNonzerosIsNonzero(p, q) p-is-nonzero
+                                      q-is-nonzero]
+                                  @the-value-of-the-product |
+                                    evaluate(mul(p, q), point) =
+                                      mulField(evaluate(p, point), evaluate(q, point))
+                                    [using specialize theValueOfAProductIsTheProductOfTheValues(p,
+                                      q, point) p-is-nonzero q-is-nonzero]
+                                  @p-root-unfolded |
+                                    isZeroOf(point, p) iff
+                                    ((not (p = ZERO_POLY)) -> evaluate(p, point) = ZERO_FIELD)
+                                    [using specialize definition(isZeroOf)(point, p)]
+                                  @the-value-of-p |
+                                    evaluate(p, point) = ZERO_FIELD
+                                    [using tautology p-root-unfolded p-has-the-root p-is-nonzero]
+                                  @zero-times-the-value |
+                                    mulField(ZERO_FIELD, evaluate(q, point)) = ZERO_FIELD
+                                    [using specialize mulZeroLeftField(evaluate(q, point))]
+                                  @the-value-of-the-product-vanishes |
+                                    evaluate(mul(p, q), point) = ZERO_FIELD
+                                    [using simplify the-value-of-the-product the-value-of-p
+                                      zero-times-the-value]
+                                  @given-the-multiple-is-nonzero |
+                                    assume not (mul(p, q) = ZERO_POLY) {
+                                      @conclusion-the-value-of-the-multiple-vanishes |
+                                        evaluate(mul(p, q), point) = ZERO_FIELD
+                                        [using tautology the-value-of-the-product-vanishes]
+                                    }
+                                  @the-multiple-nonzero-implies-its-value-vanishes |
+                                    (not (mul(p, q) = ZERO_POLY)) ->
+                                    evaluate(mul(p, q), point) = ZERO_FIELD
+                                    [by discharge given-the-multiple-is-nonzero]
+                                  @multiple-root-unfolded |
+                                    isZeroOf(point, mul(p, q)) iff
+                                    ((not (mul(p, q) = ZERO_POLY)) ->
+                                     evaluate(mul(p, q), point) = ZERO_FIELD)
+                                    [using specialize definition(isZeroOf)(point, mul(p, q))]
+                                  @conclusion-the-product-has-the-root |
+                                    isZeroOf(point, mul(p, q))
+                                    [using tautology multiple-root-unfolded
+                                      the-multiple-nonzero-implies-its-value-vanishes]
+                                }
+                            }
+                        }
+                    }
+                }
+              @p-root-implies-the-multiple-root |
+                isZeroOf(point, p) -> isZeroOf(point, mul(p, q))
+                [by discharge given-p-has-the-root]
+            }
+          @discharge-point |
+            forall point: Field; isZeroOf(point, p) -> isZeroOf(point, mul(p, q))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: Field; isZeroOf(point, p) -> isZeroOf(point, mul(p, q))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: Field; isZeroOf(point, p) -> isZeroOf(point, mul(p, q))
+    [by generalize generalize-p]
+qed
+
+// A product with a factor that has a root has the root, whichever side the factor is on.
+theorem aMultipleByAPolynomialWithARootHasTheRoot:
+  forall p, q: Poly; forall point: Field; isZeroOf(point, q) -> isZeroOf(point, mul(p, q))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: Field {
+              @given-q-has-the-root |
+                assume isZeroOf(point, q) {
+                  @q-has-the-root |
+                    isZeroOf(point, q)
+                    [by hypothesis given-q-has-the-root]
+                  @the-flipped-multiple-has-the-root |
+                    isZeroOf(point, mul(q, p))
+                    [using specialize aMultipleOfAPolynomialWithARootHasTheRoot(q, p, point)
+                      q-has-the-root]
+                  @the-product-commutes |
+                    mul(p, q) = mul(q, p)
+                    [using specialize mulIsCommutative(p, q)]
+                  @conclusion-the-multiple-has-the-root |
+                    isZeroOf(point, mul(p, q))
+                    [by rewrite the-product-commutes the-flipped-multiple-has-the-root]
+                }
+              @q-root-implies-the-multiple-root |
+                isZeroOf(point, q) -> isZeroOf(point, mul(p, q))
+                [by discharge given-q-has-the-root]
+            }
+          @discharge-point |
+            forall point: Field; isZeroOf(point, q) -> isZeroOf(point, mul(p, q))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: Field; isZeroOf(point, q) -> isZeroOf(point, mul(p, q))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: Field; isZeroOf(point, q) -> isZeroOf(point, mul(p, q))
+    [by generalize generalize-p]
+qed
+
+// A product of nonzero polynomials has a root only through a factor: a field has no zero divisors.
+theorem aRootOfAProductOfNonzerosIsARootOfAFactor:
+  forall p, q: Poly; forall point: Field;
+    (not (p = ZERO_POLY)) ->
+    (not (q = ZERO_POLY)) ->
+    isZeroOf(point, mul(p, q)) ->
+    (isZeroOf(point, p) or isZeroOf(point, q))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @generalize-point |
+            fix point: Field {
+              @given-p-nonzero |
+                assume not (p = ZERO_POLY) {
+                  @given-q-nonzero |
+                    assume not (q = ZERO_POLY) {
+                      @given-the-product-has-the-root |
+                        assume isZeroOf(point, mul(p, q)) {
+                          @p-nonzero |
+                            not (p = ZERO_POLY)
+                            [by hypothesis given-p-nonzero]
+                          @q-nonzero |
+                            not (q = ZERO_POLY)
+                            [by hypothesis given-q-nonzero]
+                          @the-product-has-the-root |
+                            isZeroOf(point, mul(p, q))
+                            [by hypothesis given-the-product-has-the-root]
+                          @the-product-is-nonzero |
+                            not (mul(p, q) = ZERO_POLY)
+                            [using specialize aProductOfNonzerosIsNonzero(p, q) p-nonzero q-nonzero]
+                          @the-product-root-unfolded |
+                            isZeroOf(point, mul(p, q)) iff
+                            ((not (mul(p, q) = ZERO_POLY)) ->
+                             evaluate(mul(p, q), point) = ZERO_FIELD)
+                            [using specialize definition(isZeroOf)(point, mul(p, q))]
+                          @the-value-of-the-product-vanishes |
+                            evaluate(mul(p, q), point) = ZERO_FIELD
+                            [using tautology the-product-root-unfolded the-product-has-the-root
+                              the-product-is-nonzero]
+                          @the-value-of-the-product |
+                            evaluate(mul(p, q), point) =
+                              mulField(evaluate(p, point), evaluate(q, point))
+                            [using specialize theValueOfAProductIsTheProductOfTheValues(p, q, point)
+                              p-nonzero q-nonzero]
+                          @the-values-multiply-to-zero |
+                            mulField(evaluate(p, point), evaluate(q, point)) = ZERO_FIELD
+                            [by rewrite the-value-of-the-product the-value-of-the-product-vanishes]
+                          @a-value-vanishes |
+                            evaluate(p, point) = ZERO_FIELD or evaluate(q, point) = ZERO_FIELD
+                            [using specialize noZeroDivisors(evaluate(p, point), evaluate(q, point))
+                              the-values-multiply-to-zero]
+                          @conclusion-a-factor-has-the-root |
+                            isZeroOf(point, p) or isZeroOf(point, q)
+                            case a-value-vanishes {
+                              @when-the-first-value-vanishes |
+                                assume evaluate(p, point) = ZERO_FIELD {
+                                  @the-first-value-vanishes |
+                                    evaluate(p, point) = ZERO_FIELD
+                                    [by hypothesis when-the-first-value-vanishes]
+                                  @the-first-root-equivalence |
+                                    isZeroOf(point, p) iff evaluate(p, point) = ZERO_FIELD
+                                    [using specialize aNonzeroPolynomialVanishesExactlyAtItsZeros(
+                                      point, p) p-nonzero]
+                                  @the-first-factor-has-the-root |
+                                    isZeroOf(point, p)
+                                    [using tautology the-first-root-equivalence
+                                      the-first-value-vanishes]
+                                  @conclusion-the-first-factor-is-a-root |
+                                    isZeroOf(point, p) or isZeroOf(point, q)
+                                    [by either_lhs the-first-factor-has-the-root]
+                                }
+                              @when-the-second-value-vanishes |
+                                assume evaluate(q, point) = ZERO_FIELD {
+                                  @the-second-value-vanishes |
+                                    evaluate(q, point) = ZERO_FIELD
+                                    [by hypothesis when-the-second-value-vanishes]
+                                  @the-second-root-equivalence |
+                                    isZeroOf(point, q) iff evaluate(q, point) = ZERO_FIELD
+                                    [using specialize aNonzeroPolynomialVanishesExactlyAtItsZeros(
+                                      point, q) q-nonzero]
+                                  @the-second-factor-has-the-root |
+                                    isZeroOf(point, q)
+                                    [using tautology the-second-root-equivalence
+                                      the-second-value-vanishes]
+                                  @conclusion-the-second-factor-is-a-root |
+                                    isZeroOf(point, p) or isZeroOf(point, q)
+                                    [by either_rhs the-second-factor-has-the-root]
+                                }
+                            }
+                        }
+                      @product-root-implies-a-factor-root |
+                        isZeroOf(point, mul(p, q)) -> (isZeroOf(point, p) or isZeroOf(point, q))
+                        [by discharge given-the-product-has-the-root]
+                    }
+                  @q-nonzero-implies-a-factor-root |
+                    (not (q = ZERO_POLY)) ->
+                    isZeroOf(point, mul(p, q)) ->
+                    (isZeroOf(point, p) or isZeroOf(point, q))
+                    [by discharge given-q-nonzero]
+                }
+              @p-nonzero-implies-a-factor-root |
+                (not (p = ZERO_POLY)) ->
+                (not (q = ZERO_POLY)) ->
+                isZeroOf(point, mul(p, q)) ->
+                (isZeroOf(point, p) or isZeroOf(point, q))
+                [by discharge given-p-nonzero]
+            }
+          @discharge-point |
+            forall point: Field;
+              (not (p = ZERO_POLY)) ->
+              (not (q = ZERO_POLY)) ->
+              isZeroOf(point, mul(p, q)) ->
+              (isZeroOf(point, p) or isZeroOf(point, q))
+            [by generalize generalize-point]
+        }
+      @discharge-q |
+        forall q: Poly; forall point: Field;
+          (not (p = ZERO_POLY)) ->
+          (not (q = ZERO_POLY)) ->
+          isZeroOf(point, mul(p, q)) ->
+          (isZeroOf(point, p) or isZeroOf(point, q))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; forall point: Field;
+      (not (p = ZERO_POLY)) ->
+      (not (q = ZERO_POLY)) ->
+      isZeroOf(point, mul(p, q)) ->
+      (isZeroOf(point, p) or isZeroOf(point, q))
+    [by generalize generalize-p]
+qed
+
+// Strategy: the partial sums of the dividend, of the multiple of the divisor and of the remainder
+// are taken at one bound above their three degree bounds. The sum splits, the first two vanish,
+// so the third does, and a bounded vanishing partial sum is a root.
+theorem aRemainderOfADivisionByAPolynomialWithARootHasTheRoot:
+  forall dividend, divisor, quotient, remainder: Poly; forall point: Field;
+    dividend = add(mul(divisor, quotient), remainder) ->
+    isZeroOf(point, dividend) ->
+    isZeroOf(point, divisor) ->
+    isZeroOf(point, remainder)
+proof
+  @generalize-dividend |
+    fix dividend: Poly {
+      @generalize-divisor |
+        fix divisor: Poly {
+          @generalize-quotient |
+            fix quotient: Poly {
+              @generalize-remainder |
+                fix remainder: Poly {
+                  @generalize-point |
+                    fix point: Field {
+                      @given-the-division |
+                        assume dividend = add(mul(divisor, quotient), remainder) {
+                          @given-the-dividend-has-the-root |
+                            assume isZeroOf(point, dividend) {
+                              @given-the-divisor-has-the-root |
+                                assume isZeroOf(point, divisor) {
+                                  @the-division |
+                                    dividend = add(mul(divisor, quotient), remainder)
+                                    [by hypothesis given-the-division]
+                                  @the-dividend-has-the-root |
+                                    isZeroOf(point, dividend)
+                                    [by hypothesis given-the-dividend-has-the-root]
+                                  @the-divisor-has-the-root |
+                                    isZeroOf(point, divisor)
+                                    [by hypothesis given-the-divisor-has-the-root]
+                                  @the-multiple-has-the-root |
+                                    isZeroOf(point, mul(divisor, quotient))
+                                    [using specialize aMultipleOfAPolynomialWithARootHasTheRoot(
+                                      divisor, quotient, point) the-divisor-has-the-root]
+                                  @the-dividend-sum-exists |
+                                    exists some_bound: Nat;
+                                      hasDegreeAtMost(dividend, some_bound) and
+                                      evalUpTo(dividend, point, succNat(some_bound)) = ZERO_FIELD
+                                    [using specialize aPolynomialWithARootHasAVanishingBoundedPartialSum(
+                                      dividend, point) the-dividend-has-the-root]
+                                  @the-multiple-sum-exists |
+                                    exists some_bound: Nat;
+                                      hasDegreeAtMost(mul(divisor, quotient), some_bound) and
+                                      evalUpTo(mul(divisor, quotient), point, succNat(some_bound)) =
+                                        ZERO_FIELD
+                                    [using specialize aPolynomialWithARootHasAVanishingBoundedPartialSum(
+                                      mul(divisor, quotient), point) the-multiple-has-the-root]
+                                  @the-remainder-bound-exists |
+                                    exists some_bound: Nat; hasDegreeAtMost(remainder, some_bound)
+                                    [using specialize everyPolynomialHasADegreeBound(remainder)]
+                                  @with-bound-dividend-bound |
+                                    unpack dividend_bound: Nat from the-dividend-sum-exists {
+                                      @the-dividend-facts |
+                                        hasDegreeAtMost(dividend, dividend_bound) and
+                                        evalUpTo(dividend, point, succNat(dividend_bound)) =
+                                          ZERO_FIELD
+                                        [by hypothesis with-bound-dividend-bound]
+                                      @with-bound-multiple-bound |
+                                        unpack multiple_bound: Nat from the-multiple-sum-exists {
+                                          @the-multiple-facts |
+                                            hasDegreeAtMost(mul(divisor, quotient), multiple_bound) and
+                                            evalUpTo(mul(divisor, quotient), point,
+                                              succNat(multiple_bound)) =
+                                              ZERO_FIELD
+                                            [by hypothesis with-bound-multiple-bound]
+                                          @with-bound-remainder-bound |
+                                            unpack remainder_bound: Nat from the-remainder-bound-exists {
+                                              @the-remainder-is-bounded |
+                                                hasDegreeAtMost(remainder, remainder_bound)
+                                                [by hypothesis with-bound-remainder-bound]
+                                              @the-dividend-is-bounded |
+                                                hasDegreeAtMost(dividend, dividend_bound)
+                                                [by and_lhs the-dividend-facts]
+                                              @the-dividend-sum-vanishes |
+                                                evalUpTo(dividend, point, succNat(dividend_bound)) =
+                                                  ZERO_FIELD
+                                                [by and_rhs the-dividend-facts]
+                                              @the-multiple-is-bounded |
+                                                hasDegreeAtMost(mul(divisor, quotient), multiple_bound)
+                                                [by and_lhs the-multiple-facts]
+                                              @the-multiple-sum-vanishes |
+                                                evalUpTo(mul(divisor, quotient), point,
+                                                  succNat(multiple_bound)) =
+                                                  ZERO_FIELD
+                                                [by and_rhs the-multiple-facts]
+                                              @the-dividend-sum-above |
+                                                evalUpTo(dividend, point,
+                                                  succNat(
+                                                    addNat(dividend_bound,
+                                                      addNat(multiple_bound, remainder_bound)))) =
+                                                  ZERO_FIELD
+                                                [using specialize aVanishingPartialSumStaysVanishingAboveTheBound(
+                                                  dividend, point, dividend_bound,
+                                                  addNat(multiple_bound, remainder_bound))
+                                                  the-dividend-is-bounded the-dividend-sum-vanishes]
+                                              @the-multiple-sum-above-in-its-own-order |
+                                                evalUpTo(mul(divisor, quotient), point,
+                                                  succNat(
+                                                    addNat(multiple_bound,
+                                                      addNat(dividend_bound, remainder_bound)))) =
+                                                  ZERO_FIELD
+                                                [using specialize aVanishingPartialSumStaysVanishingAboveTheBound(
+                                                  mul(divisor, quotient), point, multiple_bound,
+                                                  addNat(dividend_bound, remainder_bound))
+                                                  the-multiple-is-bounded the-multiple-sum-vanishes]
+                                              @the-bounds-agree |
+                                                addNat(multiple_bound,
+                                                  addNat(dividend_bound, remainder_bound)) =
+                                                  addNat(dividend_bound,
+                                                    addNat(multiple_bound, remainder_bound))
+                                                [using arithmetic(peano)]
+                                              @the-multiple-sum-above |
+                                                evalUpTo(mul(divisor, quotient), point,
+                                                  succNat(
+                                                    addNat(dividend_bound,
+                                                      addNat(multiple_bound, remainder_bound)))) =
+                                                  ZERO_FIELD
+                                                [by rewrite the-bounds-agree
+                                                  the-multiple-sum-above-in-its-own-order]
+                                              @the-sum-splits |
+                                                evalUpTo(add(mul(divisor, quotient), remainder), point,
+                                                  succNat(
+                                                    addNat(dividend_bound,
+                                                      addNat(multiple_bound, remainder_bound)))) =
+                                                  addField(
+                                                    evalUpTo(mul(divisor, quotient), point,
+                                                      succNat(
+                                                        addNat(dividend_bound,
+                                                          addNat(multiple_bound, remainder_bound)))),
+                                                    evalUpTo(remainder, point,
+                                                      succNat(
+                                                        addNat(dividend_bound,
+                                                          addNat(multiple_bound, remainder_bound)))))
+                                                [using specialize evaluationPreservesAddition(
+                                                  mul(divisor, quotient), remainder, point,
+                                                  succNat(
+                                                    addNat(dividend_bound,
+                                                      addNat(multiple_bound, remainder_bound))))]
+                                              @the-dividend-sum-splits |
+                                                evalUpTo(dividend, point,
+                                                  succNat(
+                                                    addNat(dividend_bound,
+                                                      addNat(multiple_bound, remainder_bound)))) =
+                                                  addField(
+                                                    evalUpTo(mul(divisor, quotient), point,
+                                                      succNat(
+                                                        addNat(dividend_bound,
+                                                          addNat(multiple_bound, remainder_bound)))),
+                                                    evalUpTo(remainder, point,
+                                                      succNat(
+                                                        addNat(dividend_bound,
+                                                          addNat(multiple_bound, remainder_bound)))))
+                                                [by rewrite the-division the-sum-splits]
+                                              @the-dividend-sum-splits-flipped |
+                                                addField(
+                                                  evalUpTo(mul(divisor, quotient), point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound)))),
+                                                  evalUpTo(remainder, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound))))) =
+                                                  evalUpTo(dividend, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound))))
+                                                [by symmetry the-dividend-sum-splits]
+                                              @the-sum-of-the-two-vanishes |
+                                                addField(
+                                                  evalUpTo(mul(divisor, quotient), point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound)))),
+                                                  evalUpTo(remainder, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound))))) =
+                                                  ZERO_FIELD
+                                                [using chain the-dividend-sum-splits-flipped
+                                                  the-dividend-sum-above]
+                                              @the-zero-plus-the-remainder-sum |
+                                                addField(ZERO_FIELD,
+                                                  evalUpTo(remainder, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound))))) =
+                                                  ZERO_FIELD
+                                                [by rewrite the-multiple-sum-above
+                                                  the-sum-of-the-two-vanishes]
+                                              @zero-plus-the-remainder-sum |
+                                                addField(ZERO_FIELD,
+                                                  evalUpTo(remainder, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound))))) =
+                                                  evalUpTo(remainder, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound))))
+                                                [using specialize addZeroLeftField(
+                                                  evalUpTo(remainder, point,
+                                                    succNat(
+                                                      addNat(dividend_bound,
+                                                        addNat(multiple_bound, remainder_bound)))))]
+                                              @the-remainder-sum-vanishes |
+                                                evalUpTo(remainder, point,
+                                                  succNat(
+                                                    addNat(dividend_bound,
+                                                      addNat(multiple_bound, remainder_bound)))) =
+                                                  ZERO_FIELD
+                                                [by rewrite zero-plus-the-remainder-sum
+                                                  the-zero-plus-the-remainder-sum]
+                                              @the-remainder-bound-is-below |
+                                                lessOrEqualNat(remainder_bound,
+                                                  addNat(dividend_bound,
+                                                    addNat(multiple_bound, remainder_bound)))
+                                                [using arithmetic(peano)]
+                                              @the-remainder-is-bounded-above |
+                                                hasDegreeAtMost(remainder,
+                                                  addNat(dividend_bound,
+                                                    addNat(multiple_bound, remainder_bound)))
+                                                [using specialize degreeAtMostWeakens(remainder,
+                                                  remainder_bound,
+                                                  addNat(dividend_bound,
+                                                    addNat(multiple_bound, remainder_bound)))
+                                                  the-remainder-is-bounded the-remainder-bound-is-below]
+                                              @conclusion-the-remainder-has-the-root |
+                                                isZeroOf(point, remainder)
+                                                [using specialize aVanishingBoundedPartialSumGivesARoot(
+                                                  remainder, point,
+                                                  addNat(dividend_bound,
+                                                    addNat(multiple_bound, remainder_bound)))
+                                                  the-remainder-is-bounded-above the-remainder-sum-vanishes]
+                                            }
+                                          @conclusion-the-remainder-has-the-root-through-its-bound |
+                                            isZeroOf(point, remainder)
+                                            [by unpacked with-bound-remainder-bound]
+                                        }
+                                      @conclusion-the-remainder-has-the-root-through-the-multiple-bound |
+                                        isZeroOf(point, remainder)
+                                        [by unpacked with-bound-multiple-bound]
+                                    }
+                                  @conclusion-the-remainder-has-the-root-through-the-dividend-bound |
+                                    isZeroOf(point, remainder)
+                                    [by unpacked with-bound-dividend-bound]
+                                }
+                              @the-divisor-root-implies-the-remainder-root |
+                                isZeroOf(point, divisor) -> isZeroOf(point, remainder)
+                                [by discharge given-the-divisor-has-the-root]
+                            }
+                          @the-dividend-root-implies-the-remainder-root |
+                            isZeroOf(point, dividend) ->
+                            isZeroOf(point, divisor) ->
+                            isZeroOf(point, remainder)
+                            [by discharge given-the-dividend-has-the-root]
+                        }
+                      @the-division-implies-the-remainder-root |
+                        dividend = add(mul(divisor, quotient), remainder) ->
+                        isZeroOf(point, dividend) ->
+                        isZeroOf(point, divisor) ->
+                        isZeroOf(point, remainder)
+                        [by discharge given-the-division]
+                    }
+                  @discharge-point |
+                    forall point: Field;
+                      dividend = add(mul(divisor, quotient), remainder) ->
+                      isZeroOf(point, dividend) ->
+                      isZeroOf(point, divisor) ->
+                      isZeroOf(point, remainder)
+                    [by generalize generalize-point]
+                }
+              @discharge-remainder |
+                forall remainder: Poly; forall point: Field;
+                  dividend = add(mul(divisor, quotient), remainder) ->
+                  isZeroOf(point, dividend) ->
+                  isZeroOf(point, divisor) ->
+                  isZeroOf(point, remainder)
+                [by generalize generalize-remainder]
+            }
+          @discharge-quotient |
+            forall quotient, remainder: Poly; forall point: Field;
+              dividend = add(mul(divisor, quotient), remainder) ->
+              isZeroOf(point, dividend) ->
+              isZeroOf(point, divisor) ->
+              isZeroOf(point, remainder)
+            [by generalize generalize-quotient]
+        }
+      @discharge-divisor |
+        forall divisor, quotient, remainder: Poly; forall point: Field;
+          dividend = add(mul(divisor, quotient), remainder) ->
+          isZeroOf(point, dividend) ->
+          isZeroOf(point, divisor) ->
+          isZeroOf(point, remainder)
+        [by generalize generalize-divisor]
+    }
+  @conclusion |
+    forall dividend, divisor, quotient, remainder: Poly; forall point: Field;
+      dividend = add(mul(divisor, quotient), remainder) ->
+      isZeroOf(point, dividend) ->
+      isZeroOf(point, divisor) ->
+      isZeroOf(point, remainder)
+    [by generalize generalize-dividend]
+qed
