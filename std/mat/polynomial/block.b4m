@@ -1,0 +1,404 @@
+// std/mat/polynomial/block.b4m — THE BLOCK MATRIX OF POLYNOMIAL MATRICES: `std/mat/block.b4m` read at
+// the sort `PolyMat`.
+//
+// `block(top_left, top_right, bottom_left, bottom_right)` stacks four polynomial matrices whose
+// shapes fit; it is guarded on the shapes fitting, and each entry is the entry of the quarter that
+// holds the cell, read at the cell's offset into it. Its existence and uniqueness are the theorems
+// `aBlockExists` and `aBlockIsUnique` of `std/mat/block.b4m`, read through `PolyMatHasTheTrace`;
+// `PolyMatHasTheBlock` adds the block, so every theorem of the block layer holds for polynomial
+// matrices, among them that the trace of a block with square diagonal blocks is the sum of the
+// traces of those blocks.
+
+theory ring <<< "std/ring.b4m" // the model keys on its names
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+theory partial <<< "std/set/monoid/ring/partial.b4m" // the model keys on its names
+theory mat <<< "std/mat.b4m" // the model keys on its names
+theory product <<< "std/mat/product.b4m" // the model keys on its names
+theory mat_trace <<< "std/mat/trace.b4m" // the model keys on its names
+theory mat_block <<< "std/mat/block.b4m" // the model keys on its names
+theory polynomial <<< "std/mat/polynomial.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m" // the model discharges with its theorems
+theory polynomial_product <<< "std/mat/polynomial/product.b4m" // the model keys on its names
+theory polynomial_trace <<< "std/mat/polynomial/trace.b4m" // the proofs cite its model
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort Poly = polynomial.Poly
+sort PolyMat = polynomial.PolyMat
+sort PolyFamily = polynomial.PolyFamily
+
+const ZERO_POLY = polynomial.ZERO_POLY
+const ONE_POLY = polynomial.ONE_POLY
+
+pred lessThan = peano.lessThan
+
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper entry = polynomial.entry
+oper add = polynomial.add
+oper scale = polynomial.scale
+oper transpose = polynomial.transpose
+oper zero = polynomial.zero
+oper identity = polynomial.identity
+oper mul = polynomial_product.mul
+oper trace = polynomial_trace.trace
+oper addPoly = polynomial.addPoly
+oper mulPoly = polynomial.mulPoly
+oper negPoly = polynomial.negPoly
+oper valueAt = polynomial.valueAt
+oper listingSum = polynomial.listingSum
+oper setSum = polynomial.setSum
+oper listingProduct = polynomial.listingProduct
+oper setProduct = polynomial.setProduct
+oper numeral = set.numeral
+oper segment = set.segment
+
+fact addPolyIsAssociative = polynomial.addPolyIsAssociative
+fact addPolyIsCommutative = polynomial.addPolyIsCommutative
+fact addPolyZeroLeft = polynomial.addPolyZeroLeft
+fact addPolyZeroRight = polynomial.addPolyZeroRight
+fact addPolyNegLeft = polynomial.addPolyNegLeft
+fact mulPolyIsAssociative = polynomial.mulPolyIsAssociative
+fact mulPolyIsCommutative = polynomial.mulPolyIsCommutative
+fact mulPolyOneLeft = polynomial.mulPolyOneLeft
+fact mulPolyOneRight = polynomial.mulPolyOneRight
+fact mulPolyDistributesOverAddLeft = polynomial.mulPolyDistributesOverAddLeft
+fact mulPolyDistributesOverAddRight = polynomial.mulPolyDistributesOverAddRight
+fact polyMatExtensionality = polynomial.polyMatExtensionality
+
+// What this file proves:
+
+intheory aBlockExists
+intheory aBlockIsUnique
+intheory anIndexPastTheSplitHasAnOffset
+intheory theSumOverASegmentSplitsAtAPrefix
+intheory aBlockWithSquareDiagonalBlocksIsSquare
+intheory aBlockHasTheRowsOfTheTopAndTheBottomAndTheColumnsOfTheLeftAndTheRight
+intheory aBlockReadsItsTopLeft
+intheory aBlockReadsItsTopRight
+intheory aBlockReadsItsBottomLeft
+intheory aBlockReadsItsBottomRight
+intheory theTraceOfABlockMatrixIsTheSumOfTheTracesOfItsDiagonalBlocks
+
+macro blockShapesFit(top_left, top_right, bottom_left, bottom_right) =
+  (rows(top_left) = rows(top_right) and
+   rows(bottom_left) = rows(bottom_right) and
+   cols(top_left) = cols(bottom_left) and
+   cols(top_right) = cols(bottom_right))
+macro readsEntry(matrix, i, j, cell_value) =
+  ((lessThan(i, rows(matrix)) and lessThan(j, cols(matrix))) and cell_value = entry(matrix, i, j))
+macro topLeftRule(top_left, i, j, cell_value) =
+  (lessThan(i, rows(top_left)) ->
+   lessThan(j, cols(top_left)) ->
+   readsEntry(top_left, i, j, cell_value))
+macro topRightRule(top_left, top_right, i, j, cell_value) =
+  (forall column_offset: Nat;
+     lessThan(i, rows(top_right)) ->
+     lessThan(column_offset, cols(top_right)) ->
+     j = peano.add(cols(top_left), column_offset) ->
+     readsEntry(top_right, i, column_offset, cell_value))
+macro bottomLeftRule(top_left, bottom_left, i, j, cell_value) =
+  (forall row_offset: Nat;
+     lessThan(row_offset, rows(bottom_left)) ->
+     lessThan(j, cols(bottom_left)) ->
+     i = peano.add(rows(top_left), row_offset) ->
+     readsEntry(bottom_left, row_offset, j, cell_value))
+macro bottomRightRule(top_left, bottom_right, i, j, cell_value) =
+  (forall row_offset: Nat; forall column_offset: Nat;
+     lessThan(row_offset, rows(bottom_right)) ->
+     lessThan(column_offset, cols(bottom_right)) ->
+     i = peano.add(rows(top_left), row_offset) ->
+     j = peano.add(cols(top_left), column_offset) ->
+     readsEntry(bottom_right, row_offset, column_offset, cell_value))
+macro blockRule(top_left, top_right, bottom_left, bottom_right, i, j, cell_value) =
+  (topLeftRule(top_left, i, j, cell_value) and
+   topRightRule(top_left, top_right, i, j, cell_value) and
+   bottomLeftRule(top_left, bottom_left, i, j, cell_value) and
+   bottomRightRule(top_left, bottom_right, i, j, cell_value))
+macro isABlock(top_left, top_right, bottom_left, bottom_right, the_block) =
+  (blockShapesFit(top_left, top_right, bottom_left, bottom_right) and
+   rows(the_block) = peano.add(rows(top_left), rows(bottom_left)) and
+   cols(the_block) = peano.add(cols(top_left), cols(top_right)) and
+   (forall i, j: Nat;
+      lessThan(i, rows(the_block)) ->
+      lessThan(j, cols(the_block)) ->
+      blockRule(top_left, top_right, bottom_left, bottom_right, i, j, entry(the_block, i, j))))
+
+theorem aBlockExists:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    (exists the_block: PolyMat; isABlock(top_left, top_right, bottom_left, bottom_right, the_block))
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      (exists the_block: PolyMat;
+         isABlock(top_left, top_right, bottom_left, bottom_right, the_block))
+    [using model(polynomial_trace.PolyMatHasTheTrace) mat_block.aBlockExists]
+qed
+
+theorem aBlockIsUnique:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat; forall first_block: PolyMat; forall second_block: PolyMat;
+    isABlock(top_left, top_right, bottom_left, bottom_right, first_block) ->
+    isABlock(top_left, top_right, bottom_left, bottom_right, second_block) ->
+    first_block = second_block
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat; forall first_block: PolyMat; forall second_block: PolyMat;
+      isABlock(top_left, top_right, bottom_left, bottom_right, first_block) ->
+      isABlock(top_left, top_right, bottom_left, bottom_right, second_block) ->
+      first_block = second_block
+    [using model(polynomial_trace.PolyMatHasTheTrace) mat_block.aBlockIsUnique]
+qed
+
+oper block(
+  top_left: PolyMat,
+  top_right: PolyMat,
+  bottom_left: PolyMat,
+  bottom_right: PolyMat) => PolyMat
+  requires blockShapesFit(top_left, top_right, bottom_left, bottom_right):
+  blockShapesFit(top_left, top_right, bottom_left, bottom_right) and
+    rows(block(top_left, top_right, bottom_left, bottom_right)) =
+      peano.add(rows(top_left), rows(bottom_left)) and
+    cols(block(top_left, top_right, bottom_left, bottom_right)) =
+      peano.add(cols(top_left), cols(top_right)) and
+    (forall i, j: Nat;
+       lessThan(i, rows(block(top_left, top_right, bottom_left, bottom_right))) ->
+       lessThan(j, cols(block(top_left, top_right, bottom_left, bottom_right))) ->
+       blockRule(top_left, top_right, bottom_left, bottom_right, i, j,
+         entry(block(top_left, top_right, bottom_left, bottom_right), i, j))).
+  existence: aBlockExists,
+  uniqueness: aBlockIsUnique
+
+model PolyMatHasTheBlock {
+  ring.Ring: Poly
+  ring.ZERO: ZERO_POLY
+  ring.ONE: ONE_POLY
+  ring.add: addPoly
+  ring.mul: mulPoly
+  ring.neg: negPoly
+  ring.addIsAssociative <- addPolyIsAssociative
+  ring.addIsCommutative <- addPolyIsCommutative
+  ring.addZeroLeft <- addPolyZeroLeft
+  ring.addNegLeft <- addPolyNegLeft
+  ring.mulIsAssociative <- mulPolyIsAssociative
+  ring.mulOneLeft <- mulPolyOneLeft
+  ring.mulOneRight <- mulPolyOneRight
+  ring.mulDistributesOverAddLeft <- mulPolyDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulPolyDistributesOverAddRight
+  commutative.mulIsCommutative <- mulPolyIsCommutative
+  monoid_ring.RingMap: PolyFamily
+  monoid_ring.valueAt: valueAt
+  monoid_ring.listingSum <- listingSum
+  monoid_ring.setSum <- setSum
+  monoid_ring.ringMapFromSpec <- ring_poly.polyFamilyFromSpec
+  monoid_ring.listingProduct <- listingProduct
+  monoid_ring.setProduct <- setProduct
+  partial.aRingMapOnADomainExists <- ring_poly.polyFamilyFromSpecOnDomain
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addPolyZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addPolyZeroRight
+  mat.Mat: PolyMat
+  mat.rows: rows
+  mat.cols: cols
+  mat.entry: entry
+  mat.matExtensionality <- polyMatExtensionality
+  mat.matFromSpec <- polynomial.polyMatFromSpec
+  mat.add <- add
+  mat.scale <- scale
+  mat.transpose <- transpose
+  mat.zero <- zero
+  mat.identity <- identity
+  product.mul <- mul
+  mat_trace.trace <- trace
+  mat_block.block <- block
+}
+
+theorem anIndexPastTheSplitHasAnOffset:
+  forall i: Nat; forall prefix_length: Nat; forall extra_length: Nat;
+    lessThan(i, peano.add(prefix_length, extra_length)) ->
+    (not lessThan(i, prefix_length)) ->
+    (exists offset: Nat; lessThan(offset, extra_length) and i = peano.add(prefix_length, offset))
+proof
+  @conclusion |
+    forall i: Nat; forall prefix_length: Nat; forall extra_length: Nat;
+      lessThan(i, peano.add(prefix_length, extra_length)) ->
+      (not lessThan(i, prefix_length)) ->
+      (exists offset: Nat; lessThan(offset, extra_length) and i = peano.add(prefix_length, offset))
+    [using model(PolyMatHasTheBlock) mat_block.anIndexPastTheSplitHasAnOffset]
+qed
+
+theorem theSumOverASegmentSplitsAtAPrefix:
+  forall f: PolyFamily; forall g: PolyFamily; forall prefix_length: Nat; forall extra_length: Nat;
+    (forall i: Nat;
+       lessThan(i, extra_length) ->
+       valueAt(g, numeral(i)) = valueAt(f, numeral(peano.add(prefix_length, i)))) ->
+    setSum(segment(peano.add(prefix_length, extra_length)), f) =
+      addPoly(setSum(segment(prefix_length), f), setSum(segment(extra_length), g))
+proof
+  @conclusion |
+    forall f: PolyFamily; forall g: PolyFamily; forall prefix_length: Nat; forall extra_length: Nat;
+      (forall i: Nat;
+         lessThan(i, extra_length) ->
+         valueAt(g, numeral(i)) = valueAt(f, numeral(peano.add(prefix_length, i)))) ->
+      setSum(segment(peano.add(prefix_length, extra_length)), f) =
+        addPoly(setSum(segment(prefix_length), f), setSum(segment(extra_length), g))
+    [using model(PolyMatHasTheBlock) mat_block.theSumOverASegmentSplitsAtAPrefix]
+qed
+
+theorem aBlockWithSquareDiagonalBlocksIsSquare:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    rows(top_left) = cols(top_left) ->
+    rows(bottom_right) = cols(bottom_right) ->
+    (rows(block(top_left, top_right, bottom_left, bottom_right)) =
+       cols(block(top_left, top_right, bottom_left, bottom_right)) and
+     rows(block(top_left, top_right, bottom_left, bottom_right)) =
+       peano.add(rows(top_left), rows(bottom_right)))
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      rows(top_left) = cols(top_left) ->
+      rows(bottom_right) = cols(bottom_right) ->
+      (rows(block(top_left, top_right, bottom_left, bottom_right)) =
+         cols(block(top_left, top_right, bottom_left, bottom_right)) and
+       rows(block(top_left, top_right, bottom_left, bottom_right)) =
+         peano.add(rows(top_left), rows(bottom_right)))
+    [using model(PolyMatHasTheBlock) mat_block.aBlockWithSquareDiagonalBlocksIsSquare]
+qed
+
+theorem aBlockHasTheRowsOfTheTopAndTheBottomAndTheColumnsOfTheLeftAndTheRight:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    (rows(block(top_left, top_right, bottom_left, bottom_right)) =
+       peano.add(rows(top_left), rows(bottom_left)) and
+     cols(block(top_left, top_right, bottom_left, bottom_right)) =
+       peano.add(cols(top_left), cols(top_right)))
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      (rows(block(top_left, top_right, bottom_left, bottom_right)) =
+         peano.add(rows(top_left), rows(bottom_left)) and
+       cols(block(top_left, top_right, bottom_left, bottom_right)) =
+         peano.add(cols(top_left), cols(top_right)))
+    [using model(PolyMatHasTheBlock) mat_block.aBlockHasTheRowsOfTheTopAndTheBottomAndTheColumnsOfTheLeftAndTheRight]
+qed
+
+theorem aBlockReadsItsTopLeft:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat; forall i: Nat; forall j: Nat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    lessThan(i, rows(top_left)) ->
+    lessThan(j, cols(top_left)) ->
+    entry(block(top_left, top_right, bottom_left, bottom_right), i, j) = entry(top_left, i, j)
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat; forall i: Nat; forall j: Nat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      lessThan(i, rows(top_left)) ->
+      lessThan(j, cols(top_left)) ->
+      entry(block(top_left, top_right, bottom_left, bottom_right), i, j) = entry(top_left, i, j)
+    [using model(PolyMatHasTheBlock) mat_block.aBlockReadsItsTopLeft]
+qed
+
+theorem aBlockReadsItsTopRight:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat; forall i: Nat; forall column_offset: Nat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    lessThan(i, rows(top_right)) ->
+    lessThan(column_offset, cols(top_right)) ->
+    entry(block(top_left, top_right, bottom_left, bottom_right), i,
+      peano.add(cols(top_left), column_offset)) =
+      entry(top_right, i, column_offset)
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat; forall i: Nat; forall column_offset: Nat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      lessThan(i, rows(top_right)) ->
+      lessThan(column_offset, cols(top_right)) ->
+      entry(block(top_left, top_right, bottom_left, bottom_right), i,
+        peano.add(cols(top_left), column_offset)) =
+        entry(top_right, i, column_offset)
+    [using model(PolyMatHasTheBlock) mat_block.aBlockReadsItsTopRight]
+qed
+
+theorem aBlockReadsItsBottomLeft:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat; forall row_offset: Nat; forall j: Nat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    lessThan(row_offset, rows(bottom_left)) ->
+    lessThan(j, cols(bottom_left)) ->
+    entry(block(top_left, top_right, bottom_left, bottom_right),
+      peano.add(rows(top_left), row_offset), j) =
+      entry(bottom_left, row_offset, j)
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat; forall row_offset: Nat; forall j: Nat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      lessThan(row_offset, rows(bottom_left)) ->
+      lessThan(j, cols(bottom_left)) ->
+      entry(block(top_left, top_right, bottom_left, bottom_right),
+        peano.add(rows(top_left), row_offset), j) =
+        entry(bottom_left, row_offset, j)
+    [using model(PolyMatHasTheBlock) mat_block.aBlockReadsItsBottomLeft]
+qed
+
+theorem aBlockReadsItsBottomRight:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat; forall row_offset: Nat; forall column_offset: Nat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    lessThan(row_offset, rows(bottom_right)) ->
+    lessThan(column_offset, cols(bottom_right)) ->
+    entry(block(top_left, top_right, bottom_left, bottom_right),
+      peano.add(rows(top_left), row_offset), peano.add(cols(top_left), column_offset)) =
+      entry(bottom_right, row_offset, column_offset)
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat; forall row_offset: Nat; forall column_offset: Nat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      lessThan(row_offset, rows(bottom_right)) ->
+      lessThan(column_offset, cols(bottom_right)) ->
+      entry(block(top_left, top_right, bottom_left, bottom_right),
+        peano.add(rows(top_left), row_offset), peano.add(cols(top_left), column_offset)) =
+        entry(bottom_right, row_offset, column_offset)
+    [using model(PolyMatHasTheBlock) mat_block.aBlockReadsItsBottomRight]
+qed
+
+theorem theTraceOfABlockMatrixIsTheSumOfTheTracesOfItsDiagonalBlocks:
+  forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+  forall bottom_right: PolyMat;
+    blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+    rows(top_left) = cols(top_left) ->
+    rows(bottom_right) = cols(bottom_right) ->
+    (rows(block(top_left, top_right, bottom_left, bottom_right)) =
+       cols(block(top_left, top_right, bottom_left, bottom_right)) and
+     trace(block(top_left, top_right, bottom_left, bottom_right)) =
+       addPoly(trace(top_left), trace(bottom_right)))
+proof
+  @conclusion |
+    forall top_left: PolyMat; forall top_right: PolyMat; forall bottom_left: PolyMat;
+    forall bottom_right: PolyMat;
+      blockShapesFit(top_left, top_right, bottom_left, bottom_right) ->
+      rows(top_left) = cols(top_left) ->
+      rows(bottom_right) = cols(bottom_right) ->
+      (rows(block(top_left, top_right, bottom_left, bottom_right)) =
+         cols(block(top_left, top_right, bottom_left, bottom_right)) and
+       trace(block(top_left, top_right, bottom_left, bottom_right)) =
+         addPoly(trace(top_left), trace(bottom_right)))
+    [using model(PolyMatHasTheBlock) mat_block.theTraceOfABlockMatrixIsTheSumOfTheTracesOfItsDiagonalBlocks]
+qed
