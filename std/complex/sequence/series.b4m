@@ -114,6 +114,116 @@ intheory theMagnitudeSeriesExists
 intheory aPointwiseSumOfSummableSeriesSumsToTheSum
 intheory aPointwiseMultipleOfASeriesSumsToTheMultiple
 intheory aSeriesWithPrescribedTermsExists
+intheory everyComplexNumberIsFinite
+
+// Every complex number is finite: the series arithmetic states its multiple rule at a finite
+// constant, and a complex constant is one.
+
+pred isFinite(z: Complex) iff z = z
+
+theorem everyComplexNumberIsFinite: forall z: Complex; isFinite(z)
+proof
+  @generalize-z |
+    fix z: Complex {
+      @z-is-z |
+        z = z
+        [by reflexivity]
+      @the-meaning-of-finite |
+        forall w: Complex; isFinite(w) iff w = w
+        [by definition isFinite]
+      @the-meaning-at-z |
+        isFinite(z) iff z = z
+        [using specialize the-meaning-of-finite(z)]
+      @conclusion-z |
+        isFinite(z)
+        [using tautology the-meaning-at-z z-is-z]
+    }
+  @conclusion |
+    forall z: Complex; isFinite(z)
+    [by generalize generalize-z]
+qed
+
+// THE MULTIPLE RULE AT A FINITE CONSTANT: the multiple rule of the limit layer, with the guard
+// the series arithmetic states.
+lemma aPointwiseMultipleConvergesToTheMultipleAtAFiniteConstant:
+  forall s, multiple: Seq; forall constant, limit_value: Complex;
+    (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+    isFinite(constant) ->
+    convergesTo(s, limit_value) ->
+    convergesTo(multiple, complex.mul(constant, limit_value))
+proof
+  @the-multiple-rule |
+    forall s, multiple: Seq; forall constant, limit_value: Complex;
+      (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+      convergesTo(s, limit_value) ->
+      convergesTo(multiple, complex.mul(constant, limit_value))
+    [using theory(limit) aPointwiseMultipleConvergesToTheMultiple]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-multiple |
+        fix multiple: Seq {
+          @generalize-constant |
+            fix constant: Complex {
+              @generalize-limit-value |
+                fix limit_value: Complex {
+                  @given-pointwise |
+                    assume forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i)) {
+                      @pointwise |
+                        forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))
+                        [by hypothesis given-pointwise]
+                      @given-finite |
+                        assume isFinite(constant) {
+                          @conclusion-finite |
+                            convergesTo(s, limit_value) ->
+                            convergesTo(multiple, complex.mul(constant, limit_value))
+                            [using specialize the-multiple-rule(s, multiple, constant, limit_value)
+                              pointwise]
+                        }
+                      @finite-implies-the-multiple-converges |
+                        isFinite(constant) ->
+                        convergesTo(s, limit_value) ->
+                        convergesTo(multiple, complex.mul(constant, limit_value))
+                        [by discharge given-finite]
+                    }
+                  @pointwise-implies-the-multiple-converges |
+                    (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+                    isFinite(constant) ->
+                    convergesTo(s, limit_value) ->
+                    convergesTo(multiple, complex.mul(constant, limit_value))
+                    [by discharge given-pointwise]
+                }
+              @discharge-limit-value |
+                forall limit_value: Complex;
+                  (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+                  isFinite(constant) ->
+                  convergesTo(s, limit_value) ->
+                  convergesTo(multiple, complex.mul(constant, limit_value))
+                [by generalize generalize-limit-value]
+            }
+          @discharge-constant |
+            forall constant, limit_value: Complex;
+              (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+              isFinite(constant) ->
+              convergesTo(s, limit_value) ->
+              convergesTo(multiple, complex.mul(constant, limit_value))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: Seq; forall constant, limit_value: Complex;
+          (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+          isFinite(constant) ->
+          convergesTo(s, limit_value) ->
+          convergesTo(multiple, complex.mul(constant, limit_value))
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall s, multiple: Seq; forall constant, limit_value: Complex;
+      (forall i: Nat; at(multiple, i) = complex.mul(constant, at(s, i))) ->
+      isFinite(constant) ->
+      convergesTo(s, limit_value) ->
+      convergesTo(multiple, complex.mul(constant, limit_value))
+    [by generalize generalize-s]
+qed
 
 model AComplexSeriesIsASeries {
   element.Element: Complex
@@ -140,6 +250,7 @@ model AComplexSeriesIsASeries {
   series.theMeaningOfSummable <- theMeaningOfSummable
   series.theTotalIsSummedTo <- theTotalIsSummedTo
   series_arithmetic.mul: complex.mul
+  series_arithmetic.isFinite: isFinite
   series_arithmetic.addIsAssociative <- complex.addIsAssociative
   series_arithmetic.addIsCommutative <- complex.addIsCommutative
   series_arithmetic.addZeroLeft <- complex.addZeroLeft
@@ -147,7 +258,7 @@ model AComplexSeriesIsASeries {
   series_arithmetic.mulZeroRight <- complex.mulZeroRight
   series_arithmetic.mulDistributesOverAddLeft <- complex.mulDistributesOverAddLeft
   series_arithmetic.aPointwiseSumConvergesToTheSum <- limit.aPointwiseSumConvergesToTheSum
-  series_arithmetic.aPointwiseMultipleConvergesToTheMultiple <- limit.aPointwiseMultipleConvergesToTheMultiple
+  series_arithmetic.aPointwiseMultipleConvergesToTheMultiple <- aPointwiseMultipleConvergesToTheMultipleAtAFiniteConstant
 }
 
 // -- what the model buys ------------------------------------------------------------------------
@@ -679,12 +790,70 @@ theorem aPointwiseMultipleOfASeriesSumsToTheMultiple:
     sumsTo(s, total) ->
     sumsTo(multiple, complex.mul(constant, total))
 proof
+  @the-guarded-rule |
+    forall s, multiple: Series; forall constant, total: Complex;
+      (forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))) ->
+      isFinite(constant) ->
+      sumsTo(s, total) ->
+      sumsTo(multiple, complex.mul(constant, total))
+    [using model(AComplexSeriesIsASeries) series_arithmetic.aPointwiseMultipleOfASeriesSumsToTheMultiple]
+  @every-complex-number-is-finite |
+    forall z: Complex; isFinite(z)
+    [by cite everyComplexNumberIsFinite]
+  @generalize-s |
+    fix s: Series {
+      @generalize-multiple |
+        fix multiple: Series {
+          @generalize-constant |
+            fix constant: Complex {
+              @generalize-total |
+                fix total: Complex {
+                  @given-scaled |
+                    assume forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i)) {
+                      @scaled |
+                        forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))
+                        [by hypothesis given-scaled]
+                      @constant-is-finite |
+                        isFinite(constant)
+                        [using specialize every-complex-number-is-finite(constant)]
+                      @conclusion-scaled |
+                        sumsTo(s, total) -> sumsTo(multiple, complex.mul(constant, total))
+                        [using specialize the-guarded-rule(s, multiple, constant, total) scaled
+                          constant-is-finite]
+                    }
+                  @scaled-implies-the-multiple-sums |
+                    (forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))) ->
+                    sumsTo(s, total) ->
+                    sumsTo(multiple, complex.mul(constant, total))
+                    [by discharge given-scaled]
+                }
+              @discharge-total |
+                forall total: Complex;
+                  (forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))) ->
+                  sumsTo(s, total) ->
+                  sumsTo(multiple, complex.mul(constant, total))
+                [by generalize generalize-total]
+            }
+          @discharge-constant |
+            forall constant, total: Complex;
+              (forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))) ->
+              sumsTo(s, total) ->
+              sumsTo(multiple, complex.mul(constant, total))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: Series; forall constant, total: Complex;
+          (forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))) ->
+          sumsTo(s, total) ->
+          sumsTo(multiple, complex.mul(constant, total))
+        [by generalize generalize-multiple]
+    }
   @conclusion |
     forall s, multiple: Series; forall constant, total: Complex;
       (forall i: Nat; term(multiple, i) = complex.mul(constant, term(s, i))) ->
       sumsTo(s, total) ->
       sumsTo(multiple, complex.mul(constant, total))
-    [using model(AComplexSeriesIsASeries) series_arithmetic.aPointwiseMultipleOfASeriesSumsToTheMultiple]
+    [by generalize generalize-s]
 qed
 
 // A SERIES WITH PRESCRIBED TERMS EXISTS, for any term function.
@@ -695,5 +864,6 @@ theorem aSeriesWithPrescribedTermsExists(g(Nat) => Complex):
 proof
   @conclusion |
     exists s: Series; forall i: Nat; term(s, i) = g(i)
-    [using model(AComplexSeriesIsASeries) series.aSeriesWithPrescribedTermsExists((fun i: Nat => g(i)))]
+    [using model(AComplexSeriesIsASeries) series.aSeriesWithPrescribedTermsExists(
+        (fun i: Nat => g(i)))]
 qed

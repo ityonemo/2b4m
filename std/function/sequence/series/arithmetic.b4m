@@ -48,6 +48,12 @@ axiom addZeroRight: forall a: Value; add(a, ZERO) = a
 
 oper mul(a: Value, b: Value) => Value
 
+// The constants a multiple may use. A carrier whose product is total with `0 * x = 0` at an infinite
+// value has a multiple that fails to carry a limit at that value, so the rule is stated at a finite
+// constant.
+
+pred isFinite(a: Value)
+
 axiom mulZeroRight: forall a: Value; mul(a, ZERO) = ZERO
 
 axiom mulDistributesOverAddLeft:
@@ -63,6 +69,7 @@ axiom aPointwiseSumConvergesToTheSum:
 axiom aPointwiseMultipleConvergesToTheMultiple:
   forall s, multiple: Seq; forall constant, limit_value: Value;
     (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+    isFinite(constant) ->
     convergesTo(s, limit_value) ->
     convergesTo(multiple, mul(constant, limit_value))
 
@@ -623,6 +630,7 @@ qed
 theorem aPointwiseMultipleOfASeriesSumsToTheMultiple:
   forall s, multiple: Series; forall constant, total: Value;
     (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+    isFinite(constant) ->
     sumsTo(s, total) ->
     sumsTo(multiple, mul(constant, total))
 proof
@@ -641,6 +649,7 @@ proof
   @limit-multiple-rule |
     forall partial_sums, partial_sums2: Seq; forall constant2, limit_value: Value;
       (forall i: Nat; at(partial_sums2, i) = mul(constant2, at(partial_sums, i))) ->
+      isFinite(constant2) ->
       convergesTo(partial_sums, limit_value) ->
       convergesTo(partial_sums2, mul(constant2, limit_value))
     [by cite aPointwiseMultipleConvergesToTheMultiple]
@@ -657,118 +666,130 @@ proof
                 fix total: Value {
                   @given-scaled |
                     assume forall i: Nat; term(multiple, i) = mul(constant, term(s, i)) {
-                      @given-s-sums |
-                        assume sumsTo(s, total) {
-                          @scaled |
-                            forall i: Nat; term(multiple, i) = mul(constant, term(s, i))
-                            [by hypothesis given-scaled]
-                          @s-sums |
-                            sumsTo(s, total)
-                            [by hypothesis given-s-sums]
-                          @multiple-sums-scale |
-                            forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
-                            [using specialize partial-sums-scale(s, multiple, constant) scaled]
-                          @s-unfolds |
-                            sumsTo(s, total) iff
-                            (exists partial_sums: Seq;
-                               (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
-                               convergesTo(partial_sums, total))
-                            [using specialize summable-to-unfolds(s, total)]
-                          @multiple-unfolds |
-                            sumsTo(multiple, mul(constant, total)) iff
-                            (exists partial_sums: Seq;
-                               (forall k: Nat; at(partial_sums, k) = sumUpTo(multiple, k)) and
-                               convergesTo(partial_sums, mul(constant, total)))
-                            [using specialize summable-to-unfolds(multiple, mul(constant, total))]
-                          @s-witness |
-                            exists partial_sums: Seq;
-                              (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
-                              convergesTo(partial_sums, total)
-                            [using tautology s-sums s-unfolds]
-                          @multiple-partial-sums |
-                            exists partial_sums: Seq; forall k: Nat;
-                              at(partial_sums, k) = sumUpTo(multiple, k)
-                            [using specialize the-partial-sums-exist(multiple)]
-                          @with-first-partials |
-                            unpack first_partials: Seq from s-witness {
-                              @s-facts |
-                                (forall k: Nat; at(first_partials, k) = sumUpTo(s, k)) and
-                                convergesTo(first_partials, total)
-                                [by hypothesis with-first-partials]
-                              @first-entries |
-                                forall k: Nat; at(first_partials, k) = sumUpTo(s, k)
-                                [by and_lhs s-facts]
-                              @first-converges |
-                                convergesTo(first_partials, total)
-                                [by and_rhs s-facts]
-                              @with-multiple-partials |
-                                unpack multiple_partials: Seq from multiple-partial-sums {
-                                  @multiple-partials-entries |
-                                    forall k: Nat; at(multiple_partials, k) = sumUpTo(multiple, k)
-                                    [by hypothesis with-multiple-partials]
-                                  // multiple_partials is constant times first_partials, entry by entry
-                                  @generalize-k |
-                                    fix k: Nat {
-                                      @multiple-partials-at-k |
-                                        at(multiple_partials, k) = sumUpTo(multiple, k)
-                                        [using specialize multiple-partials-entries(k)]
-                                      @scale-at-k |
-                                        sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
-                                        [using specialize multiple-sums-scale(k)]
-                                      @first-at-k |
-                                        at(first_partials, k) = sumUpTo(s, k)
-                                        [using specialize first-entries(k)]
-                                      @first-at-k-flipped |
-                                        sumUpTo(s, k) = at(first_partials, k)
-                                        [by symmetry first-at-k]
-                                      @the-entry-is-a-multiple-of-the-partial-sum |
-                                        at(multiple_partials, k) = mul(constant, sumUpTo(s, k))
-                                        [by rewrite scale-at-k multiple-partials-at-k]
-                                      @conclusion-multiple-partials-at-k |
-                                        at(multiple_partials, k) =
-                                          mul(constant, at(first_partials, k))
-                                        [by rewrite first-at-k-flipped
-                                          the-entry-is-a-multiple-of-the-partial-sum]
+                      @given-finite |
+                        assume isFinite(constant) {
+                          @given-s-sums |
+                            assume sumsTo(s, total) {
+                              @scaled |
+                                forall i: Nat; term(multiple, i) = mul(constant, term(s, i))
+                                [by hypothesis given-scaled]
+                              @s-sums |
+                                sumsTo(s, total)
+                                [by hypothesis given-s-sums]
+                              @multiple-sums-scale |
+                                forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                                [using specialize partial-sums-scale(s, multiple, constant) scaled]
+                              @s-unfolds |
+                                sumsTo(s, total) iff
+                                (exists partial_sums: Seq;
+                                   (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                   convergesTo(partial_sums, total))
+                                [using specialize summable-to-unfolds(s, total)]
+                              @multiple-unfolds |
+                                sumsTo(multiple, mul(constant, total)) iff
+                                (exists partial_sums: Seq;
+                                   (forall k: Nat; at(partial_sums, k) = sumUpTo(multiple, k)) and
+                                   convergesTo(partial_sums, mul(constant, total)))
+                                [using specialize summable-to-unfolds(multiple,
+                                  mul(constant, total))]
+                              @s-partial-sums-exists |
+                                exists partial_sums: Seq;
+                                  (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                  convergesTo(partial_sums, total)
+                                [using tautology s-sums s-unfolds]
+                              @multiple-partial-sums-exists |
+                                exists partial_sums: Seq; forall k: Nat;
+                                  at(partial_sums, k) = sumUpTo(multiple, k)
+                                [using specialize the-partial-sums-exist(multiple)]
+                              @with-s-partial-sums-first-partials |
+                                unpack first_partials: Seq from s-partial-sums-exists {
+                                  @s-facts |
+                                    (forall k: Nat; at(first_partials, k) = sumUpTo(s, k)) and
+                                    convergesTo(first_partials, total)
+                                    [by hypothesis with-s-partial-sums-first-partials]
+                                  @first-entries |
+                                    forall k: Nat; at(first_partials, k) = sumUpTo(s, k)
+                                    [by and_lhs s-facts]
+                                  @first-converges |
+                                    convergesTo(first_partials, total)
+                                    [by and_rhs s-facts]
+                                  @with-multiple-partial-sums-multiple-partials |
+                                    unpack multiple_partials: Seq from multiple-partial-sums-exists {
+                                      @multiple-partials-entries |
+                                        forall k: Nat;
+                                          at(multiple_partials, k) = sumUpTo(multiple, k)
+                                        [by hypothesis with-multiple-partial-sums-multiple-partials]
+                                      // multiple_partials is constant times first_partials, entry by entry
+                                      @generalize-k |
+                                        fix k: Nat {
+                                          @multiple-partials-at-k |
+                                            at(multiple_partials, k) = sumUpTo(multiple, k)
+                                            [using specialize multiple-partials-entries(k)]
+                                          @scale-at-k |
+                                            sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                                            [using specialize multiple-sums-scale(k)]
+                                          @first-at-k |
+                                            at(first_partials, k) = sumUpTo(s, k)
+                                            [using specialize first-entries(k)]
+                                          @first-at-k-flipped |
+                                            sumUpTo(s, k) = at(first_partials, k)
+                                            [by symmetry first-at-k]
+                                          @the-entry-is-a-multiple-of-the-partial-sum |
+                                            at(multiple_partials, k) = mul(constant, sumUpTo(s, k))
+                                            [by rewrite scale-at-k multiple-partials-at-k]
+                                          @conclusion-multiple-partials-at-k |
+                                            at(multiple_partials, k) =
+                                              mul(constant, at(first_partials, k))
+                                            [by rewrite first-at-k-flipped
+                                              the-entry-is-a-multiple-of-the-partial-sum]
+                                        }
+                                      @discharge-k |
+                                        forall k: Nat;
+                                          at(multiple_partials, k) =
+                                            mul(constant, at(first_partials, k))
+                                        [by generalize generalize-k]
+                                      @multiple-partials-converges |
+                                        convergesTo(multiple_partials, mul(constant, total))
+                                        [using specialize limit-multiple-rule(first_partials,
+                                          multiple_partials, constant, total) discharge-k
+                                          first-converges]
+                                      @both-halves |
+                                        (forall k: Nat;
+                                           at(multiple_partials, k) = sumUpTo(multiple, k)) and
+                                        convergesTo(multiple_partials, mul(constant, total))
+                                        [by both multiple-partials-entries
+                                          multiple-partials-converges]
+                                      @a-multiple-witness |
+                                        exists partial_sums: Seq;
+                                          (forall k: Nat;
+                                             at(partial_sums, k) = sumUpTo(multiple, k)) and
+                                          convergesTo(partial_sums, mul(constant, total))
+                                        [by witness(multiple_partials) both-halves]
+                                      @conclusion-multiple-sums-by-witness |
+                                        sumsTo(multiple, mul(constant, total))
+                                        [using tautology a-multiple-witness multiple-unfolds]
                                     }
-                                  @partials-are-the-multiple |
-                                    forall k: Nat;
-                                      at(multiple_partials, k) =
-                                        mul(constant, at(first_partials, k))
-                                    [by generalize generalize-k]
-                                  @multiple-partials-converges |
-                                    convergesTo(multiple_partials, mul(constant, total))
-                                    [using specialize limit-multiple-rule(first_partials,
-                                      multiple_partials, constant, total) partials-are-the-multiple
-                                      first-converges]
-                                  @both-halves |
-                                    (forall k: Nat;
-                                       at(multiple_partials, k) = sumUpTo(multiple, k)) and
-                                    convergesTo(multiple_partials, mul(constant, total))
-                                    [by both multiple-partials-entries multiple-partials-converges]
-                                  @a-multiple-witness |
-                                    exists partial_sums: Seq;
-                                      (forall k: Nat;
-                                         at(partial_sums, k) = sumUpTo(multiple, k)) and
-                                      convergesTo(partial_sums, mul(constant, total))
-                                    [by witness(multiple_partials) both-halves]
-                                  @conclusion-multiple-sums-by-witness |
+                                  @conclusion-multiple-sums-s |
                                     sumsTo(multiple, mul(constant, total))
-                                    [using tautology a-multiple-witness multiple-unfolds]
+                                    [by unpacked with-multiple-partial-sums-multiple-partials]
                                 }
-                              @conclusion-multiple-sums-s |
+                              @conclusion-multiple-sums |
                                 sumsTo(multiple, mul(constant, total))
-                                [by unpacked with-multiple-partials]
+                                [by unpacked with-s-partial-sums-first-partials]
                             }
-                          @conclusion-multiple-sums |
-                            sumsTo(multiple, mul(constant, total))
-                            [by unpacked with-first-partials]
+                          @s-sums-implies-the-multiple-sums |
+                            sumsTo(s, total) -> sumsTo(multiple, mul(constant, total))
+                            [by discharge given-s-sums]
                         }
-                      @conclusion-s |
-                        sumsTo(s, total) -> sumsTo(multiple, mul(constant, total))
-                        [by discharge given-s-sums]
+                      @finite-implies-the-multiple-sums |
+                        isFinite(constant) ->
+                        sumsTo(s, total) ->
+                        sumsTo(multiple, mul(constant, total))
+                        [by discharge given-finite]
                     }
                   @conclusion-scaled |
                     (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                    isFinite(constant) ->
                     sumsTo(s, total) ->
                     sumsTo(multiple, mul(constant, total))
                     [by discharge given-scaled]
@@ -776,6 +797,7 @@ proof
               @discharge-total |
                 forall total: Value;
                   (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                  isFinite(constant) ->
                   sumsTo(s, total) ->
                   sumsTo(multiple, mul(constant, total))
                 [by generalize generalize-total]
@@ -783,6 +805,7 @@ proof
           @discharge-constant |
             forall constant, total: Value;
               (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+              isFinite(constant) ->
               sumsTo(s, total) ->
               sumsTo(multiple, mul(constant, total))
             [by generalize generalize-constant]
@@ -790,6 +813,7 @@ proof
       @discharge-multiple |
         forall multiple: Series; forall constant, total: Value;
           (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+          isFinite(constant) ->
           sumsTo(s, total) ->
           sumsTo(multiple, mul(constant, total))
         [by generalize generalize-multiple]
@@ -797,6 +821,7 @@ proof
   @conclusion |
     forall s, multiple: Series; forall constant, total: Value;
       (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+      isFinite(constant) ->
       sumsTo(s, total) ->
       sumsTo(multiple, mul(constant, total))
     [by generalize generalize-s]
