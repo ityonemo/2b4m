@@ -1,0 +1,372 @@
+// std/ring/ideal/index.b4m — the index of the ideal of the quotient, the number of its classes.
+//
+// The quotient of `std/ring/ideal/quotient.b4m` has the sort `Quot` of classes modulo the
+// constant ideal `MODULUS`. The classes are counted through the image: the sort of classes embeds
+// into `Element`, the classes are reified as a set of elements, and `hasIndex(n)` says that set
+// has `n` members, with the size of `std/set/finite.b4m` and no new counting. The injection
+// `embedClass` is the one assumption, a smallness assumption on the sort of classes as for the
+// sort of a group (`std/group/sized-group.b4m`), and no claim about rings. A consumer whose ideal
+// varies reaches this file through a model of the quotient file.
+
+theory quotient <<< "std/ring/ideal/quotient.b4m"
+theory sized <<< "std/peano/sized.b4m"
+theory set <<< "std/set.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Ring = quotient.Ring
+sort Quot = quotient.Quot
+sort Set = set.Set
+sort Nat = peano.Nat
+
+const ZERO = quotient.ZERO
+const ZERO_NAT = peano.ZERO
+const ZERO_QUOT = quotient.ZERO_QUOT
+const EMPTY_SET = set.EMPTY_SET
+
+oper cls = quotient.cls
+
+pred member = set.member
+
+fact extensionality = set.extensionality
+fact emptySetMember = set.emptySetMember
+fact sizeZeroIsEmpty = set.sizeZeroIsEmpty
+
+macro hasSize(A, n) = sized.hasSize(A, n)
+
+// The injection of the classes into the elements, and the classes as a subobject of the sort.
+
+oper embedClass(c: Quot) => sized.Element
+
+axiom embedClassInjective: forall a, b: Quot; embedClass(a) = embedClass(b) -> a = b
+
+pred isAClass(c: Quot) iff exists a: Ring; c = cls(a)
+
+macro isTheClassImage(Image) =
+  forall a: sized.Element; member(a, Image) iff (exists c: Quot; isAClass(c) and a = embedClass(c))
+
+// The index is the size of the image of the classes.
+
+pred hasIndex(n: Nat) iff exists Image: Set; isTheClassImage(Image) and hasSize(Image, n)
+
+// What this file proves:
+
+intheory theClassesHaveAnImageSet
+intheory theIndexIsUnique
+intheory theIndexIsNotZero
+
+model QuotIsSized {
+  sized.Sort: Quot
+  sized.embed: embedClass
+  sized.inSubobject: isAClass
+  sized.inAmbient: isAClass
+  sized.embedInjective <- embedClassInjective
+}
+
+theorem theClassesHaveAnImageSet: exists Image: Set; isTheClassImage(Image)
+proof
+  @conclusion |
+    exists Image: Set; forall a: sized.Element;
+      member(a, Image) iff (exists c: Quot; isAClass(c) and a = embedClass(c))
+    [using model(QuotIsSized) sized.theImageExists]
+qed
+
+lemma anImageHasAUniqueSize:
+  forall Image: Set;
+    isTheClassImage(Image) -> forall m, n: Nat; hasSize(Image, m) -> hasSize(Image, n) -> m = n
+proof
+  @conclusion |
+    forall Image: Set;
+      isTheClassImage(Image) -> forall m, n: Nat; hasSize(Image, m) -> hasSize(Image, n) -> m = n
+    [using model(QuotIsSized) sized.theImageHasAUniqueSize]
+qed
+
+lemma twoImagesAreEqual:
+  forall FirstImage, SecondImage: Set;
+    isTheClassImage(FirstImage) -> isTheClassImage(SecondImage) -> FirstImage = SecondImage
+proof
+  @generalize-FirstImage |
+    fix FirstImage: Set {
+      @generalize-SecondImage |
+        fix SecondImage: Set {
+          @given-both |
+            assume isTheClassImage(FirstImage) {
+              @given-second |
+                assume isTheClassImage(SecondImage) {
+                  @first-members |
+                    forall a: sized.Element;
+                      member(a, FirstImage) iff (exists c: Quot; isAClass(c) and a = embedClass(c))
+                    [by hypothesis given-both]
+                  @second-members |
+                    forall a: sized.Element;
+                      member(a, SecondImage) iff (exists c: Quot; isAClass(c) and a = embedClass(c))
+                    [by hypothesis given-second]
+                  @generalize-a |
+                    fix a: sized.Element {
+                      @first-at-a |
+                        member(a, FirstImage) iff
+                        (exists c: Quot; isAClass(c) and a = embedClass(c))
+                        [by apply_at(a) first-members]
+                      @second-at-a |
+                        member(a, SecondImage) iff
+                        (exists c: Quot; isAClass(c) and a = embedClass(c))
+                        [by apply_at(a) second-members]
+                      @conclusion-forward |
+                        member(a, FirstImage) -> member(a, SecondImage)
+                        [using tautology first-at-a second-at-a]
+                    }
+                  @discharge-a |
+                    forall a: sized.Element; member(a, FirstImage) -> member(a, SecondImage)
+                    [by generalize generalize-a]
+                  @generalize-second-element |
+                    fix second_element: sized.Element {
+                      @first-at-second-element |
+                        member(second_element, FirstImage) iff
+                        (exists c: Quot; isAClass(c) and second_element = embedClass(c))
+                        [by apply_at(second_element) first-members]
+                      @second-at-second-element |
+                        member(second_element, SecondImage) iff
+                        (exists c: Quot; isAClass(c) and second_element = embedClass(c))
+                        [by apply_at(second_element) second-members]
+                      @conclusion-second-element |
+                        member(second_element, SecondImage) -> member(second_element, FirstImage)
+                        [using tautology first-at-second-element second-at-second-element]
+                    }
+                  @discharge-second-element |
+                    forall second_element: sized.Element;
+                      member(second_element, SecondImage) -> member(second_element, FirstImage)
+                    [by generalize generalize-second-element]
+                  @conclusion-equal |
+                    FirstImage = SecondImage
+                    [using specialize extensionality(FirstImage, SecondImage) discharge-a
+                      discharge-second-element]
+                }
+              @second-is-image-implies-equal |
+                isTheClassImage(SecondImage) -> FirstImage = SecondImage
+                [by discharge given-second]
+            }
+          @first-is-image-implies-second-is-image-implies-equal |
+            isTheClassImage(FirstImage) -> isTheClassImage(SecondImage) -> FirstImage = SecondImage
+            [by discharge given-both]
+        }
+      @discharge-SecondImage |
+        forall SecondImage: Set;
+          isTheClassImage(FirstImage) -> isTheClassImage(SecondImage) -> FirstImage = SecondImage
+        [by generalize generalize-SecondImage]
+    }
+  @conclusion |
+    forall FirstImage, SecondImage: Set;
+      isTheClassImage(FirstImage) -> isTheClassImage(SecondImage) -> FirstImage = SecondImage
+    [by generalize generalize-FirstImage]
+qed
+
+theorem theIndexIsUnique: forall m, n: Nat; hasIndex(m) -> hasIndex(n) -> m = n
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-m-index |
+            assume hasIndex(m) {
+              @given-n-index |
+                assume hasIndex(n) {
+                  @m-index |
+                    hasIndex(m)
+                    [by hypothesis given-m-index]
+                  @n-index |
+                    hasIndex(n)
+                    [by hypothesis given-n-index]
+                  @m-unfolds |
+                    hasIndex(m) iff
+                    (exists Image: Set; isTheClassImage(Image) and hasSize(Image, m))
+                    [using specialize definition(hasIndex)(m)]
+                  @n-unfolds |
+                    hasIndex(n) iff
+                    (exists Image: Set; isTheClassImage(Image) and hasSize(Image, n))
+                    [using specialize definition(hasIndex)(n)]
+                  @m-image-exists |
+                    exists Image: Set; isTheClassImage(Image) and hasSize(Image, m)
+                    [using tautology m-unfolds m-index]
+                  @n-image-exists |
+                    exists Image: Set; isTheClassImage(Image) and hasSize(Image, n)
+                    [using tautology n-unfolds n-index]
+                  @with-the-image-FirstImage |
+                    unpack FirstImage: Set from m-image-exists {
+                      @first-facts |
+                        isTheClassImage(FirstImage) and hasSize(FirstImage, m)
+                        [by hypothesis with-the-image-FirstImage]
+                      @with-the-image-SecondImage |
+                        unpack SecondImage: Set from n-image-exists {
+                          @second-facts |
+                            isTheClassImage(SecondImage) and hasSize(SecondImage, n)
+                            [by hypothesis with-the-image-SecondImage]
+                          @first-is-image |
+                            isTheClassImage(FirstImage)
+                            [by and_lhs first-facts]
+                          @first-size |
+                            hasSize(FirstImage, m)
+                            [by and_rhs first-facts]
+                          @second-is-image |
+                            isTheClassImage(SecondImage)
+                            [by and_lhs second-facts]
+                          @second-size |
+                            hasSize(SecondImage, n)
+                            [by and_rhs second-facts]
+                          @images-agree |
+                            FirstImage = SecondImage
+                            [using specialize twoImagesAreEqual(FirstImage, SecondImage)
+                              first-is-image second-is-image]
+                          @first-has-second-size |
+                            hasSize(FirstImage, n)
+                            [by rewrite images-agree second-size]
+                          @unique-size |
+                            forall first_size, second_size: Nat;
+                              hasSize(FirstImage, first_size) ->
+                              hasSize(FirstImage, second_size) ->
+                              first_size = second_size
+                            [using specialize anImageHasAUniqueSize(FirstImage) first-is-image]
+                          @conclusion-sizes-agree |
+                            m = n
+                            [using specialize unique-size(m, n) first-size first-has-second-size]
+                        }
+                      @conclusion-unpacked-second |
+                        m = n
+                        [by unpacked with-the-image-SecondImage]
+                    }
+                  @conclusion-unpacked-first |
+                    m = n
+                    [by unpacked with-the-image-FirstImage]
+                }
+              @n-index-implies-equal |
+                hasIndex(n) -> m = n
+                [by discharge given-n-index]
+            }
+          @m-index-implies-n-index-implies-equal |
+            hasIndex(m) -> hasIndex(n) -> m = n
+            [by discharge given-m-index]
+        }
+      @discharge-n |
+        forall n: Nat; hasIndex(m) -> hasIndex(n) -> m = n
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat; hasIndex(m) -> hasIndex(n) -> m = n
+    [by generalize generalize-m]
+qed
+
+lemma theZeroClassIsInTheImage:
+  forall Image: Set; isTheClassImage(Image) -> member(embedClass(cls(ZERO)), Image)
+proof
+  @generalize-Image |
+    fix Image: Set {
+      @given-image |
+        assume isTheClassImage(Image) {
+          @every-image-holds-exactly-the-classes |
+            forall A: Set;
+              isTheClassImage(A) -> forall c: Quot; member(embedClass(c), A) iff isAClass(c)
+            [using model(QuotIsSized) sized.theImageContainsExactlyTheSubobject]
+          @image-holds-exactly-the-classes-at-Image |
+            isTheClassImage(Image) -> forall c: Quot; member(embedClass(c), Image) iff isAClass(c)
+            [by apply_at(Image) every-image-holds-exactly-the-classes]
+          @image-hypothesis |
+            isTheClassImage(Image)
+            [by hypothesis given-image]
+          @membership-is-being-a-class |
+            forall c: Quot; member(embedClass(c), Image) iff isAClass(c)
+            [by modus_ponens image-holds-exactly-the-classes-at-Image image-hypothesis]
+          @zero-class-unfolds |
+            isAClass(cls(ZERO)) iff (exists a: Ring; cls(ZERO) = cls(a))
+            [using specialize definition(isAClass)(cls(ZERO))]
+          @zero-class-equals-itself |
+            cls(ZERO) = cls(ZERO)
+            [by reflexivity]
+          @zero-class-is-witnessed |
+            exists a: Ring; cls(ZERO) = cls(a)
+            [by witness(ZERO) zero-class-equals-itself]
+          @zero-class-is-a-class |
+            isAClass(cls(ZERO))
+            [using tautology zero-class-unfolds zero-class-is-witnessed]
+          @membership-is-being-a-class-at-cls-ZERO |
+            member(embedClass(cls(ZERO)), Image) iff isAClass(cls(ZERO))
+            [by apply_at(cls(ZERO)) membership-is-being-a-class]
+          @conclusion-member |
+            member(embedClass(cls(ZERO)), Image)
+            [using tautology membership-is-being-a-class-at-cls-ZERO zero-class-is-a-class]
+        }
+      @image-implies-zero-class-member |
+        isTheClassImage(Image) -> member(embedClass(cls(ZERO)), Image)
+        [by discharge given-image]
+    }
+  @conclusion |
+    forall Image: Set; isTheClassImage(Image) -> member(embedClass(cls(ZERO)), Image)
+    [by generalize generalize-Image]
+qed
+
+theorem theIndexIsNotZero: forall n: Nat; hasIndex(n) -> n != ZERO_NAT
+proof
+  @generalize-n |
+    fix n: Nat {
+      @given-index |
+        assume hasIndex(n) {
+          @index |
+            hasIndex(n)
+            [by hypothesis given-index]
+          @index-unfolds |
+            hasIndex(n) iff (exists Image: Set; isTheClassImage(Image) and hasSize(Image, n))
+            [using specialize definition(hasIndex)(n)]
+          @image-exists |
+            exists Image: Set; isTheClassImage(Image) and hasSize(Image, n)
+            [using tautology index-unfolds index]
+          @with-the-image-ClassImage |
+            unpack ClassImage: Set from image-exists {
+              @image-facts |
+                isTheClassImage(ClassImage) and hasSize(ClassImage, n)
+                [by hypothesis with-the-image-ClassImage]
+              @image-is-the-classes |
+                isTheClassImage(ClassImage)
+                [by and_lhs image-facts]
+              @image-size |
+                hasSize(ClassImage, n)
+                [by and_rhs image-facts]
+              @zero-class-member |
+                member(embedClass(cls(ZERO)), ClassImage)
+                [using specialize theZeroClassIsInTheImage(ClassImage) image-is-the-classes]
+              @given-size-zero |
+                assume n = ZERO_NAT {
+                  @size-is-zero |
+                    n = ZERO_NAT
+                    [by hypothesis given-size-zero]
+                  @image-has-size-zero |
+                    hasSize(ClassImage, ZERO_NAT)
+                    [by rewrite size-is-zero image-size]
+                  @image-is-empty |
+                    ClassImage = EMPTY_SET
+                    [using specialize sizeZeroIsEmpty(ClassImage) image-has-size-zero]
+                  @empty-has-the-member |
+                    member(embedClass(cls(ZERO)), EMPTY_SET)
+                    [by rewrite image-is-empty zero-class-member]
+                  @empty-lacks-the-member |
+                    not member(embedClass(cls(ZERO)), EMPTY_SET)
+                    [using specialize emptySetMember(embedClass(cls(ZERO)))]
+                  @conclusion-contradiction |
+                    n != ZERO_NAT
+                    [by ex_falso empty-has-the-member empty-lacks-the-member]
+                }
+              @zero-implies-nonzero |
+                n = ZERO_NAT -> n != ZERO_NAT
+                [by discharge given-size-zero]
+              @conclusion-nonzero |
+                n != ZERO_NAT
+                [using tautology zero-implies-nonzero]
+            }
+          @conclusion-unpacked |
+            n != ZERO_NAT
+            [by unpacked with-the-image-ClassImage]
+        }
+      @index-implies-nonzero |
+        hasIndex(n) -> n != ZERO_NAT
+        [by discharge given-index]
+    }
+  @conclusion |
+    forall n: Nat; hasIndex(n) -> n != ZERO_NAT
+    [by generalize generalize-n]
+qed
