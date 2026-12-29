@@ -95,6 +95,7 @@ convenient. A function that is undefined somewhere gets a `requires` guard; inve
 at the gap makes every downstream theorem quietly weaker than it reads. A value supplied only
 to satisfy the engine (a graph for a total sort, a helper arm off the domain) is invented, and
 is not excused by a comment; state the fact on the domain instead.
+The one admitted construct is a graph built INSIDE A PROOF to extend a map to the total `Fn` that `hasSize` is defined through (`anInjectiveMapOntoASubobjectPreservesTheSize` in `std/peano/sized.b4m`): the bijection of a size is a function of the whole universe, so its off-image value exists, and no exported statement reads it. A file states its reason in the header.
 
 **3. Alias what exists; declare bare only what is new.** A file that re-declares a symbol
 its import already provides creates a second entity that merely looks like the first.

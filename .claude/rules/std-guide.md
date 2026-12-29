@@ -84,6 +84,7 @@ literature on this operation, not convenience: a value that exists only so a tot
 graph or a lemma's hypothesis has something to say off the domain is invented, and no comment
 excuses it. State the fact on the domain instead (a guarded operation, or an existence theorem
 that constrains only the domain).
+The one admitted construct is a graph built INSIDE A PROOF to extend a map to the total `Fn` that `hasSize` is defined through (`anInjectiveMapOntoASubobjectPreservesTheSize` in `std/peano/sized.b4m`): the bijection of a size is a function of the whole universe, so its off-image value exists, and no exported statement reads it. The header states the reason; every other graph for a total sort is still invented.
 
 **The guarded-AXIOM dodge is the same violation.** A total `oper recip` plus
 `axiom recipMulLeft: a != ZERO -> mul(recip(a), a) = ONE` makes `recip(ZERO)` unusable in a
