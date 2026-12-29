@@ -1,0 +1,1664 @@
+// std/measure/function/sum.b4m — the sum of two measurable maps.
+//
+// `sumMap(f, g)` takes the value `f(x) + g(x)` at each point `x`; the sum of extended values is
+// total, so no guard is needed. A point is above a real `threshold` for the sum exactly when, for
+// some real `split`, it is above `split` for `f` and above `threshold - split` for `g`, and the
+// splits can be taken from any dense sequence of reals: when `f(x) + g(x)` is above `threshold`,
+// an open interval of splits works. So the level set of the sum at `threshold` is the union, over
+// the index `n` of a dense sequence `r`, of the intersection of the level set of `f` at `r_n` with
+// the level set of `g` at `threshold - r_n`, a countable union of measurable sets.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory set <<< "std/set.b4m"
+theory sequence <<< "std/set/sequence.b4m"
+theory measure <<< "std/measure.b4m"
+theory function <<< "std/measure/function.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+
+sort Real = real.Real
+sort Nat = peano.Nat
+sort RealSeq = real.Seq
+sort Element = function.Element
+sort Set = function.Set
+sort SetSeq = measure.SetSeq
+sort ExtendedNonnegativeReal = function.ExtendedNonnegativeReal
+sort ExtendedMap = function.ExtendedMap
+
+const ZERO = real.ZERO
+const ONE = real.ONE
+const INFINITY = function.INFINITY
+
+oper valueAt = function.valueAt
+oper levelSet = function.levelSet
+oper setAt = measure.setAt
+oper unionOfSeq = measure.unionOfSeq
+oper intersection = set.intersection
+oper at = real.at
+oper add = extended_nonnegative.add
+
+pred member = function.member
+pred exceeds = function.exceeds
+pred hasRealPart = function.hasRealPart
+pred lessThan = function.lessThan
+pred isRational = real.isRational
+pred isMeasurable = function.isMeasurable
+pred isMeasurableFunction = function.isMeasurableFunction
+
+fact extendedMapFromSpec = function.extendedMapFromSpec
+fact extendedMapExtensionality = function.extendedMapExtensionality
+fact sameMembersMeansEqual = function.sameMembersMeansEqual
+fact everyValueExceedsANegativeReal = function.everyValueExceedsANegativeReal
+fact aValueExceedsARealExactlyWhenItsRealPartIsAboveIt = function.aValueExceedsARealExactlyWhenItsRealPartIsAboveIt
+fact everyValueIsInfiniteOrHasARealPart = function.everyValueIsInfiniteOrHasARealPart
+fact aValueWithARealPartIsFinite = function.aValueWithARealPartIsFinite
+fact aSumWithAnInfiniteTermIsInfinity = extended_nonnegative.aSumWithAnInfiniteTermIsInfinity
+fact aSumOfRealPartsIsARealPartOfTheSum = extended_nonnegative.aSumOfRealPartsIsARealPartOfTheSum
+fact unionOfSeqMember = sequence.unionOfSeqMember
+fact intersectionMember = set.intersectionMember
+fact aCountableUnionOfMeasurableSetsIsMeasurable = measure.aCountableUnionOfMeasurableSetsIsMeasurable
+fact anIntersectionOfTwoMeasurableSetsIsMeasurable = measure.anIntersectionOfTwoMeasurableSetsIsMeasurable
+fact aRationalOfASequenceLiesBetweenAnyTwoReals = real.aRationalOfASequenceLiesBetweenAnyTwoReals
+fact aValueIsBelowItsSuccessorValue = real.aValueIsBelowItsSuccessorValue
+fact zeroLessThanOne = real.zeroLessThanOne
+fact negOfPositiveIsNegative = real.negOfPositiveIsNegative
+fact lessThanAddRight = real.lessThanAddRight
+fact lessThanSubRight = real.lessThanSubRight
+fact lessThanAddBoth = real.lessThanAddBoth
+
+// What this file proves:
+
+intheory theSumOfMeasurableMapsIsMeasurable
+
+// `sumMap(f, g)` takes the value `f(x) + g(x)` at each point `x`.
+
+oper sumMap(f: ExtendedMap, g: ExtendedMap) => ExtendedMap:
+  forall x: Element; valueAt(sumMap(f, g), x) = add(valueAt(f, x), valueAt(g, x)).
+  existence: aSumMapExists,
+  uniqueness: aSumMapIsDetermined
+
+lemma aSumMapExists:
+  forall f: ExtendedMap; forall g: ExtendedMap; exists h: ExtendedMap; forall x: Element;
+    valueAt(h, x) = add(valueAt(f, x), valueAt(g, x))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-g |
+        fix g: ExtendedMap {
+          @generalize-x |
+            fix x: Element {
+              @the-sum-is-itself |
+                add(valueAt(f, x), valueAt(g, x)) = add(valueAt(f, x), valueAt(g, x))
+                [by reflexivity]
+              @generalize-other-value |
+                fix other_value: ExtendedNonnegativeReal {
+                  @given-other-value-is-the-sum |
+                    assume other_value = add(valueAt(f, x), valueAt(g, x)) {
+                      @other-value-is-the-sum |
+                        other_value = add(valueAt(f, x), valueAt(g, x))
+                        [by hypothesis given-other-value-is-the-sum]
+                      @the-sum-is-the-other-value-flipped |
+                        add(valueAt(f, x), valueAt(g, x)) = other_value
+                        [by symmetry other-value-is-the-sum]
+                    }
+                  @other-value-is-the-sum-implies-the-sum-is-the-other-value |
+                    other_value = add(valueAt(f, x), valueAt(g, x)) ->
+                    add(valueAt(f, x), valueAt(g, x)) = other_value
+                    [by discharge given-other-value-is-the-sum]
+                }
+              @discharge-other-value |
+                forall other_value: ExtendedNonnegativeReal;
+                  other_value = add(valueAt(f, x), valueAt(g, x)) ->
+                  add(valueAt(f, x), valueAt(g, x)) = other_value
+                [by generalize generalize-other-value]
+              @the-sum-is-the-only-value |
+                add(valueAt(f, x), valueAt(g, x)) = add(valueAt(f, x), valueAt(g, x)) and
+                (forall other_value: ExtendedNonnegativeReal;
+                   other_value = add(valueAt(f, x), valueAt(g, x)) ->
+                   add(valueAt(f, x), valueAt(g, x)) = other_value)
+                [by both the-sum-is-itself discharge-other-value]
+              @conclusion-a-single-value-exists |
+                exists value: ExtendedNonnegativeReal;
+                  value = add(valueAt(f, x), valueAt(g, x)) and
+                  (forall other_value: ExtendedNonnegativeReal;
+                     other_value = add(valueAt(f, x), valueAt(g, x)) -> value = other_value)
+                [by witness(add(valueAt(f, x), valueAt(g, x))) the-sum-is-the-only-value]
+            }
+          @discharge-x |
+            forall x: Element; exists value: ExtendedNonnegativeReal;
+              value = add(valueAt(f, x), valueAt(g, x)) and
+              (forall other_value: ExtendedNonnegativeReal;
+                 other_value = add(valueAt(f, x), valueAt(g, x)) -> value = other_value)
+            [by generalize generalize-x]
+          @conclusion-the-map-exists |
+            exists h: ExtendedMap; forall x: Element;
+              valueAt(h, x) = add(valueAt(f, x), valueAt(g, x))
+            [using instantiation extendedMapFromSpec(
+              (fun x: Element, value: ExtendedNonnegativeReal =>
+                 value = add(valueAt(f, x), valueAt(g, x)))) discharge-x]
+        }
+      @discharge-g |
+        forall g: ExtendedMap; exists h: ExtendedMap; forall x: Element;
+          valueAt(h, x) = add(valueAt(f, x), valueAt(g, x))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall g: ExtendedMap; exists h: ExtendedMap; forall x: Element;
+      valueAt(h, x) = add(valueAt(f, x), valueAt(g, x))
+    [by generalize generalize-f]
+qed
+
+lemma aSumMapIsDetermined:
+  forall f: ExtendedMap; forall g: ExtendedMap; forall first_sum: ExtendedMap;
+  forall second_sum: ExtendedMap;
+    (forall x: Element; valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+    (forall x: Element; valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+    first_sum = second_sum
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-g |
+        fix g: ExtendedMap {
+          @generalize-first-sum |
+            fix first_sum: ExtendedMap {
+              @generalize-second-sum |
+                fix second_sum: ExtendedMap {
+                  @given-the-first-is-the-sum |
+                    assume forall x: Element;
+                        valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x)) {
+                      @the-first-is-the-sum |
+                        forall x: Element; valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))
+                        [by hypothesis given-the-first-is-the-sum]
+                      @given-the-second-is-the-sum |
+                        assume forall x: Element;
+                            valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x)) {
+                          @the-second-is-the-sum |
+                            forall x: Element;
+                              valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))
+                            [by hypothesis given-the-second-is-the-sum]
+                          @generalize-x |
+                            fix x: Element {
+                              @the-first-at-x |
+                                valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))
+                                [using specialize the-first-is-the-sum(x)]
+                              @the-second-at-x |
+                                valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))
+                                [using specialize the-second-is-the-sum(x)]
+                              @conclusion-the-values-agree |
+                                valueAt(first_sum, x) = valueAt(second_sum, x)
+                                [by rewrite the-second-at-x the-first-at-x]
+                            }
+                          @discharge-x |
+                            forall x: Element; valueAt(first_sum, x) = valueAt(second_sum, x)
+                            [by generalize generalize-x]
+                          @conclusion-the-maps-agree |
+                            first_sum = second_sum
+                            [using specialize extendedMapExtensionality(first_sum, second_sum)
+                              discharge-x]
+                        }
+                      @the-second-is-the-sum-implies-the-maps-agree |
+                        (forall x: Element;
+                           valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+                        first_sum = second_sum
+                        [by discharge given-the-second-is-the-sum]
+                    }
+                  @the-first-is-the-sum-implies-the-second-is-the-sum-implies-the-maps-agree |
+                    (forall x: Element;
+                       valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+                    (forall x: Element;
+                       valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+                    first_sum = second_sum
+                    [by discharge given-the-first-is-the-sum]
+                }
+              @discharge-second-sum |
+                forall second_sum: ExtendedMap;
+                  (forall x: Element; valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+                  (forall x: Element; valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+                  first_sum = second_sum
+                [by generalize generalize-second-sum]
+            }
+          @discharge-first-sum |
+            forall first_sum: ExtendedMap; forall second_sum: ExtendedMap;
+              (forall x: Element; valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+              (forall x: Element; valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+              first_sum = second_sum
+            [by generalize generalize-first-sum]
+        }
+      @discharge-g |
+        forall g: ExtendedMap; forall first_sum: ExtendedMap; forall second_sum: ExtendedMap;
+          (forall x: Element; valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+          (forall x: Element; valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+          first_sum = second_sum
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall g: ExtendedMap; forall first_sum: ExtendedMap;
+    forall second_sum: ExtendedMap;
+      (forall x: Element; valueAt(first_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+      (forall x: Element; valueAt(second_sum, x) = add(valueAt(f, x), valueAt(g, x))) ->
+      first_sum = second_sum
+    [by generalize generalize-f]
+qed
+
+// A real below another has a difference below zero.
+//
+// Strategy: subtract the larger real from both sides.
+lemma aRealBelowAnotherHasANegativeDifference:
+  forall lower: Real; forall upper: Real;
+    lessThan(lower, upper) -> lessThan(real.sub(lower, upper), ZERO)
+proof
+  @generalize-lower |
+    fix lower: Real {
+      @generalize-upper |
+        fix upper: Real {
+          @given-lower-is-below-upper |
+            assume lessThan(lower, upper) {
+              @lower-is-below-upper |
+                lessThan(lower, upper)
+                [by hypothesis given-lower-is-below-upper]
+              @the-differences-compare |
+                lessThan(real.sub(lower, upper), real.sub(upper, upper))
+                [using specialize lessThanSubRight(lower, upper, upper) lower-is-below-upper]
+              @a-real-minus-itself-is-zero |
+                real.sub(upper, upper) = ZERO
+                [using polynomial(real)]
+              @conclusion-the-difference-is-negative |
+                lessThan(real.sub(lower, upper), ZERO)
+                [by rewrite a-real-minus-itself-is-zero the-differences-compare]
+            }
+          @lower-is-below-upper-implies-the-difference-is-negative |
+            lessThan(lower, upper) -> lessThan(real.sub(lower, upper), ZERO)
+            [by discharge given-lower-is-below-upper]
+        }
+      @discharge-upper |
+        forall upper: Real; lessThan(lower, upper) -> lessThan(real.sub(lower, upper), ZERO)
+        [by generalize generalize-upper]
+    }
+  @conclusion |
+    forall lower: Real; forall upper: Real;
+      lessThan(lower, upper) -> lessThan(real.sub(lower, upper), ZERO)
+    [by generalize generalize-lower]
+qed
+
+// A threshold below a sum of two reals exceeds the sum's second term's difference with the first.
+//
+// Strategy: subtract the second term from both sides.
+lemma aThresholdBelowASumLeavesATermAboveTheDifference:
+  forall threshold: Real; forall first_term: Real; forall second_term: Real;
+    lessThan(threshold, real.add(first_term, second_term)) ->
+    lessThan(real.sub(threshold, second_term), first_term)
+proof
+  @generalize-threshold |
+    fix threshold: Real {
+      @generalize-first-term |
+        fix first_term: Real {
+          @generalize-second-term |
+            fix second_term: Real {
+              @given-threshold-is-below-the-sum |
+                assume lessThan(threshold, real.add(first_term, second_term)) {
+                  @threshold-is-below-the-sum |
+                    lessThan(threshold, real.add(first_term, second_term))
+                    [by hypothesis given-threshold-is-below-the-sum]
+                  @the-differences-compare |
+                    lessThan(real.sub(threshold, second_term),
+                      real.sub(real.add(first_term, second_term), second_term))
+                    [using specialize lessThanSubRight(threshold, real.add(first_term, second_term),
+                      second_term) threshold-is-below-the-sum]
+                  @the-sum-less-the-second-term |
+                    real.sub(real.add(first_term, second_term), second_term) = first_term
+                    [using polynomial(real)]
+                  @conclusion-the-difference-is-below-the-first-term |
+                    lessThan(real.sub(threshold, second_term), first_term)
+                    [by rewrite the-sum-less-the-second-term the-differences-compare]
+                }
+              @threshold-is-below-the-sum-implies-the-difference-is-below-the-first-term |
+                lessThan(threshold, real.add(first_term, second_term)) ->
+                lessThan(real.sub(threshold, second_term), first_term)
+                [by discharge given-threshold-is-below-the-sum]
+            }
+          @discharge-second-term |
+            forall second_term: Real;
+              lessThan(threshold, real.add(first_term, second_term)) ->
+              lessThan(real.sub(threshold, second_term), first_term)
+            [by generalize generalize-second-term]
+        }
+      @discharge-first-term |
+        forall first_term: Real; forall second_term: Real;
+          lessThan(threshold, real.add(first_term, second_term)) ->
+          lessThan(real.sub(threshold, second_term), first_term)
+        [by generalize generalize-first-term]
+    }
+  @conclusion |
+    forall threshold: Real; forall first_term: Real; forall second_term: Real;
+      lessThan(threshold, real.add(first_term, second_term)) ->
+      lessThan(real.sub(threshold, second_term), first_term)
+    [by generalize generalize-threshold]
+qed
+
+// A split below the first term with the threshold's difference from it below the second term.
+//
+// Strategy: the difference of the threshold and the second term is below the split, so the
+// threshold is below the split plus the second term, and subtracting the split gives the claim.
+lemma aSplitAboveTheDifferenceLeavesTheOtherDifferenceBelowTheTerm:
+  forall threshold: Real; forall second_term: Real; forall split: Real;
+    lessThan(real.sub(threshold, second_term), split) ->
+    lessThan(real.sub(threshold, split), second_term)
+proof
+  @generalize-threshold |
+    fix threshold: Real {
+      @generalize-second-term |
+        fix second_term: Real {
+          @generalize-split |
+            fix split: Real {
+              @given-the-difference-is-below-the-split |
+                assume lessThan(real.sub(threshold, second_term), split) {
+                  @the-difference-is-below-the-split |
+                    lessThan(real.sub(threshold, second_term), split)
+                    [by hypothesis given-the-difference-is-below-the-split]
+                  @adding-the-second-term |
+                    lessThan(real.add(real.sub(threshold, second_term), second_term),
+                      real.add(split, second_term))
+                    [using specialize lessThanAddRight(real.sub(threshold, second_term), split,
+                      second_term) the-difference-is-below-the-split]
+                  @the-difference-plus-the-second-term |
+                    real.add(real.sub(threshold, second_term), second_term) = threshold
+                    [using polynomial(real)]
+                  @the-threshold-is-below-the-split-plus-the-term |
+                    lessThan(threshold, real.add(split, second_term))
+                    [by rewrite the-difference-plus-the-second-term adding-the-second-term]
+                  @the-differences-compare |
+                    lessThan(real.sub(threshold, split),
+                      real.sub(real.add(split, second_term), split))
+                    [using specialize lessThanSubRight(threshold, real.add(split, second_term),
+                      split) the-threshold-is-below-the-split-plus-the-term]
+                  @the-sum-less-the-split |
+                    real.sub(real.add(split, second_term), split) = second_term
+                    [using polynomial(real)]
+                  @conclusion-the-other-difference-is-below-the-term |
+                    lessThan(real.sub(threshold, split), second_term)
+                    [by rewrite the-sum-less-the-split the-differences-compare]
+                }
+              @the-difference-is-below-the-split-implies-the-other-difference-is-below-the-term |
+                lessThan(real.sub(threshold, second_term), split) ->
+                lessThan(real.sub(threshold, split), second_term)
+                [by discharge given-the-difference-is-below-the-split]
+            }
+          @discharge-split |
+            forall split: Real;
+              lessThan(real.sub(threshold, second_term), split) ->
+              lessThan(real.sub(threshold, split), second_term)
+            [by generalize generalize-split]
+        }
+      @discharge-second-term |
+        forall second_term: Real; forall split: Real;
+          lessThan(real.sub(threshold, second_term), split) ->
+          lessThan(real.sub(threshold, split), second_term)
+        [by generalize generalize-second-term]
+    }
+  @conclusion |
+    forall threshold: Real; forall second_term: Real; forall split: Real;
+      lessThan(real.sub(threshold, second_term), split) ->
+      lessThan(real.sub(threshold, split), second_term)
+    [by generalize generalize-threshold]
+qed
+
+// A split below the first term and the threshold's difference from it below the second term put the
+// threshold below the sum.
+//
+// Strategy: add the two strict inequalities; the split and the difference add up to the threshold.
+lemma aSplitBelowATermAndADifferenceBelowTheOtherAddUpToThePair:
+  forall threshold: Real; forall split: Real; forall first_term: Real; forall second_term: Real;
+    lessThan(split, first_term) ->
+    lessThan(real.sub(threshold, split), second_term) ->
+    lessThan(threshold, real.add(first_term, second_term))
+proof
+  @generalize-threshold |
+    fix threshold: Real {
+      @generalize-split |
+        fix split: Real {
+          @generalize-first-term |
+            fix first_term: Real {
+              @generalize-second-term |
+                fix second_term: Real {
+                  @given-the-split-is-below-the-first-term |
+                    assume lessThan(split, first_term) {
+                      @the-split-is-below-the-first-term |
+                        lessThan(split, first_term)
+                        [by hypothesis given-the-split-is-below-the-first-term]
+                      @given-the-difference-is-below-the-second-term |
+                        assume lessThan(real.sub(threshold, split), second_term) {
+                          @the-difference-is-below-the-second-term |
+                            lessThan(real.sub(threshold, split), second_term)
+                            [by hypothesis given-the-difference-is-below-the-second-term]
+                          @the-sums-compare |
+                            lessThan(real.add(split, real.sub(threshold, split)),
+                              real.add(first_term, second_term))
+                            [using specialize lessThanAddBoth(split, first_term,
+                              real.sub(threshold, split), second_term)
+                              the-split-is-below-the-first-term
+                              the-difference-is-below-the-second-term]
+                          @the-split-plus-the-difference |
+                            real.add(split, real.sub(threshold, split)) = threshold
+                            [using polynomial(real)]
+                          @conclusion-the-threshold-is-below-the-sum |
+                            lessThan(threshold, real.add(first_term, second_term))
+                            [by rewrite the-split-plus-the-difference the-sums-compare]
+                        }
+                      @the-difference-is-below-the-second-term-implies-the-threshold-is-below-the-sum |
+                        lessThan(real.sub(threshold, split), second_term) ->
+                        lessThan(threshold, real.add(first_term, second_term))
+                        [by discharge given-the-difference-is-below-the-second-term]
+                    }
+                  @the-split-is-below-the-first-term-implies-the-difference-is-below-the-second-term-implies-the-threshold-is-below-the-sum |
+                    lessThan(split, first_term) ->
+                    lessThan(real.sub(threshold, split), second_term) ->
+                    lessThan(threshold, real.add(first_term, second_term))
+                    [by discharge given-the-split-is-below-the-first-term]
+                }
+              @discharge-second-term |
+                forall second_term: Real;
+                  lessThan(split, first_term) ->
+                  lessThan(real.sub(threshold, split), second_term) ->
+                  lessThan(threshold, real.add(first_term, second_term))
+                [by generalize generalize-second-term]
+            }
+          @discharge-first-term |
+            forall first_term: Real; forall second_term: Real;
+              lessThan(split, first_term) ->
+              lessThan(real.sub(threshold, split), second_term) ->
+              lessThan(threshold, real.add(first_term, second_term))
+            [by generalize generalize-first-term]
+        }
+      @discharge-split |
+        forall split: Real; forall first_term: Real; forall second_term: Real;
+          lessThan(split, first_term) ->
+          lessThan(real.sub(threshold, split), second_term) ->
+          lessThan(threshold, real.add(first_term, second_term))
+        [by generalize generalize-split]
+    }
+  @conclusion |
+    forall threshold: Real; forall split: Real; forall first_term: Real; forall second_term: Real;
+      lessThan(split, first_term) ->
+      lessThan(real.sub(threshold, split), second_term) ->
+      lessThan(threshold, real.add(first_term, second_term))
+    [by generalize generalize-threshold]
+qed
+
+// A sum is above a real when its terms are above a split of it: the first term above a real and the
+// second above the difference of the threshold and that real.
+//
+// Strategy: an infinite term makes the sum infinite; for finite terms the real parts add, and the
+// two strict inequalities of the real parts add to the threshold being below the sum.
+lemma aSumExceedsARealWhenItsTermsExceedASplitOfIt:
+  forall first_term: ExtendedNonnegativeReal; forall second_term: ExtendedNonnegativeReal;
+  forall threshold: Real; forall split: Real;
+    exceeds(first_term, split) ->
+    exceeds(second_term, real.sub(threshold, split)) ->
+    exceeds(add(first_term, second_term), threshold)
+proof
+  @generalize-first-term |
+    fix first_term: ExtendedNonnegativeReal {
+      @generalize-second-term |
+        fix second_term: ExtendedNonnegativeReal {
+          @generalize-threshold |
+            fix threshold: Real {
+              @generalize-split |
+                fix split: Real {
+                  @given-the-first-term-exceeds-the-split |
+                    assume exceeds(first_term, split) {
+                      @the-first-term-exceeds-the-split |
+                        exceeds(first_term, split)
+                        [by hypothesis given-the-first-term-exceeds-the-split]
+                      @given-the-second-term-exceeds-the-difference |
+                        assume exceeds(second_term, real.sub(threshold, split)) {
+                          @the-second-term-exceeds-the-difference |
+                            exceeds(second_term, real.sub(threshold, split))
+                            [by hypothesis given-the-second-term-exceeds-the-difference]
+                          @a-term-is-infinite-or-not |
+                            (first_term = INFINITY or second_term = INFINITY) or
+                            (not (first_term = INFINITY or second_term = INFINITY))
+                            [using tautology]
+                          @conclusion-the-sum-exceeds-the-threshold |
+                            exceeds(add(first_term, second_term), threshold)
+                            case a-term-is-infinite-or-not {
+                              @when-a-term-is-infinite |
+                                assume first_term = INFINITY or second_term = INFINITY {
+                                  @a-term-is-infinite |
+                                    first_term = INFINITY or second_term = INFINITY
+                                    [by hypothesis when-a-term-is-infinite]
+                                  @the-sum-is-infinite |
+                                    add(first_term, second_term) = INFINITY
+                                    [using specialize aSumWithAnInfiniteTermIsInfinity(first_term,
+                                      second_term) a-term-is-infinite]
+                                  @the-sum-exceeds-means |
+                                    exceeds(add(first_term, second_term), threshold) iff
+                                    (add(first_term, second_term) = INFINITY or
+                                     (exists part: Real;
+                                        hasRealPart(add(first_term, second_term), part) and
+                                        lessThan(threshold, part)))
+                                    [using specialize definition(exceeds)(
+                                      add(first_term, second_term), threshold)]
+                                  @conclusion-the-infinite-sum-exceeds-the-threshold |
+                                    exceeds(add(first_term, second_term), threshold)
+                                    [using tautology the-sum-exceeds-means the-sum-is-infinite]
+                                }
+                              @when-no-term-is-infinite |
+                                assume not (first_term = INFINITY or second_term = INFINITY) {
+                                  @no-term-is-infinite |
+                                    not (first_term = INFINITY or second_term = INFINITY)
+                                    [by hypothesis when-no-term-is-infinite]
+                                  @the-first-term-is-finite |
+                                    first_term != INFINITY
+                                    [using tautology no-term-is-infinite]
+                                  @the-second-term-is-finite |
+                                    second_term != INFINITY
+                                    [using tautology no-term-is-infinite]
+                                  @the-first-term-is-infinite-or-has-a-real-part |
+                                    first_term = INFINITY or
+                                    (exists part: Real; hasRealPart(first_term, part))
+                                    [using specialize everyValueIsInfiniteOrHasARealPart(
+                                      first_term)]
+                                  @the-first-term-has-a-real-part-exists |
+                                    exists part: Real; hasRealPart(first_term, part)
+                                    [using tautology the-first-term-is-infinite-or-has-a-real-part
+                                      the-first-term-is-finite]
+                                  @the-second-term-is-infinite-or-has-a-real-part |
+                                    second_term = INFINITY or
+                                    (exists part: Real; hasRealPart(second_term, part))
+                                    [using specialize everyValueIsInfiniteOrHasARealPart(
+                                      second_term)]
+                                  @the-second-term-has-a-real-part-exists |
+                                    exists part: Real; hasRealPart(second_term, part)
+                                    [using tautology the-second-term-is-infinite-or-has-a-real-part
+                                      the-second-term-is-finite]
+                                  @with-witness-first-part |
+                                    unpack first_part: Real from the-first-term-has-a-real-part-exists {
+                                      @the-first-term-has-the-first-part |
+                                        hasRealPart(first_term, first_part)
+                                        [by hypothesis with-witness-first-part]
+                                      @with-witness-second-part |
+                                        unpack second_part: Real from the-second-term-has-a-real-part-exists {
+                                          @the-second-term-has-the-second-part |
+                                            hasRealPart(second_term, second_part)
+                                            [by hypothesis with-witness-second-part]
+                                          @the-first-comparison |
+                                            exceeds(first_term, split) iff lessThan(split, first_part)
+                                            [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                              first_term, first_part, split)
+                                              the-first-term-has-the-first-part]
+                                          @the-second-comparison |
+                                            exceeds(second_term, real.sub(threshold, split)) iff
+                                            lessThan(real.sub(threshold, split), second_part)
+                                            [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                              second_term, second_part, real.sub(threshold, split))
+                                              the-second-term-has-the-second-part]
+                                          @the-split-is-below-the-first-part |
+                                            lessThan(split, first_part)
+                                            [using tautology the-first-comparison
+                                              the-first-term-exceeds-the-split]
+                                          @the-difference-is-below-the-second-part |
+                                            lessThan(real.sub(threshold, split), second_part)
+                                            [using tautology the-second-comparison
+                                              the-second-term-exceeds-the-difference]
+                                          @the-threshold-is-below-the-sum-of-the-parts |
+                                            lessThan(threshold, real.add(first_part, second_part))
+                                            [using specialize aSplitBelowATermAndADifferenceBelowTheOtherAddUpToThePair(
+                                              threshold, split, first_part, second_part)
+                                              the-split-is-below-the-first-part
+                                              the-difference-is-below-the-second-part]
+                                          @the-sum-has-the-sum-of-the-parts |
+                                            hasRealPart(add(first_term, second_term),
+                                              real.add(first_part, second_part))
+                                            [using specialize aSumOfRealPartsIsARealPartOfTheSum(
+                                              first_term, second_term, first_part, second_part)
+                                              the-first-term-has-the-first-part
+                                              the-second-term-has-the-second-part]
+                                          @the-sum-comparison |
+                                            exceeds(add(first_term, second_term), threshold) iff
+                                            lessThan(threshold, real.add(first_part, second_part))
+                                            [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                              add(first_term, second_term),
+                                              real.add(first_part, second_part), threshold)
+                                              the-sum-has-the-sum-of-the-parts]
+                                          @conclusion-the-finite-sum-exceeds-the-threshold |
+                                            exceeds(add(first_term, second_term), threshold)
+                                            [using tautology the-sum-comparison
+                                              the-threshold-is-below-the-sum-of-the-parts]
+                                        }
+                                      @conclusion-the-finite-sum-exceeds-the-threshold-from-the-second-part |
+                                        exceeds(add(first_term, second_term), threshold)
+                                        [by unpacked with-witness-second-part]
+                                    }
+                                  @conclusion-the-finite-sum-exceeds-the-threshold-from-the-first-part |
+                                    exceeds(add(first_term, second_term), threshold)
+                                    [by unpacked with-witness-first-part]
+                                }
+                            }
+                        }
+                      @the-second-term-exceeds-the-difference-implies-the-sum-exceeds-the-threshold |
+                        exceeds(second_term, real.sub(threshold, split)) ->
+                        exceeds(add(first_term, second_term), threshold)
+                        [by discharge given-the-second-term-exceeds-the-difference]
+                    }
+                  @the-first-term-exceeds-the-split-implies-the-second-term-exceeds-the-difference-implies-the-sum-exceeds-the-threshold |
+                    exceeds(first_term, split) ->
+                    exceeds(second_term, real.sub(threshold, split)) ->
+                    exceeds(add(first_term, second_term), threshold)
+                    [by discharge given-the-first-term-exceeds-the-split]
+                }
+              @discharge-split |
+                forall split: Real;
+                  exceeds(first_term, split) ->
+                  exceeds(second_term, real.sub(threshold, split)) ->
+                  exceeds(add(first_term, second_term), threshold)
+                [by generalize generalize-split]
+            }
+          @discharge-threshold |
+            forall threshold: Real; forall split: Real;
+              exceeds(first_term, split) ->
+              exceeds(second_term, real.sub(threshold, split)) ->
+              exceeds(add(first_term, second_term), threshold)
+            [by generalize generalize-threshold]
+        }
+      @discharge-second-term |
+        forall second_term: ExtendedNonnegativeReal; forall threshold: Real; forall split: Real;
+          exceeds(first_term, split) ->
+          exceeds(second_term, real.sub(threshold, split)) ->
+          exceeds(add(first_term, second_term), threshold)
+        [by generalize generalize-second-term]
+    }
+  @conclusion |
+    forall first_term: ExtendedNonnegativeReal; forall second_term: ExtendedNonnegativeReal;
+    forall threshold: Real; forall split: Real;
+      exceeds(first_term, split) ->
+      exceeds(second_term, real.sub(threshold, split)) ->
+      exceeds(add(first_term, second_term), threshold)
+    [by generalize generalize-first-term]
+qed
+
+// A sum above a real has an open interval of splits: every real in it is below the first term and
+// leaves the difference of the threshold and it below the second term.
+//
+// Strategy: an infinite first term takes the interval from the threshold to its successor, where
+// the difference is negative; an infinite second term takes the interval from minus one to zero,
+// where the split is negative; for finite terms the real parts bound the interval.
+lemma aSumExceedingARealHasAnIntervalOfSplits:
+  forall first_term: ExtendedNonnegativeReal; forall second_term: ExtendedNonnegativeReal;
+  forall threshold: Real;
+    exceeds(add(first_term, second_term), threshold) ->
+    exists low: Real; exists high: Real;
+      lessThan(low, high) and
+      (forall split: Real;
+         lessThan(low, split) ->
+         lessThan(split, high) ->
+         (exceeds(first_term, split) and exceeds(second_term, real.sub(threshold, split))))
+proof
+  @generalize-first-term |
+    fix first_term: ExtendedNonnegativeReal {
+      @generalize-second-term |
+        fix second_term: ExtendedNonnegativeReal {
+          @generalize-threshold |
+            fix threshold: Real {
+              @given-the-sum-exceeds-the-threshold |
+                assume exceeds(add(first_term, second_term), threshold) {
+                  @the-sum-exceeds-the-threshold |
+                    exceeds(add(first_term, second_term), threshold)
+                    [by hypothesis given-the-sum-exceeds-the-threshold]
+                  @the-first-term-is-infinite-or-not |
+                    first_term = INFINITY or first_term != INFINITY
+                    [using tautology]
+                  @conclusion-an-interval-of-splits-exists |
+                    exists low: Real; exists high: Real;
+                      lessThan(low, high) and
+                      (forall split: Real;
+                         lessThan(low, split) ->
+                         lessThan(split, high) ->
+                         (exceeds(first_term, split) and
+                          exceeds(second_term, real.sub(threshold, split))))
+                    case the-first-term-is-infinite-or-not {
+                      @when-the-first-term-is-infinite |
+                        assume first_term = INFINITY {
+                          @the-first-term-is-infinite |
+                            first_term = INFINITY
+                            [by hypothesis when-the-first-term-is-infinite]
+                          @the-threshold-is-below-its-successor |
+                            lessThan(threshold, real.add(threshold, ONE))
+                            [using specialize aValueIsBelowItsSuccessorValue(threshold)]
+                          @generalize-split |
+                            fix split: Real {
+                              @given-the-split-is-above-the-threshold |
+                                assume lessThan(threshold, split) {
+                                  @the-split-is-above-the-threshold |
+                                    lessThan(threshold, split)
+                                    [by hypothesis given-the-split-is-above-the-threshold]
+                                  @given-the-split-is-below-the-successor |
+                                    assume lessThan(split, real.add(threshold, ONE)) {
+                                      @the-first-term-exceeds-means |
+                                        exceeds(first_term, split) iff
+                                        (first_term = INFINITY or
+                                         (exists part: Real;
+                                            hasRealPart(first_term, part) and lessThan(split, part)))
+                                        [using specialize definition(exceeds)(first_term, split)]
+                                      @the-first-term-exceeds-the-split |
+                                        exceeds(first_term, split)
+                                        [using tautology the-first-term-exceeds-means
+                                          the-first-term-is-infinite]
+                                      @the-difference-is-negative |
+                                        lessThan(real.sub(threshold, split), ZERO)
+                                        [using specialize aRealBelowAnotherHasANegativeDifference(
+                                          threshold, split) the-split-is-above-the-threshold]
+                                      @the-second-term-exceeds-the-difference |
+                                        exceeds(second_term, real.sub(threshold, split))
+                                        [using specialize everyValueExceedsANegativeReal(
+                                          second_term, real.sub(threshold, split))
+                                          the-difference-is-negative]
+                                      @conclusion-both-terms-exceed |
+                                        exceeds(first_term, split) and
+                                        exceeds(second_term, real.sub(threshold, split))
+                                        [by both the-first-term-exceeds-the-split
+                                          the-second-term-exceeds-the-difference]
+                                    }
+                                  @the-split-is-below-the-successor-implies-both-terms-exceed |
+                                    lessThan(split, real.add(threshold, ONE)) ->
+                                    (exceeds(first_term, split) and
+                                     exceeds(second_term, real.sub(threshold, split)))
+                                    [by discharge given-the-split-is-below-the-successor]
+                                }
+                              @the-split-is-above-the-threshold-implies-the-split-is-below-the-successor-implies-both-terms-exceed |
+                                lessThan(threshold, split) ->
+                                lessThan(split, real.add(threshold, ONE)) ->
+                                (exceeds(first_term, split) and
+                                 exceeds(second_term, real.sub(threshold, split)))
+                                [by discharge given-the-split-is-above-the-threshold]
+                            }
+                          @discharge-split |
+                            forall split: Real;
+                              lessThan(threshold, split) ->
+                              lessThan(split, real.add(threshold, ONE)) ->
+                              (exceeds(first_term, split) and
+                               exceeds(second_term, real.sub(threshold, split)))
+                            [by generalize generalize-split]
+                          @the-interval-is-ordered-with-its-splits |
+                            lessThan(threshold, real.add(threshold, ONE)) and
+                            (forall split: Real;
+                               lessThan(threshold, split) ->
+                               lessThan(split, real.add(threshold, ONE)) ->
+                               (exceeds(first_term, split) and
+                                exceeds(second_term, real.sub(threshold, split))))
+                            [by both the-threshold-is-below-its-successor discharge-split]
+                          @the-high-end-exists |
+                            exists high: Real;
+                              lessThan(threshold, high) and
+                              (forall split: Real;
+                                 lessThan(threshold, split) ->
+                                 lessThan(split, high) ->
+                                 (exceeds(first_term, split) and
+                                  exceeds(second_term, real.sub(threshold, split))))
+                            [by witness(real.add(threshold, ONE))
+                              the-interval-is-ordered-with-its-splits]
+                          @conclusion-the-interval-from-the-threshold |
+                            exists low: Real; exists high: Real;
+                              lessThan(low, high) and
+                              (forall split: Real;
+                                 lessThan(low, split) ->
+                                 lessThan(split, high) ->
+                                 (exceeds(first_term, split) and
+                                  exceeds(second_term, real.sub(threshold, split))))
+                            [by witness(threshold) the-high-end-exists]
+                        }
+                      @when-the-first-term-is-finite |
+                        assume first_term != INFINITY {
+                          @the-first-term-is-finite |
+                            first_term != INFINITY
+                            [by hypothesis when-the-first-term-is-finite]
+                          @the-second-term-is-infinite-or-not |
+                            second_term = INFINITY or second_term != INFINITY
+                            [using tautology]
+                          @conclusion-the-interval-for-a-finite-first-term |
+                            exists low: Real; exists high: Real;
+                              lessThan(low, high) and
+                              (forall split: Real;
+                                 lessThan(low, split) ->
+                                 lessThan(split, high) ->
+                                 (exceeds(first_term, split) and
+                                  exceeds(second_term, real.sub(threshold, split))))
+                            case the-second-term-is-infinite-or-not {
+                              @when-the-second-term-is-infinite |
+                                assume second_term = INFINITY {
+                                  @the-second-term-is-infinite |
+                                    second_term = INFINITY
+                                    [by hypothesis when-the-second-term-is-infinite]
+                                  @zero-is-below-one |
+                                    lessThan(ZERO, ONE)
+                                    [by cite zeroLessThanOne]
+                                  @minus-one-is-below-zero |
+                                    lessThan(real.neg(ONE), ZERO)
+                                    [using specialize negOfPositiveIsNegative(ONE)
+                                      zero-is-below-one]
+                                  @generalize-negative-split |
+                                    fix negative_split: Real {
+                                      @given-the-split-is-above-minus-one |
+                                        assume lessThan(real.neg(ONE), negative_split) {
+                                          @given-the-split-is-below-zero |
+                                            assume lessThan(negative_split, ZERO) {
+                                              @the-split-is-below-zero |
+                                                lessThan(negative_split, ZERO)
+                                                [by hypothesis given-the-split-is-below-zero]
+                                              @the-first-term-exceeds-the-split |
+                                                exceeds(first_term, negative_split)
+                                                [using specialize everyValueExceedsANegativeReal(first_term,
+                                                  negative_split) the-split-is-below-zero]
+                                              @the-second-term-exceeds-means |
+                                                exceeds(second_term,
+                                                  real.sub(threshold, negative_split)) iff
+                                                (second_term = INFINITY or
+                                                 (exists part: Real;
+                                                    hasRealPart(second_term, part) and
+                                                    lessThan(real.sub(threshold, negative_split), part)))
+                                                [using specialize definition(exceeds)(second_term,
+                                                  real.sub(threshold, negative_split))]
+                                              @the-second-term-exceeds-the-difference |
+                                                exceeds(second_term, real.sub(threshold, negative_split))
+                                                [using tautology the-second-term-exceeds-means
+                                                  the-second-term-is-infinite]
+                                              @conclusion-both-terms-exceed |
+                                                exceeds(first_term, negative_split) and
+                                                exceeds(second_term, real.sub(threshold, negative_split))
+                                                [by both the-first-term-exceeds-the-split
+                                                  the-second-term-exceeds-the-difference]
+                                            }
+                                          @the-split-is-below-zero-implies-both-terms-exceed |
+                                            lessThan(negative_split, ZERO) ->
+                                            (exceeds(first_term, negative_split) and
+                                             exceeds(second_term, real.sub(threshold, negative_split)))
+                                            [by discharge given-the-split-is-below-zero]
+                                        }
+                                      @the-split-is-above-minus-one-implies-the-split-is-below-zero-implies-both-terms-exceed |
+                                        lessThan(real.neg(ONE), negative_split) ->
+                                        lessThan(negative_split, ZERO) ->
+                                        (exceeds(first_term, negative_split) and
+                                         exceeds(second_term, real.sub(threshold, negative_split)))
+                                        [by discharge given-the-split-is-above-minus-one]
+                                    }
+                                  @discharge-negative-split |
+                                    forall negative_split: Real;
+                                      lessThan(real.neg(ONE), negative_split) ->
+                                      lessThan(negative_split, ZERO) ->
+                                      (exceeds(first_term, negative_split) and
+                                       exceeds(second_term, real.sub(threshold, negative_split)))
+                                    [by generalize generalize-negative-split]
+                                  @the-interval-is-ordered-with-its-splits |
+                                    lessThan(real.neg(ONE), ZERO) and
+                                    (forall negative_split: Real;
+                                       lessThan(real.neg(ONE), negative_split) ->
+                                       lessThan(negative_split, ZERO) ->
+                                       (exceeds(first_term, negative_split) and
+                                        exceeds(second_term, real.sub(threshold, negative_split))))
+                                    [by both minus-one-is-below-zero discharge-negative-split]
+                                  @the-high-end-exists |
+                                    exists high: Real;
+                                      lessThan(real.neg(ONE), high) and
+                                      (forall split: Real;
+                                         lessThan(real.neg(ONE), split) ->
+                                         lessThan(split, high) ->
+                                         (exceeds(first_term, split) and
+                                          exceeds(second_term, real.sub(threshold, split))))
+                                    [by witness(ZERO) the-interval-is-ordered-with-its-splits]
+                                  @conclusion-the-interval-from-minus-one |
+                                    exists low: Real; exists high: Real;
+                                      lessThan(low, high) and
+                                      (forall split: Real;
+                                         lessThan(low, split) ->
+                                         lessThan(split, high) ->
+                                         (exceeds(first_term, split) and
+                                          exceeds(second_term, real.sub(threshold, split))))
+                                    [by witness(real.neg(ONE)) the-high-end-exists]
+                                }
+                              @when-the-second-term-is-finite |
+                                assume second_term != INFINITY {
+                                  @the-second-term-is-finite |
+                                    second_term != INFINITY
+                                    [by hypothesis when-the-second-term-is-finite]
+                                  @the-first-term-is-infinite-or-has-a-real-part |
+                                    first_term = INFINITY or
+                                    (exists part: Real; hasRealPart(first_term, part))
+                                    [using specialize everyValueIsInfiniteOrHasARealPart(
+                                      first_term)]
+                                  @the-first-term-has-a-real-part-exists |
+                                    exists part: Real; hasRealPart(first_term, part)
+                                    [using tautology the-first-term-is-infinite-or-has-a-real-part
+                                      the-first-term-is-finite]
+                                  @the-second-term-is-infinite-or-has-a-real-part |
+                                    second_term = INFINITY or
+                                    (exists part: Real; hasRealPart(second_term, part))
+                                    [using specialize everyValueIsInfiniteOrHasARealPart(
+                                      second_term)]
+                                  @the-second-term-has-a-real-part-exists |
+                                    exists part: Real; hasRealPart(second_term, part)
+                                    [using tautology the-second-term-is-infinite-or-has-a-real-part
+                                      the-second-term-is-finite]
+                                  @with-witness-first-part |
+                                    unpack first_part: Real from the-first-term-has-a-real-part-exists {
+                                      @the-first-term-has-the-first-part |
+                                        hasRealPart(first_term, first_part)
+                                        [by hypothesis with-witness-first-part]
+                                      @with-witness-second-part |
+                                        unpack second_part: Real from the-second-term-has-a-real-part-exists {
+                                          @the-second-term-has-the-second-part |
+                                            hasRealPart(second_term, second_part)
+                                            [by hypothesis with-witness-second-part]
+                                          @the-sum-has-the-sum-of-the-parts |
+                                            hasRealPart(add(first_term, second_term),
+                                              real.add(first_part, second_part))
+                                            [using specialize aSumOfRealPartsIsARealPartOfTheSum(
+                                              first_term, second_term, first_part, second_part)
+                                              the-first-term-has-the-first-part
+                                              the-second-term-has-the-second-part]
+                                          @the-sum-comparison |
+                                            exceeds(add(first_term, second_term), threshold) iff
+                                            lessThan(threshold, real.add(first_part, second_part))
+                                            [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                              add(first_term, second_term),
+                                              real.add(first_part, second_part), threshold)
+                                              the-sum-has-the-sum-of-the-parts]
+                                          @the-threshold-is-below-the-sum-of-the-parts |
+                                            lessThan(threshold, real.add(first_part, second_part))
+                                            [using tautology the-sum-comparison
+                                              the-sum-exceeds-the-threshold]
+                                          @the-low-end-is-below-the-first-part |
+                                            lessThan(real.sub(threshold, second_part), first_part)
+                                            [using specialize aThresholdBelowASumLeavesATermAboveTheDifference(
+                                              threshold, first_part, second_part)
+                                              the-threshold-is-below-the-sum-of-the-parts]
+                                          @generalize-middle-split |
+                                            fix middle_split: Real {
+                                              @given-the-split-is-above-the-low-end |
+                                                assume lessThan(real.sub(threshold, second_part),
+                                                    middle_split) {
+                                                  @the-split-is-above-the-low-end |
+                                                    lessThan(real.sub(threshold, second_part), middle_split)
+                                                    [by hypothesis given-the-split-is-above-the-low-end]
+                                                  @given-the-split-is-below-the-first-part |
+                                                    assume lessThan(middle_split, first_part) {
+                                                      @the-split-is-below-the-first-part |
+                                                        lessThan(middle_split, first_part)
+                                                        [by hypothesis given-the-split-is-below-the-first-part]
+                                                      @the-first-comparison |
+                                                        exceeds(first_term, middle_split) iff
+                                                        lessThan(middle_split, first_part)
+                                                        [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                                          first_term, first_part, middle_split)
+                                                          the-first-term-has-the-first-part]
+                                                      @the-first-term-exceeds-the-split |
+                                                        exceeds(first_term, middle_split)
+                                                        [using tautology the-first-comparison
+                                                          the-split-is-below-the-first-part]
+                                                      @the-difference-is-below-the-second-part |
+                                                        lessThan(real.sub(threshold, middle_split), second_part)
+                                                        [using specialize aSplitAboveTheDifferenceLeavesTheOtherDifferenceBelowTheTerm(
+                                                          threshold, second_part, middle_split)
+                                                          the-split-is-above-the-low-end]
+                                                      @the-second-comparison |
+                                                        exceeds(second_term, real.sub(threshold, middle_split)) iff
+                                                        lessThan(real.sub(threshold, middle_split), second_part)
+                                                        [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                                          second_term, second_part, real.sub(threshold, middle_split))
+                                                          the-second-term-has-the-second-part]
+                                                      @the-second-term-exceeds-the-difference |
+                                                        exceeds(second_term, real.sub(threshold, middle_split))
+                                                        [using tautology the-second-comparison
+                                                          the-difference-is-below-the-second-part]
+                                                      @conclusion-both-terms-exceed |
+                                                        exceeds(first_term, middle_split) and
+                                                        exceeds(second_term, real.sub(threshold, middle_split))
+                                                        [by both the-first-term-exceeds-the-split
+                                                          the-second-term-exceeds-the-difference]
+                                                    }
+                                                  @the-split-is-below-the-first-part-implies-both-terms-exceed |
+                                                    lessThan(middle_split, first_part) ->
+                                                    (exceeds(first_term, middle_split) and
+                                                     exceeds(second_term, real.sub(threshold, middle_split)))
+                                                    [by discharge given-the-split-is-below-the-first-part]
+                                                }
+                                              @the-split-is-above-the-low-end-implies-the-split-is-below-the-first-part-implies-both-terms-exceed |
+                                                lessThan(real.sub(threshold, second_part), middle_split) ->
+                                                lessThan(middle_split, first_part) ->
+                                                (exceeds(first_term, middle_split) and
+                                                 exceeds(second_term, real.sub(threshold, middle_split)))
+                                                [by discharge given-the-split-is-above-the-low-end]
+                                            }
+                                          @discharge-middle-split |
+                                            forall middle_split: Real;
+                                              lessThan(real.sub(threshold, second_part), middle_split) ->
+                                              lessThan(middle_split, first_part) ->
+                                              (exceeds(first_term, middle_split) and
+                                               exceeds(second_term, real.sub(threshold, middle_split)))
+                                            [by generalize generalize-middle-split]
+                                          @the-interval-is-ordered-with-its-splits |
+                                            lessThan(real.sub(threshold, second_part), first_part) and
+                                            (forall middle_split: Real;
+                                               lessThan(real.sub(threshold, second_part), middle_split) ->
+                                               lessThan(middle_split, first_part) ->
+                                               (exceeds(first_term, middle_split) and
+                                                exceeds(second_term, real.sub(threshold, middle_split))))
+                                            [by both the-low-end-is-below-the-first-part
+                                              discharge-middle-split]
+                                          @the-high-end-exists |
+                                            exists high: Real;
+                                              lessThan(real.sub(threshold, second_part), high) and
+                                              (forall split: Real;
+                                                 lessThan(real.sub(threshold, second_part), split) ->
+                                                 lessThan(split, high) ->
+                                                 (exceeds(first_term, split) and
+                                                  exceeds(second_term, real.sub(threshold, split))))
+                                            [by witness(first_part)
+                                              the-interval-is-ordered-with-its-splits]
+                                          @conclusion-the-interval-from-the-real-parts |
+                                            exists low: Real; exists high: Real;
+                                              lessThan(low, high) and
+                                              (forall split: Real;
+                                                 lessThan(low, split) ->
+                                                 lessThan(split, high) ->
+                                                 (exceeds(first_term, split) and
+                                                  exceeds(second_term, real.sub(threshold, split))))
+                                            [by witness(real.sub(threshold, second_part))
+                                              the-high-end-exists]
+                                        }
+                                      @conclusion-the-interval-from-the-second-part |
+                                        exists low: Real; exists high: Real;
+                                          lessThan(low, high) and
+                                          (forall split: Real;
+                                             lessThan(low, split) ->
+                                             lessThan(split, high) ->
+                                             (exceeds(first_term, split) and
+                                              exceeds(second_term, real.sub(threshold, split))))
+                                        [by unpacked with-witness-second-part]
+                                    }
+                                  @conclusion-the-interval-from-the-first-part |
+                                    exists low: Real; exists high: Real;
+                                      lessThan(low, high) and
+                                      (forall split: Real;
+                                         lessThan(low, split) ->
+                                         lessThan(split, high) ->
+                                         (exceeds(first_term, split) and
+                                          exceeds(second_term, real.sub(threshold, split))))
+                                    [by unpacked with-witness-first-part]
+                                }
+                            }
+                        }
+                    }
+                }
+              @the-sum-exceeds-the-threshold-implies-an-interval-of-splits-exists |
+                exceeds(add(first_term, second_term), threshold) ->
+                exists low: Real; exists high: Real;
+                  lessThan(low, high) and
+                  (forall split: Real;
+                     lessThan(low, split) ->
+                     lessThan(split, high) ->
+                     (exceeds(first_term, split) and
+                      exceeds(second_term, real.sub(threshold, split))))
+                [by discharge given-the-sum-exceeds-the-threshold]
+            }
+          @discharge-threshold |
+            forall threshold: Real;
+              exceeds(add(first_term, second_term), threshold) ->
+              exists low: Real; exists high: Real;
+                lessThan(low, high) and
+                (forall split: Real;
+                   lessThan(low, split) ->
+                   lessThan(split, high) ->
+                   (exceeds(first_term, split) and
+                    exceeds(second_term, real.sub(threshold, split))))
+            [by generalize generalize-threshold]
+        }
+      @discharge-second-term |
+        forall second_term: ExtendedNonnegativeReal; forall threshold: Real;
+          exceeds(add(first_term, second_term), threshold) ->
+          exists low: Real; exists high: Real;
+            lessThan(low, high) and
+            (forall split: Real;
+               lessThan(low, split) ->
+               lessThan(split, high) ->
+               (exceeds(first_term, split) and exceeds(second_term, real.sub(threshold, split))))
+        [by generalize generalize-second-term]
+    }
+  @conclusion |
+    forall first_term: ExtendedNonnegativeReal; forall second_term: ExtendedNonnegativeReal;
+    forall threshold: Real;
+      exceeds(add(first_term, second_term), threshold) ->
+      exists low: Real; exists high: Real;
+        lessThan(low, high) and
+        (forall split: Real;
+           lessThan(low, split) ->
+           lessThan(split, high) ->
+           (exceeds(first_term, split) and exceeds(second_term, real.sub(threshold, split))))
+    [by generalize generalize-first-term]
+qed
+
+// A map is measurable when, for every threshold, the points above it are those of some member of a
+// countable family of measurable sets.
+//
+// Strategy: the level set is that countable union, which is measurable.
+lemma aMapIsMeasurableWhenEachLevelSetIsACountableUnionOfMeasurableSets:
+  forall h: ExtendedMap;
+    (forall threshold: Real; exists pieces: SetSeq;
+       (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+       (forall x: Element;
+          exceeds(valueAt(h, x), threshold) iff (exists n: Nat; member(x, setAt(pieces, n))))) ->
+    isMeasurableFunction(h)
+proof
+  @generalize-h |
+    fix h: ExtendedMap {
+      @given-every-level-has-pieces |
+        assume forall threshold: Real; exists pieces: SetSeq;
+            (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+            (forall x: Element;
+               exceeds(valueAt(h, x), threshold) iff (exists n: Nat; member(x, setAt(pieces, n)))) {
+          @every-level-has-pieces |
+            forall threshold: Real; exists pieces: SetSeq;
+              (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+              (forall x: Element;
+                 exceeds(valueAt(h, x), threshold) iff (exists n: Nat; member(x, setAt(pieces, n))))
+            [by hypothesis given-every-level-has-pieces]
+          @measurable-means |
+            isMeasurableFunction(h) iff (forall level: Real; isMeasurable(levelSet(h, level)))
+            [using specialize definition(isMeasurableFunction)(h)]
+          @generalize-threshold |
+            fix threshold: Real {
+              @a-sequence-of-pieces-exists |
+                exists pieces: SetSeq;
+                  (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+                  (forall x: Element;
+                     exceeds(valueAt(h, x), threshold) iff
+                     (exists n: Nat; member(x, setAt(pieces, n))))
+                [using specialize every-level-has-pieces(threshold)]
+              @with-witness-chosen-pieces |
+                unpack chosen_pieces: SetSeq from a-sequence-of-pieces-exists {
+                  @the-pieces |
+                    (forall n: Nat; isMeasurable(setAt(chosen_pieces, n))) and
+                    (forall x: Element;
+                       exceeds(valueAt(h, x), threshold) iff
+                       (exists n: Nat; member(x, setAt(chosen_pieces, n))))
+                    [by hypothesis with-witness-chosen-pieces]
+                  @every-piece-is-measurable |
+                    forall n: Nat; isMeasurable(setAt(chosen_pieces, n))
+                    [by and_lhs the-pieces]
+                  @the-pieces-cover-the-points-above |
+                    forall x: Element;
+                      exceeds(valueAt(h, x), threshold) iff
+                      (exists n: Nat; member(x, setAt(chosen_pieces, n)))
+                    [by and_rhs the-pieces]
+                  @the-union-is-measurable |
+                    isMeasurable(unionOfSeq(chosen_pieces))
+                    [using specialize aCountableUnionOfMeasurableSetsIsMeasurable(chosen_pieces)
+                      every-piece-is-measurable]
+                  @generalize-x |
+                    fix x: Element {
+                      @x-is-in-the-level-set-exactly-when-above |
+                        member(x, levelSet(h, threshold)) iff exceeds(valueAt(h, x), threshold)
+                        [using specialize definition(levelSet)(h, threshold, x)]
+                      @above-exactly-when-in-some-piece |
+                        exceeds(valueAt(h, x), threshold) iff
+                        (exists n: Nat; member(x, setAt(chosen_pieces, n)))
+                        [using specialize the-pieces-cover-the-points-above(x)]
+                      @x-is-in-the-union-exactly-when-in-some-piece |
+                        member(x, unionOfSeq(chosen_pieces)) iff
+                        (exists n: Nat; member(x, setAt(chosen_pieces, n)))
+                        [using specialize unionOfSeqMember(chosen_pieces, x)]
+                      @conclusion-x-is-in-the-level-set-exactly-when-in-the-union |
+                        member(x, levelSet(h, threshold)) iff member(x, unionOfSeq(chosen_pieces))
+                        [using tautology x-is-in-the-level-set-exactly-when-above
+                          above-exactly-when-in-some-piece
+                          x-is-in-the-union-exactly-when-in-some-piece]
+                    }
+                  @discharge-x |
+                    forall x: Element;
+                      member(x, levelSet(h, threshold)) iff member(x, unionOfSeq(chosen_pieces))
+                    [by generalize generalize-x]
+                  @the-level-set-is-the-union |
+                    levelSet(h, threshold) = unionOfSeq(chosen_pieces)
+                    [using specialize sameMembersMeansEqual(levelSet(h, threshold),
+                      unionOfSeq(chosen_pieces)) discharge-x]
+                  @conclusion-the-level-set-is-measurable-from-the-pieces |
+                    isMeasurable(levelSet(h, threshold))
+                    [by rewrite the-level-set-is-the-union the-union-is-measurable]
+                }
+              @conclusion-the-level-set-is-measurable |
+                isMeasurable(levelSet(h, threshold))
+                [by unpacked with-witness-chosen-pieces]
+            }
+          @discharge-threshold |
+            forall threshold: Real; isMeasurable(levelSet(h, threshold))
+            [by generalize generalize-threshold]
+          @conclusion-h-is-measurable |
+            isMeasurableFunction(h)
+            [using tautology measurable-means discharge-threshold]
+        }
+      @every-level-has-pieces-implies-h-is-measurable |
+        (forall threshold: Real; exists pieces: SetSeq;
+           (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+           (forall x: Element;
+              exceeds(valueAt(h, x), threshold) iff
+              (exists n: Nat; member(x, setAt(pieces, n))))) ->
+        isMeasurableFunction(h)
+        [by discharge given-every-level-has-pieces]
+    }
+  @conclusion |
+    forall h: ExtendedMap;
+      (forall threshold: Real; exists pieces: SetSeq;
+         (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+         (forall x: Element;
+            exceeds(valueAt(h, x), threshold) iff (exists n: Nat; member(x, setAt(pieces, n))))) ->
+      isMeasurableFunction(h)
+    [by generalize generalize-h]
+qed
+
+// The sum of two measurable maps is measurable.
+//
+// Strategy: the level set of the sum at a threshold is the union over a dense sequence `r` of the
+// intersections of the level set of the first map at `r_n` with that of the second at the
+// difference of the threshold and `r_n`; each of these is measurable, and the countable union of
+// them is measurable.
+theorem theSumOfMeasurableMapsIsMeasurable:
+  forall f: ExtendedMap; forall g: ExtendedMap;
+    isMeasurableFunction(f) -> isMeasurableFunction(g) -> isMeasurableFunction(sumMap(f, g))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-g |
+        fix g: ExtendedMap {
+          @given-f-is-measurable |
+            assume isMeasurableFunction(f) {
+              @f-is-measurable |
+                isMeasurableFunction(f)
+                [by hypothesis given-f-is-measurable]
+              @given-g-is-measurable |
+                assume isMeasurableFunction(g) {
+                  @g-is-measurable |
+                    isMeasurableFunction(g)
+                    [by hypothesis given-g-is-measurable]
+                  @the-sum-has-the-values |
+                    forall x: Element; valueAt(sumMap(f, g), x) = add(valueAt(f, x), valueAt(g, x))
+                    [using specialize definition(sumMap)(f, g)]
+                  @f-is-measurable-means |
+                    isMeasurableFunction(f) iff
+                    (forall level: Real; isMeasurable(levelSet(f, level)))
+                    [using specialize definition(isMeasurableFunction)(f)]
+                  @every-level-set-of-f-is-measurable |
+                    forall level: Real; isMeasurable(levelSet(f, level))
+                    [using tautology f-is-measurable-means f-is-measurable]
+                  @g-is-measurable-means |
+                    isMeasurableFunction(g) iff
+                    (forall level: Real; isMeasurable(levelSet(g, level)))
+                    [using specialize definition(isMeasurableFunction)(g)]
+                  @every-level-set-of-g-is-measurable |
+                    forall level: Real; isMeasurable(levelSet(g, level))
+                    [using tautology g-is-measurable-means g-is-measurable]
+                  @a-dense-sequence-exists |
+                    exists dense_sequence: RealSeq;
+                      (forall i: Nat; isRational(at(dense_sequence, i))) and
+                      (forall low, high: Real;
+                         lessThan(low, high) ->
+                         (exists n: Nat;
+                            lessThan(low, at(dense_sequence, n)) and
+                            lessThan(at(dense_sequence, n), high)))
+                    [by cite aRationalOfASequenceLiesBetweenAnyTwoReals]
+                  @with-witness-chosen-sequence |
+                    unpack chosen_sequence: RealSeq from a-dense-sequence-exists {
+                      @the-sequence |
+                        (forall i: Nat; isRational(at(chosen_sequence, i))) and
+                        (forall low, high: Real;
+                           lessThan(low, high) ->
+                           (exists n: Nat;
+                              lessThan(low, at(chosen_sequence, n)) and
+                              lessThan(at(chosen_sequence, n), high)))
+                        [by hypothesis with-witness-chosen-sequence]
+                      @the-sequence-is-dense |
+                        forall low, high: Real;
+                          lessThan(low, high) ->
+                          (exists n: Nat;
+                             lessThan(low, at(chosen_sequence, n)) and
+                             lessThan(at(chosen_sequence, n), high))
+                        [by and_rhs the-sequence]
+                      @generalize-threshold |
+                        fix threshold: Real {
+                          @a-sequence-of-pieces-exists |
+                            exists pieces: SetSeq; forall n: Nat;
+                              setAt(pieces, n) =
+                                intersection(levelSet(f, at(chosen_sequence, n)),
+                                  levelSet(g, real.sub(threshold, at(chosen_sequence, n))))
+                            [using instantiation sequence.aSetSeqWithPrescribedEntriesExists(
+                              (fun n: Nat =>
+                                 intersection(levelSet(f, at(chosen_sequence, n)),
+                                   levelSet(g, real.sub(threshold, at(chosen_sequence, n))))))]
+                          @with-witness-chosen-pieces |
+                            unpack chosen_pieces: SetSeq from a-sequence-of-pieces-exists {
+                              @the-entries |
+                                forall n: Nat;
+                                  setAt(chosen_pieces, n) =
+                                    intersection(levelSet(f, at(chosen_sequence, n)),
+                                      levelSet(g, real.sub(threshold, at(chosen_sequence, n))))
+                                [by hypothesis with-witness-chosen-pieces]
+                              @generalize-entry-index |
+                                fix entry_index: Nat {
+                                  @the-entry |
+                                    setAt(chosen_pieces, entry_index) =
+                                      intersection(levelSet(f, at(chosen_sequence, entry_index)),
+                                        levelSet(g,
+                                          real.sub(threshold, at(chosen_sequence, entry_index))))
+                                    [using specialize the-entries(entry_index)]
+                                  @the-first-level-set-is-measurable |
+                                    isMeasurable(levelSet(f, at(chosen_sequence, entry_index)))
+                                    [using specialize every-level-set-of-f-is-measurable(
+                                      at(chosen_sequence, entry_index))]
+                                  @the-second-level-set-is-measurable |
+                                    isMeasurable(
+                                      levelSet(g,
+                                        real.sub(threshold, at(chosen_sequence, entry_index))))
+                                    [using specialize every-level-set-of-g-is-measurable(
+                                      real.sub(threshold, at(chosen_sequence, entry_index)))]
+                                  @the-intersection-is-measurable |
+                                    isMeasurable(
+                                      intersection(levelSet(f, at(chosen_sequence, entry_index)),
+                                        levelSet(g,
+                                          real.sub(threshold, at(chosen_sequence, entry_index)))))
+                                    [using specialize anIntersectionOfTwoMeasurableSetsIsMeasurable(
+                                      levelSet(f, at(chosen_sequence, entry_index)),
+                                      levelSet(g,
+                                        real.sub(threshold, at(chosen_sequence, entry_index))))
+                                      the-first-level-set-is-measurable
+                                      the-second-level-set-is-measurable]
+                                  @conclusion-the-piece-is-measurable |
+                                    isMeasurable(setAt(chosen_pieces, entry_index))
+                                    [by rewrite the-entry the-intersection-is-measurable]
+                                }
+                              @discharge-entry-index |
+                                forall n: Nat; isMeasurable(setAt(chosen_pieces, n))
+                                [by generalize generalize-entry-index]
+                              @generalize-x |
+                                fix x: Element {
+                                  @the-sum-at-x |
+                                    valueAt(sumMap(f, g), x) = add(valueAt(f, x), valueAt(g, x))
+                                    [using specialize the-sum-has-the-values(x)]
+                                  @generalize-index |
+                                    fix index: Nat {
+                                      @the-entry-at-the-index |
+                                        setAt(chosen_pieces, index) =
+                                          intersection(levelSet(f, at(chosen_sequence, index)),
+                                            levelSet(g,
+                                              real.sub(threshold, at(chosen_sequence, index))))
+                                        [using specialize the-entries(index)]
+                                      @x-is-in-the-intersection |
+                                        member(x,
+                                          intersection(levelSet(f, at(chosen_sequence, index)),
+                                            levelSet(g,
+                                              real.sub(threshold, at(chosen_sequence, index))))) iff
+                                        (member(x, levelSet(f, at(chosen_sequence, index))) and
+                                         member(x,
+                                           levelSet(g,
+                                             real.sub(threshold, at(chosen_sequence, index)))))
+                                        [using specialize intersectionMember(
+                                          levelSet(f, at(chosen_sequence, index)),
+                                          levelSet(g,
+                                            real.sub(threshold, at(chosen_sequence, index))), x)]
+                                      @x-is-in-the-first-level-set |
+                                        member(x, levelSet(f, at(chosen_sequence, index))) iff
+                                        exceeds(valueAt(f, x), at(chosen_sequence, index))
+                                        [using specialize definition(levelSet)(f,
+                                          at(chosen_sequence, index), x)]
+                                      @x-is-in-the-second-level-set |
+                                        member(x,
+                                          levelSet(g,
+                                            real.sub(threshold, at(chosen_sequence, index)))) iff
+                                        exceeds(valueAt(g, x),
+                                          real.sub(threshold, at(chosen_sequence, index)))
+                                        [using specialize definition(levelSet)(g,
+                                          real.sub(threshold, at(chosen_sequence, index)), x)]
+                                      @x-is-in-the-entry-means |
+                                        member(x,
+                                          intersection(levelSet(f, at(chosen_sequence, index)),
+                                            levelSet(g,
+                                              real.sub(threshold, at(chosen_sequence, index))))) iff
+                                        (exceeds(valueAt(f, x), at(chosen_sequence, index)) and
+                                         exceeds(valueAt(g, x),
+                                           real.sub(threshold, at(chosen_sequence, index))))
+                                        [using tautology x-is-in-the-intersection
+                                          x-is-in-the-first-level-set x-is-in-the-second-level-set]
+                                      @conclusion-x-is-in-the-piece-exactly-when-both-exceed |
+                                        member(x, setAt(chosen_pieces, index)) iff
+                                        (exceeds(valueAt(f, x), at(chosen_sequence, index)) and
+                                         exceeds(valueAt(g, x),
+                                           real.sub(threshold, at(chosen_sequence, index))))
+                                        [by rewrite the-entry-at-the-index x-is-in-the-entry-means]
+                                    }
+                                  @discharge-index |
+                                    forall n: Nat;
+                                      member(x, setAt(chosen_pieces, n)) iff
+                                      (exceeds(valueAt(f, x), at(chosen_sequence, n)) and
+                                       exceeds(valueAt(g, x),
+                                         real.sub(threshold, at(chosen_sequence, n))))
+                                    [by generalize generalize-index]
+                                  @given-the-sum-exceeds-the-threshold |
+                                    assume exceeds(valueAt(sumMap(f, g), x), threshold) {
+                                      @the-sum-exceeds-the-threshold |
+                                        exceeds(valueAt(sumMap(f, g), x), threshold)
+                                        [by hypothesis given-the-sum-exceeds-the-threshold]
+                                      @the-values-add-above-the-threshold |
+                                        exceeds(add(valueAt(f, x), valueAt(g, x)), threshold)
+                                        [by rewrite the-sum-at-x the-sum-exceeds-the-threshold]
+                                      @an-interval-of-splits-exists |
+                                        exists low: Real; exists high: Real;
+                                          lessThan(low, high) and
+                                          (forall split: Real;
+                                             lessThan(low, split) ->
+                                             lessThan(split, high) ->
+                                             (exceeds(valueAt(f, x), split) and
+                                              exceeds(valueAt(g, x), real.sub(threshold, split))))
+                                        [using specialize aSumExceedingARealHasAnIntervalOfSplits(
+                                          valueAt(f, x), valueAt(g, x), threshold)
+                                          the-values-add-above-the-threshold]
+                                      @with-witness-low-end |
+                                        unpack low_end: Real from an-interval-of-splits-exists {
+                                          @a-high-end-exists |
+                                            exists high: Real;
+                                              lessThan(low_end, high) and
+                                              (forall split: Real;
+                                                 lessThan(low_end, split) ->
+                                                 lessThan(split, high) ->
+                                                 (exceeds(valueAt(f, x), split) and
+                                                  exceeds(valueAt(g, x), real.sub(threshold, split))))
+                                            [by hypothesis with-witness-low-end]
+                                          @with-witness-high-end |
+                                            unpack high_end: Real from a-high-end-exists {
+                                              @the-interval |
+                                                lessThan(low_end, high_end) and
+                                                (forall split: Real;
+                                                   lessThan(low_end, split) ->
+                                                   lessThan(split, high_end) ->
+                                                   (exceeds(valueAt(f, x), split) and
+                                                    exceeds(valueAt(g, x), real.sub(threshold, split))))
+                                                [by hypothesis with-witness-high-end]
+                                              @the-ends-are-ordered |
+                                                lessThan(low_end, high_end)
+                                                [by and_lhs the-interval]
+                                              @every-split-in-the-interval-works |
+                                                forall split: Real;
+                                                  lessThan(low_end, split) ->
+                                                  lessThan(split, high_end) ->
+                                                  (exceeds(valueAt(f, x), split) and
+                                                   exceeds(valueAt(g, x), real.sub(threshold, split)))
+                                                [by and_rhs the-interval]
+                                              @an-entry-lies-inside-exists |
+                                                exists n: Nat;
+                                                  lessThan(low_end, at(chosen_sequence, n)) and
+                                                  lessThan(at(chosen_sequence, n), high_end)
+                                                [using specialize the-sequence-is-dense(low_end, high_end)
+                                                  the-ends-are-ordered]
+                                              @with-witness-inside-index |
+                                                unpack inside_index: Nat from an-entry-lies-inside-exists {
+                                                  @the-entry-lies-inside |
+                                                    lessThan(low_end, at(chosen_sequence, inside_index)) and
+                                                    lessThan(at(chosen_sequence, inside_index), high_end)
+                                                    [by hypothesis with-witness-inside-index]
+                                                  @the-entry-is-above-the-low-end |
+                                                    lessThan(low_end, at(chosen_sequence, inside_index))
+                                                    [by and_lhs the-entry-lies-inside]
+                                                  @the-entry-is-below-the-high-end |
+                                                    lessThan(at(chosen_sequence, inside_index), high_end)
+                                                    [by and_rhs the-entry-lies-inside]
+                                                  @both-values-exceed-at-the-entry |
+                                                    exceeds(valueAt(f, x),
+                                                      at(chosen_sequence, inside_index)) and
+                                                    exceeds(valueAt(g, x),
+                                                      real.sub(threshold, at(chosen_sequence, inside_index)))
+                                                    [using specialize every-split-in-the-interval-works(
+                                                      at(chosen_sequence, inside_index))
+                                                      the-entry-is-above-the-low-end
+                                                      the-entry-is-below-the-high-end]
+                                                  @x-is-in-the-piece-means |
+                                                    member(x, setAt(chosen_pieces, inside_index)) iff
+                                                    (exceeds(valueAt(f, x),
+                                                       at(chosen_sequence, inside_index)) and
+                                                     exceeds(valueAt(g, x),
+                                                       real.sub(threshold, at(chosen_sequence, inside_index))))
+                                                    [using specialize discharge-index(inside_index)]
+                                                  @x-is-in-the-piece |
+                                                    member(x, setAt(chosen_pieces, inside_index))
+                                                    [using tautology x-is-in-the-piece-means
+                                                      both-values-exceed-at-the-entry]
+                                                  @conclusion-x-is-in-some-piece-from-the-inside-index |
+                                                    exists n: Nat; member(x, setAt(chosen_pieces, n))
+                                                    [by witness(inside_index) x-is-in-the-piece]
+                                                }
+                                              @conclusion-x-is-in-some-piece-from-the-high-end |
+                                                exists n: Nat; member(x, setAt(chosen_pieces, n))
+                                                [by unpacked with-witness-inside-index]
+                                            }
+                                          @conclusion-x-is-in-some-piece-from-the-low-end |
+                                            exists n: Nat; member(x, setAt(chosen_pieces, n))
+                                            [by unpacked with-witness-high-end]
+                                        }
+                                      @conclusion-x-is-in-some-piece |
+                                        exists n: Nat; member(x, setAt(chosen_pieces, n))
+                                        [by unpacked with-witness-low-end]
+                                    }
+                                  @the-sum-exceeds-the-threshold-implies-a-piece-containing-x-exists |
+                                    exceeds(valueAt(sumMap(f, g), x), threshold) ->
+                                    (exists n: Nat; member(x, setAt(chosen_pieces, n)))
+                                    [by discharge given-the-sum-exceeds-the-threshold]
+                                  @given-a-piece-containing-x-exists |
+                                    assume exists n: Nat; member(x, setAt(chosen_pieces, n)) {
+                                      @a-piece-containing-x-exists |
+                                        exists n: Nat; member(x, setAt(chosen_pieces, n))
+                                        [by hypothesis given-a-piece-containing-x-exists]
+                                      @with-witness-piece-index |
+                                        unpack piece_index: Nat from a-piece-containing-x-exists {
+                                          @x-is-in-the-chosen-piece |
+                                            member(x, setAt(chosen_pieces, piece_index))
+                                            [by hypothesis with-witness-piece-index]
+                                          @x-is-in-the-chosen-piece-means |
+                                            member(x, setAt(chosen_pieces, piece_index)) iff
+                                            (exceeds(valueAt(f, x),
+                                               at(chosen_sequence, piece_index)) and
+                                             exceeds(valueAt(g, x),
+                                               real.sub(threshold, at(chosen_sequence, piece_index))))
+                                            [using specialize discharge-index(piece_index)]
+                                          @both-values-exceed |
+                                            exceeds(valueAt(f, x), at(chosen_sequence, piece_index)) and
+                                            exceeds(valueAt(g, x),
+                                              real.sub(threshold, at(chosen_sequence, piece_index)))
+                                            [using tautology x-is-in-the-chosen-piece-means
+                                              x-is-in-the-chosen-piece]
+                                          @the-first-value-exceeds |
+                                            exceeds(valueAt(f, x), at(chosen_sequence, piece_index))
+                                            [by and_lhs both-values-exceed]
+                                          @the-second-value-exceeds |
+                                            exceeds(valueAt(g, x),
+                                              real.sub(threshold, at(chosen_sequence, piece_index)))
+                                            [by and_rhs both-values-exceed]
+                                          @the-values-add-above-the-threshold |
+                                            exceeds(add(valueAt(f, x), valueAt(g, x)), threshold)
+                                            [using specialize aSumExceedsARealWhenItsTermsExceedASplitOfIt(
+                                              valueAt(f, x), valueAt(g, x), threshold,
+                                              at(chosen_sequence, piece_index)) the-first-value-exceeds
+                                              the-second-value-exceeds]
+                                          @conclusion-the-sum-exceeds-the-threshold-from-the-piece |
+                                            exceeds(valueAt(sumMap(f, g), x), threshold)
+                                            [by rewrite the-sum-at-x the-values-add-above-the-threshold]
+                                        }
+                                      @conclusion-the-sum-exceeds-the-threshold |
+                                        exceeds(valueAt(sumMap(f, g), x), threshold)
+                                        [by unpacked with-witness-piece-index]
+                                    }
+                                  @a-piece-containing-x-exists-implies-the-sum-exceeds-the-threshold |
+                                    (exists n: Nat; member(x, setAt(chosen_pieces, n))) ->
+                                    exceeds(valueAt(sumMap(f, g), x), threshold)
+                                    [by discharge given-a-piece-containing-x-exists]
+                                  @conclusion-the-sum-exceeds-the-threshold-exactly-when-a-piece-containing-x-exists |
+                                    exceeds(valueAt(sumMap(f, g), x), threshold) iff
+                                    (exists n: Nat; member(x, setAt(chosen_pieces, n)))
+                                    [by make_equivalence
+                                      the-sum-exceeds-the-threshold-implies-a-piece-containing-x-exists
+                                      a-piece-containing-x-exists-implies-the-sum-exceeds-the-threshold]
+                                }
+                              @discharge-x |
+                                forall x: Element;
+                                  exceeds(valueAt(sumMap(f, g), x), threshold) iff
+                                  (exists n: Nat; member(x, setAt(chosen_pieces, n)))
+                                [by generalize generalize-x]
+                              @the-pieces-are-measurable-and-cover |
+                                (forall n: Nat; isMeasurable(setAt(chosen_pieces, n))) and
+                                (forall x: Element;
+                                   exceeds(valueAt(sumMap(f, g), x), threshold) iff
+                                   (exists n: Nat; member(x, setAt(chosen_pieces, n))))
+                                [by both discharge-entry-index discharge-x]
+                              @conclusion-the-pieces-exist-for-the-threshold |
+                                exists pieces: SetSeq;
+                                  (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+                                  (forall x: Element;
+                                     exceeds(valueAt(sumMap(f, g), x), threshold) iff
+                                     (exists n: Nat; member(x, setAt(pieces, n))))
+                                [by witness(chosen_pieces) the-pieces-are-measurable-and-cover]
+                            }
+                          @conclusion-the-pieces-exist |
+                            exists pieces: SetSeq;
+                              (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+                              (forall x: Element;
+                                 exceeds(valueAt(sumMap(f, g), x), threshold) iff
+                                 (exists n: Nat; member(x, setAt(pieces, n))))
+                            [by unpacked with-witness-chosen-pieces]
+                        }
+                      @discharge-threshold |
+                        forall threshold: Real; exists pieces: SetSeq;
+                          (forall n: Nat; isMeasurable(setAt(pieces, n))) and
+                          (forall x: Element;
+                             exceeds(valueAt(sumMap(f, g), x), threshold) iff
+                             (exists n: Nat; member(x, setAt(pieces, n))))
+                        [by generalize generalize-threshold]
+                      @conclusion-the-sum-is-measurable-from-the-sequence |
+                        isMeasurableFunction(sumMap(f, g))
+                        [using specialize aMapIsMeasurableWhenEachLevelSetIsACountableUnionOfMeasurableSets(
+                          sumMap(f, g)) discharge-threshold]
+                    }
+                  @conclusion-the-sum-is-measurable |
+                    isMeasurableFunction(sumMap(f, g))
+                    [by unpacked with-witness-chosen-sequence]
+                }
+              @g-is-measurable-implies-the-sum-is-measurable |
+                isMeasurableFunction(g) -> isMeasurableFunction(sumMap(f, g))
+                [by discharge given-g-is-measurable]
+            }
+          @f-is-measurable-implies-g-is-measurable-implies-the-sum-is-measurable |
+            isMeasurableFunction(f) -> isMeasurableFunction(g) -> isMeasurableFunction(sumMap(f, g))
+            [by discharge given-f-is-measurable]
+        }
+      @discharge-g |
+        forall g: ExtendedMap;
+          isMeasurableFunction(f) -> isMeasurableFunction(g) -> isMeasurableFunction(sumMap(f, g))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall g: ExtendedMap;
+      isMeasurableFunction(f) -> isMeasurableFunction(g) -> isMeasurableFunction(sumMap(f, g))
+    [by generalize generalize-f]
+qed
