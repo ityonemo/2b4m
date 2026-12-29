@@ -1,0 +1,1020 @@
+// std/field/extension/simple/powers.b4m — the POWERS of an element and the combinations of them.
+//
+// The listing of the powers 1, a, a^2, ..., a^(k-1) of an element a of B exists for every k,
+// as a listing of the degree theory (`std/field/extension/degree.b4m`, whose pair of fields is
+// that of the polynomial map). The polynomial of A[x] with prescribed first coefficients is built
+// term by term from monomials, with the coefficients read off it. The combination of the first k
+// powers of a with coefficients c is the partial evaluation at a, to k terms, of the image of
+// any polynomial of A[x] whose first k coefficients are c.
+
+theory map <<< "std/field/polynomial/map.b4m"
+theory degree <<< "std/field/extension/degree.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort A = map.A
+sort B = map.B
+sort APoly = map.APoly
+sort Nat = map.Nat
+sort ScalarSeq = degree.ScalarSeq
+sort VectorSeq = degree.VectorSeq
+
+const ZERO_A = map.ZERO_A
+const ZERO_B = map.ZERO_B
+const ZERO_A_POLY = map.ZERO_A_POLY
+const ZERO_NAT = map.ZERO_NAT
+
+oper phi = map.phi
+oper addA = map.addA
+oper addB = map.addB
+oper mulB = map.mulB
+oper powerB = map.powerB
+oper succNat = map.succNat
+oper prevNat = peano.prev
+oper coeffAPoly = map.coeffAPoly
+oper coeffBPoly = map.coeffBPoly
+oper addAPoly = map.addAPoly
+oper monomialAPoly = map.monomialAPoly
+oper mapPoly = map.mapPoly
+oper evalUpToBPoly = map.evalUpToBPoly
+oper atScalarSeq = degree.atScalarSeq
+oper atVectorSeq = degree.atVectorSeq
+oper scale = degree.scale
+oper combination = degree.combination
+
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+
+fact inductionNat = map.inductionNat
+fact zeroAPolyCoeff = map.zeroAPolyCoeff
+fact addAZeroLeft = map.addAZeroLeft
+fact addAIsCommutative = map.addAIsCommutative
+fact mapPolyCoeff = map.mapPolyCoeff
+fact evalBZero = map.evalBZero
+fact evalBSucc = map.evalBSucc
+fact vectorSeqSingleton = degree.vectorSeqSingleton
+fact vectorSeqConcat = degree.vectorSeqConcat
+fact combinationOfNothingIsZero = degree.combinationOfNothingIsZero
+fact combinationAtASuccessor = degree.combinationAtASuccessor
+fact notLessThanZeroNat = peano.notLessThanZero
+fact lessThanSuccSplitNat = peano.lessThanSuccSplit
+fact addZeroRightNat = peano.addZeroRight
+fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanIsStrictNat = peano.lessThanIsStrict
+fact lessThanToLessOrEqualNat = peano.lessThanToLessOrEqual
+fact lessThanThenLessOrEqualNat = peano.lessThanThenLessOrEqual
+fact lessOrEqualReflNat = peano.lessOrEqualRefl
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+
+// The polynomial of A[x] whose coefficient at each index below k is the entry of the coefficient
+// sequence there: the sum of the monomials of the entries.
+
+oper polynomialFromScalarSeq(coefficients: ScalarSeq, k: Nat) => APoly:
+  polynomialFromScalarSeq(coefficients, ZERO_NAT) = ZERO_A_POLY;
+  polynomialFromScalarSeq(coefficients, k) =
+      addAPoly(polynomialFromScalarSeq(coefficients, prevNat(k)),
+        monomialAPoly(atScalarSeq(coefficients, prevNat(k)), prevNat(k)))
+    when k != ZERO_NAT.
+  termination(peano): _, {polynomialFromScalarSeqIsGrounded, polynomialFromScalarSeqGrounded}
+
+// What this file proves:
+
+intheory thePowersOfAnElementAreListed
+intheory thePolynomialFromACoefficientSequenceHasThoseCoefficients
+intheory thePolynomialFromACoefficientSequenceVanishesPastItsLength
+intheory aCombinationOfThePowersIsAnEvaluation
+intheory aSuccessorAtMostAnIndexIsBelowIt
+
+lemma polynomialFromScalarSeqIsGrounded:
+  forall coefficients: ScalarSeq; forall k: Nat; k != ZERO_NAT -> polynomialFromScalarSeqGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      polynomialFromScalarSeqGrounded(k) iff
+      (polynomialFromScalarSeqGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition polynomialFromScalarSeqGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> polynomialFromScalarSeqGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => polynomialFromScalarSeqGrounded(index))) the-generated-clause]
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @conclusion-grounded-at-every-k |
+        forall k: Nat; k != ZERO_NAT -> polynomialFromScalarSeqGrounded(k)
+        [using tautology grounded]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall k: Nat;
+      k != ZERO_NAT -> polynomialFromScalarSeqGrounded(k)
+    [by generalize generalize-coefficients]
+qed
+
+// The polynomial of k + 1 entries adds the monomial of the last entry.
+lemma thePolynomialAtASuccessorAddsTheLastMonomial:
+  forall coefficients: ScalarSeq; forall k: Nat;
+    polynomialFromScalarSeq(coefficients, succNat(k)) =
+      addAPoly(polynomialFromScalarSeq(coefficients, k),
+        monomialAPoly(atScalarSeq(coefficients, k), k))
+proof
+  @the-second-clause |
+    forall coefficients: ScalarSeq; forall k: Nat;
+      k != ZERO_NAT ->
+      polynomialFromScalarSeq(coefficients, k) =
+        addAPoly(polynomialFromScalarSeq(coefficients, prevNat(k)),
+          monomialAPoly(atScalarSeq(coefficients, prevNat(k)), prevNat(k)))
+    [by definition(1) polynomialFromScalarSeq]
+  @the-successor-is-nonzero |
+    forall k: Nat; succNat(k) != ZERO_NAT
+    [by cite succNotZeroNat]
+  @the-predecessor-of-a-successor |
+    forall k: Nat; prevNat(succNat(k)) = k
+    [by cite prevOfSuccIsIdentityNat]
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @generalize-k |
+        fix k: Nat {
+          @the-successor-at-k-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using specialize the-successor-is-nonzero(k)]
+          @the-clause-at-the-successor |
+            polynomialFromScalarSeq(coefficients, succNat(k)) =
+              addAPoly(polynomialFromScalarSeq(coefficients, prevNat(succNat(k))),
+                monomialAPoly(atScalarSeq(coefficients, prevNat(succNat(k))), prevNat(succNat(k))))
+            [using specialize the-second-clause(coefficients, succNat(k))
+              the-successor-at-k-is-nonzero]
+          @the-predecessor-at-k |
+            prevNat(succNat(k)) = k
+            [using specialize the-predecessor-of-a-successor(k)]
+          @conclusion-the-polynomial-adds-the-last-monomial |
+            polynomialFromScalarSeq(coefficients, succNat(k)) =
+              addAPoly(polynomialFromScalarSeq(coefficients, k),
+                monomialAPoly(atScalarSeq(coefficients, k), k))
+            [using simplify the-clause-at-the-successor the-predecessor-at-k]
+        }
+      @discharge-k |
+        forall k: Nat;
+          polynomialFromScalarSeq(coefficients, succNat(k)) =
+            addAPoly(polynomialFromScalarSeq(coefficients, k),
+              monomialAPoly(atScalarSeq(coefficients, k), k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall k: Nat;
+      polynomialFromScalarSeq(coefficients, succNat(k)) =
+        addAPoly(polynomialFromScalarSeq(coefficients, k),
+          monomialAPoly(atScalarSeq(coefficients, k), k))
+    [by generalize generalize-coefficients]
+qed
+
+// Induction on the length: a listing of the first k powers extends by the singleton of the next.
+theorem thePowersOfAnElementAreListed:
+  forall a: B; forall k: Nat; exists s: VectorSeq; forall i: Nat;
+    lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)
+proof
+  @generalize-a |
+    fix a: B {
+      @the-singleton-of-zero-exists |
+        exists singleton: VectorSeq; atVectorSeq(singleton, ZERO_NAT) = ZERO_B
+        [using specialize vectorSeqSingleton(ZERO_B)]
+      @base-case-proof |
+        unpack first_listing: VectorSeq from the-singleton-of-zero-exists {
+          @generalize-index-below-zero |
+            fix index_below_zero: Nat {
+              @given-index-below-zero-is-below-zero |
+                assume lessThanNat(index_below_zero, ZERO_NAT) {
+                  @index-below-zero-is-below-zero |
+                    lessThanNat(index_below_zero, ZERO_NAT)
+                    [by hypothesis given-index-below-zero-is-below-zero]
+                  @index-below-zero-is-not-below-zero |
+                    not lessThanNat(index_below_zero, ZERO_NAT)
+                    [using specialize notLessThanZeroNat(index_below_zero)]
+                  @conclusion-the-entry-is-the-power |
+                    atVectorSeq(first_listing, index_below_zero) = powerB(a, index_below_zero)
+                    [by ex_falso index-below-zero-is-below-zero index-below-zero-is-not-below-zero]
+                }
+              @index-below-zero-is-below-zero-implies-the-entry-is-the-power |
+                lessThanNat(index_below_zero, ZERO_NAT) ->
+                atVectorSeq(first_listing, index_below_zero) = powerB(a, index_below_zero)
+                [by discharge given-index-below-zero-is-below-zero]
+            }
+          @discharge-index-below-zero |
+            forall index_below_zero: Nat;
+              lessThanNat(index_below_zero, ZERO_NAT) ->
+              atVectorSeq(first_listing, index_below_zero) = powerB(a, index_below_zero)
+            [by generalize generalize-index-below-zero]
+          @conclusion-the-empty-case |
+            exists s: VectorSeq; forall i: Nat;
+              lessThanNat(i, ZERO_NAT) -> atVectorSeq(s, i) = powerB(a, i)
+            [by witness(first_listing) discharge-index-below-zero]
+        }
+      @base-case |
+        exists s: VectorSeq; forall i: Nat;
+          lessThanNat(i, ZERO_NAT) -> atVectorSeq(s, i) = powerB(a, i)
+        [by unpacked base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (exists s: VectorSeq; forall i: Nat;
+                 lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) {
+              @inductive-hypothesis |
+                exists s: VectorSeq; forall i: Nat;
+                  lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)
+                [by hypothesis given-inductive-hypothesis]
+              @with-the-listing-below-k-listing |
+                unpack listing: VectorSeq from inductive-hypothesis {
+                  @the-listing-below-k |
+                    forall i: Nat; lessThanNat(i, k) -> atVectorSeq(listing, i) = powerB(a, i)
+                    [by hypothesis with-the-listing-below-k-listing]
+                  @the-next-power-exists |
+                    exists next: VectorSeq; atVectorSeq(next, ZERO_NAT) = powerB(a, k)
+                    [using specialize vectorSeqSingleton(powerB(a, k))]
+                  @with-the-next-power-next-power |
+                    unpack next_power: VectorSeq from the-next-power-exists {
+                      @the-next-power-at-zero |
+                        atVectorSeq(next_power, ZERO_NAT) = powerB(a, k)
+                        [by hypothesis with-the-next-power-next-power]
+                      @the-joined-listing-exists |
+                        exists joined: VectorSeq;
+                          (forall i: Nat;
+                             lessThanNat(i, k) ->
+                             atVectorSeq(joined, i) = atVectorSeq(listing, i)) and
+                          (forall i: Nat;
+                             lessThanNat(i, succNat(ZERO_NAT)) ->
+                             atVectorSeq(joined, peano.add(k, i)) = atVectorSeq(next_power, i))
+                        [using specialize vectorSeqConcat(listing, next_power, k,
+                          succNat(ZERO_NAT))]
+                      @with-the-joined-listing-joined-listing |
+                        unpack joined_listing: VectorSeq from the-joined-listing-exists {
+                          @the-joined-listing-clauses |
+                            (forall i: Nat;
+                               lessThanNat(i, k) ->
+                               atVectorSeq(joined_listing, i) = atVectorSeq(listing, i)) and
+                            (forall i: Nat;
+                               lessThanNat(i, succNat(ZERO_NAT)) ->
+                               atVectorSeq(joined_listing, peano.add(k, i)) =
+                                 atVectorSeq(next_power, i))
+                            [by hypothesis with-the-joined-listing-joined-listing]
+                          @the-joined-listing-below-k |
+                            forall i: Nat;
+                              lessThanNat(i, k) ->
+                              atVectorSeq(joined_listing, i) = atVectorSeq(listing, i)
+                            [by and_lhs the-joined-listing-clauses]
+                          @the-joined-listing-at-k |
+                            forall i: Nat;
+                              lessThanNat(i, succNat(ZERO_NAT)) ->
+                              atVectorSeq(joined_listing, peano.add(k, i)) =
+                                atVectorSeq(next_power, i)
+                            [by and_rhs the-joined-listing-clauses]
+                          @zero-is-below-one |
+                            lessThanNat(ZERO_NAT, succNat(ZERO_NAT))
+                            [using specialize lessThanSelfNat(ZERO_NAT)]
+                          @the-joined-listing-at-k-plus-zero |
+                            atVectorSeq(joined_listing, peano.add(k, ZERO_NAT)) =
+                              atVectorSeq(next_power, ZERO_NAT)
+                            [using specialize the-joined-listing-at-k(ZERO_NAT) zero-is-below-one]
+                          @k-plus-zero-is-k |
+                            peano.add(k, ZERO_NAT) = k
+                            [using specialize addZeroRightNat(k)]
+                          @the-joined-listing-at-k-is-the-next-power-at-zero |
+                            atVectorSeq(joined_listing, k) = atVectorSeq(next_power, ZERO_NAT)
+                            [by rewrite k-plus-zero-is-k the-joined-listing-at-k-plus-zero]
+                          @the-joined-listing-at-k-is-the-power |
+                            atVectorSeq(joined_listing, k) = powerB(a, k)
+                            [by rewrite the-next-power-at-zero
+                              the-joined-listing-at-k-is-the-next-power-at-zero]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-is-below-the-successor |
+                                assume lessThanNat(i, succNat(k)) {
+                                  @i-is-below-the-successor |
+                                    lessThanNat(i, succNat(k))
+                                    [by hypothesis given-i-is-below-the-successor]
+                                  @i-is-below-k-or-equals-k |
+                                    lessThanNat(i, k) or i = k
+                                    [using specialize lessThanSuccSplitNat(i, k)
+                                      i-is-below-the-successor]
+                                  @conclusion-the-power-at-i |
+                                    atVectorSeq(joined_listing, i) = powerB(a, i)
+                                    case i-is-below-k-or-equals-k {
+                                      @when-i-is-below-k |
+                                        assume lessThanNat(i, k) {
+                                          @i-is-below-k |
+                                            lessThanNat(i, k)
+                                            [by hypothesis when-i-is-below-k]
+                                          @the-joined-entry-is-the-listing-entry |
+                                            atVectorSeq(joined_listing, i) = atVectorSeq(listing, i)
+                                            [using specialize the-joined-listing-below-k(i)
+                                              i-is-below-k]
+                                          @the-listing-entry-is-the-power |
+                                            atVectorSeq(listing, i) = powerB(a, i)
+                                            [using specialize the-listing-below-k(i) i-is-below-k]
+                                          @conclusion-the-power-below-k |
+                                            atVectorSeq(joined_listing, i) = powerB(a, i)
+                                            [using simplify the-joined-entry-is-the-listing-entry
+                                              the-listing-entry-is-the-power]
+                                        }
+                                      @when-i-equals-k |
+                                        assume i = k {
+                                          @i-equals-k |
+                                            i = k
+                                            [by hypothesis when-i-equals-k]
+                                          @conclusion-the-power-at-k |
+                                            atVectorSeq(joined_listing, i) = powerB(a, i)
+                                            [using simplify i-equals-k
+                                              the-joined-listing-at-k-is-the-power]
+                                        }
+                                    }
+                                }
+                              @i-is-below-the-successor-implies-the-power |
+                                lessThanNat(i, succNat(k)) ->
+                                atVectorSeq(joined_listing, i) = powerB(a, i)
+                                [by discharge given-i-is-below-the-successor]
+                            }
+                          @discharge-i |
+                            forall i: Nat;
+                              lessThanNat(i, succNat(k)) ->
+                              atVectorSeq(joined_listing, i) = powerB(a, i)
+                            [by generalize generalize-i]
+                          @conclusion-the-listing-exists-at-the-successor |
+                            exists s: VectorSeq; forall i: Nat;
+                              lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)
+                            [by witness(joined_listing) discharge-i]
+                        }
+                      @conclusion-the-listing-from-the-joined-listing |
+                        exists s: VectorSeq; forall i: Nat;
+                          lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)
+                        [by unpacked with-the-joined-listing-joined-listing]
+                    }
+                  @conclusion-the-listing-from-the-next-power |
+                    exists s: VectorSeq; forall i: Nat;
+                      lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)
+                    [by unpacked with-the-next-power-next-power]
+                }
+              @conclusion-the-listing-from-the-listing-below-k |
+                exists s: VectorSeq; forall i: Nat;
+                  lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)
+                [by unpacked with-the-listing-below-k-listing]
+            }
+          @induction-step-at-k |
+            (exists s: VectorSeq; forall i: Nat;
+               lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+            (exists s: VectorSeq; forall i: Nat;
+               lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (exists s: VectorSeq; forall i: Nat;
+             lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+          (exists s: VectorSeq; forall i: Nat;
+             lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i))
+        [by generalize induction-step]
+      @conclusion-every-length |
+        forall k: Nat; exists s: VectorSeq; forall i: Nat;
+          lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)
+        [using instantiation inductionNat(
+          (fun k: Nat => exists s: VectorSeq; forall i: Nat;
+             lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i))) base-case
+          induction-step-for-all-k]
+    }
+  @conclusion |
+    forall a: B; forall k: Nat; exists s: VectorSeq; forall i: Nat;
+      lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)
+    [by generalize generalize-a]
+qed
+
+// The coefficient of a sum is the sum of the coefficients.
+lemma theCoefficientOfASumIsTheSumOfTheCoefficients:
+  forall p, q: APoly; forall i: Nat;
+    coeffAPoly(addAPoly(p, q), i) = addA(coeffAPoly(p, i), coeffAPoly(q, i))
+proof
+  @conclusion |
+    forall p, q: APoly; forall i: Nat;
+      coeffAPoly(addAPoly(p, q), i) = addA(coeffAPoly(p, i), coeffAPoly(q, i))
+    [by definition addAPoly]
+qed
+
+// A monomial has its coefficient at its own index.
+lemma aMonomialHasItsCoefficientAtItsIndex:
+  forall a: A; forall k: Nat; coeffAPoly(monomialAPoly(a, k), k) = a
+proof
+  @conclusion |
+    forall a: A; forall k: Nat; coeffAPoly(monomialAPoly(a, k), k) = a
+    [by definition(0) monomialAPoly]
+qed
+
+// A monomial vanishes away from its index.
+lemma aMonomialVanishesAwayFromItsIndex:
+  forall a: A; forall k, i: Nat; (not (i = k)) -> coeffAPoly(monomialAPoly(a, k), i) = ZERO_A
+proof
+  @conclusion |
+    forall a: A; forall k, i: Nat; (not (i = k)) -> coeffAPoly(monomialAPoly(a, k), i) = ZERO_A
+    [by definition(1) monomialAPoly]
+qed
+
+// A successor at most an index lies below it.
+theorem aSuccessorAtMostAnIndexIsBelowIt:
+  forall k, i: Nat; lessOrEqualNat(succNat(k), i) -> lessThanNat(k, i)
+proof
+  @generalize-k |
+    fix k: Nat {
+      @generalize-i |
+        fix i: Nat {
+          @given-the-successor-is-at-most-i |
+            assume lessOrEqualNat(succNat(k), i) {
+              @the-successor-is-at-most-i |
+                lessOrEqualNat(succNat(k), i)
+                [by hypothesis given-the-successor-is-at-most-i]
+              @k-is-below-the-successor |
+                lessThanNat(k, succNat(k))
+                [using specialize lessThanSelfNat(k)]
+              @conclusion-k-is-below-i |
+                lessThanNat(k, i)
+                [using specialize lessThanThenLessOrEqualNat(k, succNat(k), i)
+                  k-is-below-the-successor the-successor-is-at-most-i]
+            }
+          @the-successor-is-at-most-i-implies-k-is-below-i |
+            lessOrEqualNat(succNat(k), i) -> lessThanNat(k, i)
+            [by discharge given-the-successor-is-at-most-i]
+        }
+      @discharge-i |
+        forall i: Nat; lessOrEqualNat(succNat(k), i) -> lessThanNat(k, i)
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall k, i: Nat; lessOrEqualNat(succNat(k), i) -> lessThanNat(k, i)
+    [by generalize generalize-k]
+qed
+
+// The polynomial of k entries vanishes at every index from k on.
+theorem thePolynomialFromACoefficientSequenceVanishesPastItsLength:
+  forall coefficients: ScalarSeq; forall k, i: Nat;
+    lessOrEqualNat(k, i) -> coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A
+proof
+  @the-polynomial-of-nothing |
+    forall coefficients: ScalarSeq; polynomialFromScalarSeq(coefficients, ZERO_NAT) = ZERO_A_POLY
+    [by definition(0) polynomialFromScalarSeq]
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @the-base-case-polynomial |
+        polynomialFromScalarSeq(coefficients, ZERO_NAT) = ZERO_A_POLY
+        [using specialize the-polynomial-of-nothing(coefficients)]
+      @base-case-proof |
+        fix index_below_zero: Nat {
+          @given-zero-is-at-most-index-below-zero |
+            assume lessOrEqualNat(ZERO_NAT, index_below_zero) {
+              @conclusion-the-empty-polynomial-vanishes |
+                coeffAPoly(polynomialFromScalarSeq(coefficients, ZERO_NAT), index_below_zero) =
+                  ZERO_A
+                [using simplify the-base-case-polynomial zeroAPolyCoeff]
+            }
+          @zero-is-at-most-index-below-zero-implies-the-coefficient-vanishes |
+            lessOrEqualNat(ZERO_NAT, index_below_zero) ->
+            coeffAPoly(polynomialFromScalarSeq(coefficients, ZERO_NAT), index_below_zero) = ZERO_A
+            [by discharge given-zero-is-at-most-index-below-zero]
+        }
+      @base-case |
+        forall index_below_zero: Nat;
+          lessOrEqualNat(ZERO_NAT, index_below_zero) ->
+          coeffAPoly(polynomialFromScalarSeq(coefficients, ZERO_NAT), index_below_zero) = ZERO_A
+        [by generalize base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (forall i: Nat;
+                 lessOrEqualNat(k, i) ->
+                 coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A) {
+              @inductive-hypothesis |
+                forall i: Nat;
+                  lessOrEqualNat(k, i) ->
+                  coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A
+                [by hypothesis given-inductive-hypothesis]
+              @generalize-i |
+                fix i: Nat {
+                  @given-the-successor-is-at-most-i |
+                    assume lessOrEqualNat(succNat(k), i) {
+                      @the-successor-is-at-most-i |
+                        lessOrEqualNat(succNat(k), i)
+                        [by hypothesis given-the-successor-is-at-most-i]
+                      @k-is-below-i |
+                        lessThanNat(k, i)
+                        [using specialize aSuccessorAtMostAnIndexIsBelowIt(k, i)
+                          the-successor-is-at-most-i]
+                      @k-is-at-most-i |
+                        lessOrEqualNat(k, i)
+                        [using specialize lessThanToLessOrEqualNat(k, i) k-is-below-i]
+                      @k-differs-from-i |
+                        k != i
+                        [using specialize lessThanIsStrictNat(k, i) k-is-below-i]
+                      @i-is-not-k |
+                        not (i = k)
+                        [using disequality_symmetry k-differs-from-i]
+                      @the-polynomial-below-vanishes |
+                        coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A
+                        [using specialize inductive-hypothesis(i) k-is-at-most-i]
+                      @the-last-monomial-vanishes |
+                        coeffAPoly(monomialAPoly(atScalarSeq(coefficients, k), k), i) = ZERO_A
+                        [using specialize aMonomialVanishesAwayFromItsIndex(
+                          atScalarSeq(coefficients, k), k, i) i-is-not-k]
+                      @conclusion-the-polynomial-at-the-successor-vanishes |
+                        coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) = ZERO_A
+                        [using simplify thePolynomialAtASuccessorAddsTheLastMonomial
+                          theCoefficientOfASumIsTheSumOfTheCoefficients
+                          the-polynomial-below-vanishes the-last-monomial-vanishes addAZeroLeft]
+                    }
+                  @the-successor-is-at-most-i-implies-the-coefficient-vanishes |
+                    lessOrEqualNat(succNat(k), i) ->
+                    coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) = ZERO_A
+                    [by discharge given-the-successor-is-at-most-i]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessOrEqualNat(succNat(k), i) ->
+                  coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) = ZERO_A
+                [by generalize generalize-i]
+            }
+          @induction-step-at-k |
+            (forall i: Nat;
+               lessOrEqualNat(k, i) ->
+               coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A) ->
+            (forall i: Nat;
+               lessOrEqualNat(succNat(k), i) ->
+               coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) = ZERO_A)
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall i: Nat;
+             lessOrEqualNat(k, i) ->
+             coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A) ->
+          (forall i: Nat;
+             lessOrEqualNat(succNat(k), i) ->
+             coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) = ZERO_A)
+        [by generalize induction-step]
+      @conclusion-every-length |
+        forall k: Nat; forall i: Nat;
+          lessOrEqualNat(k, i) -> coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A
+        [using instantiation inductionNat(
+          (fun k: Nat => forall i: Nat;
+             lessOrEqualNat(k, i) ->
+             coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A)) base-case
+          induction-step-for-all-k]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall k, i: Nat;
+      lessOrEqualNat(k, i) -> coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = ZERO_A
+    [by generalize generalize-coefficients]
+qed
+
+// Below its length, the polynomial of a coefficient sequence has the entries of the sequence as
+// coefficients.
+theorem thePolynomialFromACoefficientSequenceHasThoseCoefficients:
+  forall coefficients: ScalarSeq; forall k, i: Nat;
+    lessThanNat(i, k) ->
+    coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = atScalarSeq(coefficients, i)
+proof
+  @generalize-coefficients |
+    fix coefficients: ScalarSeq {
+      @base-case-proof |
+        fix index_below_zero: Nat {
+          @given-index-below-zero-is-below-zero |
+            assume lessThanNat(index_below_zero, ZERO_NAT) {
+              @index-below-zero-is-below-zero |
+                lessThanNat(index_below_zero, ZERO_NAT)
+                [by hypothesis given-index-below-zero-is-below-zero]
+              @index-below-zero-is-not-below-zero |
+                not lessThanNat(index_below_zero, ZERO_NAT)
+                [using specialize notLessThanZeroNat(index_below_zero)]
+              @conclusion-the-coefficient-is-the-entry |
+                coeffAPoly(polynomialFromScalarSeq(coefficients, ZERO_NAT), index_below_zero) =
+                  atScalarSeq(coefficients, index_below_zero)
+                [by ex_falso index-below-zero-is-below-zero index-below-zero-is-not-below-zero]
+            }
+          @index-below-zero-is-below-zero-implies-the-coefficient-is-the-entry |
+            lessThanNat(index_below_zero, ZERO_NAT) ->
+            coeffAPoly(polynomialFromScalarSeq(coefficients, ZERO_NAT), index_below_zero) =
+              atScalarSeq(coefficients, index_below_zero)
+            [by discharge given-index-below-zero-is-below-zero]
+        }
+      @base-case |
+        forall index_below_zero: Nat;
+          lessThanNat(index_below_zero, ZERO_NAT) ->
+          coeffAPoly(polynomialFromScalarSeq(coefficients, ZERO_NAT), index_below_zero) =
+            atScalarSeq(coefficients, index_below_zero)
+        [by generalize base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (forall i: Nat;
+                 lessThanNat(i, k) ->
+                 coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) =
+                   atScalarSeq(coefficients, i)) {
+              @inductive-hypothesis |
+                forall i: Nat;
+                  lessThanNat(i, k) ->
+                  coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) =
+                    atScalarSeq(coefficients, i)
+                [by hypothesis given-inductive-hypothesis]
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-is-below-the-successor |
+                    assume lessThanNat(i, succNat(k)) {
+                      @i-is-below-the-successor |
+                        lessThanNat(i, succNat(k))
+                        [by hypothesis given-i-is-below-the-successor]
+                      @i-is-below-k-or-equals-k |
+                        lessThanNat(i, k) or i = k
+                        [using specialize lessThanSuccSplitNat(i, k) i-is-below-the-successor]
+                      @conclusion-the-coefficient-at-the-successor |
+                        coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+                          atScalarSeq(coefficients, i)
+                        case i-is-below-k-or-equals-k {
+                          @when-i-is-below-k |
+                            assume lessThanNat(i, k) {
+                              @i-is-below-k |
+                                lessThanNat(i, k)
+                                [by hypothesis when-i-is-below-k]
+                              @i-is-not-k |
+                                not (i = k)
+                                [using specialize lessThanIsStrictNat(i, k) i-is-below-k]
+                              @the-polynomial-below-has-the-entry |
+                                coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) =
+                                  atScalarSeq(coefficients, i)
+                                [using specialize inductive-hypothesis(i) i-is-below-k]
+                              @the-last-monomial-vanishes |
+                                coeffAPoly(monomialAPoly(atScalarSeq(coefficients, k), k), i) =
+                                  ZERO_A
+                                [using specialize aMonomialVanishesAwayFromItsIndex(
+                                  atScalarSeq(coefficients, k), k, i) i-is-not-k]
+                              @the-sum-commutes |
+                                addA(atScalarSeq(coefficients, i), ZERO_A) =
+                                  addA(ZERO_A, atScalarSeq(coefficients, i))
+                                [using specialize addAIsCommutative(atScalarSeq(coefficients, i),
+                                  ZERO_A)]
+                              @conclusion-the-entry-below-k |
+                                coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+                                  atScalarSeq(coefficients, i)
+                                [using simplify thePolynomialAtASuccessorAddsTheLastMonomial
+                                  theCoefficientOfASumIsTheSumOfTheCoefficients
+                                  the-polynomial-below-has-the-entry the-last-monomial-vanishes
+                                  the-sum-commutes addAZeroLeft]
+                            }
+                          @when-i-equals-k |
+                            assume i = k {
+                              @i-equals-k |
+                                i = k
+                                [by hypothesis when-i-equals-k]
+                              @k-is-at-most-k |
+                                lessOrEqualNat(k, k)
+                                [using specialize lessOrEqualReflNat(k)]
+                              @the-polynomial-below-vanishes |
+                                coeffAPoly(polynomialFromScalarSeq(coefficients, k), k) = ZERO_A
+                                [using specialize thePolynomialFromACoefficientSequenceVanishesPastItsLength(
+                                  coefficients, k, k) k-is-at-most-k]
+                              @the-last-monomial-has-the-entry |
+                                coeffAPoly(monomialAPoly(atScalarSeq(coefficients, k), k), k) =
+                                  atScalarSeq(coefficients, k)
+                                [using specialize aMonomialHasItsCoefficientAtItsIndex(
+                                  atScalarSeq(coefficients, k), k)]
+                              @the-entry-at-the-successor |
+                                coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), k) =
+                                  atScalarSeq(coefficients, k)
+                                [using simplify thePolynomialAtASuccessorAddsTheLastMonomial
+                                  theCoefficientOfASumIsTheSumOfTheCoefficients
+                                  the-polynomial-below-vanishes the-last-monomial-has-the-entry
+                                  addAZeroLeft]
+                              @conclusion-the-entry-at-k |
+                                coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+                                  atScalarSeq(coefficients, i)
+                                [using simplify i-equals-k the-entry-at-the-successor]
+                            }
+                        }
+                    }
+                  @i-is-below-the-successor-implies-the-coefficient-is-the-entry |
+                    lessThanNat(i, succNat(k)) ->
+                    coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+                      atScalarSeq(coefficients, i)
+                    [by discharge given-i-is-below-the-successor]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessThanNat(i, succNat(k)) ->
+                  coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+                    atScalarSeq(coefficients, i)
+                [by generalize generalize-i]
+            }
+          @induction-step-at-k |
+            (forall i: Nat;
+               lessThanNat(i, k) ->
+               coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) =
+                 atScalarSeq(coefficients, i)) ->
+            (forall i: Nat;
+               lessThanNat(i, succNat(k)) ->
+               coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+                 atScalarSeq(coefficients, i))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall i: Nat;
+             lessThanNat(i, k) ->
+             coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) =
+               atScalarSeq(coefficients, i)) ->
+          (forall i: Nat;
+             lessThanNat(i, succNat(k)) ->
+             coeffAPoly(polynomialFromScalarSeq(coefficients, succNat(k)), i) =
+               atScalarSeq(coefficients, i))
+        [by generalize induction-step]
+      @conclusion-every-length |
+        forall k: Nat; forall i: Nat;
+          lessThanNat(i, k) ->
+          coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = atScalarSeq(coefficients, i)
+        [using instantiation inductionNat(
+          (fun k: Nat => forall i: Nat;
+             lessThanNat(i, k) ->
+             coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) =
+               atScalarSeq(coefficients, i))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall coefficients: ScalarSeq; forall k, i: Nat;
+      lessThanNat(i, k) ->
+      coeffAPoly(polynomialFromScalarSeq(coefficients, k), i) = atScalarSeq(coefficients, i)
+    [by generalize generalize-coefficients]
+qed
+
+// A scalar scales a vector by multiplying with its image.
+lemma aScalarScalesByItsImage: forall a: A; forall v: B; scale(a, v) = mulB(phi(a), v)
+proof
+  @conclusion |
+    forall a: A; forall v: B; scale(a, v) = mulB(phi(a), v)
+    [by definition scale]
+qed
+
+// The combination of the first k powers of an element with coefficients that agree with a
+// polynomial's below k is the partial evaluation of its image at the element to k terms.
+theorem aCombinationOfThePowersIsAnEvaluation:
+  forall r: APoly; forall coefficients: ScalarSeq; forall a: B; forall s: VectorSeq; forall k: Nat;
+    (forall i: Nat; lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+    (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+    combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+proof
+  @generalize-r |
+    fix r: APoly {
+      @generalize-coefficients |
+        fix coefficients: ScalarSeq {
+          @generalize-a |
+            fix a: B {
+              @generalize-s |
+                fix s: VectorSeq {
+                  @base-case-proof |
+                    assume (forall i: Nat;
+                         lessThanNat(i, ZERO_NAT) ->
+                         atScalarSeq(coefficients, i) = coeffAPoly(r, i)) {
+                      @given-the-listing-holds-below-zero |
+                        assume (forall i: Nat;
+                             lessThanNat(i, ZERO_NAT) -> atVectorSeq(s, i) = powerB(a, i)) {
+                          @the-empty-combination |
+                            combination(coefficients, s, ZERO_NAT) = ZERO_B
+                            [using specialize combinationOfNothingIsZero(coefficients, s)]
+                          @the-empty-evaluation |
+                            evalUpToBPoly(mapPoly(r), a, ZERO_NAT) = ZERO_B
+                            [using specialize evalBZero(mapPoly(r), a)]
+                          @conclusion-the-empty-combination-is-the-empty-evaluation |
+                            combination(coefficients, s, ZERO_NAT) =
+                              evalUpToBPoly(mapPoly(r), a, ZERO_NAT)
+                            [using simplify the-empty-combination the-empty-evaluation]
+                        }
+                      @the-listing-implies-the-empty-combination-is-the-empty-evaluation |
+                        (forall i: Nat;
+                           lessThanNat(i, ZERO_NAT) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                        combination(coefficients, s, ZERO_NAT) =
+                          evalUpToBPoly(mapPoly(r), a, ZERO_NAT)
+                        [by discharge given-the-listing-holds-below-zero]
+                    }
+                  @base-case |
+                    (forall i: Nat;
+                       lessThanNat(i, ZERO_NAT) ->
+                       atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                    (forall i: Nat; lessThanNat(i, ZERO_NAT) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                    combination(coefficients, s, ZERO_NAT) = evalUpToBPoly(mapPoly(r), a, ZERO_NAT)
+                    [by discharge base-case-proof]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume ((forall i: Nat;
+                              lessThanNat(i, k) ->
+                              atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                           (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                           combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)) {
+                          @inductive-hypothesis |
+                            (forall i: Nat;
+                               lessThanNat(i, k) ->
+                               atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                            (forall i: Nat;
+                               lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                            combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+                            [by hypothesis given-inductive-hypothesis]
+                          @given-the-coefficients-agree-below-the-successor |
+                            assume (forall i: Nat;
+                                 lessThanNat(i, succNat(k)) ->
+                                 atScalarSeq(coefficients, i) = coeffAPoly(r, i)) {
+                              @the-coefficients-agree-below-the-successor |
+                                forall i: Nat;
+                                  lessThanNat(i, succNat(k)) ->
+                                  atScalarSeq(coefficients, i) = coeffAPoly(r, i)
+                                [by hypothesis given-the-coefficients-agree-below-the-successor]
+                              @given-the-listing-holds-below-the-successor |
+                                assume (forall i: Nat;
+                                     lessThanNat(i, succNat(k)) ->
+                                     atVectorSeq(s, i) = powerB(a, i)) {
+                                  @the-listing-holds-below-the-successor |
+                                    forall i: Nat;
+                                      lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)
+                                    [by hypothesis given-the-listing-holds-below-the-successor]
+                                  @generalize-agreeing-index |
+                                    fix agreeing_index: Nat {
+                                      @given-agreeing-index-is-below-k |
+                                        assume lessThanNat(agreeing_index, k) {
+                                          @agreeing-index-is-below-k |
+                                            lessThanNat(agreeing_index, k)
+                                            [by hypothesis given-agreeing-index-is-below-k]
+                                          @agreeing-index-is-below-the-successor |
+                                            lessThanNat(agreeing_index, succNat(k))
+                                            [using specialize lessThanSuccRightNat(agreeing_index, k)
+                                              agreeing-index-is-below-k]
+                                          @conclusion-the-entry-agrees |
+                                            atScalarSeq(coefficients, agreeing_index) =
+                                              coeffAPoly(r, agreeing_index)
+                                            [using specialize the-coefficients-agree-below-the-successor(
+                                              agreeing_index) agreeing-index-is-below-the-successor]
+                                        }
+                                      @agreeing-index-is-below-k-implies-the-entry-agrees |
+                                        lessThanNat(agreeing_index, k) ->
+                                        atScalarSeq(coefficients, agreeing_index) =
+                                          coeffAPoly(r, agreeing_index)
+                                        [by discharge given-agreeing-index-is-below-k]
+                                    }
+                                  @discharge-agreeing-index |
+                                    forall i: Nat;
+                                      lessThanNat(i, k) ->
+                                      atScalarSeq(coefficients, i) = coeffAPoly(r, i)
+                                    [by generalize generalize-agreeing-index]
+                                  @generalize-listed-index |
+                                    fix listed_index: Nat {
+                                      @given-listed-index-is-below-k |
+                                        assume lessThanNat(listed_index, k) {
+                                          @listed-index-is-below-k |
+                                            lessThanNat(listed_index, k)
+                                            [by hypothesis given-listed-index-is-below-k]
+                                          @listed-index-is-below-the-successor |
+                                            lessThanNat(listed_index, succNat(k))
+                                            [using specialize lessThanSuccRightNat(listed_index, k)
+                                              listed-index-is-below-k]
+                                          @conclusion-the-power-is-listed |
+                                            atVectorSeq(s, listed_index) = powerB(a, listed_index)
+                                            [using specialize the-listing-holds-below-the-successor(
+                                              listed_index) listed-index-is-below-the-successor]
+                                        }
+                                      @listed-index-is-below-k-implies-the-power-is-listed |
+                                        lessThanNat(listed_index, k) ->
+                                        atVectorSeq(s, listed_index) = powerB(a, listed_index)
+                                        [by discharge given-listed-index-is-below-k]
+                                    }
+                                  @discharge-listed-index |
+                                    forall i: Nat;
+                                      lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)
+                                    [by generalize generalize-listed-index]
+                                  @k-is-below-the-successor |
+                                    lessThanNat(k, succNat(k))
+                                    [using specialize lessThanSelfNat(k)]
+                                  @the-entry-at-k |
+                                    atScalarSeq(coefficients, k) = coeffAPoly(r, k)
+                                    [using specialize the-coefficients-agree-below-the-successor(k)
+                                      k-is-below-the-successor]
+                                  @the-power-at-k |
+                                    atVectorSeq(s, k) = powerB(a, k)
+                                    [using specialize the-listing-holds-below-the-successor(k)
+                                      k-is-below-the-successor]
+                                  @the-combination-below-k |
+                                    combination(coefficients, s, k) =
+                                      evalUpToBPoly(mapPoly(r), a, k)
+                                    [using specialize inductive-hypothesis discharge-agreeing-index
+                                      discharge-listed-index]
+                                  @the-combination-at-the-successor |
+                                    combination(coefficients, s, succNat(k)) =
+                                      addB(combination(coefficients, s, k),
+                                        scale(atScalarSeq(coefficients, k), atVectorSeq(s, k)))
+                                    [using specialize combinationAtASuccessor(coefficients, s, k)]
+                                  @the-evaluation-at-the-successor |
+                                    evalUpToBPoly(mapPoly(r), a, succNat(k)) =
+                                      addB(evalUpToBPoly(mapPoly(r), a, k),
+                                        mulB(coeffBPoly(mapPoly(r), k), powerB(a, k)))
+                                    [using specialize evalBSucc(mapPoly(r), a, k)]
+                                  @the-image-coefficient-at-k |
+                                    coeffBPoly(mapPoly(r), k) = phi(coeffAPoly(r, k))
+                                    [using specialize mapPolyCoeff(r, k)]
+                                  @the-scaling-at-k |
+                                    scale(coeffAPoly(r, k), powerB(a, k)) =
+                                      mulB(phi(coeffAPoly(r, k)), powerB(a, k))
+                                    [using specialize aScalarScalesByItsImage(coeffAPoly(r, k),
+                                      powerB(a, k))]
+                                  @conclusion-the-combination-at-the-successor |
+                                    combination(coefficients, s, succNat(k)) =
+                                      evalUpToBPoly(mapPoly(r), a, succNat(k))
+                                    [using simplify the-combination-at-the-successor
+                                      the-evaluation-at-the-successor the-combination-below-k
+                                      the-image-coefficient-at-k the-scaling-at-k the-entry-at-k
+                                      the-power-at-k]
+                                }
+                              @the-listing-implies-the-combination-at-the-successor |
+                                (forall i: Nat;
+                                   lessThanNat(i, succNat(k)) ->
+                                   atVectorSeq(s, i) = powerB(a, i)) ->
+                                combination(coefficients, s, succNat(k)) =
+                                  evalUpToBPoly(mapPoly(r), a, succNat(k))
+                                [by discharge given-the-listing-holds-below-the-successor]
+                            }
+                          @the-coefficients-agree-implies-the-combination-is-the-evaluation |
+                            (forall i: Nat;
+                               lessThanNat(i, succNat(k)) ->
+                               atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                            (forall i: Nat;
+                               lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                            combination(coefficients, s, succNat(k)) =
+                              evalUpToBPoly(mapPoly(r), a, succNat(k))
+                            [by discharge given-the-coefficients-agree-below-the-successor]
+                        }
+                      @induction-step-at-k |
+                        ((forall i: Nat;
+                            lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                         (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                         combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)) ->
+                        ((forall i: Nat;
+                            lessThanNat(i, succNat(k)) ->
+                            atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                         (forall i: Nat;
+                            lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                         combination(coefficients, s, succNat(k)) =
+                           evalUpToBPoly(mapPoly(r), a, succNat(k)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      ((forall i: Nat;
+                          lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                       (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                       combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)) ->
+                      ((forall i: Nat;
+                          lessThanNat(i, succNat(k)) ->
+                          atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                       (forall i: Nat;
+                          lessThanNat(i, succNat(k)) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                       combination(coefficients, s, succNat(k)) =
+                         evalUpToBPoly(mapPoly(r), a, succNat(k)))
+                    [by generalize induction-step]
+                  @conclusion-every-length |
+                    forall k: Nat;
+                      (forall i: Nat;
+                         lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                      (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                      combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+                    [using instantiation inductionNat(
+                      (fun k: Nat =>
+                         (forall i: Nat;
+                            lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                         (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                         combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)))
+                      base-case induction-step-for-all-k]
+                }
+              @discharge-s |
+                forall s: VectorSeq; forall k: Nat;
+                  (forall i: Nat;
+                     lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+                  (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+                  combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+                [by generalize generalize-s]
+            }
+          @discharge-a |
+            forall a: B; forall s: VectorSeq; forall k: Nat;
+              (forall i: Nat;
+                 lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+              (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+              combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+            [by generalize generalize-a]
+        }
+      @discharge-coefficients |
+        forall coefficients: ScalarSeq; forall a: B; forall s: VectorSeq; forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+          (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+          combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+        [by generalize generalize-coefficients]
+    }
+  @conclusion |
+    forall r: APoly; forall coefficients: ScalarSeq; forall a: B; forall s: VectorSeq;
+    forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> atScalarSeq(coefficients, i) = coeffAPoly(r, i)) ->
+      (forall i: Nat; lessThanNat(i, k) -> atVectorSeq(s, i) = powerB(a, i)) ->
+      combination(coefficients, s, k) = evalUpToBPoly(mapPoly(r), a, k)
+    [by generalize generalize-r]
+qed
