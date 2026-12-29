@@ -372,8 +372,8 @@ Several std files each posit a smallness assumption of the same shape: a sort is
 universe `Element`, stated as an injection `embedX : X => Element` and its injectivity, so that
 `std/peano/sized.b4m` (and `std/set/finite.b4m`) can count a predicate on `X` through a model:
 `codeIsInjective` for ideals (`std/choice/ideal.b4m`), `embedGroupInjective`
-(`std/group/sized-group.b4m`), `embedClassInjective` (`std/ring/ideal/index.b4m`), and the one for
-automorphism functions of a field. Each file declares its own, with its own prose about why the sort
+(`std/group/sized-group.b4m`), `embedClassInjective` (`std/ring/ideal/index.b4m`), the one for
+automorphism functions of a field (`embedAutomorphismInjective`, `std/field/automorphism/finite-group/listing.b4m`), `embedFieldInjective` (the labelled zero set of a polynomial, `std/field/polynomial/zero-count/injection.b4m`), `embedRingInjective` (the cardinality of an ideal, `std/ring/ideal/`), and `codeOfFamily` with its injectivity (the product topology of a family: a family is a function `Fn`, not an `Element`, so the injection lets the product topology be a model of the root topology; its own small file under `std/topology/product/`); permutations (also `Fn`) reuse that coding for the determinant over the set of all permutations, a consumer of the pattern that adds no seventh axiom. Each file declares its own, with its own prose about why the sort
 is small.
 
 Wanted: one place that states the pattern, and a uniform way to reach it, so a reader of `--axioms`

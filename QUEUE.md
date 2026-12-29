@@ -33,10 +33,12 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure and the Lebesgue integral (design first: `MEASURE.md`) |
+| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
 | 1→2 | engine: a model onto a sort refined twice discharges a guard premise (PAINPOINT 106); every entry that waits on it is in wave 2 |
+| 1→2 | tooling: rework `agents/suffix-check.pl` so a domain root can forward suffixed names |
+| 1→2 | review PINNED #26, the smallness axioms (a quick review; #26 stays in PINNED) |
 | 1→2 | std: sweep the forwarding macros into aliases (689 lines, 341 files) |
-| 2 | infinite Galois theory and profinite groups; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 2 | infinite Galois theory and profinite groups; the quotient sort K[x]/(g) and splitting-field existence; the Lebesgue integral and its convergence theorems and the gauge integral (in parallel); multivariate substitution and the homogeneous pieces (after the shared-structure survey); matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
@@ -158,7 +160,7 @@ Files: `std/ring/ideal.b4m` with `std/ring/ideal/{span,sum,product,power,comap,p
 
 Built: a proper ideal lies in a maximal ideal, a nonzero ring has a maximal ideal and a non-unit lies in one (`std/choice/ideal.b4m`, `std/choice/ideal-zorn.b4m`). The Zorn argument is a theorem schema over a coding of ideals by elements; the one axiom, `codeIsInjective` (the sort `Ideal` is no bigger than the universe, a smallness axiom and not choice), sits in its own file so only a consumer of the maximal-ideal theorems carries it, and a model of a file that cites those theorems must discharge it (for ideals of a concrete ring, by a proved embedding; PAINPOINT 103 describes the error a missing discharge gives). The same kind of injection, one small file per sort, is available to the set-size forms of zero sets if a consumer needs it.
 
-Remaining: the quotient by the maximal ideal the theorem produces is a field (the quotient-field file fixes its modulus as a constant); index and cardinality.
+Remaining: cardinality (the quotient by a maximal ideal is a field: built in `std/ring/ideal/quotient/{field,maximal}.b4m` and `std/choice/ideal/maximal-quotient.b4m`).
 
 Built since: the index of the quotient by an ideal (`std/ring/ideal/index.b4m`, one smallness axiom `embedClassInjective`, see PINNED 26). Still open: cardinality of an ideal.
 
@@ -172,7 +174,7 @@ Built since: the length of the image of a linear map: the kernel and image lengt
 
 ## Then: std: multivariate polynomials, substitution and evaluation
 
-Wave 1, partly built. Depends on: finite sums and products over a finite set. Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
+Wave 1 for what is built (evaluation and the target-ring development); wave 2 for substitution and the homogeneous and general-variable pieces (user, 2026-12-29): no wave 2 entry depends on them, the polynomial-matrix foundation showed no generic recipe exists (an instance is a copy), and the shared-structure survey that follows wave 1 should settle the shape before a second copy is written. Partly built. Depends on: finite sums and products over a finite set. Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
 
 Built: the monomial and polynomial products and their laws, the quotient, decomposition, the finite set of a box of exponents (so a support and a divisor set are finite by proof), induction over the monomial polynomials, and evaluation at a point with its values on a sum, a monomial polynomial and a product, on zero, one, a variable, a negation, a difference, a scalar multiple and a power, and evaluation at a fixed point as a model of the ring homomorphism theory (`evaluation-homomorphism.b4m`, `evaluation-power.b4m`). The polynomial algebra over a target ring B (user direction 2026-12-27): the development is stated once over the coefficient ring and reached at B by a model, not re-proved. `target.b4m` declares B (its laws modelled onto `commutative.b4m`), the polynomial sort `BPoly` and the model of `multivariate.b4m`; `target-evaluation.b4m` transfers evaluation at a point of B, the power and the product; `target-map.b4m` gives the ring map `iota`, the coefficientwise image `mapPoly` (existence proved from the monomial-sum induction, no axiom) and `aeval(p, point) = evaluateBPoly(mapPoly(p), point)` with its sum and product laws. Every axiom repeats a statement an existing file already posits (the review required the recursion and one-sided laws to be definitions and theorems). The model recipe: map the root names, map a defined symbol with `<-` onto a definition block, two models where a transfer needs a prelude, `N@axiom <- fact` for a theorem the ring layer proves through its own models.
 
@@ -230,6 +232,8 @@ Settled (user, 2026-12-28): a fixed length is a REFINED SORT of the bag, `VecN =
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
+Determinant over the SET of all permutations (user 2026-12-29: reuse the Tychonoff coding): a permutation is a function `Fn`, and `setSum` sums over sets of `Element`, so the listing-free statement needs the injection `codeOfFamily` (of the product-topology work; a smallness axiom, PINNED #26) applied to permutations, not a second coding. Build it after `codeOfFamily` lands; the listing forms (`leibnizSum`, the column reading) stay as the usable statements meanwhile.
+
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 150 rows (`matrix/*`).
 
 Built: the matrix product, trace, block matrices, the algebra laws and the commutative transpose (`std/mat.b4m`, `std/mat/{grid,block,algebra,commutative,trace}.b4m`); the permutation sign (`std/permutation/sign.b4m`); the Leibniz sum along a listing (`std/mat/determinant.b4m`), its independence of the listing and `determinant(matrix)` (`std/mat/determinant/{independence,value}.b4m`).
@@ -276,9 +280,26 @@ Between wave 1 and wave 2 (user, 2026-12-29). The engine bug is PAINPOINT 106: w
 Unblocks, all of them wave 2: the units group of ℤ_n at one modulus as a model of the group theory (the doubly refined sort `Residue where modulus = n and isUnit`; `std/integer/residue/units.b4m` has the closure facts), and the matrix-times-vector instance (`Vec where len = cols` inside a refined matrix sort) of the matrices acting on vectors entry. The Dirichlet-character rows that need the units group move with them.
 
 
+## Then: tooling: rework `agents/suffix-check.pl` so a domain root can forward suffixed names (between waves 1 and 2)
+
+Between wave 1 and wave 2 (user, 2026-12-29). The script counts a domain root's own alias lines as names the root declares, so a bare alias there reports MUST-SUFFIX and the suffixed form reports MUST-BE-BARE; the measure root therefore cannot forward the extended-nonnegative names (`ZERO_EXTENDED_NONNEGATIVE_REAL`, `termExtendedNonnegativeReal`, `addExtendedNonnegativeReal`, `hasSeriesSumExtendedNonnegativeReal`, `lessOrEqualExtendedNonnegativeReal`) and its consumers import the extended-reals file directly. A one-line change (skip alias lines when collecting a file's declared names) was tried and is wrong: it adds 170 MUST-BE-BARE findings, because the rule relies on a root's bare aliases claiming their names. The rework: decide the rule for a root that forwards a family from a lower file (the forwarded name keeps the lower file's spelling, and only names the root declares itself claim bare names), implement it, and run the sweep until it prints 0 and 0 on std. The same script lumps `real.mul` and `extended_nonnegative.mul` into one "Real" family inside a `std/measure` file, which forces agents to qualify one of them; the rework settles that too. Afterwards forward the five names from `std/measure.b4m` and drop the direct extended-reals imports from the measure examples.
+
+
+## Then: review PINNED #26, the smallness axioms (between waves 1 and 2)
+
+Between wave 1 and wave 2 (user, 2026-12-29). A quick review of PINNED #26: by the end of wave 1 there are six smallness axioms of one shape (`codeIsInjective`, `embedGroupInjective`, `embedClassInjective`, `embedAutomorphismInjective`, `embedRingInjective`, `codeOfFamily`, each an injection of a sort into the counting theory's `Element`, each in its own small file). Decide whether one place should state the pattern and give a uniform way to reach it, or whether the right answer is to do nothing for now. #26 stays in PINNED either way, so a "do nothing" verdict leaves it there for later; a "do it" verdict turns it into its own entry here and the item is removed from PINNED when built.
+
+
 ## Then: std: sweep the forwarding macros into aliases (between waves 1 and 2)
 
 Between wave 1 and wave 2 (user, 2026-12-29). A forwarded symbol is an alias (`agents/style-guide.md`, Imports), but 689 lines in 341 std files forward by redeclaring a macro, `macro subset(A, B) = set.subset(A, B)`. The commonest: `isFinite` (74), `lessOrEqual` (66), `subset` (51), `divides` (34), `hasSize` (33), `bijectsOnto`, `linear`, `enumerates` (about 20 each). Sweep them to `pred name = file.name` (or `oper` where the target is an operation), by script (perl; the lines match `^macro (\w+)\(([^)]*)\) = \w+\.\1\(\2\)$`). Probe first that an alias of a macro keeps proofs transparent (`pred subset = set.subset` was checked on a one-file fixture); sweep in directory-sized commits, each under the 1 MB review cap, each through the hook, and run `check std --library` and `check aata` after the last one. No statement or theorem changes.
+
+A macro such as `sub` that is declared with its own expansion cannot be named by an alias (`pred sub = field_poly.sub` fails with "is a macro"); the sweep leaves those lines, or rewrites their uses to the expansion.
+
+
+## Then: std: the quotient sort K[x]/(g), and splitting-field existence
+
+Wave 2, with the quotient and units-group work and the engine fix for a model onto a sort refined twice (user, 2026-12-29: the quotient sort is the correct route; no hypothesis axiom per extension pair, which would be false at a pair with no root such as ℚ and x² − 2). Splitting-field existence needs a field built from K and an irreducible g, repeated once per root: K[x]/(g) as a sort whose elements are classes of polynomials, with the field laws proved on it and a model onto the field theory and onto the extension pair of the degree theory (`K = map.A`, `L = map.B`, `embed = phi`). That is a sort-shape departure (a sort built from a polynomial), so settle the shape first: what the sort is (the ideal-quotient sort `Quot` fixes its ideal per model; a bag sort whose elements carry the polynomial, as the residue sort carries its modulus, is the matrix convention's answer), and how an iteration over a number of steps that depends on deg f is stated (a theorem over any extension pair that already contains the adjoined root, applied to the quotient pair at each step). On main: the simple extension K(a) is a field inside an ambient B (`std/field/extension/simple*.b4m`). Layers after the shape is settled: the quotient field and its extension pair; a root of g in it; the step lemma (f = (x − a)·f₁ with f₁ one degree lower); the splitting field by induction on the degree with the n! bound on [L:K] from the tower law; uniqueness up to isomorphism; the correspondence files that need a splitting field.
 
 
 ## Then: std: infinite Galois theory and profinite groups
@@ -339,7 +360,7 @@ The survey in `ABSTRACT-INTEGRAL-PLAN.md` gives the statement counts per class.
 
 ## Then: std: measure and the Lebesgue integral
 
-Wave 1 (moved from wave 2; the design pass comes first and lands as `MEASURE.md`, which this entry then follows). Depends on: `std/choice.b4m` where choice is needed, unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
+Wave 1 for the foundations (σ-algebras, measures, measurable functions, outer measures and Carathéodory; the design is `MEASURE.md`); wave 2 for the Lebesgue integral and the monotone and dominated convergence theorems (user, 2026-12-29), built in parallel with the gauge integral, since nothing in wave 2 depends on them and wave 3 (Bochner, Haar) starts from them. Depends on: `std/choice.b4m` where choice is needed, unconditional sums and the extended nonnegative reals, general topology and filters. Unlocks: about 90 rows (`measure/measure-basics`, `measure/lebesgue-integral`, `measure/lower-lebesgue-integral`, `measure/integrability`).
 
 Files: `std/measure.b4m` with `std/measure/{basic,measurable,lebesgue,integrable,convergence}.b4m`.
 
