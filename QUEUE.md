@@ -33,12 +33,12 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
+| 1 | the ℝ/ℂ topology and the topology remnants; ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
 | 1→2 | engine: a model onto a sort refined twice discharges a guard premise (PAINPOINT 106); every entry that waits on it is in wave 2 |
 | 1→2 | tooling: rework `agents/suffix-check.pl` so a domain root can forward suffixed names |
 | 1→2 | review PINNED #26, the smallness axioms (a quick review; #26 stays in PINNED) |
 | 1→2 | std: sweep the forwarding macros into aliases (689 lines, 341 files) |
-| 2 | infinite Galois theory and profinite groups; the quotient sort K[x]/(g) and splitting-field existence; the Lebesgue integral and its convergence theorems and the gauge integral (in parallel); multivariate substitution and the homogeneous pieces (after the shared-structure survey); matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
+| 2 | finite Galois theory (what remains: the finite-dimensionality of a finite group's fixed-field extension, inclusion reversal over varying subgroups and intermediate fields, and the normal-subgroup half; built: degree, Dedekind, the tower law, the linear-system lemma, the reverse Artin bound, [L:L^H] = |H|, a Galois extension has degree its group's order, Aut(L/L^H) = H); infinite Galois theory and profinite groups; the quotient sort K[x]/(g) and splitting-field existence; the Lebesgue integral and its convergence theorems and the gauge integral (in parallel); multivariate substitution and the homogeneous pieces (after the shared-structure survey); matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
@@ -254,7 +254,7 @@ The second GRH reconciliation (end of wave 1) turned 17 holes into theorems citi
 
 ## Then: std: finite Galois theory
 
-Wave 1. Depends on: fields, polynomial divisibility and roots (`std/field/polynomial/{roots,splitting}` exist), vector spaces over a field (`std/field/vector`). Unlocks: the infinite Galois entry below (whose Krull topology is stated over hypothesis axioms until a real Galois group discharges them) and the finite-Galois rows of the GRH tree.
+Wave 2 (user, 2026-12-29: moved out of wave 1; built so far: the degree theory, Dedekind, the tower law, the linear-system lemma, the simple extension as a field with its powers basis, the reverse of Artin's bound, [L:L^H] = |H|, the degree of a Galois extension, Aut(L/L^H) = H on finite listed groups). The remainder runs first within the wave: the infinite Galois entry below starts after it, and the normal-subgroup half also waits for splitting-field existence (the quotient sort entry, same wave). Depends on: fields, polynomial divisibility and roots (`std/field/polynomial/{roots,splitting}` exist), vector spaces over a field (`std/field/vector`). Unlocks: the infinite Galois entry below (whose Krull topology is stated over hypothesis axioms until a real Galois group discharges them) and the finite-Galois rows of the GRH tree.
 
 Files, in dependency order; each with an examples file, and each its own agent:
 
