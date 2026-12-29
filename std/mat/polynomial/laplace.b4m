@@ -1,0 +1,149 @@
+// std/mat/polynomial/laplace.b4m — THE LAPLACE EXPANSION OF THE DETERMINANT OF A MATRIX OF
+// POLYNOMIALS ALONG A ROW: `std/mat/determinant/laplace.b4m` read at the sort `PolyMat`.
+//
+// The determinant of a square matrix of polynomials is the sum, over the columns, of the entries
+// of a row times their cofactors. The entries of a row times the cofactors of another row sum to
+// the determinant of the matrix with that other row replaced by the row, and so to zero. The
+// theorems are read through `PolyMatHasTheDeterminant`.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory laplace <<< "std/mat/determinant/laplace.b4m" // the proofs cite its theorems
+theory value <<< "std/mat/polynomial/value.b4m" // the proofs cite its model
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort Poly = value.Poly
+sort PolyFamily = value.PolyFamily
+sort PolyMat = value.PolyMat
+
+pred lessThan = peano.lessThan
+
+oper cols = value.cols
+oper determinant = value.determinant
+oper entry = value.entry
+oper mulPoly = value.mulPoly
+oper numeral = set.numeral
+oper rows = value.rows
+oper segment = set.segment
+oper setSum = value.setSum
+oper valueAt = value.valueAt
+
+const ONE_POLY = value.ONE_POLY
+const ZERO_POLY = value.ZERO_POLY
+
+// What this file proves:
+
+intheory theDeterminantIsTheSumOfTheEntriesOfARowTimesTheirCofactors
+intheory theEntriesOfARowTimesTheCofactorsOfAnotherRowSumToTheDeterminantOfTheReplacedMatrix
+intheory theEntriesOfARowTimesTheCofactorsOfAnotherRowSumToZero
+
+macro isTheUnitRow(matrix, row, position) =
+  (forall column: Nat;
+     (lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) ->
+     ((column = position -> entry(matrix, row, column) = ONE_POLY) and
+      (column != position -> entry(matrix, row, column) = ZERO_POLY)))
+macro agreesOffTheRow(matrix, other_matrix, row) =
+  ((rows(matrix) = rows(other_matrix) and cols(matrix) = cols(other_matrix)) and
+   (forall i: Nat; forall j: Nat;
+      (((lessThan(i, rows(matrix)) and lessThan(j, cols(matrix))) and
+        (lessThan(i, rows(other_matrix)) and lessThan(j, cols(other_matrix)))) and
+       i != row) ->
+      entry(matrix, i, j) = entry(other_matrix, i, j)))
+macro isTheCofactor(cell_cofactor, matrix, row, column) =
+  (exists changed: PolyMat;
+     (rows(changed) = cols(changed) and
+      ((agreesOffTheRow(changed, matrix, row) and isTheUnitRow(changed, row, column)) and
+       cell_cofactor = determinant(changed))))
+macro hasTheSourceRow(replaced, matrix, source, source_row, row) =
+  ((agreesOffTheRow(replaced, matrix, row) and lessThan(row, rows(replaced))) and
+   (forall column: Nat;
+      ((lessThan(row, rows(replaced)) and lessThan(column, cols(replaced))) and
+       (lessThan(source_row, rows(source)) and lessThan(column, cols(source)))) ->
+      entry(replaced, row, column) = entry(source, source_row, column)))
+
+theorem theDeterminantIsTheSumOfTheEntriesOfARowTimesTheirCofactors:
+  forall matrix: PolyMat; forall row: Nat;
+    (rows(matrix) = cols(matrix) and lessThan(row, rows(matrix))) ->
+    exists terms: PolyFamily;
+      ((forall position: Nat; forall cell_cofactor: Poly;
+          ((lessThan(row, rows(matrix)) and lessThan(position, cols(matrix))) and
+           isTheCofactor(cell_cofactor, matrix, row, position)) ->
+          valueAt(terms, numeral(position)) =
+            mulPoly(entry(matrix, row, position), cell_cofactor)) and
+       (set.isFinite(segment(cols(matrix))) and
+        determinant(matrix) = setSum(segment(cols(matrix)), terms)))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall row: Nat;
+      (rows(matrix) = cols(matrix) and lessThan(row, rows(matrix))) ->
+      exists terms: PolyFamily;
+        ((forall position: Nat; forall cell_cofactor: Poly;
+            ((lessThan(row, rows(matrix)) and lessThan(position, cols(matrix))) and
+             isTheCofactor(cell_cofactor, matrix, row, position)) ->
+            valueAt(terms, numeral(position)) =
+              mulPoly(entry(matrix, row, position), cell_cofactor)) and
+         (set.isFinite(segment(cols(matrix))) and
+          determinant(matrix) = setSum(segment(cols(matrix)), terms)))
+    [using model(value.PolyMatHasTheDeterminant) laplace.theDeterminantIsTheSumOfTheEntriesOfARowTimesTheirCofactors]
+qed
+
+theorem theEntriesOfARowTimesTheCofactorsOfAnotherRowSumToTheDeterminantOfTheReplacedMatrix:
+  forall matrix: PolyMat; forall replaced: PolyMat; forall source_row: Nat; forall row: Nat;
+    (((rows(matrix) = cols(matrix) and rows(replaced) = cols(replaced)) and
+      (lessThan(source_row, rows(matrix)) and lessThan(row, rows(matrix)))) and
+     hasTheSourceRow(replaced, matrix, matrix, source_row, row)) ->
+    exists terms: PolyFamily;
+      ((forall position: Nat; forall cell_cofactor: Poly;
+          ((lessThan(source_row, rows(matrix)) and lessThan(position, cols(matrix))) and
+           isTheCofactor(cell_cofactor, matrix, row, position)) ->
+          valueAt(terms, numeral(position)) =
+            mulPoly(entry(matrix, source_row, position), cell_cofactor)) and
+       (set.isFinite(segment(cols(matrix))) and
+        determinant(replaced) = setSum(segment(cols(matrix)), terms)))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall replaced: PolyMat; forall source_row: Nat; forall row: Nat;
+      (((rows(matrix) = cols(matrix) and rows(replaced) = cols(replaced)) and
+        (lessThan(source_row, rows(matrix)) and lessThan(row, rows(matrix)))) and
+       hasTheSourceRow(replaced, matrix, matrix, source_row, row)) ->
+      exists terms: PolyFamily;
+        ((forall position: Nat; forall cell_cofactor: Poly;
+            ((lessThan(source_row, rows(matrix)) and lessThan(position, cols(matrix))) and
+             isTheCofactor(cell_cofactor, matrix, row, position)) ->
+            valueAt(terms, numeral(position)) =
+              mulPoly(entry(matrix, source_row, position), cell_cofactor)) and
+         (set.isFinite(segment(cols(matrix))) and
+          determinant(replaced) = setSum(segment(cols(matrix)), terms)))
+    [using model(value.PolyMatHasTheDeterminant) laplace.theEntriesOfARowTimesTheCofactorsOfAnotherRowSumToTheDeterminantOfTheReplacedMatrix]
+qed
+
+theorem theEntriesOfARowTimesTheCofactorsOfAnotherRowSumToZero:
+  forall matrix: PolyMat; forall source_row: Nat; forall row: Nat;
+    (((rows(matrix) = cols(matrix) and lessThan(source_row, rows(matrix))) and
+      lessThan(row, rows(matrix))) and
+     source_row != row) ->
+    exists terms: PolyFamily;
+      ((forall position: Nat; forall cell_cofactor: Poly;
+          ((lessThan(source_row, rows(matrix)) and lessThan(position, cols(matrix))) and
+           isTheCofactor(cell_cofactor, matrix, row, position)) ->
+          valueAt(terms, numeral(position)) =
+            mulPoly(entry(matrix, source_row, position), cell_cofactor)) and
+       (set.isFinite(segment(cols(matrix))) and setSum(segment(cols(matrix)), terms) = ZERO_POLY))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall source_row: Nat; forall row: Nat;
+      (((rows(matrix) = cols(matrix) and lessThan(source_row, rows(matrix))) and
+        lessThan(row, rows(matrix))) and
+       source_row != row) ->
+      exists terms: PolyFamily;
+        ((forall position: Nat; forall cell_cofactor: Poly;
+            ((lessThan(source_row, rows(matrix)) and lessThan(position, cols(matrix))) and
+             isTheCofactor(cell_cofactor, matrix, row, position)) ->
+            valueAt(terms, numeral(position)) =
+              mulPoly(entry(matrix, source_row, position), cell_cofactor)) and
+         (set.isFinite(segment(cols(matrix))) and setSum(segment(cols(matrix)), terms) = ZERO_POLY))
+    [using model(value.PolyMatHasTheDeterminant) laplace.theEntriesOfARowTimesTheCofactorsOfAnotherRowSumToZero]
+qed
