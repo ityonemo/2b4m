@@ -1,0 +1,253 @@
+// std/mat/polynomial/expansion.b4m — THE DETERMINANT OF A MATRIX OF POLYNOMIALS WHOSE ROW IS A
+// FINITE COMBINATION OF ROWS: `std/mat/determinant/expansion.b4m` read at the sort `PolyMat`.
+//
+// A matrix of polynomials whose row `row` is the sum, over the positions below `count`, of
+// polynomial multiples of rows of a source matrix has the matching sum of the determinants of the
+// matrices that carry one source row at the row `row`. A matrix with a row replaced by a
+// combination of rows of two matrices exists, a matrix with one source row at a row exists, and a
+// combined row splits off its last term. The theorems are read through `PolyMatHasTheDeterminant`.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory expansion <<< "std/mat/determinant/expansion.b4m" // the proofs cite its theorems
+theory value <<< "std/mat/polynomial/value.b4m" // the proofs cite its model
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort Poly = value.Poly
+sort PolyFamily = value.PolyFamily
+sort PolyMat = value.PolyMat
+
+pred lessThan = peano.lessThan
+
+oper addPoly = value.addPoly
+oper cols = value.cols
+oper determinant = value.determinant
+oper entry = value.entry
+oper mulPoly = value.mulPoly
+oper numeral = set.numeral
+oper rows = value.rows
+oper segment = set.segment
+oper setSum = value.setSum
+oper succ = peano.succ
+oper valueAt = value.valueAt
+
+// What this file proves:
+
+intheory aMatrixWithACombinedRowExists
+intheory anAgreementOffARowIsSymmetric
+intheory anAgreementOffARowIsTransitive
+intheory aMatrixWithARowOfTheSourceExists
+intheory aCombinedRowSplitsOffItsLastTerm
+intheory theDeterminantOfACombinedRowIsTheCombinationOfDeterminants
+
+// `matrix` and `other_matrix` have the shape of one another and the same entries in every row
+// except `row`.
+
+macro agreesOffTheRow(matrix, other_matrix, row) =
+  ((rows(matrix) = rows(other_matrix) and cols(matrix) = cols(other_matrix)) and
+   (forall i: Nat; forall j: Nat;
+      (((lessThan(i, rows(matrix)) and lessThan(j, cols(matrix))) and
+        (lessThan(i, rows(other_matrix)) and lessThan(j, cols(other_matrix)))) and
+       i != row) ->
+      entry(matrix, i, j) = entry(other_matrix, i, j)))
+
+// `summed` has the rows of `first_matrix` and `second_matrix`, which agree, off the row `row`, and
+// the sum of their rows `row` at the row `row`.
+
+macro hasTheRowSum(summed, first_matrix, second_matrix, row) =
+  ((agreesOffTheRow(summed, first_matrix, row) and
+    agreesOffTheRow(second_matrix, first_matrix, row)) and
+   (lessThan(row, rows(first_matrix)) and
+    (forall j: Nat;
+       (((lessThan(row, rows(summed)) and lessThan(j, cols(summed))) and
+         (lessThan(row, rows(first_matrix)) and lessThan(j, cols(first_matrix)))) and
+        (lessThan(row, rows(second_matrix)) and lessThan(j, cols(second_matrix)))) ->
+       entry(summed, row, j) = addPoly(entry(first_matrix, row, j), entry(second_matrix, row, j)))))
+
+// `scaled` has the rows of `matrix` off the row `row`, and `factor` times the row `row` of `matrix`
+// at the row `row`.
+
+macro hasTheRowScaled(scaled, matrix, factor, row) =
+  (agreesOffTheRow(scaled, matrix, row) and
+   (lessThan(row, rows(matrix)) and
+    (forall j: Nat;
+       ((lessThan(row, rows(scaled)) and lessThan(j, cols(scaled))) and
+        (lessThan(row, rows(matrix)) and lessThan(j, cols(matrix)))) ->
+       entry(scaled, row, j) = mulPoly(factor, entry(matrix, row, j)))))
+
+// `replaced` has the rows of `matrix` off the row `row`, and the row `source_row` of `source` at the
+// row `row`.
+
+macro hasTheSourceRow(replaced, matrix, source, source_row, row) =
+  ((agreesOffTheRow(replaced, matrix, row) and lessThan(row, rows(replaced))) and
+   (forall column: Nat;
+      ((lessThan(row, rows(replaced)) and lessThan(column, cols(replaced))) and
+       (lessThan(source_row, rows(source)) and lessThan(column, cols(source)))) ->
+      entry(replaced, row, column) = entry(source, source_row, column)))
+
+// The row `row` of `matrix` is, at each column, the sum over the positions below `count` of the
+// coefficients times the entries of the rows of `source`.
+
+macro isTheCombinedRow(matrix, row, source, coefficients, count) =
+  (forall column: Nat;
+     (lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) ->
+     exists summands: PolyFamily;
+       (set.isFinite(segment(count)) and
+        ((forall position: Nat;
+            (lessThan(position, count) and
+             (lessThan(position, rows(source)) and lessThan(column, cols(source)))) ->
+            valueAt(summands, numeral(position)) =
+              mulPoly(valueAt(coefficients, numeral(position)),
+                entry(source, position, column))) and
+         entry(matrix, row, column) = setSum(segment(count), summands))))
+
+theorem aMatrixWithACombinedRowExists:
+  forall matrix: PolyMat; forall first_source: PolyMat; forall second_source: PolyMat;
+  forall first_factor: Poly; forall second_factor: Poly; forall row: Nat; forall first_row: Nat;
+  forall second_row: Nat;
+    (((lessThan(row, rows(matrix)) and lessThan(first_row, rows(first_source))) and
+      lessThan(second_row, rows(second_source))) and
+     (cols(first_source) = cols(matrix) and cols(second_source) = cols(matrix))) ->
+    exists replaced: PolyMat;
+      (agreesOffTheRow(replaced, matrix, row) and lessThan(row, rows(replaced))) and
+      (forall column: Nat;
+         ((lessThan(row, rows(replaced)) and lessThan(column, cols(replaced))) and
+          ((lessThan(first_row, rows(first_source)) and lessThan(column, cols(first_source))) and
+           (lessThan(second_row, rows(second_source)) and
+            lessThan(column, cols(second_source))))) ->
+         entry(replaced, row, column) =
+           addPoly(mulPoly(first_factor, entry(first_source, first_row, column)),
+             mulPoly(second_factor, entry(second_source, second_row, column))))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall first_source: PolyMat; forall second_source: PolyMat;
+    forall first_factor: Poly; forall second_factor: Poly; forall row: Nat; forall first_row: Nat;
+    forall second_row: Nat;
+      (((lessThan(row, rows(matrix)) and lessThan(first_row, rows(first_source))) and
+        lessThan(second_row, rows(second_source))) and
+       (cols(first_source) = cols(matrix) and cols(second_source) = cols(matrix))) ->
+      exists replaced: PolyMat;
+        (agreesOffTheRow(replaced, matrix, row) and lessThan(row, rows(replaced))) and
+        (forall column: Nat;
+           ((lessThan(row, rows(replaced)) and lessThan(column, cols(replaced))) and
+            ((lessThan(first_row, rows(first_source)) and lessThan(column, cols(first_source))) and
+             (lessThan(second_row, rows(second_source)) and
+              lessThan(column, cols(second_source))))) ->
+           entry(replaced, row, column) =
+             addPoly(mulPoly(first_factor, entry(first_source, first_row, column)),
+               mulPoly(second_factor, entry(second_source, second_row, column))))
+    [using model(value.PolyMatHasTheDeterminant) expansion.aMatrixWithACombinedRowExists]
+qed
+
+theorem anAgreementOffARowIsSymmetric:
+  forall matrix: PolyMat; forall other_matrix: PolyMat; forall row: Nat;
+    agreesOffTheRow(matrix, other_matrix, row) -> agreesOffTheRow(other_matrix, matrix, row)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall other_matrix: PolyMat; forall row: Nat;
+      agreesOffTheRow(matrix, other_matrix, row) -> agreesOffTheRow(other_matrix, matrix, row)
+    [using model(value.PolyMatHasTheDeterminant) expansion.anAgreementOffARowIsSymmetric]
+qed
+
+theorem anAgreementOffARowIsTransitive:
+  forall matrix: PolyMat; forall middle_matrix: PolyMat; forall other_matrix: PolyMat;
+  forall row: Nat;
+    (agreesOffTheRow(matrix, middle_matrix, row) and
+     agreesOffTheRow(middle_matrix, other_matrix, row)) ->
+    agreesOffTheRow(matrix, other_matrix, row)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall middle_matrix: PolyMat; forall other_matrix: PolyMat;
+    forall row: Nat;
+      (agreesOffTheRow(matrix, middle_matrix, row) and
+       agreesOffTheRow(middle_matrix, other_matrix, row)) ->
+      agreesOffTheRow(matrix, other_matrix, row)
+    [using model(value.PolyMatHasTheDeterminant) expansion.anAgreementOffARowIsTransitive]
+qed
+
+theorem aMatrixWithARowOfTheSourceExists:
+  forall matrix: PolyMat; forall source: PolyMat; forall row: Nat; forall source_row: Nat;
+    ((lessThan(row, rows(matrix)) and lessThan(source_row, rows(source))) and
+     cols(source) = cols(matrix)) ->
+    exists replaced: PolyMat; hasTheSourceRow(replaced, matrix, source, source_row, row)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall source: PolyMat; forall row: Nat; forall source_row: Nat;
+      ((lessThan(row, rows(matrix)) and lessThan(source_row, rows(source))) and
+       cols(source) = cols(matrix)) ->
+      exists replaced: PolyMat; hasTheSourceRow(replaced, matrix, source, source_row, row)
+    [using model(value.PolyMatHasTheDeterminant) expansion.aMatrixWithARowOfTheSourceExists]
+qed
+
+theorem aCombinedRowSplitsOffItsLastTerm:
+  forall original: PolyMat; forall current: PolyMat; forall source: PolyMat;
+  forall coefficients: PolyFamily; forall row: Nat; forall count: Nat;
+    (((agreesOffTheRow(current, original, row) and lessThan(row, rows(original))) and
+      (cols(source) = cols(original) and lessThan(count, rows(source)))) and
+     isTheCombinedRow(current, row, source, coefficients, succ(count))) ->
+    exists remainder: PolyMat; exists last_term: PolyMat;
+      (((agreesOffTheRow(remainder, current, row) and agreesOffTheRow(last_term, current, row)) and
+        isTheCombinedRow(remainder, row, source, coefficients, count)) and
+       (hasTheRowSum(current, remainder, last_term, row) and
+        (forall source_matrix: PolyMat;
+           hasTheSourceRow(source_matrix, original, source, count, row) ->
+           hasTheRowScaled(last_term, source_matrix, valueAt(coefficients, numeral(count)), row))))
+proof
+  @conclusion |
+    forall original: PolyMat; forall current: PolyMat; forall source: PolyMat;
+    forall coefficients: PolyFamily; forall row: Nat; forall count: Nat;
+      (((agreesOffTheRow(current, original, row) and lessThan(row, rows(original))) and
+        (cols(source) = cols(original) and lessThan(count, rows(source)))) and
+       isTheCombinedRow(current, row, source, coefficients, succ(count))) ->
+      exists remainder: PolyMat; exists last_term: PolyMat;
+        (((agreesOffTheRow(remainder, current, row) and
+           agreesOffTheRow(last_term, current, row)) and
+          isTheCombinedRow(remainder, row, source, coefficients, count)) and
+         (hasTheRowSum(current, remainder, last_term, row) and
+          (forall source_matrix: PolyMat;
+             hasTheSourceRow(source_matrix, original, source, count, row) ->
+             hasTheRowScaled(last_term, source_matrix, valueAt(coefficients, numeral(count)),
+               row))))
+    [using model(value.PolyMatHasTheDeterminant) expansion.aCombinedRowSplitsOffItsLastTerm]
+qed
+
+theorem theDeterminantOfACombinedRowIsTheCombinationOfDeterminants:
+  forall original: PolyMat; forall source: PolyMat; forall coefficients: PolyFamily;
+  forall determinants: PolyFamily; forall row: Nat; forall count: Nat;
+    ((((rows(original) = cols(original) and cols(source) = cols(original)) and
+       lessThan(row, rows(original))) and
+      ((forall position: Nat; lessThan(position, count) -> lessThan(position, rows(source))) and
+       (forall position: Nat; forall source_matrix: PolyMat;
+          (lessThan(position, count) and
+           (rows(source_matrix) = cols(source_matrix) and
+            hasTheSourceRow(source_matrix, original, source, position, row))) ->
+          valueAt(determinants, numeral(position)) =
+            mulPoly(valueAt(coefficients, numeral(position)), determinant(source_matrix))))) ->
+     (forall candidate: PolyMat;
+        ((rows(candidate) = cols(candidate) and agreesOffTheRow(candidate, original, row)) and
+         isTheCombinedRow(candidate, row, source, coefficients, count)) ->
+        (set.isFinite(segment(count)) and
+         determinant(candidate) = setSum(segment(count), determinants))))
+proof
+  @conclusion |
+    forall original: PolyMat; forall source: PolyMat; forall coefficients: PolyFamily;
+    forall determinants: PolyFamily; forall row: Nat; forall count: Nat;
+      ((((rows(original) = cols(original) and cols(source) = cols(original)) and
+         lessThan(row, rows(original))) and
+        ((forall position: Nat; lessThan(position, count) -> lessThan(position, rows(source))) and
+         (forall position: Nat; forall source_matrix: PolyMat;
+            (lessThan(position, count) and
+             (rows(source_matrix) = cols(source_matrix) and
+              hasTheSourceRow(source_matrix, original, source, position, row))) ->
+            valueAt(determinants, numeral(position)) =
+              mulPoly(valueAt(coefficients, numeral(position)), determinant(source_matrix))))) ->
+       (forall candidate: PolyMat;
+          ((rows(candidate) = cols(candidate) and agreesOffTheRow(candidate, original, row)) and
+           isTheCombinedRow(candidate, row, source, coefficients, count)) ->
+          (set.isFinite(segment(count)) and
+           determinant(candidate) = setSum(segment(count), determinants))))
+    [using model(value.PolyMatHasTheDeterminant) expansion.theDeterminantOfACombinedRowIsTheCombinationOfDeterminants]
+qed

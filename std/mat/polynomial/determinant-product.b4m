@@ -1,0 +1,220 @@
+// std/mat/polynomial/determinant-product.b4m — THE PRODUCT RULE FOR THE DETERMINANT OF POLYNOMIAL
+// MATRICES, ONE ROW AT A TIME: `std/mat/determinant/product.b4m` read at the sort `PolyMat`.
+//
+// A product of square matrices of polynomials whose first factor has unit rows from the row `start`
+// on has the product rule from that row. Each row of the product reads only the row of the first
+// factor, so the determinant of the product expands along a row of the first factor into
+// polynomial multiples of the determinants of the products with a unit row there, and the product
+// rule from the row `start` gives it from the row `start + 1`. A matrix with a unit row at a row
+// exists, a family reading a row exists, and a matrix agrees with itself off any row. The theorems
+// are read through `PolyMatHasTheDeterminant`.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory product <<< "std/mat/determinant/product.b4m" // the proofs cite its theorems
+theory value <<< "std/mat/polynomial/value.b4m" // the proofs cite its model
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort PolyFamily = value.PolyFamily
+sort PolyMat = value.PolyMat
+
+const ZERO_POLY = value.ZERO_POLY
+const ONE_POLY = value.ONE_POLY
+
+pred lessThan = peano.lessThan
+
+oper cols = value.cols
+oper determinant = value.determinant
+oper entry = value.entry
+oper mul = value.mul
+oper mulPoly = value.mulPoly
+oper numeral = set.numeral
+oper rows = value.rows
+oper segment = set.segment
+oper setSum = value.setSum
+oper succ = peano.succ
+oper valueAt = value.valueAt
+
+// What this file proves:
+
+intheory theProductRuleGrowsByOneUnitRow
+intheory aRowOfAProductReadsOnlyTheRowOfTheFirstFactor
+intheory aProductExpandsAlongARowOfItsFirstFactor
+intheory aMatrixWithAUnitRowExists
+intheory aRingMapReadingARowExists
+intheory aMatrixAgreesWithItselfOffAnyRow
+intheory theSumAlongTheSegmentOfASingleNonzeroTermIsThatTerm
+
+// `matrix` and `other_matrix` have the shape of one another and the same entries in every row
+// except `row`.
+
+macro agreesOffTheRow(matrix, other_matrix, row) =
+  ((rows(matrix) = rows(other_matrix) and cols(matrix) = cols(other_matrix)) and
+   (forall i: Nat; forall j: Nat;
+      (((lessThan(i, rows(matrix)) and lessThan(j, cols(matrix))) and
+        (lessThan(i, rows(other_matrix)) and lessThan(j, cols(other_matrix)))) and
+       i != row) ->
+      entry(matrix, i, j) = entry(other_matrix, i, j)))
+
+// The row `row` of `matrix` has a one at the column `position` and zeros at every other column.
+
+macro isTheUnitRow(matrix, row, position) =
+  (forall column: Nat;
+     (lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) ->
+     ((column = position -> entry(matrix, row, column) = ONE_POLY) and
+      (column != position -> entry(matrix, row, column) = ZERO_POLY)))
+
+// Every row of `matrix` from the row `start` on is a unit row.
+
+macro hasUnitRowsFrom(matrix, start) =
+  (forall row: Nat;
+     (lessThan(row, rows(matrix)) and (not lessThan(row, start))) ->
+     exists position: Nat;
+       (lessThan(position, cols(matrix)) and isTheUnitRow(matrix, row, position)))
+
+// The determinant of a product of square matrices, the first of the order `order` with unit rows
+// from the row `start` on, is the product of their determinants.
+
+macro theProductRuleFrom(order, start) =
+  (forall first: PolyMat; forall second: PolyMat;
+     (((((rows(first) = order and rows(first) = cols(first)) and rows(second) = cols(second)) and
+        cols(first) = rows(second)) and
+       rows(mul(first, second)) = cols(mul(first, second))) and
+      hasUnitRowsFrom(first, start)) ->
+     determinant(mul(first, second)) = mulPoly(determinant(first), determinant(second)))
+
+theorem theSumAlongTheSegmentOfASingleNonzeroTermIsThatTerm:
+  forall f: PolyFamily; forall count: Nat; forall position: Nat;
+    lessThan(position, count) ->
+    (forall index: Nat;
+       (lessThan(index, count) and index != position) -> valueAt(f, numeral(index)) = ZERO_POLY) ->
+    setSum(segment(count), f) = valueAt(f, numeral(position))
+proof
+  @conclusion |
+    forall f: PolyFamily; forall count: Nat; forall position: Nat;
+      lessThan(position, count) ->
+      (forall index: Nat;
+         (lessThan(index, count) and index != position) ->
+         valueAt(f, numeral(index)) = ZERO_POLY) ->
+      setSum(segment(count), f) = valueAt(f, numeral(position))
+    [using model(value.PolyMatHasTheDeterminant) product.theSumAlongTheSegmentOfASingleNonzeroTermIsThatTerm]
+qed
+
+theorem aRowOfAProductReadsOnlyTheRowOfTheFirstFactor:
+  forall first: PolyMat; forall other: PolyMat; forall second: PolyMat; forall row: Nat;
+  forall other_row: Nat; forall column: Nat;
+    ((((cols(first) = rows(second) and cols(other) = rows(second)) and
+       lessThan(row, rows(first))) and
+      (lessThan(other_row, rows(other)) and lessThan(column, cols(second)))) and
+     (forall position: Nat;
+        lessThan(position, cols(first)) ->
+        entry(first, row, position) = entry(other, other_row, position))) ->
+    entry(mul(first, second), row, column) = entry(mul(other, second), other_row, column)
+proof
+  @conclusion |
+    forall first: PolyMat; forall other: PolyMat; forall second: PolyMat; forall row: Nat;
+    forall other_row: Nat; forall column: Nat;
+      ((((cols(first) = rows(second) and cols(other) = rows(second)) and
+         lessThan(row, rows(first))) and
+        (lessThan(other_row, rows(other)) and lessThan(column, cols(second)))) and
+       (forall position: Nat;
+          lessThan(position, cols(first)) ->
+          entry(first, row, position) = entry(other, other_row, position))) ->
+      entry(mul(first, second), row, column) = entry(mul(other, second), other_row, column)
+    [using model(value.PolyMatHasTheDeterminant) product.aRowOfAProductReadsOnlyTheRowOfTheFirstFactor]
+qed
+
+theorem aRingMapReadingARowExists:
+  forall matrix: PolyMat; forall row: Nat;
+    lessThan(row, rows(matrix)) ->
+    exists readings: PolyFamily; forall position: Nat;
+      lessThan(position, cols(matrix)) ->
+      valueAt(readings, numeral(position)) = entry(matrix, row, position)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall row: Nat;
+      lessThan(row, rows(matrix)) ->
+      exists readings: PolyFamily; forall position: Nat;
+        lessThan(position, cols(matrix)) ->
+        valueAt(readings, numeral(position)) = entry(matrix, row, position)
+    [using model(value.PolyMatHasTheDeterminant) product.aRingMapReadingARowExists]
+qed
+
+theorem aMatrixAgreesWithItselfOffAnyRow:
+  forall matrix: PolyMat; forall row: Nat; agreesOffTheRow(matrix, matrix, row)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall row: Nat; agreesOffTheRow(matrix, matrix, row)
+    [using model(value.PolyMatHasTheDeterminant) product.aMatrixAgreesWithItselfOffAnyRow]
+qed
+
+theorem aProductExpandsAlongARowOfItsFirstFactor:
+  forall first: PolyMat; forall second: PolyMat; forall the_product: PolyMat; forall row: Nat;
+  forall coefficients: PolyFamily;
+    ((((cols(first) = rows(second) and the_product = mul(first, second)) and
+       rows(the_product) = cols(the_product)) and
+      lessThan(row, rows(first))) and
+     (forall position: Nat;
+        lessThan(position, cols(first)) ->
+        valueAt(coefficients, numeral(position)) = entry(first, row, position))) ->
+    exists determinants: PolyFamily;
+      (forall position: Nat; forall changed: PolyMat; forall changed_product: PolyMat;
+         ((lessThan(position, cols(first)) and
+           (agreesOffTheRow(changed, first, row) and isTheUnitRow(changed, row, position))) and
+          ((cols(changed) = rows(second) and changed_product = mul(changed, second)) and
+           rows(changed_product) = cols(changed_product))) ->
+         valueAt(determinants, numeral(position)) =
+           mulPoly(valueAt(coefficients, numeral(position)), determinant(changed_product))) and
+      (set.isFinite(segment(cols(first))) and
+       determinant(the_product) = setSum(segment(cols(first)), determinants))
+proof
+  @conclusion |
+    forall first: PolyMat; forall second: PolyMat; forall the_product: PolyMat; forall row: Nat;
+    forall coefficients: PolyFamily;
+      ((((cols(first) = rows(second) and the_product = mul(first, second)) and
+         rows(the_product) = cols(the_product)) and
+        lessThan(row, rows(first))) and
+       (forall position: Nat;
+          lessThan(position, cols(first)) ->
+          valueAt(coefficients, numeral(position)) = entry(first, row, position))) ->
+      exists determinants: PolyFamily;
+        (forall position: Nat; forall changed: PolyMat; forall changed_product: PolyMat;
+           ((lessThan(position, cols(first)) and
+             (agreesOffTheRow(changed, first, row) and isTheUnitRow(changed, row, position))) and
+            ((cols(changed) = rows(second) and changed_product = mul(changed, second)) and
+             rows(changed_product) = cols(changed_product))) ->
+           valueAt(determinants, numeral(position)) =
+             mulPoly(valueAt(coefficients, numeral(position)), determinant(changed_product))) and
+        (set.isFinite(segment(cols(first))) and
+         determinant(the_product) = setSum(segment(cols(first)), determinants))
+    [using model(value.PolyMatHasTheDeterminant) product.aProductExpandsAlongARowOfItsFirstFactor]
+qed
+
+theorem aMatrixWithAUnitRowExists:
+  forall matrix: PolyMat; forall row: Nat; forall position: Nat;
+    (lessThan(row, rows(matrix)) and lessThan(position, cols(matrix))) ->
+    exists replaced: PolyMat;
+      (agreesOffTheRow(replaced, matrix, row) and isTheUnitRow(replaced, row, position))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall row: Nat; forall position: Nat;
+      (lessThan(row, rows(matrix)) and lessThan(position, cols(matrix))) ->
+      exists replaced: PolyMat;
+        (agreesOffTheRow(replaced, matrix, row) and isTheUnitRow(replaced, row, position))
+    [using model(value.PolyMatHasTheDeterminant) product.aMatrixWithAUnitRowExists]
+qed
+
+theorem theProductRuleGrowsByOneUnitRow:
+  forall order: Nat; forall start: Nat;
+    (lessThan(start, order) and theProductRuleFrom(order, start)) ->
+    theProductRuleFrom(order, succ(start))
+proof
+  @conclusion |
+    forall order: Nat; forall start: Nat;
+      (lessThan(start, order) and theProductRuleFrom(order, start)) ->
+      theProductRuleFrom(order, succ(start))
+    [using model(value.PolyMatHasTheDeterminant) product.theProductRuleGrowsByOneUnitRow]
+qed
