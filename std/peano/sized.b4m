@@ -29,16 +29,25 @@
 // admits such a map into an unconstrained universe. (`std/group/sized-group.b4m` models it
 // at `group.Group`; `std/group/size.b4m` is the degenerate case where the carrier IS
 // `Element` and `embed` is the identity.)
+//
+// The size-preservation schema `anInjectiveMapOntoASubobjectPreservesTheSize` extends a map on one
+// subobject to a function of the whole universe inside its proof, because the bijection that
+// `hasSize` is defined through is a function of the whole universe and so has a value off the
+// images. That value is the point itself, and no exported statement reads it.
 
 theory element <<< "std/element.b4m"
 theory set <<< "std/set.b4m"
 theory peano <<< "std/peano.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
 
 sort Nat = peano.Nat
 sort Element = element.Element
 sort Set = set.Set
+sort Fn = homogeneous.Fn
 
 pred member = set.member
+
+oper apply = homogeneous.apply
 
 macro hasSize(A, n) = set.hasSize(A, n)
 macro subset(A, B) = set.subset(A, B)
@@ -47,6 +56,9 @@ macro lessOrEqual(a, b) = peano.lessOrEqual(a, b)
 fact subsetOfFiniteIsFinite = set.subsetOfFiniteIsFinite
 fact setFromPredicate = set.setFromPredicate
 fact hasSizeIsUnique = set.hasSizeIsUnique
+fact functionFromGraph = homogeneous.functionFromGraph
+fact equinumerousSymmetric = set.equinumerousSymmetric
+fact equinumerousTransitive = set.equinumerousTransitive
 
 // -- the carrier and its injection ------------------------------------------------------
 
@@ -66,7 +78,7 @@ macro isTheImage(A) =
   forall a: Element; member(a, A) iff (exists c: Sort; inSubobject(c) and a = embed(c))
 
 // A SECOND subobject, so the theory can relate two of them. `inSubobject` is the one being
-// measured; `inAmbient` is an ambient subobject it may sit inside (e.g. a subgroup inside the
+// measured; `inAmbient` is an ambient subobject it may sit inside (e.shift. a subgroup inside the
 // group). A model maps both to the consumer's predicates — the same consumer predicate may
 // be mapped to both when only one subobject is in play.
 
@@ -75,6 +87,14 @@ pred inAmbient(c: Sort)
 macro isTheContainingImage(A) =
   forall a: Element; member(a, A) iff (exists c: Sort; inAmbient(c) and a = embed(c))
 
+// A TRANSLATION of the carrier: `act(shift, c)` moves `c` by `shift`, and `inTranslate(shift, c)` is the second
+// subobject belonging to `shift`, so a consumer whose subobjects move with a parameter (the classes of
+// an ideal, the cosets of a subgroup) maps them once and states the parameter as a variable.
+
+oper act(shift: Sort, c: Sort) => Sort
+
+pred inTranslate(shift: Sort, c: Sort)
+
 // What this file proves:
 
 intheory theImageExists
@@ -82,6 +102,8 @@ intheory theImageHasAUniqueSize
 intheory theImageContainsExactlyTheSubobject
 intheory imageRespectsImplication
 intheory aSubobjectOfAFiniteSubobjectIsFinite
+intheory anInjectiveMapOntoASubobjectPreservesTheSize
+intheory aTranslationOntoATranslatePreservesTheSize
 
 // -- reification: every subobject HAS an image ------------------------------------------
 
@@ -411,4 +433,1342 @@ proof
       hasSize(B, n) ->
       exists m: Nat; hasSize(A, m) and lessOrEqual(m, n)
     [by discharge given-the-implication]
+qed
+
+// The graph of the extension of a map on the first subobject: at the image of a point of the first
+// subobject the image of its value, and the point itself at every other point. It has one value at
+// each point. The value off the image exists because the bijection of `hasSize` is a function of the
+// whole universe; no exported statement reads it.
+lemma theGraphOfAMapHasOneValueAtEachPoint(inFirst(Sort), map(Sort) => Sort):
+  forall y: Element; exists value: Element;
+    ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+     ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+    (forall other: Element;
+       ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+        ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+       value = other)
+proof
+  @generalize-y |
+    fix y: Element {
+      @y-is-an-image-or-not |
+        (exists c: Sort; inFirst(c) and y = embed(c)) or
+        (not (exists c: Sort; inFirst(c) and y = embed(c)))
+        [using tautology]
+      @when-y-is-an-image |
+        assume exists c: Sort; inFirst(c) and y = embed(c) {
+          @y-image-exists |
+            exists c: Sort; inFirst(c) and y = embed(c)
+            [by hypothesis when-y-is-an-image]
+          @with-source-source-point |
+            unpack source_point: Sort from y-image-exists {
+              @source-facts |
+                inFirst(source_point) and y = embed(source_point)
+                [by hypothesis with-source-source-point]
+              @y-is-the-source-image |
+                y = embed(source_point)
+                [by and_rhs source-facts]
+              @generalize-c |
+                fix c: Sort {
+                  @given-c-is-a-source |
+                    assume inFirst(c) and y = embed(c) {
+                      @c-is-a-source |
+                        inFirst(c) and y = embed(c)
+                        [by hypothesis given-c-is-a-source]
+                      @y-is-the-c-image |
+                        y = embed(c)
+                        [by and_rhs c-is-a-source]
+                      @embeddings-agree |
+                        embed(source_point) = embed(c)
+                        [by rewrite y-is-the-source-image y-is-the-c-image]
+                      @points-agree |
+                        source_point = c
+                        [using specialize embedInjective(source_point, c) embeddings-agree]
+                      @conclusion-source-map-is-the-c-map |
+                        embed(map(source_point)) = embed(map(c))
+                        [using simplify points-agree]
+                    }
+                  @c-is-a-source-implies-source-map-is-the-c-map |
+                    (inFirst(c) and y = embed(c)) -> embed(map(source_point)) = embed(map(c))
+                    [by discharge given-c-is-a-source]
+                }
+              @discharge-c |
+                forall c: Sort;
+                  (inFirst(c) and y = embed(c)) -> embed(map(source_point)) = embed(map(c))
+                [by generalize generalize-c]
+              @given-y-is-off-the-images |
+                assume not (exists c: Sort; inFirst(c) and y = embed(c)) {
+                  @y-is-off-the-images |
+                    not (exists c: Sort; inFirst(c) and y = embed(c))
+                    [by hypothesis given-y-is-off-the-images]
+                  @conclusion-this-case-cannot-arise |
+                    embed(map(source_point)) = y
+                    [by ex_falso y-image-exists y-is-off-the-images]
+                }
+              @off-the-images-implies-the-value-is-y |
+                (not (exists c: Sort; inFirst(c) and y = embed(c))) -> embed(map(source_point)) = y
+                [by discharge given-y-is-off-the-images]
+              @graph-holds |
+                (forall c: Sort;
+                   (inFirst(c) and y = embed(c)) -> embed(map(source_point)) = embed(map(c))) and
+                ((not (exists c: Sort; inFirst(c) and y = embed(c))) ->
+                 embed(map(source_point)) = y)
+                [by both discharge-c off-the-images-implies-the-value-is-y]
+              @generalize-other |
+                fix other: Element {
+                  @given-other-is-on-the-graph |
+                    assume (forall c: Sort;
+                         (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                      ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y) {
+                      @other-is-on-the-graph |
+                        (forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                        ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)
+                        [by hypothesis given-other-is-on-the-graph]
+                      @other-at-the-sources |
+                        forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))
+                        [by and_lhs other-is-on-the-graph]
+                      @other-at-the-source-point |
+                        (inFirst(source_point) and y = embed(source_point)) ->
+                        other = embed(map(source_point))
+                        [by apply_at(source_point) other-at-the-sources]
+                      @other-is-the-source-map |
+                        other = embed(map(source_point))
+                        [using tautology other-at-the-source-point source-facts]
+                      @conclusion-source-map-is-other-flipped |
+                        embed(map(source_point)) = other
+                        [by symmetry other-is-the-source-map]
+                    }
+                  @on-the-graph-implies-source-map-is-other |
+                    ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                     ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+                    embed(map(source_point)) = other
+                    [by discharge given-other-is-on-the-graph]
+                }
+              @discharge-other |
+                forall other: Element;
+                  ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                   ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+                  embed(map(source_point)) = other
+                [by generalize generalize-other]
+              @graph-and-uniqueness |
+                ((forall c: Sort;
+                    (inFirst(c) and y = embed(c)) -> embed(map(source_point)) = embed(map(c))) and
+                 ((not (exists c: Sort; inFirst(c) and y = embed(c))) ->
+                  embed(map(source_point)) = y)) and
+                (forall other: Element;
+                   ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                    ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+                   embed(map(source_point)) = other)
+                [by both graph-holds discharge-other]
+              @conclusion-a-value-exists |
+                exists value: Element;
+                  ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+                   ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+                  (forall other: Element;
+                     ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                      ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+                     value = other)
+                [by witness(embed(map(source_point))) graph-and-uniqueness]
+            }
+          @conclusion-a-value-exists-unpacked |
+            exists value: Element;
+              ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+               ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+              (forall other: Element;
+                 ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+                  ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+                 value = other)
+            [by unpacked with-source-source-point]
+        }
+      @when-y-is-off-the-images |
+        assume not (exists c: Sort; inFirst(c) and y = embed(c)) {
+          @y-is-off-the-images |
+            not (exists c: Sort; inFirst(c) and y = embed(c))
+            [by hypothesis when-y-is-off-the-images]
+          @generalize-c2 |
+            fix c2: Sort {
+              @given-c2-is-a-source |
+                assume inFirst(c2) and y = embed(c2) {
+                  @c2-is-a-source |
+                    inFirst(c2) and y = embed(c2)
+                    [by hypothesis given-c2-is-a-source]
+                  @y-image-exists |
+                    exists some_point: Sort; inFirst(some_point) and y = embed(some_point)
+                    [by witness(c2) c2-is-a-source]
+                  @conclusion-this-case-cannot-arise |
+                    y = embed(map(c2))
+                    [by ex_falso y-image-exists y-is-off-the-images]
+                }
+              @c2-is-a-source-implies-y-is-the-c2-map |
+                (inFirst(c2) and y = embed(c2)) -> y = embed(map(c2))
+                [by discharge given-c2-is-a-source]
+            }
+          @discharge-c2 |
+            forall c: Sort; (inFirst(c) and y = embed(c)) -> y = embed(map(c))
+            [by generalize generalize-c2]
+          @y-is-itself |
+            y = y
+            [by reflexivity]
+          @off-the-images-implies-y-is-y |
+            (not (exists c: Sort; inFirst(c) and y = embed(c))) -> y = y
+            [using tautology y-is-itself]
+          @graph-holds |
+            (forall c: Sort; (inFirst(c) and y = embed(c)) -> y = embed(map(c))) and
+            ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> y = y)
+            [by both discharge-c2 off-the-images-implies-y-is-y]
+          @generalize-other2 |
+            fix other2: Element {
+              @given-other2-is-on-the-graph |
+                assume (forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+                  ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y) {
+                  @other2-is-on-the-graph |
+                    (forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+                    ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y)
+                    [by hypothesis given-other2-is-on-the-graph]
+                  @other2-off-the-images |
+                    (not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y
+                    [by and_rhs other2-is-on-the-graph]
+                  @other2-is-y |
+                    other2 = y
+                    [using tautology other2-off-the-images y-is-off-the-images]
+                  @conclusion-y-is-other2-flipped |
+                    y = other2
+                    [by symmetry other2-is-y]
+                }
+              @on-the-graph-implies-y-is-other2 |
+                ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+                 ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y)) ->
+                y = other2
+                [by discharge given-other2-is-on-the-graph]
+            }
+          @discharge-other2 |
+            forall other2: Element;
+              ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+               ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y)) ->
+              y = other2
+            [by generalize generalize-other2]
+          @graph-and-uniqueness |
+            ((forall c: Sort; (inFirst(c) and y = embed(c)) -> y = embed(map(c))) and
+             ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> y = y)) and
+            (forall other2: Element;
+               ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+                ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y)) ->
+               y = other2)
+            [by both graph-holds discharge-other2]
+          @conclusion-a-value-exists |
+            exists value: Element;
+              ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+               ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+              (forall other2: Element;
+                 ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+                  ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y)) ->
+                 value = other2)
+            [by witness(y) graph-and-uniqueness]
+        }
+      @conclusion-y-has-one-value |
+        exists value: Element;
+          ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+           ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+          (forall other2: Element;
+             ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other2 = embed(map(c))) and
+              ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other2 = y)) ->
+             value = other2)
+        [by common_conclusion y-is-an-image-or-not when-y-is-an-image when-y-is-off-the-images]
+    }
+  @conclusion |
+    forall y: Element; exists value: Element;
+      ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+       ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+      (forall other: Element;
+         ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+          ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+         value = other)
+    [by generalize generalize-y]
+qed
+
+// The extension sends the first image into the second.
+lemma anExtensionOfAMapSendsTheFirstImageIntoTheSecond(
+  inFirst(Sort),
+  inSecond(Sort),
+  map(Sort) => Sort):
+  forall extension: Fn; forall First, Second: Set;
+    (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+    (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+    (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+    (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+    forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+proof
+  @generalize-extension |
+    fix extension: Fn {
+      @generalize-First |
+        fix First: Set {
+          @generalize-Second |
+            fix Second: Set {
+              @given-extension-maps |
+                assume forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c)) {
+                  @given-First-members |
+                    assume forall a: Element;
+                        member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c)) {
+                      @given-Second-members |
+                        assume forall a: Element;
+                            member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c)) {
+                          @given-map-into |
+                            assume forall c: Sort; inFirst(c) -> inSecond(map(c)) {
+                              @extension-maps |
+                                forall c: Sort;
+                                  inFirst(c) -> apply(extension, embed(c)) = embed(map(c))
+                                [by hypothesis given-extension-maps]
+                              @First-members |
+                                forall a: Element;
+                                  member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))
+                                [by hypothesis given-First-members]
+                              @Second-members |
+                                forall a: Element;
+                                  member(a, Second) iff
+                                  (exists c: Sort; inSecond(c) and a = embed(c))
+                                [by hypothesis given-Second-members]
+                              @map-into |
+                                forall c: Sort; inFirst(c) -> inSecond(map(c))
+                                [by hypothesis given-map-into]
+                              @generalize-x |
+                                fix x: Element {
+                                  @given-x-in-First |
+                                    assume member(x, First) {
+                                      @x-in-First |
+                                        member(x, First)
+                                        [by hypothesis given-x-in-First]
+                                      @x-is-an-image |
+                                        member(x, First) iff
+                                        (exists c: Sort; inFirst(c) and x = embed(c))
+                                        [by apply_at(x) First-members]
+                                      @x-source-exists |
+                                        exists c: Sort; inFirst(c) and x = embed(c)
+                                        [using tautology x-is-an-image x-in-First]
+                                      @with-source-x-point |
+                                        unpack x_point: Sort from x-source-exists {
+                                          @x-point-facts |
+                                            inFirst(x_point) and x = embed(x_point)
+                                            [by hypothesis with-source-x-point]
+                                          @x-point-in-First |
+                                            inFirst(x_point)
+                                            [by and_lhs x-point-facts]
+                                          @x-is-the-x-point-image |
+                                            x = embed(x_point)
+                                            [by and_rhs x-point-facts]
+                                          @extension-at-the-x-point |
+                                            inFirst(x_point) ->
+                                            apply(extension, embed(x_point)) = embed(map(x_point))
+                                            [by apply_at(x_point) extension-maps]
+                                          @extension-at-the-x-image |
+                                            apply(extension, embed(x_point)) = embed(map(x_point))
+                                            [using tautology extension-at-the-x-point x-point-in-First]
+                                          @extension-at-x |
+                                            apply(extension, x) = embed(map(x_point))
+                                            [by rewrite x-is-the-x-point-image extension-at-the-x-image]
+                                          @map-in-Second |
+                                            inSecond(map(x_point))
+                                            [using specialize map-into(x_point) x-point-in-First]
+                                          @map-image-is-itself |
+                                            embed(map(x_point)) = embed(map(x_point))
+                                            [by reflexivity]
+                                          @map-image-is-a-witness |
+                                            inSecond(map(x_point)) and
+                                            embed(map(x_point)) = embed(map(x_point))
+                                            [by both map-in-Second map-image-is-itself]
+                                          @map-image-source-exists |
+                                            exists c: Sort;
+                                              inSecond(c) and embed(map(x_point)) = embed(c)
+                                            [by witness(map(x_point)) map-image-is-a-witness]
+                                          @map-image-is-an-image |
+                                            member(embed(map(x_point)), Second) iff
+                                            (exists c: Sort;
+                                               inSecond(c) and embed(map(x_point)) = embed(c))
+                                            [by apply_at(embed(map(x_point))) Second-members]
+                                          @map-image-in-Second |
+                                            member(embed(map(x_point)), Second)
+                                            [using tautology map-image-is-an-image
+                                              map-image-source-exists]
+                                          @conclusion-extension-lands-in-Second |
+                                            member(apply(extension, x), Second)
+                                            [by rewrite extension-at-x map-image-in-Second]
+                                        }
+                                      @conclusion-extension-lands-in-Second-unpacked |
+                                        member(apply(extension, x), Second)
+                                        [by unpacked with-source-x-point]
+                                    }
+                                  @x-in-First-implies-extension-lands-in-Second |
+                                    member(x, First) -> member(apply(extension, x), Second)
+                                    [by discharge given-x-in-First]
+                                }
+                              @discharge-x |
+                                forall x: Element;
+                                  member(x, First) -> member(apply(extension, x), Second)
+                                [by generalize generalize-x]
+                            }
+                          @map-into-implies-lands-in-Second |
+                            (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                            forall x: Element;
+                              member(x, First) -> member(apply(extension, x), Second)
+                            [by discharge given-map-into]
+                        }
+                      @Second-members-implies-lands-in-Second |
+                        (forall a: Element;
+                           member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                        (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                        forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+                        [by discharge given-Second-members]
+                    }
+                  @First-members-implies-lands-in-Second |
+                    (forall a: Element;
+                       member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                    (forall a: Element;
+                       member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                    (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                    forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+                    [by discharge given-First-members]
+                }
+              @extension-maps-implies-lands-in-Second |
+                (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+                (forall a: Element;
+                   member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                (forall a: Element;
+                   member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+                [by discharge given-extension-maps]
+            }
+          @discharge-Second |
+            forall Second: Set;
+              (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+              (forall a: Element;
+                 member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+              (forall a: Element;
+                 member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+              (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+              forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+            [by generalize generalize-Second]
+        }
+      @discharge-First |
+        forall First, Second: Set;
+          (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+          (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+          (forall a: Element;
+             member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+          (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+          forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+        [by generalize generalize-First]
+    }
+  @conclusion |
+    forall extension: Fn; forall First, Second: Set;
+      (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+      (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+      forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+    [by generalize generalize-extension]
+qed
+
+// The extension is injective on the first image.
+lemma anExtensionOfAnInjectiveMapIsInjectiveOnTheFirstImage(inFirst(Sort), map(Sort) => Sort):
+  forall extension: Fn; forall First: Set;
+    (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+    (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+    (forall c, other_point: Sort;
+       inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+    forall x, y: Element;
+      member(x, First) -> member(y, First) -> apply(extension, x) = apply(extension, y) -> x = y
+proof
+  @generalize-extension |
+    fix extension: Fn {
+      @generalize-First |
+        fix First: Set {
+          @given-extension-maps |
+            assume forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c)) {
+              @given-First-members |
+                assume forall a: Element;
+                    member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c)) {
+                  @given-map-injective |
+                    assume forall c, other_point: Sort;
+                        inFirst(c) ->
+                        inFirst(other_point) ->
+                        map(c) = map(other_point) ->
+                        c = other_point {
+                      @extension-maps |
+                        forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))
+                        [by hypothesis given-extension-maps]
+                      @First-members |
+                        forall a: Element;
+                          member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))
+                        [by hypothesis given-First-members]
+                      @map-injective |
+                        forall c, other_point: Sort;
+                          inFirst(c) ->
+                          inFirst(other_point) ->
+                          map(c) = map(other_point) ->
+                          c = other_point
+                        [by hypothesis given-map-injective]
+                      @generalize-x |
+                        fix x: Element {
+                          @generalize-y |
+                            fix y: Element {
+                              @given-x-in-First |
+                                assume member(x, First) {
+                                  @given-y-in-First |
+                                    assume member(y, First) {
+                                      @given-images-agree |
+                                        assume apply(extension, x) = apply(extension, y) {
+                                          @images-agree |
+                                            apply(extension, x) = apply(extension, y)
+                                            [by hypothesis given-images-agree]
+                                          @x-in-First |
+                                            member(x, First)
+                                            [by hypothesis given-x-in-First]
+                                          @y-in-First |
+                                            member(y, First)
+                                            [by hypothesis given-y-in-First]
+                                          @x-is-an-image |
+                                            member(x, First) iff
+                                            (exists c: Sort; inFirst(c) and x = embed(c))
+                                            [by apply_at(x) First-members]
+                                          @y-is-an-image |
+                                            member(y, First) iff
+                                            (exists c: Sort; inFirst(c) and y = embed(c))
+                                            [by apply_at(y) First-members]
+                                          @x-source-exists |
+                                            exists c: Sort; inFirst(c) and x = embed(c)
+                                            [using tautology x-is-an-image x-in-First]
+                                          @y-source-exists |
+                                            exists c: Sort; inFirst(c) and y = embed(c)
+                                            [using tautology y-is-an-image y-in-First]
+                                          @with-source-x-point |
+                                            unpack x_point: Sort from x-source-exists {
+                                              @with-source-y-point |
+                                                unpack y_point: Sort from y-source-exists {
+                                                  @x-point-facts |
+                                                    inFirst(x_point) and x = embed(x_point)
+                                                    [by hypothesis with-source-x-point]
+                                                  @y-point-facts |
+                                                    inFirst(y_point) and y = embed(y_point)
+                                                    [by hypothesis with-source-y-point]
+                                                  @x-point-in-First |
+                                                    inFirst(x_point)
+                                                    [by and_lhs x-point-facts]
+                                                  @y-point-in-First |
+                                                    inFirst(y_point)
+                                                    [by and_lhs y-point-facts]
+                                                  @x-is-the-x-point-image |
+                                                    x = embed(x_point)
+                                                    [by and_rhs x-point-facts]
+                                                  @y-is-the-y-point-image |
+                                                    y = embed(y_point)
+                                                    [by and_rhs y-point-facts]
+                                                  @extension-at-the-x-point |
+                                                    inFirst(x_point) ->
+                                                    apply(extension, embed(x_point)) = embed(map(x_point))
+                                                    [by apply_at(x_point) extension-maps]
+                                                  @extension-at-the-y-point |
+                                                    inFirst(y_point) ->
+                                                    apply(extension, embed(y_point)) = embed(map(y_point))
+                                                    [by apply_at(y_point) extension-maps]
+                                                  @extension-at-the-x-image |
+                                                    apply(extension, embed(x_point)) = embed(map(x_point))
+                                                    [using tautology extension-at-the-x-point x-point-in-First]
+                                                  @extension-at-the-y-image |
+                                                    apply(extension, embed(y_point)) = embed(map(y_point))
+                                                    [using tautology extension-at-the-y-point y-point-in-First]
+                                                  @extension-at-x |
+                                                    apply(extension, x) = embed(map(x_point))
+                                                    [by rewrite x-is-the-x-point-image extension-at-the-x-image]
+                                                  @extension-at-y |
+                                                    apply(extension, y) = embed(map(y_point))
+                                                    [by rewrite y-is-the-y-point-image extension-at-the-y-image]
+                                                  @map-images-agree-at-x |
+                                                    embed(map(x_point)) = apply(extension, y)
+                                                    [by rewrite extension-at-x images-agree]
+                                                  @map-images-agree |
+                                                    embed(map(x_point)) = embed(map(y_point))
+                                                    [by rewrite extension-at-y map-images-agree-at-x]
+                                                  @maps-agree |
+                                                    map(x_point) = map(y_point)
+                                                    [using specialize embedInjective(map(x_point), map(y_point))
+                                                      map-images-agree]
+                                                  @points-agree |
+                                                    x_point = y_point
+                                                    [using specialize map-injective(x_point, y_point)
+                                                      x-point-in-First y-point-in-First maps-agree]
+                                                  @images-of-the-points-agree |
+                                                    embed(x_point) = embed(y_point)
+                                                    [using simplify points-agree]
+                                                  @x-is-the-y-image |
+                                                    x = embed(y_point)
+                                                    [by rewrite x-is-the-x-point-image
+                                                      images-of-the-points-agree]
+                                                  @conclusion-x-is-y |
+                                                    x = y
+                                                    [by rewrite y-is-the-y-point-image x-is-the-y-image]
+                                                }
+                                              @conclusion-x-is-y-unpacked-y |
+                                                x = y
+                                                [by unpacked with-source-y-point]
+                                            }
+                                          @conclusion-x-is-y-unpacked-x |
+                                            x = y
+                                            [by unpacked with-source-x-point]
+                                        }
+                                      @images-agree-implies-x-is-y |
+                                        apply(extension, x) = apply(extension, y) -> x = y
+                                        [by discharge given-images-agree]
+                                    }
+                                  @y-in-First-implies-images-agree-implies-x-is-y |
+                                    member(y, First) ->
+                                    apply(extension, x) = apply(extension, y) ->
+                                    x = y
+                                    [by discharge given-y-in-First]
+                                }
+                              @x-in-First-implies-y-in-First-implies-x-is-y |
+                                member(x, First) ->
+                                member(y, First) ->
+                                apply(extension, x) = apply(extension, y) ->
+                                x = y
+                                [by discharge given-x-in-First]
+                            }
+                          @discharge-y |
+                            forall y: Element;
+                              member(x, First) ->
+                              member(y, First) ->
+                              apply(extension, x) = apply(extension, y) ->
+                              x = y
+                            [by generalize generalize-y]
+                        }
+                      @discharge-x |
+                        forall x, y: Element;
+                          member(x, First) ->
+                          member(y, First) ->
+                          apply(extension, x) = apply(extension, y) ->
+                          x = y
+                        [by generalize generalize-x]
+                    }
+                  @map-injective-implies-injective |
+                    (forall c, other_point: Sort;
+                       inFirst(c) ->
+                       inFirst(other_point) ->
+                       map(c) = map(other_point) ->
+                       c = other_point) ->
+                    forall x, y: Element;
+                      member(x, First) ->
+                      member(y, First) ->
+                      apply(extension, x) = apply(extension, y) ->
+                      x = y
+                    [by discharge given-map-injective]
+                }
+              @First-members-implies-injective |
+                (forall a: Element;
+                   member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                (forall c, other_point: Sort;
+                   inFirst(c) ->
+                   inFirst(other_point) ->
+                   map(c) = map(other_point) ->
+                   c = other_point) ->
+                forall x, y: Element;
+                  member(x, First) ->
+                  member(y, First) ->
+                  apply(extension, x) = apply(extension, y) ->
+                  x = y
+                [by discharge given-First-members]
+            }
+          @extension-maps-implies-injective |
+            (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+            (forall a: Element;
+               member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+            (forall c, other_point: Sort;
+               inFirst(c) ->
+               inFirst(other_point) ->
+               map(c) = map(other_point) ->
+               c = other_point) ->
+            forall x, y: Element;
+              member(x, First) ->
+              member(y, First) ->
+              apply(extension, x) = apply(extension, y) ->
+              x = y
+            [by discharge given-extension-maps]
+        }
+      @discharge-First |
+        forall First: Set;
+          (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+          (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+          (forall c, other_point: Sort;
+             inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+          forall x, y: Element;
+            member(x, First) ->
+            member(y, First) ->
+            apply(extension, x) = apply(extension, y) ->
+            x = y
+        [by generalize generalize-First]
+    }
+  @conclusion |
+    forall extension: Fn; forall First: Set;
+      (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall c, other_point: Sort;
+         inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+      forall x, y: Element;
+        member(x, First) -> member(y, First) -> apply(extension, x) = apply(extension, y) -> x = y
+    [by generalize generalize-extension]
+qed
+
+// The extension reaches every point of the second image from the first.
+lemma anExtensionOfAMapOntoReachesTheSecondImage(inFirst(Sort), inSecond(Sort), map(Sort) => Sort):
+  forall extension: Fn; forall First, Second: Set;
+    (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+    (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+    (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+    (forall other_point: Sort;
+       inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+    forall target_point: Element;
+      member(target_point, Second) ->
+      (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+proof
+  @generalize-extension |
+    fix extension: Fn {
+      @generalize-First |
+        fix First: Set {
+          @generalize-Second |
+            fix Second: Set {
+              @given-extension-maps |
+                assume forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c)) {
+                  @given-First-members |
+                    assume forall a: Element;
+                        member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c)) {
+                      @given-Second-members |
+                        assume forall a: Element;
+                            member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c)) {
+                          @given-map-onto |
+                            assume forall other_point: Sort;
+                                inSecond(other_point) ->
+                                (exists c: Sort; inFirst(c) and map(c) = other_point) {
+                              @extension-maps |
+                                forall c: Sort;
+                                  inFirst(c) -> apply(extension, embed(c)) = embed(map(c))
+                                [by hypothesis given-extension-maps]
+                              @First-members |
+                                forall a: Element;
+                                  member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))
+                                [by hypothesis given-First-members]
+                              @Second-members |
+                                forall a: Element;
+                                  member(a, Second) iff
+                                  (exists c: Sort; inSecond(c) and a = embed(c))
+                                [by hypothesis given-Second-members]
+                              @map-onto |
+                                forall other_point: Sort;
+                                  inSecond(other_point) ->
+                                  (exists c: Sort; inFirst(c) and map(c) = other_point)
+                                [by hypothesis given-map-onto]
+                              @generalize-target-point |
+                                fix target_point: Element {
+                                  @given-target-point-in-Second |
+                                    assume member(target_point, Second) {
+                                      @target-point-in-Second |
+                                        member(target_point, Second)
+                                        [by hypothesis given-target-point-in-Second]
+                                      @target-point-is-an-image |
+                                        member(target_point, Second) iff
+                                        (exists c: Sort; inSecond(c) and target_point = embed(c))
+                                        [by apply_at(target_point) Second-members]
+                                      @target-point-target-exists |
+                                        exists c: Sort; inSecond(c) and target_point = embed(c)
+                                        [using tautology target-point-is-an-image
+                                          target-point-in-Second]
+                                      @with-target-z-point |
+                                        unpack z_point: Sort from target-point-target-exists {
+                                          @z-point-facts |
+                                            inSecond(z_point) and target_point = embed(z_point)
+                                            [by hypothesis with-target-z-point]
+                                          @z-point-in-Second |
+                                            inSecond(z_point)
+                                            [by and_lhs z-point-facts]
+                                          @target-point-is-the-z-point-image |
+                                            target_point = embed(z_point)
+                                            [by and_rhs z-point-facts]
+                                          @z-point-source-exists |
+                                            exists c: Sort; inFirst(c) and map(c) = z_point
+                                            [using specialize map-onto(z_point) z-point-in-Second]
+                                          @with-source-source-point |
+                                            unpack source_point: Sort from z-point-source-exists {
+                                              @source-facts |
+                                                inFirst(source_point) and map(source_point) = z_point
+                                                [by hypothesis with-source-source-point]
+                                              @source-in-First |
+                                                inFirst(source_point)
+                                                [by and_lhs source-facts]
+                                              @source-maps-to-the-z-point |
+                                                map(source_point) = z_point
+                                                [by and_rhs source-facts]
+                                              @source-image-is-itself |
+                                                embed(source_point) = embed(source_point)
+                                                [by reflexivity]
+                                              @source-image-is-a-witness |
+                                                inFirst(source_point) and
+                                                embed(source_point) = embed(source_point)
+                                                [by both source-in-First source-image-is-itself]
+                                              @source-image-source-exists |
+                                                exists c: Sort;
+                                                  inFirst(c) and embed(source_point) = embed(c)
+                                                [by witness(source_point) source-image-is-a-witness]
+                                              @source-image-is-an-image |
+                                                member(embed(source_point), First) iff
+                                                (exists c: Sort;
+                                                   inFirst(c) and embed(source_point) = embed(c))
+                                                [by apply_at(embed(source_point)) First-members]
+                                              @source-image-in-First |
+                                                member(embed(source_point), First)
+                                                [using tautology source-image-is-an-image
+                                                  source-image-source-exists]
+                                              @extension-at-the-source |
+                                                inFirst(source_point) ->
+                                                apply(extension, embed(source_point)) =
+                                                  embed(map(source_point))
+                                                [by apply_at(source_point) extension-maps]
+                                              @extension-at-the-source-image |
+                                                apply(extension, embed(source_point)) =
+                                                  embed(map(source_point))
+                                                [using tautology extension-at-the-source source-in-First]
+                                              @extension-at-the-z-point-image |
+                                                apply(extension, embed(source_point)) = embed(z_point)
+                                                [by rewrite source-maps-to-the-z-point
+                                                  extension-at-the-source-image]
+                                              @extension-reaches-target-point |
+                                                apply(extension, embed(source_point)) = target_point
+                                                [by rewrite target-point-is-the-z-point-image
+                                                  extension-at-the-z-point-image]
+                                              @reaching-point-and-image |
+                                                member(embed(source_point), First) and
+                                                apply(extension, embed(source_point)) = target_point
+                                                [by both source-image-in-First
+                                                  extension-reaches-target-point]
+                                              @conclusion-a-preimage-exists |
+                                                exists x: Element;
+                                                  member(x, First) and apply(extension, x) = target_point
+                                                [by witness(embed(source_point)) reaching-point-and-image]
+                                            }
+                                          @conclusion-a-preimage-exists-unpacked-source |
+                                            exists x: Element;
+                                              member(x, First) and apply(extension, x) = target_point
+                                            [by unpacked with-source-source-point]
+                                        }
+                                      @conclusion-a-preimage-exists-unpacked-target |
+                                        exists x: Element;
+                                          member(x, First) and apply(extension, x) = target_point
+                                        [by unpacked with-target-z-point]
+                                    }
+                                  @target-point-in-Second-implies-a-preimage-exists |
+                                    member(target_point, Second) ->
+                                    (exists x: Element;
+                                       member(x, First) and apply(extension, x) = target_point)
+                                    [by discharge given-target-point-in-Second]
+                                }
+                              @discharge-target-point |
+                                forall target_point: Element;
+                                  member(target_point, Second) ->
+                                  (exists x: Element;
+                                     member(x, First) and apply(extension, x) = target_point)
+                                [by generalize generalize-target-point]
+                            }
+                          @map-onto-implies-reaches |
+                            (forall other_point: Sort;
+                               inSecond(other_point) ->
+                               (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                            forall target_point: Element;
+                              member(target_point, Second) ->
+                              (exists x: Element;
+                                 member(x, First) and apply(extension, x) = target_point)
+                            [by discharge given-map-onto]
+                        }
+                      @Second-members-implies-reaches |
+                        (forall a: Element;
+                           member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                        (forall other_point: Sort;
+                           inSecond(other_point) ->
+                           (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                        forall target_point: Element;
+                          member(target_point, Second) ->
+                          (exists x: Element;
+                             member(x, First) and apply(extension, x) = target_point)
+                        [by discharge given-Second-members]
+                    }
+                  @First-members-implies-reaches |
+                    (forall a: Element;
+                       member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                    (forall a: Element;
+                       member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                    (forall other_point: Sort;
+                       inSecond(other_point) ->
+                       (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                    forall target_point: Element;
+                      member(target_point, Second) ->
+                      (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+                    [by discharge given-First-members]
+                }
+              @extension-maps-implies-reaches |
+                (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+                (forall a: Element;
+                   member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                (forall a: Element;
+                   member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                (forall other_point: Sort;
+                   inSecond(other_point) ->
+                   (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                forall target_point: Element;
+                  member(target_point, Second) ->
+                  (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+                [by discharge given-extension-maps]
+            }
+          @discharge-Second |
+            forall Second: Set;
+              (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+              (forall a: Element;
+                 member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+              (forall a: Element;
+                 member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+              (forall other_point: Sort;
+                 inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+              forall target_point: Element;
+                member(target_point, Second) ->
+                (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+            [by generalize generalize-Second]
+        }
+      @discharge-First |
+        forall First, Second: Set;
+          (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+          (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+          (forall a: Element;
+             member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+          (forall other_point: Sort;
+             inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+          forall target_point: Element;
+            member(target_point, Second) ->
+            (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+        [by generalize generalize-First]
+    }
+  @conclusion |
+    forall extension: Fn; forall First, Second: Set;
+      (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+      (forall other_point: Sort;
+         inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+      forall target_point: Element;
+        member(target_point, Second) ->
+        (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+    [by generalize generalize-extension]
+qed
+
+// An injective map of one subobject onto another carries the image of the first onto the image of
+// the second, so the two images have the same size. The map is a schema parameter on the carrier,
+// defined on the first subobject alone. The bijection `Fn` of `hasSize` is a function of the whole
+// universe, so the proof builds one that agrees with the embedded map at the images of the first
+// subobject and is the identity at every other point; no exported statement reads a value there,
+// and the conclusion speaks of the sizes of the two images alone.
+theorem anInjectiveMapOntoASubobjectPreservesTheSize(
+  inFirst(Sort),
+  inSecond(Sort),
+  map(Sort) => Sort):
+  forall First, Second: Set; forall n: Nat;
+    (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+    (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+    (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+    (forall c, other_point: Sort;
+       inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+    (forall other_point: Sort;
+       inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+    hasSize(First, n) ->
+    hasSize(Second, n)
+proof
+  @lands-in-Second-in-general |
+    forall extension: Fn; forall First, Second: Set;
+      (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+      (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+      forall x: Element; member(x, First) -> member(apply(extension, x), Second)
+    [using instantiation anExtensionOfAMapSendsTheFirstImageIntoTheSecond(
+      (fun c: Sort => inFirst(c)), (fun c: Sort => inSecond(c)), (fun c: Sort => map(c)))]
+  @injective-in-general |
+    forall extension: Fn; forall First: Set;
+      (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall c, other_point: Sort;
+         inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+      forall x, y: Element;
+        member(x, First) -> member(y, First) -> apply(extension, x) = apply(extension, y) -> x = y
+    [using instantiation anExtensionOfAnInjectiveMapIsInjectiveOnTheFirstImage(
+      (fun c: Sort => inFirst(c)), (fun c: Sort => map(c)))]
+  @reaches-in-general |
+    forall extension: Fn; forall First, Second: Set;
+      (forall c: Sort; inFirst(c) -> apply(extension, embed(c)) = embed(map(c))) ->
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+      (forall other_point: Sort;
+         inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+      forall target_point: Element;
+        member(target_point, Second) ->
+        (exists x: Element; member(x, First) and apply(extension, x) = target_point)
+    [using instantiation anExtensionOfAMapOntoReachesTheSecondImage((fun c: Sort => inFirst(c)),
+      (fun c: Sort => inSecond(c)), (fun c: Sort => map(c)))]
+  @graph-has-one-value |
+    forall y: Element; exists value: Element;
+      ((forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+       ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y)) and
+      (forall other: Element;
+         ((forall c: Sort; (inFirst(c) and y = embed(c)) -> other = embed(map(c))) and
+          ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> other = y)) ->
+         value = other)
+    [using instantiation theGraphOfAMapHasOneValueAtEachPoint((fun c: Sort => inFirst(c)),
+      (fun c: Sort => map(c)))]
+  @a-function-with-the-graph-exists |
+    exists extension: Fn; forall y: Element;
+      (forall c: Sort; (inFirst(c) and y = embed(c)) -> apply(extension, y) = embed(map(c))) and
+      ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> apply(extension, y) = y)
+    [using instantiation functionFromGraph(
+      (fun y, value: Element =>
+         (forall c: Sort; (inFirst(c) and y = embed(c)) -> value = embed(map(c))) and
+         ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> value = y))) graph-has-one-value]
+  @with-extension-found-extension |
+    unpack found_extension: Fn from a-function-with-the-graph-exists {
+      @extension-has-the-graph |
+        forall y: Element;
+          (forall c: Sort;
+             (inFirst(c) and y = embed(c)) -> apply(found_extension, y) = embed(map(c))) and
+          ((not (exists c: Sort; inFirst(c) and y = embed(c))) -> apply(found_extension, y) = y)
+        [by hypothesis with-extension-found-extension]
+      @generalize-c |
+        fix c: Sort {
+          @given-c-in-First |
+            assume inFirst(c) {
+              @c-in-First |
+                inFirst(c)
+                [by hypothesis given-c-in-First]
+              @graph-at-the-image |
+                (forall other_point: Sort;
+                   (inFirst(other_point) and embed(c) = embed(other_point)) ->
+                   apply(found_extension, embed(c)) = embed(map(other_point))) and
+                ((not (exists other_point: Sort;
+                     inFirst(other_point) and embed(c) = embed(other_point))) ->
+                 apply(found_extension, embed(c)) = embed(c))
+                [by apply_at(embed(c)) extension-has-the-graph]
+              @graph-at-c |
+                forall other_point: Sort;
+                  (inFirst(other_point) and embed(c) = embed(other_point)) ->
+                  apply(found_extension, embed(c)) = embed(map(other_point))
+                [by and_lhs graph-at-the-image]
+              @c-at-c |
+                (inFirst(c) and embed(c) = embed(c)) ->
+                apply(found_extension, embed(c)) = embed(map(c))
+                [by apply_at(c) graph-at-c]
+              @image-is-itself |
+                embed(c) = embed(c)
+                [by reflexivity]
+              @conclusion-extension-maps-the-image |
+                apply(found_extension, embed(c)) = embed(map(c))
+                [using tautology c-at-c c-in-First image-is-itself]
+            }
+          @c-in-First-implies-extension-maps-the-image |
+            inFirst(c) -> apply(found_extension, embed(c)) = embed(map(c))
+            [by discharge given-c-in-First]
+        }
+      @discharge-c |
+        forall c: Sort; inFirst(c) -> apply(found_extension, embed(c)) = embed(map(c))
+        [by generalize generalize-c]
+      @generalize-First |
+        fix First: Set {
+          @generalize-Second |
+            fix Second: Set {
+              @generalize-n |
+                fix n: Nat {
+                  @given-First-members |
+                    assume forall a: Element;
+                        member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c)) {
+                      @given-Second-members |
+                        assume forall a: Element;
+                            member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c)) {
+                          @given-map-into |
+                            assume forall c: Sort; inFirst(c) -> inSecond(map(c)) {
+                              @given-map-injective |
+                                assume forall c, other_point: Sort;
+                                    inFirst(c) ->
+                                    inFirst(other_point) ->
+                                    map(c) = map(other_point) ->
+                                    c = other_point {
+                                  @given-map-onto |
+                                    assume forall other_point: Sort;
+                                        inSecond(other_point) ->
+                                        (exists c: Sort; inFirst(c) and map(c) = other_point) {
+                                      @given-First-has-size |
+                                        assume hasSize(First, n) {
+                                          @First-members |
+                                            forall a: Element;
+                                              member(a, First) iff
+                                              (exists c: Sort; inFirst(c) and a = embed(c))
+                                            [by hypothesis given-First-members]
+                                          @Second-members |
+                                            forall a: Element;
+                                              member(a, Second) iff
+                                              (exists c: Sort; inSecond(c) and a = embed(c))
+                                            [by hypothesis given-Second-members]
+                                          @map-into |
+                                            forall c: Sort; inFirst(c) -> inSecond(map(c))
+                                            [by hypothesis given-map-into]
+                                          @map-injective |
+                                            forall c, other_point: Sort;
+                                              inFirst(c) ->
+                                              inFirst(other_point) ->
+                                              map(c) = map(other_point) ->
+                                              c = other_point
+                                            [by hypothesis given-map-injective]
+                                          @map-onto |
+                                            forall other_point: Sort;
+                                              inSecond(other_point) ->
+                                              (exists c: Sort; inFirst(c) and map(c) = other_point)
+                                            [by hypothesis given-map-onto]
+                                          @First-has-size |
+                                            hasSize(First, n)
+                                            [by hypothesis given-First-has-size]
+                                          @extension-lands-in-Second |
+                                            forall x: Element;
+                                              member(x, First) ->
+                                              member(apply(found_extension, x), Second)
+                                            [using specialize lands-in-Second-in-general(
+                                              found_extension, First, Second) discharge-c First-members
+                                              Second-members map-into]
+                                          @extension-is-injective |
+                                            forall x, y: Element;
+                                              member(x, First) ->
+                                              member(y, First) ->
+                                              apply(found_extension, x) = apply(found_extension, y) ->
+                                              x = y
+                                            [using specialize injective-in-general(found_extension,
+                                              First) discharge-c First-members map-injective]
+                                          @extension-reaches-Second |
+                                            forall target_point: Element;
+                                              member(target_point, Second) ->
+                                              (exists x: Element;
+                                                 member(x, First) and
+                                                 apply(found_extension, x) = target_point)
+                                            [using specialize reaches-in-general(found_extension, First,
+                                              Second) discharge-c First-members Second-members map-onto]
+                                          @extension-bijects |
+                                            set.bijectsOnto(found_extension, First, Second)
+                                            [using tautology extension-lands-in-Second
+                                              extension-is-injective extension-reaches-Second]
+                                          @First-is-equinumerous-with-Second |
+                                            set.equinumerous(First, Second)
+                                            [by witness(found_extension) extension-bijects]
+                                          @Second-is-equinumerous-with-First |
+                                            set.equinumerous(Second, First)
+                                            [using specialize equinumerousSymmetric(First, Second)
+                                              First-is-equinumerous-with-Second]
+                                          @conclusion-Second-has-size-n |
+                                            hasSize(Second, n)
+                                            [using specialize equinumerousTransitive(Second, First,
+                                              set.segment(n)) Second-is-equinumerous-with-First
+                                              First-has-size]
+                                        }
+                                      @First-has-size-implies-Second-has-size |
+                                        hasSize(First, n) -> hasSize(Second, n)
+                                        [by discharge given-First-has-size]
+                                    }
+                                  @map-onto-implies-sizes-agree |
+                                    (forall other_point: Sort;
+                                       inSecond(other_point) ->
+                                       (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                                    hasSize(First, n) ->
+                                    hasSize(Second, n)
+                                    [by discharge given-map-onto]
+                                }
+                              @map-injective-implies-sizes-agree |
+                                (forall c, other_point: Sort;
+                                   inFirst(c) ->
+                                   inFirst(other_point) ->
+                                   map(c) = map(other_point) ->
+                                   c = other_point) ->
+                                (forall other_point: Sort;
+                                   inSecond(other_point) ->
+                                   (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                                hasSize(First, n) ->
+                                hasSize(Second, n)
+                                [by discharge given-map-injective]
+                            }
+                          @map-into-implies-sizes-agree |
+                            (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                            (forall c, other_point: Sort;
+                               inFirst(c) ->
+                               inFirst(other_point) ->
+                               map(c) = map(other_point) ->
+                               c = other_point) ->
+                            (forall other_point: Sort;
+                               inSecond(other_point) ->
+                               (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                            hasSize(First, n) ->
+                            hasSize(Second, n)
+                            [by discharge given-map-into]
+                        }
+                      @Second-members-implies-sizes-agree |
+                        (forall a: Element;
+                           member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                        (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                        (forall c, other_point: Sort;
+                           inFirst(c) ->
+                           inFirst(other_point) ->
+                           map(c) = map(other_point) ->
+                           c = other_point) ->
+                        (forall other_point: Sort;
+                           inSecond(other_point) ->
+                           (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                        hasSize(First, n) ->
+                        hasSize(Second, n)
+                        [by discharge given-Second-members]
+                    }
+                  @First-members-implies-sizes-agree |
+                    (forall a: Element;
+                       member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                    (forall a: Element;
+                       member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                    (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                    (forall c, other_point: Sort;
+                       inFirst(c) ->
+                       inFirst(other_point) ->
+                       map(c) = map(other_point) ->
+                       c = other_point) ->
+                    (forall other_point: Sort;
+                       inSecond(other_point) ->
+                       (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                    hasSize(First, n) ->
+                    hasSize(Second, n)
+                    [by discharge given-First-members]
+                }
+              @discharge-n |
+                forall n: Nat;
+                  (forall a: Element;
+                     member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+                  (forall a: Element;
+                     member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+                  (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+                  (forall c, other_point: Sort;
+                     inFirst(c) ->
+                     inFirst(other_point) ->
+                     map(c) = map(other_point) ->
+                     c = other_point) ->
+                  (forall other_point: Sort;
+                     inSecond(other_point) ->
+                     (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+                  hasSize(First, n) ->
+                  hasSize(Second, n)
+                [by generalize generalize-n]
+            }
+          @discharge-Second |
+            forall Second: Set; forall n: Nat;
+              (forall a: Element;
+                 member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+              (forall a: Element;
+                 member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+              (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+              (forall c, other_point: Sort;
+                 inFirst(c) ->
+                 inFirst(other_point) ->
+                 map(c) = map(other_point) ->
+                 c = other_point) ->
+              (forall other_point: Sort;
+                 inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+              hasSize(First, n) ->
+              hasSize(Second, n)
+            [by generalize generalize-Second]
+        }
+      @discharge-First |
+        forall First, Second: Set; forall n: Nat;
+          (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+          (forall a: Element;
+             member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+          (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+          (forall c, other_point: Sort;
+             inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+          (forall other_point: Sort;
+             inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+          hasSize(First, n) ->
+          hasSize(Second, n)
+        [by generalize generalize-First]
+    }
+  @conclusion |
+    forall First, Second: Set; forall n: Nat;
+      (forall a: Element; member(a, First) iff (exists c: Sort; inFirst(c) and a = embed(c))) ->
+      (forall a: Element; member(a, Second) iff (exists c: Sort; inSecond(c) and a = embed(c))) ->
+      (forall c: Sort; inFirst(c) -> inSecond(map(c))) ->
+      (forall c, other_point: Sort;
+         inFirst(c) -> inFirst(other_point) -> map(c) = map(other_point) -> c = other_point) ->
+      (forall other_point: Sort;
+         inSecond(other_point) -> (exists c: Sort; inFirst(c) and map(c) = other_point)) ->
+      hasSize(First, n) ->
+      hasSize(Second, n)
+    [by unpacked with-extension-found-extension]
+qed
+
+// The same for the translation by a parameter: when `act(shift, .)` is an injective map of the
+// subobject onto the translate belonging to `shift`, the images of the two have the same size. It is
+// the schema at the map `act(shift, .)`, stated with the translation as a primitive so that a model
+// transfers it with the parameter free.
+theorem aTranslationOntoATranslatePreservesTheSize:
+  forall shift: Sort; forall First, Second: Set; forall n: Nat;
+    (forall a: Element; member(a, First) iff (exists c: Sort; inSubobject(c) and a = embed(c))) ->
+    (forall a: Element;
+       member(a, Second) iff (exists c: Sort; inTranslate(shift, c) and a = embed(c))) ->
+    (forall c: Sort; inSubobject(c) -> inTranslate(shift, act(shift, c))) ->
+    (forall c, other_point: Sort;
+       inSubobject(c) ->
+       inSubobject(other_point) ->
+       act(shift, c) = act(shift, other_point) ->
+       c = other_point) ->
+    (forall other_point: Sort;
+       inTranslate(shift, other_point) ->
+       (exists c: Sort; inSubobject(c) and act(shift, c) = other_point)) ->
+    hasSize(First, n) ->
+    hasSize(Second, n)
+proof
+  @generalize-shift |
+    fix shift: Sort {
+      @conclusion-translation-by-shift-preserves-the-size |
+        forall First, Second: Set; forall n: Nat;
+          (forall a: Element;
+             member(a, First) iff (exists c: Sort; inSubobject(c) and a = embed(c))) ->
+          (forall a: Element;
+             member(a, Second) iff (exists c: Sort; inTranslate(shift, c) and a = embed(c))) ->
+          (forall c: Sort; inSubobject(c) -> inTranslate(shift, act(shift, c))) ->
+          (forall c, other_point: Sort;
+             inSubobject(c) ->
+             inSubobject(other_point) ->
+             act(shift, c) = act(shift, other_point) ->
+             c = other_point) ->
+          (forall other_point: Sort;
+             inTranslate(shift, other_point) ->
+             (exists c: Sort; inSubobject(c) and act(shift, c) = other_point)) ->
+          hasSize(First, n) ->
+          hasSize(Second, n)
+        [using instantiation anInjectiveMapOntoASubobjectPreservesTheSize(
+          (fun c: Sort => inSubobject(c)), (fun c: Sort => inTranslate(shift, c)),
+          (fun c: Sort => act(shift, c)))]
+    }
+  @conclusion |
+    forall shift: Sort; forall First, Second: Set; forall n: Nat;
+      (forall a: Element; member(a, First) iff (exists c: Sort; inSubobject(c) and a = embed(c))) ->
+      (forall a: Element;
+         member(a, Second) iff (exists c: Sort; inTranslate(shift, c) and a = embed(c))) ->
+      (forall c: Sort; inSubobject(c) -> inTranslate(shift, act(shift, c))) ->
+      (forall c, other_point: Sort;
+         inSubobject(c) ->
+         inSubobject(other_point) ->
+         act(shift, c) = act(shift, other_point) ->
+         c = other_point) ->
+      (forall other_point: Sort;
+         inTranslate(shift, other_point) ->
+         (exists c: Sort; inSubobject(c) and act(shift, c) = other_point)) ->
+      hasSize(First, n) ->
+      hasSize(Second, n)
+    [by generalize generalize-shift]
 qed
