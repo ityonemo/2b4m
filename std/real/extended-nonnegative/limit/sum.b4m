@@ -1,0 +1,1104 @@
+// std/real/extended-nonnegative/limit/sum.b4m — the limit of a pointwise sum in [0, ∞].
+//
+// If a sequence has as entries the sums of the entries of two others, and those converge, the sum
+// sequence converges to the sum of their limits. A sequence tending to `INFINITY` makes the sum
+// sequence tend to `INFINITY`, since each entry of a sum is at least each summand; two sequences
+// tending to reals have sums tending to the sum of the reals, by a tolerance split in halves.
+// Early entries are unconstrained: convergence only reads the entries past a threshold.
+//
+// The sequence theories are imported directly: the root `std/real/extended-nonnegative.b4m` does
+// not forward the sequence vocabulary.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/extended-nonnegative/sequence.b4m"
+theory order <<< "std/real/extended-nonnegative/limit/order.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort ExtendedNonnegativeReal = sequence.ExtendedNonnegativeReal
+sort ExtendedSequence = sequence.ExtendedSequence
+
+const ZERO_NAT = peano.ZERO
+const ZERO_REAL = real.ZERO
+const ZERO = extended_nonnegative.ZERO
+const INFINITY = sequence.INFINITY
+
+oper addNat = peano.add
+oper addReal = real.add
+oper subReal = real.sub
+oper absReal = real.abs
+oper add = extended_nonnegative.add
+oper at = sequence.at
+
+pred lessThanNat = peano.lessThan
+pred lessThanReal = real.lessThan
+pred hasRealPart = sequence.hasRealPart
+pred lessOrEqual = sequence.lessOrEqual
+pred convergesTo = sequence.convergesTo
+pred tendsToInfinity = sequence.tendsToInfinity
+pred tendsToReal = sequence.tendsToReal
+
+macro lessOrEqualReal(x, y) = real.lessOrEqual(x, y)
+
+fact aValueWithARealPartIsFinite = sequence.aValueWithARealPartIsFinite
+fact everyValueIsInfiniteOrHasARealPart = sequence.everyValueIsInfiniteOrHasARealPart
+fact zeroIsAtMostEveryValue = extended_nonnegative.zeroIsAtMostEveryValue
+fact addIsMonotone = extended_nonnegative.addIsMonotone
+fact addZeroLeft = extended_nonnegative.addZeroLeft
+fact addIsCommutative = extended_nonnegative.addIsCommutative
+fact aSumWithAnInfiniteTermIsInfinity = extended_nonnegative.aSumWithAnInfiniteTermIsInfinity
+fact aSumOfRealPartsIsARealPartOfTheSum = extended_nonnegative.aSumOfRealPartsIsARealPartOfTheSum
+fact triangleInequalityReal = real.triangleInequality
+fact aPositiveToleranceHasAHalf = order.aPositiveToleranceHasAHalf
+
+// What this file proves:
+
+intheory aPointwiseSumConvergesToTheSumOfTheLimits
+
+// A summand is at most the sum.
+lemma aSummandIsAtMostTheSum:
+  forall first_value, second_value: ExtendedNonnegativeReal;
+    lessOrEqual(first_value, add(first_value, second_value))
+proof
+  @generalize-first-value |
+    fix first_value: ExtendedNonnegativeReal {
+      @generalize-second-value |
+        fix second_value: ExtendedNonnegativeReal {
+          @zero-is-at-most-second-value |
+            lessOrEqual(ZERO, second_value)
+            [using specialize zeroIsAtMostEveryValue(second_value)]
+          @adding-first-value-keeps-the-order |
+            lessOrEqual(add(ZERO, first_value), add(second_value, first_value))
+            [using specialize addIsMonotone(ZERO, second_value, first_value)
+              zero-is-at-most-second-value]
+          @zero-added-on-the-left |
+            add(ZERO, first_value) = first_value
+            [using specialize addZeroLeft(first_value)]
+          @adding-in-either-order |
+            add(second_value, first_value) = add(first_value, second_value)
+            [using specialize addIsCommutative(second_value, first_value)]
+          @first-value-is-at-most-the-sum-with-second-value-first |
+            lessOrEqual(first_value, add(second_value, first_value))
+            [by rewrite zero-added-on-the-left adding-first-value-keeps-the-order]
+          @conclusion-first-value-is-at-most-the-sum |
+            lessOrEqual(first_value, add(first_value, second_value))
+            [by rewrite adding-in-either-order
+              first-value-is-at-most-the-sum-with-second-value-first]
+        }
+      @discharge-second-value |
+        forall second_value: ExtendedNonnegativeReal;
+          lessOrEqual(first_value, add(first_value, second_value))
+        [by generalize generalize-second-value]
+    }
+  @conclusion |
+    forall first_value, second_value: ExtendedNonnegativeReal;
+      lessOrEqual(first_value, add(first_value, second_value))
+    [by generalize generalize-first-value]
+qed
+
+// Two reals each within a half of a real have a sum within the whole of the sum of the reals.
+lemma twoNearbyRealsHaveANearSum:
+  forall x, y, near_x_value, near_y_value, half: Real;
+    lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+    lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+    lessThanReal(absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+      addReal(half, half))
+proof
+  @the-differences-add |
+    forall x, y, near_x_value, near_y_value: Real;
+      subReal(addReal(near_x_value, near_y_value), addReal(x, y)) =
+        addReal(subReal(near_x_value, x), subReal(near_y_value, y))
+    [using polynomial_quantified(real)]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-near-x-value |
+            fix near_x_value: Real {
+              @generalize-near-y-value |
+                fix near_y_value: Real {
+                  @generalize-half |
+                    fix half: Real {
+                      @given-near-x-value-is-near-x |
+                        assume lessThanReal(absReal(subReal(near_x_value, x)), half) {
+                          @near-x-value-is-near-x |
+                            lessThanReal(absReal(subReal(near_x_value, x)), half)
+                            [by hypothesis given-near-x-value-is-near-x]
+                          @given-near-y-value-is-near-y |
+                            assume lessThanReal(absReal(subReal(near_y_value, y)), half) {
+                              @near-y-value-is-near-y |
+                                lessThanReal(absReal(subReal(near_y_value, y)), half)
+                                [by hypothesis given-near-y-value-is-near-y]
+                              @the-sum-of-differences |
+                                subReal(addReal(near_x_value, near_y_value), addReal(x, y)) =
+                                  addReal(subReal(near_x_value, x), subReal(near_y_value, y))
+                                [using specialize the-differences-add(x, y, near_x_value,
+                                  near_y_value)]
+                              @the-triangle-inequality |
+                                lessOrEqualReal(
+                                  absReal(
+                                    addReal(subReal(near_x_value, x), subReal(near_y_value, y))),
+                                  addReal(absReal(subReal(near_x_value, x)),
+                                    absReal(subReal(near_y_value, y))))
+                                [using specialize triangleInequalityReal(subReal(near_x_value, x),
+                                  subReal(near_y_value, y))]
+                              @the-magnitude-of-the-difference-of-sums |
+                                lessOrEqualReal(
+                                  absReal(
+                                    subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                                  addReal(absReal(subReal(near_x_value, x)),
+                                    absReal(subReal(near_y_value, y))))
+                                [by rewrite the-sum-of-differences the-triangle-inequality]
+                              @conclusion-the-sum-is-near |
+                                lessThanReal(
+                                  absReal(
+                                    subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                                  addReal(half, half))
+                                [using arithmetic(real) the-magnitude-of-the-difference-of-sums
+                                  near-x-value-is-near-x near-y-value-is-near-y]
+                            }
+                          @near-y-value-is-near-y-implies-the-sum-is-near |
+                            lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                            lessThanReal(
+                              absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                              addReal(half, half))
+                            [by discharge given-near-y-value-is-near-y]
+                        }
+                      @near-x-value-is-near-x-implies-the-sum-is-near |
+                        lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                        lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                        lessThanReal(
+                          absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                          addReal(half, half))
+                        [by discharge given-near-x-value-is-near-x]
+                    }
+                  @discharge-half |
+                    forall half: Real;
+                      lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                      lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                      lessThanReal(
+                        absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                        addReal(half, half))
+                    [by generalize generalize-half]
+                }
+              @discharge-near-y-value |
+                forall near_y_value, half: Real;
+                  lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                  lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                  lessThanReal(absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                    addReal(half, half))
+                [by generalize generalize-near-y-value]
+            }
+          @discharge-near-x-value |
+            forall near_x_value, near_y_value, half: Real;
+              lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+              lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+              lessThanReal(absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+                addReal(half, half))
+            [by generalize generalize-near-x-value]
+        }
+      @discharge-y |
+        forall y, near_x_value, near_y_value, half: Real;
+          lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+          lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+          lessThanReal(absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+            addReal(half, half))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, near_x_value, near_y_value, half: Real;
+      lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+      lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+      lessThanReal(absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+        addReal(half, half))
+    [by generalize generalize-x]
+qed
+
+// A sum sequence of a sequence tending to infinity tends to infinity: each entry of a sum is at
+// least the summand, from the first index on.
+lemma aSumSequenceAboveAFirstSummandTendingToInfinityTendsToInfinity:
+  forall s, t, sum_sequence: ExtendedSequence;
+    (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+    tendsToInfinity(s) ->
+    tendsToInfinity(sum_sequence)
+proof
+  @a-summand-is-at-most-the-sum |
+    forall first_value, second_value: ExtendedNonnegativeReal;
+      lessOrEqual(first_value, add(first_value, second_value))
+    [by cite aSummandIsAtMostTheSum]
+  @above-first-value-sequence-tending-to-infinity |
+    forall s, t: ExtendedSequence;
+      (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+      tendsToInfinity(s) ->
+      tendsToInfinity(t)
+    [using theory(order) aSequenceEventuallyAboveOneTendingToInfinityTendsToInfinity]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @generalize-sum-sequence |
+            fix sum_sequence: ExtendedSequence {
+              @given-the-entries-are-sums |
+                assume forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i)) {
+                  @the-entries-are-sums |
+                    forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))
+                    [by hypothesis given-the-entries-are-sums]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-is-past-zero |
+                        assume lessThanNat(ZERO_NAT, i) {
+                          @entry-is-the-sum |
+                            at(sum_sequence, i) = add(at(s, i), at(t, i))
+                            [using specialize the-entries-are-sums(i)]
+                          @the-summand-is-at-most-the-sum |
+                            lessOrEqual(at(s, i), add(at(s, i), at(t, i)))
+                            [using specialize a-summand-is-at-most-the-sum(at(s, i), at(t, i))]
+                          @conclusion-s-at-i-is-at-most-the-entry |
+                            lessOrEqual(at(s, i), at(sum_sequence, i))
+                            [by rewrite entry-is-the-sum the-summand-is-at-most-the-sum]
+                        }
+                      @i-is-past-zero-implies-s-at-i-is-at-most-the-entry |
+                        lessThanNat(ZERO_NAT, i) -> lessOrEqual(at(s, i), at(sum_sequence, i))
+                        [by discharge given-i-is-past-zero]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      lessThanNat(ZERO_NAT, i) -> lessOrEqual(at(s, i), at(sum_sequence, i))
+                    [by generalize generalize-i]
+                  @s-is-eventually-below-the-sum-sequence |
+                    exists N: Nat; forall i: Nat;
+                      lessThanNat(N, i) -> lessOrEqual(at(s, i), at(sum_sequence, i))
+                    [by witness(ZERO_NAT) discharge-i]
+                  @given-s-tends-to-infinity |
+                    assume tendsToInfinity(s) {
+                      @s-tends-to-infinity |
+                        tendsToInfinity(s)
+                        [by hypothesis given-s-tends-to-infinity]
+                      @conclusion-the-sum-sequence-tends-to-infinity |
+                        tendsToInfinity(sum_sequence)
+                        [using specialize above-first-value-sequence-tending-to-infinity(s,
+                          sum_sequence) s-is-eventually-below-the-sum-sequence s-tends-to-infinity]
+                    }
+                  @s-tends-to-infinity-implies-the-sum-sequence-tends-to-infinity |
+                    tendsToInfinity(s) -> tendsToInfinity(sum_sequence)
+                    [by discharge given-s-tends-to-infinity]
+                }
+              @the-entries-are-sums-implies-the-sum-sequence-tends-to-infinity |
+                (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                tendsToInfinity(s) ->
+                tendsToInfinity(sum_sequence)
+                [by discharge given-the-entries-are-sums]
+            }
+          @discharge-sum-sequence |
+            forall sum_sequence: ExtendedSequence;
+              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+              tendsToInfinity(s) ->
+              tendsToInfinity(sum_sequence)
+            [by generalize generalize-sum-sequence]
+        }
+      @discharge-t |
+        forall t, sum_sequence: ExtendedSequence;
+          (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+          tendsToInfinity(s) ->
+          tendsToInfinity(sum_sequence)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_sequence: ExtendedSequence;
+      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+      tendsToInfinity(s) ->
+      tendsToInfinity(sum_sequence)
+    [by generalize generalize-s]
+qed
+
+// Sums of sequences tending to reals tend to the sum of the reals: past both thresholds, the
+// entries have real parts within half the tolerance of their limits, and the sum of those parts
+// is a real part of the sum entry.
+lemma aSumSequenceOfSequencesTendingToRealsTendsToTheSum:
+  forall s, t, sum_sequence: ExtendedSequence; forall x, y: Real;
+    (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+    tendsToReal(s, x) ->
+    tendsToReal(t, y) ->
+    tendsToReal(sum_sequence, addReal(x, y))
+proof
+  @tends-to-real-means |
+    forall s: ExtendedSequence; forall z: Real;
+      tendsToReal(s, z) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) ->
+           (exists nearby_part: Real;
+              hasRealPart(at(s, i), nearby_part) and
+              lessThanReal(absReal(subReal(nearby_part, z)), epsilon)))
+    [by definition tendsToReal]
+  @a-positive-tolerance-has-a-half |
+    forall epsilon: Real;
+      lessThanReal(ZERO_REAL, epsilon) ->
+      exists half: Real; lessThanReal(ZERO_REAL, half) and addReal(half, half) = epsilon
+    [by cite aPositiveToleranceHasAHalf]
+  @an-index-past-a-sum-of-thresholds-is-past-each |
+    forall m, n, i: Nat; lessThanNat(addNat(m, n), i) -> (lessThanNat(m, i) and lessThanNat(n, i))
+    [using theory(order) anIndexPastASumOfThresholdsIsPastEach]
+  @two-nearby-reals-have-a-near-sum |
+    forall x, y, near_x_value, near_y_value, half: Real;
+      lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+      lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+      lessThanReal(absReal(subReal(addReal(near_x_value, near_y_value), addReal(x, y))),
+        addReal(half, half))
+    [by cite twoNearbyRealsHaveANearSum]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @generalize-sum-sequence |
+            fix sum_sequence: ExtendedSequence {
+              @generalize-x |
+                fix x: Real {
+                  @generalize-y |
+                    fix y: Real {
+                      @given-the-entries-are-sums |
+                        assume forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i)) {
+                          @the-entries-are-sums |
+                            forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))
+                            [by hypothesis given-the-entries-are-sums]
+                          @given-s-tends-to-x |
+                            assume tendsToReal(s, x) {
+                              @s-tends-to-x |
+                                tendsToReal(s, x)
+                                [by hypothesis given-s-tends-to-x]
+                              @given-t-tends-to-y |
+                                assume tendsToReal(t, y) {
+                                  @t-tends-to-y |
+                                    tendsToReal(t, y)
+                                    [by hypothesis given-t-tends-to-y]
+                                  @s-tends-to-x-means |
+                                    tendsToReal(s, x) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         (exists nearby_part: Real;
+                                            hasRealPart(at(s, i), nearby_part) and
+                                            lessThanReal(absReal(subReal(nearby_part, x)), epsilon)))
+                                    [using specialize tends-to-real-means(s, x)]
+                                  @s-is-near-x |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      exists N: Nat; forall i: Nat;
+                                        lessThanNat(N, i) ->
+                                        (exists nearby_part: Real;
+                                           hasRealPart(at(s, i), nearby_part) and
+                                           lessThanReal(absReal(subReal(nearby_part, x)), epsilon))
+                                    [using tautology s-tends-to-x-means s-tends-to-x]
+                                  @t-tends-to-y-means |
+                                    tendsToReal(t, y) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         (exists nearby_part: Real;
+                                            hasRealPart(at(t, i), nearby_part) and
+                                            lessThanReal(absReal(subReal(nearby_part, y)), epsilon)))
+                                    [using specialize tends-to-real-means(t, y)]
+                                  @t-is-near-y |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      exists N: Nat; forall i: Nat;
+                                        lessThanNat(N, i) ->
+                                        (exists nearby_part: Real;
+                                           hasRealPart(at(t, i), nearby_part) and
+                                           lessThanReal(absReal(subReal(nearby_part, y)), epsilon))
+                                    [using tautology t-tends-to-y-means t-tends-to-y]
+                                  @generalize-epsilon |
+                                    fix epsilon: Real {
+                                      @given-epsilon-is-positive |
+                                        assume lessThanReal(ZERO_REAL, epsilon) {
+                                          @epsilon-is-positive |
+                                            lessThanReal(ZERO_REAL, epsilon)
+                                            [by hypothesis given-epsilon-is-positive]
+                                          @a-half-exists |
+                                            exists half: Real;
+                                              lessThanReal(ZERO_REAL, half) and
+                                              addReal(half, half) = epsilon
+                                            [using specialize a-positive-tolerance-has-a-half(epsilon)
+                                              epsilon-is-positive]
+                                          @with-half-tolerance-half-tolerance |
+                                            unpack half_tolerance: Real from a-half-exists {
+                                              @half-tolerance-is-positive-and-doubles |
+                                                lessThanReal(ZERO_REAL, half_tolerance) and
+                                                addReal(half_tolerance, half_tolerance) = epsilon
+                                                [by hypothesis with-half-tolerance-half-tolerance]
+                                              @half-tolerance-is-positive |
+                                                lessThanReal(ZERO_REAL, half_tolerance)
+                                                [using tautology half-tolerance-is-positive-and-doubles]
+                                              @half-tolerance-doubles-to-epsilon |
+                                                addReal(half_tolerance, half_tolerance) = epsilon
+                                                [using tautology half-tolerance-is-positive-and-doubles]
+                                              @a-threshold-near-x-exists |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  (exists nearby_part: Real;
+                                                     hasRealPart(at(s, i), nearby_part) and
+                                                     lessThanReal(absReal(subReal(nearby_part, x)),
+                                                       half_tolerance))
+                                                [using specialize s-is-near-x(half_tolerance)
+                                                  half-tolerance-is-positive]
+                                              @a-threshold-near-y-exists |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  (exists nearby_part: Real;
+                                                     hasRealPart(at(t, i), nearby_part) and
+                                                     lessThanReal(absReal(subReal(nearby_part, y)),
+                                                       half_tolerance))
+                                                [using specialize t-is-near-y(half_tolerance)
+                                                  half-tolerance-is-positive]
+                                              @with-s-threshold-s-threshold |
+                                                unpack s_threshold: Nat from a-threshold-near-x-exists {
+                                                  @s-is-near-x-past-the-s-threshold |
+                                                    forall i: Nat;
+                                                      lessThanNat(s_threshold, i) ->
+                                                      (exists nearby_part: Real;
+                                                         hasRealPart(at(s, i), nearby_part) and
+                                                         lessThanReal(absReal(subReal(nearby_part, x)),
+                                                           half_tolerance))
+                                                    [by hypothesis with-s-threshold-s-threshold]
+                                                  @with-t-threshold-t-threshold |
+                                                    unpack t_threshold: Nat from a-threshold-near-y-exists {
+                                                      @t-is-near-y-past-the-t-threshold |
+                                                        forall i: Nat;
+                                                          lessThanNat(t_threshold, i) ->
+                                                          (exists nearby_part: Real;
+                                                             hasRealPart(at(t, i), nearby_part) and
+                                                             lessThanReal(absReal(subReal(nearby_part, y)),
+                                                               half_tolerance))
+                                                        [by hypothesis with-t-threshold-t-threshold]
+                                                      @generalize-i |
+                                                        fix i: Nat {
+                                                          @given-i-is-past-both-thresholds |
+                                                            assume lessThanNat(addNat(s_threshold, t_threshold), i) {
+                                                              @i-is-past-both-thresholds |
+                                                                lessThanNat(addNat(s_threshold, t_threshold), i)
+                                                                [by hypothesis given-i-is-past-both-thresholds]
+                                                              @i-is-past-each-threshold |
+                                                                lessThanNat(s_threshold, i) and lessThanNat(t_threshold, i)
+                                                                [using specialize an-index-past-a-sum-of-thresholds-is-past-each(
+                                                                  s_threshold, t_threshold, i) i-is-past-both-thresholds]
+                                                              @i-is-past-the-s-threshold |
+                                                                lessThanNat(s_threshold, i)
+                                                                [using tautology i-is-past-each-threshold]
+                                                              @i-is-past-the-t-threshold |
+                                                                lessThanNat(t_threshold, i)
+                                                                [using tautology i-is-past-each-threshold]
+                                                              @s-entry-is-near-x-exists |
+                                                                exists nearby_part: Real;
+                                                                  hasRealPart(at(s, i), nearby_part) and
+                                                                  lessThanReal(absReal(subReal(nearby_part, x)),
+                                                                    half_tolerance)
+                                                                [using specialize s-is-near-x-past-the-s-threshold(i)
+                                                                  i-is-past-the-s-threshold]
+                                                              @t-entry-is-near-y-exists |
+                                                                exists nearby_part: Real;
+                                                                  hasRealPart(at(t, i), nearby_part) and
+                                                                  lessThanReal(absReal(subReal(nearby_part, y)),
+                                                                    half_tolerance)
+                                                                [using specialize t-is-near-y-past-the-t-threshold(i)
+                                                                  i-is-past-the-t-threshold]
+                                                              @with-s-part-s-part |
+                                                                unpack s_part: Real from s-entry-is-near-x-exists {
+                                                                  @with-t-part-t-part |
+                                                                    unpack t_part: Real from t-entry-is-near-y-exists {
+                                                                      @s-part-facts |
+                                                                        hasRealPart(at(s, i), s_part) and
+                                                                        lessThanReal(absReal(subReal(s_part, x)), half_tolerance)
+                                                                        [by hypothesis with-s-part-s-part]
+                                                                      @t-part-facts |
+                                                                        hasRealPart(at(t, i), t_part) and
+                                                                        lessThanReal(absReal(subReal(t_part, y)), half_tolerance)
+                                                                        [by hypothesis with-t-part-t-part]
+                                                                      @s-part-is-a-real-part |
+                                                                        hasRealPart(at(s, i), s_part)
+                                                                        [using tautology s-part-facts]
+                                                                      @s-part-is-near-x |
+                                                                        lessThanReal(absReal(subReal(s_part, x)), half_tolerance)
+                                                                        [using tautology s-part-facts]
+                                                                      @t-part-is-a-real-part |
+                                                                        hasRealPart(at(t, i), t_part)
+                                                                        [using tautology t-part-facts]
+                                                                      @t-part-is-near-y |
+                                                                        lessThanReal(absReal(subReal(t_part, y)), half_tolerance)
+                                                                        [using tautology t-part-facts]
+                                                                      @the-sum-has-the-sum-part |
+                                                                        hasRealPart(add(at(s, i), at(t, i)),
+                                                                          addReal(s_part, t_part))
+                                                                        [using specialize aSumOfRealPartsIsARealPartOfTheSum(
+                                                                          at(s, i), at(t, i), s_part, t_part) s-part-is-a-real-part
+                                                                          t-part-is-a-real-part]
+                                                                      @entry-is-the-sum |
+                                                                        at(sum_sequence, i) = add(at(s, i), at(t, i))
+                                                                        [using specialize the-entries-are-sums(i)]
+                                                                      @the-entry-has-the-sum-part |
+                                                                        hasRealPart(at(sum_sequence, i), addReal(s_part, t_part))
+                                                                        [by rewrite entry-is-the-sum the-sum-has-the-sum-part]
+                                                                      @the-sum-part-is-near |
+                                                                        lessThanReal(
+                                                                          absReal(subReal(addReal(s_part, t_part), addReal(x, y))),
+                                                                          addReal(half_tolerance, half_tolerance))
+                                                                        [using specialize two-nearby-reals-have-a-near-sum(x, y,
+                                                                          s_part, t_part, half_tolerance) s-part-is-near-x
+                                                                          t-part-is-near-y]
+                                                                      @the-sum-part-is-within-epsilon |
+                                                                        lessThanReal(
+                                                                          absReal(subReal(addReal(s_part, t_part), addReal(x, y))),
+                                                                          epsilon)
+                                                                        [by rewrite half-tolerance-doubles-to-epsilon
+                                                                          the-sum-part-is-near]
+                                                                      @the-entry-and-its-error |
+                                                                        hasRealPart(at(sum_sequence, i),
+                                                                          addReal(s_part, t_part)) and
+                                                                        lessThanReal(
+                                                                          absReal(subReal(addReal(s_part, t_part), addReal(x, y))),
+                                                                          epsilon)
+                                                                        [by both the-entry-has-the-sum-part
+                                                                          the-sum-part-is-within-epsilon]
+                                                                      @conclusion-the-entry-is-near-the-sum |
+                                                                        exists nearby_part: Real;
+                                                                          hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                                          lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                                            epsilon)
+                                                                        [by witness(addReal(s_part, t_part))
+                                                                          the-entry-and-its-error]
+                                                                    }
+                                                                  @conclusion-the-entry-is-near-the-sum-from-the-t-part |
+                                                                    exists nearby_part: Real;
+                                                                      hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                                      lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                                        epsilon)
+                                                                    [by unpacked with-t-part-t-part]
+                                                                }
+                                                              @conclusion-the-entry-is-near-the-sum-from-the-s-part |
+                                                                exists nearby_part: Real;
+                                                                  hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                                  lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                                    epsilon)
+                                                                [by unpacked with-s-part-s-part]
+                                                            }
+                                                          @i-is-past-both-thresholds-implies-the-entry-is-near-the-sum |
+                                                            lessThanNat(addNat(s_threshold, t_threshold), i) ->
+                                                            (exists nearby_part: Real;
+                                                               hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                               lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                                 epsilon))
+                                                            [by discharge given-i-is-past-both-thresholds]
+                                                        }
+                                                      @discharge-i |
+                                                        forall i: Nat;
+                                                          lessThanNat(addNat(s_threshold, t_threshold), i) ->
+                                                          (exists nearby_part: Real;
+                                                             hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                             lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                               epsilon))
+                                                        [by generalize generalize-i]
+                                                      @conclusion-a-threshold-for-epsilon-exists |
+                                                        exists N: Nat; forall i: Nat;
+                                                          lessThanNat(N, i) ->
+                                                          (exists nearby_part: Real;
+                                                             hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                             lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                               epsilon))
+                                                        [by witness(addNat(s_threshold, t_threshold)) discharge-i]
+                                                    }
+                                                  @conclusion-a-threshold-from-the-s-threshold |
+                                                    exists N: Nat; forall i: Nat;
+                                                      lessThanNat(N, i) ->
+                                                      (exists nearby_part: Real;
+                                                         hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                         lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                           epsilon))
+                                                    [by unpacked with-t-threshold-t-threshold]
+                                                }
+                                              @conclusion-a-threshold-from-the-half |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  (exists nearby_part: Real;
+                                                     hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                     lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                       epsilon))
+                                                [by unpacked with-s-threshold-s-threshold]
+                                            }
+                                          @conclusion-a-threshold-exists |
+                                            exists N: Nat; forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              (exists nearby_part: Real;
+                                                 hasRealPart(at(sum_sequence, i), nearby_part) and
+                                                 lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                                   epsilon))
+                                            [by unpacked with-half-tolerance-half-tolerance]
+                                        }
+                                      @epsilon-is-positive-implies-a-threshold-exists |
+                                        lessThanReal(ZERO_REAL, epsilon) ->
+                                        exists N: Nat; forall i: Nat;
+                                          lessThanNat(N, i) ->
+                                          (exists nearby_part: Real;
+                                             hasRealPart(at(sum_sequence, i), nearby_part) and
+                                             lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                               epsilon))
+                                        [by discharge given-epsilon-is-positive]
+                                    }
+                                  @discharge-epsilon |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      exists N: Nat; forall i: Nat;
+                                        lessThanNat(N, i) ->
+                                        (exists nearby_part: Real;
+                                           hasRealPart(at(sum_sequence, i), nearby_part) and
+                                           lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                             epsilon))
+                                    [by generalize generalize-epsilon]
+                                  @the-sum-tends-to-the-sum-means |
+                                    tendsToReal(sum_sequence, addReal(x, y)) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         (exists nearby_part: Real;
+                                            hasRealPart(at(sum_sequence, i), nearby_part) and
+                                            lessThanReal(absReal(subReal(nearby_part, addReal(x, y))),
+                                              epsilon)))
+                                    [using specialize tends-to-real-means(sum_sequence,
+                                      addReal(x, y))]
+                                  @conclusion-the-sum-sequence-tends-to-the-sum |
+                                    tendsToReal(sum_sequence, addReal(x, y))
+                                    [using tautology the-sum-tends-to-the-sum-means
+                                      discharge-epsilon]
+                                }
+                              @t-tends-to-y-implies-the-sum-sequence-tends-to-the-sum |
+                                tendsToReal(t, y) -> tendsToReal(sum_sequence, addReal(x, y))
+                                [by discharge given-t-tends-to-y]
+                            }
+                          @s-tends-to-x-implies-the-sum-sequence-tends-to-the-sum |
+                            tendsToReal(s, x) ->
+                            tendsToReal(t, y) ->
+                            tendsToReal(sum_sequence, addReal(x, y))
+                            [by discharge given-s-tends-to-x]
+                        }
+                      @the-entries-are-sums-implies-the-sum-sequence-tends-to-the-sum |
+                        (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                        tendsToReal(s, x) ->
+                        tendsToReal(t, y) ->
+                        tendsToReal(sum_sequence, addReal(x, y))
+                        [by discharge given-the-entries-are-sums]
+                    }
+                  @discharge-y |
+                    forall y: Real;
+                      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                      tendsToReal(s, x) ->
+                      tendsToReal(t, y) ->
+                      tendsToReal(sum_sequence, addReal(x, y))
+                    [by generalize generalize-y]
+                }
+              @discharge-x |
+                forall x, y: Real;
+                  (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                  tendsToReal(s, x) ->
+                  tendsToReal(t, y) ->
+                  tendsToReal(sum_sequence, addReal(x, y))
+                [by generalize generalize-x]
+            }
+          @discharge-sum-sequence |
+            forall sum_sequence: ExtendedSequence; forall x, y: Real;
+              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+              tendsToReal(s, x) ->
+              tendsToReal(t, y) ->
+              tendsToReal(sum_sequence, addReal(x, y))
+            [by generalize generalize-sum-sequence]
+        }
+      @discharge-t |
+        forall t, sum_sequence: ExtendedSequence; forall x, y: Real;
+          (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+          tendsToReal(s, x) ->
+          tendsToReal(t, y) ->
+          tendsToReal(sum_sequence, addReal(x, y))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_sequence: ExtendedSequence; forall x, y: Real;
+      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+      tendsToReal(s, x) ->
+      tendsToReal(t, y) ->
+      tendsToReal(sum_sequence, addReal(x, y))
+    [by generalize generalize-s]
+qed
+
+// The same for the second summand: the sum is commutative, so the first-summand case applies to
+// the swapped entries.
+lemma aSumSequenceAboveASecondSummandTendingToInfinityTendsToInfinity:
+  forall s, t, sum_sequence: ExtendedSequence;
+    (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+    tendsToInfinity(t) ->
+    tendsToInfinity(sum_sequence)
+proof
+  @the-first-summand-case |
+    forall s, t, total: ExtendedSequence;
+      (forall i: Nat; at(total, i) = add(at(s, i), at(t, i))) ->
+      tendsToInfinity(s) ->
+      tendsToInfinity(total)
+    [by cite aSumSequenceAboveAFirstSummandTendingToInfinityTendsToInfinity]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @generalize-sum-sequence |
+            fix sum_sequence: ExtendedSequence {
+              @given-the-entries-are-sums |
+                assume forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i)) {
+                  @the-entries-are-sums |
+                    forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))
+                    [by hypothesis given-the-entries-are-sums]
+                  @generalize-i |
+                    fix i: Nat {
+                      @entry-is-the-sum |
+                        at(sum_sequence, i) = add(at(s, i), at(t, i))
+                        [using specialize the-entries-are-sums(i)]
+                      @adding-in-either-order |
+                        add(at(s, i), at(t, i)) = add(at(t, i), at(s, i))
+                        [using specialize addIsCommutative(at(s, i), at(t, i))]
+                      @conclusion-entry-is-the-swapped-sum |
+                        at(sum_sequence, i) = add(at(t, i), at(s, i))
+                        [by rewrite adding-in-either-order entry-is-the-sum]
+                    }
+                  @discharge-i |
+                    forall i: Nat; at(sum_sequence, i) = add(at(t, i), at(s, i))
+                    [by generalize generalize-i]
+                  @given-t-tends-to-infinity |
+                    assume tendsToInfinity(t) {
+                      @t-tends-to-infinity |
+                        tendsToInfinity(t)
+                        [by hypothesis given-t-tends-to-infinity]
+                      @conclusion-the-sum-sequence-tends-to-infinity |
+                        tendsToInfinity(sum_sequence)
+                        [using specialize the-first-summand-case(t, s, sum_sequence) discharge-i
+                          t-tends-to-infinity]
+                    }
+                  @t-tends-to-infinity-implies-the-sum-sequence-tends-to-infinity |
+                    tendsToInfinity(t) -> tendsToInfinity(sum_sequence)
+                    [by discharge given-t-tends-to-infinity]
+                }
+              @the-entries-are-sums-implies-the-sum-sequence-tends-to-infinity |
+                (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                tendsToInfinity(t) ->
+                tendsToInfinity(sum_sequence)
+                [by discharge given-the-entries-are-sums]
+            }
+          @discharge-sum-sequence |
+            forall sum_sequence: ExtendedSequence;
+              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+              tendsToInfinity(t) ->
+              tendsToInfinity(sum_sequence)
+            [by generalize generalize-sum-sequence]
+        }
+      @discharge-t |
+        forall t, sum_sequence: ExtendedSequence;
+          (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+          tendsToInfinity(t) ->
+          tendsToInfinity(sum_sequence)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_sequence: ExtendedSequence;
+      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+      tendsToInfinity(t) ->
+      tendsToInfinity(sum_sequence)
+    [by generalize generalize-s]
+qed
+
+// The limit of a pointwise sum is the sum of the limits, in [0, ∞]. An infinite limit of either
+// summand sequence makes the sum sequence tend to infinity, and the sum of the limits is
+// infinite. Otherwise both limits have real parts, and the sum sequence tends to the sum of
+// them, which is a real part of the sum of the limits.
+theorem aPointwiseSumConvergesToTheSumOfTheLimits:
+  forall s, t, sum_sequence: ExtendedSequence;
+  forall first_value, second_value: ExtendedNonnegativeReal;
+    (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+    convergesTo(s, first_value) ->
+    convergesTo(t, second_value) ->
+    convergesTo(sum_sequence, add(first_value, second_value))
+proof
+  @convergence-means |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal;
+      convergesTo(s, third_value) iff
+      ((third_value = INFINITY and tendsToInfinity(s)) or
+       (exists x: Real; hasRealPart(third_value, x) and tendsToReal(s, x)))
+    [by definition convergesTo]
+  @converging-to-infinity-tends-to-infinity |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal;
+      convergesTo(s, third_value) -> third_value = INFINITY -> tendsToInfinity(s)
+    [using theory(order) aSequenceConvergingToInfinityTendsToInfinity]
+  @converging-to-first-value-real-part-tends-to-it |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal; forall x: Real;
+      convergesTo(s, third_value) -> hasRealPart(third_value, x) -> tendsToReal(s, x)
+    [using theory(order) aSequenceConvergingToAValueWithARealPartTendsToIt]
+  @the-first-summand-case |
+    forall s, t, total: ExtendedSequence;
+      (forall i: Nat; at(total, i) = add(at(s, i), at(t, i))) ->
+      tendsToInfinity(s) ->
+      tendsToInfinity(total)
+    [by cite aSumSequenceAboveAFirstSummandTendingToInfinityTendsToInfinity]
+  @the-second-summand-case |
+    forall s, t, total: ExtendedSequence;
+      (forall i: Nat; at(total, i) = add(at(s, i), at(t, i))) ->
+      tendsToInfinity(t) ->
+      tendsToInfinity(total)
+    [by cite aSumSequenceAboveASecondSummandTendingToInfinityTendsToInfinity]
+  @the-sum-of-real-parts-case |
+    forall s, t, total: ExtendedSequence; forall x, y: Real;
+      (forall i: Nat; at(total, i) = add(at(s, i), at(t, i))) ->
+      tendsToReal(s, x) ->
+      tendsToReal(t, y) ->
+      tendsToReal(total, addReal(x, y))
+    [by cite aSumSequenceOfSequencesTendingToRealsTendsToTheSum]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @generalize-sum-sequence |
+            fix sum_sequence: ExtendedSequence {
+              @generalize-first-value |
+                fix first_value: ExtendedNonnegativeReal {
+                  @generalize-second-value |
+                    fix second_value: ExtendedNonnegativeReal {
+                      @given-the-entries-are-sums |
+                        assume forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i)) {
+                          @the-entries-are-sums |
+                            forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))
+                            [by hypothesis given-the-entries-are-sums]
+                          @given-s-converges-to-first-value |
+                            assume convergesTo(s, first_value) {
+                              @s-converges-to-first-value |
+                                convergesTo(s, first_value)
+                                [by hypothesis given-s-converges-to-first-value]
+                              @given-t-converges-to-second-value |
+                                assume convergesTo(t, second_value) {
+                                  @t-converges-to-second-value |
+                                    convergesTo(t, second_value)
+                                    [by hypothesis given-t-converges-to-second-value]
+                                  @convergence-at-the-sum |
+                                    convergesTo(sum_sequence, add(first_value, second_value)) iff
+                                    ((add(first_value, second_value) = INFINITY and
+                                      tendsToInfinity(sum_sequence)) or
+                                     (exists x: Real;
+                                        hasRealPart(add(first_value, second_value), x) and
+                                        tendsToReal(sum_sequence, x)))
+                                    [using specialize convergence-means(sum_sequence,
+                                      add(first_value, second_value))]
+                                  @first-value-is-infinite-or-has-a-real-part |
+                                    first_value = INFINITY or
+                                    (exists x: Real; hasRealPart(first_value, x))
+                                    [using specialize everyValueIsInfiniteOrHasARealPart(
+                                      first_value)]
+                                  @second-value-is-infinite-or-has-a-real-part |
+                                    second_value = INFINITY or
+                                    (exists y: Real; hasRealPart(second_value, y))
+                                    [using specialize everyValueIsInfiniteOrHasARealPart(
+                                      second_value)]
+                                  @when-first-value-is-infinite |
+                                    assume first_value = INFINITY {
+                                      @first-value-is-infinite |
+                                        first_value = INFINITY
+                                        [by hypothesis when-first-value-is-infinite]
+                                      @s-tends-to-infinity |
+                                        tendsToInfinity(s)
+                                        [using specialize converging-to-infinity-tends-to-infinity(
+                                          s, first_value) s-converges-to-first-value
+                                          first-value-is-infinite]
+                                      @the-sum-sequence-tends-to-infinity |
+                                        tendsToInfinity(sum_sequence)
+                                        [using specialize the-first-summand-case(s, t, sum_sequence)
+                                          the-entries-are-sums s-tends-to-infinity]
+                                      @first-value-or-second-value-is-infinite |
+                                        first_value = INFINITY or second_value = INFINITY
+                                        [using tautology first-value-is-infinite]
+                                      @the-sum-is-infinite |
+                                        add(first_value, second_value) = INFINITY
+                                        [using specialize aSumWithAnInfiniteTermIsInfinity(
+                                          first_value, second_value)
+                                          first-value-or-second-value-is-infinite]
+                                      @conclusion-the-sum-sequence-converges-when-first-value-is-infinite |
+                                        convergesTo(sum_sequence, add(first_value, second_value))
+                                        [using tautology convergence-at-the-sum the-sum-is-infinite
+                                          the-sum-sequence-tends-to-infinity]
+                                    }
+                                  @when-first-value-has-a-real-part |
+                                    assume exists x: Real; hasRealPart(first_value, x) {
+                                      @a-real-part-exists |
+                                        exists x: Real; hasRealPart(first_value, x)
+                                        [by hypothesis when-first-value-has-a-real-part]
+                                      @with-first-value-part-first-value-part |
+                                        unpack first_value_part: Real from a-real-part-exists {
+                                          @first-value-has-a-part |
+                                            hasRealPart(first_value, first_value_part)
+                                            [by hypothesis with-first-value-part-first-value-part]
+                                          @when-second-value-is-infinite |
+                                            assume second_value = INFINITY {
+                                              @second-value-is-infinite |
+                                                second_value = INFINITY
+                                                [by hypothesis when-second-value-is-infinite]
+                                              @t-tends-to-infinity |
+                                                tendsToInfinity(t)
+                                                [using specialize converging-to-infinity-tends-to-infinity(
+                                                  t, second_value) t-converges-to-second-value
+                                                  second-value-is-infinite]
+                                              @the-sum-sequence-tends-to-infinity-from-t |
+                                                tendsToInfinity(sum_sequence)
+                                                [using specialize the-second-summand-case(s, t,
+                                                  sum_sequence) the-entries-are-sums t-tends-to-infinity]
+                                              @first-value-or-second-value-is-infinite-from-second-value |
+                                                first_value = INFINITY or second_value = INFINITY
+                                                [using tautology second-value-is-infinite]
+                                              @the-sum-is-infinite-from-second-value |
+                                                add(first_value, second_value) = INFINITY
+                                                [using specialize aSumWithAnInfiniteTermIsInfinity(
+                                                  first_value, second_value)
+                                                  first-value-or-second-value-is-infinite-from-second-value]
+                                              @conclusion-the-sum-sequence-converges-when-second-value-is-infinite |
+                                                convergesTo(sum_sequence, add(first_value, second_value))
+                                                [using tautology convergence-at-the-sum
+                                                  the-sum-is-infinite-from-second-value
+                                                  the-sum-sequence-tends-to-infinity-from-t]
+                                            }
+                                          @when-second-value-has-a-real-part |
+                                            assume exists y: Real; hasRealPart(second_value, y) {
+                                              @second-value-real-part-exists |
+                                                exists y: Real; hasRealPart(second_value, y)
+                                                [by hypothesis when-second-value-has-a-real-part]
+                                              @with-second-value-part-second-value-part |
+                                                unpack second_value_part: Real from second-value-real-part-exists {
+                                                  @second-value-has-second-value-part |
+                                                    hasRealPart(second_value, second_value_part)
+                                                    [by hypothesis with-second-value-part-second-value-part]
+                                                  @s-tends-to-first-value-part |
+                                                    tendsToReal(s, first_value_part)
+                                                    [using specialize converging-to-first-value-real-part-tends-to-it(
+                                                      s, first_value, first_value_part) s-converges-to-first-value
+                                                      first-value-has-a-part]
+                                                  @t-tends-to-second-value-part |
+                                                    tendsToReal(t, second_value_part)
+                                                    [using specialize converging-to-first-value-real-part-tends-to-it(
+                                                      t, second_value, second_value_part)
+                                                      t-converges-to-second-value
+                                                      second-value-has-second-value-part]
+                                                  @the-sum-sequence-tends-to-the-sum-of-parts |
+                                                    tendsToReal(sum_sequence,
+                                                      addReal(first_value_part, second_value_part))
+                                                    [using specialize the-sum-of-real-parts-case(s, t,
+                                                      sum_sequence, first_value_part, second_value_part)
+                                                      the-entries-are-sums s-tends-to-first-value-part
+                                                      t-tends-to-second-value-part]
+                                                  @the-sum-has-the-sum-of-parts |
+                                                    hasRealPart(add(first_value, second_value),
+                                                      addReal(first_value_part, second_value_part))
+                                                    [using specialize aSumOfRealPartsIsARealPartOfTheSum(
+                                                      first_value, second_value, first_value_part,
+                                                      second_value_part) first-value-has-a-part
+                                                      second-value-has-second-value-part]
+                                                  @the-sum-part-and-the-tendency |
+                                                    hasRealPart(add(first_value, second_value),
+                                                      addReal(first_value_part, second_value_part)) and
+                                                    tendsToReal(sum_sequence,
+                                                      addReal(first_value_part, second_value_part))
+                                                    [by both the-sum-has-the-sum-of-parts
+                                                      the-sum-sequence-tends-to-the-sum-of-parts]
+                                                  @the-sum-has-a-limit-part |
+                                                    exists x: Real;
+                                                      hasRealPart(add(first_value, second_value), x) and
+                                                      tendsToReal(sum_sequence, x)
+                                                    [by witness(addReal(first_value_part, second_value_part))
+                                                      the-sum-part-and-the-tendency]
+                                                  @conclusion-the-sum-sequence-converges-from-the-parts |
+                                                    convergesTo(sum_sequence, add(first_value, second_value))
+                                                    [using tautology convergence-at-the-sum
+                                                      the-sum-has-a-limit-part]
+                                                }
+                                              @conclusion-the-sum-sequence-converges-from-second-value-part |
+                                                convergesTo(sum_sequence, add(first_value, second_value))
+                                                [by unpacked with-second-value-part-second-value-part]
+                                            }
+                                          @conclusion-the-sum-sequence-converges-from-first-value-part |
+                                            convergesTo(sum_sequence, add(first_value, second_value))
+                                            [by common_conclusion
+                                              second-value-is-infinite-or-has-a-real-part
+                                              when-second-value-is-infinite
+                                              when-second-value-has-a-real-part]
+                                        }
+                                      @conclusion-the-sum-sequence-converges-when-first-value-has-a-part |
+                                        convergesTo(sum_sequence, add(first_value, second_value))
+                                        [by unpacked with-first-value-part-first-value-part]
+                                    }
+                                  @conclusion-the-sum-sequence-converges |
+                                    convergesTo(sum_sequence, add(first_value, second_value))
+                                    [by common_conclusion first-value-is-infinite-or-has-a-real-part
+                                      when-first-value-is-infinite when-first-value-has-a-real-part]
+                                }
+                              @t-converges-to-second-value-implies-the-sum-sequence-converges |
+                                convergesTo(t, second_value) ->
+                                convergesTo(sum_sequence, add(first_value, second_value))
+                                [by discharge given-t-converges-to-second-value]
+                            }
+                          @s-converges-to-first-value-implies-the-sum-sequence-converges |
+                            convergesTo(s, first_value) ->
+                            convergesTo(t, second_value) ->
+                            convergesTo(sum_sequence, add(first_value, second_value))
+                            [by discharge given-s-converges-to-first-value]
+                        }
+                      @the-entries-are-sums-implies-the-sum-sequence-converges |
+                        (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                        convergesTo(s, first_value) ->
+                        convergesTo(t, second_value) ->
+                        convergesTo(sum_sequence, add(first_value, second_value))
+                        [by discharge given-the-entries-are-sums]
+                    }
+                  @discharge-second-value |
+                    forall second_value: ExtendedNonnegativeReal;
+                      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                      convergesTo(s, first_value) ->
+                      convergesTo(t, second_value) ->
+                      convergesTo(sum_sequence, add(first_value, second_value))
+                    [by generalize generalize-second-value]
+                }
+              @discharge-first-value |
+                forall first_value, second_value: ExtendedNonnegativeReal;
+                  (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                  convergesTo(s, first_value) ->
+                  convergesTo(t, second_value) ->
+                  convergesTo(sum_sequence, add(first_value, second_value))
+                [by generalize generalize-first-value]
+            }
+          @discharge-sum-sequence |
+            forall sum_sequence: ExtendedSequence;
+            forall first_value, second_value: ExtendedNonnegativeReal;
+              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+              convergesTo(s, first_value) ->
+              convergesTo(t, second_value) ->
+              convergesTo(sum_sequence, add(first_value, second_value))
+            [by generalize generalize-sum-sequence]
+        }
+      @discharge-t |
+        forall t, sum_sequence: ExtendedSequence;
+        forall first_value, second_value: ExtendedNonnegativeReal;
+          (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+          convergesTo(s, first_value) ->
+          convergesTo(t, second_value) ->
+          convergesTo(sum_sequence, add(first_value, second_value))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_sequence: ExtendedSequence;
+    forall first_value, second_value: ExtendedNonnegativeReal;
+      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+      convergesTo(s, first_value) ->
+      convergesTo(t, second_value) ->
+      convergesTo(sum_sequence, add(first_value, second_value))
+    [by generalize generalize-s]
+qed

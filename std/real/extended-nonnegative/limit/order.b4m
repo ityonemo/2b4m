@@ -1,0 +1,2105 @@
+// std/real/extended-nonnegative/limit/order.b4m — limits in [0, ∞] respect the order.
+//
+// If one sequence is eventually at most another, its limit is at most the other's limit. A
+// sequence tending to `INFINITY` forces every sequence eventually above it to tend to `INFINITY`;
+// two finite limits compare through a tolerance split in halves. The same order gives the limit
+// of a nondecreasing sequence as an upper bound of each entry.
+//
+// The sequence theories are imported directly: the root `std/real/extended-nonnegative.b4m` does
+// not forward the sequence vocabulary.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/extended-nonnegative/sequence.b4m"
+theory limit <<< "std/real/extended-nonnegative/limit.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort ExtendedNonnegativeReal = sequence.ExtendedNonnegativeReal
+sort ExtendedSequence = sequence.ExtendedSequence
+
+const ZERO_NAT = peano.ZERO
+const ZERO_REAL = real.ZERO
+const INFINITY = sequence.INFINITY
+
+oper succNat = peano.succ
+oper addNat = peano.add
+oper addReal = real.add
+oper subReal = real.sub
+oper absReal = real.abs
+oper divReal = real.div
+
+fact aValueIsAtMostItsAbsoluteValueReal = real.aValueIsAtMostItsAbsoluteValue
+fact absOfADifferenceIsSymmetricReal = real.absOfADifferenceIsSymmetric
+fact lessOrEqualIsTransitiveReal = real.lessOrEqualTransitive
+fact absOfZeroIsZeroReal = real.absOfZeroIsZero
+fact beatenByEveryPositiveMeansNonpositiveReal = real.beatenByEveryPositiveMeansNonpositive
+fact aNonpositiveDifferenceMeansAtMostReal = real.aNonpositiveDifferenceMeansAtMost
+fact atMostThenBelowIsBelowNat = peano.atMostThenBelowIsBelow
+fact theLeftSummandIsAtMostTheSumNat = peano.theLeftSummandIsAtMostTheSum
+fact aSummandIsAtMostTheSumNat = peano.aSummandIsAtMostTheSum
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanGivesLessOrEqualNat = peano.lessThanToLessOrEqual
+
+const TWO_REAL = real.TWO
+
+oper at = sequence.at
+
+pred lessThanNat = peano.lessThan
+pred lessThanReal = real.lessThan
+pred hasRealPart = sequence.hasRealPart
+pred lessOrEqual = sequence.lessOrEqual
+pred convergesTo = sequence.convergesTo
+pred tendsToInfinity = sequence.tendsToInfinity
+pred tendsToReal = sequence.tendsToReal
+
+macro lessOrEqualReal(x, y) = real.lessOrEqual(x, y)
+macro lessOrEqualNat(m, n) = peano.lessOrEqual(m, n)
+
+fact aValueHasAtMostOneRealPart = sequence.aValueHasAtMostOneRealPart
+fact aValueWithARealPartIsFinite = sequence.aValueWithARealPartIsFinite
+fact everyValueIsInfiniteOrHasARealPart = sequence.everyValueIsInfiniteOrHasARealPart
+fact aFiniteBoundGivesRealParts = sequence.aFiniteBoundGivesRealParts
+fact realPartsGiveTheOrder = sequence.realPartsGiveTheOrder
+fact aConvergentSequenceHasOneLimit = limit.aConvergentSequenceHasOneLimit
+fact everyValueIsAtMostInfinity = extended_nonnegative.everyValueIsAtMostInfinity
+
+// What this file proves:
+
+intheory aLimitRespectsTheEventualOrder
+intheory aConstantSequenceConvergesToItsValue
+intheory aNondecreasingSequenceHasEveryEntryBelowItsLimit
+intheory aSequenceEventuallyAboveOneTendingToInfinityTendsToInfinity
+intheory aSequenceConvergingToInfinityTendsToInfinity
+intheory aSequenceConvergingToAValueWithARealPartTendsToIt
+intheory aPositiveToleranceHasAHalf
+intheory anIndexPastASumOfThresholdsIsPastEach
+
+// An infinite value is at most only infinity.
+lemma anInfiniteValueIsAtMostOnlyInfinity:
+  forall second_value: ExtendedNonnegativeReal;
+    lessOrEqual(INFINITY, second_value) -> second_value = INFINITY
+proof
+  @generalize-second-value |
+    fix second_value: ExtendedNonnegativeReal {
+      @given-infinity-is-at-most-second-value |
+        assume lessOrEqual(INFINITY, second_value) {
+          @infinity-is-at-most-second-value |
+            lessOrEqual(INFINITY, second_value)
+            [by hypothesis given-infinity-is-at-most-second-value]
+          @second-value-is-infinite-or-has-a-real-part |
+            second_value = INFINITY or (exists y: Real; hasRealPart(second_value, y))
+            [using specialize everyValueIsInfiniteOrHasARealPart(second_value)]
+          @when-second-value-is-infinite |
+            assume second_value = INFINITY {
+              @conclusion-second-value-is-infinite-when-second-value-is-infinite |
+                second_value = INFINITY
+                [by hypothesis when-second-value-is-infinite]
+            }
+          @when-second-value-has-a-real-part |
+            assume exists y: Real; hasRealPart(second_value, y) {
+              @second-value-real-part-exists |
+                exists y: Real; hasRealPart(second_value, y)
+                [by hypothesis when-second-value-has-a-real-part]
+              @with-real-part-second-value-part |
+                unpack second_value_part: Real from second-value-real-part-exists {
+                  @second-value-has-real-part-second-value-part |
+                    hasRealPart(second_value, second_value_part)
+                    [by hypothesis with-real-part-second-value-part]
+                  @second-value-is-finite |
+                    second_value != INFINITY
+                    [using specialize aValueWithARealPartIsFinite(second_value, second_value_part)
+                      second-value-has-real-part-second-value-part]
+                  @a-pair-of-real-parts-exists |
+                    exists x: Real; exists z: Real;
+                      hasRealPart(INFINITY, x) and
+                      hasRealPart(second_value, z) and
+                      lessOrEqualReal(x, z)
+                    [using specialize aFiniteBoundGivesRealParts(INFINITY, second_value)
+                      infinity-is-at-most-second-value second-value-is-finite]
+                  @with-infinity-part-infinity-part |
+                    unpack infinity_part: Real from a-pair-of-real-parts-exists {
+                      @other-part-exists |
+                        exists other: Real;
+                          hasRealPart(INFINITY, infinity_part) and
+                          hasRealPart(second_value, other) and
+                          lessOrEqualReal(infinity_part, other)
+                        [by hypothesis with-infinity-part-infinity-part]
+                      @with-other-part-other-part |
+                        unpack other_part: Real from other-part-exists {
+                          @parts-are-comparable |
+                            hasRealPart(INFINITY, infinity_part) and
+                            hasRealPart(second_value, other_part) and
+                            lessOrEqualReal(infinity_part, other_part)
+                            [by hypothesis with-other-part-other-part]
+                          @infinity-has-real-part-infinity-part |
+                            hasRealPart(INFINITY, infinity_part)
+                            [using tautology parts-are-comparable]
+                          @infinity-is-finite |
+                            INFINITY != INFINITY
+                            [using specialize aValueWithARealPartIsFinite(INFINITY, infinity_part)
+                              infinity-has-real-part-infinity-part]
+                          @infinity-is-infinity |
+                            INFINITY = INFINITY
+                            [by reflexivity]
+                          @conclusion-second-value-is-infinite-from-the-contradiction |
+                            second_value = INFINITY
+                            [using tautology infinity-is-finite infinity-is-infinity]
+                        }
+                      @conclusion-second-value-is-infinite-from-the-first-part |
+                        second_value = INFINITY
+                        [by unpacked with-other-part-other-part]
+                    }
+                  @conclusion-second-value-is-infinite-from-the-parts |
+                    second_value = INFINITY
+                    [by unpacked with-infinity-part-infinity-part]
+                }
+              @conclusion-second-value-is-infinite-from-a-real-part |
+                second_value = INFINITY
+                [by unpacked with-real-part-second-value-part]
+            }
+          @conclusion-second-value-is-infinite |
+            second_value = INFINITY
+            [by common_conclusion second-value-is-infinite-or-has-a-real-part
+              when-second-value-is-infinite when-second-value-has-a-real-part]
+        }
+      @infinity-is-at-most-second-value-implies-second-value-is-infinite |
+        lessOrEqual(INFINITY, second_value) -> second_value = INFINITY
+        [by discharge given-infinity-is-at-most-second-value]
+    }
+  @conclusion |
+    forall second_value: ExtendedNonnegativeReal;
+      lessOrEqual(INFINITY, second_value) -> second_value = INFINITY
+    [by generalize generalize-second-value]
+qed
+
+// The real parts of two comparable values are comparable.
+lemma theRealPartsOfComparableValuesAreComparable:
+  forall first_value, second_value: ExtendedNonnegativeReal; forall x, y: Real;
+    lessOrEqual(first_value, second_value) ->
+    hasRealPart(first_value, x) ->
+    hasRealPart(second_value, y) ->
+    lessOrEqualReal(x, y)
+proof
+  @generalize-first-value |
+    fix first_value: ExtendedNonnegativeReal {
+      @generalize-second-value |
+        fix second_value: ExtendedNonnegativeReal {
+          @generalize-x |
+            fix x: Real {
+              @generalize-y |
+                fix y: Real {
+                  @given-first-value-is-at-most-second-value |
+                    assume lessOrEqual(first_value, second_value) {
+                      @first-value-is-at-most-second-value |
+                        lessOrEqual(first_value, second_value)
+                        [by hypothesis given-first-value-is-at-most-second-value]
+                      @given-x-is-a-real-part-of-first-value |
+                        assume hasRealPart(first_value, x) {
+                          @x-is-a-real-part-of-first-value |
+                            hasRealPart(first_value, x)
+                            [by hypothesis given-x-is-a-real-part-of-first-value]
+                          @given-y-is-a-real-part-of-second-value |
+                            assume hasRealPart(second_value, y) {
+                              @y-is-a-real-part-of-second-value |
+                                hasRealPart(second_value, y)
+                                [by hypothesis given-y-is-a-real-part-of-second-value]
+                              @second-value-is-finite |
+                                second_value != INFINITY
+                                [using specialize aValueWithARealPartIsFinite(second_value, y)
+                                  y-is-a-real-part-of-second-value]
+                              @a-pair-of-real-parts-exists |
+                                exists lower: Real; exists upper: Real;
+                                  hasRealPart(first_value, lower) and
+                                  hasRealPart(second_value, upper) and
+                                  lessOrEqualReal(lower, upper)
+                                [using specialize aFiniteBoundGivesRealParts(first_value,
+                                  second_value) first-value-is-at-most-second-value
+                                  second-value-is-finite]
+                              @with-lower-part-lower-part |
+                                unpack lower_part: Real from a-pair-of-real-parts-exists {
+                                  @upper-part-exists |
+                                    exists upper: Real;
+                                      hasRealPart(first_value, lower_part) and
+                                      hasRealPart(second_value, upper) and
+                                      lessOrEqualReal(lower_part, upper)
+                                    [by hypothesis with-lower-part-lower-part]
+                                  @with-upper-part-upper-part |
+                                    unpack upper_part: Real from upper-part-exists {
+                                      @parts-are-ordered |
+                                        hasRealPart(first_value, lower_part) and
+                                        hasRealPart(second_value, upper_part) and
+                                        lessOrEqualReal(lower_part, upper_part)
+                                        [by hypothesis with-upper-part-upper-part]
+                                      @first-value-has-lower-part |
+                                        hasRealPart(first_value, lower_part)
+                                        [using tautology parts-are-ordered]
+                                      @second-value-has-upper-part |
+                                        hasRealPart(second_value, upper_part)
+                                        [using tautology parts-are-ordered]
+                                      @lower-part-is-x |
+                                        lower_part = x
+                                        [using specialize aValueHasAtMostOneRealPart(first_value,
+                                          lower_part, x) first-value-has-lower-part
+                                          x-is-a-real-part-of-first-value]
+                                      @upper-part-is-y |
+                                        upper_part = y
+                                        [using specialize aValueHasAtMostOneRealPart(second_value,
+                                          upper_part, y) second-value-has-upper-part
+                                          y-is-a-real-part-of-second-value]
+                                      @lower-part-is-at-most-upper-part |
+                                        lessOrEqualReal(lower_part, upper_part)
+                                        [using tautology parts-are-ordered]
+                                      @x-is-at-most-upper-part |
+                                        lessOrEqualReal(x, upper_part)
+                                        [by rewrite lower-part-is-x
+                                          lower-part-is-at-most-upper-part]
+                                      @conclusion-x-is-at-most-y-from-the-upper-part |
+                                        lessOrEqualReal(x, y)
+                                        [by rewrite upper-part-is-y x-is-at-most-upper-part]
+                                    }
+                                  @conclusion-x-is-at-most-y-from-the-lower-part |
+                                    lessOrEqualReal(x, y)
+                                    [by unpacked with-upper-part-upper-part]
+                                }
+                              @conclusion-x-is-at-most-y |
+                                lessOrEqualReal(x, y)
+                                [by unpacked with-lower-part-lower-part]
+                            }
+                          @y-is-a-real-part-of-second-value-implies-x-is-at-most-y |
+                            hasRealPart(second_value, y) -> lessOrEqualReal(x, y)
+                            [by discharge given-y-is-a-real-part-of-second-value]
+                        }
+                      @x-is-a-real-part-of-first-value-implies-x-is-at-most-y |
+                        hasRealPart(first_value, x) ->
+                        hasRealPart(second_value, y) ->
+                        lessOrEqualReal(x, y)
+                        [by discharge given-x-is-a-real-part-of-first-value]
+                    }
+                  @first-value-is-at-most-second-value-implies-x-is-at-most-y |
+                    lessOrEqual(first_value, second_value) ->
+                    hasRealPart(first_value, x) ->
+                    hasRealPart(second_value, y) ->
+                    lessOrEqualReal(x, y)
+                    [by discharge given-first-value-is-at-most-second-value]
+                }
+              @discharge-y |
+                forall y: Real;
+                  lessOrEqual(first_value, second_value) ->
+                  hasRealPart(first_value, x) ->
+                  hasRealPart(second_value, y) ->
+                  lessOrEqualReal(x, y)
+                [by generalize generalize-y]
+            }
+          @discharge-x |
+            forall x, y: Real;
+              lessOrEqual(first_value, second_value) ->
+              hasRealPart(first_value, x) ->
+              hasRealPart(second_value, y) ->
+              lessOrEqualReal(x, y)
+            [by generalize generalize-x]
+        }
+      @discharge-second-value |
+        forall second_value: ExtendedNonnegativeReal; forall x, y: Real;
+          lessOrEqual(first_value, second_value) ->
+          hasRealPart(first_value, x) ->
+          hasRealPart(second_value, y) ->
+          lessOrEqualReal(x, y)
+        [by generalize generalize-second-value]
+    }
+  @conclusion |
+    forall first_value, second_value: ExtendedNonnegativeReal; forall x, y: Real;
+      lessOrEqual(first_value, second_value) ->
+      hasRealPart(first_value, x) ->
+      hasRealPart(second_value, y) ->
+      lessOrEqualReal(x, y)
+    [by generalize generalize-first-value]
+qed
+
+// A positive tolerance is the sum of two equal positive halves.
+theorem aPositiveToleranceHasAHalf:
+  forall epsilon: Real;
+    lessThanReal(ZERO_REAL, epsilon) ->
+    exists half: Real; lessThanReal(ZERO_REAL, half) and addReal(half, half) = epsilon
+proof
+  @two-is-nonzero |
+    real.nonzero(TWO_REAL)
+    [using theory(real) twoIsNonzero]
+  @a-half-of-a-positive-is-positive |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> lessThanReal(ZERO_REAL, divReal(x, TWO_REAL))
+    [using theory(real) halfOfAPositiveIsPositive]
+  @two-halves-make-a-whole |
+    forall x: Real; addReal(divReal(x, TWO_REAL), divReal(x, TWO_REAL)) = x
+    [using theory(real) twoHalvesMakeAWhole]
+  @generalize-epsilon |
+    fix epsilon: Real {
+      @given-epsilon-is-positive |
+        assume lessThanReal(ZERO_REAL, epsilon) {
+          @epsilon-is-positive |
+            lessThanReal(ZERO_REAL, epsilon)
+            [by hypothesis given-epsilon-is-positive]
+          @the-half-is-positive |
+            lessThanReal(ZERO_REAL, divReal(epsilon, TWO_REAL))
+            [using specialize a-half-of-a-positive-is-positive(epsilon) epsilon-is-positive]
+          @the-half-and-the-half-make-epsilon |
+            addReal(divReal(epsilon, TWO_REAL), divReal(epsilon, TWO_REAL)) = epsilon
+            [using specialize two-halves-make-a-whole(epsilon)]
+          @the-half-is-positive-and-doubles-to-epsilon |
+            lessThanReal(ZERO_REAL, divReal(epsilon, TWO_REAL)) and
+            addReal(divReal(epsilon, TWO_REAL), divReal(epsilon, TWO_REAL)) = epsilon
+            [by both the-half-is-positive the-half-and-the-half-make-epsilon]
+          @conclusion-a-half-exists |
+            exists half: Real; lessThanReal(ZERO_REAL, half) and addReal(half, half) = epsilon
+            [by witness(divReal(epsilon, TWO_REAL)) the-half-is-positive-and-doubles-to-epsilon]
+        }
+      @epsilon-is-positive-implies-a-half-exists |
+        lessThanReal(ZERO_REAL, epsilon) ->
+        exists half: Real; lessThanReal(ZERO_REAL, half) and addReal(half, half) = epsilon
+        [by discharge given-epsilon-is-positive]
+    }
+  @conclusion |
+    forall epsilon: Real;
+      lessThanReal(ZERO_REAL, epsilon) ->
+      exists half: Real; lessThanReal(ZERO_REAL, half) and addReal(half, half) = epsilon
+    [by generalize generalize-epsilon]
+qed
+
+// Two reals that are each within a half of the limits of an ordered pair put the limits' gap
+// within the whole.
+lemma twoNeighboursInOrderLeaveAGapBelowTheTolerance:
+  forall x, y, near_x_value, near_y_value, half: Real;
+    lessOrEqualReal(near_x_value, near_y_value) ->
+    lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+    lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+    lessThanReal(subReal(x, y), addReal(half, half))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-near-x-value |
+            fix near_x_value: Real {
+              @generalize-near-y-value |
+                fix near_y_value: Real {
+                  @generalize-half |
+                    fix half: Real {
+                      @given-near-x-value-is-at-most-near-y-value |
+                        assume lessOrEqualReal(near_x_value, near_y_value) {
+                          @near-x-value-is-at-most-near-y-value |
+                            lessOrEqualReal(near_x_value, near_y_value)
+                            [by hypothesis given-near-x-value-is-at-most-near-y-value]
+                          @given-near-x-value-is-near-x |
+                            assume lessThanReal(absReal(subReal(near_x_value, x)), half) {
+                              @near-x-value-is-near-x |
+                                lessThanReal(absReal(subReal(near_x_value, x)), half)
+                                [by hypothesis given-near-x-value-is-near-x]
+                              @given-near-y-value-is-near-y |
+                                assume lessThanReal(absReal(subReal(near_y_value, y)), half) {
+                                  @near-y-value-is-near-y |
+                                    lessThanReal(absReal(subReal(near_y_value, y)), half)
+                                    [by hypothesis given-near-y-value-is-near-y]
+                                  @x-minus-near-x-value-is-at-most-its-magnitude |
+                                    lessOrEqualReal(subReal(x, near_x_value),
+                                      absReal(subReal(x, near_x_value)))
+                                    [using specialize aValueIsAtMostItsAbsoluteValueReal(
+                                      subReal(x, near_x_value))]
+                                  @the-magnitudes-agree |
+                                    absReal(subReal(x, near_x_value)) =
+                                      absReal(subReal(near_x_value, x))
+                                    [using specialize absOfADifferenceIsSymmetricReal(x,
+                                      near_x_value)]
+                                  @near-y-value-minus-y-is-at-most-its-magnitude |
+                                    lessOrEqualReal(subReal(near_y_value, y),
+                                      absReal(subReal(near_y_value, y)))
+                                    [using specialize aValueIsAtMostItsAbsoluteValueReal(
+                                      subReal(near_y_value, y))]
+                                  @x-minus-near-x-value-is-below-half |
+                                    lessThanReal(subReal(x, near_x_value), half)
+                                    [using arithmetic(real)
+                                      x-minus-near-x-value-is-at-most-its-magnitude
+                                      the-magnitudes-agree near-x-value-is-near-x]
+                                  @near-y-value-minus-y-is-below-half |
+                                    lessThanReal(subReal(near_y_value, y), half)
+                                    [using arithmetic(real)
+                                      near-y-value-minus-y-is-at-most-its-magnitude
+                                      near-y-value-is-near-y]
+                                  @conclusion-the-gap-is-below-the-tolerance |
+                                    lessThanReal(subReal(x, y), addReal(half, half))
+                                    [using arithmetic(real) x-minus-near-x-value-is-below-half
+                                      near-y-value-minus-y-is-below-half
+                                      near-x-value-is-at-most-near-y-value]
+                                }
+                              @near-y-value-is-near-y-implies-the-gap-is-below-the-tolerance |
+                                lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                                lessThanReal(subReal(x, y), addReal(half, half))
+                                [by discharge given-near-y-value-is-near-y]
+                            }
+                          @near-x-value-is-near-x-implies-the-gap-is-below-the-tolerance |
+                            lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                            lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                            lessThanReal(subReal(x, y), addReal(half, half))
+                            [by discharge given-near-x-value-is-near-x]
+                        }
+                      @near-x-value-is-at-most-near-y-value-implies-the-gap-is-below-the-tolerance |
+                        lessOrEqualReal(near_x_value, near_y_value) ->
+                        lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                        lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                        lessThanReal(subReal(x, y), addReal(half, half))
+                        [by discharge given-near-x-value-is-at-most-near-y-value]
+                    }
+                  @discharge-half |
+                    forall half: Real;
+                      lessOrEqualReal(near_x_value, near_y_value) ->
+                      lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                      lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                      lessThanReal(subReal(x, y), addReal(half, half))
+                    [by generalize generalize-half]
+                }
+              @discharge-near-y-value |
+                forall near_y_value, half: Real;
+                  lessOrEqualReal(near_x_value, near_y_value) ->
+                  lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+                  lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+                  lessThanReal(subReal(x, y), addReal(half, half))
+                [by generalize generalize-near-y-value]
+            }
+          @discharge-near-x-value |
+            forall near_x_value, near_y_value, half: Real;
+              lessOrEqualReal(near_x_value, near_y_value) ->
+              lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+              lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+              lessThanReal(subReal(x, y), addReal(half, half))
+            [by generalize generalize-near-x-value]
+        }
+      @discharge-y |
+        forall y, near_x_value, near_y_value, half: Real;
+          lessOrEqualReal(near_x_value, near_y_value) ->
+          lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+          lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+          lessThanReal(subReal(x, y), addReal(half, half))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, near_x_value, near_y_value, half: Real;
+      lessOrEqualReal(near_x_value, near_y_value) ->
+      lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+      lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+      lessThanReal(subReal(x, y), addReal(half, half))
+    [by generalize generalize-x]
+qed
+
+// A value above a value that is infinite or has a real part past a bound is infinite or has a
+// real part past it.
+lemma aValueAboveAValuePassingABoundPassesIt:
+  forall first_value, second_value: ExtendedNonnegativeReal; forall bound: Real;
+    lessOrEqual(first_value, second_value) ->
+    (first_value = INFINITY or
+     (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+    (second_value = INFINITY or
+     (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+proof
+  @an-infinite-value-is-at-most-only-infinity |
+    forall third_value: ExtendedNonnegativeReal;
+      lessOrEqual(INFINITY, third_value) -> third_value = INFINITY
+    [by cite anInfiniteValueIsAtMostOnlyInfinity]
+  @generalize-first-value |
+    fix first_value: ExtendedNonnegativeReal {
+      @generalize-second-value |
+        fix second_value: ExtendedNonnegativeReal {
+          @generalize-bound |
+            fix bound: Real {
+              @given-first-value-is-at-most-second-value |
+                assume lessOrEqual(first_value, second_value) {
+                  @first-value-is-at-most-second-value |
+                    lessOrEqual(first_value, second_value)
+                    [by hypothesis given-first-value-is-at-most-second-value]
+                  @given-first-value-passes-the-bound |
+                    assume first_value = INFINITY or
+                      (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x)) {
+                      @first-value-passes-the-bound |
+                        first_value = INFINITY or
+                        (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))
+                        [by hypothesis given-first-value-passes-the-bound]
+                      @when-first-value-is-infinite |
+                        assume first_value = INFINITY {
+                          @first-value-is-infinite |
+                            first_value = INFINITY
+                            [by hypothesis when-first-value-is-infinite]
+                          @infinity-is-at-most-second-value |
+                            lessOrEqual(INFINITY, second_value)
+                            [by rewrite first-value-is-infinite first-value-is-at-most-second-value]
+                          @second-value-is-infinite |
+                            second_value = INFINITY
+                            [using specialize an-infinite-value-is-at-most-only-infinity(
+                              second_value) infinity-is-at-most-second-value]
+                          @conclusion-second-value-passes-the-bound-when-first-value-is-infinite |
+                            second_value = INFINITY or
+                            (exists y: Real;
+                               hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                            [using tautology second-value-is-infinite]
+                        }
+                      @when-first-value-has-a-real-part-past-the-bound |
+                        assume exists x: Real;
+                            hasRealPart(first_value, x) and lessOrEqualReal(bound, x) {
+                          @a-real-part-past-the-bound-exists |
+                            exists x: Real;
+                              hasRealPart(first_value, x) and lessOrEqualReal(bound, x)
+                            [by hypothesis when-first-value-has-a-real-part-past-the-bound]
+                          @with-first-value-part-first-value-part |
+                            unpack first_value_part: Real from a-real-part-past-the-bound-exists {
+                              @a-part-is-past-the-bound |
+                                hasRealPart(first_value, first_value_part) and
+                                lessOrEqualReal(bound, first_value_part)
+                                [by hypothesis with-first-value-part-first-value-part]
+                              @first-value-has-a-part |
+                                hasRealPart(first_value, first_value_part)
+                                [using tautology a-part-is-past-the-bound]
+                              @bound-is-at-most-a-part |
+                                lessOrEqualReal(bound, first_value_part)
+                                [using tautology a-part-is-past-the-bound]
+                              @second-value-is-infinite-or-has-a-real-part |
+                                second_value = INFINITY or
+                                (exists y: Real; hasRealPart(second_value, y))
+                                [using specialize everyValueIsInfiniteOrHasARealPart(second_value)]
+                              @when-second-value-is-infinite |
+                                assume second_value = INFINITY {
+                                  @second-value-is-infinite-in-this-case |
+                                    second_value = INFINITY
+                                    [by hypothesis when-second-value-is-infinite]
+                                  @conclusion-second-value-passes-the-bound-when-second-value-is-infinite |
+                                    second_value = INFINITY or
+                                    (exists y: Real;
+                                       hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                                    [using tautology second-value-is-infinite-in-this-case]
+                                }
+                              @when-second-value-has-a-real-part |
+                                assume exists y: Real; hasRealPart(second_value, y) {
+                                  @second-value-real-part-exists |
+                                    exists y: Real; hasRealPart(second_value, y)
+                                    [by hypothesis when-second-value-has-a-real-part]
+                                  @with-second-value-part-second-value-part |
+                                    unpack second_value_part: Real from second-value-real-part-exists {
+                                      @second-value-has-second-value-part |
+                                        hasRealPart(second_value, second_value_part)
+                                        [by hypothesis with-second-value-part-second-value-part]
+                                      @a-part-is-at-most-second-value-part |
+                                        lessOrEqualReal(first_value_part, second_value_part)
+                                        [using specialize theRealPartsOfComparableValuesAreComparable(
+                                          first_value, second_value, first_value_part,
+                                          second_value_part) first-value-is-at-most-second-value
+                                          first-value-has-a-part second-value-has-second-value-part]
+                                      @bound-is-at-most-second-value-part |
+                                        lessOrEqualReal(bound, second_value_part)
+                                        [using specialize lessOrEqualIsTransitiveReal(bound,
+                                          first_value_part, second_value_part) bound-is-at-most-a-part
+                                          a-part-is-at-most-second-value-part]
+                                      @second-value-part-is-past-the-bound |
+                                        hasRealPart(second_value, second_value_part) and
+                                        lessOrEqualReal(bound, second_value_part)
+                                        [by both second-value-has-second-value-part
+                                          bound-is-at-most-second-value-part]
+                                      @second-value-has-a-part-past-the-bound |
+                                        exists y: Real;
+                                          hasRealPart(second_value, y) and lessOrEqualReal(bound, y)
+                                        [by witness(second_value_part)
+                                          second-value-part-is-past-the-bound]
+                                      @conclusion-second-value-passes-the-bound-from-its-part |
+                                        second_value = INFINITY or
+                                        (exists y: Real;
+                                           hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                                        [using tautology second-value-has-a-part-past-the-bound]
+                                    }
+                                  @conclusion-second-value-passes-the-bound-when-second-value-has-a-part |
+                                    second_value = INFINITY or
+                                    (exists y: Real;
+                                       hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                                    [by unpacked with-second-value-part-second-value-part]
+                                }
+                              @conclusion-second-value-passes-the-bound-from-first-value-part |
+                                second_value = INFINITY or
+                                (exists y: Real;
+                                   hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                                [by common_conclusion second-value-is-infinite-or-has-a-real-part
+                                  when-second-value-is-infinite when-second-value-has-a-real-part]
+                            }
+                          @conclusion-second-value-passes-the-bound-when-first-value-has-a-part |
+                            second_value = INFINITY or
+                            (exists y: Real;
+                               hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                            [by unpacked with-first-value-part-first-value-part]
+                        }
+                      @conclusion-second-value-passes-the-bound |
+                        second_value = INFINITY or
+                        (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y))
+                        [by common_conclusion first-value-passes-the-bound
+                          when-first-value-is-infinite
+                          when-first-value-has-a-real-part-past-the-bound]
+                    }
+                  @first-value-passes-the-bound-implies-second-value-passes-the-bound |
+                    (first_value = INFINITY or
+                     (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+                    (second_value = INFINITY or
+                     (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+                    [by discharge given-first-value-passes-the-bound]
+                }
+              @first-value-is-at-most-second-value-implies-second-value-passes-the-bound |
+                lessOrEqual(first_value, second_value) ->
+                (first_value = INFINITY or
+                 (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+                (second_value = INFINITY or
+                 (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+                [by discharge given-first-value-is-at-most-second-value]
+            }
+          @discharge-bound |
+            forall bound: Real;
+              lessOrEqual(first_value, second_value) ->
+              (first_value = INFINITY or
+               (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+              (second_value = INFINITY or
+               (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+            [by generalize generalize-bound]
+        }
+      @discharge-second-value |
+        forall second_value: ExtendedNonnegativeReal; forall bound: Real;
+          lessOrEqual(first_value, second_value) ->
+          (first_value = INFINITY or
+           (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+          (second_value = INFINITY or
+           (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+        [by generalize generalize-second-value]
+    }
+  @conclusion |
+    forall first_value, second_value: ExtendedNonnegativeReal; forall bound: Real;
+      lessOrEqual(first_value, second_value) ->
+      (first_value = INFINITY or
+       (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+      (second_value = INFINITY or
+       (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+    [by generalize generalize-first-value]
+qed
+
+// An index past a sum of two thresholds is past each.
+theorem anIndexPastASumOfThresholdsIsPastEach:
+  forall m, n, i: Nat; lessThanNat(addNat(m, n), i) -> (lessThanNat(m, i) and lessThanNat(n, i))
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-i |
+            fix i: Nat {
+              @given-i-is-past-the-sum |
+                assume lessThanNat(addNat(m, n), i) {
+                  @i-is-past-the-sum |
+                    lessThanNat(addNat(m, n), i)
+                    [by hypothesis given-i-is-past-the-sum]
+                  @m-is-at-most-the-sum |
+                    lessOrEqualNat(m, addNat(m, n))
+                    [using specialize theLeftSummandIsAtMostTheSumNat(m, n)]
+                  @n-is-at-most-the-sum |
+                    lessOrEqualNat(n, addNat(m, n))
+                    [using specialize aSummandIsAtMostTheSumNat(m, n)]
+                  @m-is-past |
+                    lessThanNat(m, i)
+                    [using specialize atMostThenBelowIsBelowNat(m, addNat(m, n), i)
+                      m-is-at-most-the-sum i-is-past-the-sum]
+                  @n-is-past |
+                    lessThanNat(n, i)
+                    [using specialize atMostThenBelowIsBelowNat(n, addNat(m, n), i)
+                      n-is-at-most-the-sum i-is-past-the-sum]
+                  @conclusion-i-is-past-both |
+                    lessThanNat(m, i) and lessThanNat(n, i)
+                    [by both m-is-past n-is-past]
+                }
+              @i-is-past-the-sum-implies-i-is-past-both |
+                lessThanNat(addNat(m, n), i) -> (lessThanNat(m, i) and lessThanNat(n, i))
+                [by discharge given-i-is-past-the-sum]
+            }
+          @discharge-i |
+            forall i: Nat; lessThanNat(addNat(m, n), i) -> (lessThanNat(m, i) and lessThanNat(n, i))
+            [by generalize generalize-i]
+        }
+      @discharge-n |
+        forall n, i: Nat; lessThanNat(addNat(m, n), i) -> (lessThanNat(m, i) and lessThanNat(n, i))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n, i: Nat; lessThanNat(addNat(m, n), i) -> (lessThanNat(m, i) and lessThanNat(n, i))
+    [by generalize generalize-m]
+qed
+
+// A sequence eventually above one that tends to infinity tends to infinity: past both
+// thresholds each entry above a passing entry passes the same bound.
+theorem aSequenceEventuallyAboveOneTendingToInfinityTendsToInfinity:
+  forall s, t: ExtendedSequence;
+    (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+    tendsToInfinity(s) ->
+    tendsToInfinity(t)
+proof
+  @tends-to-infinity-means |
+    forall s: ExtendedSequence;
+      tendsToInfinity(s) iff
+      (forall bound: Real; exists N: Nat; forall i: Nat;
+         lessThanNat(N, i) ->
+         (at(s, i) = INFINITY or
+          (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x))))
+    [by definition tendsToInfinity]
+  @an-entry-above-first-value-passing-entry-passes |
+    forall first_value, second_value: ExtendedNonnegativeReal; forall bound: Real;
+      lessOrEqual(first_value, second_value) ->
+      (first_value = INFINITY or
+       (exists x: Real; hasRealPart(first_value, x) and lessOrEqualReal(bound, x))) ->
+      (second_value = INFINITY or
+       (exists y: Real; hasRealPart(second_value, y) and lessOrEqualReal(bound, y)))
+    [by cite aValueAboveAValuePassingABoundPassesIt]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @given-s-is-eventually-below-t |
+            assume exists N: Nat; forall i: Nat;
+                lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i)) {
+              @an-order-threshold-exists |
+                exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))
+                [by hypothesis given-s-is-eventually-below-t]
+              @with-order-threshold-order-threshold |
+                unpack order_threshold: Nat from an-order-threshold-exists {
+                  @s-is-below-t-past-the-order-threshold |
+                    forall i: Nat;
+                      lessThanNat(order_threshold, i) -> lessOrEqual(at(s, i), at(t, i))
+                    [by hypothesis with-order-threshold-order-threshold]
+                  @given-s-tends-to-infinity |
+                    assume tendsToInfinity(s) {
+                      @s-tends-to-infinity |
+                        tendsToInfinity(s)
+                        [by hypothesis given-s-tends-to-infinity]
+                      @s-tends-to-infinity-means |
+                        tendsToInfinity(s) iff
+                        (forall bound: Real; exists N: Nat; forall i: Nat;
+                           lessThanNat(N, i) ->
+                           (at(s, i) = INFINITY or
+                            (exists x: Real;
+                               hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x))))
+                        [using specialize tends-to-infinity-means(s)]
+                      @s-passes-every-bound |
+                        forall bound: Real; exists N: Nat; forall i: Nat;
+                          lessThanNat(N, i) ->
+                          (at(s, i) = INFINITY or
+                           (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                        [using tautology s-tends-to-infinity-means s-tends-to-infinity]
+                      @generalize-bound |
+                        fix bound: Real {
+                          @a-pass-threshold-exists |
+                            exists N: Nat; forall i: Nat;
+                              lessThanNat(N, i) ->
+                              (at(s, i) = INFINITY or
+                               (exists x: Real;
+                                  hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                            [using specialize s-passes-every-bound(bound)]
+                          @with-pass-threshold-pass-threshold |
+                            unpack pass_threshold: Nat from a-pass-threshold-exists {
+                              @past-the-pass-threshold |
+                                forall i: Nat;
+                                  lessThanNat(pass_threshold, i) ->
+                                  (at(s, i) = INFINITY or
+                                   (exists x: Real;
+                                      hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                                [by hypothesis with-pass-threshold-pass-threshold]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @given-i-is-past-both-thresholds |
+                                    assume lessThanNat(addNat(pass_threshold, order_threshold), i) {
+                                      @i-is-past-both-thresholds |
+                                        lessThanNat(addNat(pass_threshold, order_threshold), i)
+                                        [by hypothesis given-i-is-past-both-thresholds]
+                                      @i-is-past-each-threshold |
+                                        lessThanNat(pass_threshold, i) and
+                                        lessThanNat(order_threshold, i)
+                                        [using specialize anIndexPastASumOfThresholdsIsPastEach(
+                                          pass_threshold, order_threshold, i)
+                                          i-is-past-both-thresholds]
+                                      @i-is-past-the-pass-threshold |
+                                        lessThanNat(pass_threshold, i)
+                                        [using tautology i-is-past-each-threshold]
+                                      @i-is-past-the-order-threshold |
+                                        lessThanNat(order_threshold, i)
+                                        [using tautology i-is-past-each-threshold]
+                                      @s-at-i-is-below-t-at-i |
+                                        lessOrEqual(at(s, i), at(t, i))
+                                        [using specialize s-is-below-t-past-the-order-threshold(i)
+                                          i-is-past-the-order-threshold]
+                                      @s-at-i-passes-the-bound |
+                                        at(s, i) = INFINITY or
+                                        (exists x: Real;
+                                           hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x))
+                                        [using specialize past-the-pass-threshold(i)
+                                          i-is-past-the-pass-threshold]
+                                      @conclusion-t-at-i-passes-the-bound |
+                                        at(t, i) = INFINITY or
+                                        (exists y: Real;
+                                           hasRealPart(at(t, i), y) and lessOrEqualReal(bound, y))
+                                        [using specialize an-entry-above-first-value-passing-entry-passes(
+                                          at(s, i), at(t, i), bound) s-at-i-is-below-t-at-i
+                                          s-at-i-passes-the-bound]
+                                    }
+                                  @i-is-past-both-thresholds-implies-t-at-i-passes-the-bound |
+                                    lessThanNat(addNat(pass_threshold, order_threshold), i) ->
+                                    (at(t, i) = INFINITY or
+                                     (exists y: Real;
+                                        hasRealPart(at(t, i), y) and lessOrEqualReal(bound, y)))
+                                    [by discharge given-i-is-past-both-thresholds]
+                                }
+                              @discharge-i |
+                                forall i: Nat;
+                                  lessThanNat(addNat(pass_threshold, order_threshold), i) ->
+                                  (at(t, i) = INFINITY or
+                                   (exists y: Real;
+                                      hasRealPart(at(t, i), y) and lessOrEqualReal(bound, y)))
+                                [by generalize generalize-i]
+                              @conclusion-t-passes-the-bound-past-the-sum-of-thresholds |
+                                exists N: Nat; forall i: Nat;
+                                  lessThanNat(N, i) ->
+                                  (at(t, i) = INFINITY or
+                                   (exists y: Real;
+                                      hasRealPart(at(t, i), y) and lessOrEqualReal(bound, y)))
+                                [by witness(addNat(pass_threshold, order_threshold)) discharge-i]
+                            }
+                          @conclusion-t-passes-the-bound |
+                            exists N: Nat; forall i: Nat;
+                              lessThanNat(N, i) ->
+                              (at(t, i) = INFINITY or
+                               (exists y: Real;
+                                  hasRealPart(at(t, i), y) and lessOrEqualReal(bound, y)))
+                            [by unpacked with-pass-threshold-pass-threshold]
+                        }
+                      @discharge-bound |
+                        forall bound: Real; exists N: Nat; forall i: Nat;
+                          lessThanNat(N, i) ->
+                          (at(t, i) = INFINITY or
+                           (exists y: Real; hasRealPart(at(t, i), y) and lessOrEqualReal(bound, y)))
+                        [by generalize generalize-bound]
+                      @t-tends-to-infinity-means |
+                        tendsToInfinity(t) iff
+                        (forall bound: Real; exists N: Nat; forall i: Nat;
+                           lessThanNat(N, i) ->
+                           (at(t, i) = INFINITY or
+                            (exists x: Real;
+                               hasRealPart(at(t, i), x) and lessOrEqualReal(bound, x))))
+                        [using specialize tends-to-infinity-means(t)]
+                      @conclusion-t-tends-to-infinity |
+                        tendsToInfinity(t)
+                        [using tautology t-tends-to-infinity-means discharge-bound]
+                    }
+                  @s-tends-to-infinity-implies-t-tends-to-infinity |
+                    tendsToInfinity(s) -> tendsToInfinity(t)
+                    [by discharge given-s-tends-to-infinity]
+                }
+              @conclusion-s-tending-to-infinity-sends-t-there |
+                tendsToInfinity(s) -> tendsToInfinity(t)
+                [by unpacked with-order-threshold-order-threshold]
+            }
+          @s-is-eventually-below-t-implies-t-tends-to-infinity |
+            (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+            tendsToInfinity(s) ->
+            tendsToInfinity(t)
+            [by discharge given-s-is-eventually-below-t]
+        }
+      @discharge-t |
+        forall t: ExtendedSequence;
+          (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+          tendsToInfinity(s) ->
+          tendsToInfinity(t)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: ExtendedSequence;
+      (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+      tendsToInfinity(s) ->
+      tendsToInfinity(t)
+    [by generalize generalize-s]
+qed
+
+// A sequence converging to infinity tends to infinity: the other way to converge needs a real
+// part, and infinity has none.
+theorem aSequenceConvergingToInfinityTendsToInfinity:
+  forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal;
+    convergesTo(s, first_value) -> first_value = INFINITY -> tendsToInfinity(s)
+proof
+  @convergence-means |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal;
+      convergesTo(s, third_value) iff
+      ((third_value = INFINITY and tendsToInfinity(s)) or
+       (exists x: Real; hasRealPart(third_value, x) and tendsToReal(s, x)))
+    [by definition convergesTo]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-first-value |
+        fix first_value: ExtendedNonnegativeReal {
+          @given-s-converges-to-first-value |
+            assume convergesTo(s, first_value) {
+              @s-converges-to-first-value |
+                convergesTo(s, first_value)
+                [by hypothesis given-s-converges-to-first-value]
+              @convergence-at-s-and-first-value |
+                convergesTo(s, first_value) iff
+                ((first_value = INFINITY and tendsToInfinity(s)) or
+                 (exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x)))
+                [using specialize convergence-means(s, first_value)]
+              @s-converges-by-infinity-or-by-first-value-real-part |
+                (first_value = INFINITY and tendsToInfinity(s)) or
+                (exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x))
+                [using tautology convergence-at-s-and-first-value s-converges-to-first-value]
+              @given-first-value-is-infinite |
+                assume first_value = INFINITY {
+                  @first-value-is-infinite |
+                    first_value = INFINITY
+                    [by hypothesis given-first-value-is-infinite]
+                  @when-s-tends-to-infinity |
+                    assume first_value = INFINITY and tendsToInfinity(s) {
+                      @first-value-is-infinite-and-s-tends-to-infinity |
+                        first_value = INFINITY and tendsToInfinity(s)
+                        [by hypothesis when-s-tends-to-infinity]
+                      @conclusion-s-tends-to-infinity-by-infinity |
+                        tendsToInfinity(s)
+                        [using tautology first-value-is-infinite-and-s-tends-to-infinity]
+                    }
+                  @when-s-tends-to-first-value-real-part |
+                    assume exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x) {
+                      @a-limit-part-exists |
+                        exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x)
+                        [by hypothesis when-s-tends-to-first-value-real-part]
+                      @with-limit-part-limit-part |
+                        unpack limit_part: Real from a-limit-part-exists {
+                          @limit-part-is-a-part-of-first-value-limit |
+                            hasRealPart(first_value, limit_part) and tendsToReal(s, limit_part)
+                            [by hypothesis with-limit-part-limit-part]
+                          @first-value-has-limit-part |
+                            hasRealPart(first_value, limit_part)
+                            [using tautology limit-part-is-a-part-of-first-value-limit]
+                          @first-value-is-finite |
+                            first_value != INFINITY
+                            [using specialize aValueWithARealPartIsFinite(first_value, limit_part)
+                              first-value-has-limit-part]
+                          @conclusion-s-tends-to-infinity-from-the-contradiction |
+                            tendsToInfinity(s)
+                            [using tautology first-value-is-finite first-value-is-infinite]
+                        }
+                      @conclusion-s-tends-to-infinity-by-first-value-real-part |
+                        tendsToInfinity(s)
+                        [by unpacked with-limit-part-limit-part]
+                    }
+                  @conclusion-s-tends-to-infinity |
+                    tendsToInfinity(s)
+                    [by common_conclusion s-converges-by-infinity-or-by-first-value-real-part
+                      when-s-tends-to-infinity when-s-tends-to-first-value-real-part]
+                }
+              @first-value-is-infinite-implies-s-tends-to-infinity |
+                first_value = INFINITY -> tendsToInfinity(s)
+                [by discharge given-first-value-is-infinite]
+            }
+          @s-converges-to-first-value-implies-first-value-infinite-implies-s-tends-to-infinity |
+            convergesTo(s, first_value) -> first_value = INFINITY -> tendsToInfinity(s)
+            [by discharge given-s-converges-to-first-value]
+        }
+      @discharge-first-value |
+        forall first_value: ExtendedNonnegativeReal;
+          convergesTo(s, first_value) -> first_value = INFINITY -> tendsToInfinity(s)
+        [by generalize generalize-first-value]
+    }
+  @conclusion |
+    forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal;
+      convergesTo(s, first_value) -> first_value = INFINITY -> tendsToInfinity(s)
+    [by generalize generalize-s]
+qed
+
+// A sequence converging to a value with a real part tends to that real part: the other way to
+// converge needs the value to be infinite, and a value with a real part is finite.
+theorem aSequenceConvergingToAValueWithARealPartTendsToIt:
+  forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal; forall x: Real;
+    convergesTo(s, first_value) -> hasRealPart(first_value, x) -> tendsToReal(s, x)
+proof
+  @convergence-means |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal;
+      convergesTo(s, third_value) iff
+      ((third_value = INFINITY and tendsToInfinity(s)) or
+       (exists nearby_part: Real;
+          hasRealPart(third_value, nearby_part) and tendsToReal(s, nearby_part)))
+    [by definition convergesTo]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-first-value |
+        fix first_value: ExtendedNonnegativeReal {
+          @generalize-x |
+            fix x: Real {
+              @given-s-converges-to-first-value |
+                assume convergesTo(s, first_value) {
+                  @s-converges-to-first-value |
+                    convergesTo(s, first_value)
+                    [by hypothesis given-s-converges-to-first-value]
+                  @convergence-at-s-and-first-value |
+                    convergesTo(s, first_value) iff
+                    ((first_value = INFINITY and tendsToInfinity(s)) or
+                     (exists nearby_part: Real;
+                        hasRealPart(first_value, nearby_part) and tendsToReal(s, nearby_part)))
+                    [using specialize convergence-means(s, first_value)]
+                  @s-converges-by-infinity-or-by-first-value-real-part |
+                    (first_value = INFINITY and tendsToInfinity(s)) or
+                    (exists nearby_part: Real;
+                       hasRealPart(first_value, nearby_part) and tendsToReal(s, nearby_part))
+                    [using tautology convergence-at-s-and-first-value s-converges-to-first-value]
+                  @given-x-is-a-real-part-of-first-value |
+                    assume hasRealPart(first_value, x) {
+                      @x-is-a-real-part-of-first-value |
+                        hasRealPart(first_value, x)
+                        [by hypothesis given-x-is-a-real-part-of-first-value]
+                      @first-value-is-finite |
+                        first_value != INFINITY
+                        [using specialize aValueWithARealPartIsFinite(first_value, x)
+                          x-is-a-real-part-of-first-value]
+                      @when-s-tends-to-infinity |
+                        assume first_value = INFINITY and tendsToInfinity(s) {
+                          @first-value-is-infinite-and-s-tends-to-infinity |
+                            first_value = INFINITY and tendsToInfinity(s)
+                            [by hypothesis when-s-tends-to-infinity]
+                          @conclusion-s-tends-to-x-from-the-contradiction |
+                            tendsToReal(s, x)
+                            [using tautology first-value-is-finite
+                              first-value-is-infinite-and-s-tends-to-infinity]
+                        }
+                      @when-s-tends-to-first-value-real-part |
+                        assume exists nearby_part: Real;
+                            hasRealPart(first_value, nearby_part) and tendsToReal(s, nearby_part) {
+                          @a-limit-part-exists |
+                            exists nearby_part: Real;
+                              hasRealPart(first_value, nearby_part) and tendsToReal(s, nearby_part)
+                            [by hypothesis when-s-tends-to-first-value-real-part]
+                          @with-limit-part-limit-part |
+                            unpack limit_part: Real from a-limit-part-exists {
+                              @limit-part-is-a-part-of-first-value-limit |
+                                hasRealPart(first_value, limit_part) and tendsToReal(s, limit_part)
+                                [by hypothesis with-limit-part-limit-part]
+                              @first-value-has-limit-part |
+                                hasRealPart(first_value, limit_part)
+                                [using tautology limit-part-is-a-part-of-first-value-limit]
+                              @s-tends-to-limit-part |
+                                tendsToReal(s, limit_part)
+                                [using tautology limit-part-is-a-part-of-first-value-limit]
+                              @limit-part-is-x |
+                                limit_part = x
+                                [using specialize aValueHasAtMostOneRealPart(first_value,
+                                  limit_part, x) first-value-has-limit-part
+                                  x-is-a-real-part-of-first-value]
+                              @conclusion-s-tends-to-x-from-the-limit-part |
+                                tendsToReal(s, x)
+                                [by rewrite limit-part-is-x s-tends-to-limit-part]
+                            }
+                          @conclusion-s-tends-to-x-by-first-value-real-part |
+                            tendsToReal(s, x)
+                            [by unpacked with-limit-part-limit-part]
+                        }
+                      @conclusion-s-tends-to-x |
+                        tendsToReal(s, x)
+                        [by common_conclusion s-converges-by-infinity-or-by-first-value-real-part
+                          when-s-tends-to-infinity when-s-tends-to-first-value-real-part]
+                    }
+                  @x-is-a-real-part-of-first-value-implies-s-tends-to-x |
+                    hasRealPart(first_value, x) -> tendsToReal(s, x)
+                    [by discharge given-x-is-a-real-part-of-first-value]
+                }
+              @s-converges-to-first-value-implies-s-tends-to-x |
+                convergesTo(s, first_value) -> hasRealPart(first_value, x) -> tendsToReal(s, x)
+                [by discharge given-s-converges-to-first-value]
+            }
+          @discharge-x |
+            forall x: Real;
+              convergesTo(s, first_value) -> hasRealPart(first_value, x) -> tendsToReal(s, x)
+            [by generalize generalize-x]
+        }
+      @discharge-first-value |
+        forall first_value: ExtendedNonnegativeReal; forall x: Real;
+          convergesTo(s, first_value) -> hasRealPart(first_value, x) -> tendsToReal(s, x)
+        [by generalize generalize-first-value]
+    }
+  @conclusion |
+    forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal; forall x: Real;
+      convergesTo(s, first_value) -> hasRealPart(first_value, x) -> tendsToReal(s, x)
+    [by generalize generalize-s]
+qed
+
+// Real limits keep the eventual order: for each tolerance, an entry of each sequence past all
+// the thresholds is within half of its limit, and the two real parts are in order, so the gap
+// between the limits is below the tolerance.
+lemma aRealLimitOfASequenceEventuallyBelowAnotherIsBelowItsLimit:
+  forall s, t: ExtendedSequence; forall x, y: Real;
+    (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+    tendsToReal(s, x) ->
+    tendsToReal(t, y) ->
+    lessOrEqualReal(x, y)
+proof
+  @tends-to-real-means |
+    forall s: ExtendedSequence; forall z: Real;
+      tendsToReal(s, z) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) ->
+           (exists nearby_part: Real;
+              hasRealPart(at(s, i), nearby_part) and
+              lessThanReal(absReal(subReal(nearby_part, z)), epsilon)))
+    [by definition tendsToReal]
+  @a-positive-tolerance-has-a-half |
+    forall epsilon: Real;
+      lessThanReal(ZERO_REAL, epsilon) ->
+      exists half: Real; lessThanReal(ZERO_REAL, half) and addReal(half, half) = epsilon
+    [by cite aPositiveToleranceHasAHalf]
+  @a-gap-below-the-tolerance |
+    forall x, y, near_x_value, near_y_value, half: Real;
+      lessOrEqualReal(near_x_value, near_y_value) ->
+      lessThanReal(absReal(subReal(near_x_value, x)), half) ->
+      lessThanReal(absReal(subReal(near_y_value, y)), half) ->
+      lessThanReal(subReal(x, y), addReal(half, half))
+    [by cite twoNeighboursInOrderLeaveAGapBelowTheTolerance]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @generalize-x |
+            fix x: Real {
+              @generalize-y |
+                fix y: Real {
+                  @given-s-is-eventually-below-t |
+                    assume exists N: Nat; forall i: Nat;
+                        lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i)) {
+                      @an-order-threshold-exists |
+                        exists N: Nat; forall i: Nat;
+                          lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))
+                        [by hypothesis given-s-is-eventually-below-t]
+                      @given-s-tends-to-x |
+                        assume tendsToReal(s, x) {
+                          @s-tends-to-x |
+                            tendsToReal(s, x)
+                            [by hypothesis given-s-tends-to-x]
+                          @given-t-tends-to-y |
+                            assume tendsToReal(t, y) {
+                              @t-tends-to-y |
+                                tendsToReal(t, y)
+                                [by hypothesis given-t-tends-to-y]
+                              @s-tends-to-x-means |
+                                tendsToReal(s, x) iff
+                                (forall epsilon: Real;
+                                   lessThanReal(ZERO_REAL, epsilon) ->
+                                   exists N: Nat; forall i: Nat;
+                                     lessThanNat(N, i) ->
+                                     (exists nearby_part: Real;
+                                        hasRealPart(at(s, i), nearby_part) and
+                                        lessThanReal(absReal(subReal(nearby_part, x)), epsilon)))
+                                [using specialize tends-to-real-means(s, x)]
+                              @s-is-near-x |
+                                forall epsilon: Real;
+                                  lessThanReal(ZERO_REAL, epsilon) ->
+                                  exists N: Nat; forall i: Nat;
+                                    lessThanNat(N, i) ->
+                                    (exists nearby_part: Real;
+                                       hasRealPart(at(s, i), nearby_part) and
+                                       lessThanReal(absReal(subReal(nearby_part, x)), epsilon))
+                                [using tautology s-tends-to-x-means s-tends-to-x]
+                              @t-tends-to-y-means |
+                                tendsToReal(t, y) iff
+                                (forall epsilon: Real;
+                                   lessThanReal(ZERO_REAL, epsilon) ->
+                                   exists N: Nat; forall i: Nat;
+                                     lessThanNat(N, i) ->
+                                     (exists nearby_part: Real;
+                                        hasRealPart(at(t, i), nearby_part) and
+                                        lessThanReal(absReal(subReal(nearby_part, y)), epsilon)))
+                                [using specialize tends-to-real-means(t, y)]
+                              @t-is-near-y |
+                                forall epsilon: Real;
+                                  lessThanReal(ZERO_REAL, epsilon) ->
+                                  exists N: Nat; forall i: Nat;
+                                    lessThanNat(N, i) ->
+                                    (exists nearby_part: Real;
+                                       hasRealPart(at(t, i), nearby_part) and
+                                       lessThanReal(absReal(subReal(nearby_part, y)), epsilon))
+                                [using tautology t-tends-to-y-means t-tends-to-y]
+                              @with-order-threshold-order-threshold |
+                                unpack order_threshold: Nat from an-order-threshold-exists {
+                                  @s-is-below-t-past-the-order-threshold |
+                                    forall i: Nat;
+                                      lessThanNat(order_threshold, i) ->
+                                      lessOrEqual(at(s, i), at(t, i))
+                                    [by hypothesis with-order-threshold-order-threshold]
+                                  @generalize-epsilon |
+                                    fix epsilon: Real {
+                                      @given-epsilon-is-positive |
+                                        assume lessThanReal(ZERO_REAL, epsilon) {
+                                          @epsilon-is-positive |
+                                            lessThanReal(ZERO_REAL, epsilon)
+                                            [by hypothesis given-epsilon-is-positive]
+                                          @a-half-exists |
+                                            exists half: Real;
+                                              lessThanReal(ZERO_REAL, half) and
+                                              addReal(half, half) = epsilon
+                                            [using specialize a-positive-tolerance-has-a-half(epsilon)
+                                              epsilon-is-positive]
+                                          @with-half-tolerance-half-tolerance |
+                                            unpack half_tolerance: Real from a-half-exists {
+                                              @half-tolerance-is-positive-and-doubles |
+                                                lessThanReal(ZERO_REAL, half_tolerance) and
+                                                addReal(half_tolerance, half_tolerance) = epsilon
+                                                [by hypothesis with-half-tolerance-half-tolerance]
+                                              @half-tolerance-is-positive |
+                                                lessThanReal(ZERO_REAL, half_tolerance)
+                                                [using tautology half-tolerance-is-positive-and-doubles]
+                                              @half-tolerance-doubles-to-epsilon |
+                                                addReal(half_tolerance, half_tolerance) = epsilon
+                                                [using tautology half-tolerance-is-positive-and-doubles]
+                                              @a-threshold-near-x-exists |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  (exists nearby_part: Real;
+                                                     hasRealPart(at(s, i), nearby_part) and
+                                                     lessThanReal(absReal(subReal(nearby_part, x)),
+                                                       half_tolerance))
+                                                [using specialize s-is-near-x(half_tolerance)
+                                                  half-tolerance-is-positive]
+                                              @a-threshold-near-y-exists |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  (exists nearby_part: Real;
+                                                     hasRealPart(at(t, i), nearby_part) and
+                                                     lessThanReal(absReal(subReal(nearby_part, y)),
+                                                       half_tolerance))
+                                                [using specialize t-is-near-y(half_tolerance)
+                                                  half-tolerance-is-positive]
+                                              @with-s-threshold-s-threshold |
+                                                unpack s_threshold: Nat from a-threshold-near-x-exists {
+                                                  @s-is-near-x-past-the-s-threshold |
+                                                    forall i: Nat;
+                                                      lessThanNat(s_threshold, i) ->
+                                                      (exists nearby_part: Real;
+                                                         hasRealPart(at(s, i), nearby_part) and
+                                                         lessThanReal(absReal(subReal(nearby_part, x)),
+                                                           half_tolerance))
+                                                    [by hypothesis with-s-threshold-s-threshold]
+                                                  @with-t-threshold-t-threshold |
+                                                    unpack t_threshold: Nat from a-threshold-near-y-exists {
+                                                      @t-is-near-y-past-the-t-threshold |
+                                                        forall i: Nat;
+                                                          lessThanNat(t_threshold, i) ->
+                                                          (exists nearby_part: Real;
+                                                             hasRealPart(at(t, i), nearby_part) and
+                                                             lessThanReal(absReal(subReal(nearby_part, y)),
+                                                               half_tolerance))
+                                                        [by hypothesis with-t-threshold-t-threshold]
+                                                      @big-is-below-its-successor |
+                                                        lessThanNat(
+                                                          addNat(addNat(s_threshold, t_threshold), order_threshold),
+                                                          succNat(
+                                                            addNat(addNat(s_threshold, t_threshold), order_threshold)))
+                                                        [using specialize lessThanSelfNat(
+                                                          addNat(addNat(s_threshold, t_threshold), order_threshold))]
+                                                      @an-index-past-the-thresholds-exists |
+                                                        exists later: Nat;
+                                                          lessThanNat(
+                                                            addNat(addNat(s_threshold, t_threshold), order_threshold),
+                                                            later)
+                                                        [by witness(
+                                                          succNat(
+                                                            addNat(addNat(s_threshold, t_threshold), order_threshold)))
+                                                          big-is-below-its-successor]
+                                                      @with-later-index-later-index |
+                                                        unpack later_index: Nat from an-index-past-the-thresholds-exists {
+                                                          @later-index-is-past-the-thresholds |
+                                                            lessThanNat(
+                                                              addNat(addNat(s_threshold, t_threshold), order_threshold),
+                                                              later_index)
+                                                            [by hypothesis with-later-index-later-index]
+                                                          @past-the-sum-and-the-order-threshold |
+                                                            lessThanNat(addNat(s_threshold, t_threshold),
+                                                              later_index) and
+                                                            lessThanNat(order_threshold, later_index)
+                                                            [using specialize anIndexPastASumOfThresholdsIsPastEach(
+                                                              addNat(s_threshold, t_threshold), order_threshold,
+                                                              later_index) later-index-is-past-the-thresholds]
+                                                          @past-the-sum |
+                                                            lessThanNat(addNat(s_threshold, t_threshold), later_index)
+                                                            [using tautology past-the-sum-and-the-order-threshold]
+                                                          @past-the-order-threshold |
+                                                            lessThanNat(order_threshold, later_index)
+                                                            [using tautology past-the-sum-and-the-order-threshold]
+                                                          @past-the-first-two |
+                                                            lessThanNat(s_threshold, later_index) and
+                                                            lessThanNat(t_threshold, later_index)
+                                                            [using specialize anIndexPastASumOfThresholdsIsPastEach(
+                                                              s_threshold, t_threshold, later_index) past-the-sum]
+                                                          @past-the-s-threshold |
+                                                            lessThanNat(s_threshold, later_index)
+                                                            [using tautology past-the-first-two]
+                                                          @past-the-t-threshold |
+                                                            lessThanNat(t_threshold, later_index)
+                                                            [using tautology past-the-first-two]
+                                                          @s-entry-near-x-exists |
+                                                            exists nearby_part: Real;
+                                                              hasRealPart(at(s, later_index), nearby_part) and
+                                                              lessThanReal(absReal(subReal(nearby_part, x)),
+                                                                half_tolerance)
+                                                            [using specialize s-is-near-x-past-the-s-threshold(
+                                                              later_index) past-the-s-threshold]
+                                                          @t-entry-near-y-exists |
+                                                            exists nearby_part: Real;
+                                                              hasRealPart(at(t, later_index), nearby_part) and
+                                                              lessThanReal(absReal(subReal(nearby_part, y)),
+                                                                half_tolerance)
+                                                            [using specialize t-is-near-y-past-the-t-threshold(
+                                                              later_index) past-the-t-threshold]
+                                                          @entries-are-ordered |
+                                                            lessOrEqual(at(s, later_index), at(t, later_index))
+                                                            [using specialize s-is-below-t-past-the-order-threshold(
+                                                              later_index) past-the-order-threshold]
+                                                          @with-s-part-s-part |
+                                                            unpack s_part: Real from s-entry-near-x-exists {
+                                                              @s-part-is-near-x-facts |
+                                                                hasRealPart(at(s, later_index), s_part) and
+                                                                lessThanReal(absReal(subReal(s_part, x)), half_tolerance)
+                                                                [by hypothesis with-s-part-s-part]
+                                                              @with-t-part-t-part |
+                                                                unpack t_part: Real from t-entry-near-y-exists {
+                                                                  @t-part-is-near-y-facts |
+                                                                    hasRealPart(at(t, later_index), t_part) and
+                                                                    lessThanReal(absReal(subReal(t_part, y)), half_tolerance)
+                                                                    [by hypothesis with-t-part-t-part]
+                                                                  @s-part-is-a-real-part |
+                                                                    hasRealPart(at(s, later_index), s_part)
+                                                                    [using tautology s-part-is-near-x-facts]
+                                                                  @s-part-is-near-x |
+                                                                    lessThanReal(absReal(subReal(s_part, x)), half_tolerance)
+                                                                    [using tautology s-part-is-near-x-facts]
+                                                                  @t-part-is-a-real-part |
+                                                                    hasRealPart(at(t, later_index), t_part)
+                                                                    [using tautology t-part-is-near-y-facts]
+                                                                  @t-part-is-near-y |
+                                                                    lessThanReal(absReal(subReal(t_part, y)), half_tolerance)
+                                                                    [using tautology t-part-is-near-y-facts]
+                                                                  @s-part-is-at-most-t-part |
+                                                                    lessOrEqualReal(s_part, t_part)
+                                                                    [using specialize theRealPartsOfComparableValuesAreComparable(
+                                                                      at(s, later_index), at(t, later_index), s_part, t_part)
+                                                                      entries-are-ordered s-part-is-a-real-part
+                                                                      t-part-is-a-real-part]
+                                                                  @the-gap-is-below-twice-half-tolerance |
+                                                                    lessThanReal(subReal(x, y),
+                                                                      addReal(half_tolerance, half_tolerance))
+                                                                    [using specialize a-gap-below-the-tolerance(x, y, s_part,
+                                                                      t_part, half_tolerance) s-part-is-at-most-t-part
+                                                                      s-part-is-near-x t-part-is-near-y]
+                                                                  @conclusion-the-gap-is-below-epsilon-from-the-parts |
+                                                                    lessThanReal(subReal(x, y), epsilon)
+                                                                    [by rewrite half-tolerance-doubles-to-epsilon
+                                                                      the-gap-is-below-twice-half-tolerance]
+                                                                }
+                                                              @conclusion-the-gap-is-below-epsilon-from-the-s-part |
+                                                                lessThanReal(subReal(x, y), epsilon)
+                                                                [by unpacked with-t-part-t-part]
+                                                            }
+                                                          @conclusion-the-gap-is-below-epsilon-from-the-s-part-unpacked |
+                                                            lessThanReal(subReal(x, y), epsilon)
+                                                            [by unpacked with-s-part-s-part]
+                                                        }
+                                                      @conclusion-the-gap-is-below-epsilon-from-the-later-index |
+                                                        lessThanReal(subReal(x, y), epsilon)
+                                                        [by unpacked with-later-index-later-index]
+                                                    }
+                                                  @conclusion-the-gap-is-below-epsilon-from-the-t-threshold |
+                                                    lessThanReal(subReal(x, y), epsilon)
+                                                    [by unpacked with-t-threshold-t-threshold]
+                                                }
+                                              @conclusion-the-gap-is-below-epsilon-from-the-s-threshold |
+                                                lessThanReal(subReal(x, y), epsilon)
+                                                [by unpacked with-s-threshold-s-threshold]
+                                            }
+                                          @conclusion-the-gap-is-below-epsilon |
+                                            lessThanReal(subReal(x, y), epsilon)
+                                            [by unpacked with-half-tolerance-half-tolerance]
+                                        }
+                                      @epsilon-is-positive-implies-the-gap-is-below-epsilon |
+                                        lessThanReal(ZERO_REAL, epsilon) ->
+                                        lessThanReal(subReal(x, y), epsilon)
+                                        [by discharge given-epsilon-is-positive]
+                                    }
+                                  @discharge-epsilon |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      lessThanReal(subReal(x, y), epsilon)
+                                    [by generalize generalize-epsilon]
+                                  @the-gap-is-nonpositive |
+                                    lessOrEqualReal(subReal(x, y), ZERO_REAL)
+                                    [using specialize beatenByEveryPositiveMeansNonpositiveReal(
+                                      subReal(x, y)) discharge-epsilon]
+                                  @the-gap-criterion |
+                                    lessOrEqualReal(subReal(x, y), ZERO_REAL) iff
+                                    lessOrEqualReal(x, y)
+                                    [using specialize aNonpositiveDifferenceMeansAtMostReal(x, y)]
+                                  @conclusion-x-is-at-most-y |
+                                    lessOrEqualReal(x, y)
+                                    [using tautology the-gap-criterion the-gap-is-nonpositive]
+                                }
+                              @conclusion-x-is-at-most-y-past-the-order-threshold |
+                                lessOrEqualReal(x, y)
+                                [by unpacked with-order-threshold-order-threshold]
+                            }
+                          @t-tends-to-y-implies-x-is-at-most-y |
+                            tendsToReal(t, y) -> lessOrEqualReal(x, y)
+                            [by discharge given-t-tends-to-y]
+                        }
+                      @s-tends-to-x-implies-x-is-at-most-y |
+                        tendsToReal(s, x) -> tendsToReal(t, y) -> lessOrEqualReal(x, y)
+                        [by discharge given-s-tends-to-x]
+                    }
+                  @s-is-eventually-below-t-implies-x-is-at-most-y |
+                    (exists N: Nat; forall i: Nat;
+                       lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+                    tendsToReal(s, x) ->
+                    tendsToReal(t, y) ->
+                    lessOrEqualReal(x, y)
+                    [by discharge given-s-is-eventually-below-t]
+                }
+              @discharge-y |
+                forall y: Real;
+                  (exists N: Nat; forall i: Nat;
+                     lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+                  tendsToReal(s, x) ->
+                  tendsToReal(t, y) ->
+                  lessOrEqualReal(x, y)
+                [by generalize generalize-y]
+            }
+          @discharge-x |
+            forall x, y: Real;
+              (exists N: Nat; forall i: Nat;
+                 lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+              tendsToReal(s, x) ->
+              tendsToReal(t, y) ->
+              lessOrEqualReal(x, y)
+            [by generalize generalize-x]
+        }
+      @discharge-t |
+        forall t: ExtendedSequence; forall x, y: Real;
+          (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+          tendsToReal(s, x) ->
+          tendsToReal(t, y) ->
+          lessOrEqualReal(x, y)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: ExtendedSequence; forall x, y: Real;
+      (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+      tendsToReal(s, x) ->
+      tendsToReal(t, y) ->
+      lessOrEqualReal(x, y)
+    [by generalize generalize-s]
+qed
+
+// A sequence eventually at most another has its limit at most the other's limit. When the upper
+// limit is infinite there is nothing to show. A lower limit of infinity forces the upper
+// sequence to tend to infinity, which an upper limit with a real part rules out by uniqueness of
+// limits. Two real parts compare through the tolerance argument.
+theorem aLimitRespectsTheEventualOrder:
+  forall s, t: ExtendedSequence; forall first_value, second_value: ExtendedNonnegativeReal;
+    (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+    convergesTo(s, first_value) ->
+    convergesTo(t, second_value) ->
+    lessOrEqual(first_value, second_value)
+proof
+  @convergence-means |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal;
+      convergesTo(s, third_value) iff
+      ((third_value = INFINITY and tendsToInfinity(s)) or
+       (exists x: Real; hasRealPart(third_value, x) and tendsToReal(s, x)))
+    [by definition convergesTo]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-t |
+        fix t: ExtendedSequence {
+          @generalize-first-value |
+            fix first_value: ExtendedNonnegativeReal {
+              @generalize-second-value |
+                fix second_value: ExtendedNonnegativeReal {
+                  @given-s-is-eventually-below-t |
+                    assume exists N: Nat; forall i: Nat;
+                        lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i)) {
+                      @an-order-threshold-exists |
+                        exists N: Nat; forall i: Nat;
+                          lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))
+                        [by hypothesis given-s-is-eventually-below-t]
+                      @given-s-converges-to-first-value |
+                        assume convergesTo(s, first_value) {
+                          @s-converges-to-first-value |
+                            convergesTo(s, first_value)
+                            [by hypothesis given-s-converges-to-first-value]
+                          @given-t-converges-to-second-value |
+                            assume convergesTo(t, second_value) {
+                              @t-converges-to-second-value |
+                                convergesTo(t, second_value)
+                                [by hypothesis given-t-converges-to-second-value]
+                              @second-value-is-infinite-or-has-a-real-part |
+                                second_value = INFINITY or
+                                (exists y: Real; hasRealPart(second_value, y))
+                                [using specialize everyValueIsInfiniteOrHasARealPart(second_value)]
+                              @when-second-value-is-infinite |
+                                assume second_value = INFINITY {
+                                  @second-value-is-infinite |
+                                    second_value = INFINITY
+                                    [by hypothesis when-second-value-is-infinite]
+                                  @first-value-is-at-most-infinity |
+                                    lessOrEqual(first_value, INFINITY)
+                                    [using specialize everyValueIsAtMostInfinity(first_value)]
+                                  @conclusion-first-value-is-at-most-second-value-when-second-value-is-infinite |
+                                    lessOrEqual(first_value, second_value)
+                                    [by rewrite second-value-is-infinite
+                                      first-value-is-at-most-infinity]
+                                }
+                              @when-second-value-has-a-real-part |
+                                assume exists y: Real; hasRealPart(second_value, y) {
+                                  @second-value-real-part-exists |
+                                    exists y: Real; hasRealPart(second_value, y)
+                                    [by hypothesis when-second-value-has-a-real-part]
+                                  @with-second-value-part-second-value-part |
+                                    unpack second_value_part: Real from second-value-real-part-exists {
+                                      @second-value-has-second-value-part |
+                                        hasRealPart(second_value, second_value_part)
+                                        [by hypothesis with-second-value-part-second-value-part]
+                                      @second-value-is-finite |
+                                        second_value != INFINITY
+                                        [using specialize aValueWithARealPartIsFinite(second_value,
+                                          second_value_part) second-value-has-second-value-part]
+                                      @t-tends-to-second-value-part |
+                                        tendsToReal(t, second_value_part)
+                                        [using specialize aSequenceConvergingToAValueWithARealPartTendsToIt(
+                                          t, second_value, second_value_part)
+                                          t-converges-to-second-value
+                                          second-value-has-second-value-part]
+                                      @first-value-is-infinite-or-has-a-real-part |
+                                        first_value = INFINITY or
+                                        (exists x: Real; hasRealPart(first_value, x))
+                                        [using specialize everyValueIsInfiniteOrHasARealPart(
+                                          first_value)]
+                                      @when-first-value-is-infinite |
+                                        assume first_value = INFINITY {
+                                          @first-value-is-infinite |
+                                            first_value = INFINITY
+                                            [by hypothesis when-first-value-is-infinite]
+                                          @s-tends-to-infinity |
+                                            tendsToInfinity(s)
+                                            [using specialize aSequenceConvergingToInfinityTendsToInfinity(
+                                              s, first_value) s-converges-to-first-value
+                                              first-value-is-infinite]
+                                          @t-tends-to-infinity |
+                                            tendsToInfinity(t)
+                                            [using specialize aSequenceEventuallyAboveOneTendingToInfinityTendsToInfinity(
+                                              s, t) an-order-threshold-exists s-tends-to-infinity]
+                                          @t-converges-to-infinity-means |
+                                            convergesTo(t, INFINITY) iff
+                                            ((INFINITY = INFINITY and tendsToInfinity(t)) or
+                                             (exists x: Real;
+                                                hasRealPart(INFINITY, x) and tendsToReal(t, x)))
+                                            [using specialize convergence-means(t, INFINITY)]
+                                          @infinity-is-infinity |
+                                            INFINITY = INFINITY
+                                            [by reflexivity]
+                                          @t-converges-to-infinity |
+                                            convergesTo(t, INFINITY)
+                                            [using tautology t-converges-to-infinity-means
+                                              infinity-is-infinity t-tends-to-infinity]
+                                          @second-value-is-infinity |
+                                            second_value = INFINITY
+                                            [using specialize aConvergentSequenceHasOneLimit(t,
+                                              second_value, INFINITY) t-converges-to-second-value
+                                              t-converges-to-infinity]
+                                          @conclusion-first-value-is-at-most-second-value-from-the-contradiction |
+                                            lessOrEqual(first_value, second_value)
+                                            [using tautology second-value-is-finite
+                                              second-value-is-infinity]
+                                        }
+                                      @when-first-value-has-a-real-part |
+                                        assume exists x: Real; hasRealPart(first_value, x) {
+                                          @a-real-part-exists |
+                                            exists x: Real; hasRealPart(first_value, x)
+                                            [by hypothesis when-first-value-has-a-real-part]
+                                          @with-first-value-part-first-value-part |
+                                            unpack first_value_part: Real from a-real-part-exists {
+                                              @first-value-has-a-part |
+                                                hasRealPart(first_value, first_value_part)
+                                                [by hypothesis with-first-value-part-first-value-part]
+                                              @s-tends-to-first-value-part |
+                                                tendsToReal(s, first_value_part)
+                                                [using specialize aSequenceConvergingToAValueWithARealPartTendsToIt(
+                                                  s, first_value, first_value_part) s-converges-to-first-value
+                                                  first-value-has-a-part]
+                                              @a-part-is-at-most-second-value-part |
+                                                lessOrEqualReal(first_value_part, second_value_part)
+                                                [using specialize aRealLimitOfASequenceEventuallyBelowAnotherIsBelowItsLimit(
+                                                  s, t, first_value_part, second_value_part)
+                                                  an-order-threshold-exists s-tends-to-first-value-part
+                                                  t-tends-to-second-value-part]
+                                              @conclusion-first-value-is-at-most-second-value-from-the-parts |
+                                                lessOrEqual(first_value, second_value)
+                                                [using specialize realPartsGiveTheOrder(first_value,
+                                                  second_value, first_value_part, second_value_part)
+                                                  first-value-has-a-part second-value-has-second-value-part
+                                                  a-part-is-at-most-second-value-part]
+                                            }
+                                          @conclusion-first-value-is-at-most-second-value-from-first-value-part |
+                                            lessOrEqual(first_value, second_value)
+                                            [by unpacked with-first-value-part-first-value-part]
+                                        }
+                                      @conclusion-first-value-is-at-most-second-value-from-second-value-part |
+                                        lessOrEqual(first_value, second_value)
+                                        [by common_conclusion
+                                          first-value-is-infinite-or-has-a-real-part
+                                          when-first-value-is-infinite
+                                          when-first-value-has-a-real-part]
+                                    }
+                                  @conclusion-first-value-is-at-most-second-value-when-second-value-has-a-part |
+                                    lessOrEqual(first_value, second_value)
+                                    [by unpacked with-second-value-part-second-value-part]
+                                }
+                              @conclusion-first-value-is-at-most-second-value |
+                                lessOrEqual(first_value, second_value)
+                                [by common_conclusion second-value-is-infinite-or-has-a-real-part
+                                  when-second-value-is-infinite when-second-value-has-a-real-part]
+                            }
+                          @t-converges-to-second-value-implies-first-value-is-at-most-second-value |
+                            convergesTo(t, second_value) -> lessOrEqual(first_value, second_value)
+                            [by discharge given-t-converges-to-second-value]
+                        }
+                      @s-converges-to-first-value-implies-first-value-is-at-most-second-value |
+                        convergesTo(s, first_value) ->
+                        convergesTo(t, second_value) ->
+                        lessOrEqual(first_value, second_value)
+                        [by discharge given-s-converges-to-first-value]
+                    }
+                  @s-is-eventually-below-t-implies-first-value-is-at-most-second-value |
+                    (exists N: Nat; forall i: Nat;
+                       lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+                    convergesTo(s, first_value) ->
+                    convergesTo(t, second_value) ->
+                    lessOrEqual(first_value, second_value)
+                    [by discharge given-s-is-eventually-below-t]
+                }
+              @discharge-second-value |
+                forall second_value: ExtendedNonnegativeReal;
+                  (exists N: Nat; forall i: Nat;
+                     lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+                  convergesTo(s, first_value) ->
+                  convergesTo(t, second_value) ->
+                  lessOrEqual(first_value, second_value)
+                [by generalize generalize-second-value]
+            }
+          @discharge-first-value |
+            forall first_value, second_value: ExtendedNonnegativeReal;
+              (exists N: Nat; forall i: Nat;
+                 lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+              convergesTo(s, first_value) ->
+              convergesTo(t, second_value) ->
+              lessOrEqual(first_value, second_value)
+            [by generalize generalize-first-value]
+        }
+      @discharge-t |
+        forall t: ExtendedSequence; forall first_value, second_value: ExtendedNonnegativeReal;
+          (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+          convergesTo(s, first_value) ->
+          convergesTo(t, second_value) ->
+          lessOrEqual(first_value, second_value)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: ExtendedSequence; forall first_value, second_value: ExtendedNonnegativeReal;
+      (exists N: Nat; forall i: Nat; lessThanNat(N, i) -> lessOrEqual(at(s, i), at(t, i))) ->
+      convergesTo(s, first_value) ->
+      convergesTo(t, second_value) ->
+      lessOrEqual(first_value, second_value)
+    [by generalize generalize-s]
+qed
+
+// A constant sequence converges to its value: an infinite value is reached from the first index
+// on, and a value with a real part is within every tolerance of itself.
+theorem aConstantSequenceConvergesToItsValue:
+  forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal;
+    (forall i: Nat; at(s, i) = first_value) -> convergesTo(s, first_value)
+proof
+  @convergence-means |
+    forall s: ExtendedSequence; forall third_value: ExtendedNonnegativeReal;
+      convergesTo(s, third_value) iff
+      ((third_value = INFINITY and tendsToInfinity(s)) or
+       (exists x: Real; hasRealPart(third_value, x) and tendsToReal(s, x)))
+    [by definition convergesTo]
+  @tends-to-infinity-means |
+    forall s: ExtendedSequence;
+      tendsToInfinity(s) iff
+      (forall bound: Real; exists N: Nat; forall i: Nat;
+         lessThanNat(N, i) ->
+         (at(s, i) = INFINITY or
+          (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x))))
+    [by definition tendsToInfinity]
+  @tends-to-real-means |
+    forall s: ExtendedSequence; forall z: Real;
+      tendsToReal(s, z) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) ->
+           (exists nearby_part: Real;
+              hasRealPart(at(s, i), nearby_part) and
+              lessThanReal(absReal(subReal(nearby_part, z)), epsilon)))
+    [by definition tendsToReal]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-first-value |
+        fix first_value: ExtendedNonnegativeReal {
+          @given-s-is-constant |
+            assume forall i: Nat; at(s, i) = first_value {
+              @s-is-constant |
+                forall i: Nat; at(s, i) = first_value
+                [by hypothesis given-s-is-constant]
+              @convergence-at-s-and-first-value |
+                convergesTo(s, first_value) iff
+                ((first_value = INFINITY and tendsToInfinity(s)) or
+                 (exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x)))
+                [using specialize convergence-means(s, first_value)]
+              @first-value-is-infinite-or-has-a-real-part |
+                first_value = INFINITY or (exists x: Real; hasRealPart(first_value, x))
+                [using specialize everyValueIsInfiniteOrHasARealPart(first_value)]
+              @when-first-value-is-infinite |
+                assume first_value = INFINITY {
+                  @first-value-is-infinite |
+                    first_value = INFINITY
+                    [by hypothesis when-first-value-is-infinite]
+                  @generalize-bound |
+                    fix bound: Real {
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-is-past-zero |
+                            assume lessThanNat(ZERO_NAT, i) {
+                              @s-at-i-is-first-value |
+                                at(s, i) = first_value
+                                [using specialize s-is-constant(i)]
+                              @s-at-i-is-infinite |
+                                at(s, i) = INFINITY
+                                [by rewrite first-value-is-infinite s-at-i-is-first-value]
+                              @conclusion-s-at-i-passes-the-bound |
+                                at(s, i) = INFINITY or
+                                (exists x: Real;
+                                   hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x))
+                                [using tautology s-at-i-is-infinite]
+                            }
+                          @i-is-past-zero-implies-s-at-i-passes-the-bound |
+                            lessThanNat(ZERO_NAT, i) ->
+                            (at(s, i) = INFINITY or
+                             (exists x: Real;
+                                hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                            [by discharge given-i-is-past-zero]
+                        }
+                      @discharge-i |
+                        forall i: Nat;
+                          lessThanNat(ZERO_NAT, i) ->
+                          (at(s, i) = INFINITY or
+                           (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                        [by generalize generalize-i]
+                      @conclusion-a-threshold-exists |
+                        exists N: Nat; forall i: Nat;
+                          lessThanNat(N, i) ->
+                          (at(s, i) = INFINITY or
+                           (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                        [by witness(ZERO_NAT) discharge-i]
+                    }
+                  @discharge-bound |
+                    forall bound: Real; exists N: Nat; forall i: Nat;
+                      lessThanNat(N, i) ->
+                      (at(s, i) = INFINITY or
+                       (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x)))
+                    [by generalize generalize-bound]
+                  @s-tends-to-infinity-means |
+                    tendsToInfinity(s) iff
+                    (forall bound: Real; exists N: Nat; forall i: Nat;
+                       lessThanNat(N, i) ->
+                       (at(s, i) = INFINITY or
+                        (exists x: Real; hasRealPart(at(s, i), x) and lessOrEqualReal(bound, x))))
+                    [using specialize tends-to-infinity-means(s)]
+                  @s-tends-to-infinity |
+                    tendsToInfinity(s)
+                    [using tautology s-tends-to-infinity-means discharge-bound]
+                  @conclusion-s-converges-to-first-value-when-first-value-is-infinite |
+                    convergesTo(s, first_value)
+                    [using tautology convergence-at-s-and-first-value first-value-is-infinite
+                      s-tends-to-infinity]
+                }
+              @when-first-value-has-a-real-part |
+                assume exists x: Real; hasRealPart(first_value, x) {
+                  @a-real-part-exists |
+                    exists x: Real; hasRealPart(first_value, x)
+                    [by hypothesis when-first-value-has-a-real-part]
+                  @with-value-part-value-part |
+                    unpack value_part: Real from a-real-part-exists {
+                      @first-value-has-value-part |
+                        hasRealPart(first_value, value_part)
+                        [by hypothesis with-value-part-value-part]
+                      @the-difference-is-zero |
+                        subReal(value_part, value_part) = ZERO_REAL
+                        [using polynomial(real)]
+                      @the-magnitude-is-zero |
+                        absReal(ZERO_REAL) = ZERO_REAL
+                        [by cite absOfZeroIsZeroReal]
+                      @generalize-epsilon |
+                        fix epsilon: Real {
+                          @given-epsilon-is-positive |
+                            assume lessThanReal(ZERO_REAL, epsilon) {
+                              @epsilon-is-positive |
+                                lessThanReal(ZERO_REAL, epsilon)
+                                [by hypothesis given-epsilon-is-positive]
+                              @generalize-index |
+                                fix index: Nat {
+                                  @given-index-is-past-zero |
+                                    assume lessThanNat(ZERO_NAT, index) {
+                                      @s-at-index-is-first-value |
+                                        at(s, index) = first_value
+                                        [using specialize s-is-constant(index)]
+                                      @s-at-index-has-value-part |
+                                        hasRealPart(at(s, index), value_part)
+                                        [by rewrite s-at-index-is-first-value
+                                          first-value-has-value-part]
+                                      @the-error-is-zero |
+                                        absReal(subReal(value_part, value_part)) = ZERO_REAL
+                                        [by rewrite the-difference-is-zero the-magnitude-is-zero]
+                                      @the-error-is-below-epsilon |
+                                        lessThanReal(absReal(subReal(value_part, value_part)),
+                                          epsilon)
+                                        [by rewrite the-error-is-zero epsilon-is-positive]
+                                      @the-entry-and-its-error |
+                                        hasRealPart(at(s, index), value_part) and
+                                        lessThanReal(absReal(subReal(value_part, value_part)),
+                                          epsilon)
+                                        [by both s-at-index-has-value-part
+                                          the-error-is-below-epsilon]
+                                      @conclusion-s-at-index-is-near-value-part |
+                                        exists nearby_part: Real;
+                                          hasRealPart(at(s, index), nearby_part) and
+                                          lessThanReal(absReal(subReal(nearby_part, value_part)),
+                                            epsilon)
+                                        [by witness(value_part) the-entry-and-its-error]
+                                    }
+                                  @index-is-past-zero-implies-s-at-index-is-near-value-part |
+                                    lessThanNat(ZERO_NAT, index) ->
+                                    (exists nearby_part: Real;
+                                       hasRealPart(at(s, index), nearby_part) and
+                                       lessThanReal(absReal(subReal(nearby_part, value_part)),
+                                         epsilon))
+                                    [by discharge given-index-is-past-zero]
+                                }
+                              @discharge-index |
+                                forall index: Nat;
+                                  lessThanNat(ZERO_NAT, index) ->
+                                  (exists nearby_part: Real;
+                                     hasRealPart(at(s, index), nearby_part) and
+                                     lessThanReal(absReal(subReal(nearby_part, value_part)),
+                                       epsilon))
+                                [by generalize generalize-index]
+                              @conclusion-a-threshold-exists |
+                                exists N: Nat; forall i: Nat;
+                                  lessThanNat(N, i) ->
+                                  (exists nearby_part: Real;
+                                     hasRealPart(at(s, i), nearby_part) and
+                                     lessThanReal(absReal(subReal(nearby_part, value_part)),
+                                       epsilon))
+                                [by witness(ZERO_NAT) discharge-index]
+                            }
+                          @epsilon-is-positive-implies-first-value-threshold-exists |
+                            lessThanReal(ZERO_REAL, epsilon) ->
+                            exists N: Nat; forall i: Nat;
+                              lessThanNat(N, i) ->
+                              (exists nearby_part: Real;
+                                 hasRealPart(at(s, i), nearby_part) and
+                                 lessThanReal(absReal(subReal(nearby_part, value_part)), epsilon))
+                            [by discharge given-epsilon-is-positive]
+                        }
+                      @discharge-epsilon |
+                        forall epsilon: Real;
+                          lessThanReal(ZERO_REAL, epsilon) ->
+                          exists N: Nat; forall i: Nat;
+                            lessThanNat(N, i) ->
+                            (exists nearby_part: Real;
+                               hasRealPart(at(s, i), nearby_part) and
+                               lessThanReal(absReal(subReal(nearby_part, value_part)), epsilon))
+                        [by generalize generalize-epsilon]
+                      @s-tends-to-value-part-means |
+                        tendsToReal(s, value_part) iff
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           exists N: Nat; forall i: Nat;
+                             lessThanNat(N, i) ->
+                             (exists nearby_part: Real;
+                                hasRealPart(at(s, i), nearby_part) and
+                                lessThanReal(absReal(subReal(nearby_part, value_part)), epsilon)))
+                        [using specialize tends-to-real-means(s, value_part)]
+                      @s-tends-to-value-part |
+                        tendsToReal(s, value_part)
+                        [using tautology s-tends-to-value-part-means discharge-epsilon]
+                      @first-value-has-value-part-and-s-tends-to-it |
+                        hasRealPart(first_value, value_part) and tendsToReal(s, value_part)
+                        [by both first-value-has-value-part s-tends-to-value-part]
+                      @first-value-has-a-limit-part |
+                        exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x)
+                        [by witness(value_part) first-value-has-value-part-and-s-tends-to-it]
+                      @conclusion-s-converges-to-first-value-from-the-value-part |
+                        convergesTo(s, first_value)
+                        [using tautology convergence-at-s-and-first-value
+                          first-value-has-a-limit-part]
+                    }
+                  @conclusion-s-converges-to-first-value-when-first-value-has-a-part |
+                    convergesTo(s, first_value)
+                    [by unpacked with-value-part-value-part]
+                }
+              @conclusion-s-converges-to-first-value |
+                convergesTo(s, first_value)
+                [by common_conclusion first-value-is-infinite-or-has-a-real-part
+                  when-first-value-is-infinite when-first-value-has-a-real-part]
+            }
+          @s-is-constant-implies-s-converges-to-first-value |
+            (forall i: Nat; at(s, i) = first_value) -> convergesTo(s, first_value)
+            [by discharge given-s-is-constant]
+        }
+      @discharge-first-value |
+        forall first_value: ExtendedNonnegativeReal;
+          (forall i: Nat; at(s, i) = first_value) -> convergesTo(s, first_value)
+        [by generalize generalize-first-value]
+    }
+  @conclusion |
+    forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal;
+      (forall i: Nat; at(s, i) = first_value) -> convergesTo(s, first_value)
+    [by generalize generalize-s]
+qed
+
+// The limit of a nondecreasing sequence is above each entry: the constant sequence at an entry is
+// eventually at most the sequence, so its limit, the entry, is at most the limit of the sequence.
+theorem aNondecreasingSequenceHasEveryEntryBelowItsLimit:
+  forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal; forall i: Nat;
+    (forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k))) ->
+    convergesTo(s, first_value) ->
+    lessOrEqual(at(s, i), first_value)
+proof
+  @a-constant-sequence-converges |
+    forall s: ExtendedSequence; forall second_value: ExtendedNonnegativeReal;
+      (forall j: Nat; at(s, j) = second_value) -> convergesTo(s, second_value)
+    [by cite aConstantSequenceConvergesToItsValue]
+  @the-limit-respects-the-eventual-order |
+    forall s, t: ExtendedSequence; forall first_value, second_value: ExtendedNonnegativeReal;
+      (exists N: Nat; forall j: Nat; lessThanNat(N, j) -> lessOrEqual(at(s, j), at(t, j))) ->
+      convergesTo(s, first_value) ->
+      convergesTo(t, second_value) ->
+      lessOrEqual(first_value, second_value)
+    [by cite aLimitRespectsTheEventualOrder]
+  @generalize-s |
+    fix s: ExtendedSequence {
+      @generalize-first-value |
+        fix first_value: ExtendedNonnegativeReal {
+          @generalize-i |
+            fix i: Nat {
+              @given-s-is-nondecreasing |
+                assume forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k)) {
+                  @s-is-nondecreasing |
+                    forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k))
+                    [by hypothesis given-s-is-nondecreasing]
+                  @given-s-converges-to-first-value |
+                    assume convergesTo(s, first_value) {
+                      @s-converges-to-first-value |
+                        convergesTo(s, first_value)
+                        [by hypothesis given-s-converges-to-first-value]
+                      @a-constant-sequence-at-the-entry-exists |
+                        exists entry_sequence: ExtendedSequence; forall j: Nat;
+                          at(entry_sequence, j) = at(s, i)
+                        [using instantiation sequence.aSequenceWithPrescribedEntriesExists(
+                          (fun j: Nat => at(s, i)))]
+                      @with-constant-sequence-constant-sequence |
+                        unpack constant_sequence: ExtendedSequence from a-constant-sequence-at-the-entry-exists {
+                          @every-entry-is-the-entry |
+                            forall j: Nat; at(constant_sequence, j) = at(s, i)
+                            [by hypothesis with-constant-sequence-constant-sequence]
+                          @the-constant-sequence-converges |
+                            convergesTo(constant_sequence, at(s, i))
+                            [using specialize a-constant-sequence-converges(constant_sequence,
+                              at(s, i)) every-entry-is-the-entry]
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-j-is-past-i |
+                                assume lessThanNat(i, j) {
+                                  @j-is-past-i |
+                                    lessThanNat(i, j)
+                                    [by hypothesis given-j-is-past-i]
+                                  @i-is-at-most-j |
+                                    lessOrEqualNat(i, j)
+                                    [using specialize lessThanGivesLessOrEqualNat(i, j) j-is-past-i]
+                                  @the-entry-at-i-is-at-most-the-entry-at-j |
+                                    lessOrEqual(at(s, i), at(s, j))
+                                    [using specialize s-is-nondecreasing(i, j) i-is-at-most-j]
+                                  @the-constant-entry-is-the-entry |
+                                    at(constant_sequence, j) = at(s, i)
+                                    [using specialize every-entry-is-the-entry(j)]
+                                  @conclusion-the-constant-entry-is-at-most-the-entry-at-j |
+                                    lessOrEqual(at(constant_sequence, j), at(s, j))
+                                    [by rewrite the-constant-entry-is-the-entry
+                                      the-entry-at-i-is-at-most-the-entry-at-j]
+                                }
+                              @j-is-past-i-implies-the-constant-entry-is-at-most-the-entry |
+                                lessThanNat(i, j) -> lessOrEqual(at(constant_sequence, j), at(s, j))
+                                [by discharge given-j-is-past-i]
+                            }
+                          @discharge-j |
+                            forall j: Nat;
+                              lessThanNat(i, j) -> lessOrEqual(at(constant_sequence, j), at(s, j))
+                            [by generalize generalize-j]
+                          @the-constant-sequence-is-eventually-at-most-s |
+                            exists N: Nat; forall j: Nat;
+                              lessThanNat(N, j) -> lessOrEqual(at(constant_sequence, j), at(s, j))
+                            [by witness(i) discharge-j]
+                          @conclusion-the-entry-is-at-most-the-limit-from-the-constant |
+                            lessOrEqual(at(s, i), first_value)
+                            [using specialize the-limit-respects-the-eventual-order(
+                              constant_sequence, s, at(s, i), first_value)
+                              the-constant-sequence-is-eventually-at-most-s
+                              the-constant-sequence-converges s-converges-to-first-value]
+                        }
+                      @conclusion-the-entry-is-at-most-the-limit |
+                        lessOrEqual(at(s, i), first_value)
+                        [by unpacked with-constant-sequence-constant-sequence]
+                    }
+                  @s-converges-to-first-value-implies-the-entry-is-at-most-the-limit |
+                    convergesTo(s, first_value) -> lessOrEqual(at(s, i), first_value)
+                    [by discharge given-s-converges-to-first-value]
+                }
+              @s-is-nondecreasing-implies-the-entry-is-at-most-the-limit |
+                (forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k))) ->
+                convergesTo(s, first_value) ->
+                lessOrEqual(at(s, i), first_value)
+                [by discharge given-s-is-nondecreasing]
+            }
+          @discharge-i |
+            forall i: Nat;
+              (forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k))) ->
+              convergesTo(s, first_value) ->
+              lessOrEqual(at(s, i), first_value)
+            [by generalize generalize-i]
+        }
+      @discharge-first-value |
+        forall first_value: ExtendedNonnegativeReal; forall i: Nat;
+          (forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k))) ->
+          convergesTo(s, first_value) ->
+          lessOrEqual(at(s, i), first_value)
+        [by generalize generalize-first-value]
+    }
+  @conclusion |
+    forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal; forall i: Nat;
+      (forall j, k: Nat; lessOrEqualNat(j, k) -> lessOrEqual(at(s, j), at(s, k))) ->
+      convergesTo(s, first_value) ->
+      lessOrEqual(at(s, i), first_value)
+    [by generalize generalize-s]
+qed
