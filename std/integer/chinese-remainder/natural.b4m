@@ -1,0 +1,1546 @@
+// std/integer/chinese-remainder/natural.b4m — THE CHINESE REMAINDER THEOREM over ℕ: for coprime
+// positive moduli m and n and natural numbers a and b, some natural number below mn leaves the
+// remainder of a on division by m and the remainder of b on division by n.
+
+// The integer solution of `std/integer/chinese-remainder.b4m` at the images of a and b is reduced
+// modulo mn: the remainder lies in [0, mn), differs from the solution by a multiple of mn, so is
+// still a solution modulo m and modulo n, and is the image of a natural number. Two naturals
+// below m whose images differ by a multiple of m are equal, which turns divisibility of the
+// difference of the images into equality of remainders. Coprimality of the naturals, stated by
+// the greatest common divisor of ℕ, passes to the images: a common divisor of the images is, up to
+// sign, the image of a common divisor of the naturals.
+
+theory integer <<< "std/integer.b4m"
+theory peano <<< "std/peano.b4m"
+theory chinese_remainder <<< "std/integer/chinese-remainder.b4m"
+
+sort Int = integer.Int
+sort Nat = peano.Nat
+
+const ZERO = integer.ZERO
+const ONE = integer.ONE
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+
+oper add = integer.add
+oper mul = integer.mul
+oper sub = integer.sub
+oper neg = integer.neg
+oper gcd = integer.gcd
+oper mod = integer.mod
+oper div = integer.div
+oper succ = integer.succ
+oper succNat = peano.succ
+oper toInt = integer.toInt
+oper mulNat = peano.mul
+oper addNat = peano.add
+oper modNat = peano.mod
+oper divNat = peano.div
+oper gcdNat = peano.gcd
+
+pred lessThan = integer.lessThan
+pred nonneg = integer.nonneg
+pred lessThanNat = peano.lessThan
+
+macro divides(d, n) = integer.divides(d, n)
+macro dividesNat(d, n) = peano.divides(d, n)
+
+fact toIntNonneg = integer.toIntNonneg
+fact toIntZero = integer.toIntZero
+fact toIntSucc = integer.toIntSucc
+fact toIntMul = integer.toIntMul
+fact toIntAdd = integer.toIntAdd
+fact toIntInjective = integer.toIntInjective
+fact toIntPreservesOrder = integer.toIntPreservesOrder
+fact toIntReflectsOrder = integer.toIntReflectsOrder
+fact everyNonnegIsAnImage = integer.everyNonnegIsAnImage
+fact dividesReflects = integer.dividesReflects
+
+// What this file proves:
+
+intheory congruencesModuloCoprimeNaturalsHaveASolutionBelowTheProduct
+
+// -- the image of a positive natural is positive ---------------------------------------------------
+lemma theImageOfANonzeroNaturalIsPositive: forall m: Nat; m != ZERO_NAT -> lessThan(ZERO, toInt(m))
+proof
+  @generalize-m |
+    fix m: Nat {
+      @given-m-nonzero |
+        assume m != ZERO_NAT {
+          @m-nonzero |
+            m != ZERO_NAT
+            [by hypothesis given-m-nonzero]
+          @the-image-is-nonneg |
+            nonneg(toInt(m))
+            [using specialize toIntNonneg(m)]
+          @the-image-has-a-sign |
+            (lessThan(ZERO, toInt(m)) or toInt(m) = ZERO) or lessThan(toInt(m), ZERO)
+            [using specialize integer.signTrichotomy(toInt(m))]
+          @given-the-image-is-zero |
+            assume toInt(m) = ZERO {
+              @the-image-is-zero |
+                toInt(m) = ZERO
+                [by hypothesis given-the-image-is-zero]
+              @the-image-of-zero |
+                toInt(ZERO_NAT) = ZERO
+                [by cite toIntZero]
+              @the-images-are-equal |
+                toInt(m) = toInt(ZERO_NAT)
+                [using simplify the-image-is-zero the-image-of-zero]
+              @conclusion-m-is-zero |
+                m = ZERO_NAT
+                [using specialize toIntInjective(m, ZERO_NAT) the-images-are-equal]
+            }
+          @the-image-is-not-zero |
+            toInt(m) != ZERO
+            [by contradiction given-the-image-is-zero conclusion-m-is-zero m-nonzero]
+          @the-image-is-not-negative |
+            not lessThan(toInt(m), ZERO)
+            [using specialize integer.nonnegNotLessThanZero(toInt(m)) the-image-is-nonneg]
+          @conclusion-the-image-is-positive |
+            lessThan(ZERO, toInt(m))
+            [using tautology the-image-has-a-sign the-image-is-not-negative the-image-is-not-zero]
+        }
+      @m-nonzero-implies-the-rest |
+        m != ZERO_NAT -> lessThan(ZERO, toInt(m))
+        [by discharge given-m-nonzero]
+    }
+  @conclusion |
+    forall m: Nat; m != ZERO_NAT -> lessThan(ZERO, toInt(m))
+    [by generalize generalize-m]
+qed
+
+// -- remainders --------------------------------------------------------------------------------------
+
+// A natural division, carried to the integers: m·q + r = x at the images.
+lemma theImagesOfANaturalDivisionFormAnIntegerDivision:
+  forall m, dividend: Nat;
+    m != ZERO_NAT ->
+    add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m))) = toInt(dividend)
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-dividend |
+        fix dividend: Nat {
+          @given-m-nonzero |
+            assume m != ZERO_NAT {
+              @m-nonzero |
+                m != ZERO_NAT
+                [by hypothesis given-m-nonzero]
+              @the-natural-division |
+                addNat(mulNat(m, divNat(dividend, m)), modNat(dividend, m)) = dividend
+                [using specialize peano.divModProperty(m, dividend) m-nonzero]
+              @the-image-of-the-product |
+                toInt(mulNat(m, divNat(dividend, m))) = mul(toInt(m), toInt(divNat(dividend, m)))
+                [using specialize toIntMul(m, divNat(dividend, m))]
+              @the-image-of-the-sum |
+                toInt(addNat(mulNat(m, divNat(dividend, m)), modNat(dividend, m))) =
+                  add(toInt(mulNat(m, divNat(dividend, m))), toInt(modNat(dividend, m)))
+                [using specialize toIntAdd(mulNat(m, divNat(dividend, m)), modNat(dividend, m))]
+              @the-image-of-the-sum-with-the-product |
+                toInt(addNat(mulNat(m, divNat(dividend, m)), modNat(dividend, m))) =
+                  add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m)))
+                [by rewrite the-image-of-the-product the-image-of-the-sum]
+              @the-image-of-dividend-from-the-division |
+                toInt(dividend) =
+                  add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m)))
+                [by rewrite the-natural-division the-image-of-the-sum-with-the-product]
+              @the-image-of-dividend-from-the-division-flipped |
+                add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m))) =
+                  toInt(dividend)
+                [by symmetry the-image-of-dividend-from-the-division]
+            }
+          @m-nonzero-implies-the-rest |
+            m != ZERO_NAT ->
+            add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m))) =
+              toInt(dividend)
+            [by discharge given-m-nonzero]
+        }
+      @discharge-dividend |
+        forall dividend: Nat;
+          m != ZERO_NAT ->
+          add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m))) =
+            toInt(dividend)
+        [by generalize generalize-dividend]
+    }
+  @conclusion |
+    forall m, dividend: Nat;
+      m != ZERO_NAT ->
+      add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m))) = toInt(dividend)
+    [by generalize generalize-m]
+qed
+
+// A positive modulus has no multiple strictly between two nonnegative values both below it,
+// the lesser nonnegative: the difference of the larger and the smaller is below the modulus.
+lemma aDifferenceBelowTheModulusIsNotAPositiveMultiple:
+  forall b, small, big: Int;
+    lessThan(ZERO, b) ->
+    nonneg(small) ->
+    lessThan(big, b) ->
+    divides(b, sub(big, small)) ->
+    (not lessThan(small, big))
+proof
+  @generalize-b |
+    fix b: Int {
+      @generalize-small |
+        fix small: Int {
+          @generalize-big |
+            fix big: Int {
+              @given-b-positive |
+                assume lessThan(ZERO, b) {
+                  @b-positive |
+                    lessThan(ZERO, b)
+                    [by hypothesis given-b-positive]
+                  @given-small-nonneg |
+                    assume nonneg(small) {
+                      @small-nonneg |
+                        nonneg(small)
+                        [by hypothesis given-small-nonneg]
+                      @given-big-below-b |
+                        assume lessThan(big, b) {
+                          @big-below-b |
+                            lessThan(big, b)
+                            [by hypothesis given-big-below-b]
+                          @given-b-divides-the-difference |
+                            assume divides(b, sub(big, small)) {
+                              @b-divides-the-difference |
+                                divides(b, sub(big, small))
+                                [by hypothesis given-b-divides-the-difference]
+                              @given-small-below-big |
+                                assume lessThan(small, big) {
+                                  @small-below-big |
+                                    lessThan(small, big)
+                                    [by hypothesis given-small-below-big]
+                                  @the-difference-is-zero |
+                                    sub(big, small) = ZERO
+                                    [using specialize integer.boundedRemainderDifferenceIsZero(b,
+                                      small, big) b-positive small-nonneg big-below-b
+                                      small-below-big b-divides-the-difference]
+                                  @the-sum-of-the-difference |
+                                    add(sub(big, small), small) = big
+                                    [using polynomial(integer)]
+                                  @the-sum-at-zero |
+                                    add(ZERO, small) = big
+                                    [by rewrite the-difference-is-zero the-sum-of-the-difference]
+                                  @zero-plus-small |
+                                    add(ZERO, small) = small
+                                    [using specialize integer.addZeroLeft(small)]
+                                  @small-is-big |
+                                    small = big
+                                    [by rewrite zero-plus-small the-sum-at-zero]
+                                  @big-below-itself |
+                                    lessThan(big, big)
+                                    [by rewrite small-is-big small-below-big]
+                                  @conclusion-big-not-below-itself |
+                                    not lessThan(big, big)
+                                    [using specialize integer.lessThanIrreflexive(big)]
+                                }
+                              @conclusion-small-is-not-below-big |
+                                (not lessThan(small, big))
+                                [by contradiction given-small-below-big big-below-itself
+                                  conclusion-big-not-below-itself]
+                            }
+                          @b-divides-the-difference-implies-the-rest |
+                            divides(b, sub(big, small)) -> (not lessThan(small, big))
+                            [by discharge given-b-divides-the-difference]
+                        }
+                      @big-below-b-implies-the-rest |
+                        lessThan(big, b) ->
+                        divides(b, sub(big, small)) ->
+                        (not lessThan(small, big))
+                        [by discharge given-big-below-b]
+                    }
+                  @small-nonneg-implies-the-rest |
+                    nonneg(small) ->
+                    lessThan(big, b) ->
+                    divides(b, sub(big, small)) ->
+                    (not lessThan(small, big))
+                    [by discharge given-small-nonneg]
+                }
+              @b-positive-implies-the-rest |
+                lessThan(ZERO, b) ->
+                nonneg(small) ->
+                lessThan(big, b) ->
+                divides(b, sub(big, small)) ->
+                (not lessThan(small, big))
+                [by discharge given-b-positive]
+            }
+          @discharge-big |
+            forall big: Int;
+              lessThan(ZERO, b) ->
+              nonneg(small) ->
+              lessThan(big, b) ->
+              divides(b, sub(big, small)) ->
+              (not lessThan(small, big))
+            [by generalize generalize-big]
+        }
+      @discharge-small |
+        forall small, big: Int;
+          lessThan(ZERO, b) ->
+          nonneg(small) ->
+          lessThan(big, b) ->
+          divides(b, sub(big, small)) ->
+          (not lessThan(small, big))
+        [by generalize generalize-small]
+    }
+  @conclusion |
+    forall b, small, big: Int;
+      lessThan(ZERO, b) ->
+      nonneg(small) ->
+      lessThan(big, b) ->
+      divides(b, sub(big, small)) ->
+      (not lessThan(small, big))
+    [by generalize generalize-b]
+qed
+
+// Two naturals below the modulus whose images differ by a multiple of it are equal.
+lemma remaindersBelowTheModulusThatAgreeModuloItAreEqual:
+  forall m, first_remainder, second_remainder: Nat;
+    m != ZERO_NAT ->
+    lessThanNat(first_remainder, m) ->
+    lessThanNat(second_remainder, m) ->
+    divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+    first_remainder = second_remainder
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-first-remainder |
+        fix first_remainder: Nat {
+          @generalize-second-remainder |
+            fix second_remainder: Nat {
+              @given-m-nonzero |
+                assume m != ZERO_NAT {
+                  @m-nonzero |
+                    m != ZERO_NAT
+                    [by hypothesis given-m-nonzero]
+                  @given-first-remainder-below-m |
+                    assume lessThanNat(first_remainder, m) {
+                      @first-remainder-below-m |
+                        lessThanNat(first_remainder, m)
+                        [by hypothesis given-first-remainder-below-m]
+                      @given-second-remainder-below-m |
+                        assume lessThanNat(second_remainder, m) {
+                          @second-remainder-below-m |
+                            lessThanNat(second_remainder, m)
+                            [by hypothesis given-second-remainder-below-m]
+                          @given-m-divides-the-difference |
+                            assume divides(toInt(m),
+                                sub(toInt(second_remainder), toInt(first_remainder))) {
+                              @m-divides-the-difference |
+                                divides(toInt(m),
+                                  sub(toInt(second_remainder), toInt(first_remainder)))
+                                [by hypothesis given-m-divides-the-difference]
+                              @the-modulus-is-positive |
+                                lessThan(ZERO, toInt(m))
+                                [using specialize theImageOfANonzeroNaturalIsPositive(m) m-nonzero]
+                              @the-first-image-is-nonneg |
+                                nonneg(toInt(first_remainder))
+                                [using specialize toIntNonneg(first_remainder)]
+                              @the-second-image-is-nonneg |
+                                nonneg(toInt(second_remainder))
+                                [using specialize toIntNonneg(second_remainder)]
+                              @the-first-image-is-below-the-modulus |
+                                lessThan(toInt(first_remainder), toInt(m))
+                                [using specialize toIntPreservesOrder(first_remainder, m)
+                                  first-remainder-below-m]
+                              @the-second-image-is-below-the-modulus |
+                                lessThan(toInt(second_remainder), toInt(m))
+                                [using specialize toIntPreservesOrder(second_remainder, m)
+                                  second-remainder-below-m]
+                              @the-negated-difference |
+                                neg(sub(toInt(second_remainder), toInt(first_remainder))) =
+                                  sub(toInt(first_remainder), toInt(second_remainder))
+                                [using specialize integer.negOfDifferenceSwaps(
+                                  toInt(second_remainder), toInt(first_remainder))]
+                              @divisibility-of-the-difference-iff-of-its-negation |
+                                divides(toInt(m),
+                                  sub(toInt(second_remainder), toInt(first_remainder))) iff
+                                divides(toInt(m),
+                                  neg(sub(toInt(second_remainder), toInt(first_remainder))))
+                                [using specialize integer.dividesNeg(toInt(m),
+                                  sub(toInt(second_remainder), toInt(first_remainder)))]
+                              @m-divides-the-negated-difference |
+                                divides(toInt(m),
+                                  neg(sub(toInt(second_remainder), toInt(first_remainder))))
+                                [using tautology divisibility-of-the-difference-iff-of-its-negation
+                                  m-divides-the-difference]
+                              @m-divides-the-reversed-difference |
+                                divides(toInt(m),
+                                  sub(toInt(first_remainder), toInt(second_remainder)))
+                                [by rewrite the-negated-difference m-divides-the-negated-difference]
+                              @the-first-is-not-below-the-second |
+                                (not lessThan(toInt(first_remainder), toInt(second_remainder)))
+                                [using specialize aDifferenceBelowTheModulusIsNotAPositiveMultiple(
+                                  toInt(m), toInt(first_remainder), toInt(second_remainder))
+                                  the-modulus-is-positive the-first-image-is-nonneg
+                                  the-second-image-is-below-the-modulus m-divides-the-difference]
+                              @the-second-is-not-below-the-first |
+                                (not lessThan(toInt(second_remainder), toInt(first_remainder)))
+                                [using specialize aDifferenceBelowTheModulusIsNotAPositiveMultiple(
+                                  toInt(m), toInt(second_remainder), toInt(first_remainder))
+                                  the-modulus-is-positive the-second-image-is-nonneg
+                                  the-first-image-is-below-the-modulus
+                                  m-divides-the-reversed-difference]
+                              @the-images-are-comparable |
+                                (lessThan(toInt(first_remainder), toInt(second_remainder)) or
+                                 toInt(first_remainder) = toInt(second_remainder)) or
+                                lessThan(toInt(second_remainder), toInt(first_remainder))
+                                [using specialize integer.trichotomy(toInt(first_remainder),
+                                  toInt(second_remainder))]
+                              @the-images-are-equal |
+                                toInt(first_remainder) = toInt(second_remainder)
+                                [using tautology the-images-are-comparable
+                                  the-first-is-not-below-the-second
+                                  the-second-is-not-below-the-first]
+                              @conclusion-the-remainders-are-equal |
+                                first_remainder = second_remainder
+                                [using specialize toIntInjective(first_remainder, second_remainder)
+                                  the-images-are-equal]
+                            }
+                          @m-divides-the-difference-implies-the-rest |
+                            divides(toInt(m),
+                              sub(toInt(second_remainder), toInt(first_remainder))) ->
+                            first_remainder = second_remainder
+                            [by discharge given-m-divides-the-difference]
+                        }
+                      @second-remainder-below-m-implies-the-rest |
+                        lessThanNat(second_remainder, m) ->
+                        divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+                        first_remainder = second_remainder
+                        [by discharge given-second-remainder-below-m]
+                    }
+                  @first-remainder-below-m-implies-the-rest |
+                    lessThanNat(first_remainder, m) ->
+                    lessThanNat(second_remainder, m) ->
+                    divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+                    first_remainder = second_remainder
+                    [by discharge given-first-remainder-below-m]
+                }
+              @m-nonzero-implies-the-rest |
+                m != ZERO_NAT ->
+                lessThanNat(first_remainder, m) ->
+                lessThanNat(second_remainder, m) ->
+                divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+                first_remainder = second_remainder
+                [by discharge given-m-nonzero]
+            }
+          @discharge-second-remainder |
+            forall second_remainder: Nat;
+              m != ZERO_NAT ->
+              lessThanNat(first_remainder, m) ->
+              lessThanNat(second_remainder, m) ->
+              divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+              first_remainder = second_remainder
+            [by generalize generalize-second-remainder]
+        }
+      @discharge-first-remainder |
+        forall first_remainder, second_remainder: Nat;
+          m != ZERO_NAT ->
+          lessThanNat(first_remainder, m) ->
+          lessThanNat(second_remainder, m) ->
+          divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+          first_remainder = second_remainder
+        [by generalize generalize-first-remainder]
+    }
+  @conclusion |
+    forall m, first_remainder, second_remainder: Nat;
+      m != ZERO_NAT ->
+      lessThanNat(first_remainder, m) ->
+      lessThanNat(second_remainder, m) ->
+      divides(toInt(m), sub(toInt(second_remainder), toInt(first_remainder))) ->
+      first_remainder = second_remainder
+    [by generalize generalize-m]
+qed
+
+// Naturals whose images differ by a multiple of m leave the same remainder on division by m.
+lemma naturalsWhoseImagesDifferByAMultipleLeaveTheSameRemainder:
+  forall m, dividend, a: Nat;
+    m != ZERO_NAT ->
+    divides(toInt(m), sub(toInt(dividend), toInt(a))) ->
+    modNat(dividend, m) = modNat(a, m)
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-dividend |
+        fix dividend: Nat {
+          @generalize-a |
+            fix a: Nat {
+              @given-m-nonzero |
+                assume m != ZERO_NAT {
+                  @m-nonzero |
+                    m != ZERO_NAT
+                    [by hypothesis given-m-nonzero]
+                  @given-m-divides-the-difference |
+                    assume divides(toInt(m), sub(toInt(dividend), toInt(a))) {
+                      @m-divides-the-difference |
+                        divides(toInt(m), sub(toInt(dividend), toInt(a)))
+                        [by hypothesis given-m-divides-the-difference]
+                      @the-division-of-dividend |
+                        add(mul(toInt(m), toInt(divNat(dividend, m))), toInt(modNat(dividend, m))) =
+                          toInt(dividend)
+                        [using specialize theImagesOfANaturalDivisionFormAnIntegerDivision(m,
+                          dividend) m-nonzero]
+                      @the-division-of-a |
+                        add(mul(toInt(m), toInt(divNat(a, m))), toInt(modNat(a, m))) = toInt(a)
+                        [using specialize theImagesOfANaturalDivisionFormAnIntegerDivision(m, a)
+                          m-nonzero]
+                      @the-remainders-differ-by-the-difference-less-a-multiple |
+                        sub(toInt(modNat(dividend, m)), toInt(modNat(a, m))) =
+                          sub(sub(toInt(dividend), toInt(a)),
+                            mul(toInt(m), sub(toInt(divNat(dividend, m)), toInt(divNat(a, m)))))
+                        [using linear_combination(integer) the-division-of-dividend
+                          the-division-of-a]
+                      @m-divides-m |
+                        divides(toInt(m), toInt(m))
+                        [using specialize integer.dividesRefl(toInt(m))]
+                      @m-divides-the-multiple |
+                        divides(toInt(m),
+                          mul(toInt(m), sub(toInt(divNat(dividend, m)), toInt(divNat(a, m)))))
+                        [using specialize integer.dividesMul(toInt(m), toInt(m),
+                          sub(toInt(divNat(dividend, m)), toInt(divNat(a, m)))) m-divides-m]
+                      @m-divides-the-difference-less-the-multiple |
+                        divides(toInt(m),
+                          sub(sub(toInt(dividend), toInt(a)),
+                            mul(toInt(m), sub(toInt(divNat(dividend, m)), toInt(divNat(a, m))))))
+                        [using specialize integer.dividesSubtracts(toInt(m),
+                          sub(toInt(dividend), toInt(a)),
+                          mul(toInt(m), sub(toInt(divNat(dividend, m)), toInt(divNat(a, m)))))
+                          m-divides-the-difference m-divides-the-multiple]
+                      @m-divides-the-difference-of-the-remainders |
+                        divides(toInt(m), sub(toInt(modNat(dividend, m)), toInt(modNat(a, m))))
+                        [by rewrite the-remainders-differ-by-the-difference-less-a-multiple
+                          m-divides-the-difference-less-the-multiple]
+                      @the-remainder-of-dividend-is-below-m |
+                        lessThanNat(modNat(dividend, m), m)
+                        [using specialize peano.modBound(m, dividend) m-nonzero]
+                      @the-remainder-of-a-is-below-m |
+                        lessThanNat(modNat(a, m), m)
+                        [using specialize peano.modBound(m, a) m-nonzero]
+                      @the-remainders-of-a-and-dividend-are-equal |
+                        modNat(a, m) = modNat(dividend, m)
+                        [using specialize remaindersBelowTheModulusThatAgreeModuloItAreEqual(m,
+                          modNat(a, m), modNat(dividend, m)) m-nonzero the-remainder-of-a-is-below-m
+                          the-remainder-of-dividend-is-below-m
+                          m-divides-the-difference-of-the-remainders]
+                      @the-remainders-of-a-and-dividend-are-equal-flipped |
+                        modNat(dividend, m) = modNat(a, m)
+                        [by symmetry the-remainders-of-a-and-dividend-are-equal]
+                    }
+                  @m-divides-the-difference-implies-the-rest |
+                    divides(toInt(m), sub(toInt(dividend), toInt(a))) ->
+                    modNat(dividend, m) = modNat(a, m)
+                    [by discharge given-m-divides-the-difference]
+                }
+              @m-nonzero-implies-the-rest |
+                m != ZERO_NAT ->
+                divides(toInt(m), sub(toInt(dividend), toInt(a))) ->
+                modNat(dividend, m) = modNat(a, m)
+                [by discharge given-m-nonzero]
+            }
+          @discharge-a |
+            forall a: Nat;
+              m != ZERO_NAT ->
+              divides(toInt(m), sub(toInt(dividend), toInt(a))) ->
+              modNat(dividend, m) = modNat(a, m)
+            [by generalize generalize-a]
+        }
+      @discharge-dividend |
+        forall dividend, a: Nat;
+          m != ZERO_NAT ->
+          divides(toInt(m), sub(toInt(dividend), toInt(a))) ->
+          modNat(dividend, m) = modNat(a, m)
+        [by generalize generalize-dividend]
+    }
+  @conclusion |
+    forall m, dividend, a: Nat;
+      m != ZERO_NAT ->
+      divides(toInt(m), sub(toInt(dividend), toInt(a))) ->
+      modNat(dividend, m) = modNat(a, m)
+    [by generalize generalize-m]
+qed
+
+// -- reducing a solution ---------------------------------------------------------------------------
+
+// A solution modulo m and modulo n, reduced modulo mn, is the image of a natural number below mn
+// that is still a solution.
+lemma anIntegerSolutionReducesToANaturalBelowTheProduct:
+  forall m, n: Nat;
+    m != ZERO_NAT ->
+    n != ZERO_NAT ->
+    forall a, b: Nat; forall solution: Int;
+      divides(toInt(m), sub(solution, toInt(a))) ->
+      divides(toInt(n), sub(solution, toInt(b))) ->
+      exists candidate: Nat;
+        lessThanNat(candidate, mulNat(m, n)) and
+        divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+        divides(toInt(n), sub(toInt(candidate), toInt(b)))
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-m-nonzero |
+            assume m != ZERO_NAT {
+              @m-nonzero |
+                m != ZERO_NAT
+                [by hypothesis given-m-nonzero]
+              @given-n-nonzero |
+                assume n != ZERO_NAT {
+                  @n-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-nonzero]
+                  @generalize-a |
+                    fix a: Nat {
+                      @generalize-b |
+                        fix b: Nat {
+                          @generalize-solution |
+                            fix solution: Int {
+                              @given-m-divides-the-gap-from-a |
+                                assume divides(toInt(m), sub(solution, toInt(a))) {
+                                  @m-divides-the-gap-from-a |
+                                    divides(toInt(m), sub(solution, toInt(a)))
+                                    [by hypothesis given-m-divides-the-gap-from-a]
+                                  @given-n-divides-the-gap-from-b |
+                                    assume divides(toInt(n), sub(solution, toInt(b))) {
+                                      @n-divides-the-gap-from-b |
+                                        divides(toInt(n), sub(solution, toInt(b)))
+                                        [by hypothesis given-n-divides-the-gap-from-b]
+                                      @m-is-positive |
+                                        lessThan(ZERO, toInt(m))
+                                        [using specialize theImageOfANonzeroNaturalIsPositive(m)
+                                          m-nonzero]
+                                      @n-is-positive |
+                                        lessThan(ZERO, toInt(n))
+                                        [using specialize theImageOfANonzeroNaturalIsPositive(n)
+                                          n-nonzero]
+                                      @the-product-is-positive |
+                                        lessThan(ZERO, mul(toInt(m), toInt(n)))
+                                        [using specialize integer.aProductOfPositivesIsPositive(
+                                          toInt(m), toInt(n)) m-is-positive n-is-positive]
+                                      @the-division-of-the-solution |
+                                        add(
+                                          mul(mul(toInt(m), toInt(n)),
+                                            div(solution, mul(toInt(m), toInt(n)))),
+                                          mod(solution, mul(toInt(m), toInt(n)))) =
+                                          solution
+                                        [using specialize integer.divModProperty(
+                                          mul(toInt(m), toInt(n)), solution) the-product-is-positive]
+                                      @the-remainder-is-nonneg |
+                                        nonneg(mod(solution, mul(toInt(m), toInt(n))))
+                                        [using specialize integer.modNonneg(mul(toInt(m), toInt(n)),
+                                          solution) the-product-is-positive]
+                                      @the-remainder-is-below-the-product |
+                                        lessThan(mod(solution, mul(toInt(m), toInt(n))),
+                                          mul(toInt(m), toInt(n)))
+                                        [using specialize integer.modBound(mul(toInt(m), toInt(n)),
+                                          solution) the-product-is-positive]
+                                      @the-solution-less-its-remainder |
+                                        sub(solution, mod(solution, mul(toInt(m), toInt(n)))) =
+                                          mul(mul(toInt(m), toInt(n)),
+                                            div(solution, mul(toInt(m), toInt(n))))
+                                        [using linear_combination(integer)
+                                          the-division-of-the-solution]
+                                      @the-product-divides-itself |
+                                        divides(mul(toInt(m), toInt(n)), mul(toInt(m), toInt(n)))
+                                        [using specialize integer.dividesRefl(
+                                          mul(toInt(m), toInt(n)))]
+                                      @the-product-divides-the-multiple |
+                                        divides(mul(toInt(m), toInt(n)),
+                                          mul(mul(toInt(m), toInt(n)),
+                                            div(solution, mul(toInt(m), toInt(n)))))
+                                        [using specialize integer.dividesMul(
+                                          mul(toInt(m), toInt(n)), mul(toInt(m), toInt(n)),
+                                          div(solution, mul(toInt(m), toInt(n))))
+                                          the-product-divides-itself]
+                                      @the-product-divides-the-solution-less-its-remainder |
+                                        divides(mul(toInt(m), toInt(n)),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                        [by rewrite the-solution-less-its-remainder
+                                          the-product-divides-the-multiple]
+                                      @m-divides-m |
+                                        divides(toInt(m), toInt(m))
+                                        [using specialize integer.dividesRefl(toInt(m))]
+                                      @m-divides-the-product |
+                                        divides(toInt(m), mul(toInt(m), toInt(n)))
+                                        [using specialize integer.dividesMul(toInt(m), toInt(m),
+                                          toInt(n)) m-divides-m]
+                                      @n-divides-n |
+                                        divides(toInt(n), toInt(n))
+                                        [using specialize integer.dividesRefl(toInt(n))]
+                                      @n-divides-the-reversed-product |
+                                        divides(toInt(n), mul(toInt(n), toInt(m)))
+                                        [using specialize integer.dividesMul(toInt(n), toInt(n),
+                                          toInt(m)) n-divides-n]
+                                      @the-products-agree |
+                                        mul(toInt(n), toInt(m)) = mul(toInt(m), toInt(n))
+                                        [using specialize integer.mulIsCommutative(toInt(n),
+                                          toInt(m))]
+                                      @n-divides-the-product |
+                                        divides(toInt(n), mul(toInt(m), toInt(n)))
+                                        [by rewrite the-products-agree
+                                          n-divides-the-reversed-product]
+                                      @m-divides-the-solution-less-its-remainder |
+                                        divides(toInt(m),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                        [using specialize integer.dividesTransitive(toInt(m),
+                                          mul(toInt(m), toInt(n)),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                          m-divides-the-product
+                                          the-product-divides-the-solution-less-its-remainder]
+                                      @n-divides-the-solution-less-its-remainder |
+                                        divides(toInt(n),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                        [using specialize integer.dividesTransitive(toInt(n),
+                                          mul(toInt(m), toInt(n)),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                          n-divides-the-product
+                                          the-product-divides-the-solution-less-its-remainder]
+                                      @the-remainder-less-a |
+                                        sub(mod(solution, mul(toInt(m), toInt(n))), toInt(a)) =
+                                          sub(sub(solution, toInt(a)),
+                                            sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                        [using polynomial(integer)]
+                                      @the-remainder-less-b |
+                                        sub(mod(solution, mul(toInt(m), toInt(n))), toInt(b)) =
+                                          sub(sub(solution, toInt(b)),
+                                            sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                        [using polynomial(integer)]
+                                      @m-divides-the-remainder-less-a-shape |
+                                        divides(toInt(m),
+                                          sub(sub(solution, toInt(a)),
+                                            sub(solution, mod(solution, mul(toInt(m), toInt(n))))))
+                                        [using specialize integer.dividesSubtracts(toInt(m),
+                                          sub(solution, toInt(a)),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                          m-divides-the-gap-from-a
+                                          m-divides-the-solution-less-its-remainder]
+                                      @n-divides-the-remainder-less-b-shape |
+                                        divides(toInt(n),
+                                          sub(sub(solution, toInt(b)),
+                                            sub(solution, mod(solution, mul(toInt(m), toInt(n))))))
+                                        [using specialize integer.dividesSubtracts(toInt(n),
+                                          sub(solution, toInt(b)),
+                                          sub(solution, mod(solution, mul(toInt(m), toInt(n)))))
+                                          n-divides-the-gap-from-b
+                                          n-divides-the-solution-less-its-remainder]
+                                      @m-divides-the-remainder-less-a |
+                                        divides(toInt(m),
+                                          sub(mod(solution, mul(toInt(m), toInt(n))), toInt(a)))
+                                        [by rewrite the-remainder-less-a
+                                          m-divides-the-remainder-less-a-shape]
+                                      @n-divides-the-remainder-less-b |
+                                        divides(toInt(n),
+                                          sub(mod(solution, mul(toInt(m), toInt(n))), toInt(b)))
+                                        [by rewrite the-remainder-less-b
+                                          n-divides-the-remainder-less-b-shape]
+                                      @an-image-of-the-remainder-exists |
+                                        exists candidate: Nat;
+                                          toInt(candidate) = mod(solution, mul(toInt(m), toInt(n)))
+                                        [using specialize everyNonnegIsAnImage(
+                                          mod(solution, mul(toInt(m), toInt(n))))
+                                          the-remainder-is-nonneg]
+                                      @the-image-of-the-natural-product |
+                                        toInt(mulNat(m, n)) = mul(toInt(m), toInt(n))
+                                        [using specialize toIntMul(m, n)]
+                                      @with-witness-reduced-natural |
+                                        unpack reduced_natural: Nat from an-image-of-the-remainder-exists {
+                                          @the-reduced-natural-is-the-remainder |
+                                            toInt(reduced_natural) =
+                                              mod(solution, mul(toInt(m), toInt(n)))
+                                            [by hypothesis with-witness-reduced-natural]
+                                          @the-reduced-natural-is-below-the-product-image |
+                                            lessThan(toInt(reduced_natural), mul(toInt(m), toInt(n)))
+                                            [by rewrite the-reduced-natural-is-the-remainder
+                                              the-remainder-is-below-the-product]
+                                          @the-image-of-the-reduced-natural-is-below-the-image |
+                                            lessThan(toInt(reduced_natural), toInt(mulNat(m, n)))
+                                            [by rewrite the-image-of-the-natural-product
+                                              the-reduced-natural-is-below-the-product-image]
+                                          @the-reduced-natural-is-below-the-product |
+                                            lessThanNat(reduced_natural, mulNat(m, n))
+                                            [using specialize toIntReflectsOrder(reduced_natural,
+                                              mulNat(m, n))
+                                              the-image-of-the-reduced-natural-is-below-the-image]
+                                          @m-divides-the-reduced-natural-less-a |
+                                            divides(toInt(m), sub(toInt(reduced_natural), toInt(a)))
+                                            [by rewrite the-reduced-natural-is-the-remainder
+                                              m-divides-the-remainder-less-a]
+                                          @n-divides-the-reduced-natural-less-b |
+                                            divides(toInt(n), sub(toInt(reduced_natural), toInt(b)))
+                                            [by rewrite the-reduced-natural-is-the-remainder
+                                              n-divides-the-remainder-less-b]
+                                          @the-reduced-natural-is-a-solution-below-the-product |
+                                            lessThanNat(reduced_natural, mulNat(m, n)) and
+                                            divides(toInt(m), sub(toInt(reduced_natural), toInt(a))) and
+                                            divides(toInt(n), sub(toInt(reduced_natural), toInt(b)))
+                                            [using tautology the-reduced-natural-is-below-the-product
+                                              m-divides-the-reduced-natural-less-a
+                                              n-divides-the-reduced-natural-less-b]
+                                          @conclusion-with-witness-reduced-natural |
+                                            exists candidate: Nat;
+                                              lessThanNat(candidate, mulNat(m, n)) and
+                                              divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                                              divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                                            [by witness(reduced_natural)
+                                              the-reduced-natural-is-a-solution-below-the-product]
+                                        }
+                                      @conclusion-the-solution-reduces |
+                                        exists candidate: Nat;
+                                          lessThanNat(candidate, mulNat(m, n)) and
+                                          divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                                          divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                                        [by unpacked with-witness-reduced-natural]
+                                    }
+                                  @n-divides-the-gap-from-b-implies-the-rest |
+                                    divides(toInt(n), sub(solution, toInt(b))) ->
+                                    exists candidate: Nat;
+                                      lessThanNat(candidate, mulNat(m, n)) and
+                                      divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                                      divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                                    [by discharge given-n-divides-the-gap-from-b]
+                                }
+                              @m-divides-the-gap-from-a-implies-the-rest |
+                                divides(toInt(m), sub(solution, toInt(a))) ->
+                                divides(toInt(n), sub(solution, toInt(b))) ->
+                                exists candidate: Nat;
+                                  lessThanNat(candidate, mulNat(m, n)) and
+                                  divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                                  divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                                [by discharge given-m-divides-the-gap-from-a]
+                            }
+                          @discharge-solution |
+                            forall solution: Int;
+                              divides(toInt(m), sub(solution, toInt(a))) ->
+                              divides(toInt(n), sub(solution, toInt(b))) ->
+                              exists candidate: Nat;
+                                lessThanNat(candidate, mulNat(m, n)) and
+                                divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                                divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                            [by generalize generalize-solution]
+                        }
+                      @discharge-b |
+                        forall b: Nat; forall solution: Int;
+                          divides(toInt(m), sub(solution, toInt(a))) ->
+                          divides(toInt(n), sub(solution, toInt(b))) ->
+                          exists candidate: Nat;
+                            lessThanNat(candidate, mulNat(m, n)) and
+                            divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                            divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                        [by generalize generalize-b]
+                    }
+                  @discharge-a |
+                    forall a, b: Nat; forall solution: Int;
+                      divides(toInt(m), sub(solution, toInt(a))) ->
+                      divides(toInt(n), sub(solution, toInt(b))) ->
+                      exists candidate: Nat;
+                        lessThanNat(candidate, mulNat(m, n)) and
+                        divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                        divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                    [by generalize generalize-a]
+                }
+              @n-nonzero-implies-the-rest |
+                n != ZERO_NAT ->
+                forall a, b: Nat; forall solution: Int;
+                  divides(toInt(m), sub(solution, toInt(a))) ->
+                  divides(toInt(n), sub(solution, toInt(b))) ->
+                  exists candidate: Nat;
+                    lessThanNat(candidate, mulNat(m, n)) and
+                    divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                    divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                [by discharge given-n-nonzero]
+            }
+          @m-nonzero-implies-the-rest |
+            m != ZERO_NAT ->
+            n != ZERO_NAT ->
+            forall a, b: Nat; forall solution: Int;
+              divides(toInt(m), sub(solution, toInt(a))) ->
+              divides(toInt(n), sub(solution, toInt(b))) ->
+              exists candidate: Nat;
+                lessThanNat(candidate, mulNat(m, n)) and
+                divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                divides(toInt(n), sub(toInt(candidate), toInt(b)))
+            [by discharge given-m-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          m != ZERO_NAT ->
+          n != ZERO_NAT ->
+          forall a, b: Nat; forall solution: Int;
+            divides(toInt(m), sub(solution, toInt(a))) ->
+            divides(toInt(n), sub(solution, toInt(b))) ->
+            exists candidate: Nat;
+              lessThanNat(candidate, mulNat(m, n)) and
+              divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+              divides(toInt(n), sub(toInt(candidate), toInt(b)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat;
+      m != ZERO_NAT ->
+      n != ZERO_NAT ->
+      forall a, b: Nat; forall solution: Int;
+        divides(toInt(m), sub(solution, toInt(a))) ->
+        divides(toInt(n), sub(solution, toInt(b))) ->
+        exists candidate: Nat;
+          lessThanNat(candidate, mulNat(m, n)) and
+          divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+          divides(toInt(n), sub(toInt(candidate), toInt(b)))
+    [by generalize generalize-m]
+qed
+
+// -- coprimality of the images ---------------------------------------------------------------------
+
+// A divisor and its negative divide the same integers.
+lemma theNegativeOfADivisorDividesWhatItDivides:
+  forall divisor, multiple: Int; divides(divisor, multiple) -> divides(neg(divisor), multiple)
+proof
+  @generalize-divisor |
+    fix divisor: Int {
+      @generalize-multiple |
+        fix multiple: Int {
+          @given-a-cofactor-of-the-multiple-exists |
+            assume divides(divisor, multiple) {
+              @a-cofactor-of-the-multiple-exists |
+                divides(divisor, multiple)
+                [by hypothesis given-a-cofactor-of-the-multiple-exists]
+              @with-divisor-cofactor |
+                unpack cofactor: Int from a-cofactor-of-the-multiple-exists {
+                  @multiple-is-divisor-times-cofactor |
+                    multiple = mul(divisor, cofactor)
+                    [by hypothesis with-divisor-cofactor]
+                  @the-negated-product |
+                    mul(neg(divisor), neg(cofactor)) = mul(divisor, cofactor)
+                    [using specialize integer.negMulNeg(divisor, cofactor)]
+                  @multiple-is-the-negated-divisor-times-the-negated-cofactor |
+                    multiple = mul(neg(divisor), neg(cofactor))
+                    [by rewrite the-negated-product multiple-is-divisor-times-cofactor]
+                  @conclusion-with-divisor-cofactor |
+                    divides(neg(divisor), multiple)
+                    [by witness(neg(cofactor))
+                      multiple-is-the-negated-divisor-times-the-negated-cofactor]
+                }
+              @conclusion-the-negative-divides |
+                divides(neg(divisor), multiple)
+                [by unpacked with-divisor-cofactor]
+            }
+          @a-cofactor-of-the-multiple-exists-implies-the-rest |
+            divides(divisor, multiple) -> divides(neg(divisor), multiple)
+            [by discharge given-a-cofactor-of-the-multiple-exists]
+        }
+      @discharge-multiple |
+        forall multiple: Int; divides(divisor, multiple) -> divides(neg(divisor), multiple)
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall divisor, multiple: Int; divides(divisor, multiple) -> divides(neg(divisor), multiple)
+    [by generalize generalize-divisor]
+qed
+
+// A positive common divisor of the images of two coprime naturals is one: it is the image of a
+// natural number dividing both, hence dividing their greatest common divisor, which is one.
+lemma aPositiveCommonDivisorOfTheImagesOfCoprimeNaturalsIsOne:
+  forall m, n: Nat;
+    gcdNat(m, n) = ONE_NAT ->
+    forall e: Int; lessThan(ZERO, e) -> divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-m-and-n-are-coprime |
+            assume gcdNat(m, n) = ONE_NAT {
+              @m-and-n-are-coprime |
+                gcdNat(m, n) = ONE_NAT
+                [by hypothesis given-m-and-n-are-coprime]
+              @generalize-e |
+                fix e: Int {
+                  @given-e-positive |
+                    assume lessThan(ZERO, e) {
+                      @e-positive |
+                        lessThan(ZERO, e)
+                        [by hypothesis given-e-positive]
+                      @given-e-divides-m |
+                        assume divides(e, toInt(m)) {
+                          @e-divides-m |
+                            divides(e, toInt(m))
+                            [by hypothesis given-e-divides-m]
+                          @given-e-divides-n |
+                            assume divides(e, toInt(n)) {
+                              @e-divides-n |
+                                divides(e, toInt(n))
+                                [by hypothesis given-e-divides-n]
+                              @e-is-nonneg |
+                                nonneg(e)
+                                [using specialize integer.positiveIsNonneg(e) e-positive]
+                              @an-image-of-e-exists |
+                                exists some_divisor: Nat; toInt(some_divisor) = e
+                                [using specialize everyNonnegIsAnImage(e) e-is-nonneg]
+                              @with-witness-natural-divisor |
+                                unpack natural_divisor: Nat from an-image-of-e-exists {
+                                  @the-image-of-the-divisor |
+                                    toInt(natural_divisor) = e
+                                    [by hypothesis with-witness-natural-divisor]
+                                  @the-image-of-zero |
+                                    toInt(ZERO_NAT) = ZERO
+                                    [by cite toIntZero]
+                                  @given-the-divisor-is-zero |
+                                    assume natural_divisor = ZERO_NAT {
+                                      @the-divisor-is-zero |
+                                        natural_divisor = ZERO_NAT
+                                        [by hypothesis given-the-divisor-is-zero]
+                                      @the-image-of-the-zero-divisor |
+                                        toInt(ZERO_NAT) = e
+                                        [by rewrite the-divisor-is-zero the-image-of-the-divisor]
+                                      @zero-is-e |
+                                        ZERO = e
+                                        [by rewrite the-image-of-zero the-image-of-the-zero-divisor]
+                                      @e-is-below-itself |
+                                        lessThan(e, e)
+                                        [by rewrite zero-is-e e-positive]
+                                      @conclusion-e-is-not-below-itself |
+                                        (not lessThan(e, e))
+                                        [using specialize integer.lessThanIrreflexive(e)]
+                                    }
+                                  @the-divisor-is-nonzero |
+                                    natural_divisor != ZERO_NAT
+                                    [by contradiction given-the-divisor-is-zero e-is-below-itself
+                                      conclusion-e-is-not-below-itself]
+                                  @the-image-divides-m |
+                                    divides(toInt(natural_divisor), toInt(m))
+                                    [by rewrite the-image-of-the-divisor e-divides-m]
+                                  @the-image-divides-n |
+                                    divides(toInt(natural_divisor), toInt(n))
+                                    [by rewrite the-image-of-the-divisor e-divides-n]
+                                  @the-divisor-divides-m |
+                                    dividesNat(natural_divisor, m)
+                                    [using specialize dividesReflects(natural_divisor, m)
+                                      the-divisor-is-nonzero the-image-divides-m]
+                                  @the-divisor-divides-n |
+                                    dividesNat(natural_divisor, n)
+                                    [using specialize dividesReflects(natural_divisor, n)
+                                      the-divisor-is-nonzero the-image-divides-n]
+                                  @the-divisor-divides-the-gcd |
+                                    dividesNat(natural_divisor, gcdNat(m, n))
+                                    [using specialize peano.gcdGreatest(natural_divisor, m, n)
+                                      the-divisor-divides-m the-divisor-divides-n]
+                                  @the-divisor-divides-one |
+                                    dividesNat(natural_divisor, ONE_NAT)
+                                    [by rewrite m-and-n-are-coprime the-divisor-divides-the-gcd]
+                                  @the-divisor-is-one |
+                                    natural_divisor = ONE_NAT
+                                    [using specialize peano.dividesOneIsOne(natural_divisor)
+                                      the-divisor-divides-one]
+                                  @one-natural-is-the-successor-of-zero |
+                                    ONE_NAT = succNat(ZERO_NAT)
+                                    [using theory(peano) oneIsSuccZero]
+                                  @the-image-of-the-successor |
+                                    toInt(succNat(ZERO_NAT)) = succ(toInt(ZERO_NAT))
+                                    [using specialize toIntSucc(ZERO_NAT)]
+                                  @one-is-the-successor-of-zero |
+                                    ONE = succ(ZERO)
+                                    [using theory(integer) oneIsSuccZero]
+                                  @the-image-of-the-successor-of-zero |
+                                    toInt(succNat(ZERO_NAT)) = succ(ZERO)
+                                    [by rewrite the-image-of-zero the-image-of-the-successor]
+                                  @the-image-of-one |
+                                    toInt(ONE_NAT) = ONE
+                                    [using simplify one-natural-is-the-successor-of-zero
+                                      the-image-of-the-successor-of-zero
+                                      one-is-the-successor-of-zero]
+                                  @the-image-of-the-divisor-is-one |
+                                    toInt(natural_divisor) = ONE
+                                    [by rewrite the-divisor-is-one the-image-of-one]
+                                  @conclusion-with-witness-natural-divisor |
+                                    e = ONE
+                                    [by rewrite the-image-of-the-divisor
+                                      the-image-of-the-divisor-is-one]
+                                }
+                              @conclusion-e-is-one |
+                                e = ONE
+                                [by unpacked with-witness-natural-divisor]
+                            }
+                          @e-divides-n-implies-the-rest |
+                            divides(e, toInt(n)) -> e = ONE
+                            [by discharge given-e-divides-n]
+                        }
+                      @e-divides-m-implies-the-rest |
+                        divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+                        [by discharge given-e-divides-m]
+                    }
+                  @e-positive-implies-the-rest |
+                    lessThan(ZERO, e) -> divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+                    [by discharge given-e-positive]
+                }
+              @discharge-e |
+                forall e: Int;
+                  lessThan(ZERO, e) -> divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+                [by generalize generalize-e]
+            }
+          @m-and-n-are-coprime-implies-the-rest |
+            gcdNat(m, n) = ONE_NAT ->
+            forall e: Int;
+              lessThan(ZERO, e) -> divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+            [by discharge given-m-and-n-are-coprime]
+        }
+      @discharge-n |
+        forall n: Nat;
+          gcdNat(m, n) = ONE_NAT ->
+          forall e: Int;
+            lessThan(ZERO, e) -> divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat;
+      gcdNat(m, n) = ONE_NAT ->
+      forall e: Int; lessThan(ZERO, e) -> divides(e, toInt(m)) -> divides(e, toInt(n)) -> e = ONE
+    [by generalize generalize-m]
+qed
+
+// A common divisor of the images of two coprime naturals is one or minus one: a positive one is
+// one, zero divides only zero, and a negative one is the negative of a positive one.
+lemma aCommonDivisorOfTheImagesOfCoprimeNaturalsIsAUnit:
+  forall m, n: Nat;
+    n != ZERO_NAT ->
+    gcdNat(m, n) = ONE_NAT ->
+    forall e: Int; divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @given-m-and-n-are-coprime |
+                assume gcdNat(m, n) = ONE_NAT {
+                  @m-and-n-are-coprime |
+                    gcdNat(m, n) = ONE_NAT
+                    [by hypothesis given-m-and-n-are-coprime]
+                  @n-is-positive |
+                    lessThan(ZERO, toInt(n))
+                    [using specialize theImageOfANonzeroNaturalIsPositive(n) n-nonzero]
+                  @generalize-e |
+                    fix e: Int {
+                      @given-e-divides-m |
+                        assume divides(e, toInt(m)) {
+                          @e-divides-m |
+                            divides(e, toInt(m))
+                            [by hypothesis given-e-divides-m]
+                          @given-e-divides-n |
+                            assume divides(e, toInt(n)) {
+                              @e-divides-n |
+                                divides(e, toInt(n))
+                                [by hypothesis given-e-divides-n]
+                              @e-has-a-sign |
+                                (lessThan(ZERO, e) or e = ZERO) or lessThan(e, ZERO)
+                                [using specialize integer.signTrichotomy(e)]
+                              @conclusion-e-is-a-unit |
+                                e = ONE or e = neg(ONE)
+                                case e-has-a-sign {
+                                  @when-e-positive |
+                                    assume lessThan(ZERO, e) {
+                                      @e-positive |
+                                        lessThan(ZERO, e)
+                                        [by hypothesis when-e-positive]
+                                      @e-is-one |
+                                        e = ONE
+                                        [using specialize aPositiveCommonDivisorOfTheImagesOfCoprimeNaturalsIsOne(
+                                          m, n, e) m-and-n-are-coprime e-positive e-divides-m
+                                          e-divides-n]
+                                      @conclusion-when-e-positive |
+                                        e = ONE or e = neg(ONE)
+                                        [by either_lhs e-is-one]
+                                    }
+                                  @when-e-zero |
+                                    assume e = ZERO {
+                                      @e-is-zero |
+                                        e = ZERO
+                                        [by hypothesis when-e-zero]
+                                      @a-cofactor-of-n-over-zero-exists |
+                                        divides(ZERO, toInt(n))
+                                        [by rewrite e-is-zero e-divides-n]
+                                      @with-zero-cofactor |
+                                        unpack cofactor: Int from a-cofactor-of-n-over-zero-exists {
+                                          @n-is-zero-times-the-cofactor |
+                                            toInt(n) = mul(ZERO, cofactor)
+                                            [by hypothesis with-zero-cofactor]
+                                          @zero-times-the-cofactor |
+                                            mul(ZERO, cofactor) = ZERO
+                                            [using specialize integer.mulZeroLeft(cofactor)]
+                                          @the-image-of-n-is-zero |
+                                            toInt(n) = ZERO
+                                            [by rewrite zero-times-the-cofactor
+                                              n-is-zero-times-the-cofactor]
+                                          @zero-is-positive |
+                                            lessThan(ZERO, ZERO)
+                                            [by rewrite the-image-of-n-is-zero n-is-positive]
+                                          @zero-is-not-positive |
+                                            (not lessThan(ZERO, ZERO))
+                                            [using specialize integer.lessThanIrreflexive(ZERO)]
+                                          @conclusion-with-zero-cofactor |
+                                            e = ONE or e = neg(ONE)
+                                            [by ex_falso zero-is-positive zero-is-not-positive]
+                                        }
+                                      @conclusion-when-e-zero |
+                                        e = ONE or e = neg(ONE)
+                                        [by unpacked with-zero-cofactor]
+                                    }
+                                  @when-e-negative |
+                                    assume lessThan(e, ZERO) {
+                                      @e-negative |
+                                        lessThan(e, ZERO)
+                                        [by hypothesis when-e-negative]
+                                      @the-negative-of-e-is-positive |
+                                        lessThan(ZERO, neg(e))
+                                        [using specialize integer.negativeNegIsPositive(e)
+                                          e-negative]
+                                      @the-negative-of-e-divides-m |
+                                        divides(neg(e), toInt(m))
+                                        [using specialize theNegativeOfADivisorDividesWhatItDivides(
+                                          e, toInt(m)) e-divides-m]
+                                      @the-negative-of-e-divides-n |
+                                        divides(neg(e), toInt(n))
+                                        [using specialize theNegativeOfADivisorDividesWhatItDivides(
+                                          e, toInt(n)) e-divides-n]
+                                      @the-negative-of-e-is-one |
+                                        neg(e) = ONE
+                                        [using specialize aPositiveCommonDivisorOfTheImagesOfCoprimeNaturalsIsOne(
+                                          m, n, neg(e)) m-and-n-are-coprime
+                                          the-negative-of-e-is-positive the-negative-of-e-divides-m
+                                          the-negative-of-e-divides-n]
+                                      @the-double-negative |
+                                        neg(neg(e)) = e
+                                        [using specialize integer.negNeg(e)]
+                                      @the-negative-of-one-is-e |
+                                        neg(ONE) = e
+                                        [by rewrite the-negative-of-e-is-one the-double-negative]
+                                      @the-negative-of-one-is-e-flipped |
+                                        e = neg(ONE)
+                                        [by symmetry the-negative-of-one-is-e]
+                                      @conclusion-when-e-negative |
+                                        e = ONE or e = neg(ONE)
+                                        [by either_rhs the-negative-of-one-is-e-flipped]
+                                    }
+                                }
+                            }
+                          @e-divides-n-implies-the-rest |
+                            divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+                            [by discharge given-e-divides-n]
+                        }
+                      @e-divides-m-implies-the-rest |
+                        divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+                        [by discharge given-e-divides-m]
+                    }
+                  @discharge-e |
+                    forall e: Int;
+                      divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+                    [by generalize generalize-e]
+                }
+              @m-and-n-are-coprime-implies-the-rest |
+                gcdNat(m, n) = ONE_NAT ->
+                forall e: Int;
+                  divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+                [by discharge given-m-and-n-are-coprime]
+            }
+          @n-nonzero-implies-the-rest |
+            n != ZERO_NAT ->
+            gcdNat(m, n) = ONE_NAT ->
+            forall e: Int; divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+            [by discharge given-n-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          n != ZERO_NAT ->
+          gcdNat(m, n) = ONE_NAT ->
+          forall e: Int; divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat;
+      n != ZERO_NAT ->
+      gcdNat(m, n) = ONE_NAT ->
+      forall e: Int; divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+    [by generalize generalize-m]
+qed
+
+// The images of coprime naturals are coprime integers: a common divisor is one up to sign.
+lemma theImagesOfCoprimeNaturalsAreCoprime:
+  forall m, n: Nat; n != ZERO_NAT -> gcdNat(m, n) = ONE_NAT -> gcd(toInt(m), toInt(n)) = ONE
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-n-nonzero |
+            assume n != ZERO_NAT {
+              @n-nonzero |
+                n != ZERO_NAT
+                [by hypothesis given-n-nonzero]
+              @given-m-and-n-are-coprime |
+                assume gcdNat(m, n) = ONE_NAT {
+                  @m-and-n-are-coprime |
+                    gcdNat(m, n) = ONE_NAT
+                    [by hypothesis given-m-and-n-are-coprime]
+                  @n-is-positive |
+                    lessThan(ZERO, toInt(n))
+                    [using specialize theImageOfANonzeroNaturalIsPositive(n) n-nonzero]
+                  @the-common-divisors-are-units-generalized |
+                    forall e: Int;
+                      divides(e, toInt(m)) -> divides(e, toInt(n)) -> (e = ONE or e = neg(ONE))
+                    [using specialize aCommonDivisorOfTheImagesOfCoprimeNaturalsIsAUnit(m, n)
+                      n-nonzero m-and-n-are-coprime]
+                  @conclusion-the-images-are-coprime |
+                    gcd(toInt(m), toInt(n)) = ONE
+                    [using specialize integer.unitDivisorsImplyGcdOne(toInt(m), toInt(n))
+                      n-is-positive the-common-divisors-are-units-generalized]
+                }
+              @m-and-n-are-coprime-implies-the-rest |
+                gcdNat(m, n) = ONE_NAT -> gcd(toInt(m), toInt(n)) = ONE
+                [by discharge given-m-and-n-are-coprime]
+            }
+          @n-nonzero-implies-the-rest |
+            n != ZERO_NAT -> gcdNat(m, n) = ONE_NAT -> gcd(toInt(m), toInt(n)) = ONE
+            [by discharge given-n-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> gcdNat(m, n) = ONE_NAT -> gcd(toInt(m), toInt(n)) = ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat; n != ZERO_NAT -> gcdNat(m, n) = ONE_NAT -> gcd(toInt(m), toInt(n)) = ONE
+    [by generalize generalize-m]
+qed
+
+// A positive integer is nonzero.
+lemma aPositiveIntegerIsNonzero: forall n: Int; lessThan(ZERO, n) -> n != ZERO
+proof
+  @generalize-n |
+    fix n: Int {
+      @given-n-positive |
+        assume lessThan(ZERO, n) {
+          @n-positive |
+            lessThan(ZERO, n)
+            [by hypothesis given-n-positive]
+          @given-n-is-zero |
+            assume n = ZERO {
+              @n-is-zero |
+                n = ZERO
+                [by hypothesis given-n-is-zero]
+              @zero-is-positive |
+                lessThan(ZERO, ZERO)
+                [by rewrite n-is-zero n-positive]
+              @conclusion-zero-is-not-positive |
+                (not lessThan(ZERO, ZERO))
+                [using specialize integer.lessThanIrreflexive(ZERO)]
+            }
+          @conclusion-n-is-nonzero |
+            n != ZERO
+            [by contradiction given-n-is-zero zero-is-positive conclusion-zero-is-not-positive]
+        }
+      @n-positive-implies-the-rest |
+        lessThan(ZERO, n) -> n != ZERO
+        [by discharge given-n-positive]
+    }
+  @conclusion |
+    forall n: Int; lessThan(ZERO, n) -> n != ZERO
+    [by generalize generalize-n]
+qed
+
+// -- the theorem -----------------------------------------------------------------------------------
+
+// The integer theorem at the images, its solution reduced to a natural number below mn, and the
+// divisibility of the differences read as equality of remainders.
+theorem congruencesModuloCoprimeNaturalsHaveASolutionBelowTheProduct:
+  forall m, n: Nat;
+    m != ZERO_NAT ->
+    n != ZERO_NAT ->
+    gcdNat(m, n) = ONE_NAT ->
+    forall a, b: Nat; exists solution: Nat;
+      lessThanNat(solution, mulNat(m, n)) and
+      modNat(solution, m) = modNat(a, m) and
+      modNat(solution, n) = modNat(b, n)
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-m-nonzero |
+            assume m != ZERO_NAT {
+              @m-nonzero |
+                m != ZERO_NAT
+                [by hypothesis given-m-nonzero]
+              @given-n-nonzero |
+                assume n != ZERO_NAT {
+                  @n-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-nonzero]
+                  @given-m-and-n-are-coprime |
+                    assume gcdNat(m, n) = ONE_NAT {
+                      @m-and-n-are-coprime |
+                        gcdNat(m, n) = ONE_NAT
+                        [by hypothesis given-m-and-n-are-coprime]
+                      @the-images-are-coprime |
+                        gcd(toInt(m), toInt(n)) = ONE
+                        [using specialize theImagesOfCoprimeNaturalsAreCoprime(m, n) n-nonzero
+                          m-and-n-are-coprime]
+                      @m-image-is-positive |
+                        lessThan(ZERO, toInt(m))
+                        [using specialize theImageOfANonzeroNaturalIsPositive(m) m-nonzero]
+                      @n-image-is-positive |
+                        lessThan(ZERO, toInt(n))
+                        [using specialize theImageOfANonzeroNaturalIsPositive(n) n-nonzero]
+                      @m-image-is-nonzero |
+                        toInt(m) != ZERO
+                        [using specialize aPositiveIntegerIsNonzero(toInt(m)) m-image-is-positive]
+                      @n-image-is-nonzero |
+                        toInt(n) != ZERO
+                        [using specialize aPositiveIntegerIsNonzero(toInt(n)) n-image-is-positive]
+                      @generalize-a |
+                        fix a: Nat {
+                          @generalize-b |
+                            fix b: Nat {
+                              @an-integer-solution-exists |
+                                exists solution: Int;
+                                  divides(toInt(m), sub(solution, toInt(a))) and
+                                  divides(toInt(n), sub(solution, toInt(b)))
+                                [using specialize chinese_remainder.congruencesModuloCoprimeIntegersHaveACommonSolution(
+                                  toInt(m), toInt(n), toInt(a), toInt(b)) m-image-is-nonzero
+                                  n-image-is-nonzero the-images-are-coprime]
+                              @with-witness-integer-solution |
+                                unpack integer_solution: Int from an-integer-solution-exists {
+                                  @the-integer-solution-solves-both |
+                                    divides(toInt(m), sub(integer_solution, toInt(a))) and
+                                    divides(toInt(n), sub(integer_solution, toInt(b)))
+                                    [by hypothesis with-witness-integer-solution]
+                                  @the-integer-solution-solves-m |
+                                    divides(toInt(m), sub(integer_solution, toInt(a)))
+                                    [by and_lhs the-integer-solution-solves-both]
+                                  @the-integer-solution-solves-n |
+                                    divides(toInt(n), sub(integer_solution, toInt(b)))
+                                    [by and_rhs the-integer-solution-solves-both]
+                                  @a-reduced-solution-exists |
+                                    exists candidate: Nat;
+                                      lessThanNat(candidate, mulNat(m, n)) and
+                                      divides(toInt(m), sub(toInt(candidate), toInt(a))) and
+                                      divides(toInt(n), sub(toInt(candidate), toInt(b)))
+                                    [using specialize anIntegerSolutionReducesToANaturalBelowTheProduct(
+                                      m, n, a, b, integer_solution) m-nonzero n-nonzero
+                                      the-integer-solution-solves-m the-integer-solution-solves-n]
+                                  @with-witness-reduced-solution |
+                                    unpack reduced_solution: Nat from a-reduced-solution-exists {
+                                      @the-reduced-solution-solves-all |
+                                        lessThanNat(reduced_solution, mulNat(m, n)) and
+                                        divides(toInt(m),
+                                          sub(toInt(reduced_solution), toInt(a))) and
+                                        divides(toInt(n), sub(toInt(reduced_solution), toInt(b)))
+                                        [by hypothesis with-witness-reduced-solution]
+                                      @the-reduced-solution-is-below-the-product |
+                                        lessThanNat(reduced_solution, mulNat(m, n))
+                                        [using tautology the-reduced-solution-solves-all]
+                                      @m-divides-the-gap-from-a |
+                                        divides(toInt(m), sub(toInt(reduced_solution), toInt(a)))
+                                        [using tautology the-reduced-solution-solves-all]
+                                      @n-divides-the-gap-from-b |
+                                        divides(toInt(n), sub(toInt(reduced_solution), toInt(b)))
+                                        [using tautology the-reduced-solution-solves-all]
+                                      @the-remainder-modulo-m |
+                                        modNat(reduced_solution, m) = modNat(a, m)
+                                        [using specialize naturalsWhoseImagesDifferByAMultipleLeaveTheSameRemainder(
+                                          m, reduced_solution, a) m-nonzero m-divides-the-gap-from-a]
+                                      @the-remainder-modulo-n |
+                                        modNat(reduced_solution, n) = modNat(b, n)
+                                        [using specialize naturalsWhoseImagesDifferByAMultipleLeaveTheSameRemainder(
+                                          n, reduced_solution, b) n-nonzero n-divides-the-gap-from-b]
+                                      @the-reduced-solution-has-the-properties |
+                                        lessThanNat(reduced_solution, mulNat(m, n)) and
+                                        modNat(reduced_solution, m) = modNat(a, m) and
+                                        modNat(reduced_solution, n) = modNat(b, n)
+                                        [using tautology the-reduced-solution-is-below-the-product
+                                          the-remainder-modulo-m the-remainder-modulo-n]
+                                      @conclusion-with-witness-reduced-solution |
+                                        exists solution: Nat;
+                                          lessThanNat(solution, mulNat(m, n)) and
+                                          modNat(solution, m) = modNat(a, m) and
+                                          modNat(solution, n) = modNat(b, n)
+                                        [by witness(reduced_solution)
+                                          the-reduced-solution-has-the-properties]
+                                    }
+                                  @conclusion-with-witness-integer-solution |
+                                    exists solution: Nat;
+                                      lessThanNat(solution, mulNat(m, n)) and
+                                      modNat(solution, m) = modNat(a, m) and
+                                      modNat(solution, n) = modNat(b, n)
+                                    [by unpacked with-witness-reduced-solution]
+                                }
+                              @conclusion-the-solution-exists |
+                                exists solution: Nat;
+                                  lessThanNat(solution, mulNat(m, n)) and
+                                  modNat(solution, m) = modNat(a, m) and
+                                  modNat(solution, n) = modNat(b, n)
+                                [by unpacked with-witness-integer-solution]
+                            }
+                          @discharge-b |
+                            forall b: Nat; exists solution: Nat;
+                              lessThanNat(solution, mulNat(m, n)) and
+                              modNat(solution, m) = modNat(a, m) and
+                              modNat(solution, n) = modNat(b, n)
+                            [by generalize generalize-b]
+                        }
+                      @discharge-a |
+                        forall a, b: Nat; exists solution: Nat;
+                          lessThanNat(solution, mulNat(m, n)) and
+                          modNat(solution, m) = modNat(a, m) and
+                          modNat(solution, n) = modNat(b, n)
+                        [by generalize generalize-a]
+                    }
+                  @m-and-n-are-coprime-implies-the-rest |
+                    gcdNat(m, n) = ONE_NAT ->
+                    forall a, b: Nat; exists solution: Nat;
+                      lessThanNat(solution, mulNat(m, n)) and
+                      modNat(solution, m) = modNat(a, m) and
+                      modNat(solution, n) = modNat(b, n)
+                    [by discharge given-m-and-n-are-coprime]
+                }
+              @n-nonzero-implies-the-rest |
+                n != ZERO_NAT ->
+                gcdNat(m, n) = ONE_NAT ->
+                forall a, b: Nat; exists solution: Nat;
+                  lessThanNat(solution, mulNat(m, n)) and
+                  modNat(solution, m) = modNat(a, m) and
+                  modNat(solution, n) = modNat(b, n)
+                [by discharge given-n-nonzero]
+            }
+          @m-nonzero-implies-the-rest |
+            m != ZERO_NAT ->
+            n != ZERO_NAT ->
+            gcdNat(m, n) = ONE_NAT ->
+            forall a, b: Nat; exists solution: Nat;
+              lessThanNat(solution, mulNat(m, n)) and
+              modNat(solution, m) = modNat(a, m) and
+              modNat(solution, n) = modNat(b, n)
+            [by discharge given-m-nonzero]
+        }
+      @discharge-n |
+        forall n: Nat;
+          m != ZERO_NAT ->
+          n != ZERO_NAT ->
+          gcdNat(m, n) = ONE_NAT ->
+          forall a, b: Nat; exists solution: Nat;
+            lessThanNat(solution, mulNat(m, n)) and
+            modNat(solution, m) = modNat(a, m) and
+            modNat(solution, n) = modNat(b, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat;
+      m != ZERO_NAT ->
+      n != ZERO_NAT ->
+      gcdNat(m, n) = ONE_NAT ->
+      forall a, b: Nat; exists solution: Nat;
+        lessThanNat(solution, mulNat(m, n)) and
+        modNat(solution, m) = modNat(a, m) and
+        modNat(solution, n) = modNat(b, n)
+    [by generalize generalize-m]
+qed
