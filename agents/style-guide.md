@@ -284,6 +284,26 @@ In files layered above the primitives, prefer `[using arithmetic(<module>)]`.
 A second spelling of an existing symbol takes that symbol's name: a `≤` predicate is
 `lessOrEqual`.
 
+### Builder axioms (an object with prescribed values exists)
+
+A theory of finite or infinite data (sequences, series, matrices, ring maps, families, collections
+of sets, submodules, ideals) posits one axiom saying an object of its sort exists with prescribed
+values, and one saying two such objects agree when their entries do. The names:
+
+- `<sort>FromSpec` when the specification assigns a value to each index: `sequenceFromSpec`,
+  `matFromSpec`, `ringMapFromSpec`;
+- `<sort>FromPredicate` when a predicate on members picks the object: `setFromPredicate`,
+  `idealFromPredicate`, `submoduleFromPredicate`;
+- `<sort>Extensionality` for the companion: `matExtensionality`, `setSeqExtensionality`.
+
+The sort comes first (a law of a symbol names the symbol first), in the spelling of the sort's own
+name (`setSeq`, `ringMap`, `scalarSeq`); a second sort in one file takes the subscript rule's suffix
+as a whole (`scalarSeqKFromSpec`). Do not spell it `a…Exists`, `…WithAGivenSpecificationExists`,
+`…FromSpecification` or `…OnADomainExists`; the older instances keep those spellings until their
+file is next touched, and are renamed then. Each such axiom is stated once per theory and sort:
+sorts are not parameterized, and a model discharges its theory's own copy, so the copies are not
+shared code.
+
 ### Fact names
 
 A definition has no fact name: it is cited by its symbol (`by definition isContinuousAt`).

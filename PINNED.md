@@ -415,10 +415,10 @@ the same.
   shape, the companion extensionality axiom, why each such axiom is consistent (a specification
   assigns values to indices of a sort the object ranges over, never over a sort as large as the
   object's own powerset), and the list of every instance with its file;
-- one naming convention: `<sort>FromSpec` for a specification on indices and `<sort>FromPredicate`
-  for a predicate on members, with the extensionality axiom `<sort>Extensionality`; the oddly
-  spelled instances (`aCollectionOf…WithAGivenSpecificationExists`, `aFunctionOnADomainExists`,
-  `setSeqFromSpecification`) renamed when their files are next touched, not in a sweep;
+- the naming convention is in `agents/style-guide.md` (Builder axioms): `<sort>FromSpec`,
+  `<sort>FromPredicate`, `<sort>Extensionality`; the oddly spelled instances
+  (`aCollectionOf…WithAGivenSpecificationExists`, `aFunctionOnADomainExists`,
+  `setSeqFromSpecification`) are renamed when their files are next touched, not in a sweep;
 - a lint, in the spirit of `agents/suffix-check.pl`, that lists every axiom whose name or shape
   matches the pattern but is not in the catalogue, so a new theory does not add a lookalike that
   misses a consistency review;
