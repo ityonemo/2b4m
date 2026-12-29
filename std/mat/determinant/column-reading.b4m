@@ -1,0 +1,643 @@
+// std/mat/determinant/column-reading.b4m — the determinant read down the columns.
+
+// The Leibniz formula reads the entry in row i and column sigma(i). Reindexing by the inverse
+// permutation reads the entry in row sigma(i) and column i instead: the determinant of a square
+// matrix is the sum, over the permutations of n letters, of the sign of the permutation times
+// the product, over the columns i, of the entry in column i and in the row sigma sends i to.
+// A family of signed column products along a listing of the permutations sums to the
+// determinant.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory count <<< "std/permutation/count.b4m"
+theory alternating <<< "std/permutation/alternating.b4m"
+theory mat_determinant <<< "std/mat/determinant.b4m"
+theory value <<< "std/mat/determinant/value.b4m"
+theory determinant_transpose <<< "std/mat/determinant/transpose.b4m"
+
+sort Nat = peano.Nat
+sort Element = element.Element
+sort RingMap = ring.RingMap
+sort Mat = mat.Mat
+sort Seq = sequence.Seq
+sort Fn = homogeneous.Fn
+
+pred isEvenPerm = alternating.isEvenPerm
+pred isOddPerm = alternating.isOddPerm
+pred member = set.member
+pred lessThan = peano.lessThan
+
+oper apply = homogeneous.apply
+oper valueAt = ring.valueAt
+oper setProduct = ring.setProduct
+oper setSum = ring.setSum
+oper leibnizSum = mat_determinant.leibnizSum
+oper segment = set.segment
+oper determinant = value.determinant
+oper factorial = peano.factorial
+oper at = sequence.at
+oper neg = mat_determinant.neg
+oper numeral = set.numeral
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper transpose = mat.transpose
+
+pred isTermMap = mat_determinant.isTermMap
+pred isTheSignedProduct = mat_determinant.isTheSignedProduct
+pred isSignedProduct = mat_determinant.isSignedProduct
+pred isSummandFamily = mat_determinant.isSummandFamily
+pred enumerates = count.enumerates
+
+fact aSegmentIsFinite = mat_determinant.aSegmentIsFinite
+fact aTransposeSwapsTheShape = mat.aTransposeSwapsTheShape
+fact aTransposeSwapsTheEntries = mat.aTransposeSwapsTheEntries
+fact theLeibnizSumIsTheSumOfASummandFamily = determinant_transpose.theLeibnizSumIsTheSumOfASummandFamily
+fact theDeterminantIsTheLeibnizSumOfTheTransposeAlongAnyListing = determinant_transpose.theDeterminantIsTheLeibnizSumOfTheTransposeAlongAnyListing
+
+// `read_value` is the entry a permutation `sigma` picks out at the numeral `x` of a column: the
+// entry in the row `row` that `sigma` sends the numeral of the column to.
+
+macro isColumnReadAt(matrix, sigma, x, read_value) =
+  (exists column: Nat; exists row: Nat;
+     ((lessThan(column, cols(matrix)) and lessThan(row, rows(matrix))) and
+      (x = numeral(column) and apply(sigma, x) = numeral(row))) and
+     read_value = entry(matrix, row, column))
+
+// `term_map` reads those entries at every numeral of a column.
+
+macro isColumnTermMap(term_map, sigma, matrix) =
+  (forall x: Element;
+     member(x, segment(rows(matrix))) -> isColumnReadAt(matrix, sigma, x, valueAt(term_map, x)))
+
+// The signed column product: the product of the entries `term_map` reads, negated when `sigma` is
+// odd.
+
+macro isColumnSignedProduct(term_value, sigma, matrix, term_map) =
+  ((isEvenPerm(sigma) -> term_value = setProduct(segment(rows(matrix)), term_map)) and
+   (isOddPerm(sigma) -> term_value = neg(setProduct(segment(rows(matrix)), term_map))))
+macro isTheColumnSignedProduct(term_value, sigma, matrix) =
+  (forall term_map: RingMap;
+     isColumnTermMap(term_map, sigma, matrix) ->
+     isColumnSignedProduct(term_value, sigma, matrix, term_map))
+
+// `family` holds, at the numeral of each position of the listing, the signed column product of the
+// permutation listed there.
+
+macro isColumnSummandFamily(family, listing, matrix) =
+  (forall position: Nat;
+     lessThan(position, factorial(rows(matrix))) ->
+     isTheColumnSignedProduct(valueAt(family, numeral(position)), at(listing, position), matrix))
+
+// What this file proves:
+
+intheory theDeterminantIsTheSumOfTheSignedColumnProducts
+
+// Strategy: a term map at the transpose reads the interchanged entries, which is a column term map
+// of the matrix.
+lemma aTermMapAtTheTransposeIsAColumnTermMap:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap;
+    (rows(matrix) = cols(matrix) and isTermMap(term_map, sigma, transpose(matrix))) ->
+    isColumnTermMap(term_map, sigma, matrix)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @given-the-hypotheses |
+                assume rows(matrix) = cols(matrix) and
+                  isTermMap(term_map, sigma, transpose(matrix)) {
+                  @the-hypotheses |
+                    rows(matrix) = cols(matrix) and isTermMap(term_map, sigma, transpose(matrix))
+                    [by hypothesis given-the-hypotheses]
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by and_lhs the-hypotheses]
+                  @the-term-map-reads |
+                    isTermMap(term_map, sigma, transpose(matrix))
+                    [by and_rhs the-hypotheses]
+                  @the-shape-of-the-transpose |
+                    rows(transpose(matrix)) = cols(matrix) and
+                    cols(transpose(matrix)) = rows(matrix)
+                    [using specialize aTransposeSwapsTheShape(matrix)]
+                  @the-transpose-has-the-rows |
+                    rows(transpose(matrix)) = cols(matrix)
+                    [by and_lhs the-shape-of-the-transpose]
+                  @the-transpose-has-the-columns |
+                    cols(transpose(matrix)) = rows(matrix)
+                    [by and_rhs the-shape-of-the-transpose]
+                  @the-transpose-has-the-order |
+                    rows(transpose(matrix)) = rows(matrix)
+                    [by rewrite the-matrix-is-square the-transpose-has-the-rows]
+                  @generalize-x |
+                    fix x: Element {
+                      @given-x-is-in-the-segment |
+                        assume member(x, segment(rows(matrix))) {
+                          @x-is-in-the-segment |
+                            member(x, segment(rows(matrix)))
+                            [by hypothesis given-x-is-in-the-segment]
+                          @x-is-in-the-segment-of-the-transpose |
+                            member(x, segment(rows(transpose(matrix))))
+                            [by rewrite the-transpose-has-the-order x-is-in-the-segment]
+                          @the-term-map-at-x |
+                            member(x, segment(rows(transpose(matrix)))) ->
+                            (exists source_index: Nat; exists image_index: Nat;
+                               ((lessThan(source_index, rows(transpose(matrix))) and
+                                 lessThan(image_index, cols(transpose(matrix)))) and
+                                (x = numeral(source_index) and
+                                 apply(sigma, x) = numeral(image_index))) and
+                               valueAt(term_map, x) =
+                                 entry(transpose(matrix), source_index, image_index))
+                            [by apply_at(x) the-term-map-reads]
+                          @read-of-x-exists |
+                            exists source_index: Nat; exists image_index: Nat;
+                              ((lessThan(source_index, rows(transpose(matrix))) and
+                                lessThan(image_index, cols(transpose(matrix)))) and
+                               (x = numeral(source_index) and
+                                apply(sigma, x) = numeral(image_index))) and
+                              valueAt(term_map, x) =
+                                entry(transpose(matrix), source_index, image_index)
+                            [by modus_ponens the-term-map-at-x x-is-in-the-segment-of-the-transpose]
+                          @with-read-source-index |
+                            unpack source_index: Nat from read-of-x-exists {
+                              @the-image-read-exists |
+                                exists image_index: Nat;
+                                  ((lessThan(source_index, rows(transpose(matrix))) and
+                                    lessThan(image_index, cols(transpose(matrix)))) and
+                                   (x = numeral(source_index) and
+                                    apply(sigma, x) = numeral(image_index))) and
+                                  valueAt(term_map, x) =
+                                    entry(transpose(matrix), source_index, image_index)
+                                [by hypothesis with-read-source-index]
+                              @with-read-image-index |
+                                unpack image_index: Nat from the-image-read-exists {
+                                  @the-read |
+                                    ((lessThan(source_index, rows(transpose(matrix))) and
+                                      lessThan(image_index, cols(transpose(matrix)))) and
+                                     (x = numeral(source_index) and
+                                      apply(sigma, x) = numeral(image_index))) and
+                                    valueAt(term_map, x) =
+                                      entry(transpose(matrix), source_index, image_index)
+                                    [by hypothesis with-read-image-index]
+                                  @the-bounds-and-points |
+                                    (lessThan(source_index, rows(transpose(matrix))) and
+                                     lessThan(image_index, cols(transpose(matrix)))) and
+                                    (x = numeral(source_index) and
+                                     apply(sigma, x) = numeral(image_index))
+                                    [by and_lhs the-read]
+                                  @the-value |
+                                    valueAt(term_map, x) =
+                                      entry(transpose(matrix), source_index, image_index)
+                                    [by and_rhs the-read]
+                                  @the-bounds |
+                                    lessThan(source_index, rows(transpose(matrix))) and
+                                    lessThan(image_index, cols(transpose(matrix)))
+                                    [by and_lhs the-bounds-and-points]
+                                  @the-points |
+                                    x = numeral(source_index) and
+                                    apply(sigma, x) = numeral(image_index)
+                                    [by and_rhs the-bounds-and-points]
+                                  @the-source-is-below-the-transpose-rows |
+                                    lessThan(source_index, rows(transpose(matrix)))
+                                    [by and_lhs the-bounds]
+                                  @the-image-is-below-the-transpose-columns |
+                                    lessThan(image_index, cols(transpose(matrix)))
+                                    [by and_rhs the-bounds]
+                                  @the-source-is-below-the-columns |
+                                    lessThan(source_index, cols(matrix))
+                                    [by rewrite the-transpose-has-the-rows
+                                      the-source-is-below-the-transpose-rows]
+                                  @the-image-is-below-the-rows |
+                                    lessThan(image_index, rows(matrix))
+                                    [by rewrite the-transpose-has-the-columns
+                                      the-image-is-below-the-transpose-columns]
+                                  @the-entry-guard |
+                                    lessThan(image_index, rows(matrix)) and
+                                    lessThan(source_index, cols(matrix))
+                                    [by both the-image-is-below-the-rows
+                                      the-source-is-below-the-columns]
+                                  @the-entries-are-interchanged |
+                                    entry(transpose(matrix), source_index, image_index) =
+                                      entry(matrix, image_index, source_index)
+                                    [using specialize aTransposeSwapsTheEntries(matrix,
+                                      source_index, image_index)
+                                      the-source-is-below-the-transpose-rows
+                                      the-image-is-below-the-transpose-columns
+                                      the-source-is-below-the-columns the-image-is-below-the-rows]
+                                  @the-value-is-the-interchanged-entry |
+                                    valueAt(term_map, x) = entry(matrix, image_index, source_index)
+                                    [by rewrite the-entries-are-interchanged the-value]
+                                  @the-column-read |
+                                    ((lessThan(source_index, cols(matrix)) and
+                                      lessThan(image_index, rows(matrix))) and
+                                     (x = numeral(source_index) and
+                                      apply(sigma, x) = numeral(image_index))) and
+                                    valueAt(term_map, x) = entry(matrix, image_index, source_index)
+                                    [using tautology the-source-is-below-the-columns
+                                      the-image-is-below-the-rows the-points
+                                      the-value-is-the-interchanged-entry]
+                                  @the-row-is-read |
+                                    exists row: Nat;
+                                      ((lessThan(source_index, cols(matrix)) and
+                                        lessThan(row, rows(matrix))) and
+                                       (x = numeral(source_index) and
+                                        apply(sigma, x) = numeral(row))) and
+                                      valueAt(term_map, x) = entry(matrix, row, source_index)
+                                    [by witness(image_index) the-column-read]
+                                  @conclusion-the-column-is-read |
+                                    isColumnReadAt(matrix, sigma, x, valueAt(term_map, x))
+                                    [by witness(source_index) the-row-is-read]
+                                }
+                              @conclusion-the-image-unpacked |
+                                isColumnReadAt(matrix, sigma, x, valueAt(term_map, x))
+                                [by unpacked with-read-image-index]
+                            }
+                          @conclusion-the-source-unpacked |
+                            isColumnReadAt(matrix, sigma, x, valueAt(term_map, x))
+                            [by unpacked with-read-source-index]
+                        }
+                      @the-segment-implies-the-column-is-read |
+                        member(x, segment(rows(matrix))) ->
+                        isColumnReadAt(matrix, sigma, x, valueAt(term_map, x))
+                        [by discharge given-x-is-in-the-segment]
+                    }
+                  @discharge-x |
+                    isColumnTermMap(term_map, sigma, matrix)
+                    [by generalize generalize-x]
+                }
+              @the-hypotheses-implies-a-column-term-map |
+                (rows(matrix) = cols(matrix) and isTermMap(term_map, sigma, transpose(matrix))) ->
+                isColumnTermMap(term_map, sigma, matrix)
+                [by discharge given-the-hypotheses]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap;
+              (rows(matrix) = cols(matrix) and isTermMap(term_map, sigma, transpose(matrix))) ->
+              isColumnTermMap(term_map, sigma, matrix)
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap;
+          (rows(matrix) = cols(matrix) and isTermMap(term_map, sigma, transpose(matrix))) ->
+          isColumnTermMap(term_map, sigma, matrix)
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap;
+      (rows(matrix) = cols(matrix) and isTermMap(term_map, sigma, transpose(matrix))) ->
+      isColumnTermMap(term_map, sigma, matrix)
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: at each position the column signed product is the signed product of the transpose,
+// since the term maps of the transpose are the column term maps.
+lemma aColumnSummandFamilyIsASummandFamilyOfTheTranspose:
+  forall family: RingMap; forall listing: Seq; forall matrix: Mat;
+    (rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)) ->
+    isSummandFamily(family, listing, transpose(matrix))
+proof
+  @generalize-family |
+    fix family: RingMap {
+      @generalize-listing |
+        fix listing: Seq {
+          @generalize-matrix |
+            fix matrix: Mat {
+              @the-rows-are-finite |
+                set.isFinite(segment(rows(matrix)))
+                [using specialize aSegmentIsFinite(rows(matrix))]
+              @given-the-hypotheses |
+                assume rows(matrix) = cols(matrix) and
+                  isColumnSummandFamily(family, listing, matrix) {
+                  @the-hypotheses |
+                    rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)
+                    [by hypothesis given-the-hypotheses]
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by and_lhs the-hypotheses]
+                  @the-column-family |
+                    isColumnSummandFamily(family, listing, matrix)
+                    [by and_rhs the-hypotheses]
+                  @the-shape-of-the-transpose |
+                    rows(transpose(matrix)) = cols(matrix) and
+                    cols(transpose(matrix)) = rows(matrix)
+                    [using specialize aTransposeSwapsTheShape(matrix)]
+                  @the-transpose-has-the-rows |
+                    rows(transpose(matrix)) = cols(matrix)
+                    [by and_lhs the-shape-of-the-transpose]
+                  @the-transpose-has-the-order |
+                    rows(transpose(matrix)) = rows(matrix)
+                    [by rewrite the-matrix-is-square the-transpose-has-the-rows]
+                  @the-rows-of-the-transpose-are-finite |
+                    set.isFinite(segment(rows(transpose(matrix))))
+                    [by rewrite the-transpose-has-the-order the-rows-are-finite]
+                  @the-term-map-law |
+                    forall any_matrix: Mat; forall any_sigma: Fn; forall any_term_map: RingMap;
+                      (rows(any_matrix) = cols(any_matrix) and
+                       isTermMap(any_term_map, any_sigma, transpose(any_matrix))) ->
+                      isColumnTermMap(any_term_map, any_sigma, any_matrix)
+                    [by cite aTermMapAtTheTransposeIsAColumnTermMap]
+                  @generalize-position |
+                    fix position: Nat {
+                      @given-position-is-below-the-transpose |
+                        assume lessThan(position, factorial(rows(transpose(matrix)))) {
+                          @position-is-below-the-transpose |
+                            lessThan(position, factorial(rows(transpose(matrix))))
+                            [by hypothesis given-position-is-below-the-transpose]
+                          @position-is-below |
+                            lessThan(position, factorial(rows(matrix)))
+                            [by rewrite the-transpose-has-the-order position-is-below-the-transpose]
+                          @the-column-family-at-position |
+                            lessThan(position, factorial(rows(matrix))) ->
+                            isTheColumnSignedProduct(valueAt(family, numeral(position)),
+                              at(listing, position), matrix)
+                            [by apply_at(position) the-column-family]
+                          @the-column-product |
+                            isTheColumnSignedProduct(valueAt(family, numeral(position)),
+                              at(listing, position), matrix)
+                            [by modus_ponens the-column-family-at-position position-is-below]
+                          @generalize-term-map |
+                            fix term_map: RingMap {
+                              @given-the-term-map |
+                                assume isTermMap(term_map, at(listing, position),
+                                    transpose(matrix)) {
+                                  @the-term-map |
+                                    isTermMap(term_map, at(listing, position), transpose(matrix))
+                                    [by hypothesis given-the-term-map]
+                                  @the-term-map-guard |
+                                    rows(matrix) = cols(matrix) and
+                                    isTermMap(term_map, at(listing, position), transpose(matrix))
+                                    [by both the-matrix-is-square the-term-map]
+                                  @the-term-map-law-at-term-map |
+                                    (rows(matrix) = cols(matrix) and
+                                     isTermMap(term_map, at(listing, position),
+                                       transpose(matrix))) ->
+                                    isColumnTermMap(term_map, at(listing, position), matrix)
+                                    [by apply_at(matrix, at(listing, position), term_map)
+                                      the-term-map-law]
+                                  @the-column-term-map |
+                                    isColumnTermMap(term_map, at(listing, position), matrix)
+                                    [by modus_ponens the-term-map-law-at-term-map
+                                      the-term-map-guard]
+                                  @the-column-product-at-term-map |
+                                    isColumnTermMap(term_map, at(listing, position), matrix) ->
+                                    isColumnSignedProduct(valueAt(family, numeral(position)),
+                                      at(listing, position), matrix, term_map)
+                                    [by apply_at(term_map) the-column-product]
+                                  @the-column-signed-product |
+                                    isColumnSignedProduct(valueAt(family, numeral(position)),
+                                      at(listing, position), matrix, term_map)
+                                    [by modus_ponens the-column-product-at-term-map
+                                      the-column-term-map]
+                                  @conclusion-the-signed-product-of-the-transpose |
+                                    isSignedProduct(valueAt(family, numeral(position)),
+                                      at(listing, position), transpose(matrix), term_map)
+                                    [by rewrite the-transpose-has-the-order
+                                      the-column-signed-product]
+                                }
+                              @the-term-map-implies-the-signed-product |
+                                isTermMap(term_map, at(listing, position), transpose(matrix)) ->
+                                isSignedProduct(valueAt(family, numeral(position)),
+                                  at(listing, position), transpose(matrix), term_map)
+                                [by discharge given-the-term-map]
+                            }
+                          @discharge-term-map |
+                            isTheSignedProduct(valueAt(family, numeral(position)),
+                              at(listing, position), transpose(matrix))
+                            [by generalize generalize-term-map]
+                        }
+                      @the-position-implies-the-signed-product |
+                        lessThan(position, factorial(rows(transpose(matrix)))) ->
+                        isTheSignedProduct(valueAt(family, numeral(position)),
+                          at(listing, position), transpose(matrix))
+                        [by discharge given-position-is-below-the-transpose]
+                    }
+                  @discharge-position |
+                    isSummandFamily(family, listing, transpose(matrix))
+                    [by generalize generalize-position]
+                }
+              @the-hypotheses-implies-the-family-of-the-transpose |
+                (rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)) ->
+                isSummandFamily(family, listing, transpose(matrix))
+                [by discharge given-the-hypotheses]
+            }
+          @discharge-matrix |
+            forall matrix: Mat;
+              (rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)) ->
+              isSummandFamily(family, listing, transpose(matrix))
+            [by generalize generalize-matrix]
+        }
+      @discharge-listing |
+        forall listing: Seq; forall matrix: Mat;
+          (rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)) ->
+          isSummandFamily(family, listing, transpose(matrix))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall family: RingMap; forall listing: Seq; forall matrix: Mat;
+      (rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)) ->
+      isSummandFamily(family, listing, transpose(matrix))
+    [by generalize generalize-family]
+qed
+
+// The determinant is the sum, over the positions of a listing of the permutations, of the signed
+// products of the entries in the row the permutation sends each column to and in that column.
+theorem theDeterminantIsTheSumOfTheSignedColumnProducts:
+  forall listing: Seq; forall matrix: Mat; forall family: RingMap;
+    ((set.isFinite(segment(factorial(rows(matrix)))) and
+      (rows(matrix) = cols(matrix) and
+       enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+     isColumnSummandFamily(family, listing, matrix)) ->
+    determinant(matrix) = setSum(segment(factorial(rows(matrix))), family)
+proof
+  @generalize-listing |
+    fix listing: Seq {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @generalize-family |
+            fix family: RingMap {
+              @the-rows-are-finite |
+                set.isFinite(segment(rows(matrix)))
+                [using specialize aSegmentIsFinite(rows(matrix))]
+              @given-the-hypotheses |
+                assume (set.isFinite(segment(factorial(rows(matrix)))) and
+                   (rows(matrix) = cols(matrix) and
+                    enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+                  isColumnSummandFamily(family, listing, matrix) {
+                  @the-hypotheses |
+                    (set.isFinite(segment(factorial(rows(matrix)))) and
+                     (rows(matrix) = cols(matrix) and
+                      enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+                    isColumnSummandFamily(family, listing, matrix)
+                    [by hypothesis given-the-hypotheses]
+                  @the-guard-with-finiteness |
+                    set.isFinite(segment(factorial(rows(matrix)))) and
+                    (rows(matrix) = cols(matrix) and
+                     enumerates(listing, rows(matrix), factorial(rows(matrix))))
+                    [by and_lhs the-hypotheses]
+                  @the-column-family |
+                    isColumnSummandFamily(family, listing, matrix)
+                    [by and_rhs the-hypotheses]
+                  @the-segment-is-finite |
+                    set.isFinite(segment(factorial(rows(matrix))))
+                    [by and_lhs the-guard-with-finiteness]
+                  @the-guard |
+                    rows(matrix) = cols(matrix) and
+                    enumerates(listing, rows(matrix), factorial(rows(matrix)))
+                    [by and_rhs the-guard-with-finiteness]
+                  @the-matrix-is-square |
+                    rows(matrix) = cols(matrix)
+                    [by and_lhs the-guard]
+                  @the-listing-enumerates |
+                    enumerates(listing, rows(matrix), factorial(rows(matrix)))
+                    [by and_rhs the-guard]
+                  @the-shape-of-the-transpose |
+                    rows(transpose(matrix)) = cols(matrix) and
+                    cols(transpose(matrix)) = rows(matrix)
+                    [using specialize aTransposeSwapsTheShape(matrix)]
+                  @the-transpose-has-the-rows |
+                    rows(transpose(matrix)) = cols(matrix)
+                    [by and_lhs the-shape-of-the-transpose]
+                  @the-transpose-has-the-columns |
+                    cols(transpose(matrix)) = rows(matrix)
+                    [by and_rhs the-shape-of-the-transpose]
+                  @the-transpose-has-the-order |
+                    rows(transpose(matrix)) = rows(matrix)
+                    [by rewrite the-matrix-is-square the-transpose-has-the-rows]
+                  @the-rows-of-the-transpose-are-finite |
+                    set.isFinite(segment(rows(transpose(matrix))))
+                    [by rewrite the-transpose-has-the-order the-rows-are-finite]
+                  @the-transpose-has-the-columns-flipped |
+                    rows(matrix) = cols(transpose(matrix))
+                    [by symmetry the-transpose-has-the-columns]
+                  @the-transpose-is-square |
+                    rows(transpose(matrix)) = cols(transpose(matrix))
+                    [using chain the-transpose-has-the-order the-transpose-has-the-columns-flipped]
+                  @the-listing-enumerates-at-the-transpose |
+                    enumerates(listing, rows(transpose(matrix)), factorial(rows(transpose(matrix))))
+                    [by rewrite the-transpose-has-the-order the-listing-enumerates]
+                  @the-guard-at-the-transpose |
+                    rows(transpose(matrix)) = cols(transpose(matrix)) and
+                    enumerates(listing, rows(transpose(matrix)), factorial(rows(transpose(matrix))))
+                    [by both the-transpose-is-square the-listing-enumerates-at-the-transpose]
+                  @the-segment-is-finite-at-the-transpose |
+                    set.isFinite(segment(factorial(rows(transpose(matrix)))))
+                    [by rewrite the-transpose-has-the-order the-segment-is-finite]
+                  @the-guard-with-finiteness-at-the-transpose |
+                    set.isFinite(segment(factorial(rows(transpose(matrix))))) and
+                    (rows(transpose(matrix)) = cols(transpose(matrix)) and
+                     enumerates(listing, rows(transpose(matrix)),
+                       factorial(rows(transpose(matrix)))))
+                    [by both the-segment-is-finite-at-the-transpose the-guard-at-the-transpose]
+                  @the-family-law |
+                    forall any_family: RingMap; forall any_listing: Seq; forall any_matrix: Mat;
+                      (rows(any_matrix) = cols(any_matrix) and
+                       isColumnSummandFamily(any_family, any_listing, any_matrix)) ->
+                      isSummandFamily(any_family, any_listing, transpose(any_matrix))
+                    [by cite aColumnSummandFamilyIsASummandFamilyOfTheTranspose]
+                  @the-family-guard |
+                    rows(matrix) = cols(matrix) and isColumnSummandFamily(family, listing, matrix)
+                    [by both the-matrix-is-square the-column-family]
+                  @the-family-law-at-the-matrix |
+                    (rows(matrix) = cols(matrix) and
+                     isColumnSummandFamily(family, listing, matrix)) ->
+                    isSummandFamily(family, listing, transpose(matrix))
+                    [by apply_at(family, listing, matrix) the-family-law]
+                  @the-family-of-the-transpose |
+                    isSummandFamily(family, listing, transpose(matrix))
+                    [by modus_ponens the-family-law-at-the-matrix the-family-guard]
+                  @the-full-guard-at-the-transpose |
+                    (set.isFinite(segment(factorial(rows(transpose(matrix))))) and
+                     (rows(transpose(matrix)) = cols(transpose(matrix)) and
+                      enumerates(listing, rows(transpose(matrix)),
+                        factorial(rows(transpose(matrix)))))) and
+                    isSummandFamily(family, listing, transpose(matrix))
+                    [by both the-guard-with-finiteness-at-the-transpose the-family-of-the-transpose]
+                  @the-sum-law |
+                    forall any_listing: Seq; forall any_matrix: Mat; forall any_family: RingMap;
+                      ((set.isFinite(segment(factorial(rows(any_matrix)))) and
+                        (rows(any_matrix) = cols(any_matrix) and
+                         enumerates(any_listing, rows(any_matrix),
+                           factorial(rows(any_matrix))))) and
+                       isSummandFamily(any_family, any_listing, any_matrix)) ->
+                      leibnizSum(any_listing, any_matrix) =
+                        setSum(segment(factorial(rows(any_matrix))), any_family)
+                    [by cite theLeibnizSumIsTheSumOfASummandFamily]
+                  @the-sum-law-at-the-transpose |
+                    ((set.isFinite(segment(factorial(rows(transpose(matrix))))) and
+                      (rows(transpose(matrix)) = cols(transpose(matrix)) and
+                       enumerates(listing, rows(transpose(matrix)),
+                         factorial(rows(transpose(matrix)))))) and
+                     isSummandFamily(family, listing, transpose(matrix))) ->
+                    leibnizSum(listing, transpose(matrix)) =
+                      setSum(segment(factorial(rows(transpose(matrix)))), family)
+                    [by apply_at(listing, transpose(matrix), family) the-sum-law]
+                  @the-sum-of-the-transpose-over-the-transpose-order |
+                    leibnizSum(listing, transpose(matrix)) =
+                      setSum(segment(factorial(rows(transpose(matrix)))), family)
+                    [by modus_ponens the-sum-law-at-the-transpose the-full-guard-at-the-transpose]
+                  @the-sum-of-the-transpose |
+                    leibnizSum(listing, transpose(matrix)) =
+                      setSum(segment(factorial(rows(matrix))), family)
+                    [by rewrite the-transpose-has-the-order
+                      the-sum-of-the-transpose-over-the-transpose-order]
+                  @the-determinant-law |
+                    forall any_listing: Seq; forall any_matrix: Mat;
+                      (rows(any_matrix) = cols(any_matrix) and
+                       enumerates(any_listing, rows(any_matrix), factorial(rows(any_matrix)))) ->
+                      determinant(any_matrix) = leibnizSum(any_listing, transpose(any_matrix))
+                    [by cite theDeterminantIsTheLeibnizSumOfTheTransposeAlongAnyListing]
+                  @the-determinant-law-at-the-matrix |
+                    (rows(matrix) = cols(matrix) and
+                     enumerates(listing, rows(matrix), factorial(rows(matrix)))) ->
+                    determinant(matrix) = leibnizSum(listing, transpose(matrix))
+                    [by apply_at(listing, matrix) the-determinant-law]
+                  @the-determinant-is-the-sum-of-the-transpose |
+                    determinant(matrix) = leibnizSum(listing, transpose(matrix))
+                    [by modus_ponens the-determinant-law-at-the-matrix the-guard]
+                  @conclusion-the-determinant-is-the-sum |
+                    determinant(matrix) = setSum(segment(factorial(rows(matrix))), family)
+                    [by rewrite the-determinant-is-the-sum-of-the-transpose
+                      the-sum-of-the-transpose]
+                }
+              @the-hypotheses-implies-the-determinant-is-the-sum |
+                ((set.isFinite(segment(factorial(rows(matrix)))) and
+                  (rows(matrix) = cols(matrix) and
+                   enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+                 isColumnSummandFamily(family, listing, matrix)) ->
+                determinant(matrix) = setSum(segment(factorial(rows(matrix))), family)
+                [by discharge given-the-hypotheses]
+            }
+          @discharge-family |
+            forall family: RingMap;
+              ((set.isFinite(segment(factorial(rows(matrix)))) and
+                (rows(matrix) = cols(matrix) and
+                 enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+               isColumnSummandFamily(family, listing, matrix)) ->
+              determinant(matrix) = setSum(segment(factorial(rows(matrix))), family)
+            [by generalize generalize-family]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall family: RingMap;
+          ((set.isFinite(segment(factorial(rows(matrix)))) and
+            (rows(matrix) = cols(matrix) and
+             enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+           isColumnSummandFamily(family, listing, matrix)) ->
+          determinant(matrix) = setSum(segment(factorial(rows(matrix))), family)
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall listing: Seq; forall matrix: Mat; forall family: RingMap;
+      ((set.isFinite(segment(factorial(rows(matrix)))) and
+        (rows(matrix) = cols(matrix) and
+         enumerates(listing, rows(matrix), factorial(rows(matrix))))) and
+       isColumnSummandFamily(family, listing, matrix)) ->
+      determinant(matrix) = setSum(segment(factorial(rows(matrix))), family)
+    [by generalize generalize-listing]
+qed
