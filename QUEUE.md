@@ -68,6 +68,8 @@ m and n, uniqueness modulo mn). Still open, each placed by its consumer:
 - finitely many pairwise-coprime moduli, by induction;
 - R/(I∩J) ≅ R/I × R/J, which needs a product-ring theory first.
 
+Built (the Chinese remainder items): the natural-number form (`std/integer/chinese-remainder/natural.b4m`), finitely many pairwise coprime integer moduli (`chinese-remainder/{coprime,finite}.b4m`), the direct product of two rings with its projections and `R/(I∩J) ≅ R/I × R/J` for comaximal ideals (`std/ring/product{,/comaximal,/isomorphism}.b4m`).
+
 ## Matrix convention (settled)
 
 The design is settled; the convention below gates the matrix and vector entries.
@@ -124,6 +126,8 @@ but it is UNMEASURED.
 
 After the naming sweep. The wave-0 triage restatement left macros weaker than their Lean statement; each carries a `// lost:` line. Read every `// lost:` line in `examples/grh-lean/2b4m/mathlib-*.b4m` against the Mathlib statement it cites, one agent per group of files. The ones to settle first: T1 stated as Hausdorff (`mathlib-k3`), the dropped conjunct of `aLimitOfAFilterOnAHausdorffSpaceIsUnique` (the infimum of filters, `mathlib-d7`), the double-sum exchange dropped from the reindexing macro (`mathlib-d7`), the two-piece restriction of the disjoint-union sum (`mathlib-d7`), and every macro in `mathlib-e6`, `mathlib-g1`, `mathlib-k4` and `mathlib-m4`, whose author could not check against Mathlib. Restate each in full where std can, or leave it opaque with the missing construct named. A product topology goes into `std/topology/product.b4m`. The Tychonoff theory is `std/topology/tychonoff/`, which builds the separation axioms T0 to T5 one file each (`t0.b4m`, `t1.b4m`, up to `t5.b4m`), with the theorems that relate them, and the theorem that a product of compact spaces is compact, for the rows that need it (`mathlib-h3`).
 
+Built: the separation axioms T0 to T5 (`std/topology/tychonoff/t{0..5}.b4m`, T2 being `isHausdorff` itself), ultrafilters with one theory axiom `ultrafilterLemma` (every proper filter lies in an ultrafilter; the Boolean prime ideal theorem, weaker than choice; a coding axiom as for ideals would be inconsistent for filters) and a set is compact exactly when every ultrafilter holding it has a limit in it (`std/choice/ultrafilter{,/compact}.b4m`, `std/topology/{ultrafilter,compact/ultrafilter}.b4m`). Left: compactness at an index, the bridge between the family topology and `std/topology.b4m`, and the product theorem.
+
 ## Then: an audit of every recursion system, then recursion as definition blocks
 
 The audit: every way std and the engine express recursion, listed and compared. A recursive `oper` or `pred` as a definition block with `termination:`, a `…Zero` and `…Succ` pair of axioms, the long form `definition`, a recursive definition reached through a `model`, the `induction` and `strong_induction` tactics, schemas over a predicate (`prop(Nat)`), and the sequence-building postulates (`productUpTo`, `sumUpTo`, `at`). For each: how many uses std has, what `--axioms` reports, what the kernel and the consistency check owe, where the recursion argument sits, and whether a second route proves the same thing. Its output is one recommended form per case and the list of std files still on a weaker one.
@@ -154,11 +158,15 @@ Built: a proper ideal lies in a maximal ideal, a nonzero ring has a maximal idea
 
 Remaining: the quotient by the maximal ideal the theorem produces is a field (the quotient-field file fixes its modulus as a constant); index and cardinality.
 
+Built since: the index of the quotient by an ideal (`std/ring/ideal/index.b4m`, one smallness axiom `embedClassInjective`, see PINNED 26). Still open: cardinality of an ideal.
+
 ## Then: std: direct sums, tensor products and the length of modules
 
 Wave 1, partly built. Depends on: submodules as objects, finite sums and products over a finite set. Unlocks: about 25 rows (`module/direct-sum`, `module/tensor-product`, `ring/tensor-product`, `module/length`).
 
 Files built: `std/ring/module/{direct-sum,tensor,length}.b4m`, `std/ring/tensor.b4m`. Built: the submodule correspondence (`std/ring/module/quotient/correspondence.b4m`, with the nine submodule-lattice axioms repeated for the quotient's submodules; `correspondence/lattice.b4m` carries meets and joins), the first isomorphism theorem for a linear map (`std/ring/module/linear/first-isomorphism.b4m`, the eight laws of the second module and the two linearity axioms of the map posited), the length of a quotient and `hasLength` as a relation with its uniqueness and additivity over a submodule and its quotient (`correspondence/length.b4m`, `length/has-length.b4m`). Remaining: associativity and scaling on all tensors (a three-module construction); the length of an image (the first isomorphism theorem is built; the chains and `hasLength` over a second submodule lattice for the target module are not, by the nine-axiom pattern).
+
+Built since: the length of the image of a linear map: the kernel and image lengths add to the length of the module (`std/ring/module/linear/{image-lattice,image-length}.b4m`, with seven axioms for the target module's submodule sort; no model onto the submodule lattice, nothing needs it).
 
 ## Then: std: multivariate polynomials, substitution and evaluation
 
@@ -186,6 +194,8 @@ Remaining:
 - the isomorphism at a particular modulus n, by a model of the fixed-modulus template, where a consumer needs one;
 - a cyclotomic root being primitive over a domain with a characteristic hypothesis, the monic split evaluation form, and the splitting-field and correspondence files (see finite Galois theory below).
 
+Decided (user, 2026-12-29): substitution (the target ring B is the polynomial ring itself) waits for the polynomial-matrix foundation (matrices entry), to see whether a generic recipe exists before a second copy of about 700 lines is written.
+
 ## Then: std: residue classes that carry their modulus
 
 Wave 1, partly built. Depends on: the matrix convention, `std/integer/mod-n`. Unlocks: the residue, Dirichlet-character and unit-group rows that quantify over the modulus (`ZMod`, `MulChar`, the Chinese remainder product), and Dirichlet characters at every modulus at once.
@@ -193,6 +203,8 @@ Wave 1, partly built. Depends on: the matrix convention, `std/integer/mod-n`. Un
 Files built: `std/integer/residue.b4m` with `residue/{units,chinese-remainder,modulus-two}.b4m`. One sort of residues whose elements carry their modulus: `modulus(x)` is an oper, and `add(x, y)` and `mul(x, y)` require `modulus(x) = modulus(y)`; the fixed-n template is reached from the bag as the refined sort `Residue where modulus = n`, by a model per instance. The convention is the matrix convention's: a parameterized structure is a bag sort whose elements carry the parameter, with guarded operations where parameters must agree.
 
 Remaining: the units group model (a doubly refined sort fails with an unproved obligation).
+
+Deferred to wave 2 (user, 2026-12-29): the units group model (a doubly refined sort fails with an unproved obligation).
 
 ## Then: std: unconditional sums, the extended nonnegative reals, and normed and Banach spaces
 
@@ -204,13 +216,15 @@ Built: closure of the order under limits for ℝ≥0∞ (`std/real/extended-nonn
 
 Remaining: division by zero or infinity and `0^b`, `∞^b` stay unstated because the literature writes no single total value.
 
+Built since: the limit of a pointwise multiple by a finite constant and the sum of a termwise-scaled series (`std/real/extended-nonnegative/{limit,series}/multiple.b4m`, landing with the product theorems moved into the root), the supremum of a pointwise sum of monotone sequences (`supremum/sum.b4m`), countable choice for a `SetSeq`, the finite intersection of the first n sets and limit superior and inferior of a sequence of sets. Left: the generic series arithmetic model at ℝ≥0∞ (its multiple-limit axiom must be guarded by a finite constant first, since it is false at ∞ under `0 · ∞ = 0`) and the set form of the supremum of a sum.
+
 ## Then: std: vectors that carry their length
 
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
 Files built: `std/tuple.b4m` (the container, over any sort), `std/vec.b4m` (the abstract vector space over a cartesian product) with `std/vec/dot.b4m` (the dot product and the sum of entries) and `vec/dot/linearity.b4m` (scalar multiples, sums and zero). `len(v)` is an oper, `entry(v, i) requires i < len(v)`, and `add`, `scale` and the dot product are guarded on equal lengths.
 
-Settled (user, 2026-12-28): a fixed length is a REFINED SORT of the bag, `VecN = Vec where len = N`, with `N` a `const` in a template file (`std/vec/scaling/laws/vec-n.b4m`, theory name `vec_n`); the module and field-level `Vector` models are written once over that `const N`. A concrete length is a model of the template that maps `N` to a numeral, and two lengths in one subtheory are two models of the same template, `VecM` modelling `vec_n.VecN` at `M` and `VecN` modelling `vec_n.VecN` at `N` (a model is module-level, so one block per length; the sort names follow the style guide pairs table). `len` is an oper and `isOfLength(v, N)` the test that refines; a guarded model nominates the closure dischargers (`add`, `scale`, `zero` and `neg` keep the length). The length-two instance in `std/vec/scaling/laws/length-two.b4m` becomes the first instance of the template. Built: the template with its closure theorems, module laws and module model (`Vector` is an alias of `Module`, so the field-level facts transfer through `VecNIsAModule`), and the instances at length two and length three (`length-two.b4m`, `length-three.b4m`). Remaining: the length-two and length-three models do not map `module.sub`, so vector theorems that use subtraction do not transfer at those lengths; the `entry` theorems of the template; and a refinement inside a refinement (`Vec where len = cols` inside another refined sort), which fails to discharge a guard premise (PAINPOINT 106).
+Settled (user, 2026-12-28): a fixed length is a REFINED SORT of the bag, `VecN = Vec where len = N`, with `N` a `const` in a template file (`std/vec/scaling/laws/vec-n.b4m`, theory name `vec_n`); the module and field-level `Vector` models are written once over that `const N`. A concrete length is a model of the template that maps `N` to a numeral, and two lengths in one subtheory are two models of the same template, `VecM` modelling `vec_n.VecN` at `M` and `VecN` modelling `vec_n.VecN` at `N` (a model is module-level, so one block per length; the sort names follow the style guide pairs table). `len` is an oper and `isOfLength(v, N)` the test that refines; a guarded model nominates the closure dischargers (`add`, `scale`, `zero` and `neg` keep the length). The length-two instance in `std/vec/scaling/laws/length-two.b4m` becomes the first instance of the template. Built: the template with its closure theorems, module laws and module model (`Vector` is an alias of `Module`, so the field-level facts transfer through `VecNIsAModule`), and the instances at length two and length three (`length-two.b4m`, `length-three.b4m`). Remaining: a refinement inside a refinement (`Vec where len = cols` inside another refined sort), which fails to discharge a guard premise (PAINPOINT 106).
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
@@ -225,6 +239,8 @@ Built since: the determinant of a product is the product of the determinants for
 Built since: the cofactor as a relation, the Laplace expansion along a row, the vanishing for a different row and the adjugate with `A adj(A) = det(A) I` (`std/mat/determinant/{cofactor,laplace,adjugate}.b4m`). The inverse of a square matrix as a relation, unique, with the determinant-is-a-unit criterion (`std/mat/scaling.b4m`, `std/mat/determinant/inverse.b4m`). Not built: `adj(A) A = det(A) I` (needs the cofactor of the transpose, about 1500 lines), the field case `det != 0`, the block-triangular determinant, and the characteristic polynomial (needs the matrix stack at polynomial scalars).
 
 Remaining, in order: `adj(A) A = det(A) I` (it needs the cofactor of the transpose), a matrix inverse notion (std has none), the block-triangular case, the characteristic polynomial and the conjugate. The GRH determinant reads row σ(i), column i while the Leibniz sum reads row i, column σ(i), so the bridge by the inverse permutation and a determinant statement not tied to a listing are wanted. Reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
+
+Built since: the inverse over a field (`determinant/field-inverse.b4m`), `adj(A) A = det(A) I` (`adjugate-left.b4m`, through the cofactor of the transpose and a unit column replaced by a unit row) and block multiplication (`std/mat/block/{product,multiplication}.b4m`). In flight: the block-triangular determinant, whose first layer is a minor lemma (`determinant/minor.b4m`: a last unit row makes the determinant the determinant of the leading minor; Laplace along a unit row is circular with the cofactor machinery). The characteristic polynomial is decided (user, 2026-12-29): the matrix stack is reached at polynomial scalars by a model; `/tmp` scouting found the family layer `std/set/monoid/ring.b4m` must be re-declared at the polynomial ring first (`target-evaluation.b4m` is the precedent), then eight packages P0 to P7 in dependency order (the polynomial ring model and the matrix root; product, grid, trace, scaling, commutative; algebra; block; determinant, independence, value, transpose, diagonal, cancelling; linear, swaps, equal rows; expansion and the product rule; cofactor, Laplace, adjugate, inverse). Commutativity is needed throughout, nothing needs a field.
 
 ## Then: std: the gaps the second GRH reconciliation found
 
@@ -249,6 +265,8 @@ The GRH reconciliation of wave 1 replaced 14 holes and matched only by name over
 
 The finite theory is built before the infinite layer: the Krull topology is the topology generated by the finite Galois quotients, and the cyclotomic character needs field automorphisms and the group of roots of unity.
 
+Decided (user, 2026-12-29): the simple extension K(a) is reached by re-basing `std/field/extension/degree.b4m` so its field pair is the polynomial pair of `std/field/polynomial/map.b4m` (one extension pair instead of two, one copy of the listing axioms); `tower.b4m`, `fixed-field.b4m` and the other consumers keep their models. If it cannot be done without disturbing in-flight work it moves to the start of wave 2. Built since: Artin's bound for a finite group of automorphisms that comes with a listing (`automorphism/finite-group.b4m`), the formal derivative with its sum, scalar and Leibniz rules, and that a polynomial divisible by the square of a linear factor vanishes with its derivative (`std/field/polynomial/derivative{,/repeated-root}.b4m`). In flight: the listing for a bare finite group (two approved axioms: a sequence-of-automorphisms builder and a smallness injection for automorphism functions, see PINNED 26), the derivative's power rule, the converse and the separability criterion.
+
 ## Then: std: infinite Galois theory and profinite groups
 
 Wave 2. Depends on: general topology and filters, roots of unity, finite Galois theory (`std/field/vector/extension` exists). Unlocks: about 15 rows (`galois/infinite-galois`, `profinite/*`, `galois/cyclotomic-character`).
@@ -260,10 +278,6 @@ The Krull topology, profinite groups, the cyclotomic character, and the decompos
 ## Built: the open sets of the restricted product of a family
 
 Wave 1. Built: the sort of families `FnSet` (`std/embed/fn.b4m`: a set of families, with the 8 axioms of the set theory restated once, and the model `FnSetIsASet` sending `Element` to `Fn` and `Set` to `FnSet`), and the topology of the restricted product on it (`std/topology/restricted-product/family/topology.b4m`: `isOpenFn`, the model `FnSetIsASpace` onto `std/topology.b4m`, so every topology theorem transfers). A family that is not restricted lies in no basic box, so it is an isolated point and the restricted families form an open subspace. The three adelic GRH statements (`isOpen_forall_mem`, `isEmbedding_structureMap`, `continuous_eval`) are not yet matched to these theorems.
-
-## Then: std: the degree of a polynomial is guarded in every polynomial theory
-
-Immediately after wave 1. Depends on: the guard of `degree` in `std/ring/polynomial.b4m` and `std/field/polynomial.b4m` (in review on an agent branch). The theories `std/real/polynomial.b4m`, `std/integer/polynomial.b4m`, `std/rational/polynomial.b4m`, `std/complex/polynomial.b4m` and `std/integer/polynomial/mod-n.b4m` each declare a bare `oper degree(p) => Nat`, guarded only in their axioms. Give each `requires p != ZERO`, as the ring and field theories now do, by a model where the carrier models the ring theory, and repair the uses at zero. Also: the Artin bound states its group as a listing (`isAGroupListing`); the bridge from a finite group of automorphisms to such a listing, so that the bound reads as the order of the group, is not built.
 
 ## Then: engine: a short-form oper is not checked for the guards of the opers it applies
 
@@ -317,7 +331,9 @@ Files: `std/measure.b4m` with `std/measure/{basic,measurable,lebesgue,integrable
 
 σ-algebras, measures, measurable maps, the lower Lebesgue integral of a nonnegative function, integrability, and the monotone and dominated convergence theorems.
 
-Built for it (prerequisites of `MEASURE.md` §6): the total `mul` on ℝ≥0∞ with `0 · ∞ = 0`, the supremum and the limit of a monotone sequence, limits and series sums in ℝ≥0∞ (uniqueness, existence, order, termwise sum), countable choice as its own axiom (`std/choice/countable.b4m`), and the `SetSeq` builders with the countable union and disjointification. Left of the prerequisites: the generic series arithmetic model, `limsup`/`liminf` of a sequence of sets, and the finite intersection of the first n sets. Next: the σ-algebra layer (T6 on).
+Built for it (prerequisites of `MEASURE.md` §6): the total `mul` on ℝ≥0∞ with `0 · ∞ = 0`, the supremum and the limit of a monotone sequence, limits and series sums in ℝ≥0∞ (uniqueness, existence, order, termwise sum), countable choice as its own axiom (`std/choice/countable.b4m`), and the `SetSeq` builders with the countable union and disjointification. Left of the prerequisites: the generic series arithmetic model at ℝ≥0∞ and the set form of the supremum of a sum (see the extended nonnegative reals entry).
+
+Built since: σ-algebras with their closure laws and the generated σ-algebra (`std/measure/{sigma-algebra,generated}.b4m`, the root `std/measure.b4m`), the π-system, Dynkin system and the π-λ theorem (`dynkin.b4m`, which imports the root, so the root does not forward it: consumers cite `dynkin` directly), a measure with the empty set null and countable additivity as the two theory axioms, with monotonicity, additivity for two disjoint sets, the measure of a union, binary subadditivity and null sets (`basic.b4m`), and measurable maps between σ-algebras with composition, preimages and measurability on a generating family (`map.b4m`; every space lives on the universe, because `isSigmaAlgebra` demands the whole space). In flight: n-ary additivity, countable subadditivity and continuity (`basic/`), measurable ℝ- and ℝ≥0∞-valued functions, outer measures and Carathéodory, the Borel algebra. Next: step representations (T10), the lower integral (T11), then the convergence theorems.
 
 ## Then: std: valuations
 

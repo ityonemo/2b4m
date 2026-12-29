@@ -365,3 +365,27 @@ Pairs of elements are elements (`std/set/pairing.b4m`), so the pair-level sorts 
 ## 25. Evaluation into an algebra and substitution of polynomials for variables
 
 Parked (user, 2026-12-27) until the QUEUE item "the multivariate polynomials over a target ring" says how the polynomial algebra is built. `evaluate(p, point)` in `std/ring/polynomial/multivariate/evaluation.b4m` takes points in the coefficient ring only, so a polynomial-valued point (substitution) and a point in a bigger ring (evaluation at a matrix, or at a root in an extension) have no `evaluate`. Both are the one construction: a coefficient ring A, a commutative target ring B, a ring map A → B, and a point with one B-element per variable. The GRH rows that need it are `MvPolynomial.bind₁` (with its composition law and its commutation with mapping coefficients) and `Polynomial.aeval` (about 73 files mention one of them). The work that waits on it: substitution and its composition, the evaluation of a univariate polynomial at an element of an algebra over the coefficients, and the matrix evaluation of the characteristic polynomial.
+
+## 26. A cohesive unification of the smallness axioms
+
+Several std files each posit a smallness assumption of the same shape: a sort is no bigger than the
+universe `Element`, stated as an injection `embedX : X => Element` and its injectivity, so that
+`std/peano/sized.b4m` (and `std/set/finite.b4m`) can count a predicate on `X` through a model:
+`codeIsInjective` for ideals (`std/choice/ideal.b4m`), `embedGroupInjective`
+(`std/group/sized-group.b4m`), `embedClassInjective` (`std/ring/ideal/index.b4m`), and the one for
+automorphism functions of a field. Each file declares its own, with its own prose about why the sort
+is small.
+
+Wanted: one place that states the pattern, and a uniform way to reach it, so a reader of `--axioms`
+sees one named kind of assumption instead of a family of lookalikes, and a new counting consumer
+does not add a fresh axiom by copying the last one. The design questions:
+
+- whether the assumption is one theory (a template with one `embed` and one injectivity that each
+  sort models), which a model cannot do for several sorts at once (a model is module-level), or one
+  axiom schema over a sort predicate;
+- how to keep the consistency argument visible: the injection is safe for sorts of functions on the
+  field's elements, ideals and quotient classes, and unsound for a sort as large as a powerset
+  (filters on the universe would give an injection `Set => Element`, refuted by Cantor), so the
+  unification must not make that mistake easy;
+- whether sets of `Element` (counted without any injection) and the sorts that need it should share
+  a counting layer.
