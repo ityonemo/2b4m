@@ -1,0 +1,365 @@
+// std/real/extended-nonnegative/series/multiple.b4m — a series in [0, ∞] whose terms are the
+// products of a finite constant with the terms of a series with a sum has the product of the
+// constant with that sum for its sum.
+//
+// The partial sums scale for every constant, `INFINITY` included, since the product distributes
+// over the sum at every value. The sum scales only for a finite constant: the limit of a multiple
+// of a sequence is the multiple of its limit at a finite constant (`INFINITY` times a sequence
+// of nonzero finite entries tending to zero is not zero).
+//
+// The sibling theories are imported directly: the root `std/real/extended-nonnegative.b4m` does
+// not forward the sequence or series vocabulary.
+
+theory peano <<< "std/peano.b4m"
+theory series <<< "std/function/sequence/series.b4m"
+theory sequence <<< "std/real/extended-nonnegative/sequence.b4m"
+theory limit_multiple <<< "std/real/extended-nonnegative/limit/multiple.b4m"
+theory extended_nonnegative_series <<< "std/real/extended-nonnegative/series.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+
+sort Nat = peano.Nat
+sort ExtendedNonnegativeReal = sequence.ExtendedNonnegativeReal
+sort ExtendedSequence = sequence.ExtendedSequence
+sort ExtendedSeries = extended_nonnegative_series.ExtendedSeries
+
+const ZERO_NAT = peano.ZERO
+const ZERO = extended_nonnegative.ZERO
+const INFINITY = sequence.INFINITY
+
+oper succNat = peano.succ
+oper add = extended_nonnegative.add
+oper mul = extended_nonnegative.mul
+oper at = sequence.at
+oper term = extended_nonnegative_series.term
+oper sumUpTo = extended_nonnegative_series.sumUpTo
+
+pred convergesTo = sequence.convergesTo
+pred hasSeriesSum = extended_nonnegative_series.hasSeriesSum
+
+fact mulZeroRight = extended_nonnegative.mulZeroRight
+fact mulDistributesOverAddLeft = extended_nonnegative.mulDistributesOverAddLeftAtEveryValue
+
+// What this file proves:
+
+intheory aPointwiseMultipleOfASeriesSumsToTheMultiple
+
+// THE PARTIAL SUMS OF A MULTIPLE ARE THE MULTIPLES. Induction on k, distributing the factor over
+// the appended term.
+lemma thePartialSumsOfAMultipleScale:
+  forall s, multiple: ExtendedSeries; forall constant: ExtendedNonnegativeReal;
+    (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+    (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+proof
+  @a-partial-sum-appends-the-next-term |
+    forall s: ExtendedSeries; forall k: Nat; sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+    [using model(extended_nonnegative_series.AnExtendedSeriesIsASeries) series.aPartialSumAppendsTheNextTerm]
+  @the-empty-sum-is-zero |
+    forall s: ExtendedSeries; sumUpTo(s, ZERO_NAT) = ZERO
+    [using model(extended_nonnegative_series.AnExtendedSeriesIsASeries) series.theEmptySumIsZero]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @generalize-multiple |
+        fix multiple: ExtendedSeries {
+          @generalize-constant |
+            fix constant: ExtendedNonnegativeReal {
+              @given-the-terms-are-multiples |
+                assume forall i: Nat; term(multiple, i) = mul(constant, term(s, i)) {
+                  @the-terms-are-multiples |
+                    forall i: Nat; term(multiple, i) = mul(constant, term(s, i))
+                    [by hypothesis given-the-terms-are-multiples]
+                  // base: both empty sums are ZERO, and constant · 0 = 0
+                  @base-case |
+                    sumUpTo(multiple, ZERO_NAT) = mul(constant, sumUpTo(s, ZERO_NAT))
+                    [using simplify the-empty-sum-is-zero mulZeroRight]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)) {
+                          @inductive-hypothesis |
+                            sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                            [by hypothesis given-inductive-hypothesis]
+                          @multiple-at-succ |
+                            sumUpTo(multiple, succNat(k)) =
+                              add(sumUpTo(multiple, k), term(multiple, k))
+                            [using specialize a-partial-sum-appends-the-next-term(multiple, k)]
+                          @term-at-k |
+                            term(multiple, k) = mul(constant, term(s, k))
+                            [using specialize the-terms-are-multiples(k)]
+                          @s-at-succ |
+                            sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+                            [using specialize a-partial-sum-appends-the-next-term(s, k)]
+                          @the-next-sum-by-the-hypothesis |
+                            sumUpTo(multiple, succNat(k)) =
+                              add(mul(constant, sumUpTo(s, k)), term(multiple, k))
+                            [by rewrite inductive-hypothesis multiple-at-succ]
+                          @the-next-sum-with-the-term-scaled |
+                            sumUpTo(multiple, succNat(k)) =
+                              add(mul(constant, sumUpTo(s, k)), mul(constant, term(s, k)))
+                            [by rewrite term-at-k the-next-sum-by-the-hypothesis]
+                          @the-factor-distributes |
+                            mul(constant, add(sumUpTo(s, k), term(s, k))) =
+                              add(mul(constant, sumUpTo(s, k)), mul(constant, term(s, k)))
+                            [using specialize mulDistributesOverAddLeft(constant, sumUpTo(s, k),
+                              term(s, k))]
+                          @the-factor-distributes-flipped |
+                            add(mul(constant, sumUpTo(s, k)), mul(constant, term(s, k))) =
+                              mul(constant, add(sumUpTo(s, k), term(s, k)))
+                            [by symmetry the-factor-distributes]
+                          @the-next-sum-factored |
+                            sumUpTo(multiple, succNat(k)) =
+                              mul(constant, add(sumUpTo(s, k), term(s, k)))
+                            [by rewrite the-factor-distributes-flipped
+                              the-next-sum-with-the-term-scaled]
+                          @s-at-succ-flipped |
+                            add(sumUpTo(s, k), term(s, k)) = sumUpTo(s, succNat(k))
+                            [by symmetry s-at-succ]
+                          @conclusion-the-next-sum-scales |
+                            sumUpTo(multiple, succNat(k)) = mul(constant, sumUpTo(s, succNat(k)))
+                            [by rewrite s-at-succ-flipped the-next-sum-factored]
+                        }
+                      @induction-step-at-k |
+                        sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)) ->
+                        sumUpTo(multiple, succNat(k)) = mul(constant, sumUpTo(s, succNat(k)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)) ->
+                      sumUpTo(multiple, succNat(k)) = mul(constant, sumUpTo(s, succNat(k)))
+                    [by generalize induction-step]
+                  @conclusion-the-partial-sums-scale |
+                    forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                    [using instantiation peano.induction(
+                      (fun k: Nat => sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))) base-case
+                      induction-step-for-all-k]
+                }
+              @the-terms-are-multiples-implies-the-partial-sums-scale |
+                (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+                [by discharge given-the-terms-are-multiples]
+            }
+          @discharge-constant |
+            forall constant: ExtendedNonnegativeReal;
+              (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+              (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: ExtendedSeries; forall constant: ExtendedNonnegativeReal;
+          (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+          (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall s, multiple: ExtendedSeries; forall constant: ExtendedNonnegativeReal;
+      (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+      (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+    [by generalize generalize-s]
+qed
+
+// A multiple of a series with a sum, by a finite constant, has the multiple of the sum for its sum:
+// the partial sums scale, and the limit rule for a finite constant carries the factor through.
+theorem aPointwiseMultipleOfASeriesSumsToTheMultiple:
+  forall s, multiple: ExtendedSeries; forall constant, total: ExtendedNonnegativeReal;
+    constant != INFINITY ->
+    (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+    hasSeriesSum(s, total) ->
+    hasSeriesSum(multiple, mul(constant, total))
+proof
+  @partial-sums-scale |
+    forall s, multiple: ExtendedSeries; forall constant: ExtendedNonnegativeReal;
+      (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+      (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+    [by cite thePartialSumsOfAMultipleScale]
+  @summable-to-unfolds |
+    forall s: ExtendedSeries; forall total: ExtendedNonnegativeReal;
+      hasSeriesSum(s, total) iff
+      (exists partial_sums: ExtendedSequence;
+         (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and convergesTo(partial_sums, total))
+    [by definition hasSeriesSum]
+  @limit-multiple-rule |
+    forall partial_sums, scaled_partial_sums: ExtendedSequence;
+    forall constant, limit_value: ExtendedNonnegativeReal;
+      constant != INFINITY ->
+      (forall i: Nat; at(scaled_partial_sums, i) = mul(constant, at(partial_sums, i))) ->
+      convergesTo(partial_sums, limit_value) ->
+      convergesTo(scaled_partial_sums, mul(constant, limit_value))
+    [using theory(limit_multiple) aPointwiseMultipleConvergesToTheMultipleOfTheLimit]
+  @the-partial-sums-exist |
+    forall s: ExtendedSeries; exists partial_sums: ExtendedSequence; forall k: Nat;
+      at(partial_sums, k) = sumUpTo(s, k)
+    [using model(extended_nonnegative_series.AnExtendedSeriesIsASeries) series.thePartialSumSequenceExists]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @generalize-multiple |
+        fix multiple: ExtendedSeries {
+          @generalize-constant |
+            fix constant: ExtendedNonnegativeReal {
+              @generalize-total |
+                fix total: ExtendedNonnegativeReal {
+                  @given-the-constant-is-finite |
+                    assume constant != INFINITY {
+                      @the-constant-is-finite |
+                        constant != INFINITY
+                        [by hypothesis given-the-constant-is-finite]
+                      @given-the-terms-are-multiples |
+                        assume forall i: Nat; term(multiple, i) = mul(constant, term(s, i)) {
+                          @given-s-sums |
+                            assume hasSeriesSum(s, total) {
+                              @the-terms-are-multiples |
+                                forall i: Nat; term(multiple, i) = mul(constant, term(s, i))
+                                [by hypothesis given-the-terms-are-multiples]
+                              @s-sums |
+                                hasSeriesSum(s, total)
+                                [by hypothesis given-s-sums]
+                              @multiple-sums-scale |
+                                forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                                [using specialize partial-sums-scale(s, multiple, constant)
+                                  the-terms-are-multiples]
+                              @s-unfolds |
+                                hasSeriesSum(s, total) iff
+                                (exists partial_sums: ExtendedSequence;
+                                   (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                   convergesTo(partial_sums, total))
+                                [using specialize summable-to-unfolds(s, total)]
+                              @multiple-unfolds |
+                                hasSeriesSum(multiple, mul(constant, total)) iff
+                                (exists partial_sums: ExtendedSequence;
+                                   (forall k: Nat; at(partial_sums, k) = sumUpTo(multiple, k)) and
+                                   convergesTo(partial_sums, mul(constant, total)))
+                                [using specialize summable-to-unfolds(multiple,
+                                  mul(constant, total))]
+                              @s-witness-exists |
+                                exists partial_sums: ExtendedSequence;
+                                  (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                  convergesTo(partial_sums, total)
+                                [using tautology s-sums s-unfolds]
+                              @multiple-partial-sums-exists |
+                                exists partial_sums: ExtendedSequence; forall k: Nat;
+                                  at(partial_sums, k) = sumUpTo(multiple, k)
+                                [using specialize the-partial-sums-exist(multiple)]
+                              @with-s-partial-sums-first-partials |
+                                unpack first_partials: ExtendedSequence from s-witness-exists {
+                                  @s-facts |
+                                    (forall k: Nat; at(first_partials, k) = sumUpTo(s, k)) and
+                                    convergesTo(first_partials, total)
+                                    [by hypothesis with-s-partial-sums-first-partials]
+                                  @first-entries |
+                                    forall k: Nat; at(first_partials, k) = sumUpTo(s, k)
+                                    [by and_lhs s-facts]
+                                  @first-converges |
+                                    convergesTo(first_partials, total)
+                                    [by and_rhs s-facts]
+                                  @with-multiple-partial-sums-multiple-partials |
+                                    unpack multiple_partials: ExtendedSequence from multiple-partial-sums-exists {
+                                      @multiple-partials-entries |
+                                        forall k: Nat;
+                                          at(multiple_partials, k) = sumUpTo(multiple, k)
+                                        [by hypothesis with-multiple-partial-sums-multiple-partials]
+                                      // multiple_partials is constant times first_partials, entry by entry
+                                      @generalize-k |
+                                        fix k: Nat {
+                                          @multiple-partials-at-k |
+                                            at(multiple_partials, k) = sumUpTo(multiple, k)
+                                            [using specialize multiple-partials-entries(k)]
+                                          @scale-at-k |
+                                            sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                                            [using specialize multiple-sums-scale(k)]
+                                          @first-at-k |
+                                            at(first_partials, k) = sumUpTo(s, k)
+                                            [using specialize first-entries(k)]
+                                          @first-at-k-flipped |
+                                            sumUpTo(s, k) = at(first_partials, k)
+                                            [by symmetry first-at-k]
+                                          @the-entry-is-a-multiple-of-the-partial-sum |
+                                            at(multiple_partials, k) = mul(constant, sumUpTo(s, k))
+                                            [by rewrite scale-at-k multiple-partials-at-k]
+                                          @conclusion-multiple-partials-at-k |
+                                            at(multiple_partials, k) =
+                                              mul(constant, at(first_partials, k))
+                                            [by rewrite first-at-k-flipped
+                                              the-entry-is-a-multiple-of-the-partial-sum]
+                                        }
+                                      @discharge-k |
+                                        forall k: Nat;
+                                          at(multiple_partials, k) =
+                                            mul(constant, at(first_partials, k))
+                                        [by generalize generalize-k]
+                                      @multiple-partials-converges |
+                                        convergesTo(multiple_partials, mul(constant, total))
+                                        [using specialize limit-multiple-rule(first_partials,
+                                          multiple_partials, constant, total) the-constant-is-finite
+                                          discharge-k first-converges]
+                                      @both-halves |
+                                        (forall k: Nat;
+                                           at(multiple_partials, k) = sumUpTo(multiple, k)) and
+                                        convergesTo(multiple_partials, mul(constant, total))
+                                        [by both multiple-partials-entries
+                                          multiple-partials-converges]
+                                      @a-multiple-witness |
+                                        exists partial_sums: ExtendedSequence;
+                                          (forall k: Nat;
+                                             at(partial_sums, k) = sumUpTo(multiple, k)) and
+                                          convergesTo(partial_sums, mul(constant, total))
+                                        [by witness(multiple_partials) both-halves]
+                                      @conclusion-multiple-sums-by-witness |
+                                        hasSeriesSum(multiple, mul(constant, total))
+                                        [using tautology a-multiple-witness multiple-unfolds]
+                                    }
+                                  @conclusion-multiple-sums-s |
+                                    hasSeriesSum(multiple, mul(constant, total))
+                                    [by unpacked with-multiple-partial-sums-multiple-partials]
+                                }
+                              @conclusion-multiple-sums |
+                                hasSeriesSum(multiple, mul(constant, total))
+                                [by unpacked with-s-partial-sums-first-partials]
+                            }
+                          @s-has-the-sum-implies-the-multiple-has-the-sum |
+                            hasSeriesSum(s, total) -> hasSeriesSum(multiple, mul(constant, total))
+                            [by discharge given-s-sums]
+                        }
+                      @the-terms-are-multiples-implies-the-multiple-sums |
+                        (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                        hasSeriesSum(s, total) ->
+                        hasSeriesSum(multiple, mul(constant, total))
+                        [by discharge given-the-terms-are-multiples]
+                    }
+                  @the-constant-is-finite-implies-the-multiple-sums |
+                    constant != INFINITY ->
+                    (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                    hasSeriesSum(s, total) ->
+                    hasSeriesSum(multiple, mul(constant, total))
+                    [by discharge given-the-constant-is-finite]
+                }
+              @discharge-total |
+                forall total: ExtendedNonnegativeReal;
+                  constant != INFINITY ->
+                  (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                  hasSeriesSum(s, total) ->
+                  hasSeriesSum(multiple, mul(constant, total))
+                [by generalize generalize-total]
+            }
+          @discharge-constant |
+            forall constant, total: ExtendedNonnegativeReal;
+              constant != INFINITY ->
+              (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+              hasSeriesSum(s, total) ->
+              hasSeriesSum(multiple, mul(constant, total))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: ExtendedSeries; forall constant, total: ExtendedNonnegativeReal;
+          constant != INFINITY ->
+          (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+          hasSeriesSum(s, total) ->
+          hasSeriesSum(multiple, mul(constant, total))
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall s, multiple: ExtendedSeries; forall constant, total: ExtendedNonnegativeReal;
+      constant != INFINITY ->
+      (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+      hasSeriesSum(s, total) ->
+      hasSeriesSum(multiple, mul(constant, total))
+    [by generalize generalize-s]
+qed
