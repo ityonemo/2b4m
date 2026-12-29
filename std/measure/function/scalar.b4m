@@ -1,0 +1,910 @@
+// std/measure/function/scalar.b4m — the multiple of a measurable map by a finite constant.
+//
+// `scaleMap(f, c)` takes the value `c f(x)` at each point `x`, for a constant `c` that is not
+// `INFINITY`. A multiple by zero is the zero map; a multiple by a positive real `y` has the
+// level set of `f` at the quotient of the threshold by `y`, so a multiple of a measurable map is
+// measurable.
+
+theory function <<< "std/measure/function.b4m"
+theory indicator <<< "std/measure/function/indicator.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+theory real <<< "std/real.b4m"
+
+sort Element = function.Element
+sort Real = function.Real
+sort ExtendedNonnegativeReal = function.ExtendedNonnegativeReal
+sort ExtendedMap = function.ExtendedMap
+
+const ZERO = function.ZERO
+const INFINITY = function.INFINITY
+const ZERO_EXTENDED = indicator.ZERO_EXTENDED
+
+oper valueAt = function.valueAt
+oper levelSet = function.levelSet
+oper constantMap = indicator.constantMap
+oper mul = extended_nonnegative.mul
+
+pred member = function.member
+pred exceeds = function.exceeds
+pred hasRealPart = function.hasRealPart
+pred lessThan = function.lessThan
+pred lessOrEqual = real.lessOrEqual
+pred isMeasurable = function.isMeasurable
+pred isMeasurableFunction = function.isMeasurableFunction
+
+fact extendedMapFromSpec = function.extendedMapFromSpec
+fact extendedMapExtensionality = function.extendedMapExtensionality
+fact sameMembersMeansEqual = function.sameMembersMeansEqual
+fact aValueExceedsARealExactlyWhenItsRealPartIsAboveIt = function.aValueExceedsARealExactlyWhenItsRealPartIsAboveIt
+fact everyValueIsInfiniteOrHasARealPart = function.everyValueIsInfiniteOrHasARealPart
+fact aConstantMapIsMeasurable = indicator.aConstantMapIsMeasurable
+fact lessThanIrreflexive = function.lessThanIrreflexive
+fact lessThanTrichotomy = function.lessThanTrichotomy
+fact lessThanTransitive = real.lessThanTransitive
+fact lessThanMulPositiveRight = real.lessThanMulPositiveRight
+fact aPositiveIsNonzero = real.aPositiveIsNonzero
+fact aQuotientTimesItsDivisorIsTheDividend = real.aQuotientTimesItsDivisorIsTheDividend
+fact mulIsCommutative = real.mulIsCommutative
+fact lessOrEqualSplit = real.lessOrEqualSplit
+fact twoValuesWithTheSameRealPartAreEqual = extended_nonnegative.twoValuesWithTheSameRealPartAreEqual
+fact aProductOfRealPartsHasTheProductOfTheRealParts = extended_nonnegative.aProductOfRealPartsHasTheProductOfTheRealParts
+fact anInfiniteFactorGivesAnInfiniteProduct = extended_nonnegative.anInfiniteFactorGivesAnInfiniteProduct
+fact aZeroFactorGivesAZeroProduct = extended_nonnegative.aZeroFactorGivesAZeroProduct
+fact aRealPartIsNonnegative = function.aRealPartIsNonnegative
+fact infinityIsNotZero = extended_nonnegative.infinityIsNotZero
+
+// What this file proves:
+
+intheory aMultipleOfAMeasurableMapIsMeasurable
+
+// `scaleMap(f, c)` takes the value `c f(x)` at each point `x`; the constant is finite.
+
+oper scaleMap(f: ExtendedMap, constant: ExtendedNonnegativeReal) => ExtendedMap
+  requires constant != INFINITY:
+  forall x: Element; valueAt(scaleMap(f, constant), x) = mul(constant, valueAt(f, x))
+    when constant != INFINITY.
+  existence: aScaledMapExists,
+  uniqueness: aScaledMapIsDetermined
+
+// A real is below a product exactly when its quotient by the positive factor is below the other
+// factor.
+//
+// Strategy: the quotient times the divisor is the dividend, and multiplying by a positive real
+// preserves the strict order; the equal and the greater quotients contradict the order.
+lemma aRealBelowAProductIsAQuotientBelowTheFactor:
+  forall y: Real; forall z: Real; forall threshold: Real;
+    real.nonzero(y) ->
+    lessThan(ZERO, y) ->
+    (lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z))
+proof
+  @generalize-y |
+    fix y: Real {
+      @generalize-z |
+        fix z: Real {
+          @generalize-threshold |
+            fix threshold: Real {
+              @given-y-is-nonzero |
+                assume real.nonzero(y) {
+                  @given-y-is-positive |
+                    assume lessThan(ZERO, y) {
+                      @y-is-positive |
+                        lessThan(ZERO, y)
+                        [by hypothesis given-y-is-positive]
+                      @y-is-nonzero |
+                        real.nonzero(y)
+                        [by hypothesis given-y-is-nonzero]
+                      @quotient-times-divisor |
+                        real.mul(real.div(threshold, y), y) = threshold
+                        [using specialize aQuotientTimesItsDivisorIsTheDividend(threshold, y)
+                          y-is-nonzero]
+                      @product-commutes |
+                        real.mul(y, z) = real.mul(z, y)
+                        [using specialize mulIsCommutative(y, z)]
+                      @the-quotient-is-below-equal-or-above |
+                        (lessThan(real.div(threshold, y), z) or real.div(threshold, y) = z) or
+                        lessThan(z, real.div(threshold, y))
+                        [using specialize lessThanTrichotomy(real.div(threshold, y), z)]
+                      @given-threshold-is-below-the-product |
+                        assume lessThan(threshold, real.mul(y, z)) {
+                          @threshold-is-below-the-product |
+                            lessThan(threshold, real.mul(y, z))
+                            [by hypothesis given-threshold-is-below-the-product]
+                          @threshold-is-below-the-flipped-product |
+                            lessThan(threshold, real.mul(z, y))
+                            [by rewrite product-commutes threshold-is-below-the-product]
+                          @conclusion-the-quotient-is-below-z |
+                            lessThan(real.div(threshold, y), z)
+                            case the-quotient-is-below-equal-or-above {
+                              @when-below |
+                                assume lessThan(real.div(threshold, y), z) {
+                                  @conclusion-already-below |
+                                    lessThan(real.div(threshold, y), z)
+                                    [by hypothesis when-below]
+                                }
+                              @when-equal |
+                                assume real.div(threshold, y) = z {
+                                  @quotient-is-z |
+                                    real.div(threshold, y) = z
+                                    [by hypothesis when-equal]
+                                  @z-times-y-is-threshold |
+                                    real.mul(z, y) = threshold
+                                    [by rewrite quotient-is-z quotient-times-divisor]
+                                  @threshold-is-below-itself |
+                                    lessThan(threshold, threshold)
+                                    [by rewrite z-times-y-is-threshold
+                                      threshold-is-below-the-flipped-product]
+                                  @threshold-is-not-below-itself |
+                                    not lessThan(threshold, threshold)
+                                    [using specialize lessThanIrreflexive(threshold)]
+                                  @conclusion-equal-is-impossible |
+                                    lessThan(real.div(threshold, y), z)
+                                    [by ex_falso threshold-is-below-itself
+                                      threshold-is-not-below-itself]
+                                }
+                              @when-above |
+                                assume lessThan(z, real.div(threshold, y)) {
+                                  @z-is-below-the-quotient |
+                                    lessThan(z, real.div(threshold, y))
+                                    [by hypothesis when-above]
+                                  @z-times-y-is-below-the-quotient-times-y |
+                                    lessThan(real.mul(z, y), real.mul(real.div(threshold, y), y))
+                                    [using specialize lessThanMulPositiveRight(z,
+                                      real.div(threshold, y), y) z-is-below-the-quotient
+                                      y-is-positive]
+                                  @z-times-y-is-below-threshold |
+                                    lessThan(real.mul(z, y), threshold)
+                                    [by rewrite quotient-times-divisor
+                                      z-times-y-is-below-the-quotient-times-y]
+                                  @z-times-y-is-below-itself |
+                                    lessThan(real.mul(z, y), real.mul(z, y))
+                                    [using specialize lessThanTransitive(real.mul(z, y), threshold,
+                                      real.mul(z, y)) z-times-y-is-below-threshold
+                                      threshold-is-below-the-flipped-product]
+                                  @z-times-y-is-not-below-itself |
+                                    not lessThan(real.mul(z, y), real.mul(z, y))
+                                    [using specialize lessThanIrreflexive(real.mul(z, y))]
+                                  @conclusion-above-is-impossible |
+                                    lessThan(real.div(threshold, y), z)
+                                    [by ex_falso z-times-y-is-below-itself
+                                      z-times-y-is-not-below-itself]
+                                }
+                            }
+                        }
+                      @threshold-is-below-the-product-implies-the-quotient-is-below-z |
+                        lessThan(threshold, real.mul(y, z)) -> lessThan(real.div(threshold, y), z)
+                        [by discharge given-threshold-is-below-the-product]
+                      @given-the-quotient-is-below-z |
+                        assume lessThan(real.div(threshold, y), z) {
+                          @the-quotient-is-below-z |
+                            lessThan(real.div(threshold, y), z)
+                            [by hypothesis given-the-quotient-is-below-z]
+                          @quotient-times-y-is-below-z-times-y |
+                            lessThan(real.mul(real.div(threshold, y), y), real.mul(z, y))
+                            [using specialize lessThanMulPositiveRight(real.div(threshold, y), z, y)
+                              the-quotient-is-below-z y-is-positive]
+                          @threshold-is-below-z-times-y |
+                            lessThan(threshold, real.mul(z, y))
+                            [by rewrite quotient-times-divisor quotient-times-y-is-below-z-times-y]
+                          @conclusion-threshold-is-below-the-product |
+                            lessThan(threshold, real.mul(y, z))
+                            [by rewrite product-commutes threshold-is-below-z-times-y]
+                        }
+                      @the-quotient-is-below-z-implies-threshold-is-below-the-product |
+                        lessThan(real.div(threshold, y), z) -> lessThan(threshold, real.mul(y, z))
+                        [by discharge given-the-quotient-is-below-z]
+                      @conclusion-the-order-transfers |
+                        lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z)
+                        [by make_equivalence
+                          threshold-is-below-the-product-implies-the-quotient-is-below-z
+                          the-quotient-is-below-z-implies-threshold-is-below-the-product]
+                    }
+                  @y-is-positive-implies-the-order-transfers |
+                    lessThan(ZERO, y) ->
+                    (lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z))
+                    [by discharge given-y-is-positive]
+                }
+              @y-is-nonzero-implies-the-order-transfers |
+                real.nonzero(y) ->
+                lessThan(ZERO, y) ->
+                (lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z))
+                [by discharge given-y-is-nonzero]
+            }
+          @discharge-threshold |
+            forall threshold: Real;
+              real.nonzero(y) ->
+              lessThan(ZERO, y) ->
+              (lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z))
+            [by generalize generalize-threshold]
+        }
+      @discharge-z |
+        forall z: Real; forall threshold: Real;
+          real.nonzero(y) ->
+          lessThan(ZERO, y) ->
+          (lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z))
+        [by generalize generalize-z]
+    }
+  @conclusion |
+    forall y: Real; forall z: Real; forall threshold: Real;
+      real.nonzero(y) ->
+      lessThan(ZERO, y) ->
+      (lessThan(threshold, real.mul(y, z)) iff lessThan(real.div(threshold, y), z))
+    [by generalize generalize-y]
+qed
+
+lemma aScaledMapExists:
+  forall f: ExtendedMap; forall constant: ExtendedNonnegativeReal;
+    constant != INFINITY ->
+    constant != INFINITY ->
+    exists g: ExtendedMap; forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-constant |
+        fix constant: ExtendedNonnegativeReal {
+          @given-constant-is-finite |
+            assume constant != INFINITY {
+              @given-constant-is-finite-again |
+                assume constant != INFINITY {
+                  @generalize-x |
+                    fix x: Element {
+                      @the-product-is-itself |
+                        mul(constant, valueAt(f, x)) = mul(constant, valueAt(f, x))
+                        [by reflexivity]
+                      @generalize-other-value |
+                        fix other_value: ExtendedNonnegativeReal {
+                          @given-other-value-is-the-product |
+                            assume other_value = mul(constant, valueAt(f, x)) {
+                              @other-value-is-the-product |
+                                other_value = mul(constant, valueAt(f, x))
+                                [by hypothesis given-other-value-is-the-product]
+                              @the-product-is-the-other-value-flipped |
+                                mul(constant, valueAt(f, x)) = other_value
+                                [by symmetry other-value-is-the-product]
+                            }
+                          @other-value-is-the-product-implies-the-product-is-the-other-value |
+                            other_value = mul(constant, valueAt(f, x)) ->
+                            mul(constant, valueAt(f, x)) = other_value
+                            [by discharge given-other-value-is-the-product]
+                        }
+                      @discharge-other-value |
+                        forall other_value: ExtendedNonnegativeReal;
+                          other_value = mul(constant, valueAt(f, x)) ->
+                          mul(constant, valueAt(f, x)) = other_value
+                        [by generalize generalize-other-value]
+                      @the-product-is-the-only-value |
+                        mul(constant, valueAt(f, x)) = mul(constant, valueAt(f, x)) and
+                        (forall other_value: ExtendedNonnegativeReal;
+                           other_value = mul(constant, valueAt(f, x)) ->
+                           mul(constant, valueAt(f, x)) = other_value)
+                        [by both the-product-is-itself discharge-other-value]
+                      @conclusion-a-single-value-exists |
+                        exists value: ExtendedNonnegativeReal;
+                          value = mul(constant, valueAt(f, x)) and
+                          (forall other_value: ExtendedNonnegativeReal;
+                             other_value = mul(constant, valueAt(f, x)) -> value = other_value)
+                        [by witness(mul(constant, valueAt(f, x))) the-product-is-the-only-value]
+                    }
+                  @discharge-x |
+                    forall x: Element; exists value: ExtendedNonnegativeReal;
+                      value = mul(constant, valueAt(f, x)) and
+                      (forall other_value: ExtendedNonnegativeReal;
+                         other_value = mul(constant, valueAt(f, x)) -> value = other_value)
+                    [by generalize generalize-x]
+                  @conclusion-the-map-exists |
+                    exists g: ExtendedMap; forall x: Element;
+                      valueAt(g, x) = mul(constant, valueAt(f, x))
+                    [using instantiation extendedMapFromSpec(
+                      (fun x: Element, value: ExtendedNonnegativeReal =>
+                         value = mul(constant, valueAt(f, x)))) discharge-x]
+                }
+              @constant-is-finite-implies-the-map-exists |
+                constant != INFINITY ->
+                exists g: ExtendedMap; forall x: Element;
+                  valueAt(g, x) = mul(constant, valueAt(f, x))
+                [by discharge given-constant-is-finite-again]
+            }
+          @constant-is-finite-implies-constant-is-finite-implies-the-map-exists |
+            constant != INFINITY ->
+            constant != INFINITY ->
+            exists g: ExtendedMap; forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))
+            [by discharge given-constant-is-finite]
+        }
+      @discharge-constant |
+        forall constant: ExtendedNonnegativeReal;
+          constant != INFINITY ->
+          constant != INFINITY ->
+          exists g: ExtendedMap; forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))
+        [by generalize generalize-constant]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall constant: ExtendedNonnegativeReal;
+      constant != INFINITY ->
+      constant != INFINITY ->
+      exists g: ExtendedMap; forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))
+    [by generalize generalize-f]
+qed
+
+lemma aScaledMapIsDetermined:
+  forall f: ExtendedMap; forall constant: ExtendedNonnegativeReal; forall g: ExtendedMap;
+  forall h: ExtendedMap;
+    (forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))) ->
+    (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) ->
+    g = h
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-constant |
+        fix constant: ExtendedNonnegativeReal {
+          @generalize-g |
+            fix g: ExtendedMap {
+              @generalize-h |
+                fix h: ExtendedMap {
+                  @given-g-is-the-multiple |
+                    assume forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x)) {
+                      @g-is-the-multiple |
+                        forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))
+                        [by hypothesis given-g-is-the-multiple]
+                      @given-h-is-the-multiple |
+                        assume forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x)) {
+                          @h-is-the-multiple |
+                            forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))
+                            [by hypothesis given-h-is-the-multiple]
+                          @generalize-x |
+                            fix x: Element {
+                              @g-at-x |
+                                valueAt(g, x) = mul(constant, valueAt(f, x))
+                                [using specialize g-is-the-multiple(x)]
+                              @h-at-x |
+                                valueAt(h, x) = mul(constant, valueAt(f, x))
+                                [using specialize h-is-the-multiple(x)]
+                              @conclusion-the-values-agree |
+                                valueAt(g, x) = valueAt(h, x)
+                                [by rewrite h-at-x g-at-x]
+                            }
+                          @discharge-x |
+                            forall x: Element; valueAt(g, x) = valueAt(h, x)
+                            [by generalize generalize-x]
+                          @conclusion-the-maps-agree |
+                            g = h
+                            [using specialize extendedMapExtensionality(g, h) discharge-x]
+                        }
+                      @h-is-the-multiple-implies-the-maps-agree |
+                        (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) -> g = h
+                        [by discharge given-h-is-the-multiple]
+                    }
+                  @g-is-the-multiple-implies-h-is-the-multiple-implies-the-maps-agree |
+                    (forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))) ->
+                    (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) ->
+                    g = h
+                    [by discharge given-g-is-the-multiple]
+                }
+              @discharge-h |
+                forall h: ExtendedMap;
+                  (forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))) ->
+                  (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) ->
+                  g = h
+                [by generalize generalize-h]
+            }
+          @discharge-g |
+            forall g: ExtendedMap; forall h: ExtendedMap;
+              (forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))) ->
+              (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) ->
+              g = h
+            [by generalize generalize-g]
+        }
+      @discharge-constant |
+        forall constant: ExtendedNonnegativeReal; forall g: ExtendedMap; forall h: ExtendedMap;
+          (forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))) ->
+          (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) ->
+          g = h
+        [by generalize generalize-constant]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall constant: ExtendedNonnegativeReal; forall g: ExtendedMap;
+    forall h: ExtendedMap;
+      (forall x: Element; valueAt(g, x) = mul(constant, valueAt(f, x))) ->
+      (forall x: Element; valueAt(h, x) = mul(constant, valueAt(f, x))) ->
+      g = h
+    [by generalize generalize-f]
+qed
+
+// A nonzero value with a real part has a positive real part.
+//
+// Strategy: a real part is nonnegative, and a real part of zero makes the value the zero.
+lemma aNonzeroValueHasAPositiveRealPart:
+  forall constant: ExtendedNonnegativeReal; forall y: Real;
+    hasRealPart(constant, y) -> constant != ZERO_EXTENDED -> lessThan(ZERO, y)
+proof
+  @zero-has-real-part-zero |
+    hasRealPart(ZERO_EXTENDED, ZERO)
+    [by definition ZERO_EXTENDED]
+  @generalize-constant |
+    fix constant: ExtendedNonnegativeReal {
+      @generalize-y |
+        fix y: Real {
+          @given-constant-has-real-part-y |
+            assume hasRealPart(constant, y) {
+              @constant-has-real-part-y |
+                hasRealPart(constant, y)
+                [by hypothesis given-constant-has-real-part-y]
+              @given-constant-is-nonzero |
+                assume constant != ZERO_EXTENDED {
+                  @constant-is-nonzero |
+                    constant != ZERO_EXTENDED
+                    [by hypothesis given-constant-is-nonzero]
+                  @y-is-nonnegative |
+                    lessOrEqual(ZERO, y)
+                    [using specialize aRealPartIsNonnegative(constant, y) constant-has-real-part-y]
+                  @y-is-positive-or-zero |
+                    lessThan(ZERO, y) or ZERO = y
+                    [using specialize lessOrEqualSplit(ZERO, y) y-is-nonnegative]
+                  @conclusion-y-is-positive |
+                    lessThan(ZERO, y)
+                    case y-is-positive-or-zero {
+                      @when-positive |
+                        assume lessThan(ZERO, y) {
+                          @conclusion-already-positive |
+                            lessThan(ZERO, y)
+                            [by hypothesis when-positive]
+                        }
+                      @when-zero |
+                        assume ZERO = y {
+                          @zero-is-y |
+                            ZERO = y
+                            [by hypothesis when-zero]
+                          @constant-has-real-part-zero |
+                            hasRealPart(constant, ZERO)
+                            [by rewrite zero-is-y constant-has-real-part-y]
+                          @constant-is-zero |
+                            constant = ZERO_EXTENDED
+                            [using specialize twoValuesWithTheSameRealPartAreEqual(constant,
+                              ZERO_EXTENDED, ZERO) constant-has-real-part-zero
+                              zero-has-real-part-zero]
+                          @conclusion-zero-is-impossible |
+                            lessThan(ZERO, y)
+                            [using tautology constant-is-zero constant-is-nonzero]
+                        }
+                    }
+                }
+              @constant-is-nonzero-implies-y-is-positive |
+                constant != ZERO_EXTENDED -> lessThan(ZERO, y)
+                [by discharge given-constant-is-nonzero]
+            }
+          @constant-has-real-part-y-implies-constant-is-nonzero-implies-y-is-positive |
+            hasRealPart(constant, y) -> constant != ZERO_EXTENDED -> lessThan(ZERO, y)
+            [by discharge given-constant-has-real-part-y]
+        }
+      @discharge-y |
+        forall y: Real; hasRealPart(constant, y) -> constant != ZERO_EXTENDED -> lessThan(ZERO, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall constant: ExtendedNonnegativeReal; forall y: Real;
+      hasRealPart(constant, y) -> constant != ZERO_EXTENDED -> lessThan(ZERO, y)
+    [by generalize generalize-constant]
+qed
+
+// Infinity exceeds every real.
+lemma anInfiniteValueExceedsEveryReal: forall threshold: Real; exceeds(INFINITY, threshold)
+proof
+  @generalize-threshold |
+    fix threshold: Real {
+      @exceeds-meaning |
+        exceeds(INFINITY, threshold) iff
+        (INFINITY = INFINITY or
+         (exists part: Real; hasRealPart(INFINITY, part) and lessThan(threshold, part)))
+        [using specialize definition(exceeds)(INFINITY, threshold)]
+      @infinity-is-itself |
+        INFINITY = INFINITY
+        [by reflexivity]
+      @conclusion-infinity-exceeds-threshold |
+        exceeds(INFINITY, threshold)
+        [using tautology exceeds-meaning infinity-is-itself]
+    }
+  @conclusion |
+    forall threshold: Real; exceeds(INFINITY, threshold)
+    [by generalize generalize-threshold]
+qed
+
+// A positive multiple of a value exceeds a threshold exactly when the value exceeds the quotient
+// of the threshold by the factor.
+//
+// Strategy: an infinite value gives an infinite product, exceeding every threshold, as does its
+// quotient; a finite value multiplies through its real part, and the real lemma transfers the
+// order.
+lemma aPositiveMultipleExceedsAThresholdExactlyWhenTheValueExceedsTheQuotient:
+  forall constant: ExtendedNonnegativeReal; forall value: ExtendedNonnegativeReal; forall y: Real;
+  forall threshold: Real;
+    real.nonzero(y) ->
+    hasRealPart(constant, y) ->
+    constant != ZERO_EXTENDED ->
+    (exceeds(mul(constant, value), threshold) iff exceeds(value, real.div(threshold, y)))
+proof
+  @generalize-constant |
+    fix constant: ExtendedNonnegativeReal {
+      @generalize-value |
+        fix value: ExtendedNonnegativeReal {
+          @generalize-y |
+            fix y: Real {
+              @generalize-threshold |
+                fix threshold: Real {
+                  @given-y-is-nonzero |
+                    assume real.nonzero(y) {
+                      @y-is-nonzero |
+                        real.nonzero(y)
+                        [by hypothesis given-y-is-nonzero]
+                      @given-constant-has-real-part-y |
+                        assume hasRealPart(constant, y) {
+                          @constant-has-real-part-y |
+                            hasRealPart(constant, y)
+                            [by hypothesis given-constant-has-real-part-y]
+                          @given-constant-is-nonzero |
+                            assume constant != ZERO_EXTENDED {
+                              @constant-is-nonzero |
+                                constant != ZERO_EXTENDED
+                                [by hypothesis given-constant-is-nonzero]
+                              @y-is-positive |
+                                lessThan(ZERO, y)
+                                [using specialize aNonzeroValueHasAPositiveRealPart(constant, y)
+                                  constant-has-real-part-y constant-is-nonzero]
+                              @value-is-infinite-or-has-a-real-part |
+                                value = INFINITY or (exists part: Real; hasRealPart(value, part))
+                                [using specialize everyValueIsInfiniteOrHasARealPart(value)]
+                              @conclusion-the-multiple-exceeds-iff-the-value-exceeds |
+                                exceeds(mul(constant, value), threshold) iff
+                                exceeds(value, real.div(threshold, y))
+                                case value-is-infinite-or-has-a-real-part {
+                                  @when-infinite |
+                                    assume value = INFINITY {
+                                      @value-is-infinite |
+                                        value = INFINITY
+                                        [by hypothesis when-infinite]
+                                      @infinity-is-not-zero |
+                                        INFINITY != ZERO_EXTENDED
+                                        [by cite infinityIsNotZero]
+                                      @value-is-nonzero |
+                                        value != ZERO_EXTENDED
+                                        [by rewrite value-is-infinite infinity-is-not-zero]
+                                      @one-factor-is-infinite |
+                                        constant = INFINITY or value = INFINITY
+                                        [using tautology value-is-infinite]
+                                      @the-product-is-infinite |
+                                        mul(constant, value) = INFINITY
+                                        [using specialize anInfiniteFactorGivesAnInfiniteProduct(
+                                          constant, value) constant-is-nonzero value-is-nonzero
+                                          one-factor-is-infinite]
+                                      @infinity-exceeds-threshold |
+                                        exceeds(INFINITY, threshold)
+                                        [using specialize anInfiniteValueExceedsEveryReal(
+                                          threshold)]
+                                      @infinity-exceeds-the-quotient |
+                                        exceeds(INFINITY, real.div(threshold, y))
+                                        [using specialize anInfiniteValueExceedsEveryReal(
+                                          real.div(threshold, y))]
+                                      @the-product-exceeds-threshold |
+                                        exceeds(mul(constant, value), threshold)
+                                        [by rewrite the-product-is-infinite
+                                          infinity-exceeds-threshold]
+                                      @the-value-exceeds-the-quotient |
+                                        exceeds(value, real.div(threshold, y))
+                                        [by rewrite value-is-infinite infinity-exceeds-the-quotient]
+                                      @conclusion-both-exceed |
+                                        exceeds(mul(constant, value), threshold) iff
+                                        exceeds(value, real.div(threshold, y))
+                                        [using tautology the-product-exceeds-threshold
+                                          the-value-exceeds-the-quotient]
+                                    }
+                                  @when-finite |
+                                    assume exists part: Real; hasRealPart(value, part) {
+                                      @value-has-a-real-part-exists |
+                                        exists part: Real; hasRealPart(value, part)
+                                        [by hypothesis when-finite]
+                                      @with-witness-value-real-part |
+                                        unpack value_real_part: Real from value-has-a-real-part-exists {
+                                          @value-has-real-part |
+                                            hasRealPart(value, value_real_part)
+                                            [by hypothesis with-witness-value-real-part]
+                                          @product-has-real-part |
+                                            hasRealPart(mul(constant, value),
+                                              real.mul(y, value_real_part))
+                                            [using specialize aProductOfRealPartsHasTheProductOfTheRealParts(
+                                              constant, value, y, value_real_part)
+                                              constant-has-real-part-y value-has-real-part]
+                                          @product-exceeds-iff-below-the-real-part |
+                                            exceeds(mul(constant, value), threshold) iff
+                                            lessThan(threshold, real.mul(y, value_real_part))
+                                            [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                              mul(constant, value), real.mul(y, value_real_part),
+                                              threshold) product-has-real-part]
+                                          @value-exceeds-iff-below-the-real-part |
+                                            exceeds(value, real.div(threshold, y)) iff
+                                            lessThan(real.div(threshold, y), value_real_part)
+                                            [using specialize aValueExceedsARealExactlyWhenItsRealPartIsAboveIt(
+                                              value, value_real_part, real.div(threshold, y))
+                                              value-has-real-part]
+                                          @the-order-transfers |
+                                            lessThan(threshold, real.mul(y, value_real_part)) iff
+                                            lessThan(real.div(threshold, y), value_real_part)
+                                            [using specialize aRealBelowAProductIsAQuotientBelowTheFactor(
+                                              y, value_real_part, threshold) y-is-nonzero y-is-positive]
+                                          @conclusion-the-exceeding-agrees |
+                                            exceeds(mul(constant, value), threshold) iff
+                                            exceeds(value, real.div(threshold, y))
+                                            [using tautology product-exceeds-iff-below-the-real-part
+                                              value-exceeds-iff-below-the-real-part the-order-transfers]
+                                        }
+                                      @conclusion-the-multiple-exceeds-iff-the-value-does |
+                                        exceeds(mul(constant, value), threshold) iff
+                                        exceeds(value, real.div(threshold, y))
+                                        [by unpacked with-witness-value-real-part]
+                                    }
+                                }
+                            }
+                          @constant-is-nonzero-implies-the-multiple-exceeds-iff-the-value-exceeds |
+                            constant != ZERO_EXTENDED ->
+                            (exceeds(mul(constant, value), threshold) iff
+                             exceeds(value, real.div(threshold, y)))
+                            [by discharge given-constant-is-nonzero]
+                        }
+                      @constant-has-real-part-y-implies-constant-is-nonzero-implies-the-multiple-exceeds |
+                        hasRealPart(constant, y) ->
+                        constant != ZERO_EXTENDED ->
+                        (exceeds(mul(constant, value), threshold) iff
+                         exceeds(value, real.div(threshold, y)))
+                        [by discharge given-constant-has-real-part-y]
+                    }
+                  @y-is-nonzero-implies-the-multiple-exceeds-iff-the-value-exceeds |
+                    real.nonzero(y) ->
+                    hasRealPart(constant, y) ->
+                    constant != ZERO_EXTENDED ->
+                    (exceeds(mul(constant, value), threshold) iff
+                     exceeds(value, real.div(threshold, y)))
+                    [by discharge given-y-is-nonzero]
+                }
+              @discharge-threshold |
+                forall threshold: Real;
+                  real.nonzero(y) ->
+                  hasRealPart(constant, y) ->
+                  constant != ZERO_EXTENDED ->
+                  (exceeds(mul(constant, value), threshold) iff
+                   exceeds(value, real.div(threshold, y)))
+                [by generalize generalize-threshold]
+            }
+          @discharge-y |
+            forall y: Real; forall threshold: Real;
+              real.nonzero(y) ->
+              hasRealPart(constant, y) ->
+              constant != ZERO_EXTENDED ->
+              (exceeds(mul(constant, value), threshold) iff exceeds(value, real.div(threshold, y)))
+            [by generalize generalize-y]
+        }
+      @discharge-value |
+        forall value: ExtendedNonnegativeReal; forall y: Real; forall threshold: Real;
+          real.nonzero(y) ->
+          hasRealPart(constant, y) ->
+          constant != ZERO_EXTENDED ->
+          (exceeds(mul(constant, value), threshold) iff exceeds(value, real.div(threshold, y)))
+        [by generalize generalize-value]
+    }
+  @conclusion |
+    forall constant: ExtendedNonnegativeReal; forall value: ExtendedNonnegativeReal; forall y: Real;
+    forall threshold: Real;
+      real.nonzero(y) ->
+      hasRealPart(constant, y) ->
+      constant != ZERO_EXTENDED ->
+      (exceeds(mul(constant, value), threshold) iff exceeds(value, real.div(threshold, y)))
+    [by generalize generalize-constant]
+qed
+
+// A multiple of a measurable map by a finite constant is measurable.
+//
+// Strategy: a multiple by zero is the constant zero map; a multiple by a positive real part `y`
+// has the level set of the map at the quotient of the threshold by `y`.
+theorem aMultipleOfAMeasurableMapIsMeasurable:
+  forall f: ExtendedMap; forall constant: ExtendedNonnegativeReal;
+    constant != INFINITY -> isMeasurableFunction(f) -> isMeasurableFunction(scaleMap(f, constant))
+proof
+  @generalize-f |
+    fix f: ExtendedMap {
+      @generalize-constant |
+        fix constant: ExtendedNonnegativeReal {
+          @given-constant-is-finite |
+            assume constant != INFINITY {
+              @constant-is-finite |
+                constant != INFINITY
+                [by hypothesis given-constant-is-finite]
+              @given-f-is-measurable |
+                assume isMeasurableFunction(f) {
+                  @f-is-measurable |
+                    isMeasurableFunction(f)
+                    [by hypothesis given-f-is-measurable]
+                  @f-is-measurable-means |
+                    isMeasurableFunction(f) iff
+                    (forall level: Real; isMeasurable(levelSet(f, level)))
+                    [using specialize definition(isMeasurableFunction)(f)]
+                  @every-level-set-of-f-is-measurable |
+                    forall level: Real; isMeasurable(levelSet(f, level))
+                    [using tautology f-is-measurable-means f-is-measurable]
+                  @the-multiple-has-the-values |
+                    forall x: Element;
+                      valueAt(scaleMap(f, constant), x) = mul(constant, valueAt(f, x))
+                    [using specialize definition(scaleMap)(f, constant) constant-is-finite]
+                  @the-multiple-is-measurable-means |
+                    isMeasurableFunction(scaleMap(f, constant)) iff
+                    (forall level: Real; isMeasurable(levelSet(scaleMap(f, constant), level)))
+                    [using specialize definition(isMeasurableFunction)(scaleMap(f, constant))]
+                  @constant-is-zero-or-nonzero |
+                    constant = ZERO_EXTENDED or constant != ZERO_EXTENDED
+                    [using tautology]
+                  @conclusion-the-multiple-is-measurable |
+                    isMeasurableFunction(scaleMap(f, constant))
+                    case constant-is-zero-or-nonzero {
+                      @when-zero |
+                        assume constant = ZERO_EXTENDED {
+                          @constant-is-zero |
+                            constant = ZERO_EXTENDED
+                            [by hypothesis when-zero]
+                          @generalize-x |
+                            fix x: Element {
+                              @the-multiple-at-x |
+                                valueAt(scaleMap(f, constant), x) = mul(constant, valueAt(f, x))
+                                [using specialize the-multiple-has-the-values(x)]
+                              @a-factor-is-zero |
+                                constant = ZERO_EXTENDED or valueAt(f, x) = ZERO_EXTENDED
+                                [using tautology constant-is-zero]
+                              @the-product-is-zero |
+                                mul(constant, valueAt(f, x)) = ZERO_EXTENDED
+                                [using specialize aZeroFactorGivesAZeroProduct(constant,
+                                  valueAt(f, x)) a-factor-is-zero]
+                              @the-constant-at-x |
+                                valueAt(constantMap(ZERO_EXTENDED), x) = ZERO_EXTENDED
+                                [using specialize definition(constantMap)(ZERO_EXTENDED, x)]
+                              @the-multiple-is-zero-at-x |
+                                valueAt(scaleMap(f, constant), x) = ZERO_EXTENDED
+                                [by rewrite the-multiple-at-x the-product-is-zero]
+                              @conclusion-the-values-agree |
+                                valueAt(scaleMap(f, constant), x) =
+                                  valueAt(constantMap(ZERO_EXTENDED), x)
+                                [by rewrite the-constant-at-x the-multiple-is-zero-at-x]
+                            }
+                          @discharge-x |
+                            forall x: Element;
+                              valueAt(scaleMap(f, constant), x) =
+                                valueAt(constantMap(ZERO_EXTENDED), x)
+                            [by generalize generalize-x]
+                          @the-multiple-is-the-zero-map |
+                            scaleMap(f, constant) = constantMap(ZERO_EXTENDED)
+                            [using specialize extendedMapExtensionality(scaleMap(f, constant),
+                              constantMap(ZERO_EXTENDED)) discharge-x]
+                          @the-zero-map-is-measurable |
+                            isMeasurableFunction(constantMap(ZERO_EXTENDED))
+                            [using specialize aConstantMapIsMeasurable(ZERO_EXTENDED)]
+                          @conclusion-the-multiple-by-zero-is-measurable |
+                            isMeasurableFunction(scaleMap(f, constant))
+                            [by rewrite the-multiple-is-the-zero-map the-zero-map-is-measurable]
+                        }
+                      @when-nonzero |
+                        assume constant != ZERO_EXTENDED {
+                          @constant-is-nonzero |
+                            constant != ZERO_EXTENDED
+                            [by hypothesis when-nonzero]
+                          @constant-is-infinite-or-has-a-real-part |
+                            constant = INFINITY or (exists part: Real; hasRealPart(constant, part))
+                            [using specialize everyValueIsInfiniteOrHasARealPart(constant)]
+                          @constant-has-a-real-part-exists |
+                            exists part: Real; hasRealPart(constant, part)
+                            [using tautology constant-is-infinite-or-has-a-real-part
+                              constant-is-finite]
+                          @with-witness-constant-real-part |
+                            unpack constant_real_part: Real from constant-has-a-real-part-exists {
+                              @constant-has-real-part |
+                                hasRealPart(constant, constant_real_part)
+                                [by hypothesis with-witness-constant-real-part]
+                              @real-part-is-positive |
+                                lessThan(ZERO, constant_real_part)
+                                [using specialize aNonzeroValueHasAPositiveRealPart(constant,
+                                  constant_real_part) constant-has-real-part constant-is-nonzero]
+                              @real-part-is-nonzero |
+                                real.nonzero(constant_real_part)
+                                [using specialize aPositiveIsNonzero(constant_real_part)
+                                  real-part-is-positive]
+                              @generalize-level |
+                                fix level: Real {
+                                  @generalize-point |
+                                    fix point: Element {
+                                      @the-multiple-at-point |
+                                        valueAt(scaleMap(f, constant), point) =
+                                          mul(constant, valueAt(f, point))
+                                        [using specialize the-multiple-has-the-values(point)]
+                                      @member-of-the-multiple-level-set |
+                                        member(point, levelSet(scaleMap(f, constant), level)) iff
+                                        exceeds(valueAt(scaleMap(f, constant), point), level)
+                                        [using specialize definition(levelSet)(
+                                          scaleMap(f, constant), level, point)]
+                                      @member-of-the-quotient-level-set |
+                                        member(point,
+                                          levelSet(f, real.div(level, constant_real_part))) iff
+                                        exceeds(valueAt(f, point),
+                                          real.div(level, constant_real_part))
+                                        [using specialize definition(levelSet)(f,
+                                          real.div(level, constant_real_part), point)]
+                                      @the-multiple-exceeds-iff-the-value-exceeds-the-quotient |
+                                        exceeds(mul(constant, valueAt(f, point)), level) iff
+                                        exceeds(valueAt(f, point),
+                                          real.div(level, constant_real_part))
+                                        [using specialize aPositiveMultipleExceedsAThresholdExactlyWhenTheValueExceedsTheQuotient(
+                                          constant, valueAt(f, point), constant_real_part, level)
+                                          real-part-is-nonzero constant-has-real-part
+                                          constant-is-nonzero]
+                                      @the-multiple-exceeds-at-point |
+                                        exceeds(valueAt(scaleMap(f, constant), point), level) iff
+                                        exceeds(valueAt(f, point),
+                                          real.div(level, constant_real_part))
+                                        [by rewrite the-multiple-at-point
+                                          the-multiple-exceeds-iff-the-value-exceeds-the-quotient]
+                                      @conclusion-the-memberships-agree |
+                                        member(point, levelSet(scaleMap(f, constant), level)) iff
+                                        member(point,
+                                          levelSet(f, real.div(level, constant_real_part)))
+                                        [using tautology member-of-the-multiple-level-set
+                                          member-of-the-quotient-level-set
+                                          the-multiple-exceeds-at-point]
+                                    }
+                                  @discharge-point |
+                                    forall point: Element;
+                                      member(point, levelSet(scaleMap(f, constant), level)) iff
+                                      member(point,
+                                        levelSet(f, real.div(level, constant_real_part)))
+                                    [by generalize generalize-point]
+                                  @the-level-sets-agree |
+                                    levelSet(scaleMap(f, constant), level) =
+                                      levelSet(f, real.div(level, constant_real_part))
+                                    [using specialize sameMembersMeansEqual(
+                                      levelSet(scaleMap(f, constant), level),
+                                      levelSet(f, real.div(level, constant_real_part)))
+                                      discharge-point]
+                                  @the-quotient-level-set-is-measurable |
+                                    isMeasurable(levelSet(f, real.div(level, constant_real_part)))
+                                    [using specialize every-level-set-of-f-is-measurable(
+                                      real.div(level, constant_real_part))]
+                                  @conclusion-the-multiple-level-set-is-measurable |
+                                    isMeasurable(levelSet(scaleMap(f, constant), level))
+                                    [by rewrite the-level-sets-agree
+                                      the-quotient-level-set-is-measurable]
+                                }
+                              @discharge-level |
+                                forall level: Real;
+                                  isMeasurable(levelSet(scaleMap(f, constant), level))
+                                [by generalize generalize-level]
+                              @conclusion-the-multiple-by-a-positive-real-is-measurable |
+                                isMeasurableFunction(scaleMap(f, constant))
+                                [using tautology the-multiple-is-measurable-means discharge-level]
+                            }
+                          @conclusion-the-multiple-by-a-nonzero-is-measurable |
+                            isMeasurableFunction(scaleMap(f, constant))
+                            [by unpacked with-witness-constant-real-part]
+                        }
+                    }
+                }
+              @f-is-measurable-implies-the-multiple-is-measurable |
+                isMeasurableFunction(f) -> isMeasurableFunction(scaleMap(f, constant))
+                [by discharge given-f-is-measurable]
+            }
+          @constant-is-finite-implies-f-is-measurable-implies-the-multiple-is-measurable |
+            constant != INFINITY ->
+            isMeasurableFunction(f) ->
+            isMeasurableFunction(scaleMap(f, constant))
+            [by discharge given-constant-is-finite]
+        }
+      @discharge-constant |
+        forall constant: ExtendedNonnegativeReal;
+          constant != INFINITY ->
+          isMeasurableFunction(f) ->
+          isMeasurableFunction(scaleMap(f, constant))
+        [by generalize generalize-constant]
+    }
+  @conclusion |
+    forall f: ExtendedMap; forall constant: ExtendedNonnegativeReal;
+      constant != INFINITY -> isMeasurableFunction(f) -> isMeasurableFunction(scaleMap(f, constant))
+    [by generalize generalize-f]
+qed
