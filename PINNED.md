@@ -389,3 +389,38 @@ does not add a fresh axiom by copying the last one. The design questions:
   unification must not make that mistake easy;
 - whether sets of `Element` (counted without any injection) and the sorts that need it should share
   a counting layer.
+
+## 27. The from-specification (comprehension) axioms: one concept, kept in separate theories
+
+A theory that declares a sort of finite or infinite data (sequences, series, matrices, ring maps,
+collections of sets, submodules, ideals, families) needs a way to say that an object exists with
+prescribed values, since the language has no comprehension of its own. Each theory posits one axiom
+of the same shape: given a specification `spec(...)` (a predicate assigning each index a value, or a
+predicate on members), an object of the sort exists whose entries agree with it, with extensionality
+as the companion axiom that makes the object unique. About forty of them are in std under many
+spellings: `sequenceFromSpec`, `seriesFromSpec`, `scalarSeqFromSpec`, `elementSeqFromSpec`,
+`setSeqFromSpecification`, `matFromSpec`, `ringMapFromSpec`, `functionFromSpec`, `realMapFromSpec`,
+`rowFromSpec`, `setFromPredicate`, `idealFromPredicate`, `submoduleFromPredicate`,
+`aCollectionOfSetsWithAGivenSpecificationExists`, `aFunctionOnADomainExists` and the others.
+
+**Not wanted: one shared file or one parameterized axiom.** The sorts differ (a model is
+module-level, sorts are not parameterized), each axiom is stated at its own sort, and a model of a
+theory discharges the theory's own copy; every attempt to share one declaration across sorts ran
+into the same wall as the ring-polymorphic matrix layer. Code stays per theory, each copy reading
+the same.
+
+**Wanted: a conceptual unification.**
+
+- a written catalogue (in `design/`, as built, or in the std guide) of the pattern with its exact
+  shape, the companion extensionality axiom, why each such axiom is consistent (a specification
+  assigns values to indices of a sort the object ranges over, never over a sort as large as the
+  object's own powerset), and the list of every instance with its file;
+- one naming convention: `<sort>FromSpec` for a specification on indices and `<sort>FromPredicate`
+  for a predicate on members, with the extensionality axiom `<sort>Extensionality`; the oddly
+  spelled instances (`aCollectionOf…WithAGivenSpecificationExists`, `aFunctionOnADomainExists`,
+  `setSeqFromSpecification`) renamed when their files are next touched, not in a sweep;
+- a lint, in the spirit of `agents/suffix-check.pl`, that lists every axiom whose name or shape
+  matches the pattern but is not in the catalogue, so a new theory does not add a lookalike that
+  misses a consistency review;
+- `--axioms` grouping them under one heading, so a reader sees "builders" separately from the
+  substantive axioms (the other half of the smallness item, PINNED 26).
