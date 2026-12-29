@@ -1,0 +1,157 @@
+// std/mat/polynomial/linear.b4m — THE DETERMINANT OF A MATRIX OF POLYNOMIALS IS ADDITIVE IN ONE ROW:
+// `std/mat/determinant/linear.b4m` read at the sort `PolyMat`.
+//
+// A matrix of polynomials whose row `row` is the sum of the rows `row` of two matrices, and which
+// agrees with both of them on every other row, has the sum of their determinants as its
+// determinant. The term maps of two matrices of one shape read the same column at a row, they agree
+// off the changed row when the matrices do, and a finite product splits off any member of its set.
+// The theorems are read through `PolyMatHasTheDeterminant`.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory linear <<< "std/mat/determinant/linear.b4m" // the proofs cite its theorems
+theory value <<< "std/mat/polynomial/value.b4m" // the proofs cite its model
+theory polynomial_determinant <<< "std/mat/polynomial/determinant.b4m" // the statements use its macros
+theory set <<< "std/set.b4m"
+
+sort Element = polynomial_determinant.Element
+sort Fn = polynomial_determinant.Fn
+sort Nat = polynomial_determinant.Nat
+sort PolyFamily = value.PolyFamily
+sort PolyMat = value.PolyMat
+sort Set = set.Set
+
+pred lessThan = polynomial_determinant.lessThan
+pred member = polynomial_determinant.member
+
+oper addPoly = value.addPoly
+oper apply = polynomial_determinant.apply
+oper cols = value.cols
+oper determinant = value.determinant
+oper difference = set.difference
+oper entry = value.entry
+oper mulPoly = value.mulPoly
+oper numeral = polynomial_determinant.numeral
+oper rows = value.rows
+oper segment = polynomial_determinant.segment
+oper setProduct = value.setProduct
+oper singleton = set.singleton
+oper valueAt = value.valueAt
+
+// What this file proves:
+
+intheory theDeterminantIsAdditiveInOneRow
+intheory aFiniteProductSplitsOffAMemberFromAConjunction
+intheory theRestOfTheTermMapsAgreeOffTheChangedRow
+intheory aTermMapAtARowReadsTheSameColumnOfTwoMatrices
+
+// `matrix` and `other_matrix` have the shape of one another and the same entries in every row
+// except `row`.
+
+macro agreesOffTheRow(matrix, other_matrix, row) =
+  ((rows(matrix) = rows(other_matrix) and cols(matrix) = cols(other_matrix)) and
+   (forall i: Nat; forall j: Nat;
+      (((lessThan(i, rows(matrix)) and lessThan(j, cols(matrix))) and
+        (lessThan(i, rows(other_matrix)) and lessThan(j, cols(other_matrix)))) and
+       i != row) ->
+      entry(matrix, i, j) = entry(other_matrix, i, j)))
+
+// `summed` has the rows of `first_matrix` and `second_matrix`, which agree, off the row `row`, and
+// the sum of their rows `row` at the row `row`.
+
+macro hasTheRowSum(summed, first_matrix, second_matrix, row) =
+  ((agreesOffTheRow(summed, first_matrix, row) and
+    agreesOffTheRow(second_matrix, first_matrix, row)) and
+   (lessThan(row, rows(first_matrix)) and
+    (forall j: Nat;
+       (((lessThan(row, rows(summed)) and lessThan(j, cols(summed))) and
+         (lessThan(row, rows(first_matrix)) and lessThan(j, cols(first_matrix)))) and
+        (lessThan(row, rows(second_matrix)) and lessThan(j, cols(second_matrix)))) ->
+       entry(summed, row, j) = addPoly(entry(first_matrix, row, j), entry(second_matrix, row, j)))))
+
+theorem aTermMapAtARowReadsTheSameColumnOfTwoMatrices:
+  forall matrix: PolyMat; forall other_matrix: PolyMat; forall sigma: Fn;
+  forall term_map: PolyFamily; forall other_term_map: PolyFamily; forall row: Nat;
+    (((lessThan(row, rows(matrix)) and lessThan(row, rows(other_matrix))) and
+      cols(matrix) = cols(other_matrix)) and
+     (polynomial_determinant.isTermMap(term_map, sigma, matrix) and
+      polynomial_determinant.isTermMap(other_term_map, sigma, other_matrix))) ->
+    exists column: Nat;
+      (((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+        (lessThan(row, rows(other_matrix)) and lessThan(column, cols(other_matrix)))) and
+       apply(sigma, numeral(row)) = numeral(column)) and
+      (valueAt(term_map, numeral(row)) = entry(matrix, row, column) and
+       valueAt(other_term_map, numeral(row)) = entry(other_matrix, row, column))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall other_matrix: PolyMat; forall sigma: Fn;
+    forall term_map: PolyFamily; forall other_term_map: PolyFamily; forall row: Nat;
+      (((lessThan(row, rows(matrix)) and lessThan(row, rows(other_matrix))) and
+        cols(matrix) = cols(other_matrix)) and
+       (polynomial_determinant.isTermMap(term_map, sigma, matrix) and
+        polynomial_determinant.isTermMap(other_term_map, sigma, other_matrix))) ->
+      exists column: Nat;
+        (((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+          (lessThan(row, rows(other_matrix)) and lessThan(column, cols(other_matrix)))) and
+         apply(sigma, numeral(row)) = numeral(column)) and
+        (valueAt(term_map, numeral(row)) = entry(matrix, row, column) and
+         valueAt(other_term_map, numeral(row)) = entry(other_matrix, row, column))
+    [using model(value.PolyMatHasTheDeterminant) linear.aTermMapAtARowReadsTheSameColumnOfTwoMatrices]
+qed
+
+theorem aFiniteProductSplitsOffAMemberFromAConjunction:
+  forall FactorSet: Set; forall f: PolyFamily; forall a: Element;
+    (set.isFinite(FactorSet) and member(a, FactorSet)) ->
+    (set.isFinite(difference(FactorSet, singleton(a))) and
+     setProduct(FactorSet, f) =
+       mulPoly(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a)))
+proof
+  @conclusion |
+    forall FactorSet: Set; forall f: PolyFamily; forall a: Element;
+      (set.isFinite(FactorSet) and member(a, FactorSet)) ->
+      (set.isFinite(difference(FactorSet, singleton(a))) and
+       setProduct(FactorSet, f) =
+         mulPoly(setProduct(difference(FactorSet, singleton(a)), f), valueAt(f, a)))
+    [using model(value.PolyMatHasTheDeterminant) linear.aFiniteProductSplitsOffAMemberFromAConjunction]
+qed
+
+theorem theRestOfTheTermMapsAgreeOffTheChangedRow:
+  forall matrix: PolyMat; forall other_matrix: PolyMat; forall sigma: Fn;
+  forall term_map: PolyFamily; forall other_term_map: PolyFamily; forall changed_row: Nat;
+  forall x: Element;
+    ((agreesOffTheRow(matrix, other_matrix, changed_row) and
+      (polynomial_determinant.isTermMap(term_map, sigma, matrix) and
+       polynomial_determinant.isTermMap(other_term_map, sigma, other_matrix))) and
+     member(x, difference(segment(rows(matrix)), singleton(numeral(changed_row))))) ->
+    valueAt(term_map, x) = valueAt(other_term_map, x)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall other_matrix: PolyMat; forall sigma: Fn;
+    forall term_map: PolyFamily; forall other_term_map: PolyFamily; forall changed_row: Nat;
+    forall x: Element;
+      ((agreesOffTheRow(matrix, other_matrix, changed_row) and
+        (polynomial_determinant.isTermMap(term_map, sigma, matrix) and
+         polynomial_determinant.isTermMap(other_term_map, sigma, other_matrix))) and
+       member(x, difference(segment(rows(matrix)), singleton(numeral(changed_row))))) ->
+      valueAt(term_map, x) = valueAt(other_term_map, x)
+    [using model(value.PolyMatHasTheDeterminant) linear.theRestOfTheTermMapsAgreeOffTheChangedRow]
+qed
+
+theorem theDeterminantIsAdditiveInOneRow:
+  forall matrix: PolyMat; forall first_matrix: PolyMat; forall second_matrix: PolyMat;
+  forall row: Nat;
+    (((rows(matrix) = cols(matrix) and rows(first_matrix) = cols(first_matrix)) and
+      rows(second_matrix) = cols(second_matrix)) and
+     hasTheRowSum(matrix, first_matrix, second_matrix, row)) ->
+    determinant(matrix) = addPoly(determinant(first_matrix), determinant(second_matrix))
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall first_matrix: PolyMat; forall second_matrix: PolyMat;
+    forall row: Nat;
+      (((rows(matrix) = cols(matrix) and rows(first_matrix) = cols(first_matrix)) and
+        rows(second_matrix) = cols(second_matrix)) and
+       hasTheRowSum(matrix, first_matrix, second_matrix, row)) ->
+      determinant(matrix) = addPoly(determinant(first_matrix), determinant(second_matrix))
+    [using model(value.PolyMatHasTheDeterminant) linear.theDeterminantIsAdditiveInOneRow]
+qed
