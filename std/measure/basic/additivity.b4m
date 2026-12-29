@@ -1,0 +1,571 @@
+// std/measure/basic/additivity.b4m — finite additivity of a measure for any number of sets.
+//
+// For a pairwise disjoint sequence of measurable sets, the measure of the union of the first `n`
+// entries is the partial sum of the series of the measures, `sumUpTo(measure_series, n)`. The
+// union of no entries is the empty set, whose measure is zero, and one more entry is disjoint
+// from the union of the earlier ones, so the measure of the two-set union adds its measure. The
+// union of the first `n` entries is measurable because a finite union of measurable sets is.
+
+theory peano <<< "std/peano.b4m"
+theory basic <<< "std/measure/basic.b4m"
+theory std_measure <<< "std/measure.b4m"
+theory finite_union <<< "std/set/sequence/finite-union.b4m"
+
+sort Element = basic.Element
+sort Set = basic.Set
+sort SetSeq = basic.SetSeq
+sort Nat = basic.Nat
+sort ExtendedSeries = basic.ExtendedSeries
+
+const EMPTY_SET = basic.EMPTY_SET
+const ZERO_NAT = basic.ZERO_NAT
+const ZERO_EXTENDED_NONNEGATIVE_REAL = basic.ZERO_EXTENDED_NONNEGATIVE_REAL
+
+oper succNat = basic.succNat
+oper setAt = basic.setAt
+oper unionUpTo = finite_union.unionUpTo
+oper union = basic.union
+oper intersection = basic.intersection
+oper measure = basic.measure
+oper termExtendedNonnegativeReal = basic.termExtendedNonnegativeReal
+oper sumUpToExtendedNonnegativeReal = basic.sumUpToExtendedNonnegativeReal
+oper addExtendedNonnegativeReal = basic.addExtendedNonnegativeReal
+
+pred isMeasurable = basic.isMeasurable
+pred isPairwiseDisjoint = basic.isPairwiseDisjoint
+pred member = basic.member
+pred lessThanNat = basic.lessThanNat
+
+fact extensionality = basic.extensionality
+fact induction = peano.induction
+fact intersectionMember = basic.intersectionMember
+fact emptySetMember = basic.emptySetMember
+fact theEmptySetIsMeasurable = basic.theEmptySetIsMeasurable
+fact theEmptySetHasMeasureZero = basic.theEmptySetHasMeasureZero
+fact aUnionOfTwoMeasurableSetsIsMeasurable = basic.aUnionOfTwoMeasurableSetsIsMeasurable
+fact theMeasureOfADisjointUnionIsTheSumOfTheMeasures = basic.theMeasureOfADisjointUnionIsTheSumOfTheMeasures
+fact aPartialSumAddsTheNextTerm = basic.aPartialSumAddsTheNextTerm
+fact theEmptyPartialSumIsZero = basic.theEmptyPartialSumIsZero
+fact aFiniteUnionOfMeasurableSetsIsMeasurable = std_measure.aFiniteUnionOfMeasurableSetsIsMeasurable
+fact unionUpToMember = finite_union.unionUpToMember
+fact unionUpToZero = finite_union.unionUpToZero
+fact unionUpToSucc = finite_union.unionUpToSucc
+
+// What this file proves:
+
+intheory theMeasureOfAFiniteDisjointUnionIsTheSumOfTheMeasures
+
+// An entry of a pairwise disjoint sequence is disjoint from the union of the entries before it.
+//
+// Strategy: an element of both lies in an earlier entry and in the entry, which have different
+// indices and so share no element.
+lemma anEntryIsDisjointFromTheEarlierEntries:
+  forall s: SetSeq;
+    isPairwiseDisjoint(s) -> forall n: Nat; intersection(unionUpTo(s, n), setAt(s, n)) = EMPTY_SET
+proof
+  @pairwise-disjoint-means |
+    forall t: SetSeq;
+      isPairwiseDisjoint(t) iff
+      (forall i: Nat; forall j: Nat; i != j -> intersection(setAt(t, i), setAt(t, j)) = EMPTY_SET)
+    [by definition isPairwiseDisjoint]
+  @generalize-s |
+    fix s: SetSeq {
+      @given-s-is-pairwise-disjoint |
+        assume isPairwiseDisjoint(s) {
+          @s-is-pairwise-disjoint |
+            isPairwiseDisjoint(s)
+            [by hypothesis given-s-is-pairwise-disjoint]
+          @pairwise-disjoint-at-s |
+            isPairwiseDisjoint(s) iff
+            (forall i: Nat; forall j: Nat;
+               i != j -> intersection(setAt(s, i), setAt(s, j)) = EMPTY_SET)
+            [using specialize pairwise-disjoint-means(s)]
+          @entries-are-disjoint |
+            forall i: Nat; forall j: Nat;
+              i != j -> intersection(setAt(s, i), setAt(s, j)) = EMPTY_SET
+            [using tautology pairwise-disjoint-at-s s-is-pairwise-disjoint]
+          @generalize-n |
+            fix n: Nat {
+              @generalize-a |
+                fix a: Element {
+                  @given-a-in-the-intersection |
+                    assume member(a, intersection(unionUpTo(s, n), setAt(s, n))) {
+                      @a-in-the-intersection |
+                        member(a, intersection(unionUpTo(s, n), setAt(s, n)))
+                        [by hypothesis given-a-in-the-intersection]
+                      @intersection-member-at-a |
+                        member(a, intersection(unionUpTo(s, n), setAt(s, n))) iff
+                        (member(a, unionUpTo(s, n)) and member(a, setAt(s, n)))
+                        [using specialize intersectionMember(unionUpTo(s, n), setAt(s, n), a)]
+                      @a-in-the-union-up-to-n |
+                        member(a, unionUpTo(s, n))
+                        [using tautology intersection-member-at-a a-in-the-intersection]
+                      @a-in-the-entry-n |
+                        member(a, setAt(s, n))
+                        [using tautology intersection-member-at-a a-in-the-intersection]
+                      @union-member-at-a |
+                        member(a, unionUpTo(s, n)) iff
+                        (exists some_earlier_index: Nat;
+                           lessThanNat(some_earlier_index, n) and
+                           member(a, setAt(s, some_earlier_index)))
+                        [using specialize unionUpToMember(s, n, a)]
+                      @a-in-an-earlier-entry-exists |
+                        exists some_earlier_index: Nat;
+                          lessThanNat(some_earlier_index, n) and
+                          member(a, setAt(s, some_earlier_index))
+                        [using tautology union-member-at-a a-in-the-union-up-to-n]
+                      @with-entry-earlier-index |
+                        unpack earlier_index: Nat from a-in-an-earlier-entry-exists {
+                          @the-earlier-entry |
+                            lessThanNat(earlier_index, n) and member(a, setAt(s, earlier_index))
+                            [by hypothesis with-entry-earlier-index]
+                          @earlier-index-is-below-n |
+                            lessThanNat(earlier_index, n)
+                            [by and_lhs the-earlier-entry]
+                          @a-in-the-earlier-entry |
+                            member(a, setAt(s, earlier_index))
+                            [by and_rhs the-earlier-entry]
+                          @earlier-index-differs-from-n |
+                            earlier_index != n
+                            [using arithmetic(peano) earlier-index-is-below-n]
+                          @the-two-entries-are-disjoint |
+                            intersection(setAt(s, earlier_index), setAt(s, n)) = EMPTY_SET
+                            [using specialize entries-are-disjoint(earlier_index, n)
+                              earlier-index-differs-from-n]
+                          @two-entries-intersection-member-at-a |
+                            member(a, intersection(setAt(s, earlier_index), setAt(s, n))) iff
+                            (member(a, setAt(s, earlier_index)) and member(a, setAt(s, n)))
+                            [using specialize intersectionMember(setAt(s, earlier_index),
+                              setAt(s, n), a)]
+                          @a-in-the-two-entries-intersection |
+                            member(a, intersection(setAt(s, earlier_index), setAt(s, n)))
+                            [using tautology two-entries-intersection-member-at-a
+                              a-in-the-earlier-entry a-in-the-entry-n]
+                          @conclusion-a-in-the-empty-set |
+                            member(a, EMPTY_SET)
+                            [by rewrite the-two-entries-are-disjoint
+                              a-in-the-two-entries-intersection]
+                        }
+                      @conclusion-a-is-in-the-empty-set |
+                        member(a, EMPTY_SET)
+                        [by unpacked with-entry-earlier-index]
+                    }
+                  @a-in-the-intersection-implies-a-in-the-empty-set |
+                    member(a, intersection(unionUpTo(s, n), setAt(s, n))) -> member(a, EMPTY_SET)
+                    [by discharge given-a-in-the-intersection]
+                }
+              @discharge-a |
+                forall a: Element;
+                  member(a, intersection(unionUpTo(s, n), setAt(s, n))) -> member(a, EMPTY_SET)
+                [by generalize generalize-a]
+              @generalize-empty-element |
+                fix empty_element: Element {
+                  @given-empty-element-in-the-empty-set |
+                    assume member(empty_element, EMPTY_SET) {
+                      @empty-element-in-the-empty-set |
+                        member(empty_element, EMPTY_SET)
+                        [by hypothesis given-empty-element-in-the-empty-set]
+                      @empty-element-is-not-in-the-empty-set |
+                        not member(empty_element, EMPTY_SET)
+                        [using specialize emptySetMember(empty_element)]
+                      @conclusion-empty-element-in-the-intersection |
+                        member(empty_element, intersection(unionUpTo(s, n), setAt(s, n)))
+                        [using tautology empty-element-in-the-empty-set
+                          empty-element-is-not-in-the-empty-set]
+                    }
+                  @empty-element-in-the-empty-set-implies-in-the-intersection |
+                    member(empty_element, EMPTY_SET) ->
+                    member(empty_element, intersection(unionUpTo(s, n), setAt(s, n)))
+                    [by discharge given-empty-element-in-the-empty-set]
+                }
+              @discharge-empty-element |
+                forall empty_element: Element;
+                  member(empty_element, EMPTY_SET) ->
+                  member(empty_element, intersection(unionUpTo(s, n), setAt(s, n)))
+                [by generalize generalize-empty-element]
+              @conclusion-the-intersection-is-empty |
+                intersection(unionUpTo(s, n), setAt(s, n)) = EMPTY_SET
+                [using specialize extensionality(intersection(unionUpTo(s, n), setAt(s, n)),
+                  EMPTY_SET) discharge-a discharge-empty-element]
+            }
+          @discharge-n |
+            forall n: Nat; intersection(unionUpTo(s, n), setAt(s, n)) = EMPTY_SET
+            [by generalize generalize-n]
+        }
+      @s-is-pairwise-disjoint-implies-the-entry-is-disjoint |
+        isPairwiseDisjoint(s) ->
+        forall n: Nat; intersection(unionUpTo(s, n), setAt(s, n)) = EMPTY_SET
+        [by discharge given-s-is-pairwise-disjoint]
+    }
+  @conclusion |
+    forall s: SetSeq;
+      isPairwiseDisjoint(s) -> forall n: Nat; intersection(unionUpTo(s, n), setAt(s, n)) = EMPTY_SET
+    [by generalize generalize-s]
+qed
+
+// The measure of the union of the first `n` entries of a pairwise disjoint sequence of measurable
+// sets is the sum of the first `n` measures.
+//
+// Strategy: induction on `n`, over every measurable set equal to the union; the empty union has
+// measure zero, and one more entry is disjoint from the earlier union, so two-set additivity adds
+// its measure.
+theorem theMeasureOfAFiniteDisjointUnionIsTheSumOfTheMeasures:
+  forall s: SetSeq; forall measure_series: ExtendedSeries;
+    isPairwiseDisjoint(s) ->
+    (forall i: Nat;
+       isMeasurable(setAt(s, i)) and
+       termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))) ->
+    forall n: Nat; measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+proof
+  @additivity |
+    forall A: Set; forall B: Set;
+      isMeasurable(A) ->
+      isMeasurable(B) ->
+      intersection(A, B) = EMPTY_SET ->
+      measure(union(A, B)) = addExtendedNonnegativeReal(measure(A), measure(B))
+    [by cite theMeasureOfADisjointUnionIsTheSumOfTheMeasures]
+  @generalize-s |
+    fix s: SetSeq {
+      @generalize-measure-series |
+        fix measure_series: ExtendedSeries {
+          @given-s-is-pairwise-disjoint |
+            assume isPairwiseDisjoint(s) {
+              @s-is-pairwise-disjoint |
+                isPairwiseDisjoint(s)
+                [by hypothesis given-s-is-pairwise-disjoint]
+              @given-the-entries-are-measurable-with-the-measures |
+                assume forall i: Nat;
+                    isMeasurable(setAt(s, i)) and
+                    termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i)) {
+                  @the-entries-are-measurable-with-the-measures |
+                    forall i: Nat;
+                      isMeasurable(setAt(s, i)) and
+                      termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))
+                    [by hypothesis given-the-entries-are-measurable-with-the-measures]
+                  @generalize-i |
+                    fix i: Nat {
+                      @entry-i-is-measurable-with-the-measure |
+                        isMeasurable(setAt(s, i)) and
+                        termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))
+                        [by apply_at(i) the-entries-are-measurable-with-the-measures]
+                      @conclusion-entry-i-is-measurable |
+                        isMeasurable(setAt(s, i))
+                        [by and_lhs entry-i-is-measurable-with-the-measure]
+                    }
+                  @discharge-i |
+                    forall i: Nat; isMeasurable(setAt(s, i))
+                    [by generalize generalize-i]
+                  @generalize-length |
+                    fix length: Nat {
+                      @generalize-earlier-index |
+                        fix earlier_index: Nat {
+                          @given-earlier-index-is-below-the-length |
+                            assume lessThanNat(earlier_index, length) {
+                              @conclusion-the-earlier-entry-is-measurable |
+                                isMeasurable(setAt(s, earlier_index))
+                                [using specialize discharge-i(earlier_index)]
+                            }
+                          @earlier-index-is-below-the-length-implies-the-entry-is-measurable |
+                            lessThanNat(earlier_index, length) ->
+                            isMeasurable(setAt(s, earlier_index))
+                            [by discharge given-earlier-index-is-below-the-length]
+                        }
+                      @discharge-earlier-index |
+                        forall earlier_index: Nat;
+                          lessThanNat(earlier_index, length) ->
+                          isMeasurable(setAt(s, earlier_index))
+                        [by generalize generalize-earlier-index]
+                      @conclusion-the-finite-union-is-measurable |
+                        isMeasurable(unionUpTo(s, length))
+                        [using specialize aFiniteUnionOfMeasurableSetsIsMeasurable(s, length)
+                          discharge-earlier-index]
+                    }
+                  @discharge-length |
+                    forall length: Nat; isMeasurable(unionUpTo(s, length))
+                    [by generalize generalize-length]
+                  @the-empty-set-is-measurable |
+                    isMeasurable(EMPTY_SET)
+                    [by cite theEmptySetIsMeasurable]
+                  @the-empty-set-has-measure-zero |
+                    measure(EMPTY_SET) = ZERO_EXTENDED_NONNEGATIVE_REAL
+                    [by cite theEmptySetHasMeasureZero]
+                  @base-case-proof |
+                    fix EmptyUnionSet: Set {
+                      @given-EmptyUnionSet-is-measurable |
+                        assume isMeasurable(EmptyUnionSet) {
+                          @EmptyUnionSet-is-measurable |
+                            isMeasurable(EmptyUnionSet)
+                            [by hypothesis given-EmptyUnionSet-is-measurable]
+                          @given-EmptyUnionSet-is-the-empty-union |
+                            assume EmptyUnionSet = unionUpTo(s, ZERO_NAT) {
+                              @EmptyUnionSet-is-the-empty-union |
+                                EmptyUnionSet = unionUpTo(s, ZERO_NAT)
+                                [by hypothesis given-EmptyUnionSet-is-the-empty-union]
+                              @the-empty-union |
+                                unionUpTo(s, ZERO_NAT) = EMPTY_SET
+                                [using specialize unionUpToZero(s)]
+                              @EmptyUnionSet-is-the-empty-set |
+                                EmptyUnionSet = EMPTY_SET
+                                [by rewrite the-empty-union EmptyUnionSet-is-the-empty-union]
+                              @EmptyUnionSet-has-measure-zero |
+                                measure(EmptyUnionSet) = ZERO_EXTENDED_NONNEGATIVE_REAL
+                                [by rewrite EmptyUnionSet-is-the-empty-set
+                                  the-empty-set-has-measure-zero]
+                              @the-empty-sum-is-zero |
+                                sumUpToExtendedNonnegativeReal(measure_series, ZERO_NAT) =
+                                  ZERO_EXTENDED_NONNEGATIVE_REAL
+                                [using specialize theEmptyPartialSumIsZero(measure_series)]
+                              @conclusion-EmptyUnionSet-has-the-empty-sum-as-measure |
+                                measure(EmptyUnionSet) =
+                                  sumUpToExtendedNonnegativeReal(measure_series, ZERO_NAT)
+                                [by rewrite the-empty-sum-is-zero EmptyUnionSet-has-measure-zero]
+                            }
+                          @EmptyUnionSet-is-the-empty-union-implies-the-measure-is-the-empty-sum |
+                            EmptyUnionSet = unionUpTo(s, ZERO_NAT) ->
+                            measure(EmptyUnionSet) =
+                              sumUpToExtendedNonnegativeReal(measure_series, ZERO_NAT)
+                            [by discharge given-EmptyUnionSet-is-the-empty-union]
+                        }
+                      @EmptyUnionSet-is-measurable-implies-the-measure-is-the-empty-sum |
+                        isMeasurable(EmptyUnionSet) ->
+                        EmptyUnionSet = unionUpTo(s, ZERO_NAT) ->
+                        measure(EmptyUnionSet) =
+                          sumUpToExtendedNonnegativeReal(measure_series, ZERO_NAT)
+                        [by discharge given-EmptyUnionSet-is-measurable]
+                    }
+                  @base-case |
+                    forall EmptyUnionSet: Set;
+                      isMeasurable(EmptyUnionSet) ->
+                      EmptyUnionSet = unionUpTo(s, ZERO_NAT) ->
+                      measure(EmptyUnionSet) =
+                        sumUpToExtendedNonnegativeReal(measure_series, ZERO_NAT)
+                    [by generalize base-case-proof]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume forall B: Set;
+                            isMeasurable(B) ->
+                            B = unionUpTo(s, k) ->
+                            measure(B) = sumUpToExtendedNonnegativeReal(measure_series, k) {
+                          @inductive-hypothesis |
+                            forall B: Set;
+                              isMeasurable(B) ->
+                              B = unionUpTo(s, k) ->
+                              measure(B) = sumUpToExtendedNonnegativeReal(measure_series, k)
+                            [by hypothesis given-inductive-hypothesis]
+                          @the-earlier-union-is-measurable |
+                            isMeasurable(unionUpTo(s, k))
+                            [using specialize discharge-length(k)]
+                          @entry-k-is-measurable |
+                            isMeasurable(setAt(s, k))
+                            [using specialize discharge-i(k)]
+                          @the-earlier-union-is-the-earlier-union |
+                            unionUpTo(s, k) = unionUpTo(s, k)
+                            [by reflexivity]
+                          @the-earlier-union-has-the-partial-sum-as-measure-at-the-union |
+                            isMeasurable(unionUpTo(s, k)) ->
+                            unionUpTo(s, k) = unionUpTo(s, k) ->
+                            measure(unionUpTo(s, k)) =
+                              sumUpToExtendedNonnegativeReal(measure_series, k)
+                            [by apply_at(unionUpTo(s, k)) inductive-hypothesis]
+                          @the-earlier-union-has-the-partial-sum-as-measure |
+                            measure(unionUpTo(s, k)) =
+                              sumUpToExtendedNonnegativeReal(measure_series, k)
+                            [using tautology
+                              the-earlier-union-has-the-partial-sum-as-measure-at-the-union
+                              the-earlier-union-is-measurable
+                              the-earlier-union-is-the-earlier-union]
+                          @entry-k-is-measurable-with-the-measure |
+                            isMeasurable(setAt(s, k)) and
+                            termExtendedNonnegativeReal(measure_series, k) = measure(setAt(s, k))
+                            [by apply_at(k) the-entries-are-measurable-with-the-measures]
+                          @the-term-is-the-entry-measure |
+                            termExtendedNonnegativeReal(measure_series, k) = measure(setAt(s, k))
+                            [by and_rhs entry-k-is-measurable-with-the-measure]
+                          @the-entry-is-disjoint-from-the-earlier-union |
+                            intersection(unionUpTo(s, k), setAt(s, k)) = EMPTY_SET
+                            [using specialize anEntryIsDisjointFromTheEarlierEntries(s, k)
+                              s-is-pairwise-disjoint]
+                          @the-longer-union |
+                            unionUpTo(s, succNat(k)) = union(unionUpTo(s, k), setAt(s, k))
+                            [using specialize unionUpToSucc(s, k)]
+                          @the-two-set-union-is-measurable |
+                            isMeasurable(union(unionUpTo(s, k), setAt(s, k)))
+                            [using specialize aUnionOfTwoMeasurableSetsIsMeasurable(unionUpTo(s, k),
+                              setAt(s, k)) the-earlier-union-is-measurable entry-k-is-measurable]
+                          @additivity-at-the-earlier-union-and-entry-k |
+                            isMeasurable(unionUpTo(s, k)) ->
+                            isMeasurable(setAt(s, k)) ->
+                            intersection(unionUpTo(s, k), setAt(s, k)) = EMPTY_SET ->
+                            measure(union(unionUpTo(s, k), setAt(s, k))) =
+                              addExtendedNonnegativeReal(measure(unionUpTo(s, k)),
+                                measure(setAt(s, k)))
+                            [by apply_at(unionUpTo(s, k), setAt(s, k)) additivity]
+                          @the-two-set-union-has-the-added-measure |
+                            measure(union(unionUpTo(s, k), setAt(s, k))) =
+                              addExtendedNonnegativeReal(measure(unionUpTo(s, k)),
+                                measure(setAt(s, k)))
+                            [using tautology additivity-at-the-earlier-union-and-entry-k
+                              the-earlier-union-is-measurable entry-k-is-measurable
+                              the-entry-is-disjoint-from-the-earlier-union]
+                          @the-next-partial-sum |
+                            sumUpToExtendedNonnegativeReal(measure_series, succNat(k)) =
+                              addExtendedNonnegativeReal(
+                                sumUpToExtendedNonnegativeReal(measure_series, k),
+                                termExtendedNonnegativeReal(measure_series, k))
+                            [using specialize aPartialSumAddsTheNextTerm(measure_series, k)]
+                          @generalize-B |
+                            fix B: Set {
+                              @given-B-is-measurable |
+                                assume isMeasurable(B) {
+                                  @B-is-measurable |
+                                    isMeasurable(B)
+                                    [by hypothesis given-B-is-measurable]
+                                  @given-B-is-the-longer-union |
+                                    assume B = unionUpTo(s, succNat(k)) {
+                                      @B-is-the-longer-union |
+                                        B = unionUpTo(s, succNat(k))
+                                        [by hypothesis given-B-is-the-longer-union]
+                                      @B-is-the-two-set-union |
+                                        B = union(unionUpTo(s, k), setAt(s, k))
+                                        [by rewrite the-longer-union B-is-the-longer-union]
+                                      @B-has-the-added-measure |
+                                        measure(B) =
+                                          addExtendedNonnegativeReal(measure(unionUpTo(s, k)),
+                                            measure(setAt(s, k)))
+                                        [by rewrite B-is-the-two-set-union
+                                          the-two-set-union-has-the-added-measure]
+                                      @B-has-the-partial-sum-and-entry-measure |
+                                        measure(B) =
+                                          addExtendedNonnegativeReal(
+                                            sumUpToExtendedNonnegativeReal(measure_series, k),
+                                            measure(setAt(s, k)))
+                                        [by rewrite the-earlier-union-has-the-partial-sum-as-measure
+                                          B-has-the-added-measure]
+                                      @B-has-the-partial-sum-and-term |
+                                        measure(B) =
+                                          addExtendedNonnegativeReal(
+                                            sumUpToExtendedNonnegativeReal(measure_series, k),
+                                            termExtendedNonnegativeReal(measure_series, k))
+                                        [by rewrite the-term-is-the-entry-measure
+                                          B-has-the-partial-sum-and-entry-measure]
+                                      @conclusion-B-has-the-next-partial-sum-as-measure |
+                                        measure(B) =
+                                          sumUpToExtendedNonnegativeReal(measure_series, succNat(k))
+                                        [by rewrite the-next-partial-sum
+                                          B-has-the-partial-sum-and-term]
+                                    }
+                                  @B-is-the-longer-union-implies-the-measure-is-the-next-sum |
+                                    B = unionUpTo(s, succNat(k)) ->
+                                    measure(B) =
+                                      sumUpToExtendedNonnegativeReal(measure_series, succNat(k))
+                                    [by discharge given-B-is-the-longer-union]
+                                }
+                              @B-is-measurable-implies-the-measure-is-the-next-sum |
+                                isMeasurable(B) ->
+                                B = unionUpTo(s, succNat(k)) ->
+                                measure(B) =
+                                  sumUpToExtendedNonnegativeReal(measure_series, succNat(k))
+                                [by discharge given-B-is-measurable]
+                            }
+                          @discharge-B |
+                            forall B: Set;
+                              isMeasurable(B) ->
+                              B = unionUpTo(s, succNat(k)) ->
+                              measure(B) =
+                                sumUpToExtendedNonnegativeReal(measure_series, succNat(k))
+                            [by generalize generalize-B]
+                        }
+                      @induction-step-at-k |
+                        (forall B: Set;
+                           isMeasurable(B) ->
+                           B = unionUpTo(s, k) ->
+                           measure(B) = sumUpToExtendedNonnegativeReal(measure_series, k)) ->
+                        (forall B: Set;
+                           isMeasurable(B) ->
+                           B = unionUpTo(s, succNat(k)) ->
+                           measure(B) = sumUpToExtendedNonnegativeReal(measure_series, succNat(k)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      (forall B: Set;
+                         isMeasurable(B) ->
+                         B = unionUpTo(s, k) ->
+                         measure(B) = sumUpToExtendedNonnegativeReal(measure_series, k)) ->
+                      (forall B: Set;
+                         isMeasurable(B) ->
+                         B = unionUpTo(s, succNat(k)) ->
+                         measure(B) = sumUpToExtendedNonnegativeReal(measure_series, succNat(k)))
+                    [by generalize induction-step]
+                  @the-measure-of-every-union-is-the-partial-sum |
+                    forall n: Nat; forall B: Set;
+                      isMeasurable(B) ->
+                      B = unionUpTo(s, n) ->
+                      measure(B) = sumUpToExtendedNonnegativeReal(measure_series, n)
+                    [using instantiation induction(
+                      (fun k: Nat => forall B: Set;
+                         isMeasurable(B) ->
+                         B = unionUpTo(s, k) ->
+                         measure(B) = sumUpToExtendedNonnegativeReal(measure_series, k))) base-case
+                      induction-step-for-all-k]
+                  @generalize-n |
+                    fix n: Nat {
+                      @the-union-is-measurable |
+                        isMeasurable(unionUpTo(s, n))
+                        [using specialize discharge-length(n)]
+                      @the-union-is-the-union |
+                        unionUpTo(s, n) = unionUpTo(s, n)
+                        [by reflexivity]
+                      @the-measure-of-the-union-at-the-union |
+                        isMeasurable(unionUpTo(s, n)) ->
+                        unionUpTo(s, n) = unionUpTo(s, n) ->
+                        measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+                        [by apply_at(n, unionUpTo(s, n))
+                          the-measure-of-every-union-is-the-partial-sum]
+                      @conclusion-the-union-has-the-partial-sum-as-measure |
+                        measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+                        [using tautology the-measure-of-the-union-at-the-union
+                          the-union-is-measurable the-union-is-the-union]
+                    }
+                  @discharge-n |
+                    forall n: Nat;
+                      measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+                    [by generalize generalize-n]
+                }
+              @the-entries-have-the-measures-implies-the-sums |
+                (forall i: Nat;
+                   isMeasurable(setAt(s, i)) and
+                   termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))) ->
+                forall n: Nat;
+                  measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+                [by discharge given-the-entries-are-measurable-with-the-measures]
+            }
+          @s-is-pairwise-disjoint-implies-the-sums |
+            isPairwiseDisjoint(s) ->
+            (forall i: Nat;
+               isMeasurable(setAt(s, i)) and
+               termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))) ->
+            forall n: Nat;
+              measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+            [by discharge given-s-is-pairwise-disjoint]
+        }
+      @discharge-measure-series |
+        forall measure_series: ExtendedSeries;
+          isPairwiseDisjoint(s) ->
+          (forall i: Nat;
+             isMeasurable(setAt(s, i)) and
+             termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))) ->
+          forall n: Nat;
+            measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+        [by generalize generalize-measure-series]
+    }
+  @conclusion |
+    forall s: SetSeq; forall measure_series: ExtendedSeries;
+      isPairwiseDisjoint(s) ->
+      (forall i: Nat;
+         isMeasurable(setAt(s, i)) and
+         termExtendedNonnegativeReal(measure_series, i) = measure(setAt(s, i))) ->
+      forall n: Nat; measure(unionUpTo(s, n)) = sumUpToExtendedNonnegativeReal(measure_series, n)
+    [by generalize generalize-s]
+qed
