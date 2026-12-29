@@ -1,0 +1,807 @@
+// std/real/extended-nonnegative/series.b4m — series of extended nonnegative reals: the sum of a
+// series is the limit of its partial sums in [0, ∞].
+//
+// `ExtendedSeries` is its own sort of term sequences, and `sumUpTo(s, k)` is the sum of its first
+// `k` terms: the fold of `std/function/sequence.b4m` at `add` and `ZERO`, so the empty sum is
+// `ZERO` and each partial sum adds the next term. `hasSeriesSum(s, value)` says the partial sums
+// converge to `value` in the sense of `std/real/extended-nonnegative/sequence.b4m`. The sum is a
+// relation: no operation names it, because it is a limit that may be `INFINITY`.
+//
+// A series has at most one sum, because a convergent sequence has one limit. Every series has a
+// sum, because its partial sums are nondecreasing and a nondecreasing sequence converges in
+// [0, ∞].
+
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory function_sequence <<< "std/function/sequence.b4m"
+theory series <<< "std/function/sequence/series.b4m"
+theory sequence <<< "std/real/extended-nonnegative/sequence.b4m"
+theory limit <<< "std/real/extended-nonnegative/limit.b4m"
+theory real <<< "std/real.b4m"
+theory extended_nonnegative <<< "std/real/extended-nonnegative.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+sort ExtendedNonnegativeReal = extended_nonnegative.ExtendedNonnegativeReal
+sort ExtendedSequence = sequence.ExtendedSequence
+
+const ZERO = extended_nonnegative.ZERO
+const ZERO_NAT = peano.ZERO
+const ZERO_REAL = real.ZERO
+const INFINITY = extended_nonnegative.INFINITY
+
+oper add = extended_nonnegative.add
+oper succNat = peano.succ
+oper at = sequence.at
+oper subReal = real.sub
+oper absReal = real.abs
+
+pred convergesTo = sequence.convergesTo
+pred lessOrEqual = extended_nonnegative.lessOrEqual
+pred lessThanReal = real.lessThan
+pred hasRealPart = sequence.hasRealPart
+pred tendsToReal = sequence.tendsToReal
+
+macro lessOrEqualNat(m, n) = peano.lessOrEqual(m, n)
+
+fact subZeroRightReal = real.subZeroRight
+fact absOfZeroIsZeroReal = real.absOfZeroIsZero
+
+pred lessThanNat = peano.lessThan
+
+// -- the series sort and its partial sums -----------------------------------------------------
+
+sort ExtendedSeries
+
+oper term(s: ExtendedSeries, i: Nat) => ExtendedNonnegativeReal
+
+axiom seriesExtensionality:
+  forall s, t: ExtendedSeries; (forall i: Nat; term(s, i) = term(t, i)) -> s = t
+
+axiom seriesFromSpec(spec(Nat, ExtendedNonnegativeReal)):
+  (forall i: Nat; exists entry_value: ExtendedNonnegativeReal;
+     spec(i, entry_value) and
+     (forall other_value: ExtendedNonnegativeReal;
+        spec(i, other_value) -> entry_value = other_value)) ->
+  (exists s: ExtendedSeries; forall i: Nat; spec(i, term(s, i)))
+
+// The partial sum of the first k terms: the empty sum is ZERO, and a nonempty one adds the term
+// before the end to the sum of those before it.
+
+oper sumUpTo(s: ExtendedSeries, k: Nat) => ExtendedNonnegativeReal:
+  sumUpTo(s, ZERO_NAT) = ZERO;
+  sumUpTo(s, k) = add(sumUpTo(s, peano.prev(k)), term(s, peano.prev(k))) when k != ZERO_NAT.
+  termination(peano): _, {sumUpToIsGrounded, sumUpToGrounded}
+
+// -- the sum of a series ----------------------------------------------------------------------
+
+pred hasSeriesSum(s: ExtendedSeries, value: ExtendedNonnegativeReal) iff
+  exists partial_sums: ExtendedSequence;
+    (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and convergesTo(partial_sums, value)
+
+// What this file proves:
+
+intheory aSeriesHasAtMostOneSum
+intheory thePartialSumsAreNondecreasing
+intheory everySeriesHasASum
+intheory theSeriesOfZerosSumsToZero
+intheory thePartialSumsOfFiniteTermsAreFinite
+
+// The abstract fold at `combine = add`, `IDENTITY = ZERO`.
+model AnExtendedSumIsAFold {
+  peano.Nat: Nat
+  peano.ZERO: peano.ZERO
+  peano.succ: peano.succ
+  element.Element: ExtendedNonnegativeReal
+  function_sequence.Seq: ExtendedSeries
+  function_sequence.at: term
+  function_sequence.IDENTITY: ZERO
+  function_sequence.combine: add
+  function_sequence.foldUpTo: sumUpTo
+  function_sequence.foldZero <- theEmptySumIsZero
+  function_sequence.foldSucc <- aPartialSumAppendsTheNextTerm
+}
+
+// An extended series is a series over the extended nonnegative reals.
+model AnExtendedSeriesIsASeries {
+  element.Element: ExtendedNonnegativeReal
+  peano.Nat: Nat
+  series.ZERO: ZERO
+  series.add: add
+  series.Seq: ExtendedSequence
+  series.at: at
+  series.Series: ExtendedSeries
+  series.term: term
+  series.sumUpTo: sumUpTo
+  series.convergesTo: convergesTo
+  series.sumsTo: hasSeriesSum
+  series.sequenceExtensionality <- sequence.sequenceExtensionality
+  series.sequenceFromSpec <- sequence.sequenceFromSpec
+  series.seriesExtensionality <- seriesExtensionality
+  series.seriesFromSpec <- seriesFromSpec
+  series.limitsAreUnique <- limit.aConvergentSequenceHasOneLimit
+  series.theEmptySumIsZero <- theEmptySumIsZero
+  series.aPartialSumAppendsTheNextTerm <- aPartialSumAppendsTheNextTerm
+  series.theMeaningOfSummableTo <- definition(hasSeriesSum)
+}
+
+// The recursion on a nonzero index is grounded: stepping down by one reaches zero.
+lemma sumUpToIsGrounded:
+  forall s: ExtendedSeries; forall k: Nat; k != ZERO_NAT -> sumUpToGrounded(k)
+proof
+  @grounding-steps-down-by-one |
+    forall k: Nat;
+      sumUpToGrounded(k) iff (sumUpToGrounded(peano.prev(k)) or peano.prev(k) = ZERO_NAT)
+    [by definition sumUpToGrounded]
+  @every-nonzero-k-is-grounded |
+    forall k: Nat; k != ZERO_NAT -> sumUpToGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => sumUpToGrounded(k)))
+      grounding-steps-down-by-one]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @conclusion-every-nonzero-k-is-grounded |
+        forall k: Nat; k != ZERO_NAT -> sumUpToGrounded(k)
+        [using tautology every-nonzero-k-is-grounded]
+    }
+  @conclusion |
+    forall s: ExtendedSeries; forall k: Nat; k != ZERO_NAT -> sumUpToGrounded(k)
+    [by generalize generalize-s]
+qed
+
+// The empty sum is zero.
+lemma theEmptySumIsZero: forall s: ExtendedSeries; sumUpTo(s, ZERO_NAT) = ZERO
+proof
+  @conclusion |
+    forall s: ExtendedSeries; sumUpTo(s, ZERO_NAT) = ZERO
+    [by definition(0) sumUpTo]
+qed
+
+// A partial sum appends the next term, where prev(succ(k)) = k.
+lemma aPartialSumAppendsTheNextTerm:
+  forall s: ExtendedSeries; forall k: Nat; sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+proof
+  @a-nonzero-sum-peels-its-last-term |
+    forall s: ExtendedSeries; forall k: Nat;
+      k != ZERO_NAT -> sumUpTo(s, k) = add(sumUpTo(s, peano.prev(k)), term(s, peano.prev(k)))
+    [by definition(1) sumUpTo]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @generalize-k |
+        fix k: Nat {
+          @succ-k-is-nonzero |
+            succNat(k) != ZERO_NAT
+            [using specialize peano.succNotZero(k)]
+          @the-sum-at-succ-k-peels-prev-of-succ-k |
+            sumUpTo(s, succNat(k)) =
+              add(sumUpTo(s, peano.prev(succNat(k))), term(s, peano.prev(succNat(k))))
+            [using specialize a-nonzero-sum-peels-its-last-term(s, succNat(k)) succ-k-is-nonzero]
+          @prev-of-succ-k |
+            peano.prev(succNat(k)) = k
+            [using specialize peano.prevOfSuccIsIdentity(k)]
+          @conclusion-the-sum-at-succ-k |
+            sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+            [by rewrite prev-of-succ-k the-sum-at-succ-k-peels-prev-of-succ-k]
+        }
+      @discharge-k |
+        forall k: Nat; sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: ExtendedSeries; forall k: Nat; sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+    [by generalize generalize-s]
+qed
+
+// A series has at most one sum, transferred from the series over any carrier with unique limits.
+theorem aSeriesHasAtMostOneSum:
+  forall s: ExtendedSeries; forall total1, total2: ExtendedNonnegativeReal;
+    hasSeriesSum(s, total1) -> hasSeriesSum(s, total2) -> total1 = total2
+proof
+  @conclusion |
+    forall s: ExtendedSeries; forall total1, total2: ExtendedNonnegativeReal;
+      hasSeriesSum(s, total1) -> hasSeriesSum(s, total2) -> total1 = total2
+    [using model(AnExtendedSeriesIsASeries) series.aSummableSeriesHasOneTotal]
+qed
+
+// Each partial sum is at most the next: adding a term does not decrease a sum.
+lemma aPartialSumIsAtMostTheNextPartialSum:
+  forall s: ExtendedSeries; forall k: Nat; lessOrEqual(sumUpTo(s, k), sumUpTo(s, succNat(k)))
+proof
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @generalize-k |
+        fix k: Nat {
+          @next-partial-sum-appends-the-term |
+            sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+            [using specialize aPartialSumAppendsTheNextTerm(s, k)]
+          @zero-is-at-most-the-term |
+            lessOrEqual(ZERO, term(s, k))
+            [using specialize extended_nonnegative.zeroIsAtMostEveryValue(term(s, k))]
+          @adding-the-partial-sum-keeps-the-order |
+            lessOrEqual(add(ZERO, sumUpTo(s, k)), add(term(s, k), sumUpTo(s, k)))
+            [using specialize extended_nonnegative.addIsMonotone(ZERO, term(s, k), sumUpTo(s, k))
+              zero-is-at-most-the-term]
+          @zero-added-on-the-left |
+            add(ZERO, sumUpTo(s, k)) = sumUpTo(s, k)
+            [using specialize extended_nonnegative.addZeroLeft(sumUpTo(s, k))]
+          @adding-in-either-order |
+            add(term(s, k), sumUpTo(s, k)) = add(sumUpTo(s, k), term(s, k))
+            [using specialize extended_nonnegative.addIsCommutative(term(s, k), sumUpTo(s, k))]
+          @partial-sum-is-at-most-the-sum-with-the-term-first |
+            lessOrEqual(sumUpTo(s, k), add(term(s, k), sumUpTo(s, k)))
+            [by rewrite zero-added-on-the-left adding-the-partial-sum-keeps-the-order]
+          @partial-sum-is-at-most-the-sum-with-the-term-last |
+            lessOrEqual(sumUpTo(s, k), add(sumUpTo(s, k), term(s, k)))
+            [by rewrite adding-in-either-order partial-sum-is-at-most-the-sum-with-the-term-first]
+          @conclusion-the-partial-sum-is-at-most-the-next |
+            lessOrEqual(sumUpTo(s, k), sumUpTo(s, succNat(k)))
+            [by rewrite next-partial-sum-appends-the-term
+              partial-sum-is-at-most-the-sum-with-the-term-last]
+        }
+      @discharge-k |
+        forall k: Nat; lessOrEqual(sumUpTo(s, k), sumUpTo(s, succNat(k)))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall s: ExtendedSeries; forall k: Nat; lessOrEqual(sumUpTo(s, k), sumUpTo(s, succNat(k)))
+    [by generalize generalize-s]
+qed
+
+// The partial sums never decrease: induction on the later index, with the earlier one fixed.
+theorem thePartialSumsAreNondecreasing:
+  forall s: ExtendedSeries; forall i, j: Nat;
+    lessOrEqualNat(i, j) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, j))
+proof
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @generalize-i |
+        fix i: Nat {
+          @base-case-proof |
+            assume lessOrEqualNat(i, ZERO_NAT) {
+              @i-is-at-most-zero |
+                lessOrEqualNat(i, ZERO_NAT)
+                [by hypothesis base-case-proof]
+              @i-is-below-zero-or-zero |
+                lessThanNat(i, ZERO_NAT) or i = ZERO_NAT
+                [using specialize peano.lessOrEqualSplit(i, ZERO_NAT) i-is-at-most-zero]
+              @i-is-not-below-zero |
+                not lessThanNat(i, ZERO_NAT)
+                [using specialize peano.notLessThanZero(i)]
+              @i-is-zero |
+                i = ZERO_NAT
+                [using tautology i-is-below-zero-or-zero i-is-not-below-zero]
+              @the-partial-sum-is-at-most-itself |
+                lessOrEqual(sumUpTo(s, i), sumUpTo(s, i))
+                [using specialize extended_nonnegative.lessOrEqualIsReflexive(sumUpTo(s, i))]
+              @conclusion-the-partial-sum-is-at-most-the-empty-sum |
+                lessOrEqual(sumUpTo(s, i), sumUpTo(s, ZERO_NAT))
+                [by rewrite i-is-zero the-partial-sum-is-at-most-itself]
+            }
+          @base-case |
+            lessOrEqualNat(i, ZERO_NAT) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, ZERO_NAT))
+            [by discharge base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume lessOrEqualNat(i, k) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, k)) {
+                  @inductive-hypothesis |
+                    lessOrEqualNat(i, k) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-i-is-at-most-the-successor |
+                    assume lessOrEqualNat(i, succNat(k)) {
+                      @i-is-at-most-the-successor |
+                        lessOrEqualNat(i, succNat(k))
+                        [by hypothesis given-i-is-at-most-the-successor]
+                      @i-is-below-the-successor-or-is-it |
+                        lessThanNat(i, succNat(k)) or i = succNat(k)
+                        [using specialize peano.lessOrEqualSplit(i, succNat(k))
+                          i-is-at-most-the-successor]
+                      @below-the-successor-means-at-most-k |
+                        lessThanNat(i, succNat(k)) -> lessOrEqualNat(i, k)
+                        [using specialize peano.lessThanSuccToLessOrEqual(i, k)]
+                      @i-is-at-most-k-or-the-successor |
+                        lessOrEqualNat(i, k) or i = succNat(k)
+                        [using tautology i-is-below-the-successor-or-is-it
+                          below-the-successor-means-at-most-k]
+                      @when-i-is-at-most-k |
+                        assume lessOrEqualNat(i, k) {
+                          @i-is-at-most-k |
+                            lessOrEqualNat(i, k)
+                            [by hypothesis when-i-is-at-most-k]
+                          @the-partial-sum-is-at-most-the-one-at-k |
+                            lessOrEqual(sumUpTo(s, i), sumUpTo(s, k))
+                            [using specialize inductive-hypothesis i-is-at-most-k]
+                          @the-partial-sum-at-k-is-at-most-the-next |
+                            lessOrEqual(sumUpTo(s, k), sumUpTo(s, succNat(k)))
+                            [using specialize aPartialSumIsAtMostTheNextPartialSum(s, k)]
+                          @conclusion-the-partial-sum-is-at-most-the-next-from-k |
+                            lessOrEqual(sumUpTo(s, i), sumUpTo(s, succNat(k)))
+                            [using specialize extended_nonnegative.lessOrEqualIsTransitive(
+                              sumUpTo(s, i), sumUpTo(s, k), sumUpTo(s, succNat(k)))
+                              the-partial-sum-is-at-most-the-one-at-k
+                              the-partial-sum-at-k-is-at-most-the-next]
+                        }
+                      @when-i-is-the-successor |
+                        assume i = succNat(k) {
+                          @i-is-the-successor |
+                            i = succNat(k)
+                            [by hypothesis when-i-is-the-successor]
+                          @the-partial-sum-is-at-most-itself-at-i |
+                            lessOrEqual(sumUpTo(s, i), sumUpTo(s, i))
+                            [using specialize extended_nonnegative.lessOrEqualIsReflexive(
+                              sumUpTo(s, i))]
+                          @conclusion-the-partial-sum-is-at-most-the-next-at-the-successor |
+                            lessOrEqual(sumUpTo(s, i), sumUpTo(s, succNat(k)))
+                            [by rewrite i-is-the-successor the-partial-sum-is-at-most-itself-at-i]
+                        }
+                      @conclusion-the-partial-sum-is-at-most-the-next-partial-sum |
+                        lessOrEqual(sumUpTo(s, i), sumUpTo(s, succNat(k)))
+                        [by common_conclusion i-is-at-most-k-or-the-successor when-i-is-at-most-k
+                          when-i-is-the-successor]
+                    }
+                  @i-is-at-most-the-successor-implies-the-partial-sum-is-at-most-the-next |
+                    lessOrEqualNat(i, succNat(k)) ->
+                    lessOrEqual(sumUpTo(s, i), sumUpTo(s, succNat(k)))
+                    [by discharge given-i-is-at-most-the-successor]
+                }
+              @induction-step-at-k |
+                (lessOrEqualNat(i, k) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, k))) ->
+                lessOrEqualNat(i, succNat(k)) ->
+                lessOrEqual(sumUpTo(s, i), sumUpTo(s, succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (lessOrEqualNat(i, k) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, k))) ->
+              lessOrEqualNat(i, succNat(k)) ->
+              lessOrEqual(sumUpTo(s, i), sumUpTo(s, succNat(k)))
+            [by generalize induction-step]
+          @conclusion-the-partial-sums-at-i-are-nondecreasing |
+            forall j: Nat; lessOrEqualNat(i, j) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, j))
+            [using instantiation peano.induction(
+              (fun k: Nat => lessOrEqualNat(i, k) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, k))))
+              base-case induction-step-for-all-k]
+        }
+      @discharge-i |
+        forall i, j: Nat; lessOrEqualNat(i, j) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, j))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: ExtendedSeries; forall i, j: Nat;
+      lessOrEqualNat(i, j) -> lessOrEqual(sumUpTo(s, i), sumUpTo(s, j))
+    [by generalize generalize-s]
+qed
+
+// A sequence of zeros converges to zero: each entry has real part zero, which is within every
+// positive tolerance of zero.
+lemma aSequenceOfZerosConvergesToZero:
+  forall t: ExtendedSequence; (forall i: Nat; at(t, i) = ZERO) -> convergesTo(t, ZERO)
+proof
+  @convergence-means |
+    forall s: ExtendedSequence; forall first_value: ExtendedNonnegativeReal;
+      convergesTo(s, first_value) iff
+      ((first_value = extended_nonnegative.INFINITY and sequence.tendsToInfinity(s)) or
+       (exists x: Real; hasRealPart(first_value, x) and tendsToReal(s, x)))
+    [by definition convergesTo]
+  @tends-to-real-means |
+    forall s: ExtendedSequence; forall x: Real;
+      tendsToReal(s, x) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           peano.lessThan(N, i) ->
+           (exists z: Real;
+              hasRealPart(at(s, i), z) and lessThanReal(absReal(subReal(z, x)), epsilon)))
+    [by definition tendsToReal]
+  @zero-has-real-part-zero |
+    hasRealPart(ZERO, ZERO_REAL)
+    [by definition ZERO]
+  @the-difference-of-zeros-is-zero |
+    absReal(subReal(ZERO_REAL, ZERO_REAL)) = ZERO_REAL
+    [using simplify subZeroRightReal absOfZeroIsZeroReal]
+  @generalize-t |
+    fix t: ExtendedSequence {
+      @given-every-entry-is-zero |
+        assume forall i: Nat; at(t, i) = ZERO {
+          @every-entry-is-zero |
+            forall i: Nat; at(t, i) = ZERO
+            [by hypothesis given-every-entry-is-zero]
+          @generalize-epsilon |
+            fix epsilon: Real {
+              @given-epsilon-is-positive |
+                assume lessThanReal(ZERO_REAL, epsilon) {
+                  @epsilon-is-positive |
+                    lessThanReal(ZERO_REAL, epsilon)
+                    [by hypothesis given-epsilon-is-positive]
+                  @generalize-i |
+                    fix i: Nat {
+                      @given-i-is-past-zero |
+                        assume peano.lessThan(ZERO_NAT, i) {
+                          @entry-is-zero |
+                            at(t, i) = ZERO
+                            [using specialize every-entry-is-zero(i)]
+                          @entry-has-real-part-zero |
+                            hasRealPart(at(t, i), ZERO_REAL)
+                            [by rewrite entry-is-zero zero-has-real-part-zero]
+                          @zero-is-within-epsilon |
+                            lessThanReal(absReal(subReal(ZERO_REAL, ZERO_REAL)), epsilon)
+                            [by rewrite the-difference-of-zeros-is-zero epsilon-is-positive]
+                          @entry-has-real-part-zero-within-epsilon |
+                            hasRealPart(at(t, i), ZERO_REAL) and
+                            lessThanReal(absReal(subReal(ZERO_REAL, ZERO_REAL)), epsilon)
+                            [by both entry-has-real-part-zero zero-is-within-epsilon]
+                          @conclusion-entry-has-a-real-part-within-epsilon |
+                            exists z: Real;
+                              hasRealPart(at(t, i), z) and
+                              lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon)
+                            [by witness(ZERO_REAL) entry-has-real-part-zero-within-epsilon]
+                        }
+                      @i-is-past-zero-implies-entry-is-within-epsilon |
+                        peano.lessThan(ZERO_NAT, i) ->
+                        (exists z: Real;
+                           hasRealPart(at(t, i), z) and
+                           lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon))
+                        [by discharge given-i-is-past-zero]
+                    }
+                  @discharge-i |
+                    forall i: Nat;
+                      peano.lessThan(ZERO_NAT, i) ->
+                      (exists z: Real;
+                         hasRealPart(at(t, i), z) and
+                         lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon))
+                    [by generalize generalize-i]
+                  @conclusion-a-threshold-exists |
+                    exists N: Nat; forall i: Nat;
+                      peano.lessThan(N, i) ->
+                      (exists z: Real;
+                         hasRealPart(at(t, i), z) and
+                         lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon))
+                    [by witness(ZERO_NAT) discharge-i]
+                }
+              @epsilon-is-positive-implies-first-value-threshold-exists |
+                lessThanReal(ZERO_REAL, epsilon) ->
+                exists N: Nat; forall i: Nat;
+                  peano.lessThan(N, i) ->
+                  (exists z: Real;
+                     hasRealPart(at(t, i), z) and
+                     lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon))
+                [by discharge given-epsilon-is-positive]
+            }
+          @discharge-epsilon |
+            forall epsilon: Real;
+              lessThanReal(ZERO_REAL, epsilon) ->
+              exists N: Nat; forall i: Nat;
+                peano.lessThan(N, i) ->
+                (exists z: Real;
+                   hasRealPart(at(t, i), z) and
+                   lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon))
+            [by generalize generalize-epsilon]
+          @t-tends-to-zero-means |
+            tendsToReal(t, ZERO_REAL) iff
+            (forall epsilon: Real;
+               lessThanReal(ZERO_REAL, epsilon) ->
+               exists N: Nat; forall i: Nat;
+                 peano.lessThan(N, i) ->
+                 (exists z: Real;
+                    hasRealPart(at(t, i), z) and
+                    lessThanReal(absReal(subReal(z, ZERO_REAL)), epsilon)))
+            [using specialize tends-to-real-means(t, ZERO_REAL)]
+          @t-tends-to-zero |
+            tendsToReal(t, ZERO_REAL)
+            [using tautology discharge-epsilon t-tends-to-zero-means]
+          @zero-is-a-limit-part |
+            hasRealPart(ZERO, ZERO_REAL) and tendsToReal(t, ZERO_REAL)
+            [by both zero-has-real-part-zero t-tends-to-zero]
+          @a-limit-part-exists |
+            exists x: Real; hasRealPart(ZERO, x) and tendsToReal(t, x)
+            [by witness(ZERO_REAL) zero-is-a-limit-part]
+          @convergence-at-t-and-zero |
+            convergesTo(t, ZERO) iff
+            ((ZERO = extended_nonnegative.INFINITY and sequence.tendsToInfinity(t)) or
+             (exists x: Real; hasRealPart(ZERO, x) and tendsToReal(t, x)))
+            [using specialize convergence-means(t, ZERO)]
+          @conclusion-t-converges-to-zero |
+            convergesTo(t, ZERO)
+            [using tautology a-limit-part-exists convergence-at-t-and-zero]
+        }
+      @every-entry-is-zero-implies-t-converges-to-zero |
+        (forall i: Nat; at(t, i) = ZERO) -> convergesTo(t, ZERO)
+        [by discharge given-every-entry-is-zero]
+    }
+  @conclusion |
+    forall t: ExtendedSequence; (forall i: Nat; at(t, i) = ZERO) -> convergesTo(t, ZERO)
+    [by generalize generalize-t]
+qed
+
+// Every series has a sum in [0, ∞]: the partial sums are a nondecreasing sequence, and such a
+// sequence converges.
+theorem everySeriesHasASum:
+  forall s: ExtendedSeries; exists value: ExtendedNonnegativeReal; hasSeriesSum(s, value)
+proof
+  @has-series-sum-means |
+    forall t: ExtendedSeries; forall value: ExtendedNonnegativeReal;
+      hasSeriesSum(t, value) iff
+      (exists partial_sums: ExtendedSequence;
+         (forall k: Nat; at(partial_sums, k) = sumUpTo(t, k)) and convergesTo(partial_sums, value))
+    [by definition hasSeriesSum]
+  @the-partial-sum-sequences-exist |
+    forall t: ExtendedSeries; exists partial_sums: ExtendedSequence; forall k: Nat;
+      at(partial_sums, k) = sumUpTo(t, k)
+    [using model(AnExtendedSeriesIsASeries) series.thePartialSumSequenceExists]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @the-partial-sum-sequence-exists |
+        exists partial_sums: ExtendedSequence; forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)
+        [using specialize the-partial-sum-sequences-exist(s)]
+      @with-partial-sums-sum-sequence |
+        unpack sum_sequence: ExtendedSequence from the-partial-sum-sequence-exists {
+          @every-entry-is-a-partial-sum |
+            forall k: Nat; at(sum_sequence, k) = sumUpTo(s, k)
+            [by hypothesis with-partial-sums-sum-sequence]
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-i-is-at-most-j |
+                    assume lessOrEqualNat(i, j) {
+                      @i-is-at-most-j |
+                        lessOrEqualNat(i, j)
+                        [by hypothesis given-i-is-at-most-j]
+                      @the-partial-sum-at-i-is-at-most-the-one-at-j |
+                        lessOrEqual(sumUpTo(s, i), sumUpTo(s, j))
+                        [using specialize thePartialSumsAreNondecreasing(s, i, j) i-is-at-most-j]
+                      @entry-i-is-the-partial-sum |
+                        at(sum_sequence, i) = sumUpTo(s, i)
+                        [using specialize every-entry-is-a-partial-sum(i)]
+                      @entry-j-is-the-partial-sum |
+                        at(sum_sequence, j) = sumUpTo(s, j)
+                        [using specialize every-entry-is-a-partial-sum(j)]
+                      @entry-i-is-at-most-the-partial-sum-at-j |
+                        lessOrEqual(at(sum_sequence, i), sumUpTo(s, j))
+                        [by rewrite entry-i-is-the-partial-sum
+                          the-partial-sum-at-i-is-at-most-the-one-at-j]
+                      @conclusion-entry-i-is-at-most-entry-j |
+                        lessOrEqual(at(sum_sequence, i), at(sum_sequence, j))
+                        [by rewrite entry-j-is-the-partial-sum
+                          entry-i-is-at-most-the-partial-sum-at-j]
+                    }
+                  @i-is-at-most-j-implies-entry-i-is-at-most-entry-j |
+                    lessOrEqualNat(i, j) -> lessOrEqual(at(sum_sequence, i), at(sum_sequence, j))
+                    [by discharge given-i-is-at-most-j]
+                }
+              @discharge-j |
+                forall j: Nat;
+                  lessOrEqualNat(i, j) -> lessOrEqual(at(sum_sequence, i), at(sum_sequence, j))
+                [by generalize generalize-j]
+            }
+          @discharge-i |
+            forall i, j: Nat;
+              lessOrEqualNat(i, j) -> lessOrEqual(at(sum_sequence, i), at(sum_sequence, j))
+            [by generalize generalize-i]
+          @a-limit-of-the-partial-sums-exists |
+            exists value: ExtendedNonnegativeReal; convergesTo(sum_sequence, value)
+            [using specialize limit.aMonotoneSequenceHasALimit(sum_sequence) discharge-i]
+          @with-limit-sum-value |
+            unpack sum_value: ExtendedNonnegativeReal from a-limit-of-the-partial-sums-exists {
+              @the-partial-sums-converge-to-the-sum-value |
+                convergesTo(sum_sequence, sum_value)
+                [by hypothesis with-limit-sum-value]
+              @the-partial-sums-are-entries-and-converge |
+                (forall k: Nat; at(sum_sequence, k) = sumUpTo(s, k)) and
+                convergesTo(sum_sequence, sum_value)
+                [by both every-entry-is-a-partial-sum the-partial-sums-converge-to-the-sum-value]
+              @the-partial-sums-exist-and-converge |
+                exists partial_sums: ExtendedSequence;
+                  (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                  convergesTo(partial_sums, sum_value)
+                [by witness(sum_sequence) the-partial-sums-are-entries-and-converge]
+              @meaning-at-s-and-the-sum-value |
+                hasSeriesSum(s, sum_value) iff
+                (exists partial_sums: ExtendedSequence;
+                   (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                   convergesTo(partial_sums, sum_value))
+                [using specialize has-series-sum-means(s, sum_value)]
+              @s-has-the-sum-value |
+                hasSeriesSum(s, sum_value)
+                [using tautology the-partial-sums-exist-and-converge meaning-at-s-and-the-sum-value]
+              @conclusion-a-sum-exists-from-the-sum-value |
+                exists total: ExtendedNonnegativeReal; hasSeriesSum(s, total)
+                [by witness(sum_value) s-has-the-sum-value]
+            }
+          @conclusion-a-sum-exists-from-the-sum-sequence |
+            exists value: ExtendedNonnegativeReal; hasSeriesSum(s, value)
+            [by unpacked with-limit-sum-value]
+        }
+      @conclusion-a-sum-exists |
+        exists value: ExtendedNonnegativeReal; hasSeriesSum(s, value)
+        [by unpacked with-partial-sums-sum-sequence]
+    }
+  @conclusion |
+    forall s: ExtendedSeries; exists value: ExtendedNonnegativeReal; hasSeriesSum(s, value)
+    [by generalize generalize-s]
+qed
+
+// A series of zeros sums to zero: every partial sum is zero, by induction on the number of terms,
+// and a sequence of zeros converges to zero.
+theorem theSeriesOfZerosSumsToZero:
+  forall s: ExtendedSeries; (forall i: Nat; term(s, i) = ZERO) -> hasSeriesSum(s, ZERO)
+proof
+  @has-series-sum-means |
+    forall t: ExtendedSeries; forall value: ExtendedNonnegativeReal;
+      hasSeriesSum(t, value) iff
+      (exists partial_sums: ExtendedSequence;
+         (forall k: Nat; at(partial_sums, k) = sumUpTo(t, k)) and convergesTo(partial_sums, value))
+    [by definition hasSeriesSum]
+  @the-partial-sum-sequences-exist |
+    forall t: ExtendedSeries; exists partial_sums: ExtendedSequence; forall k: Nat;
+      at(partial_sums, k) = sumUpTo(t, k)
+    [using model(AnExtendedSeriesIsASeries) series.thePartialSumSequenceExists]
+  @zero-plus-zero |
+    add(ZERO, ZERO) = ZERO
+    [using specialize extended_nonnegative.addZeroLeft(ZERO)]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @given-every-term-is-zero |
+        assume forall i: Nat; term(s, i) = ZERO {
+          @every-term-is-zero |
+            forall i: Nat; term(s, i) = ZERO
+            [by hypothesis given-every-term-is-zero]
+          @base-case |
+            sumUpTo(s, ZERO_NAT) = ZERO
+            [using specialize theEmptySumIsZero(s)]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume sumUpTo(s, k) = ZERO {
+                  @inductive-hypothesis |
+                    sumUpTo(s, k) = ZERO
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-next-partial-sum-appends-the-term |
+                    sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+                    [using specialize aPartialSumAppendsTheNextTerm(s, k)]
+                  @the-term-at-k-is-zero |
+                    term(s, k) = ZERO
+                    [using specialize every-term-is-zero(k)]
+                  @conclusion-the-next-partial-sum-is-zero |
+                    sumUpTo(s, succNat(k)) = ZERO
+                    [using simplify the-next-partial-sum-appends-the-term inductive-hypothesis
+                      the-term-at-k-is-zero zero-plus-zero]
+                }
+              @induction-step-at-k |
+                sumUpTo(s, k) = ZERO -> sumUpTo(s, succNat(k)) = ZERO
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat; sumUpTo(s, k) = ZERO -> sumUpTo(s, succNat(k)) = ZERO
+            [by generalize induction-step]
+          @every-partial-sum-is-zero |
+            forall k: Nat; sumUpTo(s, k) = ZERO
+            [using instantiation peano.induction((fun k: Nat => sumUpTo(s, k) = ZERO)) base-case
+              induction-step-for-all-k]
+          @the-partial-sum-sequence-exists |
+            exists partial_sums: ExtendedSequence; forall k: Nat;
+              at(partial_sums, k) = sumUpTo(s, k)
+            [using specialize the-partial-sum-sequences-exist(s)]
+          @with-partial-sums-sum-sequence |
+            unpack sum_sequence: ExtendedSequence from the-partial-sum-sequence-exists {
+              @every-entry-is-a-partial-sum |
+                forall k: Nat; at(sum_sequence, k) = sumUpTo(s, k)
+                [by hypothesis with-partial-sums-sum-sequence]
+              @generalize-entry-index |
+                fix entry_index: Nat {
+                  @entry-is-the-partial-sum |
+                    at(sum_sequence, entry_index) = sumUpTo(s, entry_index)
+                    [using specialize every-entry-is-a-partial-sum(entry_index)]
+                  @the-partial-sum-is-zero |
+                    sumUpTo(s, entry_index) = ZERO
+                    [using specialize every-partial-sum-is-zero(entry_index)]
+                  @conclusion-the-entry-is-zero |
+                    at(sum_sequence, entry_index) = ZERO
+                    [by rewrite entry-is-the-partial-sum the-partial-sum-is-zero]
+                }
+              @discharge-entry-index |
+                forall entry_index: Nat; at(sum_sequence, entry_index) = ZERO
+                [by generalize generalize-entry-index]
+              @the-partial-sums-converge-to-zero |
+                convergesTo(sum_sequence, ZERO)
+                [using specialize aSequenceOfZerosConvergesToZero(sum_sequence)
+                  discharge-entry-index]
+              @the-partial-sums-are-entries-and-converge |
+                (forall k: Nat; at(sum_sequence, k) = sumUpTo(s, k)) and
+                convergesTo(sum_sequence, ZERO)
+                [by both every-entry-is-a-partial-sum the-partial-sums-converge-to-zero]
+              @the-partial-sums-exist-and-converge |
+                exists partial_sums: ExtendedSequence;
+                  (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                  convergesTo(partial_sums, ZERO)
+                [by witness(sum_sequence) the-partial-sums-are-entries-and-converge]
+              @meaning-at-s-and-zero |
+                hasSeriesSum(s, ZERO) iff
+                (exists partial_sums: ExtendedSequence;
+                   (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                   convergesTo(partial_sums, ZERO))
+                [using specialize has-series-sum-means(s, ZERO)]
+              @conclusion-s-sums-to-zero-from-the-partial-sums |
+                hasSeriesSum(s, ZERO)
+                [using tautology the-partial-sums-exist-and-converge meaning-at-s-and-zero]
+            }
+          @conclusion-s-sums-to-zero |
+            hasSeriesSum(s, ZERO)
+            [by unpacked with-partial-sums-sum-sequence]
+        }
+      @every-term-is-zero-implies-s-sums-to-zero |
+        (forall i: Nat; term(s, i) = ZERO) -> hasSeriesSum(s, ZERO)
+        [by discharge given-every-term-is-zero]
+    }
+  @conclusion |
+    forall s: ExtendedSeries; (forall i: Nat; term(s, i) = ZERO) -> hasSeriesSum(s, ZERO)
+    [by generalize generalize-s]
+qed
+
+// The partial sums of a series of finite values are finite: induction on the number of terms,
+// from the finite empty sum and the finiteness of a sum of two finite values.
+theorem thePartialSumsOfFiniteTermsAreFinite:
+  forall s: ExtendedSeries;
+    (forall i: Nat; term(s, i) != INFINITY) -> (forall k: Nat; sumUpTo(s, k) != INFINITY)
+proof
+  @zero-has-real-part-zero |
+    hasRealPart(ZERO, ZERO_REAL)
+    [by definition ZERO]
+  @zero-is-finite |
+    ZERO != INFINITY
+    [using specialize extended_nonnegative.aValueWithARealPartIsFinite(ZERO, ZERO_REAL)
+      zero-has-real-part-zero]
+  @generalize-s |
+    fix s: ExtendedSeries {
+      @the-empty-sum-is-zero |
+        sumUpTo(s, ZERO_NAT) = ZERO
+        [using specialize theEmptySumIsZero(s)]
+      @given-every-term-is-finite |
+        assume forall i: Nat; term(s, i) != INFINITY {
+          @every-term-is-finite |
+            forall i: Nat; term(s, i) != INFINITY
+            [by hypothesis given-every-term-is-finite]
+          @base-case |
+            sumUpTo(s, ZERO_NAT) != INFINITY
+            [by rewrite the-empty-sum-is-zero zero-is-finite]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume sumUpTo(s, k) != INFINITY {
+                  @inductive-hypothesis |
+                    sumUpTo(s, k) != INFINITY
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-term-at-k-is-finite |
+                    term(s, k) != INFINITY
+                    [using specialize every-term-is-finite(k)]
+                  @the-next-partial-sum-appends-the-term |
+                    sumUpTo(s, succNat(k)) = add(sumUpTo(s, k), term(s, k))
+                    [using specialize aPartialSumAppendsTheNextTerm(s, k)]
+                  @the-sum-of-the-two-is-finite |
+                    add(sumUpTo(s, k), term(s, k)) != INFINITY
+                    [using specialize extended_nonnegative.aSumOfFiniteValuesIsFinite(sumUpTo(s, k),
+                      term(s, k)) inductive-hypothesis the-term-at-k-is-finite]
+                  @conclusion-the-next-partial-sum-is-finite |
+                    sumUpTo(s, succNat(k)) != INFINITY
+                    [by rewrite the-next-partial-sum-appends-the-term the-sum-of-the-two-is-finite]
+                }
+              @induction-step-at-k |
+                sumUpTo(s, k) != INFINITY -> sumUpTo(s, succNat(k)) != INFINITY
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat; sumUpTo(s, k) != INFINITY -> sumUpTo(s, succNat(k)) != INFINITY
+            [by generalize induction-step]
+          @conclusion-every-partial-sum-is-finite |
+            forall k: Nat; sumUpTo(s, k) != INFINITY
+            [using instantiation peano.induction((fun k: Nat => sumUpTo(s, k) != INFINITY))
+              base-case induction-step-for-all-k]
+        }
+      @every-term-is-finite-implies-every-partial-sum-is-finite |
+        (forall i: Nat; term(s, i) != INFINITY) -> (forall k: Nat; sumUpTo(s, k) != INFINITY)
+        [by discharge given-every-term-is-finite]
+    }
+  @conclusion |
+    forall s: ExtendedSeries;
+      (forall i: Nat; term(s, i) != INFINITY) -> (forall k: Nat; sumUpTo(s, k) != INFINITY)
+    [by generalize generalize-s]
+qed
