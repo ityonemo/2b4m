@@ -229,6 +229,13 @@ Each such sort is DECLARED in the file and modelled onto its theory (`GIsAGroup`
 never an alias of the modelled theory's own sort: a model maps a root sort to one target, so
 two roles that share a root cannot be sent to two places.
 
+Exception: a pair that a lower theory already DECLARES (the extension pair of the polynomial map
+theory, `A`, `B` with `phi`, is the pair `K`, `L` with `embed` of the degree theory) is aliased from
+that theory (`sort K = map.A`, `sort L = map.B`) instead of declared a second time with a model
+between them: one pair, one copy of the axioms stated over it, and no model to carry the
+obligations. The alias is for the pair as a whole; a file that needs two roles of one root still
+declares them.
+
 ### The subscript rule
 
 A symbol specialized to a structure is its head word followed by the structure's sort, the
