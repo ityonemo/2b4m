@@ -1,0 +1,286 @@
+// std/mat/polynomial/determinant.b4m — THE LEIBNIZ SUM OF A MATRIX OF POLYNOMIALS:
+// `std/mat/determinant.b4m` read at the sort `PolyMat`.
+//
+// `leibnizSum(s, matrix)` is guarded on the matrix being square and on `s` enumerating the
+// permutations of its order; it is the sum, over the positions of the listing, of the signed
+// product of the permutation listed there. The definition's existence and uniqueness are the
+// theorems `aLeibnizSumExists` and `aLeibnizSumIsUnique` of `std/mat/determinant.b4m`, read through
+// `PolyMatHasTheTrace`; `PolyMatHasTheLeibnizSum` adds the sum, so every theorem of the determinant
+// layer holds for polynomial matrices.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory ring <<< "std/ring.b4m" // the model keys on its names
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+theory partial <<< "std/set/monoid/ring/partial.b4m" // the model keys on its names
+theory mat <<< "std/mat.b4m" // the model keys on its names
+theory product <<< "std/mat/product.b4m" // the model keys on its names
+theory mat_trace <<< "std/mat/trace.b4m" // the model keys on its names
+theory determinant <<< "std/mat/determinant.b4m" // the model keys on its names
+theory polynomial <<< "std/mat/polynomial.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m" // the model discharges with its theorems
+theory polynomial_trace <<< "std/mat/polynomial/trace.b4m" // the proofs cite its model
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory count <<< "std/permutation/count.b4m"
+theory alternating <<< "std/permutation/alternating.b4m"
+
+sort Nat = peano.Nat
+sort Element = element.Element
+sort Set = set.Set
+sort Seq = sequence.Seq
+sort Fn = homogeneous.Fn
+sort Poly = polynomial.Poly
+sort PolyMat = polynomial.PolyMat
+sort PolyFamily = polynomial.PolyFamily
+
+const ZERO_POLY = polynomial.ZERO_POLY
+const ONE_POLY = polynomial.ONE_POLY
+
+pred lessThan = peano.lessThan
+pred member = set.member
+pred isEvenPerm = alternating.isEvenPerm
+pred isOddPerm = alternating.isOddPerm
+
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper entry = polynomial.entry
+oper add = polynomial.add
+oper scale = polynomial.scale
+oper transpose = polynomial.transpose
+oper zero = polynomial.zero
+oper identity = polynomial.identity
+oper mul = polynomial_trace.mul
+oper trace = polynomial_trace.trace
+oper addPoly = polynomial.addPoly
+oper mulPoly = polynomial.mulPoly
+oper negPoly = polynomial.negPoly
+oper valueAt = polynomial.valueAt
+oper listingSum = polynomial.listingSum
+oper setSum = polynomial.setSum
+oper listingProduct = polynomial.listingProduct
+oper setProduct = polynomial.setProduct
+oper numeral = set.numeral
+oper segment = set.segment
+oper factorial = peano.factorial
+oper at = sequence.at
+oper apply = homogeneous.apply
+
+fact addPolyIsAssociative = polynomial.addPolyIsAssociative
+fact addPolyIsCommutative = polynomial.addPolyIsCommutative
+fact addPolyZeroLeft = polynomial.addPolyZeroLeft
+fact addPolyZeroRight = polynomial.addPolyZeroRight
+fact addPolyNegLeft = polynomial.addPolyNegLeft
+fact mulPolyIsAssociative = polynomial.mulPolyIsAssociative
+fact mulPolyIsCommutative = polynomial.mulPolyIsCommutative
+fact mulPolyOneLeft = polynomial.mulPolyOneLeft
+fact mulPolyOneRight = polynomial.mulPolyOneRight
+fact mulPolyDistributesOverAddLeft = polynomial.mulPolyDistributesOverAddLeft
+fact mulPolyDistributesOverAddRight = polynomial.mulPolyDistributesOverAddRight
+fact polyMatExtensionality = polynomial.polyMatExtensionality
+
+// What this file proves:
+
+intheory aLeibnizSumExists
+intheory aLeibnizSumIsUnique
+intheory aLeibnizSumFollowsItsDefinition
+intheory theLeibnizSumIsTheSumOfAnySummandFamily
+intheory aSummandFamilyExists
+intheory aSignedProductExists
+intheory aTermMapExists
+intheory theRingProductFollowsTheFactorOnTheSet
+
+macro isReadAt(matrix, sigma, x, read_value) =
+  (exists i: Nat; exists k: Nat;
+     ((lessThan(i, rows(matrix)) and lessThan(k, cols(matrix))) and
+      (x = numeral(i) and apply(sigma, x) = numeral(k))) and
+     read_value = entry(matrix, i, k))
+macro isTermMap(term_map, sigma, matrix) =
+  (forall x: Element;
+     member(x, segment(rows(matrix))) -> isReadAt(matrix, sigma, x, valueAt(term_map, x)))
+macro isSignedProduct(term_value, sigma, matrix, term_map) =
+  ((isEvenPerm(sigma) -> term_value = setProduct(segment(rows(matrix)), term_map)) and
+   (isOddPerm(sigma) -> term_value = negPoly(setProduct(segment(rows(matrix)), term_map))))
+macro isTheSignedProduct(term_value, sigma, matrix) =
+  (forall term_map: PolyFamily;
+     isTermMap(term_map, sigma, matrix) -> isSignedProduct(term_value, sigma, matrix, term_map))
+macro isSummandFamily(f, s, matrix) =
+  (forall j: Nat;
+     lessThan(j, factorial(rows(matrix))) ->
+     isTheSignedProduct(valueAt(f, numeral(j)), at(s, j), matrix))
+macro isALeibnizSum(s, matrix, sum_value) =
+  ((rows(matrix) = cols(matrix) and count.enumerates(s, rows(matrix), factorial(rows(matrix)))) and
+   (set.isFinite(segment(rows(matrix))) and
+    (set.isFinite(segment(factorial(rows(matrix)))) and
+     (forall f: PolyFamily;
+        isSummandFamily(f, s, matrix) -> sum_value = setSum(segment(factorial(rows(matrix))), f)))))
+
+theorem aLeibnizSumExists:
+  forall s: Seq; forall matrix: PolyMat;
+    (rows(matrix) = cols(matrix) and count.enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+    exists sum_value: Poly; isALeibnizSum(s, matrix, sum_value)
+proof
+  @conclusion |
+    forall s: Seq; forall matrix: PolyMat;
+      (rows(matrix) = cols(matrix) and
+       count.enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+      exists sum_value: Poly; isALeibnizSum(s, matrix, sum_value)
+    [using model(polynomial_trace.PolyMatHasTheTrace) determinant.aLeibnizSumExists]
+qed
+
+theorem aLeibnizSumIsUnique:
+  forall s: Seq; forall matrix: PolyMat; forall first_sum: Poly; forall second_sum: Poly;
+    isALeibnizSum(s, matrix, first_sum) ->
+    isALeibnizSum(s, matrix, second_sum) ->
+    first_sum = second_sum
+proof
+  @conclusion |
+    forall s: Seq; forall matrix: PolyMat; forall first_sum: Poly; forall second_sum: Poly;
+      isALeibnizSum(s, matrix, first_sum) ->
+      isALeibnizSum(s, matrix, second_sum) ->
+      first_sum = second_sum
+    [using model(polynomial_trace.PolyMatHasTheTrace) determinant.aLeibnizSumIsUnique]
+qed
+
+oper leibnizSum(s: Seq, matrix: PolyMat) => Poly
+  requires (rows(matrix) = cols(matrix) and
+     count.enumerates(s, rows(matrix), factorial(rows(matrix)))):
+  isALeibnizSum(s, matrix, leibnizSum(s, matrix)).
+  existence: aLeibnizSumExists,
+  uniqueness: aLeibnizSumIsUnique
+
+model PolyMatHasTheLeibnizSum {
+  ring.Ring: Poly
+  ring.ZERO: ZERO_POLY
+  ring.ONE: ONE_POLY
+  ring.add: addPoly
+  ring.mul: mulPoly
+  ring.neg: negPoly
+  ring.addIsAssociative <- addPolyIsAssociative
+  ring.addIsCommutative <- addPolyIsCommutative
+  ring.addZeroLeft <- addPolyZeroLeft
+  ring.addNegLeft <- addPolyNegLeft
+  ring.mulIsAssociative <- mulPolyIsAssociative
+  ring.mulOneLeft <- mulPolyOneLeft
+  ring.mulOneRight <- mulPolyOneRight
+  ring.mulDistributesOverAddLeft <- mulPolyDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulPolyDistributesOverAddRight
+  commutative.mulIsCommutative <- mulPolyIsCommutative
+  monoid_ring.RingMap: PolyFamily
+  monoid_ring.valueAt: valueAt
+  monoid_ring.listingSum <- listingSum
+  monoid_ring.setSum <- setSum
+  monoid_ring.ringMapFromSpec <- ring_poly.polyFamilyFromSpec
+  monoid_ring.listingProduct <- listingProduct
+  monoid_ring.setProduct <- setProduct
+  partial.aRingMapOnADomainExists <- ring_poly.polyFamilyFromSpecOnDomain
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addPolyZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addPolyZeroRight
+  mat.Mat: PolyMat
+  mat.rows: rows
+  mat.cols: cols
+  mat.entry: entry
+  mat.matExtensionality <- polyMatExtensionality
+  mat.matFromSpec <- polynomial.polyMatFromSpec
+  mat.add <- add
+  mat.scale <- scale
+  mat.transpose <- transpose
+  mat.zero <- zero
+  mat.identity <- identity
+  product.mul <- mul
+  mat_trace.trace <- trace
+  determinant.leibnizSum <- leibnizSum
+}
+
+theorem aLeibnizSumFollowsItsDefinition:
+  forall s: Seq; forall matrix: PolyMat;
+    (rows(matrix) = cols(matrix) and count.enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+    isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+proof
+  @conclusion |
+    forall s: Seq; forall matrix: PolyMat;
+      (rows(matrix) = cols(matrix) and
+       count.enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+      isALeibnizSum(s, matrix, leibnizSum(s, matrix))
+    [using model(PolyMatHasTheLeibnizSum) determinant.aLeibnizSumFollowsItsDefinition]
+qed
+
+theorem theLeibnizSumIsTheSumOfAnySummandFamily:
+  forall s: Seq; forall matrix: PolyMat; forall f: PolyFamily;
+    rows(matrix) = cols(matrix) ->
+    count.enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+    isSummandFamily(f, s, matrix) ->
+    leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f)
+proof
+  @conclusion |
+    forall s: Seq; forall matrix: PolyMat; forall f: PolyFamily;
+      rows(matrix) = cols(matrix) ->
+      count.enumerates(s, rows(matrix), factorial(rows(matrix))) ->
+      isSummandFamily(f, s, matrix) ->
+      leibnizSum(s, matrix) = setSum(segment(factorial(rows(matrix))), f)
+    [using model(PolyMatHasTheLeibnizSum) determinant.theLeibnizSumIsTheSumOfAnySummandFamily]
+qed
+
+theorem aSummandFamilyExists:
+  forall s: Seq; forall matrix: PolyMat;
+    (rows(matrix) = cols(matrix) and count.enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+    exists f: PolyFamily; isSummandFamily(f, s, matrix)
+proof
+  @conclusion |
+    forall s: Seq; forall matrix: PolyMat;
+      (rows(matrix) = cols(matrix) and
+       count.enumerates(s, rows(matrix), factorial(rows(matrix)))) ->
+      exists f: PolyFamily; isSummandFamily(f, s, matrix)
+    [using model(PolyMatHasTheLeibnizSum) determinant.aSummandFamilyExists]
+qed
+
+theorem aSignedProductExists:
+  forall matrix: PolyMat; forall sigma: Fn;
+    (rows(matrix) = cols(matrix) and count.permutesTheSegment(sigma, rows(matrix))) ->
+    exists term_value: Poly;
+      isTheSignedProduct(term_value, sigma, matrix) and
+      (forall other_value: Poly;
+         isTheSignedProduct(other_value, sigma, matrix) -> term_value = other_value)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall sigma: Fn;
+      (rows(matrix) = cols(matrix) and count.permutesTheSegment(sigma, rows(matrix))) ->
+      exists term_value: Poly;
+        isTheSignedProduct(term_value, sigma, matrix) and
+        (forall other_value: Poly;
+           isTheSignedProduct(other_value, sigma, matrix) -> term_value = other_value)
+    [using model(PolyMatHasTheLeibnizSum) determinant.aSignedProductExists]
+qed
+
+theorem aTermMapExists:
+  forall matrix: PolyMat; forall sigma: Fn;
+    rows(matrix) = cols(matrix) ->
+    count.permutesTheSegment(sigma, rows(matrix)) ->
+    exists term_map: PolyFamily; isTermMap(term_map, sigma, matrix)
+proof
+  @conclusion |
+    forall matrix: PolyMat; forall sigma: Fn;
+      rows(matrix) = cols(matrix) ->
+      count.permutesTheSegment(sigma, rows(matrix)) ->
+      exists term_map: PolyFamily; isTermMap(term_map, sigma, matrix)
+    [using model(PolyMatHasTheLeibnizSum) determinant.aTermMapExists]
+qed
+
+theorem theRingProductFollowsTheFactorOnTheSet:
+  forall A: Set; forall f: PolyFamily; forall g: PolyFamily;
+    set.isFinite(A) ->
+    (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+    setProduct(A, f) = setProduct(A, g)
+proof
+  @conclusion |
+    forall A: Set; forall f: PolyFamily; forall g: PolyFamily;
+      set.isFinite(A) ->
+      (forall a: Element; member(a, A) -> valueAt(f, a) = valueAt(g, a)) ->
+      setProduct(A, f) = setProduct(A, g)
+    [using model(PolyMatHasTheLeibnizSum) determinant.theRingProductFollowsTheFactorOnTheSet]
+qed
